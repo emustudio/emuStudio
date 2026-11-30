@@ -177,7 +177,7 @@ public class LiveDebuggingTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.setBreakpoint(0, true).join();
             when(machine.cpu.step()).thenAnswer(call -> {
-                session.runMutation(() -> machine.values.put("A", 9L), java.util.concurrent.CompletableFuture.completedFuture(null));
+                session.runMutation(() -> machine.values.put("A", 9L));
                 if (!machine.beforeStep(0)) executed.incrementAndGet();
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });

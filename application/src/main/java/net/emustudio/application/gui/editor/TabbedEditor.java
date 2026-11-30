@@ -125,11 +125,19 @@ public class TabbedEditor implements Editor {
 
     /** Open buffer text, including unsaved edits and split mirrors; empty for files not open. */
     public Optional<String> openSourceText(Path path) {
+        return openSourceEditor(path).map(candidate -> candidate.textPane().getText());
+    }
+
+    public boolean isSourceDirty(Path path) {
+        return openSourceEditor(path).map(REditor::isDirty).orElse(false);
+    }
+
+    private Optional<REditor> openSourceEditor(Path path) {
         Path normalized = path.toAbsolutePath().normalize();
         for (REditor candidate : editors) {
             if (candidate.getCurrentFile().map(File::toPath).map(Path::toAbsolutePath)
                     .map(Path::normalize).filter(normalized::equals).isPresent())
-                return Optional.of(candidate.textPane().getText());
+                return Optional.of(candidate);
         }
         return Optional.empty();
     }

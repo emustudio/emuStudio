@@ -11,6 +11,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 
 import java.io.Closeable;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
@@ -63,7 +64,6 @@ public final class EmulationController implements Closeable {
     private static final class Task {
         final Operation operation;
         final CompletableFuture<CPU.RunState> result;
-        final CompletableFuture<Void> published = new CompletableFuture<>();
         private Thread runner;
         private boolean interrupted;
 
@@ -379,13 +379,26 @@ public final class EmulationController implements Closeable {
     }
 
     public CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location) {
+        return compile(compilation, location, null);
+    }
+
+    /** Compiles the editor's saved source and publishes its mappings before completing the command. */
+    public CompletableFuture<CPU.RunState> compileSource(Path source, Runnable compilation) {
+        return compile(compilation, null, Objects.requireNonNull(source));
+    }
+
+    private CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location, Path source) {
         Objects.requireNonNull(compilation);
         return command(result -> {
             requirePaused();
             cancelTimer();
             launch(Operation.COMPILATION, result, () -> {
-                compilation.run();
-                resetCpu(location);
+                Runnable compileAndReset = () -> {
+                    compilation.run();
+                    resetCpu(location);
+                };
+                if (debugger == null) compileAndReset.run();
+                else debugger.runCompilation(compileAndReset, compiler, source);
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
         });
@@ -444,11 +457,10 @@ public final class EmulationController implements Closeable {
                 throw new CompletionException(problem);
             }
         };
-        if (debugger == null) action.run();
-        else if (task.operation == Operation.COMPILATION) debugger.runCompilation(action, task.published);
-        else if (task.operation.isMutation()) debugger.runMutation(action, task.published);
-        else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action, task.published);
-        else debugger.runExecution(action, task.published);
+        if (debugger == null || task.operation == Operation.COMPILATION) action.run();
+        else if (task.operation.isMutation()) debugger.runMutation(action);
+        else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action);
+        else debugger.runExecution(action);
         return returned[0];
     }
 
@@ -463,7 +475,6 @@ public final class EmulationController implements Closeable {
             pending = null;
         }
         publish(returned, true);
-        task.published.complete(null);
         if (failure == null) task.result.complete(state);
         else task.result.completeExceptionally(failure);
         if (pending != null) finishPending();
