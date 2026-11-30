@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Match case</title>
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#b2d4f1"/>
+      <stop offset="1" stop-color="#679bd0"/>
+    </linearGradient>
+  </defs>
+  <path d="M1.4 16.9 5.3 5h2.9l3.9 11.9H9.2l-.75-2.6H5l-.8 2.6ZM5.65 12h2.13L6.7 8.1Z
+           M18.3 9.15h2.3v7.75h-2.3v-.85c-.55.73-1.33 1.08-2.28 1.08-2 0-3.45-1.65-3.45-4.08S14.02 9 16.02 9c.96 0 1.73.35 2.28 1.07Zm-1.64 1.93c-.96 0-1.51.77-1.51 1.97s.55 1.97 1.51 1.97 1.55-.77 1.55-1.97-.59-1.97-1.55-1.97Z"
+        fill="url(#blue)" fill-rule="evenodd" stroke="#204a87" stroke-width=".85" stroke-linejoin="round"/>
+  <path d="M2.9 15.8 6.05 6.05h1.4M13.65 13c0-1.55.66-2.64 1.8-2.91"
+        fill="none" stroke="#e1effb" stroke-width=".75" stroke-linecap="round"/>
+</svg>

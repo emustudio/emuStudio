@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.editor.Editor;
@@ -16,16 +17,22 @@ import org.junit.Test;
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicSplitPaneDivider;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static net.emustudio.application.Constants.FONT_CODE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -76,6 +83,102 @@ public class EditorPanelTest extends AbstractSwingTest {
             assertTrue(onEdt(replacement::isVisible));
             assertEquals("counter", onEdt(find::getText));
         } finally { runOnEdt(panel::dispose); }
+    }
+
+    @Test
+    public void toolbarFindToggleTracksInlineSearchVisibility() {
+        Dialogs dialogs = mock(Dialogs.class);
+        TabbedEditor editor = onEdt(() -> new TabbedEditor(dialogs, null));
+        EditorPanel panel = createPanel(dialogs, editor);
+        JFrame frame = showInFrame(panel);
+        try {
+            runOnEdt(() -> frame.setVisible(true));
+            JToggleButton find = findComponent(panel, JToggleButton.class,
+                    button -> "Find text...".equals(button.getToolTipText()));
+            assertFalse(onEdt(find::isSelected));
+
+            triggerButton(find);
+            assertTrue(onEdt(() -> editor.searchBar().isVisible()));
+            assertTrue(onEdt(find::isSelected));
+            triggerButton(find);
+            assertFalse(onEdt(() -> editor.searchBar().isVisible()));
+            assertFalse(onEdt(find::isSelected));
+
+            runOnEdt(() -> panel.getFindAction().actionPerformed(new ActionEvent(panel, 0, "Find")));
+            assertTrue(onEdt(find::isSelected));
+            triggerButton(findComponent(panel, JButton.class,
+                    button -> "Close search".equals(button.getToolTipText())));
+            assertFalse(onEdt(find::isSelected));
+
+            runOnEdt(() -> panel.getReplaceAction().actionPerformed(new ActionEvent(panel, 0, "Replace")));
+            assertTrue(onEdt(find::isSelected));
+        } finally { runOnEdt(panel::dispose); }
+    }
+
+    @Test
+    public void findToolbarUsesStandardButtonSizeAndSpacingAndPaintsCloseHoverWithoutFocus() {
+        LookAndFeel previous = onEdt(UIManager::getLookAndFeel);
+        onEdt(() -> { UIManager.setLookAndFeel(new FlatLightLaf()); return null; });
+        try {
+            Dialogs dialogs = mock(Dialogs.class);
+            TabbedEditor editor = onEdt(() -> new TabbedEditor(dialogs, null));
+            EditorPanel panel = createPanel(dialogs, editor);
+            JFrame frame = showInFrame(panel);
+            try {
+                runOnEdt(() -> { editor.searchBar().showReplace(); frame.validate(); });
+                JToggleButton mainFind = findToggleButtonByTooltip(panel, "Find text...");
+                JToggleButton matchCase = findToggleButtonByTooltip(editor.searchBar(), "Match case");
+                JButton close = findButtonByTooltip(panel, "Close search");
+                JButton replace = findButtonByTooltip(editor.searchBar(), "Replace");
+                runOnEdt(() -> {
+                    JToolBar findToolbar = (JToolBar) matchCase.getParent();
+                    assertEquals(horizontalGaps(mainFind.getParent(), 0, 6),
+                            horizontalGaps(findToolbar, findToolbar.getComponentIndex(matchCase), 6));
+                    assertEquals(horizontalGaps(mainFind.getParent(), 0, 2), horizontalGaps(replace.getParent(), 0, 2));
+                    for (String tooltip : List.of("Close search", "Previous match", "Next match", "Match case",
+                            "Whole word", "Regex", "Preserve case", "Hide replacement controls", "Replace", "Replace All")) {
+                        AbstractButton button = findComponent(editor.searchBar(), AbstractButton.class,
+                                item -> tooltip.equals(item.getToolTipText()));
+                        assertTrue(tooltip, button.getText() == null || button.getText().isEmpty());
+                        assertEquals(tooltip, button.getAccessibleContext().getAccessibleName());
+                        assertEquals(tooltip, mainFind.getSize(), button.getSize());
+                        assertEquals(tooltip, mainFind.getIcon().getIconWidth(), button.getIcon().getIconWidth());
+                        assertEquals(tooltip, mainFind.getIcon().getIconHeight(), button.getIcon().getIconHeight());
+                    }
+                    assertFalse(close.isFocusable());
+
+                    int idle = paintToolbarButtonEdge(close);
+                    close.dispatchEvent(new MouseEvent(close, MouseEvent.MOUSE_ENTERED, 0, 0,
+                            close.getWidth() / 2, close.getHeight() / 2, 0, false));
+                    assertTrue(close.getModel().isRollover());
+                    assertNotEquals(idle, paintToolbarButtonEdge(close));
+                });
+            } finally {
+                runOnEdt(panel::dispose);
+            }
+        } finally {
+            onEdt(() -> { UIManager.setLookAndFeel(previous); return null; });
+        }
+    }
+
+    private List<Integer> horizontalGaps(Container toolbar, int start, int count) {
+        List<Integer> gaps = new ArrayList<>();
+        for (int index = start + 1; index < start + count; index++) {
+            Component previous = toolbar.getComponent(index - 1);
+            gaps.add(toolbar.getComponent(index).getX() - previous.getX() - previous.getWidth());
+        }
+        return gaps;
+    }
+
+    private int paintToolbarButtonEdge(AbstractButton button) {
+        BufferedImage image = new BufferedImage(button.getWidth(), button.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            button.paint(graphics);
+            return image.getRGB(button.getInsets().left - 1, button.getHeight() / 2);
+        } finally {
+            graphics.dispose();
+        }
     }
 
     @Test
@@ -233,11 +336,13 @@ public class EditorPanelTest extends AbstractSwingTest {
                 frame.validate();
             });
             runOnEdt(() -> {});
-            runOnEdt(() -> {
+            int initialOutputHeight = onEdt(() -> {
                 frame.validate();
-                assertEquals(120, split.getBottomComponent().getHeight());
+                int height = split.getBottomComponent().getHeight();
+                assertEquals((split.getHeight() - split.getDividerSize()) / 4, height);
                 split.setDividerLocation(split.getDividerLocation() - 40);
                 frame.validate();
+                return height;
             });
             runOnEdt(() -> {
                 frame.setSize(1100, 750);
@@ -245,7 +350,7 @@ public class EditorPanelTest extends AbstractSwingTest {
             });
             runOnEdt(() -> {
                 frame.validate();
-                assertEquals("Resizing must preserve the user's output height", 160,
+                assertEquals("Resizing must preserve the user's output height", initialOutputHeight + 40,
                         split.getBottomComponent().getHeight());
             });
         } finally { runOnEdt(panel::dispose); }
@@ -320,6 +425,7 @@ public class EditorPanelTest extends AbstractSwingTest {
                 () -> {
                 },
                 () -> CPU.RunState.STATE_STOPPED_BREAK,
+                editor::setPosition,
                 new EmuStudioGui()
         ));
     }

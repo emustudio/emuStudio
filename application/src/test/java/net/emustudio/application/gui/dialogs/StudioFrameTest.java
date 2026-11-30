@@ -32,11 +32,13 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
@@ -86,30 +88,51 @@ public class StudioFrameTest extends AbstractSwingTest {
         assertEquals("Project", onEdt(() -> menuBar.getMenu(2).getText()));
         assertEquals("Help", onEdt(() -> menuBar.getMenu(3).getText()));
         assertEquals(4, onEdt(menuBar::getMenuCount).intValue());
+        JPopupMenu editMenu = onEdt(() -> menuBar.getMenu(1).getPopupMenu());
         List<String> editingItems = onEdt(() -> {
-            List<String> labels = new java.util.ArrayList<>();
-            for (java.awt.Component item : menuBar.getMenu(1).getMenuComponents()) {
+            List<String> labels = new ArrayList<>();
+            for (java.awt.Component item : editMenu.getComponents()) {
                 if (item instanceof JMenuItem) labels.add(((JMenuItem) item).getText());
             }
             return labels;
         });
-        org.junit.Assert.assertTrue(editingItems.containsAll(List.of("Text", "Column Selection Mode", "Go to line / column",
-                "Editor display", "Refactor", "Split view")));
-        org.junit.Assert.assertFalse(editingItems.contains("Selection"));
-        org.junit.Assert.assertFalse(editingItems.contains("Navigate"));
-        org.junit.Assert.assertFalse(editingItems.contains("Editing macros"));
-        org.junit.Assert.assertFalse(editingItems.contains("Find / replace in files…"));
-        JPopupMenu editMenu = onEdt(() -> menuBar.getMenu(1).getPopupMenu());
+        assertTrue(editingItems.containsAll(List.of("Reindent", "Toggle comment", "Column Selection Mode",
+                "Go to line...", "Indentation...", "Token colors...", "Soft wrap", "Split view")));
+        assertFalse(editingItems.contains("Text"));
+        assertFalse(editingItems.contains("Selection"));
+        assertFalse(editingItems.contains("Navigate"));
+        assertFalse(editingItems.contains("Editing macros"));
+        assertFalse(editingItems.contains("Find / replace in files…"));
         JCheckBoxMenuItem columnSelection = findComponent(editMenu, JCheckBoxMenuItem.class,
                 item -> "Column Selection Mode".equals(item.getText()));
         assertEquals(editMenu, onEdt(columnSelection::getParent));
-        JMenu editorDisplay = findComponent(editMenu, JMenu.class,
-                menu -> "Editor display".equals(menu.getText()));
-        assertTrue(onEdt(() -> Arrays.stream(editorDisplay.getMenuComponents())
-                .filter(JMenuItem.class::isInstance)
-                .map(JMenuItem.class::cast)
-                .map(JMenuItem::getText)
-                .noneMatch(label -> "Syntax highlighting".equals(label) || "End-of-line markers".equals(label))));
+        JCheckBoxMenuItem softWrap = findComponent(editMenu, JCheckBoxMenuItem.class,
+                item -> "Soft wrap".equals(item.getText()));
+        assertEquals(editMenu, onEdt(softWrap::getParent));
+        assertFalse(editingItems.contains("Editor display"));
+    }
+
+    @Test
+    public void editMenuAndFindShortcutFollowTheSelectedWorkspace() {
+        StudioFrame frame = createFrame(null);
+        showFrame(frame);
+        JTabbedPane tabs = findComponent(frame.getContentPane(), JTabbedPane.class, pane -> true);
+
+        runOnEdt(() -> {
+            frame.setVisible(true);
+            JMenu edit = frame.getJMenuBar().getMenu(1);
+            assertTrue(edit.isEnabled());
+
+            tabs.setSelectedIndex(1);
+            assertFalse(edit.isEnabled());
+            KeyEvent find = new KeyEvent(frame, KeyEvent.KEY_PRESSED, System.currentTimeMillis(),
+                    RTextArea.getDefaultModifier(), KeyEvent.VK_F, 'f');
+            assertFalse(SwingUtilities.processKeyBindings(find));
+
+            tabs.setSelectedIndex(0);
+            assertTrue(edit.isEnabled());
+            assertTrue(SwingUtilities.processKeyBindings(find));
+        });
     }
 
     @Test
@@ -117,15 +140,21 @@ public class StudioFrameTest extends AbstractSwingTest {
         JFrame frame = showFrame(createFrame(null));
         TextEditorPane pane = findComponent(frame.getContentPane(), TextEditorPane.class, editor -> true);
         JMenu edit = onEdt(() -> frame.getJMenuBar().getMenu(1));
-        JMenu text = findComponent(edit.getPopupMenu(), JMenu.class, item -> "Text".equals(item.getText()));
+        JMenuItem reindent = findComponent(edit.getPopupMenu(), JMenuItem.class, item -> "Reindent".equals(item.getText()));
+        JMenuItem toggleComment = findComponent(edit.getPopupMenu(), JMenuItem.class,
+                item -> "Toggle comment".equals(item.getText()));
         int shortcut = RTextArea.getDefaultModifier();
         boolean mac = RTextArea.isOSX();
-        KeyStroke duplicateKey = KeyStroke.getKeyStroke(KeyEvent.VK_D, shortcut);
         KeyStroke redoKey = KeyStroke.getKeyStroke(KeyEvent.VK_Z, shortcut | KeyEvent.SHIFT_DOWN_MASK);
         KeyStroke deleteKey = KeyStroke.getKeyStroke(mac ? KeyEvent.VK_BACK_SPACE : KeyEvent.VK_Y, shortcut);
 
         runOnEdt(() -> {
-            assertEquals(duplicateKey, text.getItem(0).getAccelerator());
+            assertEquals(edit.getPopupMenu(), reindent.getParent());
+            assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_I, KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK),
+                    reindent.getAccelerator());
+            assertEquals(edit.getPopupMenu(), toggleComment.getParent());
+            assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_SLASH, shortcut), toggleComment.getAccelerator());
+            assertNull(pane.getActionForKeyStroke(KeyStroke.getKeyStroke(KeyEvent.VK_D, shortcut)));
             assertEquals(redoKey, edit.getItem(1).getAccelerator());
             assertEquals(KeyStroke.getKeyStroke(mac ? KeyEvent.VK_W : KeyEvent.VK_F4, shortcut),
                     frame.getJMenuBar().getMenu(0).getItem(2).getAccelerator());
@@ -133,15 +162,12 @@ public class StudioFrameTest extends AbstractSwingTest {
             pane.setText("NOP\nHLT");
             pane.discardAllEdits();
             pane.setCaretPosition(0);
-            invokeEditorBinding(pane, duplicateKey);
-            assertEquals("NOP\nNOP\nHLT", pane.getText());
+            invokeEditorBinding(pane, deleteKey);
+            assertEquals("HLT", pane.getText());
             pane.undoLastAction();
             assertEquals("NOP\nHLT", pane.getText());
             invokeEditorBinding(pane, redoKey);
-            assertEquals("NOP\nNOP\nHLT", pane.getText());
-            pane.setCaretPosition(0);
-            invokeEditorBinding(pane, deleteKey);
-            assertEquals("NOP\nHLT", pane.getText());
+            assertEquals("HLT", pane.getText());
         });
     }
 

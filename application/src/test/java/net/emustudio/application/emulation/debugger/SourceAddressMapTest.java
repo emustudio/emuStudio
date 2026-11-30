@@ -57,7 +57,7 @@ public class SourceAddressMapTest {
     public void pointCompilerMetadataDoesNotInventInstructionCoverage() throws Exception {
         Path source = source("program.asm", "LD A,1\nDB 2\n");
         Compiler compiler = compiler("LD A,1\nDB 2\n", List.of(
-                new SourceToken(Token.RESERVED, 0, "LD", null, null, null)));
+                new SourceToken(Token.RESERVED, 0, "LD")));
         MemoryContext<Byte> memory = memory(8, 1, 8, 0,
                 Map.of(0, Set.of(annotation(source, 1, 0)), 2, Set.of(annotation(source, 2, 0))));
 
@@ -255,7 +255,7 @@ public class SourceAddressMapTest {
         Path source = source("unicode.asm", text);
         int opcodeOffset = text.indexOf("NOP");
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.RESERVED, opcodeOffset, "NOP", null, null, null)));
+                new SourceToken(Token.RESERVED, opcodeOffset, "NOP")));
         // ANTLR compiler column counts code points; the supplementary character occupies one column.
         MemoryContext<Byte> memory = memory(8, 1, 8, 0,
                 Map.of(0, Set.of(annotation(source, 2, 5))));
@@ -270,8 +270,8 @@ public class SourceAddressMapTest {
     public void explicitUtf16AndCodePointConventionsResolveDifferentSupplementaryOffsets() throws Exception {
         String text = "😀AB\n";
         Path source = source("column-units.asm", text);
-        List<Token> tokens = List.of(new SourceToken(Token.RESERVED, 2, "A", null, null, null),
-                new SourceToken(Token.RESERVED, 3, "B", null, null, null));
+        List<Token> tokens = List.of(new SourceToken(Token.RESERVED, 2, "A"),
+                new SourceToken(Token.RESERVED, 3, "B"));
         MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 2))));
         Compiler utf16 = compiler(text, tokens);
         when(utf16.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.UTF16);
@@ -290,7 +290,7 @@ public class SourceAddressMapTest {
         String text = "value EQU 1\n";
         Path source = source("unknown-units.asm", text);
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.SYMBOL_DEFINITION, 0, "value", "value", null, null)));
+                new SourceToken(Token.SYMBOL_DEFINITION, 0, "value", "value", null)));
         when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.UNKNOWN);
         MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 6))));
         DebuggerSession index = session(4, ENGINES.get(memory));
@@ -457,9 +457,9 @@ public class SourceAddressMapTest {
         LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
         when(compiler.createLexer()).thenReturn(lexer);
         when(lexer.analyze("include child.asm\n")).thenReturn(List.of(
-                new SourceToken(Token.INCLUDE_PATH, 8, "child.asm", null, null, null, "child.asm")));
+                new SourceToken(Token.INCLUDE_PATH, 8, "child.asm", null, "child.asm")));
         when(lexer.analyze("include root.asm\n")).thenReturn(List.of(
-                new SourceToken(Token.INCLUDE_PATH, 8, "root.asm", null, null, null, "root.asm")));
+                new SourceToken(Token.INCLUDE_PATH, 8, "root.asm", null, "root.asm")));
 
         SourceInputs inputs = SourceInputs.capture(compiler, root);
         SourceAddressMap.capture(compiler, null, inputs, null, null);
@@ -499,9 +499,9 @@ public class SourceAddressMapTest {
         String text = "entry:\nNOP\nvalue EQU 1\n";
         Path source = source("program.asm", text);
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.SYMBOL_DEFINITION, 0, "entry:", "entry", null, null),
-                new SourceToken(Token.RESERVED, 7, "NOP", null, null, null),
-                new SourceToken(Token.SYMBOL_DEFINITION, 11, "value", "value", null, null)));
+                new SourceToken(Token.SYMBOL_DEFINITION, 0, "entry:", "entry", null),
+                new SourceToken(Token.RESERVED, 7, "NOP"),
+                new SourceToken(Token.SYMBOL_DEFINITION, 11, "value", "value", null)));
         MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 2, 0))));
 
         SourceAddressMap map = capture(compiler, memory, Map.of(source, text));

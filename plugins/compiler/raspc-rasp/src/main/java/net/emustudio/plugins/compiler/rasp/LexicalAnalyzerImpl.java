@@ -57,29 +57,19 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         editingLexer.removeErrorListeners();
         RASPParser parser = new RASPParser(new org.antlr.v4.runtime.CommonTokenStream(editingLexer));
         parser.removeErrorListeners(); parser.rStart();
-        if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix syntax errors before refactoring");
-        char[] chars = source.toCharArray(); reset(chars, 0, chars.length);
+        if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
+        reset(sourceChars, 0, sourceChars.length);
         java.util.List<Token> result = new java.util.ArrayList<>();
         while (hasNext()) {
             Token token = next();
-            String name = token.getType() == Token.LABEL ? token.getText().substring(0, token.getText().length() - 1)
-                    : token.getType() == Token.IDENTIFIER ? token.getText() : null;
-            int type = token.getType() == Token.LABEL ? Token.SYMBOL_DEFINITION
-                    : token.getType() == Token.IDENTIFIER ? Token.SYMBOL_REFERENCE : token.getType();
-            result.add(new net.emustudio.emulib.plugin.compiler.SourceToken(type, token.getOffset(), token.getText(), name,
-                    name == null ? null : "", name == null ? null : ""));
+            if (token.getType() == Token.LABEL) {
+                String text = token.getText();
+                result.add(new net.emustudio.emulib.plugin.compiler.SourceToken(Token.SYMBOL_DEFINITION,
+                        token.getOffset(), text, text.substring(0, text.length() - 1), null));
+            } else {
+                result.add(new net.emustudio.emulib.plugin.compiler.SourceToken(token.getType(), token.getOffset(), token.getText()));
+            }
         }
         return result;
-    }
-
-    @Override
-    public String normalizeSymbolName(String name) { return name.toLowerCase(java.util.Locale.ROOT); }
-
-    @Override
-    public boolean isValidSymbolName(String name) {
-        RASPLexer validation = new RASPLexer(org.antlr.v4.runtime.CharStreams.fromString(name));
-        validation.removeErrorListeners();
-        return validation.nextToken().getType() == RASPLexer.ID_IDENTIFIER
-                && validation.nextToken().getType() == org.antlr.v4.runtime.Token.EOF;
     }
 }

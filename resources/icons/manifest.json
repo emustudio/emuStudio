@@ -56,6 +56,16 @@
     "undo.png": "text/undo.svg",
     "volume.png": "audio/volume.svg"
   },
+  "application/src/main/resources/net/emustudio/application/gui/icons/text": {
+    "close-search.png": "text/close-search.svg",
+    "hide-replacement.png": "text/hide-replacement.svg",
+    "match-case.png": "text/match-case.svg",
+    "match-regex.png": "text/match-regex.svg",
+    "match-whole-word.png": "text/match-whole-word.svg",
+    "preserve-case.png": "text/preserve-case.svg",
+    "replace-all.png": "text/replace-all.svg",
+    "show-replacement.png": "text/show-replacement.svg"
+  },
   "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/gui": {
     "clear-screen.png": "plugins/adm3A-terminal/clear-screen.svg"
   },

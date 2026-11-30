@@ -69,6 +69,7 @@ public class TabbedEditor implements Editor {
 
     private void notifyActiveEditorChanged() {
         updatePaneContext();
+        if (searchBar != null) searchBar.refresh();
         activeEditorChanged.run();
     }
 
@@ -318,6 +319,10 @@ public class TabbedEditor implements Editor {
         activeEditor().setPosition(position);
     }
 
+    public void setCompilerPosition(SourceCodePosition position) {
+        activeEditor().setCompilerPosition(position);
+    }
+
     @Override
     public Optional<File> getCurrentFile() {
         return activeEditor().getCurrentFile();
@@ -417,19 +422,6 @@ public class TabbedEditor implements Editor {
         editors.forEach(editor -> editor.configure(state));
     }
 
-    List<REditor> editors() {
-        return List.copyOf(editors);
-    }
-
-    void activate(REditor editor) {
-        unsplit();
-        int index = editors.indexOf(editor);
-        if (index >= 0) {
-            tabs.setSelectedIndex(index);
-            focusedEditor = editor;
-        }
-    }
-
     public InlineSearchBar searchBar() {
         if (searchBar == null) {
             searchBar = new InlineSearchBar(this::activeEditor);
@@ -460,11 +452,6 @@ public class TabbedEditor implements Editor {
             menu.addSeparator();
             activeEditor().commands().editMenuItems().forEach(menu::add);
             menu.addSeparator();
-            JMenu refactor = new JMenu("Refactor");
-            addCommand(refactor, "Rename symbol…", () -> SourceRefactoring.rename(this))
-                    .setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F6, KeyEvent.SHIFT_DOWN_MASK));
-            addCommand(refactor, "Extract selection…", () -> SourceRefactoring.extract(this));
-            menu.add(refactor);
             JMenu split = new JMenu("Split view");
             addCommand(split, "Split with another file…", () -> split(false));
             addCommand(split, "Split current file", () -> split(true));

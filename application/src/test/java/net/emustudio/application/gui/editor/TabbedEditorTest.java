@@ -5,6 +5,7 @@ package net.emustudio.application.gui.editor;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.junit.Rule;
 import org.junit.Test;
@@ -121,8 +122,11 @@ public class TabbedEditorTest extends AbstractSwingTest {
         when(dialogs.ask(anyString(), eq("Confirmation"))).thenReturn(Dialogs.Answer.CANCEL, Dialogs.Answer.YES);
         TabbedEditor editor = onEdt(() -> editor(dialogs, null, List.of(first, second)));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
-        REditor firstEditor = editor.editors().get(0);
-        runOnEdt(() -> firstEditor.textPane().append("\nRET"));
+        runOnEdt(() -> {
+            tabs.setSelectedIndex(0);
+            editor.activeEditor().textPane().append("\nRET");
+            tabs.setSelectedIndex(1);
+        });
         JButton close = closeButton(tabs, 0);
 
         triggerButton(close);
@@ -153,9 +157,12 @@ public class TabbedEditorTest extends AbstractSwingTest {
         TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class), null, List.of()));
         REditor first = editor.activeEditor();
         runOnEdt(() -> {
+            first.textPane().setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVA);
             first.textPane().setText("first");
             editor.newFile();
-            editor.activeEditor().textPane().setText("second");
+            TextEditorPane second = editor.activeEditor().textPane();
+            second.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVA);
+            second.setText("second");
         });
         JMenu menu = onEdt(() -> {
             JMenu edit = new JMenu("Edit");
@@ -173,11 +180,11 @@ public class TabbedEditorTest extends AbstractSwingTest {
         });
         assertEquals(count, onEdt(menu::getMenuComponentCount).intValue());
         assertEquals("Undo", onEdt(() -> menu.getItem(0).getText()));
-        JMenu text = onEdt(() -> (JMenu) menu.getItem(2));
-        assertEquals("Text", onEdt(text::getText));
-        runOnEdt(() -> text.getItem(0).doClick(0));
+        JMenuItem toggleComment = findComponent(onEdt(menu::getPopupMenu), JMenuItem.class,
+                item -> "Toggle comment".equals(item.getText()));
+        runOnEdt(() -> toggleComment.doClick(0));
         assertEquals("first", onEdt(() -> first.textPane().getText()));
-        assertEquals("second\nsecond", onEdt(() -> editor.activeEditor().textPane().getText()));
+        assertEquals("//second", onEdt(() -> editor.activeEditor().textPane().getText()));
     }
 
     @Test
@@ -185,7 +192,7 @@ public class TabbedEditorTest extends AbstractSwingTest {
         Path file = source("program.asm", "NOP");
         TabbedEditor first = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
         assertTrue(onEdt(() -> first.openFile(file)));
-        runOnEdt(() -> first.editors().forEach(REditor::dispose));
+        runOnEdt(() -> first.activeEditor().dispose());
 
         TabbedEditor reopened = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
         JTabbedPane tabs = (JTabbedPane) reopened.getView();

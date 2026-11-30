@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Show replacement controls</title>
+  <defs>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#9fc6ed"/>
+      <stop offset="1" stop-color="#568ac2"/>
+    </linearGradient>
+  </defs>
+  <path d="M7 4.75 9.2 2.55l8.1 8.1a.5.5 0 0 1 0 .7l-8.1 8.1L7 17.25 13.25 11Z"
+        fill="url(#blue)" stroke="#204a87" stroke-linejoin="round"/>
+  <path d="m8.3 4.8.9-.9 7.1 7.1" fill="none" stroke="#dbeafa" stroke-linecap="round"/>
+</svg>

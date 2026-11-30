@@ -10,6 +10,7 @@ import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.debugger.DebugTableImpl;
 import net.emustudio.application.gui.debugger.DebugTableModel;
+import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -295,7 +296,8 @@ public class SourceNavigationTest extends AbstractSwingTest {
             CountDownLatch compiled = new CountDownLatch(1);
             runOnEdt(() -> {
                 f.compileAction = new CompileAction(computer, mock(Dialogs.class), f.editor,
-                        () -> CPU.RunState.STATE_STOPPED_BREAK, new JTextArea(), () -> {});
+                        () -> CPU.RunState.STATE_STOPPED_BREAK,
+                        new CompilerOutputPanel(new EmuStudioGui(), f.editor::setPosition), () -> {});
                 f.compileAction.addPropertyChangeListener(event -> {
                     if ("enabled".equals(event.getPropertyName()) && f.compileAction.isEnabled()) compiled.countDown();
                 });
@@ -480,7 +482,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 int start = text.indexOf(name), end = text.indexOf('\n', start);
                 tokens.add(definition(name, start));
                 int opcode = text.indexOf("nop", start);
-                if (opcode >= 0 && opcode < end) tokens.add(new SourceToken(Token.RESERVED, opcode, "nop", null, null, null));
+                if (opcode >= 0 && opcode < end) tokens.add(new SourceToken(Token.RESERVED, opcode, "nop"));
             }
             when(lexer.analyze(anyString())).thenReturn(tokens);
             session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
@@ -571,7 +573,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         private Token definition(String value, int offset) {
             return new SourceToken(Token.SYMBOL_DEFINITION, offset, value,
-                    value.substring(0, value.length() - 1), "", "");
+                    value.substring(0, value.length() - 1), null);
         }
     }
 }
