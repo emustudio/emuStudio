@@ -9,6 +9,8 @@ plugins {
   id 'jacoco'
 }
 
+apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
+
 configurations {
   extraLibs
   extraLibsRuntime
@@ -73,11 +75,6 @@ dependencies {
   providedRuntime project(":plugins:device:audiotape-player")
   providedRuntime project(":plugins:device:audio-ay3_8910-chip")
 
-  testImplementation(libs.cacioTta) {
-    exclude group: 'org.assertj', module: 'assertj-swing-junit'
-    exclude group: 'org.junit.jupiter', module: 'junit-jupiter'
-    exclude group: 'org.junit.jupiter', module: 'junit-jupiter-engine'
-  }
   testImplementation libs.junit
   testImplementation libs.mockito
   testImplementation libs.slf4JSimple
@@ -342,32 +339,9 @@ distributions {
 }
 
 test {
-  // Cacio uses OpenJDK AWT internals that differ in IntelliJ's JetBrains Runtime.
-  javaLauncher = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(11)
-    vendor = JvmVendorSpec.ADOPTIUM
-  }
-  systemProperty 'java.awt.headless', 'false'
-  systemProperty 'awt.toolkit', 'com.github.caciocavallosilano.cacio.ctc.CTCToolkit'
-  systemProperty 'java.awt.graphicsenv', 'com.github.caciocavallosilano.cacio.ctc.CTCGraphicsEnvironment'
-  systemProperty 'cacio.managed.screensize', '1600x1200'
-  jvmArgs([
-          '--add-exports=java.desktop/java.awt=ALL-UNNAMED',
-          '--add-exports=java.desktop/java.awt.peer=ALL-UNNAMED',
-          '--add-exports=java.desktop/sun.awt.image=ALL-UNNAMED',
-          '--add-exports=java.desktop/sun.java2d=ALL-UNNAMED',
-          '--add-exports=java.desktop/java.awt.dnd.peer=ALL-UNNAMED',
-          '--add-exports=java.desktop/sun.awt=ALL-UNNAMED',
-          '--add-exports=java.desktop/sun.awt.event=ALL-UNNAMED',
-          '--add-exports=java.desktop/sun.awt.datatransfer=ALL-UNNAMED',
-          '--add-exports=java.base/sun.security.action=ALL-UNNAMED',
-          '--add-opens=java.base/java.util=ALL-UNNAMED',
-          '--add-opens=java.desktop/java.awt=ALL-UNNAMED',
-          '--add-opens=java.desktop/sun.java2d=ALL-UNNAMED',
-          '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
-  ])
   finalizedBy jacocoTestReport // report is always generated after tests run
 }
+
 jacocoTestReport {
   dependsOn test // tests are required to run before generating the report
 }

@@ -2,11 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.audio.AudioSink;
 import net.emustudio.plugins.device.ay38910.audio.RecordingAudioSink;
 import org.junit.Test;
 
+import static net.emustudio.plugins.device.ay38910.AyPortWiring.SPECTRUM_DATA;
+import static net.emustudio.plugins.device.ay38910.AyPortWiring.SPECTRUM_SELECT;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class Ay38910ChipTest {
@@ -14,31 +19,106 @@ public class Ay38910ChipTest {
     private static final int CPU_CLOCK_HZ = CPU_CLOCK_KHZ * 1000;
 
     @Test
-    public void testRegisterWritesAreMaskedAndReadable() {
+    public void testWiringNormalizesMixedHexadecimalInput() {
+        String selectPort = "1234";
+        String dataPort = "0XFFFF";
+        String readbackPorts = " 12ab, 0x0000 ";
+        String mask = "FFFF";
+
+        AyPortWiring wiring = AyPortWiring.parse(selectPort, dataPort, readbackPorts, mask);
+
+        assertEquals("0x1234", wiring.selectText());
+        assertEquals("0xFFFF", wiring.dataText());
+        assertEquals("0x12AB, 0x0000", wiring.readbackText());
+    }
+
+    @Test
+    public void testWiringReportsWhichFieldContainsAnAddressAboveSixteenBits() {
+        String outOfRangeReadback = "10000";
+
+        AyPortWiring.InvalidWiringException error = assertThrows(AyPortWiring.InvalidWiringException.class,
+                () -> AyPortWiring.parse("FFFD", "BFFD", outOfRangeReadback, "C002"));
+
+        assertEquals(AyPortWiring.Field.READBACK_PORTS, error.field);
+    }
+
+    @Test
+    public void testSavingWiringRejectsAMaskThatMakesBothWritePortsMatch() {
+        String lowByteOnlyMask = "00FF";
+        AyPortWiring wiring = AyPortWiring.parse("FFFD", "BFFD", "FFFD", lowByteOnlyMask);
+
+        AyPortWiring.InvalidWiringException error = assertThrows(AyPortWiring.InvalidWiringException.class,
+                () -> wiring.save(PluginSettings.UNAVAILABLE));
+
+        assertEquals(AyPortWiring.Field.ADDRESS_MASK, error.field);
+    }
+
+    @Test
+    public void testSinclairReadsTheMaskedRegisterThroughTheSelectPortOnly() {
         Ay38910Chip chip = silentChip();
+        chip.write(SPECTRUM_SELECT, (byte) 1);
 
-        chip.write(Ay38910Chip.SELECT_REGISTER_PORT, (byte) 0x01);
-        chip.write(Ay38910Chip.DATA_PORT, (byte) 0xFF);
+        chip.write(SPECTRUM_DATA, (byte) 0xFF);
 
-        chip.write(Ay38910Chip.SELECT_REGISTER_PORT, (byte) 0x01);
-        assertEquals(0x0F, chip.read(Ay38910Chip.SELECT_REGISTER_PORT) & 0xFF);
-        // The data port (0xBFFD) is write-only; reading it must not return the register value.
-        assertEquals(0xFF, chip.read(Ay38910Chip.DATA_PORT) & 0xFF);
+        assertEquals(0x0F, chip.read(SPECTRUM_SELECT) & 0xFF);
+        assertEquals(0xFF, chip.read(SPECTRUM_DATA) & 0xFF);
     }
 
     @Test
     public void testRegisterSelectDataAndReadAliases() {
-        Ay38910Chip chip = silentChip();
+        Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
+                () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.SINCLAIR.wiring);
         int[] selectPorts = {0xFFFD, 0xFEFD, 0xDFFD, 0xC001};
         int[] dataPorts = {0xBFFD, 0xBEFD, 0x9FFD, 0x8001};
         for (int i = 0; i < selectPorts.length; i++) {
+            int coarseTonePeriod = i + 1;
+            // Start on register 0 so every select alias must actually switch registers.
+            chip.write(SPECTRUM_SELECT, (byte) 0);
+
             chip.write(selectPorts[i], (byte) 1);
-            chip.write(dataPorts[i], (byte) (0xF0 | i));
+            chip.write(dataPorts[i], (byte) (0xF0 | coarseTonePeriod));
+            chip.write(SPECTRUM_SELECT, (byte) 1);
+
             for (int selectPort : selectPorts) {
-                assertEquals(i, chip.read(selectPort) & 0xFF);
+                assertEquals(String.format("Read via 0x%04X after write via 0x%04X", selectPort, dataPorts[i]),
+                        coarseTonePeriod, chip.read(selectPort) & 0xFF);
             }
             assertEquals(0xFF, chip.read(dataPorts[i]) & 0xFF);
         }
+    }
+
+    @Test
+    public void testDefaultWiringUsesSinclairAliases() {
+        AyPortWiring wiring = AyPortWiring.load(PluginSettings.UNAVAILABLE);
+
+        assertTrue(wiring.readsRegister(0xC001));
+        assertTrue(wiring.acceptsWrite(0x8001));
+        assertFalse(wiring.readsRegister(0x8001));
+        assertFalse(wiring.readsRegister(0x3FFD));
+    }
+
+    @Test
+    public void testAmstradReadsTheSelectedRegisterThroughBothPortAliases() {
+        Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
+                () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.AMSTRAD.wiring);
+
+        writeRegister(chip, 0, 0x72);
+
+        assertEquals(0x72, chip.read(0xC001) & 0xFF);
+        assertEquals(0x72, chip.read(0x8001) & 0xFF);
+    }
+
+    @Test
+    public void testTimexIgnoresTheHighAddressByteAndReadsOnlyThroughItsDataPort() {
+        Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
+                () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.TIMEX.wiring);
+
+        chip.write(0xABF5, (byte) 1);
+        chip.write(0xCDF6, (byte) 0x73);
+
+        assertEquals(0x03, chip.read(0xFFF6) & 0xFF);
+        assertEquals(0xFF, chip.read(0xFFF5) & 0xFF);
+        assertFalse(AyPortWiring.Preset.TIMEX.wiring.readsRegister(0xFFF5));
     }
 
     @Test
@@ -49,23 +129,25 @@ public class Ay38910ChipTest {
         for (int port : new int[]{0x7FFD, 0x3FFD, 0xFFFE, 0xBFFE, 0xFFFF, 0xBFFF}) {
             chip.write(port, (byte) 1);
             chip.write(port, (byte) 0x56);
-            assertEquals(0x12, chip.read(Ay38910Chip.SELECT_REGISTER_PORT) & 0xFF);
+
+            assertEquals(0x12, chip.read(SPECTRUM_SELECT) & 0xFF);
             assertEquals(0xFF, chip.read(port) & 0xFF);
         }
-        chip.write(Ay38910Chip.SELECT_REGISTER_PORT, (byte) 1);
-        assertEquals(3, chip.read(Ay38910Chip.SELECT_REGISTER_PORT) & 0xFF);
+        chip.write(SPECTRUM_SELECT, (byte) 1);
+        assertEquals(3, chip.read(SPECTRUM_SELECT) & 0xFF);
     }
 
     @Test
     public void testOutdDataPortAliasProducesAudio() {
         RecordingAudioSink sink = new RecordingAudioSink();
-        Ay38910Chip chip = new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ);
-        int[][] registers = {{0, 0x20}, {1, 0}, {7, 0x38}, {8, 0x0F}};
-        for (int[] register : registers) {
-            chip.write(Ay38910Chip.SELECT_REGISTER_PORT, (byte) register[0]);
-            // OUTD decrements B before output: BC=BFFD becomes BEFD on the address bus.
-            chip.write(0xBEFD, (byte) register[1]);
-        }
+        Ay38910Chip chip = chipWithSink(sink);
+        // OUTD decrements B before output, so BC=BFFD appears on the bus as BEFD.
+        int blockOutputPort = 0xBEFD;
+        writeRegister(chip, blockOutputPort, 0, 0x20);
+        writeRegister(chip, blockOutputPort, 1, 0x00);
+        writeRegister(chip, blockOutputPort, 7, 0x38);
+        writeRegister(chip, blockOutputPort, 8, 0x0F);
+
         chip.passedCycles(100_000);
         chip.close();
         assertTrue(hasPositive(sink.toShortArray()));
@@ -75,7 +157,7 @@ public class Ay38910ChipTest {
     @Test
     public void testToneGenerationProducesPositiveAndNegativeSamples() {
         RecordingAudioSink sink = new RecordingAudioSink();
-        Ay38910Chip chip = new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ);
+        Ay38910Chip chip = chipWithSink(sink);
 
         writeRegister(chip, 0, 0x20);
         writeRegister(chip, 1, 0x00);
@@ -93,7 +175,7 @@ public class Ay38910ChipTest {
     @Test
     public void testSampleRateMatchesConfiguredOutputRate() {
         RecordingAudioSink sink = new RecordingAudioSink();
-        Ay38910Chip chip = new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ);
+        Ay38910Chip chip = chipWithSink(sink);
 
         writeRegister(chip, 0, 0x20);
         writeRegister(chip, 7, 0b00111000);
@@ -111,7 +193,7 @@ public class Ay38910ChipTest {
     @Test
     public void testEnvelopeModeChangesAmplitudeOverTime() {
         RecordingAudioSink sink = new RecordingAudioSink();
-        Ay38910Chip chip = new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ);
+        Ay38910Chip chip = chipWithSink(sink);
 
         writeRegister(chip, 0, 0x10);
         writeRegister(chip, 1, 0x00);
@@ -149,12 +231,21 @@ public class Ay38910ChipTest {
     }
 
     private static void writeRegister(Ay38910Chip chip, int register, int value) {
-        chip.write(Ay38910Chip.SELECT_REGISTER_PORT, (byte) register);
-        chip.write(Ay38910Chip.DATA_PORT, (byte) value);
+        writeRegister(chip, SPECTRUM_DATA, register, value);
+    }
+
+    private static void writeRegister(Ay38910Chip chip, int dataPort, int register, int value) {
+        chip.write(SPECTRUM_SELECT, (byte) register);
+        chip.write(dataPort, (byte) value);
     }
 
     private static Ay38910Chip silentChip() {
-        return new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ);
+        return chipWithSink(AudioSink.NULL);
+    }
+
+    private static Ay38910Chip chipWithSink(AudioSink sink) {
+        return new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ,
+                AyPortWiring.load(PluginSettings.UNAVAILABLE));
     }
 
     private static boolean hasPositive(short[] samples) {

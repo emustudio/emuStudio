@@ -12,9 +12,15 @@ import net.emustudio.emulib.audio.AudioSink;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.ay38910.gui.Ay38910Gui;
+import net.emustudio.plugins.device.ay38910.gui.AyPortSettingsDialog;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.JFrame;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntPredicate;
 
 import static net.emustudio.plugins.device.ay38910.Ay38910Chip.DEFAULT_SAMPLE_RATE;
 
@@ -27,7 +33,10 @@ import static net.emustudio.plugins.device.ay38910.Ay38910Chip.DEFAULT_SAMPLE_RA
                 + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/audio-ay3_8910-chip"
 )
 public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
+
     private final boolean guiSupported;
+    private final List<Integer> attachedPorts = new ArrayList<>();
     private Ay38910Chip chip;
     private Ay38910Gui gui;
     private Context8080 cpu;
@@ -40,18 +49,40 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        // For the sake of generalization we allow to connect this chip also to 8080 CPU
         this.cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
+        AyPortWiring wiring;
         try {
-            this.chip = new Ay38910Chip(AudioSink.open(DEFAULT_SAMPLE_RATE, Ay38910Chip.CHANNELS), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency);
-            if (!cpu.attachDevice(Ay38910Chip.DATA_PORT & 0xFF, chip)) {
-                throw new PluginInitializationException(
-                        "AY-3-8910 cannot be attached to CPU port 0xFD (hardware conflict?)"
-                );
+            wiring = AyPortWiring.load(settings);
+        } catch (IllegalArgumentException e) {
+            throw new PluginInitializationException("Invalid AY-3-8910 port wiring.", e);
+        }
+        chip = new Ay38910Chip(openAudio(), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency, wiring);
+        IntPredicate reads = wiring::readsRegister;
+        IntPredicate writes = wiring::acceptsWrite;
+        try {
+            for (int port = 0; port < 0x100; port++) {
+                if (!wiring.decodesLowPort(port)) {
+                    continue;
+                }
+                if (!cpu.attachDevice(port, chip, reads, writes)) {
+                    throw new PluginInitializationException(
+                            String.format("AY-3-8910 cannot be attached to CPU port 0x%02X.", port));
+                }
+                attachedPorts.add(port);
             }
             cpu.addPassedCyclesListener(chip);
+        } catch (PluginInitializationException | RuntimeException e) {
+            releaseChip();
+            throw e;
+        }
+    }
+
+    private AudioSink openAudio() {
+        try {
+            return AudioSink.open(DEFAULT_SAMPLE_RATE, Ay38910Chip.CHANNELS);
         } catch (LineUnavailableException | IllegalArgumentException e) {
-            throw new PluginInitializationException("AY-3-8910 tone output is unavailable", e);
+            LOGGER.warn("AY-3-8910 tone output is unavailable; continuing without sound", e);
+            return AudioSink.NULL;
         }
     }
 
@@ -64,16 +95,34 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        cpu.removePassedCyclesListener(chip);
-        cpu.detachDevice(Ay38910Chip.DATA_PORT & 0xFF);
-
         if (gui != null) {
             gui.destroy();
             gui = null;
         }
+        releaseChip();
+    }
+
+    private void releaseChip() {
         if (chip != null) {
+            cpu.removePassedCyclesListener(chip);
+            attachedPorts.forEach(port -> cpu.detachDevice(port, chip));
+            attachedPorts.clear();
             chip.close();
+            chip = null;
         }
+    }
+
+    @Override
+    public void showSettings(JFrame parent) {
+        if (guiSupported) {
+            new AyPortSettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI())
+                    .setVisible(true);
+        }
+    }
+
+    @Override
+    public boolean isShowSettingsSupported() {
+        return guiSupported;
     }
 
     @Override
