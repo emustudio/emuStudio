@@ -7,6 +7,7 @@ import net.emustudio.cpu.testsuite.memory.MemoryStub;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.Before;
@@ -15,6 +16,7 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
@@ -26,6 +28,7 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerBrainduck compiler;
     protected MemoryStub<Byte> memoryStub;
+    protected final MemoryAnnotations annotations = new MemoryAnnotations();
     private int errorCount;
 
     @Before
@@ -38,6 +41,7 @@ public abstract class AbstractCompilerTest {
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
 
         errorCount = 0;
@@ -51,7 +55,7 @@ public abstract class AbstractCompilerTest {
         compiler.initialize();
     }
 
-    protected void compile(String content) throws Exception {
+    protected Path compile(String content) throws Exception {
         File sourceFile = folder.newFile();
         Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
 
@@ -60,6 +64,7 @@ public abstract class AbstractCompilerTest {
         if (errorCount > 0) {
             throw new Exception("Compilation failed with " + errorCount + " errors");
         }
+        return sourceFile.toPath();
     }
 
     void assertProgram(int... bytes) {

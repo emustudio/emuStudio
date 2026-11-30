@@ -5,7 +5,9 @@ package net.emustudio.plugins.compiler.ram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Label;
 import net.emustudio.plugins.compiler.ram.ast.Value;
@@ -15,6 +17,7 @@ import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +55,27 @@ public class CompilerTest extends AbstractCompilerTest {
     public void testCreateLexer() {
         LexicalAnalyzer lexer = compiler.createLexer();
         assertNotNull(lexer);
+    }
+
+    @Test
+    public void reversePublishesInstructionPositionsAndRecompilingReplacesThem() throws Exception {
+        Path source = Path.of("src/main/examples/reverse.ram").toAbsolutePath();
+        Path output = folder.newFile("reverse.bram").toPath();
+        compiler.compile(source, Optional.of(output));
+
+        assertEquals(RamInstruction.Opcode.JZ, memoryStub.read(4).getOpcode());
+        assertEquals(1, annotations.at(4).size());
+        MemoryAnnotations.Entry jump = annotations.at(4).get(0);
+        assertEquals("source", jump.kind);
+        assertEquals(SourceCodePosition.of(13, 2, source.toString()), jump.source);
+        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
+
+        annotations.put(new MemoryAnnotations.Entry(1, 0, 4, 5, "CODE", "user annotation", null));
+        compile("HALT");
+
+        assertEquals("source", annotations.at(0).get(0).kind);
+        assertEquals(1, annotations.at(4).size());
+        assertEquals("user annotation", annotations.at(4).get(0).text);
     }
 
     @Test

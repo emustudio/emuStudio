@@ -9,21 +9,20 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.HierarchyEvent;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferStrategy;
 import java.util.Arrays;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static java.awt.RenderingHints.*;
 
-public class DisplayCanvas extends Canvas implements AutoCloseable {
+public class DisplayCanvas extends Canvas {
     private static final Logger LOGGER = LoggerFactory.getLogger(DisplayCanvas.class);
     private static final Color FOREGROUND = new Color(255, 255, 255);
     private static final Color BACKGROUND = Color.BLACK;
     private final Timer repaintTimer;
     private final Display display; // not owning this
-    private final AtomicBoolean painting = new AtomicBoolean(false);
     private volatile Dimension size = new Dimension(0, 0);
     private volatile Dimension minimumSize = new Dimension(0, 0);
 
@@ -38,15 +37,29 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         PaintCycle paintCycle = new PaintCycle();
         this.repaintTimer = new Timer(1000 / 60, e -> paintCycle.run()); // 60 HZ
         this.repaintTimer.setCoalesce(true);
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                updatePainting();
+            }
+        });
     }
 
-    public void start() {
-        if (painting.compareAndSet(false, true)) {
-            createBufferStrategy(2);
-            this.repaintTimer.restart();
+    private void updatePainting() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::updatePainting);
+            return;
+        }
+        if (isShowing()) {
+            repaintTimer.start();
+        } else {
+            repaintTimer.stop();
+            // AWT can retain the strategy after removing the canvas peer.
+            BufferStrategy strategy = getBufferStrategy();
+            if (strategy != null) {
+                strategy.dispose();
+            }
         }
     }
-
 
     @Override
     public Dimension getPreferredSize() {
@@ -78,14 +91,8 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         size = newSize;
     }
 
-    @Override
-    public void close() {
-        repaintTimer.stop();
-        painting.set(false);
-    }
-
-    public class PaintCycle implements Runnable {
-        private BufferStrategy strategy;
+    private class PaintCycle implements Runnable {
+        private boolean repaintPending;
         private char[] videoMemory = new char[0];
         private int[] attributeMemory = new int[0];
         private Point cursorPoint = new Point();
@@ -99,9 +106,29 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
 
         @Override
         public void run() {
-            strategy = getBufferStrategy();
-            if (painting.get() && strategy != null && refreshFrame()) {
-                paint();
+            if (!isShowing()) {
+                return;
+            }
+            try {
+                BufferStrategy strategy = getBufferStrategy();
+                if (strategy == null) {
+                    createBufferStrategy(2);
+                    strategy = getBufferStrategy();
+                    repaintPending = true;
+                }
+                if (refreshFrame()) {
+                    repaintPending = true;
+                }
+                if (repaintPending) {
+                    paint(strategy);
+                    repaintPending = false;
+                }
+            } catch (IllegalStateException e) {
+                if (isShowing()) {
+                    LOGGER.warn("Could not paint VT100 display", e);
+                }
+            } catch (RuntimeException e) {
+                LOGGER.warn("Could not paint VT100 display", e);
             }
         }
 
@@ -140,7 +167,7 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
             return true;
         }
 
-        protected void paint() {
+        private void paint(BufferStrategy strategy) {
             Dimension dimension = this.dimension;
             Graphics2D graphics = null;
             try {
@@ -240,12 +267,6 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
                     } while (strategy.contentsRestored());
                     strategy.show();
                 } while (strategy.contentsLost());
-            } catch (IllegalStateException e) {
-                if (painting.get()) {
-                    LOGGER.warn("Could not paint VT100 display", e);
-                }
-            } catch (RuntimeException e) {
-                LOGGER.warn("Could not paint VT100 display", e);
             } finally {
                 if (graphics != null) {
                     graphics.dispose();

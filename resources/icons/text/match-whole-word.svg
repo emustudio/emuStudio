@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Match whole word</title>
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff3a5"/>
+      <stop offset="1" stop-color="#e5b920"/>
+    </linearGradient>
+  </defs>
+  <path d="M2 3.5h3.1l2.1 8.1 2.55-8.1h2.5l2.55 8.1 2.1-8.1H20l-3.45 11.8h-2.9L11 7.65l-2.65 7.65h-2.9Z"
+        fill="url(#gold)" stroke="#745700" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M2.4 16.6v2.8h17.2v-2.8" fill="none" stroke="#204a87" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2.4 16.6v2.55h17.2V16.6" fill="none" stroke="#8eb9e3" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

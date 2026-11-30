@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Preserve case</title>
+  <defs>
+    <linearGradient id="green" x2="0" y2="1">
+      <stop stop-color="#c3e37a"/>
+      <stop offset="1" stop-color="#8cb33b"/>
+    </linearGradient>
+  </defs>
+  <path d="M5 13.8 7.6 6.2h1.9l2.65 7.6h-2l-.49-1.55H7.43L7 13.8ZM7.83 10.9h1.41l-.72-2.55Z
+           M16.1 9.1h1.75v4.7H16.1v-.44c-.33.4-.8.61-1.42.61-1.32 0-2.23-1.03-2.23-2.56s.91-2.53 2.23-2.53c.62 0 1.09.2 1.42.6Zm-.85 1.14c-.59 0-.91.45-.91 1.17s.32 1.18.91 1.18.88-.46.88-1.18-.29-1.17-.88-1.17Z"
+        fill="#9ec5eb" fill-rule="evenodd" stroke="#204a87" stroke-width=".65" stroke-linejoin="round"/>
+  <path d="M3.6 12.6a7.6 7.6 0 0 0 13.2 3.78l-1.36-1.3 5.02-.84-.76 5.01-1.35-1.29A9.75 9.75 0 0 1 1.5 13Z"
+        fill="url(#green)" stroke="#4e680d" stroke-width=".8" stroke-linejoin="round"/>
+  <path d="M2.55 13.4a8.8 8.8 0 0 0 11.1 5.92" fill="none" stroke="#e3f1be" stroke-width=".7" stroke-linecap="round"/>
+</svg>

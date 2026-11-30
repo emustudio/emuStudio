@@ -27,7 +27,8 @@ public class MemoryTableTest {
     public void setUp() {
         tableModel = new MemoryTableModel(TestMemoryContextFactory.create(65536, 2, 4));
         metadata.put(new MemoryAnnotations.Entry(1, 1, 1, 2, "label", "<start>", null));
-        metadata.put(new MemoryAnnotations.Entry(1, 2, 2, 3, "emuStudio.user/label", "Label & details", null));
+        metadata.put(new MemoryAnnotations.Entry(Long.MIN_VALUE, 2, 2, 4, "CODE", "Label & details", null));
+        metadata.put(new MemoryAnnotations.Entry(Long.MIN_VALUE, 3, 4, 6, "DATA", "buffer", null));
     }
 
     @Test(expected = NullPointerException.class)
@@ -88,7 +89,14 @@ public class MemoryTableTest {
         JLabel instruction = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3);
         assertEquals(new Color(255, 204, 204), instruction.getBackground());
         assertTrue(instruction.getToolTipText().contains("Current instruction"));
-        JLabel empty = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4);
+        assertTrue(instruction.getToolTipText().contains("Label &amp; details"));
+        JLabel dataStart = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4);
+        assertTrue(dataStart.getToolTipText().contains("Label: buffer"));
+        assertFalse(dataStart.getToolTipText().contains("Label &amp; details"));
+        JLabel dataEnd = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 5), 0, 5);
+        assertEquals(new Color(230, 230, 230), dataEnd.getBackground());
+        assertTrue(dataEnd.getToolTipText().contains("Label: buffer"));
+        JLabel empty = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 6), 0, 6);
         assertNull(empty.getToolTipText());
     }
 

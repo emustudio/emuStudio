@@ -18,7 +18,9 @@ import javax.swing.*;
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
         title = "RAM Program Tape",
-        description = "Read-only program tape for abstract RAM machine."
+        description = "Stores the compiled instruction tape for the abstract RAM machine. "
+                + "Inspect instruction addresses and labels in the memory window, or load a compiled program image. The CPU accesses data registers through a separate storage tape."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ram/ram-mem"
 )
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {

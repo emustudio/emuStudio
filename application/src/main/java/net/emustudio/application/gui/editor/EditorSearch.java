@@ -7,13 +7,13 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import java.util.*;
 import java.util.regex.*;
 
-/** Immutable preview: replacements always use the text that was searched. */
+/** Finds matches and applies replacements in the source editor. */
 final class EditorSearch {
     static final class Match {
         final int start, end;
-        final String before, after;
-        Match(int start, int end, String before, String after) {
-            this.start = start; this.end = end; this.before = before; this.after = after;
+        final String after;
+        Match(int start, int end, String after) {
+            this.start = start; this.end = end; this.after = after;
         }
     }
 
@@ -29,7 +29,7 @@ final class EditorSearch {
         while (matcher.find()) {
             String after = regex ? expandReplacement(matcher, replacement) : replacement;
             if (preserveCase) after = preserve(matcher.group(), after);
-            result.add(new Match(matcher.start(), matcher.end(), matcher.group(), after));
+            result.add(new Match(matcher.start(), matcher.end(), after));
         }
         return result;
     }
@@ -73,23 +73,6 @@ final class EditorSearch {
                     + after.substring(1).toLowerCase(Locale.ROOT);
         }
         return after;
-    }
-
-    static String apply(String original, List<Match> matches) {
-        int previousEnd = 0;
-        for (Match match : matches) {
-            if (match.start < previousEnd || match.end < match.start || match.end > original.length()
-                    || !original.substring(match.start, match.end).equals(match.before)) {
-                throw new IllegalArgumentException("Replacement ranges overlap or do not match the source snapshot");
-            }
-            previousEnd = match.end;
-        }
-        StringBuilder result = new StringBuilder(original);
-        for (int i = matches.size() - 1; i >= 0; i--) {
-            Match match = matches.get(i);
-            result.replace(match.start, match.end, match.after);
-        }
-        return result.toString();
     }
 
     /** Replaces matches in the editor as one undoable edit. */

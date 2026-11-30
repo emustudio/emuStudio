@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram.ast;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
@@ -76,6 +77,16 @@ public class Program {
         for (RamInstruction instruction : instructions) {
             memory.write(instruction.getAddress(), instruction);
         }
+    }
+
+    public List<MemoryAnnotations.Entry> sourceAnnotations(long ownerId) {
+        List<MemoryAnnotations.Entry> annotations = new ArrayList<>(instructions.size());
+        for (Instruction instruction : instructions) {
+            int address = instruction.getAddress();
+            SourceCodePosition position = new SourceCodePosition(instruction.line, instruction.column, fileName);
+            annotations.add(new MemoryAnnotations.Entry(ownerId, address, address, address + 1, "source", "", position));
+        }
+        return annotations;
     }
 
     public void saveToFile(Path filename) throws IOException {

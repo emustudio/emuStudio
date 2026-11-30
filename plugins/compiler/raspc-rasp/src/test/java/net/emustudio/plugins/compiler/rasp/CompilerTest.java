@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.rasp;
 
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -11,6 +12,7 @@ import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +22,19 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompilerTest extends AbstractCompilerTest {
+
+    @Test
+    public void mapsTheLastInstructionWrittenAtEachOpcodeAddress() throws Exception {
+        Path source = compile("org 21\nHALT\norg 20\n    LOAD =2\norg 22\nHALT\norg 22\n  HALT\n");
+
+        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
+        assertProgram(4, 2, HALT);
+        assertEquals(2, annotations.all().size());
+        assertEquals("source", annotations.at(20).get(0).kind);
+        assertEquals(SourceCodePosition.of(4, 4, source.toString()), annotations.at(20).get(0).source);
+        assertTrue(annotations.at(21).isEmpty());
+        assertEquals(SourceCodePosition.of(8, 2, source.toString()), annotations.at(22).get(0).source);
+    }
 
     @Test
     public void testJmpInstruction() throws Exception {

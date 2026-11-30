@@ -2,10 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem.ast;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.ssem.SSEMParser;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
@@ -39,6 +43,18 @@ public class Program {
 
     public Map<Integer, Instruction> getInstructions() {
         return Collections.unmodifiableMap(instructions);
+    }
+
+    public List<MemoryAnnotations.Entry> sourceAnnotations(long ownerId) {
+        List<MemoryAnnotations.Entry> annotations = new ArrayList<>(instructions.size());
+        forEach((line, instruction) -> {
+            if (instruction.tokenType != SSEMParser.NUM && instruction.tokenType != SSEMParser.BNUM) {
+                int address = line * 4;
+                annotations.add(new MemoryAnnotations.Entry(ownerId, address, address, address + 1,
+                        "source", "", instruction.position));
+            }
+        });
+        return annotations;
     }
 
     public String toString() {

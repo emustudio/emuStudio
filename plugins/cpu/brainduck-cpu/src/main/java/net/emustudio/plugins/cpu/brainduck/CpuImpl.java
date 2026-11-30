@@ -21,7 +21,13 @@ import org.slf4j.LoggerFactory;
 import javax.swing.*;
 import java.io.IOException;
 
-@PluginRoot(type = PLUGIN_TYPE.CPU, title = "BrainDuck CPU", description = "BrainDuck CPU emulator")
+@PluginRoot(
+        type = PLUGIN_TYPE.CPU,
+        title = "BrainDuck CPU",
+        description = "Executes BrainDuck instructions compiled from brainfuck source. "
+                + "The CPU moves a data pointer across byte memory and uses the connected terminal for input and output. The status panel shows the instruction pointer, data pointer, and active cell."
+                + "\n\nhttps://www.emustudio.net/documentation/user/brainduck/cpu"
+)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private static final Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);

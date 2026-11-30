@@ -29,7 +29,9 @@ import java.util.List;
 @PluginRoot(
         type = PLUGIN_TYPE.CPU,
         title = "Random Access Machine (RAM)",
-        description = "Emulator of abstract RAM machine"
+        description = "Runs programs for the abstract Random Access Machine (RAM). "
+                + "It reads instructions from the program tape and uses separate input, output, and register tapes. The status panel shows where execution is in the program."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ram/ram-cpu"
 )
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {

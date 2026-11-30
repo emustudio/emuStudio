@@ -20,10 +20,13 @@ import java.awt.Dimension;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 public class ViewComputerDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(ViewComputerDialog.class);
+    private static final Pattern DESCRIPTION_LINK = Pattern.compile("\\R\\R(https?://\\S+)\\s*\\z");
 
     private final VirtualComputer computer;
     private final List<Device> devices;
@@ -41,6 +44,8 @@ public class ViewComputerDialog extends DialogBase {
     private JLabel lblVersion;
     private JTextArea txtDescription;
     private JPanel descriptionPanel, metadataPanel;
+    private JButton btnDocumentation;
+    private String documentationUrl;
 
     public ViewComputerDialog(JFrame parent, VirtualComputer computer, AppSettings appSettings, Dialogs dialogs, EmuStudioGui gui) {
         super(parent, "Computer information preview", true);
@@ -69,13 +74,12 @@ public class ViewComputerDialog extends DialogBase {
         boolean available = plugin != null && config != null;
         descriptionPanel.setVisible(available);
         metadataPanel.setVisible(available);
+        showDescription(available ? plugin.getDescription() : null);
         if (plugin != null && config != null) {
             lblName.setText(plugin.getTitle());
             lblVersion.setText(plugin.getVersion());
             lblFileName.setText(config.getPluginFile());
             lblCopyright.setText(plugin.getCopyright());
-            txtDescription.setText(plugin.getDescription());
-            txtDescription.setCaretPosition(0);
             lblCopyright.setVisible(true);
             lblVersion.setVisible(true);
             lblFileName.setVisible(true);
@@ -87,6 +91,21 @@ public class ViewComputerDialog extends DialogBase {
             lblFileName.setVisible(false);
             txtDescription.setVisible(false);
         }
+    }
+
+    private void showDescription(String description) {
+        String text = Objects.requireNonNullElse(description, "");
+        Matcher link = DESCRIPTION_LINK.matcher(text);
+        if (link.find()) {
+            documentationUrl = link.group(1);
+            text = text.substring(0, link.start());
+        } else {
+            documentationUrl = null;
+        }
+        txtDescription.setText(text);
+        txtDescription.setCaretPosition(0);
+        btnDocumentation.setToolTipText(documentationUrl);
+        btnDocumentation.setVisible(documentationUrl != null);
     }
 
     @Override
@@ -107,6 +126,12 @@ public class ViewComputerDialog extends DialogBase {
         txtDescription.setWrapStyleWord(true);
         txtDescription.setFont(UIManager.getFont("Label.font"));
         txtDescription.getAccessibleContext().setAccessibleName("Plugin description");
+        btnDocumentation = new JButton("User documentation");
+        btnDocumentation.addActionListener(e -> {
+            if (documentationUrl != null) {
+                gui.openWebPage(this, btnDocumentation.getText(), documentationUrl);
+            }
+        });
         lblCategory = gui.labelBold("CPU information");
 
         cmbDevice.addActionListener(e -> {
@@ -182,15 +207,15 @@ public class ViewComputerDialog extends DialogBase {
         infoToolbar.add(btnDevice);
 
         for (java.awt.Component component : infoToolbar.getComponents()) component.setFocusable(true);
-        descriptionPanel = gui.section("Description", "insets dialog", "[grow]", "[grow]");
-        descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240");
+        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "[grow][]");
+        descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240, wrap");
+        descriptionPanel.add(btnDocumentation, "gap top 6");
 
         JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "[][][][][][grow]");
         infoPanel.add(lblCategory, "wrap, gapbottom 6");
         infoPanel.add(lblSelectDevice, "split 2");
         infoPanel.add(cmbDevice, "grow, wrap");
         infoPanel.add(lblName, "wrap");
-        infoPanel.add(descriptionPanel, "growx, wrap");
         metadataPanel = gui.panel("insets 0, hidemode 3", "[][grow]", "[][][]");
         metadataPanel.add(gui.label("Version"));
         metadataPanel.add(lblVersion, "growx, wrap");
@@ -198,6 +223,7 @@ public class ViewComputerDialog extends DialogBase {
         metadataPanel.add(lblFileName, "growx, wrap");
         metadataPanel.add(lblCopyright, "span, growx");
         infoPanel.add(metadataPanel, "growx, wrap");
+        infoPanel.add(descriptionPanel, "growx, wrap");
 
         JPanel infoTab = gui.panel("insets dialog", "[][grow]", "[grow]");
         infoTab.add(infoToolbar, "grow");

@@ -40,22 +40,25 @@ public class Program {
         this.inputs.add(input);
     }
 
-    public Map<Integer, Integer> compile() {
+    public Map<Integer, Integer> compile(Map<Integer, SourceCodePosition> sourcePositions) {
         Map<Integer, Integer> compiled = new HashMap<>();
 
         for (Instruction instruction : instructions) {
             check(instruction);
-            compiled.put(instruction.address, instruction.opcode);
-            if (instruction.operand != null) {
-                compiled.put(instruction.address + 1, instruction.operand);
+            int address = instruction.address;
+            SourceCodePosition position = new SourceCodePosition(instruction.line, instruction.column, fileName);
+            Integer operand = instruction.operand;
+            if (instruction.id != null) {
+                operand = getLabel(instruction.id)
+                        .orElseThrow(() -> new CompileException(position, "Label is not defined")).getAddress();
             }
 
-            if (instruction.id != null) {
-                Optional<Label> label = getLabel(instruction.id);
-                if (label.isEmpty()) {
-                    throw new CompileException(new SourceCodePosition(instruction.line, instruction.column, fileName), "Label is not defined");
-                }
-                compiled.put(instruction.address + 1, label.get().getAddress());
+            compiled.put(address, instruction.opcode);
+            sourcePositions.put(address, position);
+            if (operand != null) {
+                compiled.put(address + 1, operand);
+                // A later ORG can put an operand on a previously emitted opcode.
+                sourcePositions.remove(address + 1);
             }
         }
         return compiled;

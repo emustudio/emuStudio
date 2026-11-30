@@ -7,8 +7,6 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
-import java.awt.*;
-import java.net.URI;
 import java.util.Objects;
 
 import static net.emustudio.application.Resources.getCopyright;
@@ -61,19 +59,7 @@ public class AboutDialog extends DialogBase {
     private JButton link(String text, String address) {
         JButton button = new JButton(text);
         button.setToolTipText(address);
-        button.addActionListener(event -> {
-            try {
-                if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
-                    throw new UnsupportedOperationException();
-                Desktop.getDesktop().browse(URI.create(address));
-            } catch (Exception e) {
-                JTextField location = new JTextField(address);
-                location.setEditable(false);
-                location.selectAll();
-                JOptionPane.showMessageDialog(this,
-                        new Object[]{"Open this address in your browser:", location}, text, JOptionPane.INFORMATION_MESSAGE);
-            }
-        });
+        button.addActionListener(event -> gui.openWebPage(this, text, address));
         return button;
     }
 }

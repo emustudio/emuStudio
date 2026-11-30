@@ -5,9 +5,11 @@ package net.emustudio.plugins.compiler.ssem;
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
 import net.emustudio.cpu.testsuite.memory.MemoryStub;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.Before;
@@ -17,6 +19,7 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
@@ -30,6 +33,7 @@ public class SSEMCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     private SSEMCompiler compiler;
     private MemoryStub<Byte> memoryStub;
+    private final MemoryAnnotations annotations = new MemoryAnnotations();
     private int errorCount;
 
     @Before
@@ -41,6 +45,7 @@ public class SSEMCompilerTest {
         replay(pool);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
 
         errorCount = 0;
@@ -53,7 +58,7 @@ public class SSEMCompilerTest {
         compiler.initialize();
     }
 
-    private void compile(String content) throws Exception {
+    private Path compile(String content) throws Exception {
         File sourceFile = folder.newFile();
         Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
 
@@ -62,6 +67,7 @@ public class SSEMCompilerTest {
         if (errorCount > 0) {
             throw new Exception("Compilation failed with " + errorCount + " errors");
         }
+        return sourceFile.toPath();
     }
 
     private void assertProgram(int... bytes) {
@@ -99,6 +105,22 @@ public class SSEMCompilerTest {
     public void testSTO() throws Exception {
         compile("00 STO 22\n");
         assertProgram(0x68, 0x6, 0, 0);
+    }
+
+    @Test
+    public void mapsInstructionsAtWordStartAddressesAcrossCompilations() throws Exception {
+        Path source = compile("02 start\n01 NUM 5\n02   STP\n03 BNUM 10\n");
+
+        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
+        assertEquals(1, annotations.all().size());
+        MemoryAnnotations.Entry stop = annotations.at(8).get(0);
+        assertEquals("source", stop.kind);
+        assertEquals(SourceCodePosition.of(3, 5, source.toString()), stop.source);
+
+        compile("00 STP");
+
+        assertTrue(annotations.at(8).isEmpty());
+        assertEquals(1, annotations.at(0).size());
     }
 
     @Test

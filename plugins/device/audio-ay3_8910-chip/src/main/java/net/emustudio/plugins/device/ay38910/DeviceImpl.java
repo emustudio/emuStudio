@@ -22,7 +22,9 @@ import static net.emustudio.plugins.device.ay38910.Ay38910Chip.DEFAULT_SAMPLE_RA
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
         title = "Audio AY-3-8910 Chip",
-        description = "AY-3-8910 programmable sound generator for ZX Spectrum style bus wiring."
+        description = "Emulates the General Instrument AY-3-8910 programmable sound generator. "
+                + "The ZX Spectrum 48K + AY configuration uses it for three-channel sound. Guest programs control tones, noise, and envelopes through the chip's registers."
+                + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/audio-ay3_8910-chip"
 )
 public class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;

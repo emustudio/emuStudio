@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Regular expression</title>
+  <defs>
+    <linearGradient id="violet" x2="0" y2="1">
+      <stop stop-color="#cfacd0"/>
+      <stop offset="1" stop-color="#9271a2"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 3.7h2.7v4.45l3.85-2.22 1.35 2.34-3.85 2.23 3.85 2.22-1.35 2.34-3.85-2.22v4.45H12v-4.45l-3.85 2.22-1.35-2.34 3.85-2.22L6.8 8.27l1.35-2.34L12 8.15Z"
+        fill="url(#violet)" stroke="#5c3566" stroke-linejoin="round"/>
+  <path d="M12.9 8.9V4.7m2.2 4.25 3.1-1.8m-7.15 1.9-2.6-1.52"
+        fill="none" stroke="#eedbed" stroke-width=".8" stroke-linecap="round"/>
+  <circle cx="4.15" cy="16.55" r="2.15" fill="#ad8cba" stroke="#5c3566"/>
+  <path d="M3.45 16a.85.85 0 0 1 1-.53" fill="none" stroke="#eedbed" stroke-width=".75" stroke-linecap="round"/>
+</svg>

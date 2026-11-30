@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -31,7 +32,9 @@ import java.util.Optional;
 @PluginRoot(
         type = PLUGIN_TYPE.COMPILER,
         title = "RAM Machine Assembler",
-        description = "RAM machine assembler"
+        description = "Assembles programs for the abstract Random Access Machine (RAM). "
+                + "Programs can read and write tapes, address registers directly or indirectly, and jump conditionally. The assembler can save a compiled program image."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ram/ramc-ram"
 )
 @SuppressWarnings("unused")
 public class CompilerRAM extends AbstractCompiler {
@@ -80,6 +83,8 @@ public class CompilerRAM extends AbstractCompiler {
             if (memory != null) {
                 memory.clear();
                 program.loadIntoMemory(memory);
+                Optional.ofNullable(applicationApi.getAnnotations())
+                        .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
                 info("Compiled file was loaded into program memory.");
             } else {
                 warning("Memory is not available");
@@ -90,6 +95,11 @@ public class CompilerRAM extends AbstractCompiler {
     @Override
     protected String getOutputExtension() {
         return "bram";
+    }
+
+    @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
     }
 
     @Override

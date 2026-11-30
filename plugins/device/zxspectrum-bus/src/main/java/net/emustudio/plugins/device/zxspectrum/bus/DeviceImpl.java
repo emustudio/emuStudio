@@ -70,7 +70,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public String getDescription() {
-        return bus.getProfile().displayName + " Bus";
+        return "Connects the CPU, memory, and peripherals for the " + bus.getProfile().displayName + ". "
+                + "It routes memory and port accesses and emulates bus contention and floating-bus reads."
+                + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus";
     }
 
 }

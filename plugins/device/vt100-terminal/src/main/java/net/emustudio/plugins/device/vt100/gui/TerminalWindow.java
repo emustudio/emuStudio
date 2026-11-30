@@ -48,15 +48,6 @@ public class TerminalWindow extends DialogBase {
         setLocationRelativeTo(parent);
     }
 
-    public void startPainting() {
-        this.canvas.start();
-    }
-
-    public void destroy() {
-        this.canvas.close();
-        this.dispose();
-    }
-
     @Override
     protected boolean shouldCloseOnEscape() {
         return false;

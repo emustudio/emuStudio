@@ -1,13 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
      SPDX-License-Identifier: GPL-3.0-or-later -->
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
-<defs>
- <linearGradient id="blue" x2="0" y2="1"><stop stop-color="#729fcf"/><stop offset="1" stop-color="#3465a4"/></linearGradient>
- <linearGradient id="green" x2="0" y2="1"><stop stop-color="#8ae234"/><stop offset="1" stop-color="#4e9a06"/></linearGradient>
- <linearGradient id="gray" x2="0" y2="1"><stop stop-color="#eeeeec"/><stop offset="1" stop-color="#888a85"/></linearGradient>
- <linearGradient id="red" x2="0" y2="1"><stop stop-color="#ef2929"/><stop offset="1" stop-color="#a40000"/></linearGradient>
- <linearGradient id="orange" x2="0" y2="1"><stop stop-color="#fce94f"/><stop offset="1" stop-color="#f57900"/></linearGradient>
- </defs>
-<rect x="2.5" y="2.5" width="17" height="14" rx="2" fill="url(#gray)" stroke="#555753"/><rect x="4.5" y="4.5" width="13" height="9" fill="url(#blue)" stroke="#204a87"/><path d="M13 6H8v5h5 M8 8.5h4" stroke="#fce94f" stroke-width="1.4" fill="none"/><path d="M9 17v2h4v-2 M5 20h12" fill="none" stroke="#555753" stroke-width="1.5"/>
+<!-- Artwork from ../../logo/symbol.svg -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 29.727280 28.654556">
+    <path d="M7.000000 16.300003L23.000000 16.300003L23.000000 0.300003L7.000000 0.300003Z"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.454544;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M9.909088 13.390915L20.090912 13.390915L20.090912 3.209091L9.909088 3.209091Z"
+          style="stroke:rgb(100.000000%,100.000000%,100.000000%); stroke-width: 1.454544;fill: rgb(100.000000%,100.000000%,100.000000%);"></path>
+    <path d="M1.000000 27.500000L29.000000 27.500000L29.000000 19.500000L1.000000 19.500000Z"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.454544;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M3.597397 25.162872l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M3.597397 23.482864l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M3.597397 21.802856l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M5.277405 25.162872l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M5.277405 23.482864l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M5.277405 21.802856l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M6.957413 25.162872l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M6.957413 23.482864l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M6.957413 21.802856l0 0"
+          style="stroke:rgb(100.000000%,84.313965%,0.000000%); stroke-width: 1.142853;stroke-linecap: round;stroke-linejoin: round;stroke-miterlimit: 10.000000;fill: none;"></path>
+    <path d="M18.333344 22.357147L18.333344 23.500000L19.476196 23.500000L26.142868 23.500000L26.142868 22.357147L25.000015 22.357147Z"
+          style="fill: rgb(100.000000%,84.313965%,0.000000%);stroke: none;"></path>
 </svg>

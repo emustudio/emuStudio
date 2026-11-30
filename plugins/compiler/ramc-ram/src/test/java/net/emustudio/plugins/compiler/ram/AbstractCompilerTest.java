@@ -5,6 +5,7 @@ package net.emustudio.plugins.compiler.ram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
@@ -26,6 +27,7 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerRAM compiler;
     protected MemoryStub memoryStub;
+    protected final MemoryAnnotations annotations = new MemoryAnnotations();
     private int errorCount;
 
     @Before
@@ -38,6 +40,7 @@ public abstract class AbstractCompilerTest {
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
 
         errorCount = 0;

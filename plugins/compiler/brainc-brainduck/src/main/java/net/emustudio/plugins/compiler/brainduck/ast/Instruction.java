@@ -3,15 +3,17 @@
 package net.emustudio.plugins.compiler.brainduck.ast;
 
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.brainduck.BraincParser;
 
 import java.util.Map;
 
 public class Instruction {
 
+    final SourceCodePosition position;
     private final int instructionCode;
 
-    public Instruction(int tokenType) {
+    public Instruction(int tokenType, SourceCodePosition position) {
         Map<Integer, Integer> tokenCodes = Map.of(
                 BraincParser.HALT, 0,
                 BraincParser.INC, 1,
@@ -24,6 +26,7 @@ public class Instruction {
                 BraincParser.ENDL, 8
         );
         this.instructionCode = tokenCodes.get(tokenType);
+        this.position = position;
     }
 
     public void generateCode(IntelHEX hex) {

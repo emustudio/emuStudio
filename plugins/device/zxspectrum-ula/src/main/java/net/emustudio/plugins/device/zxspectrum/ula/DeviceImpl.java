@@ -22,7 +22,9 @@ import java.awt.event.WindowEvent;
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
         title = "ZX Spectrum ULA",
-        description = "ULA (Uncommitted Logic Array) handles ZX Spectrum keyboard, video, and beeper I/O."
+        description = "Emulates the ZX Spectrum's Uncommitted Logic Array (ULA). "
+                + "It draws the screen and border, reads the keyboard matrix, and handles beeper and cassette I/O. Open its window to use the Spectrum display and keyboard."
+                + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-ula"
 )
 public class DeviceImpl extends AbstractPlugin implements Device {
 

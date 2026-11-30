@@ -20,7 +20,9 @@ import javax.swing.*;
 @PluginRoot(
         type = PLUGIN_TYPE.CPU,
         title = "Intel 8080 CPU",
-        description = "Emulator of Intel 8080 CPU"
+        description = "Emulates the Intel 8080, the 8-bit processor used in the Altair 8800. "
+                + "It executes 8080 instructions, handles interrupts and port I/O, and lets you inspect registers and flags, step through code, or adjust the clock speed."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/8080-cpu"
 )
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {

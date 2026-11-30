@@ -32,6 +32,9 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class ViewComputerDialogTest extends AbstractSwingTest {
+    private static final String CPU_DOCS = "https://example.org/cpu-guide";
+    private static final String DEVICE_DOCS = "https://example.net/device-guide#setup";
+
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -45,15 +48,27 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
 
             JComboBox<?> deviceCombo = findComponent(dialog, JComboBox.class, combo -> true);
             JTextArea description = findComponent(dialog, JTextArea.class, area -> true);
+            JButton documentation = findComponent(dialog, JButton.class, button -> "User documentation".equals(button.getText()));
 
             assertFalse(onEdt(deviceCombo::isVisible));
             assertEquals("CPU description", onEdt(description::getText));
             findLabel(dialog, "Demo computer");
-            findLabel(dialog, "Z80 CPU");
+            JLabel title = findLabel(dialog, "Z80 CPU");
             findLabel(dialog, "cpu.jar");
-            findLabel(dialog, "1.0");
-            findLabel(dialog, "CPU copyright");
+            JLabel version = findLabel(dialog, "1.0");
+            JLabel copyright = findLabel(dialog, "CPU copyright");
             findLabel(dialog, "CPU information");
+
+            runOnEdt(() -> {
+                int titleY = SwingUtilities.convertPoint(title, 0, 0, dialog).y;
+                int versionY = SwingUtilities.convertPoint(version, 0, 0, dialog).y;
+                int copyrightY = SwingUtilities.convertPoint(copyright, 0, 0, dialog).y;
+                int descriptionY = SwingUtilities.convertPoint(description, 0, 0, dialog).y;
+                int documentationY = SwingUtilities.convertPoint(documentation, 0, 0, dialog).y;
+                assertTrue("Plugin metadata should follow the title", titleY < versionY);
+                assertTrue("Description should follow the plugin metadata", copyrightY < descriptionY);
+                assertTrue("Documentation should follow the description", descriptionY < documentationY);
+            });
         }
     }
 
@@ -64,12 +79,14 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings);
 
             showDialog(dialog);
+            JButton documentation = findComponent(dialog, JButton.class, button -> "User documentation".equals(button.getText()));
             triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
 
             JComboBox<?> deviceCombo = findComponent(dialog, JComboBox.class, combo -> true);
             JTextArea description = findComponent(dialog, JTextArea.class, area -> true);
 
             assertTrue(onEdt(deviceCombo::isVisible));
+            assertFalse(onEdt(documentation::isVisible));
             assertEquals(0, onEdt(deviceCombo::getSelectedIndex).intValue());
             assertEquals("Device description", onEdt(description::getText));
             findLabel(dialog, "Terminal");
@@ -77,6 +94,27 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             findLabel(dialog, "2.0");
             findLabel(dialog, "Device copyright");
             findLabel(dialog, "Device information");
+        }
+    }
+
+    @Test
+    public void documentationOpensTheSelectedPluginsGuide() throws Exception {
+        try (ComputerConfig computerConfig = createComputerConfig()) {
+            DialogFixture fixture = createFixture(computerConfig);
+            when(fixture.computer.getDevices().get(0).getDescription())
+                    .thenReturn("Device description\r\n\r\n" + DEVICE_DOCS);
+            EmuStudioGui gui = spy(new EmuStudioGui());
+            doNothing().when(gui).openWebPage(any(), anyString(), anyString());
+            ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings, gui);
+            showDialog(dialog);
+
+            JButton documentation = findComponent(dialog, JButton.class, button -> "User documentation".equals(button.getText()));
+            triggerButton(documentation);
+            verify(gui).openWebPage(dialog, "User documentation", CPU_DOCS);
+
+            triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
+            triggerButton(documentation);
+            verify(gui).openWebPage(dialog, "User documentation", DEVICE_DOCS);
         }
     }
 
@@ -108,9 +146,13 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
     }
 
     private ViewComputerDialog createDialog(VirtualComputer computer, AppSettings appSettings) {
+        return createDialog(computer, appSettings, new EmuStudioGui());
+    }
+
+    private ViewComputerDialog createDialog(VirtualComputer computer, AppSettings appSettings, EmuStudioGui gui) {
         return onEdt(() -> {
             ViewComputerDialog dialog = new ViewComputerDialog(
-                    new JFrame(), computer, appSettings, mock(Dialogs.class), new EmuStudioGui()
+                    new JFrame(), computer, appSettings, mock(Dialogs.class), gui
             );
             dialog.setModal(false);
             return dialog;
@@ -127,7 +169,7 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
         when(cpu.getTitle()).thenReturn("Z80 CPU");
         when(cpu.getVersion()).thenReturn("1.0");
         when(cpu.getCopyright()).thenReturn("CPU copyright");
-        when(cpu.getDescription()).thenReturn("CPU description");
+        when(cpu.getDescription()).thenReturn("CPU description\n\n" + CPU_DOCS);
 
         Device device = mock(Device.class);
         when(device.getTitle()).thenReturn("Terminal");

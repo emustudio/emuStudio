@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -34,7 +35,9 @@ import static net.emustudio.emulib.Numbers.formatHex;
 @PluginRoot(
         type = PLUGIN_TYPE.COMPILER,
         title = "SSEM Assembler",
-        description = "Assembler of SSEM computer language"
+        description = "Assembles programs for the Manchester Small-Scale Experimental Machine (SSEM). "
+                + "Use labels and directives to place instructions and data in the store, or run the standalone assembler to produce a binary image."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ssem/as-ssem"
 )
 @SuppressWarnings("unused")
 public class SSEMCompiler extends AbstractCompiler {
@@ -76,24 +79,27 @@ public class SSEMCompiler extends AbstractCompiler {
             CodeGenerator codeGenerator = new CodeGenerator();
             ByteBuffer code = codeGenerator.generateCode(program);
 
+            int programLocation = program.getStartLine() * 4;
             if (code.hasRemaining()) {
                 writeToFile(code, outputPath);
-                writeToMemory(code);
+                info(String.format(
+                        "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
+                        outputPath, formatHex(programLocation, 4)
+                ));
+                writeToMemory(code, program);
             }
-
-            int programLocation = program.getStartLine() * 4;
             applicationApi.setProgramLocation(programLocation);
-
-            info(String.format(
-                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                    outputPath, formatHex(programLocation, 4)
-            ));
         }
     }
 
     @Override
     protected String getOutputExtension() {
         return "bssem";
+    }
+
+    @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
     }
 
     @Override
@@ -127,7 +133,7 @@ public class SSEMCompiler extends AbstractCompiler {
         }
     }
 
-    private void writeToMemory(ByteBuffer code) {
+    private void writeToMemory(ByteBuffer code, Program program) {
         if (memory != null) {
             code.rewind();
             code.position(4); // First 4 bytes is start line
@@ -135,6 +141,9 @@ public class SSEMCompiler extends AbstractCompiler {
             code.get(data);
             memory.clear();
             memory.write(0, Numbers.nativeBytesToBytes(data));
+            Optional.ofNullable(applicationApi.getAnnotations())
+                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
+            info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");
         }

@@ -26,7 +26,13 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "VT100 Terminal", description = "VT100-terminal device")
+@PluginRoot(
+        type = PLUGIN_TYPE.DEVICE,
+        title = "VT100 Terminal",
+        description = "Emulates a DEC VT100 text terminal with ANSI cursor and screen controls. "
+                + "Use it to type into guest programs and view their output. The terminal also supports file-based input and output."
+                + "\n\nhttps://www.emustudio.net/documentation/user/brainduck/terminal"
+)
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
@@ -86,7 +92,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         terminalSettings.destroy();
         keyboard.close();
         if (terminalGUI != null) {
-            terminalGUI.destroy();
+            terminalGUI.dispose();
         }
         display.close();
     }
@@ -110,7 +116,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } else if (terminalSettings.isGuiSupported()) {
             terminalGUI = new TerminalWindow(parent, display, applicationApi.getDialogs(), (KeyboardGui) keyboard, applicationApi.getGUI());
             GUI.addKeyListenerRecursively(terminalGUI, (KeyboardGui) keyboard);
-            terminalGUI.startPainting();
             guiIOset = true;
             terminalGUI.setVisible(true);
         }

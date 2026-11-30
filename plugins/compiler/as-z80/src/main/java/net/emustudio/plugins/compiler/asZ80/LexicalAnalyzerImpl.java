@@ -193,25 +193,6 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
     }
 
     @Override
-    public String normalizeSymbolName(String name) { return name.toLowerCase(java.util.Locale.ROOT); }
-
-    @Override
-    public boolean isValidSymbolName(String name) {
-        AsZ80Lexer validation = new AsZ80Lexer(org.antlr.v4.runtime.CharStreams.fromString(name));
-        validation.removeErrorListeners();
-        return validation.nextToken().getType() == AsZ80Lexer.ID_IDENTIFIER
-                && validation.nextToken().getType() == org.antlr.v4.runtime.Token.EOF;
-    }
-
-    @Override
-    public java.util.List<String> getExtractionKinds() { return java.util.List.of("Macro", "Subroutine (uses stack)"); }
-
-    @Override
-    public String extract(String source, int start, int end, String name, String kind) {
-        return net.emustudio.plugins.compiler.as8080.SourceAnalysis.extract(source, start, end, name, kind, this::analyze, "jp");
-    }
-
-    @Override
     public Token next() {
         Token token = super.next();
         if (token.getType() == Token.WHITESPACE) return token;
@@ -219,7 +200,7 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
             includePath = false;
             String text = token.getText();
             return new net.emustudio.emulib.plugin.compiler.SourceToken(Token.INCLUDE_PATH, token.getOffset(), text,
-                    null, null, null, text.substring(1, text.length() - 1));
+                    null, text.substring(1, text.length() - 1));
         }
         includePath = token.getType() == Token.PREPROCESSOR && token.getText().equalsIgnoreCase("include");
         return token;

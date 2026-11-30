@@ -19,7 +19,9 @@ import java.util.Optional;
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
         title = "RASP Memory",
-        description = "RASP memory containing the program as well as the data"
+        description = "Stores a RASP program and its data in the same memory. "
+                + "Use the memory window to inspect or edit numeric words and load a compiled program image. Changes can affect either instructions or data."
+                + "\n\nhttps://www.emustudio.net/documentation/user/rasp/rasp-mem"
 )
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private final MemoryContextImpl context;

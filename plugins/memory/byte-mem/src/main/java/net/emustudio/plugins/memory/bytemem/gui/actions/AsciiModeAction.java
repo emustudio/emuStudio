@@ -17,6 +17,7 @@ public class AsciiModeAction extends AbstractAction {
 
     public AsciiModeAction(MemoryTableModel tableModel, JToggleButton btnAsciiMode) {
         super("Toggle ASCII mode", loadIcon(ICON_FILE, AsciiModeAction.class));
+        putValue(SHORT_DESCRIPTION, "Toggle ASCII mode");
         this.tableModel = Objects.requireNonNull(tableModel);
         this.btnAsciiMode = Objects.requireNonNull(btnAsciiMode);
     }
