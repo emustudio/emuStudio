@@ -19,7 +19,6 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Objects;
 
-import static javax.swing.Action.SHORT_DESCRIPTION;
 import static net.emustudio.emulib.Numbers.formatBinary;
 import static net.emustudio.emulib.application.ui.GUI.loadIcon;
 
@@ -98,7 +97,6 @@ public class MemoryGui extends DialogBase {
         AsciiModeAction asciiModeAction = new AsciiModeAction(tableModel, btnAsciiMode);
         btnAsciiMode.setAction(asciiModeAction);
         btnAsciiMode.setHideActionText(true);
-        btnAsciiMode.setToolTipText(String.valueOf(asciiModeAction.getValue(SHORT_DESCRIPTION)));
         btnAsciiMode.setFocusable(false);
 
         this.eraseMemoryAction = new EraseMemoryAction(

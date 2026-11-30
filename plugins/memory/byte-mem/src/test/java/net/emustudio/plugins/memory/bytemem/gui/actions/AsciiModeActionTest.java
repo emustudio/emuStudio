@@ -27,6 +27,13 @@ public class AsciiModeActionTest {
         new AsciiModeAction(tableModel, null);
     }
     @Test
+    public void testShowsTooltipOnButton() {
+        JToggleButton button = new JToggleButton();
+        button.setAction(new AsciiModeAction(tableModel, button));
+        button.setHideActionText(true);
+        assertEquals("Toggle ASCII mode", button.getToolTipText());
+    }
+    @Test
     public void testActionPerformedTogglesAsciiModeOn() {
         JToggleButton btn = new JToggleButton();
         btn.setSelected(true);
