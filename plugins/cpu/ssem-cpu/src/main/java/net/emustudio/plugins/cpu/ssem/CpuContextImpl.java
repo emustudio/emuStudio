@@ -18,7 +18,4 @@ final class CpuContextImpl extends AbstractCPUContext {
     }
 
     @Override public boolean isPassedCyclesSupported() { return false; }
-    void publishState(net.emustudio.emulib.plugin.cpu.CPU.RunState state, int instructionLocation, float frequencyKhz) {
-        fireStateChanged(state, instructionLocation, frequencyKhz);
-    }
 }

@@ -16,16 +16,20 @@ import org.junit.Test;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
 
 public class CpuImplTest {
     private CpuImpl cpu;
     private CPUContext context;
+    private MemoryContext<Byte> memory;
 
     @SuppressWarnings("unchecked")
     @Before
     public void setup() throws PluginInitializationException {
         ContextPool contextPool = createNiceMock(ContextPool.class);
-        MemoryContext<Byte> memory = createMock(MemoryContext.class);
+        memory = createMock(MemoryContext.class);
         expect(memory.getCellTypeClass()).andReturn(Byte.class).anyTimes();
         replay(memory);
         expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
@@ -60,6 +64,18 @@ public class CpuImplTest {
         cpu.getEngine().PC = 42;
 
         assertEquals(42, context.getInstructionLocation());
+    }
+
+    @Test
+    public void stepPublishesAddressFalloutAndRethrowsTheOriginalFailure() {
+        IndexOutOfBoundsException failure = new IndexOutOfBoundsException("instruction fetch outside memory");
+        reset(memory);
+        expect(memory.read(0x1000)).andThrow(failure);
+        replay(memory);
+        cpu.reset(0x1000);
+
+        assertSame(failure, assertThrows(IndexOutOfBoundsException.class, cpu::step));
+        assertEquals(STATE_STOPPED_ADDR_FALLOUT, context.getRunState());
     }
 
     @Test

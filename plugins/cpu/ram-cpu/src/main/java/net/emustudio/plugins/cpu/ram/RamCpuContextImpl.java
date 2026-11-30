@@ -26,10 +26,6 @@ public class RamCpuContextImpl extends AbstractCPUContext implements RamCpuConte
         return engine == null ? -1 : engine.IP.get();
     }
 
-    void publishState(net.emustudio.emulib.plugin.cpu.CPU.RunState state, int instructionLocation, float frequencyKhz) {
-        fireStateChanged(state, instructionLocation, frequencyKhz);
-    }
-
     private final ContextPool contextPool;
     private AbstractTapeContext inputTape;
     private AbstractTapeContext outputTape;

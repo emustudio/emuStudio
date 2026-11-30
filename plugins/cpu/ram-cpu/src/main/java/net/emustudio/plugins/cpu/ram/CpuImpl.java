@@ -72,7 +72,8 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         return new RamStatusPanel(this, context.getInputTape(), context.getOutputTape(), applicationApi.getGUI(), context);
     }
 
-    private boolean setInstructionLocationInternal(int location) {
+    @Override
+    protected boolean setInstructionLocationInternal(int location) {
         return engine.setInstructionLocation(location);
     }
 
@@ -95,11 +96,13 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         context.destroy();
     }
 
-    private void resetInternal(int location) {
+    @Override
+    protected void resetInternal(int location) {
         engine.reset(location);
     }
 
-    private RunState executeInternal() {
+    @Override
+    protected RunState executeInternal() {
         while (!Thread.currentThread().isInterrupted()) {
             try {
                 RunState tmpRunState = stepInternal();
@@ -118,7 +121,8 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         return RunState.STATE_RUNNING;
     }
 
-    private RunState stepInternal() throws IOException {
+    @Override
+    protected RunState stepInternal() throws IOException {
         return engine.step();
     }
 
@@ -136,48 +140,8 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         return disassembler;
     }
 
-    private void publishState(RunState state) {
-        context.publishState(state, context.getInstructionLocation(), context.getCpuFrequencyKhz());
-    }
-
-    private void internalStateChanged() {
-        publishState(context.getRunState());
-    }
-
     @Override
-    public RunState execute() {
-        RunState result = RunState.STATE_STOPPED_BAD_INSTR;
-        publishState(RunState.STATE_RUNNING);
-        try {
-            result = executeInternal();
-            return result;
-        } finally {
-            publishState(result == RunState.STATE_RUNNING ? RunState.STATE_STOPPED_BREAK : result);
-        }
-    }
-
-    @Override
-    public RunState step() throws IOException {
-        RunState result = RunState.STATE_STOPPED_BAD_INSTR;
-        publishState(RunState.STATE_RUNNING);
-        try {
-            result = stepInternal();
-            return result;
-        } finally {
-            publishState(result == RunState.STATE_RUNNING ? RunState.STATE_STOPPED_BREAK : result);
-        }
-    }
-
-    @Override
-    public void reset(int location) {
-        resetInternal(location);
-        publishState(RunState.STATE_STOPPED_BREAK);
-    }
-
-    @Override
-    public boolean setInstructionLocation(int location) {
-        boolean changed = setInstructionLocationInternal(location);
-        if (changed) internalStateChanged();
-        return changed;
+    protected RamCpuContextImpl cpuContext() {
+        return context;
     }
 }
