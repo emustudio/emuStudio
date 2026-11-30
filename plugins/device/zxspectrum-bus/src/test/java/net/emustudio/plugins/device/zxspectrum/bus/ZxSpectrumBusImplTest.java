@@ -71,6 +71,78 @@ public class ZxSpectrumBusImplTest {
     }
 
     @Test
+    public void testSharedReadsCombineBothDevicesOnlyAtTheMatchingAddress() {
+        TestEnvironment env = newTestEnvironment();
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
+        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        int sharedPort = 0xC000;
+        int ulaOnlyPort = 0x4000;
+        expect(ula.read(sharedPort)).andReturn((byte) 0xBF);
+        expect(ula.read(ulaOnlyPort)).andReturn((byte) 0xBE);
+        expect(ay.read(sharedPort)).andReturn((byte) 0xE5);
+        replay(ula, ay);
+        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDevice(0, ula);
+        bus.initialize(env.cpu, env.memory);
+        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+
+        byte sharedRead = dispatcher.read(sharedPort);
+        byte ulaOnlyRead = dispatcher.read(ulaOnlyPort);
+
+        assertEquals((byte) 0xA5, sharedRead);
+        assertEquals((byte) 0xBE, ulaOnlyRead);
+        verify(ula, ay, env.cpu, env.memory);
+    }
+
+    @Test
+    public void testSharedWritesReachBothDevicesOnlyAtTheMatchingAddress() {
+        TestEnvironment env = newTestEnvironment();
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
+        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        int sharedPort = 0xC000;
+        int ulaOnlyPort = 0x4000;
+        byte sharedValue = (byte) 0xF5;
+        byte ulaOnlyValue = (byte) 0x31;
+        ula.write(sharedPort, sharedValue);
+        ay.write(sharedPort, sharedValue);
+        ula.write(ulaOnlyPort, ulaOnlyValue);
+        replay(ula, ay);
+        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDevice(0, ula);
+        bus.initialize(env.cpu, env.memory);
+        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+
+        dispatcher.write(sharedPort, sharedValue);
+        dispatcher.write(ulaOnlyPort, ulaOnlyValue);
+
+        verify(ula, ay, env.cpu, env.memory);
+    }
+
+    @Test
+    public void testDetachingTheAyTwiceLeavesTheUlaAttached() {
+        TestEnvironment env = newTestEnvironment();
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
+        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        int sharedPort = 0xC000;
+        expect(ula.read(sharedPort)).andReturn((byte) 0xBF);
+        replay(ula, ay);
+        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDevice(0, ula);
+        bus.initialize(env.cpu, env.memory);
+        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+
+        bus.detachDevice(0, ay);
+        bus.detachDevice(0, ay);
+        byte remainingRead = dispatcher.read(sharedPort);
+
+        assertEquals((byte) 0xBF, remainingRead);
+        verify(ula, ay, env.cpu, env.memory);
+    }
+
+    @Test
     public void testContendedInAddsCyclesEvenOnUnattachedPorts() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();

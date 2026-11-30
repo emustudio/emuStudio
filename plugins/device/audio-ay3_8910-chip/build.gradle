@@ -3,6 +3,18 @@
 
 dependencies {
   cpuLib project(":plugins:cpu:8080-cpu")
+  testImplementation project(':application')
+  testImplementation libs.tomlj
+  testImplementation libs.mockito
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
+
+def installedDistribution = evaluationDependsOn(':application')
+        .tasks.named('installDist', Sync).map { it.destinationDir }
+test {
+  inputs.dir(installedDistribution)
+  // The stock launcher resolves plugin dependencies from the installation directory.
+  workingDir installedDistribution
+}

@@ -13,18 +13,13 @@ import java.util.Objects;
 import java.util.function.IntSupplier;
 
 /**
- * AY-3-8910 Programmable Sound Generator connected through ZX Spectrum style ports.
+ * AY-3-8910 Programmable Sound Generator with configurable port wiring.
  *
  * <p>The implementation models the three tone channels, shared noise generator, shared envelope
  * generator, and the 16 visible PSG registers. Register writes are timed from CPU T-states via
  * {@link CPUContext.PassedCyclesListener}, then resampled into host PCM audio at a fixed rate.
  */
 public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.PassedCyclesListener, AutoCloseable {
-    public static final int SELECT_REGISTER_PORT = 0xFFFD;
-    public static final int DATA_PORT = 0xBFFD;
-    // Spectrum AY wiring decodes A15, A14 and A1; the other address bits are aliases.
-    private static final int PORT_MASK = 0xC002;
-
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
     public static final int BYTES_PER_SAMPLE = 2;
@@ -50,6 +45,7 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
     };
 
     private final AudioSink primarySink;
+    private final AyPortWiring portWiring;
     private final int sampleRate;
     private final ByteBuffer sampleBuffer;
     private final short[] waveformBuffer = new short[WAVEFORM_SAMPLES];
@@ -76,8 +72,9 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
     private final IntSupplier cpuFrequencyKHzSupplier;
     private int currentCpuClockHz;
 
-    public Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier) {
+    public Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring) {
         this.cpuFrequencyKHzSupplier = Objects.requireNonNull(cpuFrequencyKHzSupplier);
+        this.portWiring = Objects.requireNonNull(portWiring);
         this.currentCpuClockHz = readCpuClockHz();
         if (sampleRate <= 0) {
             throw new IllegalArgumentException("Sample rate must be > 0");
@@ -95,9 +92,7 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
 
     @Override
     public synchronized byte read(int portAddress) {
-        // On ZX Spectrum wiring the selected register is read back from the address/latch port (0xFFFD),
-        // while 0xBFFD is write-only for register data.
-        if ((portAddress & PORT_MASK) == (SELECT_REGISTER_PORT & PORT_MASK)) {
+        if (portWiring.readsRegister(portAddress)) {
             return (byte) registers[selectedRegister];
         }
         return (byte) 0xFF;
@@ -105,12 +100,11 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
 
     @Override
     public synchronized void write(int portAddress, byte data) {
-        int decodedPort = portAddress & PORT_MASK;
-        if (decodedPort == (SELECT_REGISTER_PORT & PORT_MASK)) {
+        if (portWiring.selectsRegister(portAddress)) {
             selectedRegister = data & 0x0F;
             return;
         }
-        if (decodedPort != (DATA_PORT & PORT_MASK)) {
+        if (!portWiring.acceptsWrite(portAddress)) {
             return;
         }
 
