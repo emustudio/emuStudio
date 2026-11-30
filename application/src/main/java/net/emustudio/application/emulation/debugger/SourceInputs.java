@@ -41,7 +41,7 @@ public final class SourceInputs {
     }
 
     private static void enqueueIncludes(SourceText source, Deque<Path> pending) {
-        for (Token token : source.tokens()) {
+        for (Token token : source.tokens) {
             String included = token.getReferencedFile();
             if (token.getType() != Token.INCLUDE_PATH || included == null) continue;
             Path include = Path.of(included.replace('\\', File.separatorChar).replace('/', File.separatorChar));
