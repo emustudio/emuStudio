@@ -4,91 +4,77 @@ package net.emustudio.plugins.compiler.asZ80;
 
 import net.emustudio.emulib.plugin.compiler.SourceToken;
 import net.emustudio.emulib.plugin.compiler.Token;
-import org.antlr.v4.runtime.*;
-import org.antlr.v4.runtime.tree.*;
-import java.util.*;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.tree.TerminalNode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 
 /** Source analysis for the Z80 assembler grammar. */
-final class SourceAnalysis {
+final class SourceAnalysis extends AsZ80ParserBaseVisitor<Void> {
+    private final Map<Integer, Token> metadata = new HashMap<>();
+
     private SourceAnalysis() { }
 
-    public static List<Token> analyze(Parser parser, ParserRuleContext root, int[] tokenMap) {
+    static List<Token> analyze(AsZ80Parser parser, int[] tokenMap) {
+        RStartContext root = parser.rStart();
         if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
-        Map<Integer, Token> metadata = new HashMap<>();
-        walk(parser, root, metadata);
-        CommonTokenStream stream = (CommonTokenStream) parser.getInputStream(); stream.fill();
+        SourceAnalysis analysis = new SourceAnalysis();
+        analysis.visit(root);
+
+        CommonTokenStream stream = (CommonTokenStream) parser.getInputStream();
+        stream.fill();
         List<Token> result = new ArrayList<>();
         for (org.antlr.v4.runtime.Token token : stream.getTokens()) {
-            int type = token.getType() == org.antlr.v4.runtime.Token.EOF ? Token.EOF : tokenMap[token.getType()];
-            result.add(metadata.getOrDefault(token.getStartIndex(), new SourceToken(type, token.getStartIndex(), token.getText())));
+            int offset = token.getStartIndex();
+            int type = token.getType() == EOF ? Token.EOF : tokenMap[token.getType()];
+            result.add(analysis.metadata.getOrDefault(offset, new SourceToken(type, offset, token.getText())));
         }
         return result;
     }
 
-    private static void walk(Parser parser, ParseTree tree, Map<Integer, Token> result) {
-        String context = tree.getClass().getSimpleName();
-        if (context.equals("PseudoMacroDefContext")) {
-            org.antlr.v4.runtime.Token name = firstIdentifier(parser, tree);
-            if (name == null) return;
-            putDefinition(result, name);
-            for (int i = 1; i < tree.getChildCount(); i++) {
-                ParseTree child = tree.getChild(i);
-                if (child.getClass().getSimpleName().equals("RMacroParametersContext")) {
-                    parameters(parser, child, result);
-                } else walk(parser, child, result);
-            }
-            return;
-        }
-        if (context.equals("PseudoIncludeContext")) {
-            for (int i = 0; i < tree.getChildCount(); i++) {
-                ParseTree child = tree.getChild(i);
-                if (child instanceof TerminalNode) {
-                    org.antlr.v4.runtime.Token token = ((TerminalNode) child).getSymbol();
-                    String kind = parser.getVocabulary().getSymbolicName(token.getType());
-                    if (kind != null && kind.startsWith("LIT_STRING")) {
-                        String text = token.getText();
-                        result.put(token.getStartIndex(), new SourceToken(Token.INCLUDE_PATH, token.getStartIndex(), text,
-                                null, text.substring(1, text.length() - 1)));
-                    }
-                }
-            }
-            return;
-        }
-        if (context.equals("PseudoEquContext") || context.equals("PseudoVarContext")) {
-            org.antlr.v4.runtime.Token declared = firstIdentifier(parser, tree);
-            if (declared != null) putDefinition(result, declared);
-        }
-        for (int i = 0; i < tree.getChildCount(); i++) {
-            ParseTree child = tree.getChild(i);
-            if (child instanceof TerminalNode) {
-                org.antlr.v4.runtime.Token token = ((TerminalNode) child).getSymbol();
-                if ("ID_LABEL".equals(parser.getVocabulary().getSymbolicName(token.getType()))) {
-                    putDefinition(result, token);
-                }
-            } else walk(parser, child, result);
-        }
+    @Override
+    public Void visitRLine(RLineContext ctx) {
+        if (ctx.label != null) define(ctx.label);
+        return visitChildren(ctx);
     }
-    private static void parameters(Parser parser, ParseTree tree, Map<Integer, Token> result) {
-        for (int i = 0; i < tree.getChildCount(); i++) {
-            ParseTree child = tree.getChild(i);
-            if (child instanceof TerminalNode) {
-                org.antlr.v4.runtime.Token token = ((TerminalNode) child).getSymbol();
-                if ("ID_IDENTIFIER".equals(parser.getVocabulary().getSymbolicName(token.getType()))) putDefinition(result, token);
-            }
-        }
+
+    @Override
+    public Void visitPseudoEqu(PseudoEquContext ctx) {
+        define(ctx.id);
+        return visitChildren(ctx);
     }
-    private static org.antlr.v4.runtime.Token firstIdentifier(Parser parser, ParseTree tree) {
-        for (int i = 0; i < tree.getChildCount(); i++) {
-            if (tree.getChild(i) instanceof TerminalNode) {
-                org.antlr.v4.runtime.Token token = ((TerminalNode) tree.getChild(i)).getSymbol();
-                if ("ID_IDENTIFIER".equals(parser.getVocabulary().getSymbolicName(token.getType()))) return token;
-            }
+
+    @Override
+    public Void visitPseudoVar(PseudoVarContext ctx) {
+        define(ctx.id);
+        return visitChildren(ctx);
+    }
+
+    @Override
+    public Void visitPseudoMacroDef(PseudoMacroDefContext ctx) {
+        define(ctx.id);
+        if (ctx.params != null) {
+            for (TerminalNode param : ctx.params.ID_IDENTIFIER()) define(param.getSymbol());
         }
+        return visitChildren(ctx);
+    }
+
+    @Override
+    public Void visitPseudoInclude(PseudoIncludeContext ctx) {
+        String text = ctx.filename.getText();
+        int offset = ctx.filename.getStartIndex();
+        metadata.put(offset, new SourceToken(Token.INCLUDE_PATH, offset, text, null, text.substring(1, text.length() - 1)));
         return null;
     }
-    private static void putDefinition(Map<Integer, Token> result, org.antlr.v4.runtime.Token token) {
-        String name = token.getText();
-        if (name.endsWith(":")) name = name.substring(0, name.length() - 1);
-        result.put(token.getStartIndex(), new SourceToken(Token.SYMBOL_DEFINITION, token.getStartIndex(), token.getText(), name, null));
+
+    private void define(org.antlr.v4.runtime.Token token) {
+        String text = token.getText();
+        String name = text.endsWith(":") ? text.substring(0, text.length() - 1) : text;
+        metadata.put(token.getStartIndex(), new SourceToken(Token.SYMBOL_DEFINITION, token.getStartIndex(), text, name, null));
     }
 }

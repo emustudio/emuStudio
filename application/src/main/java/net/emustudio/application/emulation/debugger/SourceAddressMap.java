@@ -210,7 +210,7 @@ public final class SourceAddressMap {
     }
 
     private void collectSymbols(Source source, NavigableMap<Integer, List<Entry>> lines, Projection projection) {
-        for (Token token : source.text.tokens()) {
+        for (Token token : source.text.tokens) {
             if (token.getType() != Token.SYMBOL_DEFINITION || token.getSymbolName() == null) continue;
             SourceCodePosition position = source.text.position(token.getOffset());
             if (position == null) continue;
@@ -251,9 +251,7 @@ public final class SourceAddressMap {
         SourceText.SourceSpan span = source.text.lineSpan(line, revision);
         List<Entry> matches = new ArrayList<>();
         if (span != null && currentMemoryRevision >= 0) for (Entry entry : projection.entries)
-            if (entry.span.fileId.equals(span.fileId) && entry.span.sourceRevision == span.sourceRevision
-                    && entry.span.startOffset < span.endOffset && span.startOffset < entry.span.endOffset
-                    && live(entry, currentMemoryRevision)) matches.add(entry);
+            if (entry.span.overlaps(span) && live(entry, currentMemoryRevision)) matches.add(entry);
         return matches.size() == 1 ? matches.get(0) : null;
     }
 
