@@ -12,8 +12,8 @@ public final class AnnotationLabels {
     public static String at(MemoryAnnotations annotations, int address) {
         if (annotations == null) return "";
         return annotations.at(address).stream()
-                .filter(entry -> entry.start == address && !entry.text.isEmpty())
-                .filter(entry -> entry.kind.equals("label") || entry.kind.startsWith("emuStudio.user/"))
+                .filter(entry -> !entry.text.isEmpty())
+                .filter(entry -> entry.kind.equals("label") || entry.kind.equals("CODE") || entry.kind.equals("DATA"))
                 .map(entry -> entry.text)
                 .collect(Collectors.joining(", "));
     }
