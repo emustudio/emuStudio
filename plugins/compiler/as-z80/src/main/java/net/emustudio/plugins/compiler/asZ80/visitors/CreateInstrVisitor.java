@@ -3,9 +3,9 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprUnary;
-import net.emustudio.plugins.compiler.as8080.ast.expr.UnaryOperator;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprUnary;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.UnaryOperator;
 import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import net.emustudio.plugins.compiler.asZ80.CompilerTables;
 import net.emustudio.plugins.compiler.asZ80.Pair;

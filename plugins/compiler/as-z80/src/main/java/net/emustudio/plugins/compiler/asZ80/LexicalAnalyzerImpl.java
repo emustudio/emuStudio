@@ -189,7 +189,7 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         editingLexer.removeErrorListeners();
         AsZ80Parser parser = new AsZ80Parser(new org.antlr.v4.runtime.CommonTokenStream(editingLexer));
         parser.removeErrorListeners();
-        return net.emustudio.plugins.compiler.as8080.SourceAnalysis.analyze(parser, parser.rStart(), tokenMap);
+        return SourceAnalysis.analyze(parser, parser.rStart(), tokenMap);
     }
 
     @Override

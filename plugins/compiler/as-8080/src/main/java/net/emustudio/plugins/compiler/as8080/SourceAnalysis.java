@@ -8,7 +8,7 @@ import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.*;
 import java.util.*;
 
-/** Source analysis shared by the two assembler grammars. */
+/** Source analysis for the 8080 assembler grammar. */
 public final class SourceAnalysis {
     private SourceAnalysis() { }
 

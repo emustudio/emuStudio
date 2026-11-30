@@ -3,14 +3,14 @@
 package net.emustudio.plugins.compiler.asZ80.parser;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.ast.Program;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprCurrentAddress;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprId;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.as8080.ast.expr.InfixOperator;
-import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoLabel;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.Program;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprCurrentAddress;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.InfixOperator;
+import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
 import net.emustudio.plugins.compiler.asZ80.CompilerTables;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 import org.junit.Test;
