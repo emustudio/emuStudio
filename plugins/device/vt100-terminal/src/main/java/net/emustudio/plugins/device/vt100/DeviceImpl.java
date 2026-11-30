@@ -86,7 +86,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         terminalSettings.destroy();
         keyboard.close();
         if (terminalGUI != null) {
-            terminalGUI.destroy();
+            terminalGUI.dispose();
         }
         display.close();
     }
@@ -110,7 +110,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } else if (terminalSettings.isGuiSupported()) {
             terminalGUI = new TerminalWindow(parent, display, applicationApi.getDialogs(), (KeyboardGui) keyboard, applicationApi.getGUI());
             GUI.addKeyListenerRecursively(terminalGUI, (KeyboardGui) keyboard);
-            terminalGUI.startPainting();
             guiIOset = true;
             terminalGUI.setVisible(true);
         }
