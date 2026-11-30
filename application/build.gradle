@@ -109,7 +109,9 @@ compileTestJava.options.encoding = 'UTF-8'
 javadoc.options.encoding = 'UTF-8'
 
 run {
-  classpath += configurations.providedRuntime
+  dependsOn installDist
+  environment 'EMUSTUDIO_CONFIG_DIR', System.getenv('EMUSTUDIO_CONFIG_DIR') ?: installDist.destinationDir.absolutePath
+  environment 'EMUSTUDIO_PLUGINS_DIR', System.getenv('EMUSTUDIO_PLUGINS_DIR') ?: installDist.destinationDir.absolutePath
 }
 
 jar {
@@ -233,14 +235,13 @@ tasks.register('releaseDist') {
 }
 
 startScripts {
-  classpath += files('logback.xml')
   doLast {
     def windowsScriptFile = file getWindowsScript()
     def unixScriptFile = file getUnixScript()
-    windowsScriptFile.text = windowsScriptFile.text.replace('%APP_HOME%\\lib\\logback.xml', '.')
-    unixScriptFile.text = unixScriptFile.text.replace('$APP_HOME/lib/logback.xml', '.')
 
-    def unixText = unixScriptFile.text
+    def unixText = unixScriptFile.text.replace(
+            'exec "$JAVACMD" "$@"', 'exec "$JAVACMD" "-Dlogback.configurationFile=$APP_HOME/logback.xml" "$@"'
+    )
     if (!unixText.contains('_JAVA_AWT_WM_NONREPARENTING')) {
       unixText = unixText.replaceFirst(
               /(?m)^#!.*$/,
@@ -255,10 +256,12 @@ startScripts {
                       'export EMUSTUDIO_CONFIG_DIR="${EMUSTUDIO_CONFIG_DIR:-$APP_HOME}"\n' +
                       'export EMUSTUDIO_PLUGINS_DIR="${EMUSTUDIO_PLUGINS_DIR:-$APP_HOME}"'
       )
-      unixScriptFile.text = unixText
     }
+    unixScriptFile.text = unixText
 
-    def windowsText = windowsScriptFile.text
+    def windowsText = windowsScriptFile.text.replace(
+            '"%JAVA_EXE%" %DEFAULT_JVM_OPTS%', '"%JAVA_EXE%" "-Dlogback.configurationFile=%APP_HOME%\\logback.xml" %DEFAULT_JVM_OPTS%'
+    )
     def windowsAppHome = 'for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi'
     windowsText = windowsText.replace(
             windowsAppHome,

@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -17,38 +17,48 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Constructor;
 import java.net.URISyntaxException;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import static net.emustudio.application.internal.Reflection.doesImplement;
-import static org.mockito.Mockito.mock;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
 
 public class PluginLoaderTest {
-    private static final String BAD_PLUGIN_PATH = "plugin-invalid.jar";
-    private static final String NOT_A_PLUGIN_PATH = "not-a-plugin.jar";
+    private static final String PLUGIN_CLASS = "dependencies/APluginDependsOnB.class";
 
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     private PluginLoader pluginLoader;
+    private Path pluginsRoot;
 
     @Before
-    public void setUp() {
+    public void setUp() throws IOException {
         pluginLoader = new PluginLoader();
+        pluginsRoot = temporaryFolder.newFolder("installed-plugins").toPath();
+        ConfigFiles.setBasePaths(temporaryFolder.getRoot().toPath(), pluginsRoot);
+    }
+
+    @After
+    public void restoreDefaultPaths() {
+        Path currentDirectory = Path.of(System.getProperty("user.dir"));
+        ConfigFiles.setBasePaths(currentDirectory, currentDirectory);
     }
 
     private File toFile(String filename) throws URISyntaxException {
         return new File(getClass().getClassLoader().getResource(filename).toURI());
-    }
-
-    private Collection<Class<Plugin>> loadBadPlugin(PluginLoader instance) throws Exception {
-        return instance.loadPlugins(Collections.singletonList(toFile(BAD_PLUGIN_PATH))).getPluginClasses().values();
     }
 
     @SuppressWarnings("unchecked")
@@ -58,7 +68,8 @@ public class PluginLoaderTest {
 
     @Test(expected = InvalidPluginException.class)
     public void testLoadNotAPlugin() throws Exception {
-        pluginLoader.loadPlugins(Collections.singletonList(toFile(NOT_A_PLUGIN_PATH)));
+        File jar = createJar("device/not-a-plugin.jar", "dependencies/hidden/C.class");
+        pluginLoader.loadPlugins(List.of(jar));
     }
 
     @Test
@@ -93,41 +104,81 @@ public class PluginLoaderTest {
         pluginLoader.loadPlugins(null);
     }
 
-    @Test(expected = Throwable.class)
-    public void testInvalidPluginConstructorThrows() throws Exception {
-        Collection<Class<Plugin>> result = loadBadPlugin(pluginLoader);
-
-        for (Class<Plugin> pluginClass : result) {
-            pluginClass.getConstructor(Long.class, ContextPool.class);
-        }
-    }
-
-    private File createJar(String className, String... dependsOn) throws IOException, URISyntaxException {
-        File file = temporaryFolder.newFile(className.replace("/", ".").concat(".jar"));
-        JarCreator jarCreator = new JarCreator();
-
-        file.getParentFile().mkdirs();
-        file.createNewFile();
-        jarCreator.createJar(file, toFile(className), Arrays.asList(dependsOn));
-
-        return file;
+    @Test
+    public void testRejectsEmptyManifestClassPath() throws Exception {
+        File plugin = toFile("not-a-plugin.jar");
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> pluginLoader.loadPlugins(List.of(plugin)));
+        assertTrue(failure.getMessage().contains(plugin + " declares Class-Path"));
     }
 
     @Test
-    public void testDependenciesAreLoadedCorrectly() throws Exception {
-        System.setProperty("sun.misc.URLClassPath.debugLookupCache", "true");
+    public void testRejectsManifestClassPathInDependency() throws Exception {
+        Path dependency = pluginsRoot.resolve("device/legacy.jar");
+        Files.createDirectories(dependency.getParent());
+        Files.copy(toFile("plugin-invalid.jar").toPath(), dependency);
+        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:legacy");
 
-        File lastDep = createJar("dependencies/hidden/C.class", "");
-        File secondDep = createJar("dependencies/hidden/BdependsOnC.class", lastDep.getAbsolutePath());
-        File plugin = createJar("dependencies/APluginDependsOnB.class", secondDep.getAbsolutePath());
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> pluginLoader.loadPlugins(List.of(plugin)));
+        assertTrue(failure.getMessage().contains(dependency + " declares Class-Path"));
+    }
 
-        // Since PluginLoader must share ClassLoader with current one, emuLib is preloaded automatically
-        pluginLoader = new PluginLoader();
-        Class<Plugin> cl = pluginLoader.loadPlugins(List.of(plugin)).getPluginClasses().values().iterator().next();
+    @Test
+    public void testRejectsJarIndex() throws Exception {
+        File plugin = temporaryFolder.newFile("indexed.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugin.toPath()))) {
+            jar.putNextEntry(new JarEntry("META-INF/INDEX.LIST"));
+            jar.closeEntry();
+        }
 
-        Constructor<Plugin> constructor = cl.getDeclaredConstructor(long.class, ApplicationApi.class, PluginSettings.class);
-        cl.getDeclaredMethod("hi").invoke(constructor.newInstance(
-                0L, mock(ApplicationApi.class), mock(PluginSettings.class)
-        ));
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> pluginLoader.loadPlugins(List.of(plugin)));
+        assertTrue(failure.getMessage().contains(plugin + " declares a JAR index"));
+    }
+
+    @Test
+    public void testResolvesTransitiveDependenciesOnce() throws Exception {
+        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:b", "device:b");
+        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", "memory:c");
+        File c = createJar("memory/c.jar", "dependencies/hidden/C.class", "device:b");
+        createJar("device/unselected.jar", PLUGIN_CLASS);
+
+        PluginLoader.LoadResult result = pluginLoader.loadPlugins(List.of(plugin));
+        try (URLClassLoader loader = result.getClassLoader()) {
+            assertArrayEquals(new URL[]{plugin.toURI().toURL(), b.toURI().toURL(), c.toURI().toURL()},
+                    loader.getURLs());
+            assertEquals(Set.of(plugin), result.getPluginClasses().keySet());
+            Class<Plugin> pluginClass = result.getPluginClasses().get(plugin);
+            Plugin instance = pluginClass
+                    .getDeclaredConstructor(long.class, ApplicationApi.class, PluginSettings.class)
+                    .newInstance(0L, mock(ApplicationApi.class), mock(PluginSettings.class));
+            pluginClass.getDeclaredMethod("hi").invoke(instance);
+        }
+    }
+
+    @Test
+    public void testReportsMissingTransitiveArtifactAndRequester() throws Exception {
+        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:b");
+        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", "memory:c");
+
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> pluginLoader.loadPlugins(List.of(plugin)));
+        assertTrue(failure.getMessage().contains(b + " requires missing artifact " + pluginsRoot.resolve("memory/c.jar")));
+    }
+
+    @Test
+    public void testRejectsPathInDependencyDeclaration() throws Exception {
+        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:../memory/c");
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> pluginLoader.loadPlugins(List.of(plugin)));
+        assertTrue(failure.getMessage().contains("invalid dependency: device:../memory/c"));
+    }
+
+    private File createJar(String path, String classEntry, String... dependencies) throws IOException, URISyntaxException {
+        Path jar = pluginsRoot.resolve(path);
+        Files.createDirectories(jar.getParent());
+        new JarCreator().createJar(jar.toFile(), classEntry, toFile(classEntry), dependencies);
+        return jar.toFile();
     }
 }

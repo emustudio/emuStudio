@@ -2,9 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.emulib.Unchecked;
+import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.jcip.annotations.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,13 +16,17 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
+import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import static java.util.stream.Collectors.toList;
 import static net.emustudio.application.internal.Reflection.doesImplement;
 
 /**
@@ -29,6 +35,8 @@ import static net.emustudio.application.internal.Reflection.doesImplement;
 @NotThreadSafe
 public class PluginLoader {
     private final static Logger LOGGER = LoggerFactory.getLogger(PluginLoader.class);
+    private static final String PLUGIN_DEPENDENCIES = "Plugin-Dependencies";
+    private static final Pattern PLUGIN_DEPENDENCY = Pattern.compile("([a-z]+):([\\w][\\w.-]*)");
 
     /**
      * Check if provided class meets plugin requirements.
@@ -53,21 +61,28 @@ public class PluginLoader {
      *
      * @param pluginFiles plugin files.
      * @return loaded plugins with shared class loader ownership
-     * @throws IOException if other error happens
+     * @throws IOException if a plugin JAR cannot be read
+     * @throws InvalidPluginException if a plugin or its dependencies cannot be loaded
      */
-    public LoadResult loadPlugins(List<File> pluginFiles) throws IOException {
+    public LoadResult loadPlugins(List<File> pluginFiles) throws IOException, InvalidPluginException {
         Objects.requireNonNull(pluginFiles);
 
-        final Map<String, URL> urlsToLoad = new LinkedHashMap<>();
-        for (File pluginFile : pluginFiles) {
-            addUrl(urlsToLoad, pluginFile.toURI().toURL());
-            for (URL dependency : findDependencies(pluginFile)) {
-                addUrl(urlsToLoad, dependency);
+        Deque<Path> pending = new ArrayDeque<>();
+        pluginFiles.forEach(file -> pending.add(file.toPath().toAbsolutePath().normalize()));
+        Set<Path> classpath = new LinkedHashSet<>();
+        while (!pending.isEmpty()) {
+            Path plugin = pending.remove();
+            if (classpath.add(plugin)) {
+                pending.addAll(findDependencies(plugin));
             }
         }
 
-        LOGGER.debug("Loading {} plugins", urlsToLoad.size());
-        URLClassLoader pluginsClassLoader = new URLClassLoader(urlsToLoad.values().toArray(new URL[0]));
+        List<URL> urls = new ArrayList<>();
+        for (Path plugin : classpath) {
+            urls.add(plugin.toUri().toURL());
+        }
+        LOGGER.debug("Loading plugins from {}", classpath);
+        URLClassLoader pluginsClassLoader = new URLClassLoader(urls.toArray(new URL[0]));
 
         try {
             Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
@@ -90,23 +105,49 @@ public class PluginLoader {
         }
     }
 
-    private void addUrl(Map<String, URL> urlsToLoad, URL url) {
-        urlsToLoad.putIfAbsent(url.toExternalForm(), url);
+    private List<Path> findDependencies(Path plugin) throws IOException, InvalidPluginException {
+        try (JarFile jar = new JarFile(plugin.toFile())) {
+            // Java 11 can also extend a JAR's classpath through its index.
+            if (jar.getJarEntry("META-INF/INDEX.LIST") != null) {
+                throw new InvalidPluginException("Plugin " + plugin + " declares a JAR index. Remove META-INF/INDEX.LIST.");
+            }
+            Manifest manifest = jar.getManifest();
+            if (manifest == null) {
+                return Collections.emptyList();
+            }
+            Attributes attributes = manifest.getMainAttributes();
+            if (attributes.containsKey(Attributes.Name.CLASS_PATH)) {
+                throw new InvalidPluginException("Plugin " + plugin + " declares Class-Path. Use " + PLUGIN_DEPENDENCIES + ".");
+            }
+            String declared = attributes.getValue(PLUGIN_DEPENDENCIES);
+            if (declared == null || declared.isBlank()) {
+                return Collections.emptyList();
+            }
+
+            List<Path> dependencies = new ArrayList<>();
+            for (String declaration : declared.strip().split("\\s+")) {
+                Path dependency = resolveDependency(plugin, declaration);
+                if (!Files.isRegularFile(dependency)) {
+                    throw new InvalidPluginException("Plugin " + plugin + " requires missing artifact " + dependency);
+                }
+                dependencies.add(dependency);
+            }
+            return dependencies;
+        }
     }
 
-    private List<URL> findDependencies(File pluginFile) throws IOException {
-        List<URL> dependencies = new ArrayList<>();
-
-        try (JarFile file = new JarFile(pluginFile)) {
-            String classPath = file.getManifest().getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
-            if (classPath != null) {
-                StringTokenizer tokenizer = new StringTokenizer(classPath);
-                while (tokenizer.hasMoreTokens()) {
-                    dependencies.add(new File(tokenizer.nextToken()).toURI().toURL());
-                }
-            }
+    private Path resolveDependency(Path plugin, String declaration) throws InvalidPluginException {
+        Matcher matcher = PLUGIN_DEPENDENCY.matcher(declaration);
+        if (!matcher.matches()) {
+            throw new InvalidPluginException("Plugin " + plugin + " declares an invalid dependency: " + declaration);
         }
-        return dependencies;
+        PLUGIN_TYPE type;
+        try {
+            type = PLUGIN_TYPE.valueOf(matcher.group(1).toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalidType) {
+            throw new InvalidPluginException("Plugin " + plugin + " declares an unknown dependency type: " + declaration);
+        }
+        return ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
     }
 
     private List<String> findClassesInJAR(File file) {
