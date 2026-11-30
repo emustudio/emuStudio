@@ -102,7 +102,7 @@ public class DebugTableModelTest {
         assertEquals(104, model.getLocationAt(3));
         assertTrue(model.isRowAtCurrentInstruction(3));
         assertEquals(105, model.getLocationAt(4));
-        session.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+        session.runMutation(() -> {});
         model.memoryChanged(1, 1);
         assertEquals(0, model.getLocationAt(0));
         assertEquals(3, model.getLocationAt(1));
@@ -500,7 +500,7 @@ public class DebugTableModelTest {
         }
         assertEquals(initial, calls.get());
         length.set(3);
-        session.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+        session.runMutation(() -> {});
         assertEquals(3, model.getLocationAt(2));
         assertEquals("LIVE 3", model.getValueAt(1, 2));
         assertTrue(calls.get() > initial);
