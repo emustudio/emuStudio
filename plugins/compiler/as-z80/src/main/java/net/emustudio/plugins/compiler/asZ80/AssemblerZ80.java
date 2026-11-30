@@ -39,7 +39,9 @@ import java.util.Optional;
 @PluginRoot(
         type = PLUGIN_TYPE.COMPILER,
         title = "Zilog Z80 Assembler",
-        description = "Assembler targeting Z80 microprocessor"
+        description = "Assembles Zilog Z80 source for computers such as the Altair and ZX Spectrum. "
+                + "Supports labels, expressions, macros, and include files. Use it from the source editor or the command line."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/as-z80"
 )
 @SuppressWarnings("unused")
 public class AssemblerZ80 extends AbstractCompiler {

@@ -21,7 +21,9 @@ import javax.swing.*;
 @PluginRoot(
         type = PLUGIN_TYPE.CPU,
         title = "Zilog Z80 CPU",
-        description = "Emulator of Zilog Z80 CPU"
+        description = "Emulates the Zilog Z80, the 8-bit processor used in the ZX Spectrum and Z80-based Altair configurations. "
+                + "The debugger shows main and alternate registers, flags, and interrupt state. You can adjust the emulated clock speed and step through instructions."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/z80-cpu"
 )
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {

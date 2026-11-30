@@ -19,7 +19,13 @@ import javax.swing.*;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Audio Tape Player", description = "Audio Tape Player")
+@PluginRoot(
+        type = PLUGIN_TYPE.DEVICE,
+        title = "Audio Tape Player",
+        description = "Emulates a cassette deck for the ZX Spectrum. "
+                + "Load TAP or TZX images and play them while the Spectrum's tape loader is running. The Events tab shows tape blocks and playback activity."
+                + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/audiotape-player"
+)
 public class DeviceImpl extends AbstractPlugin implements Device {
 
     private final boolean guiSupported;

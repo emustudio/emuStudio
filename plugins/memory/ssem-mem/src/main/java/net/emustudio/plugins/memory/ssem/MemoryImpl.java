@@ -16,7 +16,9 @@ import javax.swing.*;
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
         title = "SSEM memory (Williams–Kilburn Tube)",
-        description = "Main store for SSEM machine"
+        description = "Emulates the Manchester Baby's 32-word Williams–Kilburn store. "
+                + "The CPU uses this store for both instructions and data. Use the memory window to inspect and edit words."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ssem/ssem-mem"
 )
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {

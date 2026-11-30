@@ -35,7 +35,9 @@ import static net.emustudio.emulib.Numbers.formatHex;
 @PluginRoot(
         type = PLUGIN_TYPE.COMPILER,
         title = "SSEM Assembler",
-        description = "Assembler of SSEM computer language"
+        description = "Assembles programs for the Manchester Small-Scale Experimental Machine (SSEM). "
+                + "Use labels and directives to place instructions and data in the store, or run the standalone assembler to produce a binary image."
+                + "\n\nhttps://www.emustudio.net/documentation/user/ssem/as-ssem"
 )
 @SuppressWarnings("unused")
 public class SSEMCompiler extends AbstractCompiler {

@@ -29,7 +29,9 @@ import java.util.Optional;
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
         title = "Byte-cell based operating memory",
-        description = "Operating memory suitable for most of modern CPUs. One memory cell is a byte."
+        description = "Provides byte-addressable memory for computers such as the Altair and ZX Spectrum. "
+                + "Configure memory banks and read-only regions, load binary images, or inspect and edit bytes in the memory window."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/byte-mem"
 )
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {

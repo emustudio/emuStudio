@@ -20,7 +20,9 @@ import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
         title = "SIMH pseudo device",
-        description = "Re-implementation of simh pseudo device, used in simh emulator. Version is SIMH004."
+        description = "Provides the SIMH004 host-service interface for Altair guest programs. "
+                + "Software can query the host clock, work with paper tape files, and request other SIMH services through the device's command port."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/simh-pseudo"
 )
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {

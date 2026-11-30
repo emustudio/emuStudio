@@ -180,7 +180,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public String getDescription() {
-        return mits ? "MITS hard disk controller connected through 88-4PIO."
-                : "SIMH-compatible Altair HDSK raw-image extension on port FDh.";
+        String description = mits
+                ? "Emulates the MITS hard disk controller connected through 88-4PIO. "
+                    + "Mount MITS disk images to give Altair software access to hard disk storage."
+                : "Emulates the SIMH-compatible Altair hard disk controller on port FDh. "
+                    + "Mount raw disk images to give guest programs block-level access to hard disk storage.";
+        return description + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-hdsk";
     }
 }

@@ -90,7 +90,7 @@ public class MemoryImplTest {
 
     @Test
     public void testGetDescriptionReturnsExpectedValue() {
-        assertEquals("Main store for SSEM machine", memory.getDescription());
+        assertTrue(memory.getDescription().contains("32-word Williams–Kilburn store"));
     }
 
     @Test

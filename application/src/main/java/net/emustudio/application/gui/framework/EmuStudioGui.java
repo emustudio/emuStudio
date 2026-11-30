@@ -25,6 +25,8 @@ import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -73,6 +75,21 @@ public class EmuStudioGui implements GUI {
 
     static String customKey(String resource) {
         return CUSTOM_PREFIX + resource;
+    }
+
+    public void openWebPage(Component parent, String title, String address) {
+        try {
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                throw new UnsupportedOperationException();
+            }
+            Desktop.getDesktop().browse(URI.create(address));
+        } catch (IOException | IllegalArgumentException | UnsupportedOperationException | SecurityException e) {
+            JTextField location = new JTextField(address);
+            location.setEditable(false);
+            location.selectAll();
+            JOptionPane.showMessageDialog(parent,
+                    new Object[]{"Open this address in your browser:", location}, title, JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     public void initialize(AppSettings config) {

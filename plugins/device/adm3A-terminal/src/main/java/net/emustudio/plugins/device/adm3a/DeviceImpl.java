@@ -31,7 +31,9 @@ import static net.emustudio.plugins.device.adm3a.gui.DisplayFont.fromTerminalFon
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
         title = "LSI ADM-3A terminal",
-        description = "Custom implementation of LSI ADM-3A terminal"
+        description = "Emulates the Lear Siegler ADM-3A text terminal used by the bundled Altair configurations. "
+                + "Use its keyboard and display to interact with guest programs through the serial board. It interprets ADM-3A cursor and screen control codes."
+                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/adm3a-terminal"
 )
 public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettings.ChangedObserver {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
