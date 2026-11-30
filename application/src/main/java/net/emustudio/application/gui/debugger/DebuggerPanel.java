@@ -106,18 +106,19 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         watchesPanel = new WatchesPanel(gui, session, this::live, this::submitUpdate);
         recordingPanel = new RecordingPanel(gui, session);
         annotationEditor = new AnnotationEditor(gui, this, session);
-        instructionModel.setPresentation(this::sourceLabelsAt, () -> !disposed && !running,
-                () -> !disposed && !running && !execution.isBusy());
+        instructionModel.setPresentation(this::sourceLabelsAt, this::areListingValuesVisible,
+                () -> areListingValuesVisible() && !execution.isBusy());
         instructionModel.setFoldBoundaries(() -> sourceMappingsCurrent ? compiledSymbols.get().stream()
                 .flatMap(symbol -> symbol.location.stream()).map(location -> location.address).collect(Collectors.toSet()) : Set.of());
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setInstructionRowPresentation(row -> {
-            if (disposed || running) return false;
+            if (!areListingValuesVisible()) return false;
             int address = instructionModel.getLocationAt(row);
             return address >= 0 && session.isBreakpointSet(address);
-        }, row -> disposed || running ? null : annotationTooltip(instructionModel.getLocationAt(row)),
+        }, row -> areListingValuesVisible() ? annotationTooltip(instructionModel.getLocationAt(row)) : null,
                 this::selectInstructionAddress);
-        table.setRowBackground(row -> disposed || running ? null : annotationBackground(instructionModel.getLocationAt(row)));
+        table.setRowBackground(row -> areListingValuesVisible()
+                ? annotationBackground(instructionModel.getLocationAt(row)) : null);
         enabledWhen(table, () -> !running);
         setLayout(new BorderLayout(6, 6));
         tabs.setName("debuggerViews");
@@ -210,6 +211,12 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
     private void repaintLabels() {
         instructionModel.refreshFolding();
         table.repaint();
+    }
+
+    private boolean areListingValuesVisible() {
+        // Paint events can run before the queued UI update for continuous execution.
+        return !disposed && !running
+                && (execution.isStepping() || execution.getRunState() != CPU.RunState.STATE_RUNNING);
     }
 
     /** Automatic source following keeps the active debugger view. */

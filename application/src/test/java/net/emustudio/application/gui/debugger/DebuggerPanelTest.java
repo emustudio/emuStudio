@@ -61,6 +61,31 @@ public class DebuggerPanelTest {
     }
 
     @Test
+    public void runningHidesFoldedRowsBeforeTheQueuedUiUpdate() throws Exception {
+        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {
+            for (int at = 0; at < 12; at++) observed(session, at, OptionalInt.of(at + 1));
+        })) {
+            SwingUtilities.invokeAndWait(() -> {
+                DebugTableModel model = workspace.table.instructionModel();
+                workspace.panel.navigate(0);
+                model.setFoldRepeats(true);
+                int foldedRow = model.rowForAddress(1);
+                assertTrue(model.isFolded(foldedRow));
+
+                workspace.machine.state(CPU.RunState.STATE_RUNNING);
+                assertNull(model.getValueAt(foldedRow, 2));
+                assertFalse(model.isFolded(foldedRow));
+            });
+
+            workspace.machine.state(CPU.RunState.STATE_STOPPED_BREAK);
+            SwingUtilities.invokeAndWait(() -> {
+                DebugTableModel model = workspace.table.instructionModel();
+                assertTrue(model.isFolded(model.rowForAddress(1)));
+            });
+        }
+    }
+
+    @Test
     public void foldedListingSelectionKeepsSummaryAndDisablesAmbiguousPopupActions() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {
             for (int at = 0; at < 12; at++) observed(session, at, OptionalInt.of(at + 1));
