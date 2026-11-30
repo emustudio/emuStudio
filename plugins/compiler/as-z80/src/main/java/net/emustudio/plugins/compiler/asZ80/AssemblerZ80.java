@@ -15,11 +15,7 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.compiler.as8080.CompileError;
-import net.emustudio.plugins.compiler.as8080.ast.Program;
-import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
-import net.emustudio.plugins.compiler.as8080.visitors.ExpandMacrosVisitor;
-import net.emustudio.plugins.compiler.as8080.visitors.SortMacroArgumentsVisitor;
+import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.visitors.*;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
@@ -94,8 +90,8 @@ public class AssemblerZ80 extends AbstractCompiler {
 
             IntelHEX hex = new IntelHEX();
             EvaluateExprVisitor evaluator = new EvaluateExprVisitor();
-            BaseNodeVisitor[] visitors =
-                    new BaseNodeVisitor[]{
+            NodeVisitor[] visitors =
+                    new NodeVisitor[]{
                     new ExpandIncludesVisitor(),
                     new CheckDeclarationsVisitor(),
                     new ExpandMacrosVisitor(),
@@ -109,7 +105,7 @@ public class AssemblerZ80 extends AbstractCompiler {
                     new GenerateCodeVisitor(hex)
             };
 
-            for (BaseNodeVisitor visitor : visitors) {
+            for (NodeVisitor visitor : visitors) {
                 visitor.visit(program);
             }
 

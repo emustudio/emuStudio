@@ -15,8 +15,6 @@ dependencies {
   antlr libs.antlr
   implementation libs.antlrRuntime
 
-  compilerLib project(':plugins:compiler:as-8080')
-
   testImplementation libs.cpuTestSuite
 }
 

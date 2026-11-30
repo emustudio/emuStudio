@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.asZ80.ast.pseudo;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import org.junit.Test;
 
 import static org.junit.Assert.*;

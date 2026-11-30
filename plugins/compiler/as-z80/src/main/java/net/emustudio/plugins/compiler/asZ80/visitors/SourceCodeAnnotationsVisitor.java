@@ -3,10 +3,10 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
-import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 
 import java.util.ArrayList;

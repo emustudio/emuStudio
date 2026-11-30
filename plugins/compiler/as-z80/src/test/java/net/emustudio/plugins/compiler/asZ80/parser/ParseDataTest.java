@@ -3,14 +3,14 @@
 package net.emustudio.plugins.compiler.asZ80.parser;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.as8080.ast.Program;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprString;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprUnary;
-import net.emustudio.plugins.compiler.as8080.ast.expr.UnaryOperator;
+import net.emustudio.plugins.compiler.asZ80.ast.Program;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprString;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprUnary;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.UnaryOperator;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import org.junit.Test;
 

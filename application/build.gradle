@@ -158,7 +158,7 @@ def rawfiles(String name) {
 // Command-line tools: name -> [main class, jars relative to the distribution root, optional JVM options variable]
 def launchers = [
         'as-8080'         : ['net.emustudio.plugins.compiler.as8080.Runner', ['compiler/as-8080.jar']],
-        'as-z80'          : ['net.emustudio.plugins.compiler.asZ80.Runner', ['compiler/as-z80.jar', 'compiler/as-8080.jar']],
+        'as-z80'          : ['net.emustudio.plugins.compiler.asZ80.Runner', ['compiler/as-z80.jar']],
         'as-ssem'         : ['net.emustudio.plugins.compiler.ssem.Runner', ['compiler/as-ssem.jar']],
         'brainc-brainduck': ['net.emustudio.plugins.compiler.brainduck.Runner', ['compiler/brainc-brainduck.jar']],
         'ramc-ram'        : ['net.emustudio.plugins.compiler.ram.Runner', ['compiler/ramc-ram.jar', 'memory/ram-mem.jar']],
