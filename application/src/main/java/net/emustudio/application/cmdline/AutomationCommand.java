@@ -60,8 +60,8 @@ public class AutomationCommand implements Callable<Integer> {
                 dialogs = guiDialogs;
             }
 
-            Optional<ComputerConfig> computerConfigOpt = (runner.exclusive != null) ?
-                    runner.exclusive.loadConfiguration() :
+            Optional<ComputerConfig> computerConfigOpt = runner.hasComputerSelection() ?
+                    runner.loadConfiguration() :
                     (this.gui ? loadComputerConfigFromGui(appConfig, guiDialogs, gui) : Optional.empty());
 
             if (computerConfigOpt.isEmpty()) {

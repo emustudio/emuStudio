@@ -22,7 +22,7 @@ public class AutomationCommandTest {
     }
 
     private AutomationCommand parseAutomationCommand(String... args) {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs(args));
+        CommandLine.ParseResult result = cmdline.parseArgs(args);
         assertTrue("Expected automation subcommand", result.hasSubcommand());
         return (AutomationCommand) result.subcommand().commandSpec().userObject();
     }
@@ -37,9 +37,9 @@ public class AutomationCommandTest {
     @Test
     public void rejectsRemovedDebuggerOptions() {
         assertThrows(CommandLine.UnmatchedArgumentException.class,
-                () -> cmdline.parseArgs(Runner.normalizeArgs("auto", "--record-instructions", "run.emutrace")));
+                () -> cmdline.parseArgs("auto", "--record-instructions", "run.emutrace"));
         assertThrows(CommandLine.UnmatchedArgumentException.class,
-                () -> cmdline.parseArgs(Runner.normalizeArgs("auto", "--debug-script", "check.debug")));
+                () -> cmdline.parseArgs("auto", "--debug-script", "check.debug"));
     }
 
     @Test
@@ -121,7 +121,7 @@ public class AutomationCommandTest {
 
     @Test
     public void autoAliasIsRecognized() {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs("auto"));
+        CommandLine.ParseResult result = cmdline.parseArgs("auto");
         assertTrue("Expected 'auto' to be recognized as automation subcommand", result.hasSubcommand());
         Object subcommand = result.subcommand().commandSpec().userObject();
         assertNotNull(subcommand);
@@ -130,7 +130,7 @@ public class AutomationCommandTest {
 
     @Test
     public void automationCommandNameIsRecognized() {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs("automation"));
+        CommandLine.ParseResult result = cmdline.parseArgs("automation");
         assertTrue(result.hasSubcommand());
         assertTrue(result.subcommand().commandSpec().userObject() instanceof AutomationCommand);
     }
@@ -154,7 +154,7 @@ public class AutomationCommandTest {
 
     @Test
     public void parsesInputFileFromParentCommand() throws Exception {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs("-i", "test.asm", "automation", "--no-gui"));
+        CommandLine.ParseResult result = cmdline.parseArgs("-i", "test.asm", "automation", "--no-gui");
         assertTrue(result.hasSubcommand());
 
         Runner runner = (Runner) result.commandSpec().userObject();
@@ -167,33 +167,30 @@ public class AutomationCommandTest {
 
     @Test
     public void parsesComputerNameWithAutomation() throws Exception {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs("-cn", "myComputer", "automation", "-w", "5000"));
+        CommandLine.ParseResult result = cmdline.parseArgs("-cn", "myComputer", "automation", "-w", "5000");
         assertTrue(result.hasSubcommand());
 
         Runner runner = (Runner) result.commandSpec().userObject();
-        assertNotNull(runner.exclusive);
-        assertEquals("myComputer", runner.exclusive.configName);
+        assertEquals("myComputer", runner.configName);
 
         AutomationCommand command = (AutomationCommand) result.subcommand().commandSpec().userObject();
         assertEquals(5000, (int) getField(command, "waitForFinishMillis", Integer.class));
     }
 
     @Test
-    public void normalizesComputerNameAfterAutomationSubcommand() {
-        assertArrayEquals(
-                new String[]{"-cn", "myComputer", "automation", "--no-gui"},
-                Runner.normalizeArgs("automation", "--no-gui", "-cn", "myComputer")
-        );
+    public void parsesComputerNameAfterAutomationSubcommand() {
+        CommandLine.ParseResult result = cmdline.parseArgs("automation", "--no-gui", "-cn", "automation");
+        assertTrue(result.hasSubcommand());
+        assertEquals("automation", ((Runner) result.commandSpec().userObject()).configName);
     }
 
     @Test
     public void parsesComputerFileWithAutoAlias() throws Exception {
-        CommandLine.ParseResult result = cmdline.parseArgs(Runner.normalizeArgs("-cf", "/path/to/config.toml", "auto"));
+        CommandLine.ParseResult result = cmdline.parseArgs("-cf", "/path/to/config.toml", "auto");
         assertTrue(result.hasSubcommand());
 
         Runner runner = (Runner) result.commandSpec().userObject();
-        assertNotNull(runner.exclusive);
-        assertEquals(Path.of("/path/to/config.toml"), runner.exclusive.configFile);
+        assertEquals(Path.of("/path/to/config.toml"), runner.configFile);
     }
 
     @Test

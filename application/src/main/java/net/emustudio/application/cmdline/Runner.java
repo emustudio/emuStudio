@@ -17,17 +17,16 @@ import picocli.CommandLine;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 
 import static net.emustudio.application.cmdline.Utils.*;
 import static net.emustudio.application.settings.ConfigFiles.listConfigurationNames;
+import static picocli.CommandLine.ScopeType.INHERIT;
 
 @SuppressWarnings("unused")
 @CommandLine.Command(
@@ -39,30 +38,33 @@ import static net.emustudio.application.settings.ConfigFiles.listConfigurationNa
 )
 public class Runner implements Callable<Integer> {
     private static final Logger LOGGER = LoggerFactory.getLogger(Runner.class);
-    private static final Set<String> PARENT_OPTIONS_WITH_VALUE = new HashSet<>(Arrays.asList(
-            "-i", "--input-file",
-            "-cn", "--computer-name",
-            "-cf", "--computer-file",
-            "-ci", "--computer-index",
-            "--config-dir", "--plugins-dir"
-    ));
-    private static final Set<String> PARENT_FLAGS = new HashSet<>(Arrays.asList(
-            "-cl", "--computers-list"
-    ));
 
-    @CommandLine.ArgGroup(heading = "Virtual computer%n")
-    public Exclusive exclusive;
+    @CommandLine.Option(names = {"-cn", "--computer-name"}, scope = INHERIT,
+            description = "virtual computer name (see -cl for options)", paramLabel = "NAME")
+    String configName;
 
-    @CommandLine.Option(names = {"-i", "--input-file"}, description = "input file name (source code)", paramLabel = "FILE")
+    @CommandLine.Option(names = {"-cf", "--computer-file"}, scope = INHERIT,
+            description = "virtual computer configuration file", paramLabel = "FILE")
+    Path configFile;
+
+    @CommandLine.Option(names = {"-ci", "--computer-index"}, scope = INHERIT,
+            description = "virtual computer index (see -cl for options)", paramLabel = "INDEX")
+    Integer configIndex;
+
+    @CommandLine.Option(names = {"-i", "--input-file"}, scope = INHERIT,
+            description = "input file name (source code)", paramLabel = "FILE")
     public Path inputFile;
 
-    @CommandLine.Option(names = {"-cl", "--computers-list"}, description = "list all existing virtual computers")
+    @CommandLine.Option(names = {"-cl", "--computers-list"}, scope = INHERIT,
+            description = "list all existing virtual computers")
     private boolean listConfigs;
 
-    @CommandLine.Option(names = "--config-dir", description = "configuration base directory", paramLabel = "DIR")
+    @CommandLine.Option(names = "--config-dir", scope = INHERIT,
+            description = "configuration base directory", paramLabel = "DIR")
     public Path configDirectory;
 
-    @CommandLine.Option(names = "--plugins-dir", description = "plugin base directory", paramLabel = "DIR")
+    @CommandLine.Option(names = "--plugins-dir", scope = INHERIT,
+            description = "plugin base directory", paramLabel = "DIR")
     public Path pluginsDirectory;
 
     public static void main(String[] args) {
@@ -73,62 +75,38 @@ public class Runner implements Callable<Integer> {
     }
 
     static int executeArgs(String... args) {
-        return createCommandLine(new Runner()).execute(normalizeArgs(args));
+        return createCommandLine(new Runner()).execute(args);
     }
 
     static CommandLine createCommandLine(Runner runner) {
-        CommandLine cmdline = new CommandLine(runner);
+        CommandLine cmdline = new CommandLine(runner).setAllowSubcommandsAsOptionParameters(true);
         cmdline.registerConverter(Path.class, Path::of);
+        cmdline.setExecutionStrategy(new CommandLine.RunLast() {
+            @Override
+            protected List<Object> handle(CommandLine.ParseResult result) {
+                runner.validateOptions(result);
+                return super.handle(result);
+            }
+        });
         return cmdline;
     }
 
-    static String[] normalizeArgs(String... args) {
-        int subcommandIndex = findSubcommandIndex(args);
-        if (subcommandIndex < 0) {
-            return args;
-        }
-
-        List<String> parentArgs = new ArrayList<>(Arrays.asList(args).subList(0, subcommandIndex));
-        List<String> subcommandArgs = new ArrayList<>();
-        String subcommand = args[subcommandIndex];
-
-        for (int i = subcommandIndex + 1; i < args.length; i++) {
-            String arg = args[i];
-            if (isParentOptionWithValue(arg)) {
-                parentArgs.add(arg);
-                if (!arg.contains("=") && i + 1 < args.length) {
-                    parentArgs.add(args[++i]);
+    private void validateOptions(CommandLine.ParseResult result) {
+        CommandLine.ParseResult subcommand = result.subcommand();
+        CommandLine commandLine = (subcommand == null ? result : subcommand).commandSpec().commandLine();
+        // Picocli validates repeats per command and does not support inherited argument groups.
+        if (subcommand != null) {
+            for (CommandLine.Model.OptionSpec option : subcommand.matchedOptions()) {
+                if (option.inherited() && result.matchedOptions().contains(option.root())) {
+                    throw new CommandLine.OverwrittenOptionException(commandLine, option,
+                            "Option '" + option.longestName() + "' should be specified only once");
                 }
-            } else if (isParentFlag(arg)) {
-                parentArgs.add(arg);
-            } else {
-                subcommandArgs.add(arg);
             }
         }
-
-        List<String> normalized = new ArrayList<>(parentArgs.size() + subcommandArgs.size() + 1);
-        normalized.addAll(parentArgs);
-        normalized.add(subcommand);
-        normalized.addAll(subcommandArgs);
-        return normalized.toArray(new String[0]);
-    }
-
-    private static int findSubcommandIndex(String[] args) {
-        for (int i = 0; i < args.length; i++) {
-            if ("automation".equals(args[i]) || "auto".equals(args[i])) {
-                return i;
-            }
+        if (Stream.of(configName, configFile, configIndex).filter(Objects::nonNull).count() > 1) {
+            throw new CommandLine.MutuallyExclusiveArgsException(commandLine,
+                    "Specify only one of --computer-name, --computer-file, or --computer-index");
         }
-        return -1;
-    }
-
-    private static boolean isParentOptionWithValue(String arg) {
-        return PARENT_OPTIONS_WITH_VALUE.contains(arg)
-                || PARENT_OPTIONS_WITH_VALUE.stream().anyMatch(option -> arg.startsWith(option + "="));
-    }
-
-    private static boolean isParentFlag(String arg) {
-        return PARENT_FLAGS.contains(arg);
     }
 
     @Override
@@ -158,8 +136,8 @@ public class Runner implements Callable<Integer> {
             EmuStudioGui gui = new EmuStudioGui();
             gui.initialize(appConfig);
             DialogsGui dialogs = new DialogsGui(gui);
-            Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
-                    exclusive.loadConfiguration() :
+            Optional<ComputerConfig> computerConfigOpt = hasComputerSelection() ?
+                    loadConfiguration() :
                     loadComputerConfigFromGui(appConfig, dialogs, gui);
 
             if (computerConfigOpt.isEmpty()) {
@@ -203,43 +181,25 @@ public class Runner implements Callable<Integer> {
         return Path.of(System.getProperty("user.dir"));
     }
 
-    public static class Exclusive {
-        @CommandLine.Option(names = {"-cn", "--computer-name"},
-                description = "virtual computer name (see -cl for options)",
-                paramLabel = "NAME"
-        )
-        public String configName;
+    boolean hasComputerSelection() {
+        return configName != null || configFile != null || configIndex != null;
+    }
 
-        @CommandLine.Option(
-                names = {"-cf", "--computer-file"},
-                description = "virtual computer configuration file",
-                paramLabel = "FILE"
-        )
-        public Path configFile;
-
-        @CommandLine.Option(
-                names = {"-ci", "--computer-index"},
-                description = "virtual computer index (see -cl for options)",
-                paramLabel = "INDEX"
-        )
-        public Integer configIndex;
-
-        public Optional<ComputerConfig> loadConfiguration() throws IOException {
-            if (configName != null) {
-                Optional<ComputerConfig> optConfig = ConfigFiles.loadConfiguration(configName);
-                if (optConfig.isPresent()) {
-                    return optConfig;
-                }
-                throw new IOException("Non-existing virtual computer: " + configName);
+    Optional<ComputerConfig> loadConfiguration() throws IOException {
+        if (configName != null) {
+            Optional<ComputerConfig> optConfig = ConfigFiles.loadConfiguration(configName);
+            if (optConfig.isPresent()) {
+                return optConfig;
             }
-            if (configFile != null) {
-                return ConfigFiles.loadConfiguration(configFile);
-            }
-            if (configIndex != null) {
-                return ConfigFiles.loadConfiguration(configIndex);
-            }
-            return Optional.empty();
+            throw new IOException("Non-existing virtual computer: " + configName);
         }
+        if (configFile != null) {
+            return ConfigFiles.loadConfiguration(configFile);
+        }
+        if (configIndex != null) {
+            return ConfigFiles.loadConfiguration(configIndex);
+        }
+        return Optional.empty();
     }
 
     public static class VersionProvider implements CommandLine.IVersionProvider {
