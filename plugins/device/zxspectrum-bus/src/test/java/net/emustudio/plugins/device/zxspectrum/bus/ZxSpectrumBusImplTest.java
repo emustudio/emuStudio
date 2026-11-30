@@ -333,6 +333,42 @@ public class ZxSpectrumBusImplTest {
     }
 
     @Test
+    public void testPeekAndMemoryNotificationsUseBackingMemoryWithoutContention() {
+        TestEnvironment env = newTestEnvironment();
+        MemoryContext<Byte> memory = createMock(MemoryContext.class);
+        MemoryContext.MemoryListener listener = createMock(MemoryContext.MemoryListener.class);
+        Capture<MemoryContext.MemoryListener> registered = newCapture();
+        memory.addMemoryListener(capture(registered));
+        expectLastCall().once();
+        expect(memory.peek(0x4000)).andReturn((byte) 0xAB);
+        memory.write(0x4000, (byte) 0xCD);
+        expectLastCall().andAnswer(() -> {
+            registered.getValue().memoryContentChanged(0x4000, 0x4000);
+            return null;
+        });
+        listener.memoryContentChanged(0x4000, 0x4000);
+        expectLastCall().once();
+        memory.setMemoryNotificationsEnabled(false);
+        expectLastCall().once();
+        expect(memory.areMemoryNotificationsEnabled()).andReturn(false);
+        memory.removeMemoryListener(same(listener));
+        expectLastCall().once();
+        replay(memory, listener);
+
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        bus.initialize(env.cpu, memory);
+        bus.passedCycles(FIRST_CONTENDED);
+        bus.addMemoryListener(listener);
+        assertEquals(Byte.valueOf((byte) 0xAB), bus.peek(0x4000));
+        memory.write(0x4000, (byte) 0xCD);
+        assertEquals(0L, env.addedCycles.get());
+        bus.setMemoryNotificationsEnabled(false);
+        assertFalse(bus.areMemoryNotificationsEnabled());
+        bus.removeMemoryListener(listener);
+        verify(env.cpu, memory, listener);
+    }
+
+    @Test
     public void testWriteMemoryNotContendedBypassesContention() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();

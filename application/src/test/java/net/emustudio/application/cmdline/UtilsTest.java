@@ -17,7 +17,6 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ContextPool;
 import org.junit.Test;
 
 import javax.swing.*;
@@ -52,7 +51,7 @@ public class UtilsTest extends AbstractSwingTest {
 
         InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () ->
                 Utils.showMainWindow(computer, new AppSettings(Config.inMemory(), false), mock(DialogsGui.class),
-                        mock(ContextPool.class), null, new EmuStudioGui()));
+                        null, new EmuStudioGui()));
 
         assertSame(failure, thrown.getCause());
     }
@@ -63,7 +62,6 @@ public class UtilsTest extends AbstractSwingTest {
         ComputerConfig config = mock(ComputerConfig.class);
         CPU cpu = mockCpu();
         MemoryContext<Byte> memory = mock(MemoryContext.class);
-        ContextPool contextPool = mock(ContextPool.class);
         DialogsGui dialogs = mock(DialogsGui.class);
         when(config.getName()).thenReturn("Startup test");
         when(computer.getComputerConfig()).thenAnswer(invocation -> {
@@ -81,14 +79,14 @@ public class UtilsTest extends AbstractSwingTest {
         when(memory.getCellTypeClass()).thenReturn(Byte.class);
         when(memory.getSize()).thenReturn(8);
         when(memory.read(anyInt())).thenThrow(new AssertionError("Startup must not copy memory cells"));
-        doReturn(memory).when(contextPool).get(Utils.EMUSTUDIO_ID, MemoryContext.class);
+        when(computer.getInspectionMemory()).thenReturn(Optional.of(memory));
         try (DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), memory, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             when(computer.getDebugger()).thenReturn(Optional.of(session));
             when(computer.getExecution()).thenReturn(Optional.of(machineExecution));
             java.util.concurrent.Callable<Void> start = () -> {
                 Utils.showMainWindow(computer, new AppSettings(Config.inMemory(), false), dialogs,
-                        contextPool, null, new EmuStudioGui());
+                        null, new EmuStudioGui());
                 return null;
             };
             if (fromEdt) onEdt(start);
@@ -97,6 +95,7 @@ public class UtilsTest extends AbstractSwingTest {
             DebuggerPanel debugger = findComponent(frame, DebuggerPanel.class, panel -> true);
             try {
                 assertTrue(onEdt(debugger::isInstructionView));
+                verify(computer).getInspectionMemory();
                 verify(cpu).getDebuggerColumns(any());
                 verify(memory, never()).read(anyInt());
                 verify(dialogs, never()).showError(anyString(), anyString());
