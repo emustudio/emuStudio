@@ -14,14 +14,9 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
@@ -32,7 +27,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class Utils {
     public static final long EMUSTUDIO_ID = 0L;
-    private static final Logger LOGGER = LoggerFactory.getLogger(Utils.class);
 
     public static VirtualComputer loadComputer(
             AppSettings appConfig,
@@ -76,19 +70,11 @@ public class Utils {
     }
 
     public static void showMainWindow(VirtualComputer computer, AppSettings appSettings, DialogsGui dialogs,
-                                      ContextPool contextPool, Path inputFile, EmuStudioGui gui)
+                                      Path inputFile, EmuStudioGui gui)
             throws InterruptedException, InvocationTargetException {
-        MemoryContext<?> memoryContext = null;
-        try {
-            memoryContext = contextPool.get(EMUSTUDIO_ID, MemoryContext.class);
-        } catch (ContextNotFoundException e) {
-            LOGGER.warn("No memory context is available", e);
-        }
-
-        MemoryContext<?> windowMemory = memoryContext;
         Runnable showWindow = () -> {
             StudioFrame mainWindow = new StudioFrame(
-                    computer, appSettings, dialogs, windowMemory, inputFile, gui
+                    computer, appSettings, dialogs, computer.getInspectionMemory().orElse(null), inputFile, gui
             );
 
             dialogs.setParent(mainWindow);

@@ -19,6 +19,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
@@ -54,6 +55,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     private final Map<Long, PluginMeta> pluginsById = new HashMap<>();
     private final Map<PLUGIN_TYPE, List<PluginMeta>> pluginsByType = new HashMap<>();
     private boolean destroyed;
+    private MemoryContext<?> inspectionMemory;
     private net.emustudio.application.emulation.debugger.DebuggerSession debugger;
     private net.emustudio.application.emulation.EmulationController execution;
     private net.emustudio.application.ApplicationApiImpl applicationApi;
@@ -203,21 +205,29 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             for (PluginMeta pluginMeta : pluginsToInitialize) {
                 pluginMeta.pluginInstance.initialize();
             }
-            if (getCPU().isPresent()) {
-                MemoryContext<?> memory = null;
-                try { memory = contextPool.get(0, MemoryContext.class); }
-                catch (net.emustudio.emulib.application.ContextNotFoundException ignored) { }
-                execution = new EmulationController(getCPU().get(),
-                        contextPool.get(0, CPUContext.class),
-                        getMemory().orElse(null), getDevices(), getCompiler().orElse(null));
-                debugger = new DebuggerSession(getCPU().get(), execution.cpuContext(), memory,
+            CPU cpu = getCPU().orElse(null);
+            Memory memory = getMemory().orElse(null);
+            CPUContext cpuContext = null;
+            if (cpu != null) {
+                long cpuId = pluginId(cpu);
+                cpuContext = contextPool.findOwned(cpuId, CPUContext.class).orElseThrow(() ->
+                        new ContextNotFoundException("Configured CPU " + cpu.getTitle() + " has no CPUContext"));
+                try {
+                    // Follow the CPU's configured memory connection, including any intervening bus.
+                    inspectionMemory = contextPool.get(cpuId, MemoryContext.class);
+                } catch (ContextNotFoundException ignored) {
+                    // A machine can still expose its configured memory without a CPU memory connection.
+                }
+            }
+            if (inspectionMemory == null && memory != null) {
+                inspectionMemory = contextPool.findOwned(pluginId(memory), MemoryContext.class).orElse(null);
+            }
+            execution = new EmulationController(cpu, cpuContext, memory, getDevices(), getCompiler().orElse(null));
+            if (cpu != null) {
+                debugger = new DebuggerSession(cpu, cpuContext, inspectionMemory,
                         computerConfig.getConfig(), applicationApi == null ? new MemoryAnnotations()
                                 : applicationApi.getAnnotations());
                 execution.attachDebugger(debugger);
-            } else {
-                execution = new EmulationController(null, null,
-                        getMemory().orElse(null), getDevices(), getCompiler().orElse(null));
-
             }
         } catch (PluginInitializationException | RuntimeException | Error failure) {
             closeAfterFailure(this, failure);
@@ -226,6 +236,17 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     public Optional<DebuggerSession> getDebugger() { return Optional.ofNullable(debugger); }
+
+    public Optional<MemoryContext<?>> getInspectionMemory() {
+        return Optional.ofNullable(inspectionMemory);
+    }
+
+    private long pluginId(Plugin plugin) {
+        return pluginsById.entrySet().stream()
+                .filter(entry -> entry.getValue().pluginInstance == plugin)
+                .mapToLong(Map.Entry::getKey)
+                .findFirst().orElseThrow();
+    }
 
     public Optional<EmulationController> getExecution() {
         return Optional.ofNullable(execution);
@@ -237,8 +258,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     @Override
     public boolean isConnected(long pluginA, long pluginB) {
-        String fst = pluginsById.get(pluginA).pluginConfig.getPluginId();
-        String snd = pluginsById.get(pluginB).pluginConfig.getPluginId();
+        PluginMeta from = pluginsById.get(pluginA);
+        PluginMeta to = pluginsById.get(pluginB);
+        if (from == null || to == null) return false;
+        String fst = from.pluginConfig.getPluginId();
+        String snd = to.pluginConfig.getPluginId();
 
         return computerConfig.getConnections().stream().anyMatch(connection -> {
             boolean oneWay = connection.getFromPluginId().equals(fst) && connection.getToPluginId().equals(snd);

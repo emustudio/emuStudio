@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
@@ -14,8 +15,10 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.easymock.Capture;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -330,6 +333,74 @@ public class ZxSpectrumBusImplTest {
         assertEquals((byte) 0xAB, value);
         assertEquals(0L, env.addedCycles.get()); // No contention cycles added
         verify(env.cpu, env.memory);
+    }
+
+    @Test
+    public void peekReturnsTheContendedByteWithoutAddingGuestCycles() {
+        int contendedAddress = 0x4000;
+        byte storedByte = (byte) 0xAB;
+        TestEnvironment env = newTestEnvironment();
+        env.memoryValues.put(contendedAddress, storedByte);
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        bus.initialize(env.cpu, env.memory);
+        bus.passedCycles(FIRST_CONTENDED);
+
+        byte inspectedByte = bus.peek(contendedAddress);
+        long inspectionCycles = env.addedCycles.get();
+        byte guestByte = bus.read(contendedAddress);
+
+        assertEquals(storedByte, inspectedByte);
+        assertEquals("Inspection must leave guest timing alone", 0L, inspectionCycles);
+        assertEquals(storedByte, guestByte);
+        assertEquals("A guest read at the same address incurs contention", 6L, env.addedCycles.get());
+    }
+
+    @Test
+    public void backingMemoryEditsReachBusListenersUntilDisabledOrRemoved() {
+        int editAddress = 0x4000;
+        AbstractMemoryContext<Byte> backingMemory = memoryThatNotifiesOnWrite();
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
+        bus.initialize(newTestEnvironment().cpu, backingMemory);
+        List<List<Integer>> changedRanges = new ArrayList<>();
+        MemoryContext.MemoryListener listener = new MemoryContext.MemoryListener() {
+            @Override
+            public void memoryContentChanged(int from, int to) {
+                changedRanges.add(List.of(from, to));
+            }
+
+            @Override
+            public void memorySizeChanged() { }
+        };
+        bus.addMemoryListener(listener);
+
+        backingMemory.write(editAddress, (byte) 0xCD);
+
+        assertEquals(List.of(List.of(editAddress, editAddress)), changedRanges);
+
+        // The bus controls whether subsequent backing edits are published.
+        bus.setMemoryNotificationsEnabled(false);
+
+        backingMemory.write(editAddress + 1, (byte) 0xEF);
+
+        assertFalse(bus.areMemoryNotificationsEnabled());
+        assertEquals(List.of(List.of(editAddress, editAddress)), changedRanges);
+
+        // Verify that delivery resumes before testing listener removal.
+        int resumedEditAddress = editAddress + 2;
+        List<List<Integer>> deliveredRanges = List.of(
+                List.of(editAddress, editAddress), List.of(resumedEditAddress, resumedEditAddress));
+        bus.setMemoryNotificationsEnabled(true);
+
+        backingMemory.write(resumedEditAddress, (byte) 0x12);
+
+        assertTrue(bus.areMemoryNotificationsEnabled());
+        assertEquals(deliveredRanges, changedRanges);
+
+        bus.removeMemoryListener(listener);
+
+        backingMemory.write(editAddress + 3, (byte) 0x34);
+
+        assertEquals(deliveredRanges, changedRanges);
     }
 
     @Test
@@ -935,6 +1006,19 @@ public class ZxSpectrumBusImplTest {
     }
 
     // ========== Helper methods ==========
+
+    @SuppressWarnings("unchecked")
+    private static AbstractMemoryContext<Byte> memoryThatNotifiesOnWrite() {
+        AbstractMemoryContext<Byte> memory = createMockBuilder(AbstractMemoryContext.class)
+                .withConstructor().createMock();
+        memory.write(anyInt(), anyByte());
+        expectLastCall().andAnswer(() -> {
+            memory.notifyMemoryContentChanged((int) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(memory);
+        return memory;
+    }
 
     private Context8080.CpuPortDevice createDevice(String name) {
         return new Context8080.CpuPortDevice() {

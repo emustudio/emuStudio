@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
@@ -21,7 +20,7 @@ import java.util.*;
  * byte memory while keeping cycle counters and device attachments local to the machine.
  */
 @NotThreadSafe
-public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus, CPUContext.PassedCyclesListener {
+public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     private static final int IO_PORTS = 0x100;
 
     private final ModelProfile profile;
@@ -259,6 +258,26 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     @Override
     public int getSize() {
         return memory.getSize();
+    }
+
+    @Override
+    public void addMemoryListener(MemoryListener listener) {
+        memory.addMemoryListener(listener);
+    }
+
+    @Override
+    public void removeMemoryListener(MemoryListener listener) {
+        memory.removeMemoryListener(listener);
+    }
+
+    @Override
+    public void setMemoryNotificationsEnabled(boolean enabled) {
+        memory.setMemoryNotificationsEnabled(enabled);
+    }
+
+    @Override
+    public boolean areMemoryNotificationsEnabled() {
+        return memory.areMemoryNotificationsEnabled();
     }
 
     public void destroy() {
