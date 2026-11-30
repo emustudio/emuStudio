@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -78,7 +79,7 @@ public class SSEMCompiler extends AbstractCompiler {
 
             if (code.hasRemaining()) {
                 writeToFile(code, outputPath);
-                writeToMemory(code);
+                writeToMemory(code, program);
             }
 
             int programLocation = program.getStartLine() * 4;
@@ -94,6 +95,11 @@ public class SSEMCompiler extends AbstractCompiler {
     @Override
     protected String getOutputExtension() {
         return "bssem";
+    }
+
+    @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
     }
 
     @Override
@@ -127,7 +133,7 @@ public class SSEMCompiler extends AbstractCompiler {
         }
     }
 
-    private void writeToMemory(ByteBuffer code) {
+    private void writeToMemory(ByteBuffer code, Program program) {
         if (memory != null) {
             code.rewind();
             code.position(4); // First 4 bytes is start line
@@ -135,6 +141,8 @@ public class SSEMCompiler extends AbstractCompiler {
             code.get(data);
             memory.clear();
             memory.write(0, Numbers.nativeBytesToBytes(data));
+            Optional.ofNullable(applicationApi.getAnnotations())
+                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
         } else {
             warning("Memory is not available.");
         }

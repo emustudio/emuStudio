@@ -28,6 +28,7 @@ public class Instruction {
 
     public final int tokenType;
     public final long operand;
+    public final SourceCodePosition position;
 
     public Instruction(int tokenType, long operand, SourceCodePosition instrPosition, SourceCodePosition operandPosition) {
         checkUnknownInstruction(!OPCODES.containsKey(tokenType), instrPosition);
@@ -36,6 +37,7 @@ public class Instruction {
         }
         this.tokenType = tokenType;
         this.operand = operand;
+        this.position = instrPosition;
     }
 
     public int getOpcode() {

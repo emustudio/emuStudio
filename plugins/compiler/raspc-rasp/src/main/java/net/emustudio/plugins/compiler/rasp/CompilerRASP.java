@@ -6,9 +6,12 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -26,9 +29,11 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @PluginRoot(
         type = PLUGIN_TYPE.COMPILER,
@@ -72,7 +77,8 @@ public class CompilerRASP extends AbstractCompiler {
             Program program = new Program(fileName);
             new ProgramParser(program).visit(parser.rStart());
 
-            Map<Integer, Integer> compiled = program.compile();
+            Map<Integer, SourceCodePosition> sourcePositions = new HashMap<>();
+            Map<Integer, Integer> compiled = program.compile(sourcePositions);
             program.saveToFile(outputPath, compiled);
 
             int programLocation = program.getProgramLocation(compiled);
@@ -86,6 +92,12 @@ public class CompilerRASP extends AbstractCompiler {
             if (memory != null) {
                 memory.clear();
                 program.loadIntoMemory(memory, compiled);
+                Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations ->
+                        annotations.replaceOwner(pluginID, sourcePositions.entrySet().stream()
+                                .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
+                                .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
+                                        entry.getKey() + 1, "source", "", entry.getValue()))
+                                .collect(Collectors.toList())));
                 info("Compiled file was loaded into program memory.");
             } else {
                 warning("Memory is not available");
@@ -96,6 +108,11 @@ public class CompilerRASP extends AbstractCompiler {
     @Override
     protected String getOutputExtension() {
         return "brasp";
+    }
+
+    @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
     }
 
     @Override

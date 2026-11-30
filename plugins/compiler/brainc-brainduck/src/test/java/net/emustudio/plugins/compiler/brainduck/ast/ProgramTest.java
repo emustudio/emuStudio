@@ -3,6 +3,8 @@
 package net.emustudio.plugins.compiler.brainduck.ast;
 
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.brainduck.BraincParser;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -38,8 +40,8 @@ public class ProgramTest {
     @Test
     public void testToStringWithInstructions() {
         Program program = new Program();
-        program.add(new Instruction(net.emustudio.plugins.compiler.brainduck.BraincParser.HALT));
-        program.add(new Instruction(net.emustudio.plugins.compiler.brainduck.BraincParser.INC));
+        program.add(new Instruction(BraincParser.HALT, SourceCodePosition.of(1, 0, "test.b")));
+        program.add(new Instruction(BraincParser.INC, SourceCodePosition.of(2, 0, "test.b")));
         String str = program.toString();
         assertTrue(str.contains("Instruction{"));
     }

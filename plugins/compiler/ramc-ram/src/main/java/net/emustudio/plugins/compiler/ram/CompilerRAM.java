@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -80,6 +81,8 @@ public class CompilerRAM extends AbstractCompiler {
             if (memory != null) {
                 memory.clear();
                 program.loadIntoMemory(memory);
+                Optional.ofNullable(applicationApi.getAnnotations())
+                        .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
                 info("Compiled file was loaded into program memory.");
             } else {
                 warning("Memory is not available");
@@ -90,6 +93,11 @@ public class CompilerRAM extends AbstractCompiler {
     @Override
     protected String getOutputExtension() {
         return "bram";
+    }
+
+    @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
     }
 
     @Override

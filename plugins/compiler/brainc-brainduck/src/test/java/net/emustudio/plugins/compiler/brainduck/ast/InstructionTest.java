@@ -3,16 +3,18 @@
 package net.emustudio.plugins.compiler.brainduck.ast;
 
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.brainduck.BraincParser;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
 
 public class InstructionTest {
+    private static final SourceCodePosition POSITION = SourceCodePosition.of(1, 0, "test.b");
 
     @Test
     public void testHaltInstruction() {
-        Instruction instr = new Instruction(BraincParser.HALT);
+        Instruction instr = new Instruction(BraincParser.HALT, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -20,7 +22,7 @@ public class InstructionTest {
 
     @Test
     public void testIncInstruction() {
-        Instruction instr = new Instruction(BraincParser.INC);
+        Instruction instr = new Instruction(BraincParser.INC, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -28,7 +30,7 @@ public class InstructionTest {
 
     @Test
     public void testDecInstruction() {
-        Instruction instr = new Instruction(BraincParser.DEC);
+        Instruction instr = new Instruction(BraincParser.DEC, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -36,7 +38,7 @@ public class InstructionTest {
 
     @Test
     public void testIncvInstruction() {
-        Instruction instr = new Instruction(BraincParser.INCV);
+        Instruction instr = new Instruction(BraincParser.INCV, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -44,7 +46,7 @@ public class InstructionTest {
 
     @Test
     public void testDecvInstruction() {
-        Instruction instr = new Instruction(BraincParser.DECV);
+        Instruction instr = new Instruction(BraincParser.DECV, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -52,7 +54,7 @@ public class InstructionTest {
 
     @Test
     public void testPrintInstruction() {
-        Instruction instr = new Instruction(BraincParser.PRINT);
+        Instruction instr = new Instruction(BraincParser.PRINT, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -60,7 +62,7 @@ public class InstructionTest {
 
     @Test
     public void testLoadInstruction() {
-        Instruction instr = new Instruction(BraincParser.LOAD);
+        Instruction instr = new Instruction(BraincParser.LOAD, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -68,7 +70,7 @@ public class InstructionTest {
 
     @Test
     public void testLoopInstruction() {
-        Instruction instr = new Instruction(BraincParser.LOOP);
+        Instruction instr = new Instruction(BraincParser.LOOP, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -76,7 +78,7 @@ public class InstructionTest {
 
     @Test
     public void testEndlInstruction() {
-        Instruction instr = new Instruction(BraincParser.ENDL);
+        Instruction instr = new Instruction(BraincParser.ENDL, POSITION);
         IntelHEX hex = new IntelHEX();
         instr.generateCode(hex);
         assertNotNull(hex);
@@ -84,7 +86,7 @@ public class InstructionTest {
 
     @Test
     public void testToString() {
-        Instruction instr = new Instruction(BraincParser.INC);
+        Instruction instr = new Instruction(BraincParser.INC, POSITION);
         String str = instr.toString();
         assertNotNull(str);
         assertTrue(str.startsWith("Instruction{"));
@@ -93,13 +95,13 @@ public class InstructionTest {
 
     @Test
     public void testToStringHalt() {
-        Instruction instr = new Instruction(BraincParser.HALT);
+        Instruction instr = new Instruction(BraincParser.HALT, POSITION);
         assertTrue(instr.toString().contains("instructionCode=0"));
     }
 
     @Test(expected = NullPointerException.class)
     public void testInvalidTokenTypeThrows() {
-        new Instruction(999);
+        new Instruction(999, POSITION);
     }
 }
 

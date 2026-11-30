@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -68,7 +69,9 @@ public class CompilerBrainduck extends AbstractCompiler {
 
     @Override
     protected void compile(Path inputPath, Path outputPath) throws Exception {
-        IntelHEX hex = compileToHex(inputPath);
+        Program program = parseProgram(inputPath);
+        IntelHEX hex = new IntelHEX();
+        program.generateCode(hex);
 
         hex.generate(outputPath);
         int programLocation = hex.findProgramLocation();
@@ -83,6 +86,8 @@ public class CompilerBrainduck extends AbstractCompiler {
             memory.clear();
             info("Memory has been cleared.");
             hex.loadIntoMemory(memory);
+            Optional.ofNullable(applicationApi.getAnnotations())
+                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
             info("Compiled file was loaded into operating memory.");
         } else {
             warning("Memory is not available.");
@@ -95,11 +100,16 @@ public class CompilerBrainduck extends AbstractCompiler {
     }
 
     @Override
+    public ColumnUnit getSourcePositionColumnUnit() {
+        return ColumnUnit.CODE_POINT;
+    }
+
+    @Override
     public List<FileType> getSourceFileTypes() {
         return SOURCE_FILE_TYPES;
     }
 
-    private IntelHEX compileToHex(Path inputPath) throws IOException {
+    private Program parseProgram(Path inputPath) throws IOException {
         String fileName = inputPath.toString();
         try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
             org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromReader(reader));
@@ -109,13 +119,9 @@ public class CompilerBrainduck extends AbstractCompiler {
             BraincParser parser = createParser(tokens);
             parser.addErrorListener(new ParserErrorListener(fileName));
 
-            ProgramParser programParser = new ProgramParser();
+            ProgramParser programParser = new ProgramParser(fileName);
             programParser.visit(parser.start());
-            Program program = programParser.getProgram();
-
-            IntelHEX hex = new IntelHEX();
-            program.generateCode(hex);
-            return hex;
+            return programParser.getProgram();
         }
     }
 
