@@ -2,11 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
+import static net.emustudio.application.TestCpu.context;
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.settings.PluginConnection;
@@ -23,6 +25,7 @@ import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -31,11 +34,11 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
 import javax.swing.*;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.*;
 
 import static org.junit.Assert.*;
@@ -46,87 +49,128 @@ public class VirtualComputerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void initializationLoadsUserAnnotationsIntoSharedEngineWithoutOpeningDebuggerOrReadingMemory() throws Exception {
-        java.nio.file.Path computerPath = temporary.getRoot().toPath().resolve("computer.toml");
+    public void savedAnnotationsLoadWithoutMemoryReadsAndStaySharedWithPlugins() throws Exception {
+        Path computerPath = temporary.getRoot().toPath().resolve("computer.toml");
+        int labelAddress = 3;
+        String label = "saved label";
         CPU cpu = mockCpu();
-        MemoryContext<Byte> memory = mock(MemoryContext.class);
-        when(cpu.getTitle()).thenReturn("Test CPU");
+        MemoryContext<Byte> memoryContext = mock(MemoryContext.class);
         when(cpu.getAddressSpaceSize()).thenReturn(16);
-        when(memory.getSize()).thenReturn(16);
-        try (ComputerConfig config = ComputerConfig.create("Test computer", computerPath);
-             DebuggerSession seed = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), memory, config.getConfig());
-             net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(seed)) {
-            seed.editAnnotations(annotations -> annotations.add(new UserAnnotations.Entry(3, "saved label", "CODE")));
+        try (ComputerConfig config = ComputerConfig.create("Test computer", computerPath)) {
+            new DebuggerConfig(config.getConfig())
+                    .setAnnotations(List.of(new UserAnnotations.Entry(labelAddress, label, "CODE")));
         }
-        clearInvocations(memory);
 
         ContextPoolImpl contextPool = new ContextPoolImpl(0);
-        contextPool.register(1, net.emustudio.application.TestCpu.context(cpu), CPUContext.class);
-        contextPool.register(2, memory, MemoryContext.class);
+        contextPool.register(1, context(cpu), CPUContext.class);
+        contextPool.register(2, memoryContext, MemoryContext.class);
         ApplicationApiImpl api = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null);
-        ComputerConfig config = ComputerConfig.load(computerPath);
-        VirtualComputer computer = new VirtualComputer(config, plugins(
+        try (VirtualComputer computer = new VirtualComputer(ComputerConfig.load(computerPath), plugins(
                 plugin(1, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
-                plugin(2, pluginConfig("memory", PLUGIN_TYPE.MEMORY), mock(Memory.class))));
-        java.lang.reflect.Field apiField = VirtualComputer.class.getDeclaredField("applicationApi");
-        apiField.setAccessible(true);
-        apiField.set(computer, api);
+                plugin(2, pluginConfig("memory", PLUGIN_TYPE.MEMORY), mock(Memory.class))))) {
+            java.lang.reflect.Field apiField = VirtualComputer.class.getDeclaredField("applicationApi");
+            apiField.setAccessible(true);
+            apiField.set(computer, api);
 
-        try {
             computer.initialize(contextPool);
 
-            assertTrue(api.getAnnotations().at(3).stream().anyMatch(entry -> entry.text.equals("saved label")));
-            assertSame(api.getAnnotations(), computer.getDebugger().orElseThrow().annotationEngine);
-            verify(memory, never()).read(anyInt());
-            verify(memory, never()).peek(anyInt());
-        } finally {
-            computer.close();
+            DebuggerSession debugger = computer.getDebugger().orElseThrow();
+            assertEquals(label, debugger.annotations().get(labelAddress).label);
+            assertTrue(api.getAnnotations().at(labelAddress).stream().anyMatch(entry -> label.equals(entry.text)));
+            verify(memoryContext, never()).read(anyInt());
+            verify(memoryContext, never()).read(anyInt(), anyInt());
+            verify(memoryContext, never()).peek(anyInt());
+
+            debugger.editAnnotations(annotations -> annotations.remove(annotations.get(labelAddress)));
+
+            assertTrue("Debugger edits should reach the plugin annotation API", api.getAnnotations().at(labelAddress).isEmpty());
+        }
+    }
+
+    @Test
+    public void earlierBusContextCannotOverrideConfiguredCpuProgramCounter() throws Exception {
+        int cpuAddress = 6;
+        int busAddress = 2;
+        CPU cpu = mockCpu();
+        when(cpu.getAddressSpaceSize()).thenReturn(16);
+        when(context(cpu).getInstructionLocation()).thenReturn(cpuAddress);
+        CPUContext busContext = mock(CPUContext.class);
+        when(busContext.getInstructionLocation()).thenReturn(busAddress);
+
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.register(2, busContext, CPUContext.class);
+        contexts.register(1, context(cpu), CPUContext.class);
+        try (VirtualComputer computer = new VirtualComputer(
+                ComputerConfig.create("Test computer", temporary.getRoot().toPath().resolve("machine.toml")), plugins(
+                plugin(1, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
+                plugin(2, pluginConfig("bus", PLUGIN_TYPE.DEVICE), mock(Device.class))))) {
+            ComputerConfig config = computer.getComputerConfig();
+            config.setConnections(List.of(PluginConnection.create("cpu", "bus", true, List.of())));
+            new DebuggerConfig(config.getConfig()).setBreakpoints(List.of(cpuAddress));
+
+            computer.initialize(contexts);
+            DebuggerSession debugger = computer.getDebugger().orElseThrow();
+            boolean stopsBeforeInstruction = debugger.beforeStep();
+
+            assertEquals("Execution should report the configured CPU's program counter",
+                    cpuAddress, computer.getExecution().orElseThrow().getInstructionLocation());
+            assertTrue("Debugger should stop at the configured CPU's program counter", stopsBeforeInstruction);
+            assertEquals(OptionalInt.of(cpuAddress), debugger.takeBreakpointHit());
         }
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    public void debuggerBindsToConfiguredCpuAndCpuVisibleMemory() throws Exception {
+    public void inspectionFollowsCpuAddressMappingAndInvalidatesAfterAnEdit() throws Exception {
+        int cpuAddress = 0;
+        int backingAddress = 5;
+        byte mappedValue = 42;
         CPU cpu = mockCpu();
-        CPUContext cpuContext = net.emustudio.application.TestCpu.context(cpu);
         when(cpu.getAddressSpaceSize()).thenReturn(16);
-        MemoryContext<Byte> backing = mock(MemoryContext.class);
-        MemoryContext<Byte> mapped = mock(MemoryContext.class);
-        when(backing.peek(5)).thenReturn((byte) 42);
-        when(mapped.peek(0)).thenAnswer(call -> backing.peek(5));
-
-        ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.register(3, mock(CPUContext.class), CPUContext.class);
-        contexts.register(1, cpuContext, CPUContext.class);
-        contexts.register(2, backing, MemoryContext.class);
-        contexts.register(3, mapped, MemoryContext.class);
-
+        MemoryContext<Byte> backingMemory = mock(MemoryContext.class);
+        AbstractMemoryContext<Byte> mappedMemory = mock(AbstractMemoryContext.class,
+                withSettings().useConstructor().defaultAnswer(CALLS_REAL_METHODS));
+        // The bus maps CPU address 0 to a different cell in backing memory.
+        when(backingMemory.peek(cpuAddress)).thenReturn((byte) 0);
+        when(backingMemory.peek(backingAddress)).thenReturn(mappedValue);
+        doAnswer(call -> backingMemory.peek(backingAddress)).when(mappedMemory).peek(cpuAddress);
         ComputerConfig config = mock(ComputerConfig.class);
         when(config.getConnections()).thenReturn(List.of(
                 PluginConnection.create("cpu", "bus", true, List.of()),
                 PluginConnection.create("bus", "memory", true, List.of())));
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.register(1, context(cpu), CPUContext.class);
+        contexts.register(2, backingMemory, MemoryContext.class);
+        contexts.register(3, mappedMemory, MemoryContext.class);
+
         try (VirtualComputer computer = new VirtualComputer(config, plugins(
                 plugin(1, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
                 plugin(2, pluginConfig("memory", PLUGIN_TYPE.MEMORY), mock(Memory.class)),
                 plugin(3, pluginConfig("bus", PLUGIN_TYPE.DEVICE), mock(Device.class))))) {
             computer.initialize(contexts);
             DebuggerSession debugger = computer.getDebugger().orElseThrow();
+            MemoryContext<?> inspectionMemory = computer.getInspectionMemory().orElseThrow();
 
-            assertSame(cpuContext, computer.getExecution().orElseThrow().cpuContext());
-            assertSame(cpuContext, debugger.cpuContext);
-            assertSame(mapped, debugger.memory);
-            assertSame(debugger.memory, computer.getInspectionMemory().orElseThrow());
-            assertEquals(Byte.valueOf((byte) 42), debugger.memory.peek(0));
-            verify(mapped, never()).read(anyInt());
+            Object inspectedByte = inspectionMemory.peek(cpuAddress);
 
-            ArgumentCaptor<MemoryContext.MemoryListener> listener =
-                    ArgumentCaptor.forClass(MemoryContext.MemoryListener.class);
-            verify(mapped).addMemoryListener(listener.capture());
+            assertSame("The debugger and window share the CPU-visible memory", debugger.memory, inspectionMemory);
+            assertEquals("Inspection should read the mapped backing cell", Byte.valueOf(mappedValue), inspectedByte);
+            verify(mappedMemory, never()).read(anyInt());
+
+            // Simulate the event a mapped provider publishes after a write.
             long revision = debugger.memoryRevision();
-            listener.getValue().memoryContentChanged(0, 0);
+
+            mappedMemory.notifyMemoryContentChanged(cpuAddress);
+
             assertTrue(debugger.memoryRevision() > revision);
+
+            computer.close();
+            long closedRevision = debugger.memoryRevision();
+
+            mappedMemory.notifyMemoryContentChanged(cpuAddress);
+
+            assertEquals("Closing the machine detaches its debugger from memory", closedRevision, debugger.memoryRevision());
         }
-        verify(mapped).removeMemoryListener(any());
     }
 
     @Test
@@ -226,31 +270,24 @@ public class VirtualComputerTest {
     }
 
     @Test
-    public void memoryOnlyMachineProvidesHostOwnedEditsWithoutADebugger() throws Exception {
+    public void memoryOnlyMachineInspectsConfiguredMemoryAndResetsWithoutADebugger() throws Exception {
         Memory memory = mock(Memory.class);
         ContextPoolImpl contexts = new ContextPoolImpl(0);
         MemoryContext<?> memoryContext = mock(MemoryContext.class);
         contexts.register(2L, mock(MemoryContext.class), MemoryContext.class);
         contexts.register(1L, memoryContext, MemoryContext.class);
-        ApplicationApiImpl api = new ApplicationApiImpl(contexts, mock(Dialogs.class), null);
         VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), plugins(
                 plugin(1L, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory)));
-        java.lang.reflect.Field apiField = VirtualComputer.class.getDeclaredField("applicationApi");
-        apiField.setAccessible(true);
-        apiField.set(computer, api);
-
-        try {
+        try (computer) {
             computer.initialize(contexts);
-            assertTrue(computer.getCPU().isEmpty());
+
             assertTrue(computer.getDebugger().isEmpty());
             assertSame(memoryContext, computer.getInspectionMemory().orElseThrow());
-            assertFalse(computer.getExecution().orElseThrow().isBusy());
-            memory.reset();
+            assertEquals(-1, computer.getExecution().orElseThrow().getInstructionLocation());
+
+            computer.reset();
 
             verify(memory).reset();
-            assertEquals(-1, computer.getExecution().orElseThrow().getInstructionLocation());
-        } finally {
-            computer.close();
         }
         assertTrue(computer.getExecution().orElseThrow().isBusy());
     }

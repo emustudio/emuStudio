@@ -2,10 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import static net.emustudio.application.TestCpu.context;
+import static net.emustudio.application.TestCpu.execution;
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.gui.debugger.DebugTableImpl;
 import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.dialogs.StudioFrame;
@@ -15,16 +19,22 @@ import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import org.junit.Test;
 
 import javax.swing.*;
 import java.lang.reflect.InvocationTargetException;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -48,10 +58,12 @@ public class UtilsTest extends AbstractSwingTest {
         VirtualComputer computer = mock(VirtualComputer.class);
         IllegalStateException failure = new IllegalStateException("Startup failed");
         when(computer.getComputerConfig()).thenThrow(failure);
+        AppSettings settings = new AppSettings(Config.inMemory(), false);
+        DialogsGui dialogs = mock(DialogsGui.class);
+        EmuStudioGui gui = new EmuStudioGui();
 
         InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () ->
-                Utils.showMainWindow(computer, new AppSettings(Config.inMemory(), false), mock(DialogsGui.class),
-                        null, new EmuStudioGui()));
+                Utils.showMainWindow(computer, settings, dialogs, null, gui));
 
         assertSame(failure, thrown.getCause());
     }
@@ -61,46 +73,62 @@ public class UtilsTest extends AbstractSwingTest {
         VirtualComputer computer = mock(VirtualComputer.class);
         ComputerConfig config = mock(ComputerConfig.class);
         CPU cpu = mockCpu();
-        MemoryContext<Byte> memory = mock(MemoryContext.class);
+        AbstractMemoryContext<Byte> inspectionMemory = mock(AbstractMemoryContext.class,
+                withSettings().useConstructor().defaultAnswer(CALLS_REAL_METHODS));
+        AppSettings settings = new AppSettings(Config.inMemory(), false);
         DialogsGui dialogs = mock(DialogsGui.class);
-        when(config.getName()).thenReturn("Startup test");
+        EmuStudioGui gui = new EmuStudioGui();
+        String machineName = "Startup test";
+        String mnemonicColumn = "Mnemonic";
+        when(config.getName()).thenReturn(machineName);
         when(computer.getComputerConfig()).thenAnswer(invocation -> {
             assertTrue("Window must be constructed on Swing event thread", SwingUtilities.isEventDispatchThread());
             return config;
         });
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
         when(cpu.getAddressSpaceSize()).thenReturn(8);
-        when(cpu.getDecoder()).thenReturn(address ->
-                net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "NOP", "00"));
+        when(cpu.getDecoder()).thenReturn(address -> DecodedInstruction.of(address, 1, "NOP", "00"));
         when(cpu.getDebuggerColumns(any())).thenAnswer(invocation -> {
             assertTrue("Table model must be initialized on Swing event thread", SwingUtilities.isEventDispatchThread());
-            return java.util.List.of();
+            return List.of(DebuggerColumn.text(mnemonicColumn, address -> "NOP"));
         });
-        when(memory.getCellTypeClass()).thenReturn(Byte.class);
-        when(memory.getSize()).thenReturn(8);
-        when(memory.read(anyInt())).thenThrow(new AssertionError("Startup must not copy memory cells"));
-        when(computer.getInspectionMemory()).thenReturn(Optional.of(memory));
-        try (DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), memory, null);
-             net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
+        when(inspectionMemory.getCellTypeClass()).thenReturn(Byte.class);
+        when(inspectionMemory.getSize()).thenReturn(8);
+        when(computer.getInspectionMemory()).thenReturn(Optional.of(inspectionMemory));
+        try (DebuggerSession session = new DebuggerSession(cpu, context(cpu), inspectionMemory, null);
+             EmulationController machineExecution = execution(session)) {
             when(computer.getDebugger()).thenReturn(Optional.of(session));
             when(computer.getExecution()).thenReturn(Optional.of(machineExecution));
-            java.util.concurrent.Callable<Void> start = () -> {
-                Utils.showMainWindow(computer, new AppSettings(Config.inMemory(), false), dialogs,
-                        null, new EmuStudioGui());
+            Callable<Void> start = () -> {
+                Utils.showMainWindow(computer, settings, dialogs, null, gui);
                 return null;
             };
+
             if (fromEdt) onEdt(start);
             else start.call();
-            StudioFrame frame = waitForWindow(StudioFrame.class, window -> "emuStudio [Startup test]".equals(window.getTitle()));
-            DebuggerPanel debugger = findComponent(frame, DebuggerPanel.class, panel -> true);
+
+            StudioFrame frame = waitForWindow(StudioFrame.class,
+                    window -> ("emuStudio [" + machineName + "]").equals(window.getTitle()));
             try {
+                DebuggerPanel debugger = findComponent(frame, DebuggerPanel.class, panel -> true);
+                DebugTableImpl listing = findComponent(frame, DebugTableImpl.class, table -> true);
                 assertTrue(onEdt(debugger::isInstructionView));
-                verify(computer).getInspectionMemory();
-                verify(cpu).getDebuggerColumns(any());
-                verify(memory, never()).read(anyInt());
+                assertEquals(mnemonicColumn, onEdt(() -> listing.getColumn(mnemonicColumn).getHeaderValue()));
+                verify(inspectionMemory, never()).read(anyInt());
+                verify(inspectionMemory, never()).read(anyInt(), anyInt());
+                verify(inspectionMemory, never()).peek(anyInt());
                 verify(dialogs, never()).showError(anyString(), anyString());
+
+                // Publish a memory edit on Swing's event thread and observe the instruction listing.
+                boolean listingUpdated = onEdt(() -> {
+                    AtomicBoolean changed = new AtomicBoolean();
+                    listing.getModel().addTableModelListener(event -> changed.set(true));
+                    inspectionMemory.notifyMemoryContentChanged(0);
+                    return changed.get();
+                });
+
+                assertTrue("The listing should update when inspection memory changes", listingUpdated);
             } finally {
-                runOnEdt(debugger::close);
                 runOnEdt(frame::dispose);
             }
         }
