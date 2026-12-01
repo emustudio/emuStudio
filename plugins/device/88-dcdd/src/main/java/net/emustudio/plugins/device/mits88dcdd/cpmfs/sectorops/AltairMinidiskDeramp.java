@@ -9,38 +9,29 @@ import java.nio.ByteBuffer;
 import static net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat.RECORD_SIZE;
 
 /**
- * Altair 5.25" floppy disk (from deramp.com, <a href="https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%203.0/BIOS.ASM">BIOS.ASM</a>)
+ * Altair 5.25" floppy disk format used by the
+ * <a href="https://deramp.com/downloads/altair/software/minidisk/CPM%202.2/BIOS.ASM">DeRamp CP/M 2.2 BIOS</a>.
  * <p>
- * Tracks 0-5 are formatted as "System Tracks" (regardless of how they are actually used). Sectors on these tracks are
- * formatted as follows:
+ * Tracks 0-3 store the payload at offsets 3-130, the stop byte at 131, and the checksum at 132.
  * <p>
- * Byte   Value
- * 0   0
- * 1   1
- * 2-130   Data (128 bytes)
- * 131   0FFh (Stop Byte)
- * 132   Checksum of 2-130 (sum of the 128 byte payload)
- * 133-136   Not used
- * <p>
- * Tracks 6-76 (except track 70) are "Data Tracks." Sectors on these tracks are formatted as follows:
- * <p>
- * Byte   Value
- * 0   Logical sector number (not skewed)
- * 1-5   0
- * 6-134   Data (128 bytes)
- * 135   0FFh (Stop Byte)
- * 136   Checksum of 6-134 (sum of the 128 byte payload)
+ * Tracks 4-34 store the sector number at offset 1, the checksum at 4, the payload at 7-134,
+ * and the stop byte at 135. Both layouts store the track number with the sync bit set at offset 0.
  */
 public class AltairMinidiskDeramp implements SectorOps {
     public static final int SECTOR_SIZE = 137;
     public static final SectorOps INSTANCE = new AltairMinidiskDeramp();
 
-    //; Create Altair sector for system tracks 0-5 (mini disk 0-3)
-    //; wDatTrk- Create Altair sector for tracks 6-76 (mindisk 4-34)
-
+    private static final int FIRST_DATA_TRACK = 4;
+    private static final int SYSTEM_RECORD_OFFSET = 3;
+    private static final int DATA_RECORD_OFFSET = 7;
 
     @Override
     public ByteBuffer toSector(ByteBuffer record, Position position) {
+        return toSector(record, position, position.sector);
+    }
+
+    @Override
+    public ByteBuffer toSector(ByteBuffer record, Position position, int physicalSector) {
         record.limit(RECORD_SIZE);
         record.position(0);
 
@@ -51,25 +42,22 @@ public class AltairMinidiskDeramp implements SectorOps {
         }
         record.flip();
 
-        ByteBuffer sector = ByteBuffer.allocate(SECTOR_SIZE); // sector length >= RECORD_SIZE
+        ByteBuffer sector = ByteBuffer.allocate(SECTOR_SIZE);
+        sector.put((byte) (position.track | 0x80));
 
-        if (position.track <= 3) {
-            sector.put((byte) 0); // put 0100h (16 bit) at offset 1,2
+        if (position.track < FIRST_DATA_TRACK) {
+            sector.put((byte) 0);
             sector.put((byte) 1);
 
-            sector.put(record); // 128 byte CPM sector
-            sector.put((byte) 0xFF); // offset 131 is stop byte (0FFh)
-            sector.put((byte) checksum); // offset 132 is checksum
+            sector.put(record);
+            sector.put((byte) 0xFF);
+            sector.put((byte) checksum);
         } else {
-            sector.put((byte) position.sector); // store logical sector number (before skew)
-            sector.put((byte) 0); // store zero at offset 2
-            sector.put((byte) 0); // store zero at offset 3
-            sector.put((byte) 0); // store zero at offset 4
-            sector.put((byte) 0); // store zero at offset 5
-            sector.put((byte) 0); // store zero at offset 6
-            sector.put(record); // 128 byte CPM sector
-            sector.put((byte) 0xFF); // offset 135 is stop byte (0FFh)
-            sector.put((byte) checksum); // offset 136 is checksum
+            sector.put((byte) physicalSector);
+            sector.put(4, (byte) checksum);
+            sector.position(DATA_RECORD_OFFSET);
+            sector.put(record);
+            sector.put((byte) 0xFF);
         }
 
         record.position(0);
@@ -82,12 +70,7 @@ public class AltairMinidiskDeramp implements SectorOps {
     public ByteBuffer toRecord(ByteBuffer sector, Position position) {
         byte[] record = new byte[RECORD_SIZE];
 
-        if (position.track <= 3) {
-            sector.position(2);
-        } else {
-            sector.position(6);
-        }
-
+        sector.position(position.track < FIRST_DATA_TRACK ? SYSTEM_RECORD_OFFSET : DATA_RECORD_OFFSET);
         sector.get(record);
         sector.position(0);
         return ByteBuffer.wrap(record);
