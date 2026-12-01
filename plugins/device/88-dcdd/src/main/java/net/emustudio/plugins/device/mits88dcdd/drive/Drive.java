@@ -208,16 +208,16 @@ public class Drive {
             if ((val & 0x01) != 0) {
                 // Step head in
                 track++;
+                port1status |= ~MASK_TRACK0;
                 sector = 0;
                 sectorOffset = driveSettings.sectorSize;
                 port2status = SECTOR0;
             }
             if ((val & 0x02) != 0) {
                 // Step head out
-                track--;
-                if (track < 0) {
-                    track = 0;
-                    port1status &= (byte) 0xBF; // head is on track 0
+                track = Math.max(0, track - 1);
+                if (track == 0) {
+                    port1status &= MASK_TRACK0;
                 }
                 sector = 0;
                 sectorOffset = driveSettings.sectorSize;
