@@ -61,7 +61,8 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
     }
 
     @Override
-    public void reset() {
+    public synchronized void reset() {
+        vt100.cancel();
         currentAttribute = VideoAttribute.DEFAULT;
         clearScreen();
     }
@@ -151,7 +152,7 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
     }
 
     @Override
-    public void write(byte data) {
+    public synchronized void write(byte data) {
         try {
             writeToOutput(data);
             vt100.accept(data & 0xFF);

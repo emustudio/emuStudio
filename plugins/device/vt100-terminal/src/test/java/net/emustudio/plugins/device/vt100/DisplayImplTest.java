@@ -1038,12 +1038,26 @@ public class DisplayImplTest {
         assertEquals(savedAttr, display.getCurrentAttribute());
     }
 
-    // ========== Reset clears attribute ==========
+    // ========== Reset ==========
 
     @Test
     public void testResetClearsCurrentAttribute() {
         writeSgr(1, 31, 44); // bold + red fg + blue bg
         display.reset();
         assertEquals(VideoAttribute.DEFAULT, display.getCurrentAttribute());
+    }
+
+    @Test
+    public void testResetDiscardsIncompleteCsi() {
+        display.write((byte) 0x1B);
+        display.write((byte) '[');
+        display.write((byte) '5');
+        display.write((byte) ';');
+
+        display.reset();
+        display.write((byte) 'H');
+
+        assertEquals('H', display.getVideoMemory()[0]);
+        assertEquals(new Point(1, 0), display.getCursorPoint());
     }
 }
