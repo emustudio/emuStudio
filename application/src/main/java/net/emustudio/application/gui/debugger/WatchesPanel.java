@@ -162,7 +162,9 @@ final class WatchesPanel extends JPanel {
         ValueView view = session.watchValues().get(expression);
         JPopupMenu menu = new JPopupMenu();
         ButtonGroup group = new ButtonGroup();
-        for (String format : VALUE_FORMATS) {
+        Set<String> formats = new LinkedHashSet<>(VALUE_FORMATS);
+        if (view != null) view.formats.forEach(format -> formats.add(format.label));
+        for (String format : formats) {
             JRadioButtonMenuItem item = new JRadioButtonMenuItem(format, format.equals(rowFormats.get(row)));
             item.setEnabled(formatValue(view, format) != null);
             item.addActionListener(action -> {

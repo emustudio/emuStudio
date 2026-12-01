@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem;
 
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
@@ -18,7 +19,7 @@ import java.util.function.*;
  */
 public final class MachineDebugging implements Debugging {
     private final String machine;
-    private final MemoryContext<?> memory;
+    private final MemoryContext<Byte> memory;
     private final Decoder disassembler;
     private final PackedCapture packed;
     private final DebuggingSupport support;
@@ -26,7 +27,7 @@ public final class MachineDebugging implements Debugging {
     private int address;
     private boolean inStep;
 
-    MachineDebugging(String machine, MemoryContext<?> memory, Decoder disassembler) {
+    MachineDebugging(String machine, MemoryContext<Byte> memory, Decoder disassembler) {
         this.machine = machine;
         this.memory = memory;
         this.disassembler = disassembler;
@@ -80,7 +81,42 @@ public final class MachineDebugging implements Debugging {
 
     @Override
     public Expression compile(String source) {
-        return ExpressionParser.parse(source, this::binding, this::function);
+        Expression expression = ExpressionParser.parse(source, this::binding, this::function);
+        return new Expression() {
+            @Override
+            public boolean test() {
+                return expression.test();
+            }
+
+            @Override
+            public ValueView display() {
+                return formatWord(expression.display());
+            }
+        };
+    }
+
+    private static ValueView formatWord(ValueView view) {
+        if (view.formats.isEmpty()) return view;
+        long value = Long.parseLong(view.text);
+        if (value < Integer.MIN_VALUE || value > 0xFFFF_FFFFL) return view;
+
+        int word = (int) value;
+        List<ValueView.Format> formats = new ArrayList<>();
+        for (ValueView.Format format : view.formats) {
+            switch (format.label) {
+                case "Hexadecimal":
+                    formats.add(new ValueView.Format(format.label, String.format(Locale.ROOT, "0x%08X", word)));
+                    break;
+                case "Binary":
+                    formats.add(new ValueView.Format(format.label, Numbers.formatBinary(word, Integer.SIZE, 4)));
+                    break;
+                default:
+                    formats.add(format);
+            }
+        }
+        formats.add(new ValueView.Format("Octal", "0o" + Integer.toOctalString(word)));
+        formats.add(new ValueView.Format("CRT order", Numbers.formatBinary(Integer.reverse(word), Integer.SIZE, 4)));
+        return new ValueView(view.text, formats, view.changed);
     }
 
     @Override
@@ -91,7 +127,9 @@ public final class MachineDebugging implements Debugging {
                 "Values: PC (byte address of next instruction),",
                 "CI (control instruction), ACC (accumulator).",
                 "line[number]           Read a signed 32-bit SSEM word by line number (0–31).",
-                "Example: line[31]",
+                "operand[number]        Read the operand line encoded in instruction line number.",
+                "Example: line[operand[PC / 4]]",
+                "CRT order displays bit 0 first, like the SSEM CRT.",
                 "",
                 "reg(\"name\") returns a named value. Names are case-insensitive.",
                 "",
@@ -119,6 +157,7 @@ public final class MachineDebugging implements Debugging {
                     ByteMemoryExpressions.resolve("mem32be", machine, memory, this::lineAddress);
             return args -> Integer.reverse(((Number) rawWord.apply(args)).intValue());
         }
+        if (fn.equals("operand")) return args -> EmulatorEngine.operandLine(memory.peek(lineAddress(args)));
         Function<List<Object>, Object> memoryFunction =
                 ByteMemoryExpressions.resolve(name, machine, memory, MachineDebugging::location);
         if (memoryFunction == null)
@@ -205,9 +244,8 @@ public final class MachineDebugging implements Debugging {
         };
     }
 
-    @SuppressWarnings("unchecked")
     public MemoryContext<Byte> instrumentedMemory() {
-        MemoryContext<Byte> source = (MemoryContext<Byte>) memory;
+        MemoryContext<Byte> source = memory;
         return new MemoryContext<Byte>() {
             @Override
             public Byte read(int at) {

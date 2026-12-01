@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.Numbers;
 import org.junit.Test;
 import java.util.*;
+import java.util.stream.Collectors;
 import static org.junit.Assert.*;
 
 public class DebugHooksTest {
@@ -18,18 +19,28 @@ public class DebugHooksTest {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
         memory.setMemory(new short[128]);
         memory.write(12, new Byte[]{(byte) 0xF8, 6, 0, 0}, 4); // STO 31 at line 3.
+        memory.write(16, new Byte[]{0x78, 1, 0, 0}, 4); // SUB 30 at line 4.
         memory.write(120, (byte) 0xC0); // Line 30 holds 3.
         EmulatorEngine engine = new EmulatorEngine(memory);
         Debugging.Expression watch = engine.debugger.compile("line[31]");
+        Debugging.Expression operand = engine.debugger.compile("operand[PC / 4]");
         assertEquals("0", watch.display().text);
 
         engine.reset(8);
         engine.Acc.set(-8);
+        assertEquals("31", operand.display().text);
         engine.step();
 
         var value = watch.display();
         assertEquals("-8", value.text);
         assertTrue(value.changed);
+        Map<String, String> formats = value.formats.stream().collect(Collectors.toMap(format -> format.label, format -> format.text));
+        assertEquals("-8", formats.get("Decimal"));
+        assertEquals("0xFFFFFFF8", formats.get("Hexadecimal"));
+        assertEquals("1111 1111 1111 1111 1111 1111 1111 1000", formats.get("Binary"));
+        assertEquals("0001 1111 1111 1111 1111 1111 1111 1111", formats.get("CRT order"));
+        assertEquals("30", operand.display().text);
+        assertTrue(engine.debugger.compile("line[operand[PC / 4]] == 3").test());
         assertTrue(engine.debugger.compile("line[30] == 3 && mem[31] == 0 && mem32be[124] == 0x1FFFFFFF").test());
     }
 
@@ -41,6 +52,7 @@ public class DebugHooksTest {
 
         assertThrows(IllegalArgumentException.class, () -> engine.debugger.compile("line[-1]").display());
         assertThrows(IllegalArgumentException.class, () -> engine.debugger.compile("line[32]").display());
+        assertThrows(IllegalArgumentException.class, () -> engine.debugger.compile("operand[32]").display());
     }
 
     @Test
