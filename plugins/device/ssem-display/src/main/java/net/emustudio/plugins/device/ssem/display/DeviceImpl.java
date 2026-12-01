@@ -18,8 +18,8 @@ import java.util.Optional;
         type = PLUGIN_TYPE.DEVICE,
         title = "SSEM CRT display",
         description = "Displays the Manchester Baby's store as rows of lit and unlit bits on a simulated CRT. "
-                + "Use it alongside the memory window to see how each of the 32 store words is represented and how those patterns change as the CPU runs."
-                + "\n\nhttps://www.emustudio.net/documentation/user/ssem/ssem-display"
+                + "Use it alongside the memory window to see how each of the 32 store words is represented and how those patterns change as the CPU runs.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-display"
 )
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {

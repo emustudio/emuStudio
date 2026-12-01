@@ -19,8 +19,8 @@ import java.nio.file.Path;
         type = PLUGIN_TYPE.DEVICE,
         title = "MITS 88-MDS",
         description = "Emulates the MITS 88-MDS controller for 35-track Altair minidisks. "
-                + "Mount raw minidisk images and use the device window to select a drive and inspect its state while the guest accesses the disk."
-                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-mds"
+                + "Mount raw minidisk images and use the device window to select a drive and inspect its state while the guest accesses the disk.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-mds"
 )
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {

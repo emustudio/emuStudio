@@ -20,8 +20,8 @@ import java.util.concurrent.CompletableFuture;
         type = PLUGIN_TYPE.DEVICE,
         title = "Abstract tape",
         description = "Provides a tape for abstract machines such as RAM and RASP. "
-                + "Depending on its connection, the tape supplies program input, collects output, or represents storage registers. Open its window to inspect symbols and the current tape position."
-                + "\n\nhttps://www.emustudio.net/documentation/user/ram/abstract-tape"
+                + "Depending on its connection, the tape supplies program input, collects output, or represents storage registers. Open its window to inspect symbols and the current tape position.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/ram/abstract-tape"
 )
 @SuppressWarnings("unused")
 public class AbstractTape extends AbstractPlugin implements Device {

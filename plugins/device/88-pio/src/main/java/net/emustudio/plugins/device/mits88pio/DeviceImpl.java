@@ -20,8 +20,8 @@ import javax.swing.JFrame;
         type = PLUGIN_TYPE.DEVICE,
         title = "MITS 88-PIO / 88-4PIO",
         description = "Emulates the MITS 88-PIO parallel latches or the Motorola 6820-based 88-4PIO interface. "
-                + "Attach a parallel peripheral and use the device window to view registers and test handshakes."
-                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-pio"
+                + "Attach a parallel peripheral and use the device window to view registers and test handshakes.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-pio"
 )
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {

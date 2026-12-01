@@ -34,8 +34,8 @@ import static net.emustudio.emulib.Numbers.formatHex;
         type = PLUGIN_TYPE.COMPILER,
         title = "BrainDuck Compiler",
         description = "Translates brainfuck source into instructions for the BrainDuck CPU. "
-                + "Provides syntax highlighting in the source editor and can produce a binary from the command line."
-                + "\n\nhttps://www.emustudio.net/documentation/user/brainduck/compiler"
+                + "Provides syntax highlighting in the source editor and can produce a binary from the command line.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/compiler"
 )
 @SuppressWarnings("unused")
 public class CompilerBrainduck extends AbstractCompiler {

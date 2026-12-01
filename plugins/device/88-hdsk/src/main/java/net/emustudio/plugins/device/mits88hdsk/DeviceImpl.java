@@ -18,7 +18,11 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Altair HDSK / MITS MHDSK")
+@PluginRoot(
+        type = PLUGIN_TYPE.DEVICE,
+        title = "Altair HDSK / MITS MHDSK",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-hdsk"
+)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
@@ -180,11 +184,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public String getDescription() {
-        String description = mits
+        return mits
                 ? "Emulates the MITS hard disk controller connected through 88-4PIO. "
                     + "Mount MITS disk images to give Altair software access to hard disk storage."
                 : "Emulates the SIMH-compatible Altair hard disk controller on port FDh. "
                     + "Mount raw disk images to give guest programs block-level access to hard disk storage.";
-        return description + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-hdsk";
     }
 }

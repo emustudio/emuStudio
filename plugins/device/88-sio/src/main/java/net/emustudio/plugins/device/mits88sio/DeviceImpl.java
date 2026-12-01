@@ -23,8 +23,8 @@ import javax.swing.*;
         type = PLUGIN_TYPE.DEVICE,
         title = "MITS 88-SIO",
         description = "Emulates the MITS 88-SIO serial board between the Altair CPU and a serial terminal. "
-                + "Configure CPU port aliases, character conversions, and interrupt settings to match the guest software."
-                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-sio"
+                + "Configure CPU port aliases, character conversions, and interrupt settings to match the guest software.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-sio"
 )
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {

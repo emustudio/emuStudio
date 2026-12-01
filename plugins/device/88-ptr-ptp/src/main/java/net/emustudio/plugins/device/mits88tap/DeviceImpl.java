@@ -18,8 +18,8 @@ import javax.swing.JFrame;
         type = PLUGIN_TYPE.DEVICE,
         title = "Altair PTR/PTP",
         description = "Emulates the Altair paper tape reader and punch on SIMH-compatible ports 12h and 13h. "
-                + "The reader feeds bytes from a host file to an Altair program. The punch saves bytes written by the program to a host file."
-                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp"
+                + "The reader feeds bytes from a host file to an Altair program. The punch saves bytes written by the program to a host file.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp"
 )
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {

@@ -30,8 +30,8 @@ import javax.swing.*;
         type = PLUGIN_TYPE.DEVICE,
         title = "VT100 Terminal",
         description = "Emulates a DEC VT100 text terminal with ANSI cursor and screen controls. "
-                + "Use it to type into guest programs and view their output. The terminal also supports file-based input and output."
-                + "\n\nhttps://www.emustudio.net/documentation/user/brainduck/terminal"
+                + "Use it to type into guest programs and view their output. The terminal also supports file-based input and output.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/terminal"
 )
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {

@@ -36,8 +36,8 @@ import java.util.stream.Collectors;
         type = PLUGIN_TYPE.COMPILER,
         title = "RASP Machine Assembler",
         description = "Assembles programs for the abstract Random Access Stored Program (RASP) machine. "
-                + "Use labels and directives to place instructions and data in shared memory, or assemble from the command line to create a program image."
-                + "\n\nhttps://www.emustudio.net/documentation/user/rasp/raspc-rasp"
+                + "Use labels and directives to place instructions and data in shared memory, or assemble from the command line to create a program image.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/rasp/raspc-rasp"
 )
 public class CompilerRASP extends AbstractCompiler {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompilerRASP.class);

@@ -29,8 +29,8 @@ import java.util.List;
         type = PLUGIN_TYPE.CPU,
         title = "Random Access Stored Program (RASP)",
         description = "Runs programs for the abstract Random Access Stored Program (RASP) machine. "
-                + "It fetches instructions and data from shared memory and uses separate tapes for input and output. Editing memory can change both data and instructions."
-                + "\n\nhttps://www.emustudio.net/documentation/user/rasp/rasp-cpu"
+                + "It fetches instructions and data from shared memory and uses separate tapes for input and output. Editing memory can change both data and instructions.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/rasp/rasp-cpu"
 )
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final static Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);

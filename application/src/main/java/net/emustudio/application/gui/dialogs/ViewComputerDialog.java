@@ -20,13 +20,10 @@ import java.awt.Dimension;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 
 public class ViewComputerDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(ViewComputerDialog.class);
-    private static final Pattern DESCRIPTION_LINK = Pattern.compile("\\R\\R(https?://\\S+)\\s*\\z");
 
     private final VirtualComputer computer;
     private final List<Device> devices;
@@ -74,8 +71,13 @@ public class ViewComputerDialog extends DialogBase {
         boolean available = plugin != null && config != null;
         descriptionPanel.setVisible(available);
         metadataPanel.setVisible(available);
-        showDescription(available ? plugin.getDescription() : null);
-        if (plugin != null && config != null) {
+        txtDescription.setText(available ? plugin.getDescription() : "");
+        txtDescription.setCaretPosition(0);
+        String url = available ? plugin.getDocumentationUrl() : "";
+        documentationUrl = url == null || url.isBlank() ? null : url;
+        btnDocumentation.setToolTipText(documentationUrl);
+        btnDocumentation.setVisible(documentationUrl != null);
+        if (available) {
             lblName.setText(plugin.getTitle());
             lblVersion.setText(plugin.getVersion());
             lblFileName.setText(config.getPluginFile());
@@ -91,21 +93,6 @@ public class ViewComputerDialog extends DialogBase {
             lblFileName.setVisible(false);
             txtDescription.setVisible(false);
         }
-    }
-
-    private void showDescription(String description) {
-        String text = Objects.requireNonNullElse(description, "");
-        Matcher link = DESCRIPTION_LINK.matcher(text);
-        if (link.find()) {
-            documentationUrl = link.group(1);
-            text = text.substring(0, link.start());
-        } else {
-            documentationUrl = null;
-        }
-        txtDescription.setText(text);
-        txtDescription.setCaretPosition(0);
-        btnDocumentation.setToolTipText(documentationUrl);
-        btnDocumentation.setVisible(documentationUrl != null);
     }
 
     @Override

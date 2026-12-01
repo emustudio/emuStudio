@@ -30,8 +30,8 @@ import java.util.Optional;
         type = PLUGIN_TYPE.COMPILER,
         title = "RAM Machine Assembler",
         description = "Assembles programs for the abstract Random Access Machine (RAM). "
-                + "Programs can read and write tapes, address registers directly or indirectly, and jump conditionally. The assembler can save a compiled program image."
-                + "\n\nhttps://www.emustudio.net/documentation/user/ram/ramc-ram"
+                + "Programs can read and write tapes, address registers directly or indirectly, and jump conditionally. The assembler can save a compiled program image.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/ram/ramc-ram"
 )
 @SuppressWarnings("unused")
 public class CompilerRAM extends AbstractCompiler {
