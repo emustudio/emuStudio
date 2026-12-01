@@ -121,9 +121,7 @@ public class DialogsGuiTest extends AbstractSwingTest {
 
     private <T> FutureTask<T> startDialogCall(java.util.concurrent.Callable<T> callable) {
         FutureTask<T> task = new FutureTask<>(callable);
-        Thread thread = new Thread(task, "gui-dialog-test");
-        thread.setDaemon(true);
-        thread.start();
+        SwingUtilities.invokeLater(task);
         return task;
     }
 
