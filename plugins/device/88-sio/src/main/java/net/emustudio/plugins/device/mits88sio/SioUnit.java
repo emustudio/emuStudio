@@ -4,8 +4,9 @@ package net.emustudio.plugins.device.mits88sio;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -23,8 +24,8 @@ public class SioUnit implements AutoCloseable {
     private final DataChannel dataChannel;
     private final Context8080 cpu;
 
-    private final List<Integer> attachedStatusPorts = new ArrayList<>();
-    private final List<Integer> attachedDataPorts = new ArrayList<>();
+    private final Map<Integer, Context8080.CpuPortDevice> attachedPorts = new LinkedHashMap<>();
+    private boolean closed;
 
     public SioUnit(SioUnitSettings settings, Context8080 cpu) {
         this.settings = Objects.requireNonNull(settings);
@@ -42,25 +43,36 @@ public class SioUnit implements AutoCloseable {
         return uart;
     }
 
-    public void attach() {
+    public synchronized boolean attach() {
+        if (closed) {
+            return false;
+        }
         detach();
-        attachedDataPorts.clear();
-        attachedStatusPorts.clear();
-
-        attachedStatusPorts.addAll(settings.getStatusPorts());
-        attachedDataPorts.addAll(settings.getDataPorts());
-
-        attachedStatusPorts.forEach(p -> cpu.attachDevice(p, controlChannel));
-        attachedDataPorts.forEach(p -> cpu.attachDevice(p, dataChannel));
+        boolean statusAttached = attach(settings.getStatusPorts(), controlChannel);
+        boolean dataAttached = attach(settings.getDataPorts(), dataChannel);
+        return statusAttached && dataAttached;
     }
 
-    public void detach() {
-        attachedStatusPorts.forEach(cpu::detachDevice);
-        attachedDataPorts.forEach(cpu::detachDevice);
+    private boolean attach(List<Integer> ports, Context8080.CpuPortDevice channel) {
+        boolean allAttached = true;
+        for (int port : ports) {
+            if (cpu.attachDevice(port, channel)) {
+                attachedPorts.put(port, channel);
+            } else {
+                allAttached = false;
+            }
+        }
+        return allAttached;
+    }
+
+    public synchronized void detach() {
+        attachedPorts.forEach(cpu::detachDevice);
+        attachedPorts.clear();
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        closed = true;
         detach();
     }
 }

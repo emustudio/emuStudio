@@ -69,8 +69,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } catch (ContextNotFoundException e) {
             LOGGER.warn("No device is connected into the 88-SIO.");
         }
-        sioUnit.attach();
-        sioSettings.addObserver(() -> sioUnit.attach());
+        if (!sioUnit.attach()) {
+            throw new PluginInitializationException("88-SIO could not attach all configured I/O ports");
+        }
+        sioSettings.addObserver(sioUnit::attach);
     }
 
     @Override
@@ -90,6 +92,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        sioSettings.clearObservers();
+        if (sioUnit != null) {
+            sioUnit.close();
+        }
         if (uart != null) {
             uart.setDevice(null);
         }
@@ -97,7 +103,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             gui.dispose();
             gui = null;
         }
-        sioSettings.clearObservers();
     }
 
     @Override

@@ -4,14 +4,18 @@ package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.jcip.annotations.NotThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 
 /**
  * Connects the ZX Spectrum CPU, memory, and devices.
@@ -22,6 +26,7 @@ import java.util.function.IntPredicate;
  */
 @NotThreadSafe
 public class ZxSpectrumBusImpl implements ZxSpectrumBus {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ZxSpectrumBusImpl.class);
     private static final int IO_PORTS = 0x100;
 
     private final ModelProfile profile;
@@ -38,6 +43,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     private volatile boolean tapeEarLineDriven;
 
     private long frameCycles;
+    private boolean startupPortsLogged;
 
     private final Context8080.CpuPortDevice[] attachedDevices = new Context8080.CpuPortDevice[IO_PORTS];
     private final Map<Integer, List<PortAttachment>> decodedAttachments = new HashMap<>();
@@ -103,6 +109,26 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     public void reset() {
         // The ULA frame/interrupt clock also restarts at zero when the computer is reset.
         frameCycles = 0;
+        if (cpu != null && !startupPortsLogged) {
+            startupPortsLogged = true;
+            logStartupPorts();
+        }
+    }
+
+    private void logStartupPorts() {
+        Map<Integer, Context8080.CpuPortDevice> exclusive = new HashMap<>();
+        for (int port = 0; port < attachedDevices.length; port++) {
+            Context8080.CpuPortDevice device = attachedDevices[port];
+            if (device != null) {
+                exclusive.put(port, device);
+            }
+        }
+
+        String decoded = AbstractCpuPortContext.describePortAssignments(decodedAttachments, attachments -> attachments.stream()
+                .map(attachment -> attachment.device.getName())
+                .collect(Collectors.joining(" + ")));
+        LOGGER.info("ZX Spectrum bus I/O ports: {}. Low-byte slots with address decoding: {}.",
+                AbstractCpuPortContext.describePortAssignments(exclusive, Context8080.CpuPortDevice::getName), decoded);
     }
 
     @Override
@@ -112,7 +138,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         if (cpu == null) {
             Context8080.CpuPortDevice old = deferredAttachments.putIfAbsent(lowPort, checked);
             if (old != null) {
-                throw new RuntimeException("Could not attach device " + checked.getName() + " to CPU; port already taken by " + old.getName());
+                throw portConflict(lowPort, checked, old);
             }
         } else {
             registerDevice(lowPort, checked);
@@ -325,9 +351,15 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     private void registerDevice(int lowPort, Context8080.CpuPortDevice device) {
         Context8080.CpuPortDevice old = attachedDevices[lowPort];
         if (old != null) {
-            throw new RuntimeException("Could not attach device " + device.getName() + " to CPU; port already taken by " + old.getName());
+            throw portConflict(lowPort, device, old);
         }
         attachedDevices[lowPort] = device;
+    }
+
+    private IllegalStateException portConflict(int port, Context8080.CpuPortDevice requester, Context8080.CpuPortDevice owner) {
+        String message = AbstractCpuPortContext.portConflictMessage("ZX Spectrum bus", port, requester, owner);
+        LOGGER.warn(message);
+        return new IllegalStateException(message);
     }
 
     private void attachPortDispatchers() {

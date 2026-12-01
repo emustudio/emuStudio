@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.easymock.EasyMock.*;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 
 public class SioUnitTest {
@@ -36,13 +37,13 @@ public class SioUnitTest {
         expect(cpu.attachDevice(eq(4), anyObject(DataChannel.class))).andReturn(true).times(2);
         expect(cpu.attachDevice(eq(5), anyObject(DataChannel.class))).andReturn(true).times(2);
 
-        cpu.detachDevice(1);
+        cpu.detachDevice(eq(1), anyObject(ControlChannel.class));
         expectLastCall().times(2); // reattach + close()
-        cpu.detachDevice(2);
+        cpu.detachDevice(eq(2), anyObject(ControlChannel.class));
         expectLastCall().times(2);
-        cpu.detachDevice(4);
+        cpu.detachDevice(eq(4), anyObject(DataChannel.class));
         expectLastCall().times(2);
-        cpu.detachDevice(5);
+        cpu.detachDevice(eq(5), anyObject(DataChannel.class));
         expectLastCall().times(2);
         replay(cpu);
 
@@ -74,9 +75,9 @@ public class SioUnitTest {
         Context8080 cpu = mock(Context8080.class);
         expect(cpu.attachDevice(eq(0x10), anyObject(ControlChannel.class))).andReturn(true).once();
         expect(cpu.attachDevice(eq(0x11), anyObject(DataChannel.class))).andReturn(true).once();
-        cpu.detachDevice(0x10);
+        cpu.detachDevice(eq(0x10), anyObject(ControlChannel.class));
         expectLastCall().once();
-        cpu.detachDevice(0x11);
+        cpu.detachDevice(eq(0x11), anyObject(DataChannel.class));
         expectLastCall().once();
         replay(cpu);
 
@@ -85,6 +86,21 @@ public class SioUnitTest {
         sio.close();
 
         verify(cpu);
+    }
+
+    @Test
+    public void testCloseDoesNotDetachRejectedPort() {
+        SioUnitSettings settings = createSettings(List.of(0x10), List.of(0x11));
+        Context8080 cpu = mock(Context8080.class);
+        expect(cpu.attachDevice(eq(0x10), anyObject(ControlChannel.class))).andReturn(false);
+        expect(cpu.attachDevice(eq(0x11), anyObject(DataChannel.class))).andReturn(true);
+        cpu.detachDevice(eq(0x11), anyObject(DataChannel.class));
+        replay(settings, cpu);
+
+        try (SioUnit sio = new SioUnit(settings, cpu)) {
+            assertFalse(sio.attach());
+        }
+        verify(settings, cpu);
     }
 
     @Test

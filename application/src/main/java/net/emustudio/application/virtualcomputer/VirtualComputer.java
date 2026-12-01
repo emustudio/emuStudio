@@ -208,8 +208,12 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                     pluginsByType.getOrDefault(PLUGIN_TYPE.DEVICE, Collections.emptyList())
             ).flatMap(Collection::stream).collect(Collectors.toList());
 
-            for (PluginMeta pluginMeta : pluginsToInitialize) {
-                pluginMeta.pluginInstance.initialize();
+            String connections;
+            try (var report = contextPool.recordStartupConnections(this::pluginName)) {
+                for (PluginMeta pluginMeta : pluginsToInitialize) {
+                    pluginMeta.pluginInstance.initialize();
+                }
+                connections = report.describe();
             }
             CPU cpu = getCPU().orElse(null);
             Memory memory = getMemory().orElse(null);
@@ -235,10 +239,16 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                                 : applicationApi.getAnnotations());
                 execution.attachDebugger(debugger);
             }
+            LOGGER.info("{} plugin connections: {}", computerConfig.getName(), connections);
         } catch (PluginInitializationException | RuntimeException | Error failure) {
             closeAfterFailure(this, failure);
             throw failure;
         }
+    }
+
+    private String pluginName(long pluginId) {
+        PluginMeta plugin = pluginsById.get(pluginId);
+        return plugin == null ? Long.toString(pluginId) : plugin.pluginConfig.getPluginName() + " #" + pluginId;
     }
 
     public Optional<DebuggerSession> getDebugger() { return Optional.ofNullable(debugger); }
