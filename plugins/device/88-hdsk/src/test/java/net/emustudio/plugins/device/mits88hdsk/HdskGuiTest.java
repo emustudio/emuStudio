@@ -125,16 +125,29 @@ public class HdskGuiTest {
         verify(dialogs);
     }
 
-    @Test public void invalidTypedGeometryDoesNotChangeTheController() throws Exception {
+    @Test public void typedGeometryEnforcesTheSimhLimits() throws Exception {
         dialogs.showError(anyString(), eq("SIMH Altair HDSK"));
+        expectLastCall().times(2);
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
             createSimh();
-            assertFalse(buttons().stream().anyMatch(b -> List.of("Mount image", "Create image", "Unmount", "Mount read-only").contains(b.getText())));
-            ((JSpinner.DefaultEditor) sectors().getEditor()).getTextField().setText("0");
+            JTextField editor = ((JSpinner.DefaultEditor) sectors().getEditor()).getTextField();
+            for (String invalid : List.of("0", "256")) {
+                editor.setText(invalid);
+                button("Apply geometry").doClick();
+                assertEquals(32, simh.sectorsPerTrack(0));
+            }
+            sectorSize().setSelectedItem(1024);
+            editor.setText("255");
             button("Apply geometry").doClick();
-            assertTrue(simh.imagePath(0).isEmpty());
-            assertEquals(32, simh.sectorsPerTrack(0));
+            assertEquals(1024, simh.sectorSize(0));
+            assertEquals(255, simh.sectorsPerTrack(0));
+
+            sectorSize().setSelectedItem(128);
+            editor.setText("1");
+            button("Apply geometry").doClick();
+            assertEquals(128, simh.sectorSize(0));
+            assertEquals(1, simh.sectorsPerTrack(0));
         });
         verify(dialogs);
     }

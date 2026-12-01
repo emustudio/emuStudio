@@ -7,8 +7,12 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 
 final class HardDisk implements AutoCloseable {
+    static final List<Integer> SECTOR_SIZES = List.of(128, 256, 512, 1024);
+    static final int MIN_SECTORS_PER_TRACK = 1;
+    static final int MAX_SECTORS_PER_TRACK = 255;
     static final int DEFAULT_SECTOR_SIZE = 128;
     static final int DEFAULT_SECTORS_PER_TRACK = 32;
     static final int DEFAULT_TRACKS = 2048;
@@ -20,14 +24,19 @@ final class HardDisk implements AutoCloseable {
     private String activity = "Detached";
 
     void configure(int sectorSize, int sectorsPerTrack) {
-        if (sectorSize < 128 || sectorSize > 1024 || Integer.bitCount(sectorSize) != 1) {
-            throw new IllegalArgumentException("Sector size must be a power of two between 128 and 1024");
-        }
-        if (sectorsPerTrack < 1 || sectorsPerTrack > 255) {
-            throw new IllegalArgumentException("Sectors per track must be between 1 and 255");
-        }
+        validateGeometry(sectorSize, sectorsPerTrack);
         this.sectorSize = sectorSize;
         this.sectorsPerTrack = sectorsPerTrack;
+    }
+
+    static void validateGeometry(int sectorSize, int sectorsPerTrack) {
+        if (!SECTOR_SIZES.contains(sectorSize)) {
+            throw new IllegalArgumentException("Sector size must be one of " + SECTOR_SIZES);
+        }
+        if (sectorsPerTrack < MIN_SECTORS_PER_TRACK || sectorsPerTrack > MAX_SECTORS_PER_TRACK) {
+            throw new IllegalArgumentException("Sectors per track must be between "
+                    + MIN_SECTORS_PER_TRACK + " and " + MAX_SECTORS_PER_TRACK);
+        }
     }
 
     void attach(Path path) throws IOException {

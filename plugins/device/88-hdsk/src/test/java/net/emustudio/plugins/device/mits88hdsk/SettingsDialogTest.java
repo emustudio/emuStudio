@@ -208,7 +208,7 @@ public class SettingsDialogTest {
     }
 
     @Test public void invalidUnselectedDriveIsShownAndNothingIsPersisted() throws Exception {
-        dialogs.showError(contains("Sector size must be a power of two"), eq("Save settings"));
+        dialogs.showError(contains("Sector size must be one of"), eq("Save settings"));
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
             createDialog(false);
@@ -223,6 +223,33 @@ public class SettingsDialogTest {
         });
         assertTrue(values.isEmpty());
         assertEquals(0, saves.get());
+        verify(dialogs);
+    }
+
+    @Test public void typedGeometryEnforcesTheSimhLimits() throws Exception {
+        dialogs.showError(contains("Sectors per track"), eq("Save settings"));
+        expectLastCall().times(2);
+        replay(dialogs);
+        SwingUtilities.invokeAndWait(() -> {
+            createDialog(false);
+            for (String invalid : List.of("0", "256")) {
+                sectors().setText(invalid);
+                button("Save").doClick();
+                assertTrue(values.isEmpty());
+                assertEquals(0, saves.get());
+            }
+            sectorSize().setText("1024");
+            sectors().setText("255");
+            button("B").doClick();
+            sectorSize().setText("128");
+            sectors().setText("1");
+            button("Save").doClick();
+        });
+        assertEquals(1024, values.get("sectorSize0"));
+        assertEquals(255, values.get("sectorsPerTrack0"));
+        assertEquals(128, values.get("sectorSize1"));
+        assertEquals(1, values.get("sectorsPerTrack1"));
+        assertEquals(1, saves.get());
         verify(dialogs);
     }
 

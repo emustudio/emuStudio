@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static java.util.stream.Collectors.joining;
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 final class SettingsDialog extends DialogBase {
@@ -201,8 +202,9 @@ final class SettingsDialog extends DialogBase {
         sectorSize.setEnabled(!displayedMits);
         sectorsPerTrack.setEnabled(!displayedMits);
         readOnly.setEnabled(displayedMits);
-        geometry.setText(displayedMits ? "406 cylinders, 2 surfaces per platter; fixed geometry."
-                : "Sector size: 128, 256, 512 or 1024; sectors per track: 1–255.");
+        geometry.setText(displayedMits ? Platter.CYLINDERS + " cylinders, 2 surfaces per platter. Fixed geometry."
+                : "Sector sizes (bytes): " + HardDisk.SECTOR_SIZES.stream().map(String::valueOf).collect(joining(", "))
+                + ". Sectors per track: " + HardDisk.MIN_SECTORS_PER_TRACK + "–" + HardDisk.MAX_SECTORS_PER_TRACK + ".");
         connection.setText(displayedMits
                 ? "<html>MITS 88-HDSK / MHDSK: connect to 88-PIO in 88-4PIO mode.<br>"
                     + "At least two PIAs; bundled configuration uses A0h–A7h.</html>"
@@ -274,7 +276,7 @@ final class SettingsDialog extends DialogBase {
                 if (!displayedMits) {
                     sizes[i] = Numbers.parseRadix(drive.sectorSize);
                     sectors[i] = Numbers.parseRadix(drive.sectorsPerTrack);
-                    new HardDisk().configure(sizes[i], sectors[i]);
+                    HardDisk.validateGeometry(sizes[i], sectors[i]);
                 }
                 if (!drive.image.isBlank()) {
                     Path path = Path.of(drive.image);
