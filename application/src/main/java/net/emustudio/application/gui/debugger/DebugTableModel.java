@@ -244,7 +244,10 @@ public class DebugTableModel extends AbstractTableModel {
             for (int address : candidate) {
                 DecodedInstruction instruction = null;
                 if (address >= 0 && address < cpu.getAddressSpaceSize()) {
-                    try { instruction = decode(address); } catch (InvalidInstructionException ignored) { }
+                    try {
+                        instruction = decode(address);
+                    } catch (InvalidInstructionException | IndexOutOfBoundsException ignored) {
+                    }
                 }
                 Integer boundary = boundaries.ceiling(address);
                 boolean protectedAddress = instruction == null || session.isBreakpointSet(address)
@@ -392,7 +395,9 @@ public class DebugTableModel extends AbstractTableModel {
         int length = 1;
         try {
             length = decode(address).length();
-        } catch (InvalidInstructionException invalid) { /* Invalid cells remain individually browsable. */ }
+        } catch (InvalidInstructionException | IndexOutOfBoundsException ignored) {
+            // Keep undecodable addresses individually browsable within the CPU address space.
+        }
         return (int) Math.min(cpu.getAddressSpaceSize(), (long) address + length);
     }
 

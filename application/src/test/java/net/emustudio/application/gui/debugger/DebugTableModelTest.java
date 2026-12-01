@@ -517,6 +517,46 @@ public class DebugTableModelTest {
         verify(decoder, never()).decode(2);
     }
 
+    @Test public void unmappedCpuAddressesStayBrowsableAndRenderIncomplete() throws Exception {
+        DebuggerSession session = session(0x10000, 0x7FFC);
+        when(session.cpu.getDecoder()).thenReturn(address -> {
+            if (address >= 0x8000) throw new IndexOutOfBoundsException("Instruction address outside memory");
+            return DecodedInstruction.of(address, 1, "NOP", "00");
+        });
+        DebugTableModel model = model(session, 5);
+
+        model.showAddress(0x8000);
+        assertEquals(List.of(0x7FFE, 0x7FFF, 0x8000, 0x8001, 0x8002), locations(model));
+        assertEquals("NOP", model.getValueAt(1, 2));
+        assertEquals("8000", model.getValueAt(2, 1));
+        assertEquals("[incomplete]", model.getValueAt(2, 2));
+        assertEquals("", model.getValueAt(2, 3));
+
+        model.showAddress(0xFFFF);
+        model.previousPage();
+        assertEquals(List.of(0xFFF9, 0xFFFA, 0xFFFB, 0xFFFC, 0xFFFD), locations(model));
+        model.nextPage();
+        assertEquals(List.of(0xFFFD, 0xFFFE, 0xFFFF, -1, -1), locations(model));
+        assertEquals("[incomplete]", model.getValueAt(2, 2));
+    }
+
+    @Test public void foldingLeavesPreviouslyExecutedUnmappedAddressesSeparate() throws Exception {
+        DebuggerSession session = session(8, 6);
+        for (int at = 0; at < 6; at++) executed(session, at, 1, at + 1);
+        when(session.cpu.getDecoder()).thenReturn(address -> {
+            if (address >= 4) throw new IndexOutOfBoundsException("Instruction address outside memory");
+            return DecodedInstruction.of(address, 1, "NOP", "00");
+        });
+        DebugTableModel model = model(session, 7);
+
+        model.setFoldRepeats(true);
+
+        assertEquals(List.of(0, 4, 5, 6, 7, -1, -1), locations(model));
+        assertEquals("NOP × 4", model.getValueAt(0, 2));
+        assertEquals("[incomplete]", model.getValueAt(1, 2));
+        assertEquals("[incomplete]", model.getValueAt(2, 2));
+    }
+
     @Test public void editableColumnsUseResolvedAddressAndIgnoreWrongTypes() throws Exception {
         DebuggerSession session = session(8, 2);
         AtomicInteger edited = new AtomicInteger(-1);
