@@ -98,7 +98,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             cpuContext.detachDevice(0x9);
             cpuContext.detachDevice(0xA);
         }
-        drives.destroy();
+        if (drives != null) {
+            drives.destroy();
+        }
     }
 
     @Override
