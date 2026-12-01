@@ -88,7 +88,8 @@ public class DriveIO implements AutoCloseable {
      * @throws IllegalArgumentException if sector data does not have expected size (sector size)
      */
     public void writeRecord(Position position, ByteBuffer data) throws IOException {
-        ByteBuffer sector = sectorOps.toSector(data.duplicate(), position);
+        int physicalSector = cpmFormat.sectorSkewTable[position.sector];
+        ByteBuffer sector = sectorOps.toSector(data.duplicate(), position, physicalSector);
         channel.position(cpmFormat.positionToOffset(position));
         int expected = sector.remaining();
         if (channel.write(sector) != expected) {

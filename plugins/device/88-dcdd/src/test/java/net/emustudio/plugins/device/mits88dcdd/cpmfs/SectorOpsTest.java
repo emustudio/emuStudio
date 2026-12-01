@@ -80,13 +80,35 @@ public class SectorOpsTest {
     // ----- AltairMinidiskDeramp -----
 
     @Test
-    public void testAltairMinidiskDerampSystemTrackRoundTrip() {
-        assertRoundTrip(AltairMinidiskDeramp.INSTANCE, 2, 0);
+    public void testAltairMinidiskDerampSystemSectorLayout() {
+        Position position = new Position(3, 0);
+        ByteBuffer sector = ByteBuffer.allocate(137);
+        sector.put(0, (byte) 0x83);
+        sector.put(2, (byte) 1);
+        sector.position(3);
+        sector.put(makeRecord());
+        sector.put(131, (byte) 0xFF);
+        sector.put(132, (byte) 0xC0);
+        sector.rewind();
+
+        assertEquals(makeRecord(), AltairMinidiskDeramp.INSTANCE.toRecord(sector, position));
+        assertEquals(sector, AltairMinidiskDeramp.INSTANCE.toSector(makeRecord(), position));
     }
 
     @Test
-    public void testAltairMinidiskDerampDataTrackRoundTrip() {
-        assertRoundTrip(AltairMinidiskDeramp.INSTANCE, 10, 5);
+    public void testAltairMinidiskDerampDataSectorLayout() {
+        Position position = new Position(4, 2);
+        ByteBuffer sector = ByteBuffer.allocate(137);
+        sector.put(0, (byte) 0x84);
+        sector.put(1, (byte) 4);
+        sector.put(4, (byte) 0xC0);
+        sector.position(7);
+        sector.put(makeRecord());
+        sector.put(135, (byte) 0xFF);
+        sector.rewind();
+
+        assertEquals(makeRecord(), AltairMinidiskDeramp.INSTANCE.toRecord(sector, position));
+        assertEquals(sector, AltairMinidiskDeramp.INSTANCE.toSector(makeRecord(), position, 4));
     }
 
     // ----- DUMMY -----
