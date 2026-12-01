@@ -3,11 +3,11 @@
 package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
 import net.emustudio.emulib.audio.AudioSink;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
 import org.slf4j.Logger;
@@ -20,10 +20,7 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
 import static javax.swing.Action.SMALL_ICON;
@@ -37,7 +34,6 @@ public class DisplayWindow extends DialogBase {
     public final static int MARGIN = 30;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DisplayWindow.class);
-    private static final FileType MP4_FILE = new FileType("MP4 video", "mp4");
 
     private final DisplayCanvas canvas;
     private final ULA ula;
@@ -46,10 +42,9 @@ public class DisplayWindow extends DialogBase {
     private final GUI gui;
     private final KeyboardCanvas keyboardCanvas;
     private final KeyboardDispatcher keyboardDispatcher;
-    private JButton btnRecord;
+    private RecordingControls recordingControls;
 
     private volatile RecordingSession recordingSession;
-    private Path lastRecordingDirectory = Path.of(System.getProperty("user.dir"));
 
     public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui) {
         super(parent, "ZX Spectrum", false);
@@ -122,7 +117,7 @@ public class DisplayWindow extends DialogBase {
         JButton btnVolume = createToolbarButton(VOLUME_ICON, "Beeper volume", e ->
                 togglePopup((AbstractButton) e.getSource(), volumePopup, keyboardPopup)
         );
-        btnRecord = createToolbarButton(RECORD_ICON, "Start video recording", e -> {
+        JButton btnRecord = createToolbarButton(RECORD_ICON, "Start video recording", e -> {
             keyboardPopup.setVisible(false);
             volumePopup.setVisible(false);
             if (recordingSession == null) {
@@ -131,6 +126,7 @@ public class DisplayWindow extends DialogBase {
                 stopRecording(true);
             }
         });
+        recordingControls = new RecordingControls(dialogs, btnRecord, RECORD_ICON, STOP_RECORDING_ICON);
 
         JToolBar toolbar = gui.toolBar();
         toolbar.add(btnKeyboard);
@@ -173,8 +169,7 @@ public class DisplayWindow extends DialogBase {
                 session.captureAudio(pcm, length);
                 checkRecordingFailure(session);
             });
-            btnRecord.setIcon(STOP_RECORDING_ICON);
-            btnRecord.setToolTipText("Stop recording and save video");
+            recordingControls.recordingStarted();
         } catch (IOException e) {
             LOGGER.error("Could not start ZX Spectrum recording", e);
             dialogs.showError("Could not start recording. Please see log file for details.", "Recording");
@@ -202,44 +197,7 @@ public class DisplayWindow extends DialogBase {
         canvas.setFrameListener(null);
         ula.flushRecordingBuffer();
         ula.setRecordingSink(AudioSink.NULL);
-        btnRecord.setToolTipText("Start video recording");
-
-        Optional<Path> selectedFile = saveToFile ? dialogs.chooseFile(
-                "Save recording", "Save", lastRecordingDirectory, true, List.of(MP4_FILE)
-        ) : Optional.empty();
-
-        // Drain the encoder and mux audio off the EDT so saving cannot freeze the display.
-        btnRecord.setEnabled(false);
-        btnRecord.setToolTipText("Saving video...");
-        new SwingWorker<Void, Void>() {
-            @Override
-            protected Void doInBackground() throws Exception {
-                session.stop(selectedFile.orElse(null));
-                return null;
-            }
-
-            @Override
-            protected void done() {
-                btnRecord.setEnabled(true);
-                btnRecord.setIcon(RECORD_ICON);
-                btnRecord.setToolTipText("Start video recording");
-                try {
-                    get(); // propagate any exception from doInBackground
-                    if (selectedFile.isPresent()) {
-                        Path parent = selectedFile.get().getParent();
-                        if (parent != null) {
-                            lastRecordingDirectory = parent;
-                        }
-                    }
-                } catch (Exception e) {
-                    Throwable cause = (e instanceof java.util.concurrent.ExecutionException) ? e.getCause() : e;
-                    LOGGER.error("Could not finish ZX Spectrum recording", cause);
-                    if (saveToFile) {
-                        dialogs.showError("Could not save recording. Please see log file for details.", "Recording");
-                    }
-                }
-            }
-        }.execute();
+        recordingControls.stop(session, saveToFile);
     }
 
     private JPopupMenu createVerticalSliderPopup(String title, int initialValue, java.util.function.IntConsumer onChange) {
