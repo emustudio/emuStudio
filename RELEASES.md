@@ -1,3 +1,19 @@
+# Version 0.50 (unreleased)
+
+- Added bundled ZX Spectrum 48K + AY and Space Invaders configurations. Supply ROMs as described in the
+  [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum48k/) and
+  [Space Invaders guide](https://www.emustudio.net/documentation/user/spaceinvaders/).
+- Updated the source editor with split views, multiple carets, column selection, and inline Find and Replace.
+  [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)
+- Reworked debugger inspection, including compiler source navigation, watches, breakpoints, memory annotations,
+  observed instruction flow, and instruction recordings. [Debugger inspection](https://www.emustudio.net/documentation/user/application/debugger-analysis)
+- Added configuration and plugin roots, explicit automation run results, and clearer headless device inputs.
+  [Configuration](https://www.emustudio.net/documentation/user/application/configuration-file),
+  [Automation](https://www.emustudio.net/documentation/user/application/automation)
+- Migrated bundled plugins to the current emuLib API. Plugin manifests declare other plugin dependencies, compilers
+  supply include links and exact source reads, and CPU plugins use shared lifecycle hooks.
+  [Plugin development guide](https://www.emustudio.net/documentation/developer/plugin_basics/)
+
 # Version 0.41
 
 All issues for the milestone are listed [here](https://github.com/emustudio/emuStudio/milestone/4?closed=1).

@@ -18,18 +18,19 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 
 ### Bundled virtual computers
 
-- [MITS Altair 8800](https://www.emustudio.net/documentation/user/altair8800/)
+- [MITS Altair 8800](https://www.emustudio.net/documentation/user/altair8800/) (8080 and Z80 configurations)
 - [Manchester SSEM](https://www.emustudio.net/documentation/user/ssem/)
 - [Random Access Machine (RAM)](https://www.emustudio.net/documentation/user/ram/)
 - [Random Access Stored Program (RASP)](https://www.emustudio.net/documentation/user/rasp/)
 - [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a Brainfuck-oriented teaching machine
-- ZX Spectrum 48K (in development, not included in releases yet)
+- [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/) (development build)
+- [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) (development build)
 
 Bundled configuration files live in [`application/src/main/files/config`](application/src/main/files/config).
 
 ## Getting started
 
-At first, download a packaged release from <https://www.emustudio.net/download/>.
+[Download a stable release](https://www.emustudio.net/download/) or [build a development distribution](#building-and-contributing).
 
 Prerequisite is to have:
 - Java 11 or newer
@@ -50,35 +51,32 @@ Useful CLI entry points:
 
 ## Building and contributing
 
-Build the full project with a sibling `cpu-testsuite` checkout on `feature-454-consumer-packages`:
+Use JDK 11 to run Gradle and compile emuStudio. For the full test suite, use Eclipse Temurin 11:
 
 ```bash
-./gradlew build -PcpuTestSuitePath=../cpu-testsuite
+./gradlew build
 ```
 
-Install Eclipse Temurin 11 for the Swing tests. Gradle selects it explicitly because their Cacio toolkit is incompatible
-with IntelliJ's JetBrains Runtime.
+The Swing tests use Cacio and Gradle selects Eclipse Temurin 11 for them.
 
-emuLib (`net.emustudio:emulib:12.1.0-SNAPSHOT`) and Edigen resolve from the Central Portal snapshot repository.
-The CPU test-suite checkout supplies helpers migrated to the current emuLib packages; CI uses the same helper sources.
-For changes to emuLib or the generator, build directly against sibling sources:
+CI builds with published dependencies. The normal build resolves emuLib
+(`net.emustudio:emulib:12.1.0-SNAPSHOT`), Edigen, and CPU test helpers from the Central Portal snapshot repository.
+When changing a sibling project, substitute the local sources you need. Including emuLib source requires
+JDK 17 or later to run Gradle. Keep JDK 11 available for compilation and tests. For example, with Gradle running on JDK 21:
 
 ```bash
 ./gradlew build -PemuLibPath=../emuLib -PcpuTestSuitePath=../cpu-testsuite \
-  --include-build ../edigen-gradle-plugin -PedigenPath=/absolute/path/to/edigen
+  -PedigenPluginPath=../edigen-gradle-plugin -PedigenPath=../edigen
 ```
 
-Run composite builds with JDK 21 and keep Temurin 11 installed for tests. After upgrading the Edigen plugin, run
-`./gradlew clean` once to remove generated outputs from the previous plugin.
-
-Create a distributable archive:
+Create a development installation and archives:
 
 ```bash
-./gradlew :application:distZip
-./gradlew :application:distTar
+./gradlew :application:installDist :application:distZip :application:distTar
 ```
 
-Distribution archives are written to `application/build/distributions/`.
+On Windows, use `gradlew.bat`. Launch from `application/build/install/emuStudio/` or unpack an archive from
+`application/build/distributions/`.
 
 ### Related projects
 

@@ -103,9 +103,10 @@ TOML library.
 VirtualComputer:: The heart of Level 3. It groups a machine's plugins by type
 (`COMPILER`, `MEMORY`, `CPU`, `DEVICE`), constructs them, initializes them in a
 fixed order and owns their execution controller and disposal. CPU-less machines
-use that controller for memory and compiler mutations too. It also implements `PluginConnections#isConnected`,
-the authority the context pool consults before letting two plugins share a
-context.
+use that controller for memory and compiler mutations too. The debugger uses the configured CPU's own
+`CPUContext` and follows that CPU's memory connection, which can run through a bus. If there is no CPU memory
+connection, it looks for the configured memory plugin's own `MemoryContext`.
+`PluginConnections#isConnected` lets the context pool enforce the configured connections.
 
 PluginLoader:: Uses one `URLClassLoader` per machine. Its parent supplies the
 application's bundled libraries. The loader resolves declared
