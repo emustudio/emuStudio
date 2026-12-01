@@ -14,6 +14,8 @@ import org.junit.rules.TemporaryFolder;
 
 import java.awt.*;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 import static net.emustudio.plugins.device.vt100.TerminalSettings.DEFAULT_COLUMNS;
@@ -28,6 +30,7 @@ public class DisplayImplTest {
 
     private DisplayImpl display;
     private Cursor cursor;
+    private Path outputPath;
 
     @Before
     public void setUp() throws IOException {
@@ -40,7 +43,8 @@ public class DisplayImplTest {
         replay(pluginSettings);
 
         TerminalSettings settings = new TerminalSettings(pluginSettings, dialogs);
-        settings.setOutputPath(temporaryFolder.newFile(TerminalSettings.DEFAULT_OUTPUT_FILE_NAME).toPath());
+        outputPath = temporaryFolder.newFile(TerminalSettings.DEFAULT_OUTPUT_FILE_NAME).toPath();
+        settings.setOutputPath(outputPath);
         this.cursor = new Cursor(DEFAULT_COLUMNS, DEFAULT_ROWS);
         this.display = new DisplayImpl(cursor, settings);
     }
@@ -84,6 +88,17 @@ public class DisplayImplTest {
     }
 
     // ========== print / write tests ==========
+
+    @Test
+    public void testHeadlessOutputPreservesGuestBytes() throws IOException {
+        byte[] bytes = {0, 'A', 0x7F, (byte) 0x80, (byte) 0xFF};
+        for (byte value : bytes) {
+            display.write(value);
+        }
+        display.close();
+
+        assertArrayEquals(bytes, Files.readAllBytes(outputPath));
+    }
 
     @Test
     public void testPrintCharacterAppearsInVideoMemory() {
