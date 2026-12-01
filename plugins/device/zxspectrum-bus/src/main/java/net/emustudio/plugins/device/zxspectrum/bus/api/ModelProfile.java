@@ -7,7 +7,7 @@ package net.emustudio.plugins.device.zxspectrum.bus.api;
  *
  * <p>Each entry defines one model. Runtime state, such as cycle counters and selected memory
  * banks, belongs to the bus and devices, never to these shared enum instances. The CPU context
- * remains authoritative for the current clock; {@link #cpuFrequencyKHz} describes the nominal clock.
+ * supplies the current clock.
  */
 public enum ModelProfile {
 
@@ -15,7 +15,7 @@ public enum ModelProfile {
      * ZX Spectrum 48K with Issue 3 beeper levels.
      */
     ZX_SPECTRUM_48K(
-            "ZX Spectrum 48K", 3500,
+            "ZX Spectrum 48K",
             256, 192, 48,                 // bitmap width, height, horizontal border pixels
             0x4000, 0x5800,               // bitmap and attribute addresses
             7, 16, 0xFF,                  // reset border, FLASH period, undriven bus byte
@@ -32,8 +32,6 @@ public enum ModelProfile {
 
     /** Model name used in device descriptions. */
     public final String displayName;
-    /** Nominal CPU clock in kHz; the CPU context supplies the live clock. */
-    public final int cpuFrequencyKHz;
     /** Visible bitmap dimensions in pixels. */
     public final int screenWidthPixels;
     /** Visible bitmap height in pixels. */
@@ -112,7 +110,6 @@ public enum ModelProfile {
 
     ModelProfile(
             String displayName,
-            int cpuFrequencyKHz,
             int screenWidthPixels,
             int screenHeightPixels,
             int borderWidthPixels,
@@ -133,7 +130,6 @@ public enum ModelProfile {
             int[] contentionPattern
     ) {
         this.displayName = displayName;
-        this.cpuFrequencyKHz = cpuFrequencyKHz;
         this.screenWidthPixels = screenWidthPixels;
         this.screenHeightPixels = screenHeightPixels;
         this.attributesWidth = screenWidthPixels / 8;

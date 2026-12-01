@@ -30,7 +30,7 @@ import static org.junit.Assert.*;
 
 public class ZxSpectrumBusImplTest {
     private static final ModelProfile PROFILE = ModelProfile.ZX_SPECTRUM_48K;
-    private static final int DEFAULT_CPU_FREQUENCY_KHZ = PROFILE.cpuFrequencyKHz;
+    private static final int TEST_CPU_FREQUENCY_KHZ = 3_500;
     private static final int SCREEN_HEIGHT_PIXELS = PROFILE.screenHeightPixels;
     private static final int DISPLAY_LINE_TSTATES = PROFILE.displayLineTstates;
     private static final int DISPLAY_FRAME_TSTATES = PROFILE.displayFrameTstates;
@@ -224,7 +224,7 @@ public class ZxSpectrumBusImplTest {
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
-        expect(cpu.getCPUFrequency()).andReturn(DEFAULT_CPU_FREQUENCY_KHZ).once();
+        expect(cpu.getCPUFrequency()).andReturn(TEST_CPU_FREQUENCY_KHZ).once();
 
         MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
 
@@ -236,7 +236,7 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
 
-        assertEquals(DEFAULT_CPU_FREQUENCY_KHZ, bus.getCPUFrequency());
+        assertEquals(TEST_CPU_FREQUENCY_KHZ, bus.getCPUFrequency());
 
         verify(env.cpu, env.memory);
     }

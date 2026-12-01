@@ -14,16 +14,16 @@ import static net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper.AUDIO_DEF
 import static org.junit.Assert.*;
 
 public class BeeperTest {
-    private static final long ZX_48K_CPU_FREQUENCY = ModelProfile.ZX_SPECTRUM_48K.cpuFrequencyKHz * 1000L;
-    private static final LongSupplier CPU_FREQ = () -> ZX_48K_CPU_FREQUENCY;
+    private static final long TEST_CPU_FREQUENCY_HZ = 3_500_000L;
+    private static final LongSupplier CPU_FREQ = () -> TEST_CPU_FREQUENCY_HZ;
     private static final int TEST_SAMPLE_RATE = 100;
-    private static final long CYCLES_PER_SAMPLE = ZX_48K_CPU_FREQUENCY / TEST_SAMPLE_RATE;
+    private static final long CYCLES_PER_SAMPLE = TEST_CPU_FREQUENCY_HZ / TEST_SAMPLE_RATE;
 
     @Test
     public void passedCyclesUsesSuppliedRuntimeCpuFrequency() {
         // At twice the CPU frequency, the same elapsed cycle count must produce HALF the audio
         // samples (because each host sample now corresponds to twice as many CPU cycles).
-        long[] freqHz = {ZX_48K_CPU_FREQUENCY};
+        long[] freqHz = {TEST_CPU_FREQUENCY_HZ};
         RecordingAudioSink sink = new RecordingAudioSink();
         try (Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, sink, TEST_SAMPLE_RATE, () -> freqHz[0])) {
             beeper.setLevel(true, false, false);
@@ -33,7 +33,7 @@ public class BeeperTest {
             assertEquals(20, baseline); // 10 stereo frames
 
             // Switch to a 2× clock without recreating the Beeper.
-            freqHz[0] = ZX_48K_CPU_FREQUENCY * 2L;
+            freqHz[0] = TEST_CPU_FREQUENCY_HZ * 2L;
             beeper.passedCycles(CYCLES_PER_SAMPLE * 10);
             beeper.flushRecordingBuffer();
             int after = sink.toShortArray().length;
@@ -253,7 +253,7 @@ public class BeeperTest {
     }
 
     private static boolean playNote(Beeper b, boolean level, int hz, int ms) {
-        long noteCycles = toCycles(ms), halfPeriod = Math.max(1L, Math.round(ZX_48K_CPU_FREQUENCY / (hz * 2.0)));
+        long noteCycles = toCycles(ms), halfPeriod = Math.max(1L, Math.round(TEST_CPU_FREQUENCY_HZ / (hz * 2.0)));
         for (long played = 0; played < noteCycles; ) {
             level = !level;
             b.setLevel(level, false, false);
@@ -324,6 +324,6 @@ public class BeeperTest {
     }
 
     private static long toCycles(int ms) {
-        return Math.round(ZX_48K_CPU_FREQUENCY * (ms / 1000.0));
+        return Math.round(TEST_CPU_FREQUENCY_HZ * (ms / 1000.0));
     }
 }
