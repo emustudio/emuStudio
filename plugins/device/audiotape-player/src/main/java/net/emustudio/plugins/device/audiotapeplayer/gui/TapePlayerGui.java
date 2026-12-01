@@ -349,9 +349,9 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         int index = timelinePanel.getSelectedRow();
         if (index > 0 && index < automationEvents.size()) {
             Collections.swap(automationEvents, index, index - 1);
-            timelinePanel.setRowSelectionInterval(index - 1, index - 1);
             saveAutomationEvents();
             refreshTimeline();
+            timelinePanel.setRowSelectionInterval(index - 1, index - 1);
         }
     }
 
@@ -359,9 +359,9 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         int index = timelinePanel.getSelectedRow();
         if (index >= 0 && index < automationEvents.size() - 1) {
             Collections.swap(automationEvents, index, index + 1);
-            timelinePanel.setRowSelectionInterval(index + 1, index + 1);
             saveAutomationEvents();
             refreshTimeline();
+            timelinePanel.setRowSelectionInterval(index + 1, index + 1);
         }
     }
 
