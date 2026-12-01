@@ -55,7 +55,11 @@ public final class MemoryImageLoader {
                         if (data.length != header.getDataLength()) {
                             throw new IOException("Tape data length does not match preceding header");
                         }
-                        write(header.getParameter1(), data);
+                        int address = header.getParameter1();
+                        if (data.length > memory.getSize() - address) {
+                            throw new IOException("Tape CODE block exceeds memory bank size");
+                        }
+                        write(address, data);
                         header = null;
                     }
                 }
@@ -64,7 +68,7 @@ public final class MemoryImageLoader {
                     memory.write(address, Numbers.nativeBytesToBytes(bytes));
                 }
             });
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             memory.selectBank(oldBank);
             throw e;
         }

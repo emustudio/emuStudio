@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -145,6 +146,41 @@ public class MemoryImplTest {
                 fail("Expected IOException");
             } catch (IOException ignored) {
             }
+        } finally {
+            mem.destroy();
+        }
+    }
+
+    @Test
+    public void overflowingTapBlockRestoresBankAndKeepsEarlierWrites() throws Exception {
+        byte[] validBlock = {
+                0x13, 0, 0, 3, 0x51, 0x41, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+                1, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 0x12,
+                3, 0, (byte) 0xFF, 0x5A, (byte) 0xA5
+        };
+        byte[] overflowingBlock = {
+                0x13, 0, 0, 3, 0x51, 0x41, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
+                2, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 0x11,
+                4, 0, (byte) 0xFF, (byte) 0xAA, (byte) 0xBB, (byte) 0xEE
+        };
+        Path failingImage = image("overflow.tap", validBlock);
+        Files.write(failingImage, overflowingBlock, StandardOpenOption.APPEND);
+        Path validImage = image("valid.tap", validBlock);
+        MemoryImpl mem = createMemory(settings()
+                .set("size", "64K").set("banksCount", 2).set("commonBoundary", 65536).mock());
+        try {
+            mem.initialize();
+            MemoryContextImpl context = context(mem);
+
+            IOException failure = assertThrows(IOException.class, () -> mem.loadImage(failingImage, 0, 1));
+            assertTrue(failure.getMessage(), failure.getMessage().contains("exceeds memory bank"));
+            assertEquals(0, context.getSelectedBank());
+            assertEquals(Byte.valueOf((byte) 0), context.read(0xFFFF));
+            assertEquals(Byte.valueOf((byte) 0x5A), context.readBank(0xFFFF, 1));
+
+            mem.loadImage(validImage, 0, 1);
+            assertEquals(1, context.getSelectedBank());
+            assertEquals(Byte.valueOf((byte) 0x5A), context.read(0xFFFF));
         } finally {
             mem.destroy();
         }

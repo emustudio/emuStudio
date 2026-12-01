@@ -33,6 +33,7 @@ public class TapLoaderTest {
         memory = createNiceMock(ByteMemoryContext.class);
 
         expect(memory.getSelectedBank()).andReturn(0).anyTimes();
+        expect(memory.getSize()).andReturn(65536).anyTimes();
         memory.selectBank(anyInt());
         expectLastCall().anyTimes();
         memory.write(anyInt(), anyObject(Byte[].class));
