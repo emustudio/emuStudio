@@ -47,18 +47,26 @@ public class SectorOpsTest {
     @Test
     public void testAltair8derampSystemTrackPrefix() {
         ByteBuffer record = makeRecord();
-        Position pos = new Position(0, 0);
+        Position pos = new Position(5, 0);
         ByteBuffer sector = Altair8deramp.INSTANCE.toSector(record, pos);
-        assertEquals(0, sector.get(0));
-        assertEquals(1, sector.get(1));
+        assertEquals(0x85, sector.get(0) & 0xFF);
+        assertEquals(0, sector.get(1));
+        assertEquals(1, sector.get(2));
+        assertEquals(127, sector.get(130));
+        assertEquals(0xFF, sector.get(131) & 0xFF);
+        assertEquals(0xC0, sector.get(132) & 0xFF);
     }
 
     @Test
     public void testAltair8derampDataTrackPrefix() {
         ByteBuffer record = makeRecord();
-        Position pos = new Position(10, 5);
-        ByteBuffer sector = Altair8deramp.INSTANCE.toSector(record, pos);
-        assertEquals(5, sector.get(0));
+        Position pos = new Position(6, 17);
+        ByteBuffer sector = Altair8deramp.INSTANCE.toSector(record, pos, 9);
+        assertEquals(0x86, sector.get(0) & 0xFF);
+        assertEquals(9, sector.get(1));
+        assertEquals(0xC0, sector.get(4) & 0xFF);
+        assertEquals(127, sector.get(134));
+        assertEquals(0xFF, sector.get(135) & 0xFF);
     }
 
     // ----- Altair8mits -----

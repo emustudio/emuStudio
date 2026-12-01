@@ -33,10 +33,13 @@ public class CpmFileSystem {
     private final static Format format = DateTimeFormatter.ofPattern("dd-MMM-yy HH.mma").toFormat();
     public final CpmFormat cpmFormat;
     private final DriveIO driveIO;
+    private final int maxBlocksPerExtent;
 
     public CpmFileSystem(DriveIO driveIO) {
         this.driveIO = Objects.requireNonNull(driveIO);
         this.cpmFormat = driveIO.cpmFormat;
+        int recordsPerExtent = (cpmFormat.dpb.exm + 1) * RECORDS_PER_LOGICAL_EXTENT;
+        this.maxBlocksPerExtent = Math.min(cpmFormat.blockPointersCount, recordsPerExtent / cpmFormat.recordsPerBlock);
     }
 
     private static void getContent(ByteBuffer buffer, int byteCount, List<byte[]> result) {
@@ -478,7 +481,7 @@ public class CpmFileSystem {
             int blockNumber = freeBlocks.get(i);
             driveIO.writeBlock(blockNumber, contentInBlocks.get(i));
 
-            if (bpIndex == cpmFormat.blockPointersCount) {
+            if (bpIndex == maxBlocksPerExtent) {
                 bpPerEntry = new ArrayList<>();
                 bp.add(bpPerEntry);
                 bpIndex = 0;
@@ -506,7 +509,7 @@ public class CpmFileSystem {
 
         int bpIndex = 0;
         for (T block : contentInBlocks) {
-            if (bpIndex == cpmFormat.blockPointersCount) {
+            if (bpIndex == maxBlocksPerExtent) {
                 blocksPerExtent = new ArrayList<>();
                 extents.add(blocksPerExtent);
                 bpIndex = 0;

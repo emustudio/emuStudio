@@ -101,7 +101,7 @@ public class CpmFormat {
     public final Integer sectorSkew;
 
     /**
-     * Sector skew table mapping logical sector indices to physical sector numbers.
+     * Sector skew table mapping logical sector indices to translated sector numbers.
      * Either computed from {@link #sectorSkew} or provided directly by configuration.
      */
     public final int[] sectorSkewTable;
@@ -287,7 +287,11 @@ public class CpmFormat {
      * @return absolute byte offset in the disk image
      */
     public long positionToOffset(Position position) {
-        return (long) dpb.driveSpt * sectorSize * position.track + (long) sectorSize * sectorSkewTable[position.sector];
+        return (long) dpb.driveSpt * sectorSize * position.track + (long) sectorSize * physicalSector(position);
+    }
+
+    int physicalSector(Position position) {
+        return sectorOps.physicalSector(position.track, sectorSkewTable[position.sector]);
     }
 
     /**

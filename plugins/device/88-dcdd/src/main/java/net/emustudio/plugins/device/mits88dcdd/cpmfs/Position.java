@@ -28,6 +28,6 @@ public class Position {
     }
 
     public String toString(CpmFormat format) {
-        return "T=" + track + " S=" + format.sectorSkewTable[sector];
+        return "T=" + track + " S=" + format.physicalSector(this);
     }
 }

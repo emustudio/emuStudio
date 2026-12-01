@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
+import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.CpmFile;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
 import org.junit.Before;
@@ -12,6 +13,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -89,6 +91,51 @@ public class CpmFileSystemTest {
         for (int i = 0; i < data.length; i++) {
             assertEquals("byte at index " + i, data[i], read[i]);
         }
+    }
+
+    @Test
+    public void testDeRampCpm3ProfileWritesBiosLayoutAndExtents() throws Exception {
+        Path formatFile = Path.of("src/main/files/examples/altair8800/cpm-formats.toml");
+        CpmFormat format;
+        try (FileConfig config = FileConfig.of(formatFile)) {
+            config.load();
+            format = CpmFormat.fromConfig(config).stream()
+                    .filter(candidate -> candidate.id.equals("cpm3-altair8-deramp"))
+                    .findFirst().orElseThrow();
+        }
+
+        Path image = folder.getRoot().toPath().resolve("deramp.dsk");
+        DriveIO.format(image, format);
+        byte[] binary = new byte[38_400];
+        new Random(550).nextBytes(binary);
+        byte[] text = {65, 13, 10, 26};
+        try (DriveIO drive = new DriveIO(image, format, READ, WRITE)) {
+            CpmFileSystem fs = new CpmFileSystem(drive);
+            fs.writeFileBytes("QAIN.BIN", binary);
+            fs.writeFileBytes("QAIN.TXT", text);
+            assertArrayEquals(binary, fs.readFileBytes("QAIN.BIN"));
+            assertArrayEquals(text, fs.readFileBytes("QAIN.TXT"));
+        }
+
+        byte[] disk = Files.readAllBytes(image);
+        int directory = (2 * 32) * 137 + 3;
+        int[] recordCounts = {128, 128, 44};
+        for (int extent = 0; extent < recordCounts.length; extent++) {
+            int entry = directory + extent * 32;
+            assertEquals(extent, disk[entry + 12]);
+            assertEquals(recordCounts[extent], disk[entry + 15] & 0xFF);
+            assertEquals(2 + extent * 8, disk[entry + 16]);
+            assertEquals(0, disk[entry + 24]);
+        }
+
+        // Logical sector 17 translates to 9, then lands in slot 25 on data tracks.
+        int systemRecord = (3 * 32 + 9) * 137 + 3;
+        int dataRecord = (6 * 32 + 25) * 137 + 7;
+        assertArrayEquals(Arrays.copyOfRange(binary, 17 * 128, 18 * 128),
+                Arrays.copyOfRange(disk, systemRecord, systemRecord + 128));
+        assertArrayEquals(Arrays.copyOfRange(binary, 113 * 128, 114 * 128),
+                Arrays.copyOfRange(disk, dataRecord, dataRecord + 128));
+        assertEquals(9, disk[dataRecord - 6]);
     }
 
     @Test

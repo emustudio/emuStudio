@@ -102,8 +102,10 @@ ofs = 6
 [[format]]
 id = 'cpm3-altair8-deramp'
 sectorSize = 137
-sectorSkew = 17
-sectorOps = 'altair-floppy-mits'
+# Zero-based BIOS translation table. Sector ops apply the additional skew on tracks 6–76.
+sectorSkewTable = [0, 8, 16, 24, 2, 10, 18, 26, 4, 12, 20, 28, 6, 14, 22, 30,
+                   1, 9, 17, 25, 3, 11, 19, 27, 5, 13, 21, 29, 7, 15, 23, 31]
+sectorOps = 'altair-floppy-deramp'
 bcInterpretsAsUnused = false
 dateFormat = 'NOT_USED'
 
@@ -112,6 +114,7 @@ driveSpt = 32
 spt = 32
 bsh = 4
 # or blm = 15
+exm = 0      # 16K per directory entry, using eight 2K blocks
 dsm = 149    # max block number (150 blocks of 2K bytes)
 drm = 63     # max directory entry number (64 entries)
 al0 = 0xC0
