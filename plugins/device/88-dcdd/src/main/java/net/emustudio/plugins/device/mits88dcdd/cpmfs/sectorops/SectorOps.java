@@ -48,15 +48,17 @@ public interface SectorOps {
     ByteBuffer toSector(ByteBuffer record, Position position);
 
     /**
-     * Converts a record to a raw sector with the translated sector number available for its header.
-     *
-     * @param record         CP/M record
-     * @param position       logical position
-     * @param physicalSector zero-based sector number after translation
-     * @return raw sector with correct length
+     * Converts a record to a raw sector with the zero-based sector number from the CP/M translation table.
      */
-    default ByteBuffer toSector(ByteBuffer record, Position position, int physicalSector) {
+    default ByteBuffer toSector(ByteBuffer record, Position position, int translatedSector) {
         return toSector(record, position);
+    }
+
+    /**
+     * Maps a CP/M translated sector to its physical slot on the track.
+     */
+    default int physicalSector(int track, int translatedSector) {
+        return translatedSector;
     }
 
     /**

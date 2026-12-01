@@ -97,6 +97,11 @@ public class DiskParameterBlock {
     public final int ofs;
 
     public DiskParameterBlock(int driveSpt, int spt, int bsh, int blm, int dsm, int drm, int al0, int al1, int ofs) {
+        this(driveSpt, spt, bsh, blm, dsm, drm, al0, al1, ofs, OptionalInt.empty());
+    }
+
+    private DiskParameterBlock(int driveSpt, int spt, int bsh, int blm, int dsm, int drm, int al0, int al1, int ofs,
+                               OptionalInt configuredExm) {
         if (bsh < 3 || bsh > 7) {
             throw new IllegalArgumentException("Invalid BSH");
         }
@@ -104,14 +109,16 @@ public class DiskParameterBlock {
             throw new IllegalArgumentException("Invalid BLM");
         }
 
-        if (dsm <= 255) {
-            this.exm = (byte) ((1 << (bsh - 3)) - 1);
-        } else {
-            if (bsh == 3) {
-                throw new IllegalArgumentException("For given BSH, DSM must be < 256");
-            }
-            this.exm = (byte) ((1 << (bsh - 4)) - 1);
+        int extentShift = bsh - (dsm <= 255 ? 3 : 4);
+        if (extentShift < 0) {
+            throw new IllegalArgumentException("For given BSH, DSM must be < 256");
         }
+        int maximumExm = (1 << extentShift) - 1;
+        int exm = configuredExm.orElse(maximumExm);
+        if (exm < 0 || exm > maximumExm || (exm & (exm + 1)) != 0) {
+            throw new IllegalArgumentException("Invalid EXM");
+        }
+        this.exm = (byte) exm;
 
         this.driveSpt = driveSpt;
         this.spt = spt;
@@ -132,8 +139,12 @@ public class DiskParameterBlock {
 
     public static DiskParameterBlock fromBLM(int driveSpt, int spt, int blm, int dsm, int drm, int al0, int al1, int ofs) {
         return new DiskParameterBlock(
-                driveSpt, spt, (int) (Math.log(blm + 1) / Math.log(2)), blm, dsm, drm, al0, al1, ofs
+                driveSpt, spt, blockShift(blm), blm, dsm, drm, al0, al1, ofs
         );
+    }
+
+    private static int blockShift(int blm) {
+        return (int) (Math.log(blm + 1) / Math.log(2));
     }
 
     public static DiskParameterBlock fromConfig(Config config) {
@@ -147,10 +158,11 @@ public class DiskParameterBlock {
         int al1 = config.getInt("al1") & 0xFF;
         int ofs = config.get("ofs");
 
-        if (bsh.isPresent()) {
-            return fromBSH(driveSpt, spt, bsh.getAsInt(), dsm, drm, al0, al1, ofs);
-        }
-        return fromBLM(driveSpt, spt, blm.orElseThrow(), dsm, drm, al0, al1, ofs);
+        int blockShift = bsh.orElseGet(() -> blockShift(blm.orElseThrow()));
+        int blockMask = bsh.isPresent() ? (1 << blockShift) - 1 : blm.orElseThrow();
+        return new DiskParameterBlock(
+                driveSpt, spt, blockShift, blockMask, dsm, drm, al0, al1, ofs, config.getOptionalInt("exm")
+        );
     }
 
     @Override
