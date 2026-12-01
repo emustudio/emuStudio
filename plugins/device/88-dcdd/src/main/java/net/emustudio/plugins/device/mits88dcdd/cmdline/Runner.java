@@ -45,15 +45,7 @@ public class Runner implements Runnable {
     public static void main(String[] args) {
         CommandLine cmdline = new CommandLine(new Runner());
         cmdline.registerConverter(Path.class, Path::of);
-        cmdline.getCommandSpec().parser().collectErrors(true);
-
-        CommandLine.ParseResult result = cmdline.parseArgs(args);
-        try {
-            cmdline.execute(args);
-        } catch (Exception e) {
-            result.errors().forEach(System.err::println);
-            System.exit(1);
-        }
+        System.exit(cmdline.execute(args));
     }
 
     @Override
