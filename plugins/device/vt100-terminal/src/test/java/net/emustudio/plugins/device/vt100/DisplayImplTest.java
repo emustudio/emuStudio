@@ -278,8 +278,15 @@ public class DisplayImplTest {
         display.write((byte) '1');
         display.write((byte) '0');
         display.write((byte) 'H');
-        // Parameters are: cursor.move(params[1]=10, params[0]=5)
-        assertEquals(new Point(10, 5), display.getCursorPoint());
+        assertEquals(new Point(9, 4), display.getCursorPoint());
+    }
+
+    @Test
+    public void testCsiCursorPositionWritesToFirstCell() {
+        for (byte b : new byte[]{0x1B, '[', '1', ';', '1', 'H', 'X'}) {
+            display.write(b);
+        }
+        assertEquals('X', display.getVideoMemory()[0]);
     }
 
     @Test
@@ -303,7 +310,7 @@ public class DisplayImplTest {
         display.write((byte) ';');
         display.write((byte) '7');
         display.write((byte) 'f');
-        assertEquals(new Point(7, 3), display.getCursorPoint());
+        assertEquals(new Point(6, 2), display.getCursorPoint());
     }
 
     // ========== Reset test ==========
@@ -480,13 +487,12 @@ public class DisplayImplTest {
 
     @Test
     public void testCsiCursorPositionWithSingleParam() {
-        // CSI 5 H = Move cursor to row 5, column 0
+        // CSI 5 H = Move cursor to row 5, column 1
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
         display.write((byte) '5');
         display.write((byte) 'H');
-        assertEquals(0, display.getCursorPoint().x);
-        assertEquals(5, display.getCursorPoint().y);
+        assertEquals(new Point(0, 4), display.getCursorPoint());
     }
 
     // ========== Overwrite character ==========
@@ -752,12 +758,12 @@ public class DisplayImplTest {
         for (int i = 0; i < DEFAULT_COLUMNS; i++) display.write((byte) 'A');
         // Fill line 1
         for (int i = 0; i < DEFAULT_COLUMNS; i++) display.write((byte) 'B');
-        // Move to position column 5, row 0 (0-based CUP)
+        // Move to row 1, column 6
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
-        display.write((byte) '0');
+        display.write((byte) '1');
         display.write((byte) ';');
-        display.write((byte) '5');
+        display.write((byte) '6');
         display.write((byte) 'H');
         // ED 0 = erase from cursor to end of screen
         display.write((byte) 0x1B);
@@ -776,12 +782,12 @@ public class DisplayImplTest {
     @Test
     public void testEraseInDisplayFromBeginningToCursor() {
         for (int i = 0; i < DEFAULT_COLUMNS; i++) display.write((byte) 'A');
-        // Move to column 5, row 0
+        // Move to row 1, column 6
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
-        display.write((byte) '0');
+        display.write((byte) '1');
         display.write((byte) ';');
-        display.write((byte) '5');
+        display.write((byte) '6');
         display.write((byte) 'H');
         // ED 1 = erase from beginning to cursor
         display.write((byte) 0x1B);
@@ -814,12 +820,12 @@ public class DisplayImplTest {
     @Test
     public void testEraseInLineFromCursorToEnd() {
         for (int i = 0; i < 10; i++) display.write((byte) 'A');
-        // Move to column 5, row 0 (0-based)
+        // Move to row 1, column 6
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
-        display.write((byte) '0');
+        display.write((byte) '1');
         display.write((byte) ';');
-        display.write((byte) '5');
+        display.write((byte) '6');
         display.write((byte) 'H');
         // EL 0 = erase from cursor to end of line
         display.write((byte) 0x1B);
@@ -834,9 +840,9 @@ public class DisplayImplTest {
         for (int i = 0; i < 10; i++) display.write((byte) 'A');
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
-        display.write((byte) '0');
+        display.write((byte) '1');
         display.write((byte) ';');
-        display.write((byte) '5');
+        display.write((byte) '6');
         display.write((byte) 'H');
         // EL 1
         display.write((byte) 0x1B);
@@ -850,12 +856,12 @@ public class DisplayImplTest {
     @Test
     public void testEraseInLineEntire() {
         for (int i = 0; i < 10; i++) display.write((byte) 'A');
-        // Move to column 3, row 0 (0-based)
+        // Move to row 1, column 4
         display.write((byte) 0x1B);
         display.write((byte) 0x5B);
-        display.write((byte) '0');
+        display.write((byte) '1');
         display.write((byte) ';');
-        display.write((byte) '3');
+        display.write((byte) '4');
         display.write((byte) 'H');
         // EL 2 = erase entire line
         display.write((byte) 0x1B);
