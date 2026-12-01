@@ -365,13 +365,14 @@ public class DebuggerPanelTest {
     }
 
     @Test
-    public void recordingFailureIsLoggedWhileRunningAndClearsWhenAFreshCaptureStarts() throws Exception {
+    public void recordingFailureIsLoggedWhileRunningAndFreshCaptureCanStart() throws Exception {
         try (LogCapture logs = new LogCapture(InstructionRecording.class);
              Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session ->
                 session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 10, null)))) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             workspace.session.failed("Instruction recording failed: disk full");
             assertTrue(logs.contains("Instruction recording failed: disk full"));
+            assertFalse(workspace.session.recording.isRecording());
             SwingUtilities.invokeAndWait(() -> {
                 button(workspace.panel.watchesPanel(), "Refresh").doClick(0);
                 flushUiEvents();
@@ -381,7 +382,6 @@ public class DebuggerPanelTest {
                 flushUiEvents();
 
                 assertTrue(workspace.session.recording.isRecording());
-                assertTrue(workspace.session.recording.error().isBlank());
                 assertEquals(CPU.RunState.STATE_RUNNING, workspace.machine.execution.getRunState());
             });
         }

@@ -315,11 +315,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         updateProbe();
     }
 
-    public synchronized void startRecording(Path path, InstructionRecording.AddressRange range) throws IOException {
-        recording.start(path, range);
-        updateProbe();
-    }
-
     public synchronized void stopRecording() {
         recording.stop();
         updateProbe();
@@ -328,22 +323,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     public synchronized void setRecordingPaused(boolean paused) {
         recording.setPaused(paused);
         updateProbe();
-    }
-
-    public synchronized void recordTo(Path path) throws IOException {
-        try {
-            recording.recordTo(path);
-        } finally {
-            updateProbe();
-        }
-    }
-
-    public synchronized void stopRecordingFile() throws IOException {
-        try {
-            recording.stopFile();
-        } finally {
-            updateProbe();
-        }
     }
 
     public synchronized void updateProbe() {
@@ -498,11 +477,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
                 throw new IllegalStateException("Machine work must finish before closing debugger resources");
             closed = true;
         }
-        try {
-            recording.close();
-        } catch (IOException e) {
-            LOGGER.error("Could not finish instruction recording", e);
-        }
+        recording.close();
         if (memory != null) memory.removeMemoryListener(memoryListener);
         detachObservation();
         synchronized (this) {

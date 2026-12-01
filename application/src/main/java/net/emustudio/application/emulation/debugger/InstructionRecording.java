@@ -40,9 +40,6 @@ public final class InstructionRecording implements AutoCloseable {
     private long nextSequence, nextRecording;
     private Recording current;
     private boolean active, paused;
-    private Writer writer;
-    private Path path;
-    private String error = "";
 
     public enum Mode { FIRST, LAST }
 
@@ -274,14 +271,6 @@ public final class InstructionRecording implements AutoCloseable {
         begin(recording);
     }
 
-    synchronized void start(Path path, AddressRange range) throws IOException {
-        validateRange(range);
-        RecordingFile file = new RecordingFile(path, header());
-        Recording recording = new Recording(++nextRecording, null, file, range);
-        recordings.add(recording);
-        begin(recording);
-    }
-
     private void validateRange(AddressRange range) {
         if (range != null && (range.from < 0 || range.through < range.from || range.through >= addressSpaceSize.getAsInt()))
             throw new IllegalArgumentException("Recording range must be within CPU addresses, with From ≤ To");
@@ -293,38 +282,10 @@ public final class InstructionRecording implements AutoCloseable {
         recording.pending = false;
         active = true;
         paused = false;
-        error = "";
     }
 
     synchronized boolean requiresFullCapture() {
-        return (isRecording() && !paused) || writer != null;
-    }
-
-    public synchronized Path path() { return path; }
-    public synchronized String error() { return error; }
-
-    synchronized void recordTo(Path path) throws IOException {
-        if (writer != null) throw new IllegalStateException("Stop the current file recording first");
-        try {
-            writer = new Writer(path, header());
-        } catch (IOException failure) {
-            failFile("Could not start recording: " + failure.getMessage());
-            throw failure;
-        }
-        this.path = path.toAbsolutePath().normalize();
-        error = "";
-    }
-
-    synchronized void stopFile() throws IOException {
-        Writer current = writer;
-        writer = null;
-        path = null;
-        try {
-            if (current != null) current.close();
-        } catch (IOException failure) {
-            error = "Incomplete recording: " + failure.getMessage();
-            throw failure;
-        }
+        return isRecording() && !paused;
     }
 
     public void saveHistory(Path path, boolean text) throws IOException {
@@ -361,36 +322,19 @@ public final class InstructionRecording implements AutoCloseable {
     synchronized void capture(boolean completed, Optional<StepView> view) {
         long sequence = ++nextSequence;
         if (view.isEmpty()) return;
-        Event event = new Event(sequence, completed, view.get());
-        try {
-            retain(event);
-        } catch (IOException failure) {
-            fail("History capture failed: " + failure.getMessage());
-            return;
-        }
-        if (writer != null) {
-            try {
-                writer.append(event);
-            } catch (IOException failure) {
-                failFile("Incomplete recording: " + failure.getMessage());
-            }
-        }
+        retain(new Event(sequence, completed, view.get()));
     }
 
     synchronized void fail(String message) {
         if (active && current.file != null) current.file.fail(message);
         stop();
-        failFile(message);
+        LOGGER.warn(message);
     }
 
-    @Override public synchronized void close() throws IOException {
+    @Override public synchronized void close() {
         stop();
-        try {
-            stopFile();
-        } finally {
-            for (Recording recording : recordings) {
-                if (recording.file != null) recording.file.awaitFinished();
-            }
+        for (Recording recording : recordings) {
+            if (recording.file != null) recording.file.awaitFinished();
         }
     }
 
@@ -403,31 +347,15 @@ public final class InstructionRecording implements AutoCloseable {
         if (!supported) throw new IllegalStateException("Instruction recording unsupported by this CPU");
     }
 
-    private void failFile(String message) {
-        error = message;
-        Writer current = writer;
-        writer = null;
-        path = null;
-        if (current != null) {
-            try {
-                current.abort();
-            } catch (IOException failure) {
-                LOGGER.warn("Could not close failed recording", failure);
-            }
-        }
-        LOGGER.warn(message);
-    }
-
-    private void retain(Event event) throws IOException {
+    private void retain(Event event) {
         if (!isRecording() || paused) return;
         AddressRange range = current.range;
         if (range != null) {
             int address = event.view.programLocation.orElse(-1);
             if (address < range.from || address > range.through) return;
         }
-        int size = sizeOf(event); // Reject steps the recording format cannot encode.
         if (current.file != null) {
-            current.file.append(event, size);
+            current.file.append(event);
             return;
         }
         Options options = current.options;
