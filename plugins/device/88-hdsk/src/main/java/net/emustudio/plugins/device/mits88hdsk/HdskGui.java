@@ -21,8 +21,9 @@ final class HdskGui extends DialogBase {
     private final GUI gui;
     private final boolean mits;
     private final JToggleButton[] driveButtons;
-    private final JComboBox<Integer> sectorSize = new JComboBox<>(new Integer[]{128, 256, 512, 1024});
-    private final JSpinner sectorsPerTrack = new JSpinner(new SpinnerNumberModel(32, 1, 255, 1));
+    private final JComboBox<Integer> sectorSize = new JComboBox<>(HardDisk.SECTOR_SIZES.toArray(Integer[]::new));
+    private final JSpinner sectorsPerTrack = new JSpinner(new SpinnerNumberModel(HardDisk.DEFAULT_SECTORS_PER_TRACK,
+            HardDisk.MIN_SECTORS_PER_TRACK, HardDisk.MAX_SECTORS_PER_TRACK, 1));
     private final JLabel driveName = monospacedLabel();
     private final JLabel mounted = monospacedLabel();
     private final JLabel writeProtection = monospacedLabel();
@@ -173,18 +174,10 @@ final class HdskGui extends DialogBase {
         }
     }
 
-    private int readSectorsPerTrack() throws ParseException {
-        sectorsPerTrack.commitEdit();
-        int sectors = ((Number) sectorsPerTrack.getValue()).intValue();
-        if (sectors < 1 || sectors > 255) {
-            throw new IllegalArgumentException("Sectors per track must be between 1 and 255");
-        }
-        return sectors;
-    }
-
     private void configure() {
         try {
-            controller.configure(selectedDrive, (Integer) sectorSize.getSelectedItem(), readSectorsPerTrack());
+            sectorsPerTrack.commitEdit();
+            controller.configure(selectedDrive, (Integer) sectorSize.getSelectedItem(), (Integer) sectorsPerTrack.getValue());
             refresh();
         } catch (ParseException | IllegalArgumentException e) {
             showError(e);
