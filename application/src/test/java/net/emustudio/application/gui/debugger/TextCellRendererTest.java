@@ -24,16 +24,26 @@ public class TextCellRendererTest {
         doReturn(DebuggerColumn.address("%04X")).when(model).getColumnAt(0);
         when(model.isRowAtCurrentInstruction(0)).thenReturn(true);
         DebugTableImpl table = new DebugTableImpl(model);
+        table.setBackground(new Color(70, 73, 75));
+        table.setForeground(new Color(220, 220, 220));
+        table.setSelectionForeground(Color.WHITE);
         table.setInstructionRowPresentation(row -> row == 1, row -> null, () -> {});
         table.setRowSelectionInterval(0, 0);
 
         Component current = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0);
         assertEquals(new Color(255, 179, 179), current.getBackground());
+        assertEquals(Color.BLACK, current.getForeground());
         assertFalse(current.getFont().isBold());
         Component breakpoint = table.prepareRenderer(table.getCellRenderer(1, 0), 1, 0);
         assertEquals(table.getBackground(), breakpoint.getBackground());
+        assertEquals(table.getForeground(), breakpoint.getForeground());
         assertTrue(breakpoint.getFont().isBold());
         assertFalse(table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0).getFont().isBold());
+
+        table.setRowSelectionInterval(1, 1);
+        Component selected = table.prepareRenderer(table.getCellRenderer(1, 0), 1, 0);
+        assertEquals(table.getSelectionBackground(), selected.getBackground());
+        assertEquals(table.getSelectionForeground(), selected.getForeground());
     }
 
     @Test

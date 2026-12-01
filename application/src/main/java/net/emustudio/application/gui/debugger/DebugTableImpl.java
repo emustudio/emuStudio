@@ -244,11 +244,14 @@ public class DebugTableImpl extends JTable {
         Component component = super.prepareRenderer(renderer, row, column);
         int modelRow = convertRowIndexToModel(row);
         Color background = rowBackground.apply(modelRow);
-        component.setBackground(isCellSelected(row, column) ? getSelectionBackground()
+        boolean selected = isCellSelected(row, column);
+        component.setBackground(selected ? getSelectionBackground()
                 : background != null ? background : getBackground());
         if (tableModel.isRowAtCurrentInstruction(modelRow)) {
             component.setBackground(new Color(255, 179, 179));
             component.setForeground(Color.BLACK);
+        } else {
+            component.setForeground(selected ? getSelectionForeground() : getForeground());
         }
         Font font = component.getFont();
         component.setFont(font.deriveFont(breakpointRow.test(modelRow)
