@@ -14,6 +14,36 @@ import static org.junit.Assert.*;
 public class DebugHooksTest {
 
     @Test
+    public void watchesDecodeSignedWordsBySsemLineNumber() {
+        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
+        memory.setMemory(new short[128]);
+        memory.write(12, new Byte[]{(byte) 0xF8, 6, 0, 0}, 4); // STO 31 at line 3.
+        memory.write(120, (byte) 0xC0); // Line 30 holds 3.
+        EmulatorEngine engine = new EmulatorEngine(memory);
+        Debugging.Expression watch = engine.debugger.compile("line[31]");
+        assertEquals("0", watch.display().text);
+
+        engine.reset(8);
+        engine.Acc.set(-8);
+        engine.step();
+
+        var value = watch.display();
+        assertEquals("-8", value.text);
+        assertTrue(value.changed);
+        assertTrue(engine.debugger.compile("line[30] == 3 && mem[31] == 0 && mem32be[124] == 0x1FFFFFFF").test());
+    }
+
+    @Test
+    public void lineWatchesRejectOutOfRangeLineNumbers() {
+        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
+        memory.setMemory(new short[128]);
+        EmulatorEngine engine = new EmulatorEngine(memory);
+
+        assertThrows(IllegalArgumentException.class, () -> engine.debugger.compile("line[-1]").display());
+        assertThrows(IllegalArgumentException.class, () -> engine.debugger.compile("line[32]").display());
+    }
+
+    @Test
     public void reusedSnapshotsKeepEarlierValuesAndSupportNewBindings() {
         MachineDebugging debug = new MachineDebugging("ssem", null, address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
         java.util.concurrent.atomic.AtomicLong value = new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
