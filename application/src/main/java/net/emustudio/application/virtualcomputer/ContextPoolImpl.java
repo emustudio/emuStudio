@@ -5,11 +5,15 @@ package net.emustudio.application.virtualcomputer;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongFunction;
 
 public class ContextPoolImpl implements ContextPool {
     private final static Logger LOGGER = LoggerFactory.getLogger(ContextPoolImpl.class);
@@ -19,6 +23,7 @@ public class ContextPoolImpl implements ContextPool {
 
     private final AtomicReference<PluginConnections> computer = new AtomicReference<>();
     private final long alwaysAllowedPluginId;
+    private volatile StartupConnections startupConnections;
 
     public ContextPoolImpl(long alwaysAllowedPluginId) {
         this.alwaysAllowedPluginId = alwaysAllowedPluginId;
@@ -87,32 +92,63 @@ public class ContextPoolImpl implements ContextPool {
     @Override
     public <T extends Context> T get(long pluginID, Class<T> contextInterface, int index)
             throws ContextNotFoundException {
+        return get(pluginID, contextInterface, index, context -> { });
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <C> MemoryContext<C> getMemory(long pluginID, Class<C> cellType) throws ContextNotFoundException {
+        return get(pluginID, MemoryContext.class, -1,
+                memory -> checkDataType("memory cell", cellType, memory.getCellTypeClass()));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <D> DeviceContext<D> getDevice(long pluginID, Class<D> dataType) throws ContextNotFoundException {
+        return get(pluginID, DeviceContext.class, -1,
+                device -> checkDataType("device data", dataType, device.getDataType()));
+    }
+
+    private <T extends Context> T get(long pluginID, Class<T> contextInterface, int index, ContextCheck<T> check)
+            throws ContextNotFoundException {
 
         verifyContextInterface(contextInterface);
+        StartupConnections startup = startupConnections;
         // find the requested context
         List<Context> contextsByInterface = contexts.get(contextInterface);
         if ((contextsByInterface == null) || contextsByInterface.isEmpty()) {
             throw new ContextNotFoundException(
-                    "Context " + contextInterface + " is not found in registered contexts list."
+                    "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName()
+                            + ", but no provider registered it"
             );
         }
         LOGGER.debug("Matching context {} from {} option(s)", contextInterface, contextsByInterface.size());
 
-        // find context based on contextID
-        int currentIndex = 0;
-        for (Context context : contextsByInterface) {
-            if (pluginID == alwaysAllowedPluginId || hasPermission(pluginID, context)) {
-                if ((index == -1) || (currentIndex == index)) {
-                    LOGGER.debug("Found context with index {}", currentIndex);
-                    return contextInterface.cast(context);
-                }
+        boolean privileged = pluginID == alwaysAllowedPluginId;
+        for (int currentIndex = 0; currentIndex < contextsByInterface.size(); currentIndex++) {
+            Context context = contextsByInterface.get(currentIndex);
+            Optional<Long> owner = privileged ? Optional.empty() : findContextOwner(context);
+            if ((!privileged && !hasPermission(pluginID, owner)) || (index != -1 && index != currentIndex)) {
+                continue;
             }
-            currentIndex++;
+            T resolved = contextInterface.cast(context);
+            check.validate(resolved);
+            LOGGER.debug("Found context with index {}", currentIndex);
+            if (startup != null && owner.isPresent() && owner.get() != pluginID) {
+                startup.add(pluginID, owner.get(), contextInterface);
+            }
+            return resolved;
         }
         throw new ContextNotFoundException(
-                "Plugin " + pluginID + " has either no permission to access context " + contextInterface +
+                "Plugin " + pluginName(pluginID, startup) + " has either no permission to access context " + contextInterface.getName() +
                         " or index is out of bounds"
         );
+    }
+
+    private static void checkDataType(String kind, Class<?> expected, Class<?> actual) throws ContextNotFoundException {
+        if (actual != expected) {
+            throw new ContextNotFoundException("Unexpected " + kind + " type. Expected " + expected + " but was: " + actual);
+        }
     }
 
     <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
@@ -136,10 +172,18 @@ public class ContextPoolImpl implements ContextPool {
         this.computer.set(Objects.requireNonNull(computer));
     }
 
-    private boolean hasPermission(long pluginID, Context context) {
-        PluginConnections tmpComputer = Objects.requireNonNull(computer.get(), "Computer is not set");
+    StartupConnections recordStartupConnections(LongFunction<String> pluginNames) {
+        StartupConnections report = new StartupConnections(pluginNames);
+        startupConnections = report;
+        return report;
+    }
 
-        Optional<Long> contextOwner = findContextOwner(context);
+    private static String pluginName(long pluginId, StartupConnections startup) {
+        return startup == null ? Long.toString(pluginId) : startup.pluginNames.apply(pluginId);
+    }
+
+    private boolean hasPermission(long pluginID, Optional<Long> contextOwner) {
+        PluginConnections tmpComputer = Objects.requireNonNull(computer.get(), "Computer is not set");
         return contextOwner.filter(co -> tmpComputer.isConnected(pluginID, co)).isPresent();
     }
 
@@ -161,5 +205,33 @@ public class ContextPoolImpl implements ContextPool {
         if (!contextInterface.isInterface()) {
             throw new IllegalArgumentException("Given class is not an interface");
         }
+    }
+
+    final class StartupConnections implements AutoCloseable {
+        private final LongFunction<String> pluginNames;
+        private final Set<String> connections = new ConcurrentSkipListSet<>();
+
+        private StartupConnections(LongFunction<String> pluginNames) {
+            this.pluginNames = pluginNames;
+        }
+
+        private void add(long requester, long provider, Class<? extends Context> contextInterface) {
+            connections.add(pluginNames.apply(requester) + " -> " + pluginNames.apply(provider)
+                    + " (" + contextInterface.getSimpleName() + ")");
+        }
+
+        String describe() {
+            return connections.isEmpty() ? "none" : String.join(", ", connections);
+        }
+
+        @Override
+        public void close() {
+            startupConnections = null;
+        }
+    }
+
+    @FunctionalInterface
+    private interface ContextCheck<T extends Context> {
+        void validate(T context) throws ContextNotFoundException;
     }
 }

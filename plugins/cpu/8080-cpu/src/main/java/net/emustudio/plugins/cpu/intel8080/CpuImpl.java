@@ -80,6 +80,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     protected void resetInternal(int startPos) {
         engine.reset(startPos);
         context.frequencyCalculator.stop();
+        context.logStartupPorts();
     }
 
     @Override

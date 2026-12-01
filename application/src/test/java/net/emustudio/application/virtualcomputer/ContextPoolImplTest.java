@@ -12,6 +12,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ContextPoolImplTest {
     private static final int emuStudioId = 555;
@@ -48,6 +49,24 @@ public class ContextPoolImplTest {
         assertEquals(cpuContextMock, contextPool.get(1, CPUContext.class));
         assertTrue(contextPool.unregister(0, CPUContext.class));
         assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, CPUContext.class));
+    }
+
+    @Test
+    public void startupReportIncludesOnlyResolvedPluginLookups() throws Exception {
+        when(shortMemoryContextMock.getCellTypeClass()).thenReturn(Short.class);
+        contextPool.register(0, cpuContextMock, CPUContext.class);
+        contextPool.register(2, shortMemoryContextMock, MemoryContext.class);
+        var report = contextPool.recordStartupConnections(id -> "plugin " + id);
+        try (report) {
+            contextPool.get(1, CPUContext.class);
+            contextPool.get(1, CPUContext.class);
+            contextPool.get(emuStudioId, MemoryContext.class);
+            assertThrows(ContextNotFoundException.class, () -> contextPool.getMemory(1, Byte.class));
+            assertEquals("plugin 1 -> plugin 0 (CPUContext)", report.describe());
+            contextPool.getMemory(1, Short.class);
+        }
+        contextPool.get(2, CPUContext.class);
+        assertEquals("plugin 1 -> plugin 0 (CPUContext), plugin 1 -> plugin 2 (MemoryContext)", report.describe());
     }
 
     @SuppressWarnings("unchecked")
