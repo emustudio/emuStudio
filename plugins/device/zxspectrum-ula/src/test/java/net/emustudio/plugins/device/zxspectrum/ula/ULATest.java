@@ -20,7 +20,7 @@ import static org.junit.Assert.assertTrue;
 
 public class ULATest {
     private static final ModelProfile PROFILE = ModelProfile.ZX_SPECTRUM_48K;
-    private static final long ZX_48K_CPU_FREQUENCY = ModelProfile.ZX_SPECTRUM_48K.cpuFrequencyKHz * 1000L;
+    private static final long TEST_CPU_FREQUENCY_HZ = 3_500_000L;
 
     @Test
     public void testPortFeSpeakerLevelUsesEarAndMicBits() {
@@ -308,7 +308,7 @@ public class ULATest {
     @Test
     public void testGetAudioSampleRateDelegatesToBeeper() {
         MockBus bus = new MockBus();
-        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 22_050, () -> ZX_48K_CPU_FREQUENCY);
+        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 22_050, () -> TEST_CPU_FREQUENCY_HZ);
         ULA ula = new ULA(bus.bus(), beeper);
 
         assertEquals(22_050, ula.getAudioSampleRate());
@@ -317,7 +317,7 @@ public class ULATest {
     @Test
     public void testGetAudioVolumePercentDelegatesToBeeper() {
         MockBus bus = new MockBus();
-        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 100, () -> ZX_48K_CPU_FREQUENCY);
+        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 100, () -> TEST_CPU_FREQUENCY_HZ);
         ULA ula = new ULA(bus.bus(), beeper);
 
         assertEquals(100, ula.getAudioVolumePercent());
@@ -326,7 +326,7 @@ public class ULATest {
     @Test
     public void testSetAudioVolumePercentDelegatesToBeeper() {
         MockBus bus = new MockBus();
-        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 100, () -> ZX_48K_CPU_FREQUENCY);
+        Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 100, () -> TEST_CPU_FREQUENCY_HZ);
         ULA ula = new ULA(bus.bus(), beeper);
 
         ula.setAudioVolumePercent(42);
@@ -455,7 +455,7 @@ public class ULATest {
         private long cycles;
 
         private RecordingBeeper() {
-            super(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 120, () -> ZX_48K_CPU_FREQUENCY);
+            super(ModelProfile.ZX_SPECTRUM_48K, AudioSink.NULL, 120, () -> TEST_CPU_FREQUENCY_HZ);
         }
 
         @Override
