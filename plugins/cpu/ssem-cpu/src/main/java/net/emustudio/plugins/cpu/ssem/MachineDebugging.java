@@ -90,7 +90,8 @@ public final class MachineDebugging implements Debugging {
                 "",
                 "Values: PC (byte address of next instruction),",
                 "CI (control instruction), ACC (accumulator).",
-                "Example: mem32be[PC]",
+                "line[number]           Read a signed 32-bit SSEM word by line number (0–31).",
+                "Example: line[31]",
                 "",
                 "reg(\"name\") returns a named value. Names are case-insensitive.",
                 "",
@@ -113,11 +114,24 @@ public final class MachineDebugging implements Debugging {
             int at = location(args);
             return packed.accessed(at, fn.equals("write"));
         };
+        if (fn.equals("line")) {
+            Function<List<Object>, Object> rawWord =
+                    ByteMemoryExpressions.resolve("mem32be", machine, memory, this::lineAddress);
+            return args -> Integer.reverse(((Number) rawWord.apply(args)).intValue());
+        }
         Function<List<Object>, Object> memoryFunction =
                 ByteMemoryExpressions.resolve(name, machine, memory, MachineDebugging::location);
         if (memoryFunction == null)
             throw new IllegalArgumentException("Unknown " + machine + " function: " + name);
         return memoryFunction;
+    }
+
+    private int lineAddress(List<Object> args) {
+        int line = location(args);
+        if (line >= memory.getSize() / Integer.BYTES) {
+            throw new IllegalArgumentException("Line number outside SSEM memory");
+        }
+        return line * Integer.BYTES;
     }
 
     static int location(List<Object> args) {

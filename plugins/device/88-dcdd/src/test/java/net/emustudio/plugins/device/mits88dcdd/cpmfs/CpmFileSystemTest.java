@@ -10,9 +10,11 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Collectors;
 
 import static java.nio.file.StandardOpenOption.READ;
@@ -151,14 +153,51 @@ public class CpmFileSystemTest {
     }
 
     @Test
-    public void testListValidFilesIncludesAllExtents() throws IOException {
+    public void testWriteAndReadFileAcrossMultipleExtents() throws IOException {
         CpmFileSystem fs = openFs();
-        fs.writeFile("A.TXT", "small");
+        byte[] content = new byte[48 * 1024 + 37];
+        new Random(514).nextBytes(content);
 
-        long total = fs.listValidFiles().count();
-        long existing = fs.listExistingFiles().count();
-        // For a small file, total == existing (1 extent)
-        assertTrue(total >= existing);
+        fs.writeFileBytes("DATA.BIN", content);
+
+        assertEquals(4, fs.listValidFiles().count());
+        assertEquals(1, fs.listExistingFiles().count());
+        assertArrayEquals(content, fs.readFileBytes("DATA.BIN"));
+    }
+
+    @Test
+    public void testWriteAndReadFileWithGroupedLogicalExtents() throws Exception {
+        DiskParameterBlock dpb = DiskParameterBlock.fromBSH(16, 16, 4, 59, 31, 0x80, 0, 2);
+        CpmFormat format = new CpmFormat("grouped", dpb, 128, 1, Collections.emptyList(),
+                SectorOps.DUMMY, true, DateFormat.NOT_USED);
+        Path image = folder.getRoot().toPath().resolve("grouped.dsk");
+        DriveIO.format(image, format);
+        byte[] content = new byte[50 * 1024 + 37];
+        new Random(514).nextBytes(content);
+
+        try (DriveIO drive = new DriveIO(image, format, READ, WRITE)) {
+            CpmFileSystem fs = new CpmFileSystem(drive);
+            fs.writeFileBytes("DATA.BIN", content);
+
+            assertEquals(2, fs.listValidFiles().count());
+            assertTrue(fs.exists("DATA.BIN"));
+            assertArrayEquals(content, fs.readFileBytes("DATA.BIN"));
+        }
+    }
+
+    @Test
+    public void testCopyWithTooFewDirectoryEntriesLeavesDiskUnchanged() throws IOException {
+        CpmFileSystem fs = openFs();
+        for (int i = 0; i < cpmFormat.dpb.drm; i++) {
+            fs.writeFile("F" + i + ".TXT", "a");
+        }
+        byte[] before = Files.readAllBytes(imageFile);
+        byte[] content = new byte[16 * 1024 + 1];
+
+        IOException error = assertThrows(IOException.class, () -> fs.writeFileBytes("DATA.BIN", content));
+
+        assertEquals("No free space in directory", error.getMessage());
+        assertArrayEquals(before, Files.readAllBytes(imageFile));
     }
 
     @Test

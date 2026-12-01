@@ -28,6 +28,7 @@ import static net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.CpmPlusDiscLab
 public class CpmFileSystem {
     public final static int STATUS_UNUSED = 0xE5;
     private final static int MAX_USER_NUMBER = 0x0F;
+    private static final int RECORDS_PER_LOGICAL_EXTENT = 16 * 1024 / RECORD_SIZE;
 
     private final static Format format = DateTimeFormatter.ofPattern("dd-MMM-yy HH.mma").toFormat();
     public final CpmFormat cpmFormat;
@@ -45,7 +46,7 @@ public class CpmFileSystem {
     }
 
     public Stream<CpmFile> listExistingFiles() {
-        return listValidFiles().filter(file -> file.extentNumber == 0);
+        return listValidFiles().filter(file -> file.entryNumber == 0);
     }
 
     public boolean exists(String fileName) {
@@ -83,6 +84,10 @@ public class CpmFileSystem {
             CpmFile extent = entries.get(extentIdx);
             boolean isLastExtent = (extentIdx == entries.size() - 1);
             int recordsLeft = extent.numberOfRecords;
+            int lastRecordByteCount = extent.bc & 0xFF;
+            if (cpmFormat.bcInterpretsAsUnused) {
+                lastRecordByteCount = RECORD_SIZE - lastRecordByteCount;
+            }
 
             for (int i = 0; i < RAW_BLOCK_POINTERS_COUNT; i++) {
                 int nextBlock = extent.al.get(i) & 0xFF;
@@ -108,8 +113,7 @@ public class CpmFileSystem {
                     // bc (byte count) only applies to the very last record of the very last extent
                     boolean isLastRecord = isLastExtent && (recordsLeft - count <= 0)
                             && (i + 1 >= RAW_BLOCK_POINTERS_COUNT || allZeroBlockPointers(extent.al, i + 1));
-                    int bc = isLastRecord ? (extent.bc & 0xFF) : 0;
-                    getContent(b, bc, parts);
+                    getContent(b, isLastRecord ? lastRecordByteCount : 0, parts);
                 }
 
                 recordsLeft -= recordsCount;
@@ -147,20 +151,22 @@ public class CpmFileSystem {
             throw new IOException("File cpm://" + fileName + " already exists. Overwrites are not supported");
         }
 
-        // At first write content
         List<List<ByteBuffer>> contentInBlocks = splitToBlocks(content);
-        List<List<Byte>> bp = writeContent(contentInBlocks);
-        if (contentInBlocks.size() != bp.size()) {
-            throw new IllegalStateException("Mismatch in number of used blocks");
+        List<List<List<ByteBuffer>>> contentInExtents = splitToExtents(contentInBlocks);
+        long freeExtents = findFreeDataExtents()
+                .flatMap(block -> block.v)
+                .flatMap(sector -> sector.v)
+                .limit(contentInExtents.size())
+                .count();
+        if (freeExtents < contentInExtents.size()) {
+            throw new IOException("No free space in directory");
         }
 
-        // split blocks to extents
-        List<List<List<ByteBuffer>>> contentInExtents = splitToExtents(contentInBlocks);
+        List<List<Byte>> bp = writeContent(contentInBlocks);
         if (contentInExtents.size() != bp.size()) {
             throw new IllegalStateException("Mismatch in number of used extents");
         }
 
-        // write extents
         writeExtentsToDirectory(fileName, bp, contentInExtents);
     }
 
@@ -211,12 +217,13 @@ public class CpmFileSystem {
             int freeExtentIndex = freeExtents.next(); // extent index in sector
             List<ByteBuffer> lastBlock = blocksPerExtent.get(blocksPerExtent.size() - 1); // assuming lastBlock.size() > 0
 
-            // rc = total records in this extent
             int totalRecords = 0;
             for (List<ByteBuffer> blk : blocksPerExtent) {
                 totalRecords += blk.size();
             }
-            byte rc = (byte) totalRecords;
+            int lastLogicalExtent = (totalRecords - 1) / RECORDS_PER_LOGICAL_EXTENT;
+            int extentNumber = extentIndex++ * (cpmFormat.dpb.exm + 1) + lastLogicalExtent;
+            byte rc = (byte) (totalRecords - lastLogicalExtent * RECORDS_PER_LOGICAL_EXTENT);
             ByteBuffer lastRecord = lastBlock.get(lastBlock.size() - 1);
             byte bc = cpmFormat.bcInterpretsAsUnused ?
                     (byte) (RECORD_SIZE - lastRecord.remaining()) :
@@ -225,7 +232,7 @@ public class CpmFileSystem {
             // no flags setting supported yet
             CpmFile file = new CpmFile(
                     (byte) 0, fileName, 0,
-                    extentIndex++, cpmFormat.dpb.exm, bc, rc, bpPerExtent
+                    extentNumber, cpmFormat.dpb.exm, bc, rc, bpPerExtent
             );
 
             // write extent to the directory block
@@ -458,18 +465,18 @@ public class CpmFileSystem {
 
     private List<List<Byte>> writeContent(List<List<ByteBuffer>> contentInBlocks) throws IOException {
         // will not update timestamps
-        Iterator<Integer> freeBlocks = findFreeBlocks().iterator();
+        List<Integer> freeBlocks = findFreeBlocks().limit(contentInBlocks.size()).collect(Collectors.toList());
+        if (freeBlocks.size() < contentInBlocks.size()) {
+            throw new IOException("Not enough free space!");
+        }
 
         List<Byte> bpPerEntry = new ArrayList<>();
         List<List<Byte>> bp = new ArrayList<>(List.of(bpPerEntry));
         int bpIndex = 0;
 
-        for (List<ByteBuffer> records : contentInBlocks) {
-            if (!freeBlocks.hasNext()) {
-                throw new IOException("Not enough free space!");
-            }
-            int blockNumber = freeBlocks.next();
-            driveIO.writeBlock(blockNumber, records);
+        for (int i = 0; i < contentInBlocks.size(); i++) {
+            int blockNumber = freeBlocks.get(i);
+            driveIO.writeBlock(blockNumber, contentInBlocks.get(i));
 
             if (bpIndex == cpmFormat.blockPointersCount) {
                 bpPerEntry = new ArrayList<>();
