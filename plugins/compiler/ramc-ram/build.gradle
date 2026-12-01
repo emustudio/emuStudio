@@ -15,7 +15,7 @@ dependencies {
   antlr libs.antlr
   implementation libs.antlrRuntime
 
-  implementation project.rootProject.project(":plugins:memory:ram-mem")
+  toolPluginLib project(":plugins:memory:ram-mem")
 }
 
 apply from: "$rootDir/gradle/conventions/antlr-compiler-conventions.gradle"

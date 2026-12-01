@@ -1,7 +1,10 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
 
-ext.moduleMainClass = 'net.emustudio.plugins.device.mits88dcdd.cmdline.Runner'
+ext {
+  moduleMainClass = 'net.emustudio.plugins.device.mits88dcdd.cmdline.Runner'
+  moduleJvmOptions = 'M88_DCDD_OPTS'
+}
 
 dependencies {
   implementation libs.picocli
@@ -17,7 +20,6 @@ compileJava {
   options.compilerArgs += ["-Aproject=${project.group}/${project.name}"]
 }
 
-copy {
+ext.distributionFiles = copySpec {
   from('src/main/files')
-  into "$buildDir/libs/files"
 }

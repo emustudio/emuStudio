@@ -14,7 +14,6 @@ apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
 configurations {
   extraLibs
   extraLibsRuntime
-  providedRuntime
 
   implementation.extendsFrom(extraLibs)
   runtimeOnly.extendsFrom(extraLibsRuntime)
@@ -39,42 +38,6 @@ dependencies {
     exclude group: 'com.formdev', module: 'flatlaf'
   }
 
-  providedRuntime project(":plugins:compiler:as-8080")
-  providedRuntime project(":plugins:compiler:as-ssem")
-  providedRuntime project(":plugins:compiler:as-z80")
-  providedRuntime project(":plugins:compiler:brainc-brainduck")
-  providedRuntime project(":plugins:compiler:ramc-ram")
-  providedRuntime project(":plugins:compiler:raspc-rasp")
-
-  providedRuntime project(":plugins:memory:ram-mem")
-  providedRuntime project(":plugins:memory:rasp-mem")
-  providedRuntime project(":plugins:memory:ssem-mem")
-  providedRuntime project(":plugins:memory:byte-mem")
-
-  providedRuntime project(":plugins:cpu:8080-cpu")
-  providedRuntime project(":plugins:cpu:brainduck-cpu")
-  providedRuntime project(":plugins:cpu:ram-cpu")
-  providedRuntime project(":plugins:cpu:rasp-cpu")
-  providedRuntime project(":plugins:cpu:z80-cpu")
-  providedRuntime project(":plugins:cpu:ssem-cpu")
-
-  providedRuntime project(":plugins:device:abstract-tape")
-  providedRuntime project(":plugins:device:88-dcdd")
-  providedRuntime project(":plugins:device:88-mds")
-  providedRuntime project(":plugins:device:88-hdsk")
-  providedRuntime project(":plugins:device:88-sio")
-  providedRuntime project(":plugins:device:88-pio")
-  providedRuntime project(":plugins:device:88-ptr-ptp")
-  providedRuntime project(":plugins:device:adm3A-terminal")
-  providedRuntime project(":plugins:device:vt100-terminal")
-  providedRuntime project(":plugins:device:simh-pseudo")
-  providedRuntime project(":plugins:device:ssem-display")
-  providedRuntime project(":plugins:device:spaceinvaders-display")
-  providedRuntime project(":plugins:device:zxspectrum-bus")
-  providedRuntime project(":plugins:device:zxspectrum-ula")
-  providedRuntime project(":plugins:device:audiotape-player")
-  providedRuntime project(":plugins:device:audio-ay3_8910-chip")
-
   testImplementation libs.junit
   testImplementation libs.mockito
   testImplementation libs.slf4JSimple
@@ -97,7 +60,6 @@ java {
 }
 
 compileJava {
-  sourceSets.main.compileClasspath += configurations.providedRuntime
   options.encoding = 'UTF-8'
   options.compilerArgs += ["-Aproject=${project.group}/${project.name}"]
 }
@@ -142,45 +104,39 @@ def copyTestResources = tasks.register('copyTestResources', Copy) {
 processTestResources.dependsOn(copyTestResources)
 
 
-def output(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs"
+def pluginProjects = rootProject.bundledPlugins
+def pluginJars = pluginProjects.collectEntries { plugin ->
+  [(plugin.path): plugin.tasks.named('jar', Jar)]
 }
 
-def examples(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs/examples"
+def launchers = providers.provider {
+  pluginProjects.findAll { it.findProperty('moduleMainClass') }.collectEntries { plugin ->
+    def dependencies = plugin.configurations.toolPluginLib.dependencies.withType(ProjectDependency)
+    def jars = ([plugin.path] + dependencies.collect { it.path }).collect { path ->
+      def type = rootProject.project(path).parent.name
+      "${type}/${pluginJars[path].get().archiveFileName.get()}".toString()
+    }
+    def opts = plugin.findProperty('moduleJvmOptions') ?: plugin.name.toUpperCase(Locale.ROOT).replace('-', '_') + '_OPTS'
+    [(plugin.name): [plugin.moduleMainClass, jars, opts]]
+  }
 }
-
-def rawfiles(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs/files"
-}
-
-// Command-line tools: name -> [main class, jars relative to the distribution root, optional JVM options variable]
-def launchers = [
-        'as-8080'         : ['net.emustudio.plugins.compiler.as8080.Runner', ['compiler/as-8080.jar']],
-        'as-z80'          : ['net.emustudio.plugins.compiler.asZ80.Runner', ['compiler/as-z80.jar']],
-        'as-ssem'         : ['net.emustudio.plugins.compiler.ssem.Runner', ['compiler/as-ssem.jar']],
-        'brainc-brainduck': ['net.emustudio.plugins.compiler.brainduck.Runner', ['compiler/brainc-brainduck.jar']],
-        'ramc-ram'        : ['net.emustudio.plugins.compiler.ram.Runner', ['compiler/ramc-ram.jar', 'memory/ram-mem.jar']],
-        'raspc-rasp'      : ['net.emustudio.plugins.compiler.rasp.Runner', ['compiler/raspc-rasp.jar', 'memory/rasp-mem.jar']],
-        '88-dcdd'         : ['net.emustudio.plugins.device.mits88dcdd.cmdline.Runner', ['device/88-dcdd.jar'], 'M88_DCDD_OPTS']
-]
 
 def generateLaunchers = tasks.register('generateLaunchers') {
   def templates = file('src/main/launchers')
   def outputDir = layout.buildDirectory.dir('launchers')
   inputs.dir(templates)
-  inputs.property('launchers', launchers.toString())
+  inputs.property('launchers', launchers)
   outputs.dir(outputDir)
 
   doLast {
     def dir = outputDir.get().asFile
     project.delete(dir)
     dir.mkdirs()
-    launchers.each { name, launcher ->
+    launchers.get().each { name, launcher ->
       def (mainClass, jars, opts) = launcher
       def tokens = [
               '@NAME@'         : name,
-              '@OPTS@'         : opts ?: name.toUpperCase().replace('-', '_') + '_OPTS',
+              '@OPTS@'         : opts,
               '@MAIN_CLASS@'   : mainClass,
               '@CLASSPATH_SH@' : (jars + ['lib/*']).collect { '$APP_HOME/' + it }.join(':'),
               '@CLASSPATH_BAT@': (jars + ['lib/*']).collect { '%APP_HOME%\\' + it.replace('/', '\\') }.join(';')
@@ -278,65 +234,25 @@ distributions {
 
       from('src/main/files')
 
-      into('compiler') {
-        include '*.jar'
-        from(output(":plugins:compiler:as-8080"))
-        from(output(":plugins:compiler:as-z80"))
-        from(output(":plugins:compiler:as-ssem"))
-        from(output(":plugins:compiler:brainc-brainduck"))
-        from(output(":plugins:compiler:ramc-ram"))
-        from(output(":plugins:compiler:raspc-rasp"))
-      }
-
-      into('memory') {
-        include '*.jar'
-        from(output(":plugins:memory:ram-mem"))
-        from(output(":plugins:memory:rasp-mem"))
-        from(output(":plugins:memory:ssem-mem"))
-        from(output(":plugins:memory:byte-mem"))
-      }
-
-      into('cpu') {
-        include '*.jar'
-        from(output(":plugins:cpu:8080-cpu"))
-        from(output(":plugins:cpu:brainduck-cpu"))
-        from(output(":plugins:cpu:ram-cpu"))
-        from(output(":plugins:cpu:rasp-cpu"))
-        from(output(":plugins:cpu:z80-cpu"))
-        from(output(":plugins:cpu:ssem-cpu"))
-      }
-
-      into('device') {
-        include '*.jar'
-        from(output(":plugins:device:abstract-tape"))
-        from(output(":plugins:device:88-dcdd"))
-        from(output(":plugins:device:88-mds"))
-        from(output(":plugins:device:88-hdsk"))
-        from(output(":plugins:device:88-sio"))
-        from(output(":plugins:device:88-pio"))
-        from(output(":plugins:device:88-ptr-ptp"))
-        from(output(":plugins:device:adm3A-terminal"))
-        from(output(":plugins:device:vt100-terminal"))
-        from(output(":plugins:device:simh-pseudo"))
-        from(output(":plugins:device:ssem-display"))
-        from(output(":plugins:device:spaceinvaders-display"))
-        from(output(":plugins:device:zxspectrum-bus"))
-        from(output(":plugins:device:zxspectrum-ula"))
-        from(output(":plugins:device:audiotape-player"))
-        from(output(":plugins:device:audio-ay3_8910-chip"))
-      }
-
-      // Examples
-      ["as-8080", "as-z80", "as-ssem", "brainc-brainduck", "ramc-ram", "raspc-rasp"].collect { compiler ->
-        from(examples(":plugins:compiler:$compiler")) {
-          into "examples/$compiler"
+      pluginProjects.each { plugin ->
+        into(plugin.parent.name) {
+          from(pluginJars[plugin.path].flatMap { it.archiveFile })
         }
       }
 
       from(generateLaunchers) {
         into "bin"
       }
-      from(rawfiles(":plugins:device:88-dcdd"))
+    }
+  }
+}
+
+// Plugin build scripts supply these copy specs, and plugin tests can depend on installDist.
+gradle.projectsEvaluated {
+  pluginProjects.each { plugin ->
+    def distributionFiles = plugin.findProperty('distributionFiles')
+    if (distributionFiles != null) {
+      distributions.main.contents.with(distributionFiles)
     }
   }
 }
