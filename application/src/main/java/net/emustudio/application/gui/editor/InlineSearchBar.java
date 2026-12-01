@@ -28,6 +28,7 @@ public final class InlineSearchBar extends JPanel {
     private final List<Component> replacementControls;
     private final Supplier<REditor> active;
     private boolean updatingSelection;
+    private REditor replacementCountEditor;
 
     InlineSearchBar(Supplier<REditor> active) {
         super(new BorderLayout());
@@ -46,8 +47,10 @@ public final class InlineSearchBar extends JPanel {
         word = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "match-whole-word.png", "Whole word");
         regex = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "match-regex.png", "Regex");
         preserve = gui.toolbarToggleButton(e -> refresh(), TEXT_ICONS + "preserve-case.png", "Preserve case");
-        replacementToggle = gui.toolbarToggleButton(e -> setReplacementVisible(
-                ((JToggleButton) e.getSource()).isSelected()), TEXT_ICONS + "show-replacement.png", "Show replacement controls");
+        replacementToggle = gui.toolbarToggleButton(e -> {
+            setReplacementVisible(((JToggleButton) e.getSource()).isSelected());
+            refresh();
+        }, TEXT_ICONS + "show-replacement.png", "Show replacement controls");
         JButton previous = button(gui, ICONS + "move-up.png", "Previous match", () -> next(false));
         JButton next = button(gui, ICONS + "move-down.png", "Next match", () -> next(true));
         JButton close = button(gui, TEXT_ICONS + "close-search.png", "Close search", this::hideSearch);
@@ -121,13 +124,13 @@ public final class InlineSearchBar extends JPanel {
         setVisible(true); find.requestFocusInWindow(); find.selectAll(); refresh();
     }
     void observe(REditor editor) {
-        editor.addChangeListener(() -> SwingUtilities.invokeLater(this::refresh));
+        editor.addChangeListener(() -> SwingUtilities.invokeLater(this::refreshFromEditor));
         TextEditorPane pane = editor.textPane();
         pane.addCaretListener(e -> {
             if (updatingSelection) return;
             SearchScope scope = (SearchScope) pane.getClientProperty(SEARCH_SCOPE);
             if (scope != null && !scope.tracksSelection(editor)) pane.putClientProperty(SEARCH_SCOPE, null);
-            SwingUtilities.invokeLater(this::refresh);
+            SwingUtilities.invokeLater(this::refreshFromEditor);
         });
     }
 
@@ -261,7 +264,12 @@ public final class InlineSearchBar extends JPanel {
         }
     }
 
-    void refresh() {
+    void refreshFromEditor() {
+        if (isVisible() && replacementCountEditor != active.get()) refresh();
+    }
+
+    private void refresh() {
+        replacementCountEditor = null;
         if (!isVisible()) return;
         try {
             List<EditorSearch.Match> matches = matches();
@@ -308,8 +316,12 @@ public final class InlineSearchBar extends JPanel {
     void replaceAll() {
         REditor editor = active.get();
         List<EditorSearch.Match> matches = matches();
-        if (matches.isEmpty()) return;
+        if (matches.isEmpty()) {
+            refresh();
+            return;
+        }
         updateEditor(editor, matches, () -> EditorSearch.apply(editor.textPane(), matches));
+        replacementCountEditor = editor;
         count.setText(matches.size() + " replaced");
     }
 }

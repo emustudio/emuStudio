@@ -316,6 +316,31 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         });
     }
 
+    @Test public void replaceAllCountSurvivesQueuedEditorRefresh() {
+        String source = "alpha ALPHA alphabet\nalpha alpha\nalpha";
+        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
+        InlineSearchBar bar = onEdt(tabs::searchBar);
+        TextEditorPane pane = onEdt(() -> tabs.activeEditor().textPane());
+        runOnEdt(() -> {
+            pane.setText(source);
+            pane.select(source.indexOf('\n') + 1, source.lastIndexOf('\n'));
+            bar.showReplace();
+            bar.find.setText("alpha");
+            bar.replace.setText("beta");
+        });
+        JLabel count = findLabel(bar, "2 results");
+
+        triggerButton(findButtonByTooltip(bar, "Replace All"));
+        runOnEdt(() -> {
+            assertEquals("2 replaced", count.getText());
+            assertEquals("alpha ALPHA alphabet\nbeta beta\nalpha", pane.getText());
+            bar.find.setText("beta");
+            assertEquals("2 results", count.getText());
+            pane.undoLastAction();
+            assertEquals(source, pane.getText());
+        });
+    }
+
     @Test public void replacingASelectionAtTheStartKeepsItsNewBoundaries() {
         REditor editor = editor("one longer");
         InlineSearchBar bar = onEdt(() -> new InlineSearchBar(() -> editor));
