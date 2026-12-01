@@ -34,8 +34,8 @@ import java.util.Optional;
         type = PLUGIN_TYPE.COMPILER,
         title = "Intel 8080 Assembler",
         description = "Assembles Intel 8080 source for the Altair and other 8080 computers. "
-                + "Supports labels, expressions, macros, and include files. Use it to load code into emulated memory or assemble from the command line."
-                + "\n\nhttps://www.emustudio.net/documentation/user/altair8800/as-8080"
+                + "Supports labels, expressions, macros, and include files. Use it to load code into emulated memory or assemble from the command line.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-8080"
 )
 @SuppressWarnings("unused")
 public class Assembler8080 extends AbstractCompiler {

@@ -29,8 +29,8 @@ import java.util.concurrent.CompletableFuture;
         type = PLUGIN_TYPE.CPU,
         title = "SSEM CPU",
         description = "Emulates the CPU of the Manchester Small-Scale Experimental Machine, also called the Manchester Baby. "
-                + "Step through instructions and inspect the accumulator, control instruction register, and store in the CPU status panel."
-                + "\n\nhttps://www.emustudio.net/documentation/user/ssem/ssem-cpu"
+                + "Step through instructions and inspect the accumulator, control instruction register, and store in the CPU status panel.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-cpu"
 )
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {

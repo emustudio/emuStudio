@@ -29,7 +29,11 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
  * a cassette player plays a tape = puts data on the bus in given time intervals. Z80 CPU reads the data from the bus
  * when convenient.
  */
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "ZX Spectrum Bus")
+@PluginRoot(
+        type = PLUGIN_TYPE.DEVICE,
+        title = "ZX Spectrum Bus",
+        documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus"
+)
 public class DeviceImpl extends AbstractPlugin implements Device {
     private final ZxSpectrumBusImpl bus;
 
@@ -71,8 +75,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public String getDescription() {
         return "Connects the CPU, memory, and peripherals for the " + bus.getProfile().displayName + ". "
-                + "It routes memory and port accesses and emulates bus contention and floating-bus reads."
-                + "\n\nhttps://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus";
+                + "It routes memory and port accesses and emulates bus contention and floating-bus reads.";
     }
 
 }

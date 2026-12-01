@@ -34,6 +34,7 @@ import static org.mockito.Mockito.*;
 public class ViewComputerDialogTest extends AbstractSwingTest {
     private static final String CPU_DOCS = "https://example.org/cpu-guide";
     private static final String DEVICE_DOCS = "https://example.net/device-guide#setup";
+    private static final String DEVICE_DESCRIPTION = "Device description\n\nhttps://example.net/background";
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -88,7 +89,7 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             assertTrue(onEdt(deviceCombo::isVisible));
             assertFalse(onEdt(documentation::isVisible));
             assertEquals(0, onEdt(deviceCombo::getSelectedIndex).intValue());
-            assertEquals("Device description", onEdt(description::getText));
+            assertEquals(DEVICE_DESCRIPTION, onEdt(description::getText));
             findLabel(dialog, "Terminal");
             findLabel(dialog, "device.jar");
             findLabel(dialog, "2.0");
@@ -101,8 +102,8 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
     public void documentationOpensTheSelectedPluginsGuide() throws Exception {
         try (ComputerConfig computerConfig = createComputerConfig()) {
             DialogFixture fixture = createFixture(computerConfig);
-            when(fixture.computer.getDevices().get(0).getDescription())
-                    .thenReturn("Device description\r\n\r\n" + DEVICE_DOCS);
+            Device device = fixture.computer.getDevices().get(0);
+            when(device.getDocumentationUrl()).thenReturn(DEVICE_DOCS);
             EmuStudioGui gui = spy(new EmuStudioGui());
             doNothing().when(gui).openWebPage(any(), anyString(), anyString());
             ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings, gui);
@@ -113,8 +114,16 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             verify(gui).openWebPage(dialog, "User documentation", CPU_DOCS);
 
             triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
+            assertTrue(onEdt(documentation::isVisible));
             triggerButton(documentation);
             verify(gui).openWebPage(dialog, "User documentation", DEVICE_DOCS);
+
+            when(device.getDescription()).thenReturn(DEVICE_DESCRIPTION + "\nMore about the device.");
+            triggerButton(findToggleButtonByTooltip(dialog, "CPU information"));
+            triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
+            assertTrue(onEdt(documentation::isVisible));
+            triggerButton(documentation);
+            verify(gui, times(2)).openWebPage(dialog, "User documentation", DEVICE_DOCS);
         }
     }
 
@@ -169,13 +178,15 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
         when(cpu.getTitle()).thenReturn("Z80 CPU");
         when(cpu.getVersion()).thenReturn("1.0");
         when(cpu.getCopyright()).thenReturn("CPU copyright");
-        when(cpu.getDescription()).thenReturn("CPU description\n\n" + CPU_DOCS);
+        when(cpu.getDescription()).thenReturn("CPU description");
+        when(cpu.getDocumentationUrl()).thenReturn(CPU_DOCS);
 
         Device device = mock(Device.class);
         when(device.getTitle()).thenReturn("Terminal");
         when(device.getVersion()).thenReturn("2.0");
         when(device.getCopyright()).thenReturn("Device copyright");
-        when(device.getDescription()).thenReturn("Device description");
+        when(device.getDescription()).thenReturn(DEVICE_DESCRIPTION);
+        when(device.getDocumentationUrl()).thenReturn("");
 
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.getComputerConfig()).thenReturn(computerConfig);

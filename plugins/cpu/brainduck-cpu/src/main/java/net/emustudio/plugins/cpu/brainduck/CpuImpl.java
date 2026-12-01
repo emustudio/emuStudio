@@ -25,8 +25,8 @@ import java.io.IOException;
         type = PLUGIN_TYPE.CPU,
         title = "BrainDuck CPU",
         description = "Executes BrainDuck instructions compiled from brainfuck source. "
-                + "The CPU moves a data pointer across byte memory and uses the connected terminal for input and output. The status panel shows the instruction pointer, data pointer, and active cell."
-                + "\n\nhttps://www.emustudio.net/documentation/user/brainduck/cpu"
+                + "The CPU moves a data pointer across byte memory and uses the connected terminal for input and output. The status panel shows the instruction pointer, data pointer, and active cell.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/cpu"
 )
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {

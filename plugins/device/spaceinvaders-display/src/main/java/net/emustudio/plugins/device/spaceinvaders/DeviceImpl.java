@@ -24,8 +24,8 @@ import java.nio.file.Path;
         type = PLUGIN_TYPE.DEVICE,
         title = "Space Invaders display",
         description = "Emulates the Space Invaders arcade computer's video, controls, hardware shift register, and sound. "
-                + "It draws the framebuffer from byte memory, sends raster interrupts to the 8080 CPU, and maps keyboard input to the cabinet controls."
-                + "\n\nhttps://www.emustudio.net/documentation/user/spaceinvaders/#open-and-use-the-device"
+                + "It draws the framebuffer from byte memory, sends raster interrupts to the 8080 CPU, and maps keyboard input to the cabinet controls.",
+        documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/#open-and-use-the-device"
 )
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device, SoundOutput {
