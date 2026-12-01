@@ -4,11 +4,11 @@ package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.audio.SamplePlayer;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.emulib.ui.components.RecordingControls;
 
 import javax.swing.*;
 import javax.swing.border.BevelBorder;
@@ -16,15 +16,11 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.io.IOException;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Optional;
 
 final class DisplayWindow extends DialogBase {
     private static final ImageIcon VOLUME_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/volume.png", DisplayWindow.class);
     private static final ImageIcon RECORD_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/record.png", DisplayWindow.class);
     private static final ImageIcon STOP_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/stop.png", DisplayWindow.class);
-    private static final FileType MP4_FILE = new FileType("MP4 video", "mp4");
     private static final System.Logger LOGGER = System.getLogger(DisplayWindow.class.getName());
     private static final int FRAME_RATE = 60;
     private static final int AUDIO_FRAMES_PER_VIDEO_FRAME = DeviceImpl.SOUND_SAMPLE_RATE / FRAME_RATE;
@@ -32,9 +28,8 @@ final class DisplayWindow extends DialogBase {
     private final SamplePlayer<SoundOutput.Sample> sound;
     private final Dialogs dialogs;
     private final GUI gui;
-    private JButton btnRecord;
+    private RecordingControls recordingControls;
     private volatile RecordingSession recordingSession;
-    private Path lastRecordingDirectory = Path.of(System.getProperty("user.dir"));
 
     DisplayWindow(JFrame parent, MemoryContext<Byte> memory, SpaceInvadersHardware hardware,
                   int scale, boolean colorOverlay, SamplePlayer<SoundOutput.Sample> sound, GUI gui, Dialogs dialogs) {
@@ -103,7 +98,8 @@ final class DisplayWindow extends DialogBase {
         };
         recordAction.putValue(Action.SMALL_ICON, RECORD_ICON);
         recordAction.putValue(Action.SHORT_DESCRIPTION, "Start video recording");
-        btnRecord = gui.toolbarButton(recordAction);
+        JButton btnRecord = gui.toolbarButton(recordAction);
+        recordingControls = new RecordingControls(dialogs, btnRecord, RECORD_ICON, STOP_ICON);
         toolbar.add(btnRecord);
 
         JPanel bottomBar = gui.panel("insets 0", "[pref!]push", "[40!]");
@@ -139,8 +135,7 @@ final class DisplayWindow extends DialogBase {
             // Encode game pixels; scaling the window adds no detail and makes H.264 much slower.
             recordingSession = new RecordingSession(DisplayPanel.WIDTH, DisplayPanel.HEIGHT,
                     1, FRAME_RATE, DeviceImpl.SOUND_SAMPLE_RATE);
-            btnRecord.setIcon(STOP_ICON);
-            btnRecord.setToolTipText("Stop recording and save video");
+            recordingControls.recordingStarted();
         } catch (IOException e) {
             LOGGER.log(System.Logger.Level.ERROR, "Could not start Space Invaders recording", e);
             dialogs.showError("Could not start recording. Please see log file for details.", "Recording");
@@ -153,35 +148,7 @@ final class DisplayWindow extends DialogBase {
             return;
         }
         recordingSession = null;
-        btnRecord.setToolTipText("Start video recording");
-        Optional<Path> target = saveToFile ? dialogs.chooseFile(
-                "Save recording", "Save", lastRecordingDirectory, true, List.of(MP4_FILE)
-        ) : Optional.empty();
-        btnRecord.setEnabled(false);
-        btnRecord.setToolTipText("Saving video...");
-        new SwingWorker<Void, Void>() {
-            @Override
-            protected Void doInBackground() throws IOException {
-                session.stop(target.orElse(null));
-                return null;
-            }
-
-            @Override
-            protected void done() {
-                btnRecord.setEnabled(true);
-                btnRecord.setIcon(RECORD_ICON);
-                btnRecord.setToolTipText("Start video recording");
-                try {
-                    get();
-                    target.map(Path::getParent).ifPresent(parent -> lastRecordingDirectory = parent);
-                } catch (Exception e) {
-                    LOGGER.log(System.Logger.Level.ERROR, "Could not finish Space Invaders recording", e);
-                    if (saveToFile) {
-                        dialogs.showError("Could not save recording. Please see log file for details.", "Recording");
-                    }
-                }
-            }
-        }.execute();
+        recordingControls.stop(session, saveToFile);
     }
 
     @Override
