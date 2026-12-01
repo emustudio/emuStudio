@@ -71,7 +71,7 @@ public class MemoryImplTest {
 
     @Test
     public void rejectsInvalidHumanReadableMemorySizes() {
-        for (String size : List.of("", "K", "1G", "-1", "2048M")) {
+        for (String size : List.of("", "K", "1G", "-1", "0", "0K", "-1M", "2048M")) {
             try {
                 MemoryImpl.parseSizeString(size);
                 fail("Expected invalid memory size: " + size);
@@ -81,13 +81,11 @@ public class MemoryImplTest {
     }
 
     @Test
-    public void initializesFromHumanReadableMemorySize() throws PluginInitializationException {
-        MemoryImpl mem = createMemory(settings().set("size", "64K").mock());
-        try {
-            mem.initialize();
-            assertEquals(65536, context(mem).getSize());
-        } finally {
-            mem.destroy();
+    public void initializesFromPositiveMemorySizes() throws PluginInitializationException {
+        for (String key : List.of("size", "memorySize")) {
+            assertMemorySize(settings().set(key, 65536), 65536);
+            assertMemorySize(settings().set(key, "64K"), 65536);
+            assertMemorySize(settings().set(key, "1M"), 1048576);
         }
     }
 
@@ -123,14 +121,13 @@ public class MemoryImplTest {
     }
 
     @Test
-    public void initializeFailsForNegativeMemorySize() {
-        MemoryImpl mem = createMemory(settings().set("memorySize", -1).mock());
-        try {
-            mem.initialize();
-            fail("Expected NegativeArraySizeException");
-        } catch (NegativeArraySizeException | PluginInitializationException ignored) {
-        } finally {
-            mem.destroy();
+    public void initializeRejectsNonPositiveMemorySizes() {
+        for (String key : List.of("size", "memorySize")) {
+            for (int size : List.of(0, -1)) {
+                assertInvalidMemorySize(settings().set(key, size), key);
+                assertInvalidMemorySize(settings().set(key, String.valueOf(size)), key);
+            }
+            assertInvalidMemorySize(settings().set(key, (long) Integer.MIN_VALUE - 1), key);
         }
     }
 
@@ -201,6 +198,27 @@ public class MemoryImplTest {
         try {
             assertFalse(mem.isShowSettingsSupported());
             mem.showSettings(null);
+        } finally {
+            mem.destroy();
+        }
+    }
+
+    private void assertMemorySize(PluginSettingsMock settings, int expectedSize) throws PluginInitializationException {
+        MemoryImpl mem = createMemory(settings.mock());
+        try {
+            mem.initialize();
+            assertEquals(expectedSize, context(mem).getSize());
+        } finally {
+            mem.destroy();
+        }
+    }
+
+    private void assertInvalidMemorySize(PluginSettingsMock settings, String key) {
+        MemoryImpl mem = createMemory(settings.mock());
+        try {
+            PluginInitializationException failure = assertThrows(PluginInitializationException.class, mem::initialize);
+            assertTrue(failure.getMessage(), failure.getMessage().contains("'" + key + "'"));
+            assertTrue(failure.getMessage(), failure.getMessage().contains("positive"));
         } finally {
             mem.destroy();
         }

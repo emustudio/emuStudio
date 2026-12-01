@@ -29,7 +29,7 @@ public final class PluginSettingsMock {
 
         @Override
         public Optional<Long> getLong(String key) {
-            return typed(key, Long.class);
+            return typed(key, Long.class).or(() -> getInt(key).map(Integer::longValue));
         }
 
         @Override

@@ -74,12 +74,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
                 bankCommon = 0;
             }
 
-            int memorySize = readMemorySize();
-            if (memorySize < 0) {
-                LOGGER.warn("Memory size < 0. Resetting to 0");
-            }
-
-            context.init(memorySize, banksCount, bankCommon);
+            context.init(readMemorySize(), banksCount, bankCommon);
         } catch (NumberFormatException e) {
             throw new PluginInitializationException("Could not parse settings: Invalid number format ", e);
         }
@@ -88,15 +83,18 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         loadRomRanges();
     }
 
-    private int readMemorySize() {
+    private int readMemorySize() throws PluginInitializationException {
         for (String key : List.of("size", "memorySize")) {
-            Optional<String> size = settings.getString(key);
-            if (size.isPresent()) {
-                return parseSizeString(size.get());
-            }
-            Optional<Integer> intSize = settings.getInt(key);
-            if (intSize.isPresent()) {
-                return intSize.get();
+            try {
+                Optional<String> size = settings.getString(key)
+                        .or(() -> settings.getLong(key).map(String::valueOf));
+                if (size.isPresent()) {
+                    return parseSizeString(size.get());
+                }
+            } catch (NumberFormatException e) {
+                throw new PluginInitializationException(
+                        "Invalid '" + key + "' setting: memory size must be a positive number of bytes up to "
+                                + Integer.MAX_VALUE, e);
             }
         }
         return MemoryContextImpl.DEFAULT_MEM_SIZE;
@@ -120,8 +118,8 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
 
         try {
             long parsed = Math.multiplyExact(Long.parseLong(value), multiplier);
-            if (parsed < 0 || parsed > Integer.MAX_VALUE) {
-                throw new NumberFormatException("Memory size must be between 0 and " + Integer.MAX_VALUE + " bytes");
+            if (parsed <= 0 || parsed > Integer.MAX_VALUE) {
+                throw new NumberFormatException("Memory size must be between 1 and " + Integer.MAX_VALUE + " bytes");
             }
             return (int) parsed;
         } catch (ArithmeticException e) {
