@@ -127,8 +127,9 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         String decoded = AbstractCpuPortContext.describePortAssignments(decodedAttachments, attachments -> attachments.stream()
                 .map(attachment -> attachment.device.getName())
                 .collect(Collectors.joining(" + ")));
-        LOGGER.info("ZX Spectrum bus I/O ports: {}. Low-byte slots with address decoding: {}.",
-                AbstractCpuPortContext.describePortAssignments(exclusive, Context8080.CpuPortDevice::getName), decoded);
+        LOGGER.info("ZX Spectrum bus I/O ports{}  {}", System.lineSeparator(),
+                AbstractCpuPortContext.describePortAssignments(exclusive, Context8080.CpuPortDevice::getName));
+        LOGGER.info("ZX Spectrum bus low-byte slots with address decoding{}  {}", System.lineSeparator(), decoded);
     }
 
     @Override

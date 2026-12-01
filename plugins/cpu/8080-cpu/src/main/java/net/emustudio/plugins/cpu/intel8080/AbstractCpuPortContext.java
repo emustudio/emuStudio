@@ -72,7 +72,8 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
     public synchronized void logStartupPorts() {
         if (!startupLogged) {
             startupLogged = true;
-            logger.info("{} I/O ports: {}", cpuName, describePortAssignments(devices, CpuPortDevice::getName));
+            logger.info("{} I/O ports{}  {}", cpuName, System.lineSeparator(),
+                    describePortAssignments(devices, CpuPortDevice::getName));
         }
     }
 
@@ -87,7 +88,7 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
             String name = String.valueOf(ownerName.apply(owner));
             portsByOwner.computeIfAbsent(name, key -> new ArrayList<>()).add(port);
         });
-        StringJoiner assignments = new StringJoiner(", ").setEmptyValue("none");
+        StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
         portsByOwner.forEach((owner, ownedPorts) -> assignments.add(describePorts(ownedPorts) + " -> " + owner));
         return assignments.toString();
     }
