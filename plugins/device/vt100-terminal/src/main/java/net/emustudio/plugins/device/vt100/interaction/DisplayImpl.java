@@ -11,8 +11,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.*;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -32,7 +33,7 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
     private final Cursor cursor;
     private final Vt100StateMachine vt100;
 
-    private final FileWriter outputWriter;
+    private final OutputStream outputStream;
     private final AtomicReference<Point> savedCursorPosition = new AtomicReference<>(new Point());
     private volatile int currentAttribute = VideoAttribute.DEFAULT;
     private int savedAttribute = VideoAttribute.DEFAULT;
@@ -48,15 +49,15 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         this.vt100 = new Vt100StateMachine(this);
 
         if (!settings.isGuiSupported()) {
-            FileWriter fw = null;
+            OutputStream stream = null;
             try {
-                fw = new FileWriter(settings.getOutputPath().toFile());
+                stream = Files.newOutputStream(settings.getOutputPath());
             } catch (IOException e) {
                 LOGGER.error("Could not open file for writing output: {}", settings.getOutputPath(), e);
             }
-            this.outputWriter = fw;
+            this.outputStream = stream;
         } else {
-            this.outputWriter = null;
+            this.outputStream = null;
         }
     }
 
@@ -74,10 +75,9 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
 
     @Override
     public void close() {
-        FileWriter fw = outputWriter;
-        if (fw != null) {
+        if (outputStream != null) {
             try {
-                fw.close();
+                outputStream.close();
             } catch (IOException e) {
                 LOGGER.error("Could not close output file", e);
             }
@@ -608,11 +608,9 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
 
 
     private void writeToOutput(byte data) {
-        FileWriter fw = outputWriter;
-        if (fw != null) {
+        if (outputStream != null) {
             try {
-                fw.write((char) data);
-                fw.flush();
+                outputStream.write(data & 0xFF);
             } catch (IOException e) {
                 LOGGER.error("Could not write to file: {}", settings.getOutputPath(), e);
             }
