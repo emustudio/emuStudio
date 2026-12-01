@@ -97,10 +97,19 @@ subprojects {
 }
 
 // Common setup of plugin modules (plugins/<type>/<name>)
-configure(subprojects.findAll { it.parent?.parent?.path == ':plugins' }) {
+ext.bundledPlugins = subprojects.findAll { it.parent?.parent?.path == ':plugins' }
+configure(bundledPlugins) {
   apply plugin: 'java'
   apply plugin: 'jacoco'
   apply plugin: 'com.adarshr.test-logger'
+
+  configurations {
+    toolPluginLib {
+      canBeConsumed = false
+      canBeResolved = false
+    }
+    implementation.extendsFrom(toolPluginLib)
+  }
 
   dependencies {
     implementation libs.emuLib

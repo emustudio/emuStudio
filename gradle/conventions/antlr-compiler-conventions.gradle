@@ -42,7 +42,8 @@ idea {
   }
 }
 
-copy {
-  from('src/main/examples')
-  into "$buildDir/libs/examples"
+ext.distributionFiles = copySpec {
+  from('src/main/examples') {
+    into "examples/${project.name}"
+  }
 }
