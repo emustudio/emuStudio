@@ -31,7 +31,6 @@ public class CompileAction extends AbstractAction {
     private final Supplier<CPU.RunState> runState;
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
-    private volatile Path compilingSource;
 
     public CompileAction(VirtualComputer computer, Dialogs dialogs, Editor editor, Supplier<CPU.RunState> runState,
                          CompilerOutputPanel compilerOutput, Runnable updateTitle) {
@@ -48,10 +47,6 @@ public class CompileAction extends AbstractAction {
         putValue(MNEMONIC_KEY, KeyEvent.VK_C);
 
         setEnabled(computer.getCompiler().isPresent());
-    }
-
-    public Optional<Path> getCompilingSource() {
-        return Optional.ofNullable(compilingSource);
     }
 
     @Override
@@ -75,11 +70,9 @@ public class CompileAction extends AbstractAction {
                         };
                         compiler.addCompilerListener(listener);
                         try {
-                            compilingSource = source;
                             compiler.compile(source, Optional.empty());
                             if (failed.get()) throw new IllegalStateException("Compilation failed");
                         } finally {
-                            compilingSource = null;
                             compiler.removeCompilerListener(listener);
                         }
                     };

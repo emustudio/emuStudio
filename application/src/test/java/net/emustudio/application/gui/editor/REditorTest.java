@@ -6,7 +6,7 @@ import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.SourceToken;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.rsta.ui.search.SearchEvent;
@@ -380,24 +380,30 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void ctrlClickResolvesBackslashesInCompilerIncludePath() throws Exception {
+    public void ctrlClickUsesCompilerTargetFromCurrentEditorText() throws Exception {
         Path directory = Files.createTempDirectory("reditor-include");
         Path include = Files.writeString(Files.createDirectory(directory.resolve("include")).resolve("library.inc"), "NOP");
         String directive = "include ";
         String reference = "include\\library.inc";
         String quotedPath = "'" + reference + "'";
-        Path source = Files.writeString(directory.resolve("main.asm"), directive + quotedPath);
-        SourceToken includeToken = new SourceToken(net.emustudio.emulib.plugin.compiler.Token.INCLUDE_PATH,
-                directive.length(), quotedPath, null, reference);
+        Path source = Files.writeString(directory.resolve("main.asm"), "nop");
+        String edited = directive + quotedPath;
         Compiler compiler = mock(Compiler.class);
         when(compiler.createLexer()).thenAnswer(invocation -> lexerFor());
+        int start = directive.length() + 1;
+        when(compiler.findIncludes(source, edited))
+                .thenReturn(List.of(new IncludeReference(start, start + reference.length(), include)));
         REditor editor = createEditor(mock(Dialogs.class), compiler);
         AtomicReference<Path> opened = new AtomicReference<>();
         editor.setOpenFileHandler(opened::set);
 
         assertTrue(onEdt(() -> editor.openFile(source)));
-        when(compiler.createLexer()).thenAnswer(invocation -> lexerFor(includeToken));
-        runOnEdt(() -> editor.openIncludeAt(directive.length() + 1));
+        runOnEdt(() -> {
+            editor.openIncludeAt(start);
+            assertNull(opened.get());
+            editor.textPane().setText(edited);
+            editor.openIncludeAt(start);
+        });
 
         assertEquals(include, opened.get());
     }

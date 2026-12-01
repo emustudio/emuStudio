@@ -24,9 +24,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -113,18 +110,16 @@ public class CompilerBrainduck extends AbstractCompiler {
 
     private Program parseProgram(Path inputPath) throws IOException {
         String fileName = inputPath.toString();
-        try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener(fileName));
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
+        lexer.addErrorListener(new ParserErrorListener(fileName));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
 
-            BraincParser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener(fileName));
+        BraincParser parser = createParser(tokens);
+        parser.addErrorListener(new ParserErrorListener(fileName));
 
-            ProgramParser programParser = new ProgramParser(fileName);
-            programParser.visit(parser.start());
-            return programParser.getProgram();
-        }
+        ProgramParser programParser = new ProgramParser(fileName);
+        programParser.visit(parser.start());
+        return programParser.getProgram();
     }
 
     private BraincLexer createLexer(CharStream input) {

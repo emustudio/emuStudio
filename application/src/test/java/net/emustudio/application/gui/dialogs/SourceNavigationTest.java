@@ -5,6 +5,7 @@ package net.emustudio.application.gui.dialogs;
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.emulation.debugger.SourceAddressMap;
 import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.AbstractSwingTest;
@@ -35,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -397,12 +399,69 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
+    public void nestedCompilerInputsNavigateAndRejectDiskOrBufferEdits() throws Exception {
+        try (Fixture f = new Fixture("first: nop\nsecond: nop\nthird: nop\ninclude 'one.inc'\n")) {
+            Path include = f.path.resolveSibling("one.inc");
+            Path nested = Files.createDirectory(f.path.resolveSibling("sub")).resolve("two.inc");
+            String includeText = "include 'sub/two.inc'\r\n";
+            String nestedText = "nop\n";
+            runOnEdt(() -> f.compilerEvents.onStart());
+            Files.writeString(include, includeText);
+            Files.writeString(nested, nestedText);
+            runOnEdt(() -> {
+                f.compilerEvents.onSourceRead(f.path, f.text);
+                f.compilerEvents.onSourceRead(include, includeText);
+                f.compilerEvents.onSourceRead(nested, nestedText);
+                f.annotations.replaceOwner(7, List.of(
+                        new MemoryAnnotations.Entry(7, 0, 0, 1, "source", "",
+                                SourceCodePosition.of(1, 7, f.path.toString())),
+                        new MemoryAnnotations.Entry(7, 1, 2, 3, "source", "",
+                                SourceCodePosition.of(1, 0, nested.toString()))));
+                f.compilerEvents.onFinish();
+            });
+            SourceAddressMap snapshot = f.session.sourceMappings().orElseThrow();
+            assertEquals(Set.of(f.path, include, nested), snapshot.sourceFiles());
+            assertTrue(snapshot.inputsUnchanged());
+
+            runOnEdt(() -> {
+                f.debugger.showInstructions();
+                f.table.setRowSelectionInterval(1, 1);
+            });
+            assertEquals(nested.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            TextEditorPane includedPane = findComponent((java.awt.Container) f.editor.getView(),
+                    TextEditorPane.class, pane -> nestedText.equals(pane.getText()));
+            runOnEdt(() -> {
+                includedPane.insert("; unsaved edit\n", 0);
+                f.table.setRowSelectionInterval(0, 0);
+            });
+            assertTrue(snapshot.inputsUnchanged());
+            assertEquals(nested.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            runOnEdt(() -> {
+                includedPane.setText(nestedText);
+                f.table.setRowSelectionInterval(1, 1);
+                f.table.setRowSelectionInterval(0, 0);
+            });
+            assertEquals(f.path.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            Files.writeString(nested, "hlt\n");
+            runOnEdt(() -> f.table.setRowSelectionInterval(1, 1));
+            assertFalse(snapshot.inputsUnchanged());
+            assertEquals(f.path.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+        }
+    }
+
+    @Test(timeout = 10000)
     public void changesDuringCompilationNeverBindNewSourceToOldAddresses() throws Exception {
         try (Fixture f = new Fixture()) {
             f.compile(false);
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
-            runOnEdt(() -> f.compilerEvents.onStart());
+            runOnEdt(() -> {
+                f.compilerEvents.onStart();
+                f.compilerEvents.onSourceRead(f.path, f.text);
+            });
             String changed = "third: nop\nfirst: nop\nsecond: nop\n";
             Files.writeString(f.path, changed);
             runOnEdt(() -> {
@@ -517,8 +576,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 if (!event.getValueIsAdjusting() && debugger.isInstructionView() && table.getSelectedRow() >= 0)
                     debugger.followAddress(original.getLocationAt(table.convertRowIndexToModel(table.getSelectedRow())));
             }));
-            navigation = onEdt(() -> new SourceNavigation(compiler, session, editor, debugger,
-                    () -> compileAction == null ? Optional.of(path) : compileAction.getCompilingSource()));
+            navigation = onEdt(() -> new SourceNavigation(compiler, session, editor, debugger));
             ArgumentCaptor<CompilerListener> captor = ArgumentCaptor.forClass(CompilerListener.class);
             verify(compiler).addCompilerListener(captor.capture());
             compilerEvents = captor.getValue();
@@ -539,6 +597,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
             if (fail) {
                 compilerEvents.onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "bad source", null));
             } else {
+                compilerEvents.onSourceRead(path, text);
                 java.util.List<MemoryAnnotations.Entry> mappings = new java.util.ArrayList<>();
                 for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
                         "source", "", SourceCodePosition.of(i + 1,

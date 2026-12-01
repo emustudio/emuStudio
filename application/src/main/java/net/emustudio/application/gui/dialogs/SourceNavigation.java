@@ -17,8 +17,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /** Coordinates view selections; execution state and source editing histories remain their owners'. */
 final class SourceNavigation implements AutoCloseable {
@@ -28,13 +29,12 @@ final class SourceNavigation implements AutoCloseable {
     private final DebuggerSession session;
     private final TabbedEditor editor;
     private final DebuggerPanel debugger;
-    private final Supplier<Optional<Path>> compilingSource;
     private volatile boolean closed;
     private boolean synchronizing;
     private volatile long compilation;
     private volatile boolean compiling;
     private boolean failed, inputCaptureFailed;
-    private SourceInputs inputs = SourceInputs.empty();
+    private Map<Path, String> inputTexts = Map.of();
     private final CompilerListener listener = new CompilerListener() {
         @Override public void onStart() {
             final long current;
@@ -43,20 +43,20 @@ final class SourceNavigation implements AutoCloseable {
                 failed = false;
                 inputCaptureFailed = false;
                 compiling = true;
-                inputs = SourceInputs.empty();
+                inputTexts = new LinkedHashMap<>();
             }
             SwingUtilities.invokeLater(() -> {
                 if (!closed && current == compilation) {
                     debugger.setSourceMappingsCurrent(false);
                 }
             });
-            try {
-                Path root = compilingSource.get().orElse(null);
-                SourceInputs captured = root == null ? SourceInputs.empty() : SourceInputs.capture(compiler, root);
-                synchronized (SourceNavigation.this) { if (current == compilation) inputs = captured; }
-            } catch (Exception e) {
-                synchronized (SourceNavigation.this) { if (current == compilation) inputCaptureFailed = true; }
-                LOGGER.debug("Source inputs unavailable", e);
+        }
+
+        @Override public void onSourceRead(Path path, String text) {
+            synchronized (SourceNavigation.this) {
+                if (closed || !compiling) return;
+                String previous = inputTexts.putIfAbsent(path, text);
+                inputCaptureFailed |= previous != null && !previous.equals(text);
             }
         }
 
@@ -67,16 +67,17 @@ final class SourceNavigation implements AutoCloseable {
 
         @Override public void onFinish() {
             final long current;
-            final SourceInputs sourceInputs;
+            final Map<Path, String> sourceTexts;
             synchronized (SourceNavigation.this) {
                 compiling = false;
+                sourceTexts = inputTexts;
+                inputTexts = Map.of();
                 if (closed) return;
                 current = compilation;
                 if (failed || inputCaptureFailed) {
                     publishCurrent(current, false);
                     return;
                 }
-                sourceInputs = inputs;
             }
             // Publish after CompileAction's reset/mutation finishes.
             final DebuggerSession.SourceCaptureGuard guard;
@@ -94,7 +95,7 @@ final class SourceNavigation implements AutoCloseable {
                 }
                 final SourceAddressMap captured;
                 try {
-                    captured = session.captureSources(guard, compiler, sourceInputs);
+                    captured = session.captureSources(guard, compiler, SourceInputs.of(compiler, sourceTexts));
                 } catch (Exception e) {
                     LOGGER.debug("Source navigation unavailable", e);
                     publishCurrent(current, false);
@@ -115,13 +116,11 @@ final class SourceNavigation implements AutoCloseable {
         }
     };
 
-    SourceNavigation(Compiler compiler, DebuggerSession session, TabbedEditor editor, DebuggerPanel debugger,
-                     Supplier<Optional<Path>> compilingSource) {
+    SourceNavigation(Compiler compiler, DebuggerSession session, TabbedEditor editor, DebuggerPanel debugger) {
         this.compiler = compiler;
         this.session = session;
         this.editor = editor;
         this.debugger = debugger;
-        this.compilingSource = compilingSource;
         editor.setSourcePositionChanged(this::sourceSelected);
         debugger.setAddressSelectionListener(this::addressSelected);
         debugger.setSymbols(() -> session.sourceMappings().map(SourceAddressMap::symbols).orElseGet(java.util.List::of));

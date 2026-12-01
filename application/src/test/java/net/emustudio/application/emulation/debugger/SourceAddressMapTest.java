@@ -450,7 +450,7 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void includeCaptureResolvesRelativeFilesAndStopsIncludeCycles() throws Exception {
+    public void compilerInputsRetainReportedTextAndAnalyzeEachPathOnce() throws Exception {
         Path root = source("root.asm", "include child.asm\n");
         Path child = source("child.asm", "include root.asm\n");
         Compiler compiler = mock(Compiler.class);
@@ -461,7 +461,11 @@ public class SourceAddressMapTest {
         when(lexer.analyze("include root.asm\n")).thenReturn(List.of(
                 new SourceToken(Token.INCLUDE_PATH, 8, "root.asm", null, "root.asm")));
 
-        SourceInputs inputs = SourceInputs.capture(compiler, root);
+        Map<Path, String> texts = new java.util.LinkedHashMap<>();
+        texts.put(root, "include child.asm\n");
+        texts.put(child, "include root.asm\n");
+        texts.put(child.getParent().resolve(".").resolve(child.getFileName()), "include root.asm\n");
+        SourceInputs inputs = SourceInputs.of(compiler, texts);
         SourceAddressMap.capture(compiler, null, inputs, null, null);
 
         assertEquals(List.of(root, child), List.copyOf(inputs.files().keySet()));

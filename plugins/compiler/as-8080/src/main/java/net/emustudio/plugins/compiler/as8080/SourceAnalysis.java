@@ -2,13 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080;
 
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
+import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.SourceToken;
 import net.emustudio.emulib.plugin.compiler.Token;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -16,7 +20,7 @@ import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 
 /** Source analysis for the 8080 assembler grammar. */
 final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
-    private final Map<Integer, Token> metadata = new HashMap<>();
+    private final Map<Integer, Token> metadata = new LinkedHashMap<>();
 
     private SourceAnalysis() { }
 
@@ -35,6 +39,24 @@ final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
             result.add(analysis.metadata.getOrDefault(offset, new SourceToken(type, offset, token.getText())));
         }
         return result;
+    }
+
+    static List<IncludeReference> findIncludes(As8080Parser parser, Path sourceFile) {
+        SourceAnalysis analysis = new SourceAnalysis();
+        analysis.visit(parser.rStart());
+        List<IncludeReference> references = new ArrayList<>();
+        for (Token token : analysis.metadata.values()) {
+            String filename = token.getReferencedFile();
+            if (filename == null || filename.isEmpty()) continue;
+            try {
+                int start = token.getOffset() + 1;
+                references.add(new IncludeReference(start, start + filename.length(),
+                        IncludePaths.resolve(sourceFile, filename)));
+            } catch (InvalidPathException ignored) {
+                // In-progress edits can contain a filename that the filesystem cannot represent.
+            }
+        }
+        return List.copyOf(references);
     }
 
     @Override
@@ -66,6 +88,7 @@ final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
 
     @Override
     public Void visitPseudoInclude(PseudoIncludeContext ctx) {
+        if (ctx.filename == null || ctx.filename.getTokenIndex() < 0) return null;
         String text = ctx.filename.getText();
         int offset = ctx.filename.getStartIndex();
         metadata.put(offset, new SourceToken(Token.INCLUDE_PATH, offset, text, null, text.substring(1, text.length() - 1)));
@@ -73,6 +96,7 @@ final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
     }
 
     private void define(org.antlr.v4.runtime.Token token) {
+        if (token == null || token.getTokenIndex() < 0) return;
         String text = token.getText();
         String name = text.endsWith(":") ? text.substring(0, text.length() - 1) : text;
         metadata.put(token.getStartIndex(), new SourceToken(Token.SYMBOL_DEFINITION, token.getStartIndex(), text, name, null));

@@ -25,9 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -68,42 +65,40 @@ public class CompilerRASP extends AbstractCompiler {
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
         String fileName = inputPath.toString();
-        try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener(fileName));
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
+        lexer.addErrorListener(new ParserErrorListener(fileName));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
 
-            RASPParser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener(fileName));
+        RASPParser parser = createParser(tokens);
+        parser.addErrorListener(new ParserErrorListener(fileName));
 
-            Program program = new Program(fileName);
-            new ProgramParser(program).visit(parser.rStart());
+        Program program = new Program(fileName);
+        new ProgramParser(program).visit(parser.rStart());
 
-            Map<Integer, SourceCodePosition> sourcePositions = new HashMap<>();
-            Map<Integer, Integer> compiled = program.compile(sourcePositions);
-            program.saveToFile(outputPath, compiled);
+        Map<Integer, SourceCodePosition> sourcePositions = new HashMap<>();
+        Map<Integer, Integer> compiled = program.compile(sourcePositions);
+        program.saveToFile(outputPath, compiled);
 
-            int programLocation = program.getProgramLocation(compiled);
-            applicationApi.setProgramLocation(programLocation);
+        int programLocation = program.getProgramLocation(compiled);
+        applicationApi.setProgramLocation(programLocation);
 
-            info(String.format(
-                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                    outputPath, Numbers.formatHex(programLocation, 4)
-            ));
+        info(String.format(
+                "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
+                outputPath, Numbers.formatHex(programLocation, 4)
+        ));
 
-            if (memory != null) {
-                memory.clear();
-                program.loadIntoMemory(memory, compiled);
-                Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations ->
-                        annotations.replaceOwner(pluginID, sourcePositions.entrySet().stream()
-                                .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
-                                .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
-                                        entry.getKey() + 1, "source", "", entry.getValue()))
-                                .collect(Collectors.toList())));
-                info("Compiled file was loaded into program memory.");
-            } else {
-                warning("Memory is not available");
-            }
+        if (memory != null) {
+            memory.clear();
+            program.loadIntoMemory(memory, compiled);
+            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations ->
+                    annotations.replaceOwner(pluginID, sourcePositions.entrySet().stream()
+                            .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
+                            .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
+                                    entry.getKey() + 1, "source", "", entry.getValue()))
+                            .collect(Collectors.toList())));
+            info("Compiled file was loaded into program memory.");
+        } else {
+            warning("Memory is not available");
         }
     }
 
