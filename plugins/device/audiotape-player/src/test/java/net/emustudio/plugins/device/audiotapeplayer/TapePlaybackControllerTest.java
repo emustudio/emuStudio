@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.audiotapeplayer;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -177,5 +178,36 @@ public class TapePlaybackControllerTest {
             cassette.shutdown().get(2, TimeUnit.SECONDS);
             assertEquals(TapePlaybackController.CassetteState.CLOSED, cassette.getState());
         }
+    }
+
+    @Test
+    public void testStopReleasesSpectrumEarLineWithoutWritingLow() throws Exception {
+        Path tape = folder.newFile("test.tap").toPath();
+        Files.write(tape, new byte[]{2, 0, (byte) 0xff, (byte) 0xff});
+        ZxSpectrumBus bus = strictMock(ZxSpectrumBus.class);
+        bus.releaseTapeEarLine();
+        expectLastCall().times(2); // Load and file start.
+        bus.writeData((byte) 0); // File start pause.
+        bus.writeData((byte) 1); // First pilot pulse.
+        bus.releaseTapeEarLine(); // Stop.
+        replay(bus);
+
+        TapePlaybackImpl playback = new TapePlaybackImpl(bus, () -> 1);
+        try (TapePlaybackController cassette = new TapePlaybackController(playback)) {
+            cassette.load(tape);
+            TapeTask task = cassette.play();
+            task.ready.get(2, TimeUnit.SECONDS);
+            playback.passedCycles(2001); // Reach the first pilot pulse.
+            assertFalse(task.completion.isDone());
+
+            cassette.stop(false).get(2, TimeUnit.SECONDS);
+
+            assertEquals(TapePlaybackController.CassetteState.STOPPED, cassette.getState());
+            verify(bus);
+            reset(bus);
+            bus.releaseTapeEarLine(); // Close.
+            replay(bus);
+        }
+        verify(bus);
     }
 }

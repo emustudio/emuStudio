@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.audiotapeplayer;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -507,26 +508,43 @@ public class TapePlaybackImplTest {
         assertEquals(2001L, tstates);
     }
 
-    @Test
+    @Test(timeout = 2000)
     public void testSpectrumBusReleasesEarLineOnStoppedState() throws InterruptedException {
-        RecordingLineIn spectrumBus = new RecordingLineIn();
+        ZxSpectrumBus spectrumBus = strictMock(ZxSpectrumBus.class);
+        spectrumBus.releaseTapeEarLine(); // File start.
+        spectrumBus.writeData((byte) 0);
+        spectrumBus.writeData((byte) 1);
+        spectrumBus.writeData((byte) 0);
+        spectrumBus.writeData((byte) 1); // Final closing edge.
+        replay(spectrumBus);
+
         playback = new TapePlaybackImpl(spectrumBus, () -> 1);
         playback.onFileStart();
-        romBytes((byte) 0xFF); // final closing edge drives line high
-        long totalTstates = getCurrentTstates();
+        playback.onPulses(new int[]{500, 500});
+        playback.onFileEnd();
+        playback.passedCycles(getCurrentTstates());
+        playback.awaitPlaybackEnd();
+        verify(spectrumBus); // The high closing edge stays driven until STOPPED.
 
-        Thread playThread = startPlaybackAsync();
-        playback.passedCycles(totalTstates);
-        playThread.join(1000);
+        reset(spectrumBus);
+        spectrumBus.releaseTapeEarLine();
+        replay(spectrumBus);
 
-        assertFalse("Playback should finish once all scheduled T-states have elapsed", playThread.isAlive());
-        assertEquals("Final closing edge must stay visible until controller reports STOPPED",
-                (byte) 1, (byte) spectrumBus.readData());
+        playback.onStateChange(TapePlaybackController.CassetteState.STOPPED);
+        verify(spectrumBus);
+    }
+
+    @Test
+    public void testGenericTargetWritesLowOnStoppedState() {
+        playback.onFileStart();
+        playback.onPulses(new int[]{500, 500});
+        playback.onFileEnd();
+        playback.passedCycles(getCurrentTstates());
+        assertEquals(List.of((byte) 0, (byte) 1, (byte) 0, (byte) 1), writtenData);
 
         playback.onStateChange(TapePlaybackController.CassetteState.STOPPED);
 
-        assertEquals("STOPPED must release the Spectrum EAR line to idle low",
-                (byte) 0, (byte) spectrumBus.readData());
+        assertEquals(List.of((byte) 0, (byte) 1, (byte) 0, (byte) 1, (byte) 0), writtenData);
     }
 
     @Test
@@ -535,33 +553,9 @@ public class TapePlaybackImplTest {
         playback.onFileStart();
         playback.onPulses(new int[]{500}); // pause(0) + pulse(1) + closing(0)
         drainPulses(100, 100_000);
+        playback.onStateChange(TapePlaybackController.CassetteState.STOPPED);
 
         assertEquals(3, writtenData.size());
         assertEquals((byte) 0, (byte) writtenData.get(writtenData.size() - 1));
-    }
-
-    private static final class RecordingLineIn implements DeviceContext<Byte> {
-        private byte value;
-        private boolean released = true;
-
-        @Override
-        public Byte readData() {
-            return released ? (byte) 0 : value;
-        }
-
-        @Override
-        public void writeData(Byte value) {
-            this.value = value;
-            this.released = false;
-        }
-
-        @Override
-        public Class<Byte> getDataType() {
-            return Byte.class;
-        }
-
-        public void releaseTapeEarLine() {
-            this.released = true;
-        }
     }
 }

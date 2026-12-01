@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.audiotapeplayer;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerGui;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -349,21 +350,11 @@ public class TapePlaybackImpl implements TapePlayback, CPUContext.PassedCyclesLi
     }
 
     private void releaseEarLine() {
-        if (invokeOptionalZeroArgVoidMethod("releaseTapeEarLine")) {
+        if (lineIn instanceof ZxSpectrumBus) {
+            ((ZxSpectrumBus) lineIn).releaseTapeEarLine();
             lastLineValue = 0;
         } else if (lastLineValue != 0) {
             writeLineValue((byte) 0);
-        }
-    }
-
-    private boolean invokeOptionalZeroArgVoidMethod(String methodName) {
-        try {
-            lineIn.getClass().getMethod(methodName).invoke(lineIn);
-            return true;
-        } catch (NoSuchMethodException e) {
-            return false;
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException("Could not invoke " + methodName + " on tape line target", e);
         }
     }
 

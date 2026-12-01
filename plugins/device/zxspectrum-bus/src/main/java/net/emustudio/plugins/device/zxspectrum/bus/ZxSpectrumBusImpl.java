@@ -234,6 +234,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         this.tapeEarLineDriven = true;
     }
 
+    @Override
     public void releaseTapeEarLine() {
         this.tapeEarLineDriven = false;
     }

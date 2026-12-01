@@ -16,6 +16,11 @@ import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 public interface ZxSpectrumBus extends DeviceContext<Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
 
+    /**
+     * Releases the tape EAR input so it reads idle low.
+     */
+    void releaseTapeEarLine();
+
     default boolean isInterruptSupported() {
         return true;
     }
