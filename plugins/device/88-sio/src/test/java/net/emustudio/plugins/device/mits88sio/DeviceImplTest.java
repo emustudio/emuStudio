@@ -20,6 +20,11 @@ public class DeviceImplTest {
 
     @Before
     public void setup() throws PluginInitializationException {
+        device = createDevice();
+        device.initialize();
+    }
+
+    private DeviceImpl createDevice() throws PluginInitializationException {
         ContextPool contextPool = createNiceMock(ContextPool.class);
         expect(contextPool.get(0, Context8080.class))
                 .andReturn(createNiceMock(Context8080.class)).anyTimes();
@@ -30,13 +35,17 @@ public class DeviceImplTest {
         expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
         replay(applicationApi);
 
-        this.device = new DeviceImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-        device.initialize();
+        return new DeviceImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
     }
 
     @After
     public void tearDown() {
         device.destroy();
+    }
+
+    @Test
+    public void testDestroyBeforeInitialize() throws PluginInitializationException {
+        createDevice().destroy();
     }
 
     @Test

@@ -90,7 +90,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        uart.setDevice(null);
+        if (uart != null) {
+            uart.setDevice(null);
+        }
         if (gui != null) {
             gui.dispose();
             gui = null;

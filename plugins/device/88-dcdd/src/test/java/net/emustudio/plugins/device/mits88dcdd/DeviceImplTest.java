@@ -20,6 +20,11 @@ public class DeviceImplTest {
 
     @Before
     public void setup() throws PluginInitializationException {
+        device = createDevice();
+        device.initialize();
+    }
+
+    private DeviceImpl createDevice() throws PluginInitializationException {
         Context8080 cpu = mock(Context8080.class);
         expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).anyTimes();
         cpu.detachDevice(anyInt());
@@ -34,13 +39,17 @@ public class DeviceImplTest {
         expect(applicationApi.getDialogs()).andReturn(mock(Dialogs.class)).once();
         replay(applicationApi);
 
-        this.device = new DeviceImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
-        device.initialize();
+        return new DeviceImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
     }
 
     @After
     public void tearDown() {
         device.destroy();
+    }
+
+    @Test
+    public void testDestroyBeforeInitialize() throws PluginInitializationException {
+        createDevice().destroy();
     }
 
     @Test

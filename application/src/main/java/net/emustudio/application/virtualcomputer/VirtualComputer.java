@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -183,6 +184,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         try {
             Constructor<?> constructor = mainClass.getDeclaredConstructor(PLUGIN_CONSTRUCTOR_PARAMS);
             return (Plugin) constructor.newInstance(pluginID, applicationApi, pluginSettings);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause();
+            String detail = cause.getMessage();
+            throw new InvalidPluginException("Failed to construct plug-in " + mainClass.getName()
+                    + (detail == null ? "" : ": " + detail), cause);
         } catch (Exception | NoClassDefFoundError e) {
             throw new InvalidPluginException("Plug-in main class does not have proper constructor", e);
         }

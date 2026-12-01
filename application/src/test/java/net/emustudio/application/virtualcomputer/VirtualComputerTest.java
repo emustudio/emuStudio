@@ -470,6 +470,19 @@ public class VirtualComputerTest {
     }
 
     @Test
+    public void createPluginInstanceReportsConstructorFailure() {
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class, () ->
+                VirtualComputer.createPluginInstance(1L, ThrowingCompilerPlugin.class,
+                        mock(ApplicationApi.class), PluginSettings.UNAVAILABLE)
+        );
+
+        assertTrue(failure.getMessage().contains(ThrowingCompilerPlugin.class.getName()));
+        assertTrue(failure.getMessage().contains("Invalid compiler setting"));
+        assertEquals(IllegalArgumentException.class, failure.getCause().getClass());
+        assertEquals("Invalid compiler setting", failure.getCause().getMessage());
+    }
+
+    @Test
     public void createPluginInstanceRejectsNullApplicationApi() {
         assertThrows(NullPointerException.class, () ->
                 VirtualComputer.createPluginInstance(1L, TestCompilerPlugin.class, null, PluginSettings.UNAVAILABLE)
@@ -577,7 +590,7 @@ public class VirtualComputerTest {
         }
     }
 
-    public static final class TestCompilerPlugin implements Compiler {
+    public static class TestCompilerPlugin implements Compiler {
         static long lastPluginId = -1;
         static ApplicationApi lastApplicationApi;
         static PluginSettings lastSettings;
@@ -606,6 +619,13 @@ public class VirtualComputerTest {
         @Override public String getVersion() { return "test"; }
         @Override public String getCopyright() { return "test"; }
         @Override public String getDescription() { return "test"; }
+    }
+
+    public static final class ThrowingCompilerPlugin extends TestCompilerPlugin {
+        public ThrowingCompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+            super(pluginId, applicationApi, settings);
+            throw new IllegalArgumentException("Invalid compiler setting");
+        }
     }
 
     public static final class NotACompilerPlugin implements Plugin {
