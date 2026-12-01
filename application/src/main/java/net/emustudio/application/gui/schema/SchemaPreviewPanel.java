@@ -43,7 +43,6 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
-        setToolTipText("Schema fitted to the available space. Export keeps its original size.");
         getAccessibleContext().setAccessibleName("Virtual computer schema preview");
     }
 
