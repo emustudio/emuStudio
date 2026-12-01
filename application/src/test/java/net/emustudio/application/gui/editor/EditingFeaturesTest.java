@@ -504,23 +504,25 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         runOnEdt(() -> {
             pane.setText(line);
             pane.setCaretPosition(0);
-            typeSlash(pane, shortcut);
+            typeSlash(pane, KeyEvent.VK_SLASH, shortcut);
             assertEquals(";" + line, pane.getText());
-            typeSlash(pane, shortcut);
+            typeSlash(pane, KeyEvent.VK_DIVIDE, shortcut);
             assertEquals(line, pane.getText());
 
             pane.setCaretPosition(0);
-            typeSlash(pane, 0);
+            typeSlash(pane, KeyEvent.VK_SLASH, 0);
             assertEquals("/" + line, pane.getText());
+            typeSlash(pane, KeyEvent.VK_DIVIDE, 0);
+            assertEquals("//" + line, pane.getText());
         });
     }
 
-    private void typeSlash(TextEditorPane pane, int modifiers) {
+    private void typeSlash(TextEditorPane pane, int key, int modifiers) {
         KeyboardFocusManager keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         long time = System.currentTimeMillis();
-        keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_PRESSED, time, modifiers, KeyEvent.VK_SLASH, '/'));
+        keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_PRESSED, time, modifiers, key, '/'));
         keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_TYPED, time, modifiers, KeyEvent.VK_UNDEFINED, '/'));
-        keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_RELEASED, time, modifiers, KeyEvent.VK_SLASH, '/'));
+        keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_RELEASED, time, modifiers, key, '/'));
     }
 
     @Test public void sameFileSplitSharesDocumentAndKeepsTabCount() {

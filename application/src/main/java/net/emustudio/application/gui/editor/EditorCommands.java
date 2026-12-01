@@ -20,6 +20,7 @@ import java.util.*;
  */
 final class EditorCommands {
     private static final String COLUMN_SELECTION_MODE = "Column Selection Mode";
+    private static final String TOGGLE_COMMENT = "Toggle comment";
 
     private final TextEditorPane pane;
     private final Compiler compiler;
@@ -51,7 +52,8 @@ final class EditorCommands {
             selections.clear();
             TextEdits.lines(pane, this::reindent);
         });
-        add("Toggle comment", KeyEvent.VK_SLASH, shortcut, () -> invoke(RSyntaxTextAreaEditorKit.rstaToggleCommentAction));
+        add(TOGGLE_COMMENT, KeyEvent.VK_SLASH, shortcut, () -> invoke(RSyntaxTextAreaEditorKit.rstaToggleCommentAction));
+        input.put(KeyStroke.getKeyStroke(KeyEvent.VK_DIVIDE, shortcut), TOGGLE_COMMENT);
         pane.addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
@@ -83,7 +85,7 @@ final class EditorCommands {
 
     List<JMenuItem> editMenuItems() {
         JMenuItem reindent = new JMenuItem(actions.get("Reindent"));
-        JMenuItem toggleComment = new JMenuItem(actions.get("Toggle comment"));
+        JMenuItem toggleComment = new JMenuItem(actions.get(TOGGLE_COMMENT));
         JCheckBoxMenuItem columnSelection = new JCheckBoxMenuItem(actions.get(COLUMN_SELECTION_MODE));
         JMenuItem goTo = new JMenuItem(actions.get("Go to line..."));
         JMenuItem indentation = new JMenuItem(actions.get("Indentation..."));
