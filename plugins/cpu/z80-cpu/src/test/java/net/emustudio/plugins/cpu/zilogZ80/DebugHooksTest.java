@@ -188,6 +188,19 @@ public class DebugHooksTest {
     }
 
     @Test
+    public void memoryWatchUsesCpuRegisterAndInspectsWithoutGuestReads() {
+        ContendedMemory memory = new ContendedMemory();
+        memory.write(0x100, new Byte[] {0x34, 0x12}, 2);
+        EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl());
+        memory.engine = engine;
+        engine.SP = 0x100;
+
+        Debugging.Expression watch = engine.debugger.compile("mem16[SP] == 0x1234");
+        assertTrue(watch.test());
+        assertEquals(0, memory.guestReads);
+    }
+
+    @Test
     public void im2RecordingDoesNotAddMemoryContentionOrGuestReads() throws Exception {
         long[] ordinary = executeContendedIm2(false);
         long[] recorded = executeContendedIm2(true);
