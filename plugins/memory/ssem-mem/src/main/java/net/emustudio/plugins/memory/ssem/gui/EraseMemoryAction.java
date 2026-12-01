@@ -18,6 +18,7 @@ public class EraseMemoryAction extends AbstractAction {
 
     public EraseMemoryAction(AbstractTableModel tableModel, MemoryContext<?> context, Icon icon) {
         super("Erase memory", icon);
+        putValue(SHORT_DESCRIPTION, "Clean memory");
         this.tableModel = Objects.requireNonNull(tableModel);
         this.context = Objects.requireNonNull(context);
     }

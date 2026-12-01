@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugger;
 
+import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.emulation.debugger.DebuggerTestMachine;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.debugger.UserAnnotations;
@@ -10,6 +11,8 @@ import net.emustudio.application.emulation.debugger.InstructionRecording;
 import net.emustudio.application.gui.dialogs.BreakpointDialog;
 import net.emustudio.application.gui.dialogs.RecordingDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -584,6 +587,50 @@ public class DebuggerPanelTest {
                     frame.dispose();
                 }
             });
+        }
+    }
+
+    @Test
+    public void movingWatchesKeepsTheirFormatsAndSavesTheirOrder() throws Exception {
+        Path file = temporary.getRoot().toPath().resolve("watch-order.toml");
+        try (ComputerConfig computer = ComputerConfig.create("Watches", file);
+             Workspace workspace = workspace(new byte[][] {{65, 66}}, 2, computer.getConfig(), session -> {
+                 session.editWatches(expressions -> expressions.addAll(List.of("mem[0]", "mem[1]", "mem[0]")));
+                 session.refreshWatches().join();
+             })) {
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame frame = new JFrame();
+                try {
+                    WatchesPanel panel = (WatchesPanel) workspace.panel.watchesPanel();
+                    frame.setContentPane(panel);
+                    frame.setSize(320, 260);
+                    frame.setVisible(true);
+                    JTable values = component(frame, JTable.class, "Watch expressions and values");
+                    assertTrue(values.getDragEnabled());
+                    assertEquals(DropMode.INSERT_ROWS, values.getDropMode());
+                    rightClick(values, values.getCellRect(2, 1, true));
+                    JPopupMenu menu = (JPopupMenu) MenuSelectionManager.defaultManager().getSelectedPath()[0];
+                    button(menu, "Decimal").doClick(0);
+                    menu.setVisible(false);
+
+                    panel.moveWatch(2, 0);
+                    assertEquals(0, values.getSelectedRow());
+                    assertEquals("65", values.getValueAt(0, 1));
+                    assertEquals("0x41", values.getValueAt(1, 1));
+
+                    panel.moveWatch(0, 2);
+                    button(frame, "Refresh").doClick(0);
+                    assertEquals(1, values.getSelectedRow());
+                    assertEquals("0x41", values.getValueAt(0, 1));
+                    assertEquals("65", values.getValueAt(1, 1));
+                    assertEquals("mem[1]", values.getValueAt(2, 0));
+                } finally {
+                    frame.dispose();
+                }
+            });
+        }
+        try (ComputerConfig saved = ComputerConfig.load(file)) {
+            assertEquals(List.of("mem[0]", "mem[0]", "mem[1]"), new DebuggerConfig(saved.getConfig()).getWatches());
         }
     }
 
@@ -2064,13 +2111,17 @@ public class DebuggerPanelTest {
     }
 
     private Workspace workspace(byte[][] banks, int common, Configuration configure) throws Exception {
+        return workspace(banks, common, null, configure);
+    }
+
+    private Workspace workspace(byte[][] banks, int common, Config settings, Configuration configure) throws Exception {
         Workspace workspace = new Workspace();
         workspace.machine = new DebuggerTestMachine(banks, common);
         Decoder decoder = mock(Decoder.class);
         when(decoder.decode(anyInt())).thenAnswer(call ->
                 instruction(call.getArgument(0)));
         when(workspace.machine.cpu.getDecoder()).thenReturn(decoder);
-        workspace.session = workspace.machine.session(null);
+        workspace.session = workspace.machine.session(settings);
         configure.accept(workspace.session);
         try {
             SwingUtilities.invokeAndWait(() -> {

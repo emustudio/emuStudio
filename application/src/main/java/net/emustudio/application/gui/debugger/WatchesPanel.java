@@ -14,6 +14,9 @@ import javax.swing.event.ChangeEvent;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -28,6 +31,8 @@ final class WatchesPanel extends JPanel {
     private static final String ICONS = "/net/emustudio/application/gui/icons/inspection/";
     private static final String DEFAULT_FORMAT = "Hexadecimal";
     private static final List<String> VALUE_FORMATS = List.of("Decimal", DEFAULT_FORMAT, "Octal", "Binary", "ASCII");
+    private static final DataFlavor WATCH_ROW = new DataFlavor(
+            DataFlavor.javaJVMLocalObjectMimeType + ";class=javax.swing.JTable", "Watch row");
 
     private final DebuggerSession session;
     private final Consumer<Operation> update;
@@ -49,6 +54,9 @@ final class WatchesPanel extends JPanel {
         watches.setRowHeight(Math.max(watches.getRowHeight(), watches.getFontMetrics(watches.getFont()).getHeight() + 4));
         watches.getAccessibleContext().setAccessibleName("Watch expressions and values");
         watches.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        watches.setDragEnabled(true);
+        watches.setDropMode(DropMode.INSERT_ROWS);
+        watches.setTransferHandler(new WatchRowTransferHandler());
         watches.putClientProperty("terminateEditOnFocusLost", true);
         watches.addMouseListener(new MouseAdapter() {
             @Override
@@ -152,6 +160,16 @@ final class WatchesPanel extends JPanel {
         });
     }
 
+    void moveWatch(int sourceRow, int insertionRow) {
+        int targetRow = insertionRow > sourceRow ? insertionRow - 1 : insertionRow;
+        if (targetRow == sourceRow) return;
+        update.accept(() -> {
+            session.editWatches(expressions -> expressions.add(targetRow, expressions.remove(sourceRow)));
+            rowFormats.add(targetRow, rowFormats.remove(sourceRow));
+        });
+        watches.setRowSelectionInterval(targetRow, targetRow);
+    }
+
     private void showFormatMenu(MouseEvent event) {
         if (!event.isPopupTrigger() || watches.columnAtPoint(event.getPoint()) != 1) return;
         if (watches.isEditing() && !watches.getCellEditor().stopCellEditing()) return;
@@ -242,6 +260,60 @@ final class WatchesPanel extends JPanel {
     private String selected() {
         int row = watches.getSelectedRow();
         return row < 0 ? null : model.rows.get(watches.convertRowIndexToModel(row)).getKey();
+    }
+
+    private final class WatchRowTransferHandler extends TransferHandler {
+        private List<String> sourceOrder;
+        private int sourceRow;
+
+        @Override
+        public int getSourceActions(JComponent component) {
+            return MOVE;
+        }
+
+        @Override
+        protected Transferable createTransferable(JComponent component) {
+            if (watches.isEditing() && !watches.getCellEditor().stopCellEditing()) return null;
+            sourceRow = watches.getSelectedRow();
+            if (sourceRow < 0) return null;
+            sourceOrder = session.config.getWatches();
+            return new Transferable() {
+                @Override
+                public DataFlavor[] getTransferDataFlavors() {
+                    return new DataFlavor[]{WATCH_ROW};
+                }
+
+                @Override
+                public boolean isDataFlavorSupported(DataFlavor flavor) {
+                    return WATCH_ROW.equals(flavor);
+                }
+
+                @Override
+                public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
+                    if (!isDataFlavorSupported(flavor)) throw new UnsupportedFlavorException(flavor);
+                    return watches;
+                }
+            };
+        }
+
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDrop() && support.getComponent() == watches && sourceOrder != null
+                    && support.isDataFlavorSupported(WATCH_ROW);
+        }
+
+        @Override
+        public boolean importData(TransferSupport support) {
+            if (!canImport(support) || !sourceOrder.equals(session.config.getWatches())) return false;
+            JTable.DropLocation location = (JTable.DropLocation) support.getDropLocation();
+            moveWatch(sourceRow, location.getRow());
+            return true;
+        }
+
+        @Override
+        protected void exportDone(JComponent source, Transferable data, int action) {
+            sourceOrder = null;
+        }
     }
 
     private final class WatchTableModel extends AbstractTableModel {
