@@ -41,7 +41,7 @@ public class LiveDebuggingTest {
     @Test
     public void recordedHistoryHasNoHiddenByteLimit() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        String text = "x".repeat(65536);
+        String text = "x".repeat(65537);
         StepView view = new StepView(text, "wide", OptionalInt.of(0), List.of(
                 new ViewRow("State", "Value", text, text, false, List.of(), List.of())));
         try (DebuggerSession session = machine.session(null);
@@ -54,7 +54,7 @@ public class LiveDebuggingTest {
             List<InstructionRecording.Event> retained = session.recording.events();
             assertEquals(1000, retained.size());
             assertEquals(1000L, retained.get(retained.size() - 1).sequence);
-            assertEquals("", session.recording.error());
+            assertTrue(session.recording.current().isComplete());
         }
     }
 

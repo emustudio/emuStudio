@@ -71,13 +71,14 @@ public class DebuggerSessionTest {
             assertFalse(session.canBatchInstructions());
             session.setRecordingPaused(true);
             assertTrue(session.canBatchInstructions());
-            session.recordTo(temporary.newFolder().toPath().resolve("batch.emutrace"));
-            assertFalse(session.canBatchInstructions());
-            session.stopRecordingFile();
-            assertTrue(session.canBatchInstructions());
             session.setRecordingPaused(false);
             assertFalse(session.canBatchInstructions());
             session.record(0);
+            assertTrue(session.canBatchInstructions());
+            session.recording.prepare(temporary.newFolder().toPath().resolve("batch.emutrace"), null);
+            session.startPreparedRecording(session.recording.recordings().get(1));
+            assertFalse(session.canBatchInstructions());
+            session.stopRecording();
             assertTrue(session.canBatchInstructions());
         }
     }
@@ -210,25 +211,27 @@ public class DebuggerSessionTest {
     }
 
     @Test
-    public void fileRecordingKeepsExactCaptureAfterFirstBufferIsFull() throws Exception {
+    public void fileRecordingCapturesUntilStoppedAndFinishesWhenSessionCloses() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        Path file = temporary.newFolder().toPath().resolve("run.emutrace");
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            Path file = temporary.newFolder().toPath().resolve("run.emutrace");
             machine.state(CPU.RunState.STATE_RUNNING);
-            session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1, null));
-            session.recordTo(file);
+            session.recording.prepare(file, null);
+            session.startPreparedRecording(session.recording.recordings().get(0));
+            assertFalse(machine.beforeStep(0));
+            assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
             capture(session, instruction(1));
             capture(session, instruction(2));
-            assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
-            assertEquals(1, session.recording.events().size());
-            session.stopRecordingFile();
+            assertTrue(session.recording.events().isEmpty());
+            session.stopRecording();
             assertFalse(machine.beforeStep(0));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
-            try (InstructionRecording.Reader reader = new InstructionRecording.Reader(file)) {
-                assertEquals(2, reader.nextPage(10).size());
-            }
+        }
+        try (InstructionRecording.Reader reader = new InstructionRecording.Reader(file)) {
+            assertEquals(2, reader.nextPage(10).size());
+            assertTrue(reader.complete());
         }
     }
 

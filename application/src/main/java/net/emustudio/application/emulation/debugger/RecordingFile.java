@@ -56,8 +56,15 @@ final class RecordingFile {
         finished.complete(null);
     }
 
-    synchronized void append(Event event, int size) {
+    synchronized void append(Event event) {
         if (finishing) return;
+        int size;
+        try {
+            size = sizeOf(event);
+        } catch (IOException failure) {
+            fail(failure.getMessage());
+            return;
+        }
         if (queue.size() >= QUEUE_EVENTS || queuedBytes + size > MAX_BYTES) {
             fail("File writer fell behind");
             return;
