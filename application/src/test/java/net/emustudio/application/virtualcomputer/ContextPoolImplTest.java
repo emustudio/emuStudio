@@ -66,7 +66,8 @@ public class ContextPoolImplTest {
             contextPool.getMemory(1, Short.class);
         }
         contextPool.get(2, CPUContext.class);
-        assertEquals("plugin 1 -> plugin 0 (CPUContext), plugin 1 -> plugin 2 (MemoryContext)", report.describe());
+        assertEquals("plugin 1 -> plugin 0 (CPUContext)" + System.lineSeparator() + "  plugin 1 -> plugin 2 (MemoryContext)",
+                report.describe());
     }
 
     @SuppressWarnings("unchecked")

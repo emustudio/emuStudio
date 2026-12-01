@@ -239,7 +239,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                                 : applicationApi.getAnnotations());
                 execution.attachDebugger(debugger);
             }
-            LOGGER.info("{} plugin connections: {}", computerConfig.getName(), connections);
+            LOGGER.info("{} plugin connections{}  {}", computerConfig.getName(), System.lineSeparator(), connections);
         } catch (PluginInitializationException | RuntimeException | Error failure) {
             closeAfterFailure(this, failure);
             throw failure;

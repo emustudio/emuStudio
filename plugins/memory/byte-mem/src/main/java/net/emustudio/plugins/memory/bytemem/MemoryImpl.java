@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.StringJoiner;
 
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
@@ -81,6 +82,38 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
 
         loadImages();
         loadRomRanges();
+        logMemoryMap();
+    }
+
+    private void logMemoryMap() {
+        int size = context.getSize();
+        int banks = context.getBanksCount();
+        int boundary = Math.min(context.getCommonBoundary(), size);
+        String newline = System.lineSeparator();
+        StringJoiner rows = new StringJoiner(newline + "  ");
+        rows.add("Address space  " + addressRange(0, size - 1) + " (" + size + " bytes)");
+        rows.add("Banks          " + banks);
+        if (banks > 1 && boundary > 0) {
+            rows.add("Banked         " + addressRange(0, boundary - 1));
+        }
+        if (banks > 1 && boundary < size) {
+            rows.add("Shared         " + addressRange(boundary, size - 1));
+        }
+
+        StringJoiner readOnly = new StringJoiner(newline + "                 ").setEmptyValue("none");
+        for (ByteMemoryContext.AddressRange range : context.getReadOnly()) {
+            int first = Math.max(0, range.getStartAddress());
+            int last = Math.min(size - 1, range.getStopAddress());
+            if (first <= last) {
+                readOnly.add(addressRange(first, last));
+            }
+        }
+        rows.add("Read-only      " + readOnly);
+        LOGGER.info("byte-mem memory map{}  {}", newline, rows);
+    }
+
+    private static String addressRange(int first, int last) {
+        return first == last ? String.format("0x%04X", first) : String.format("0x%04X–0x%04X", first, last);
     }
 
     private int readMemorySize() throws PluginInitializationException {

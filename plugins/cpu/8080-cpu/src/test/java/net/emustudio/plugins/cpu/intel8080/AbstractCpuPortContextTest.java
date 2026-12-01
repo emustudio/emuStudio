@@ -19,8 +19,8 @@ public class AbstractCpuPortContextTest {
 
     @Test
     public void listsRangesWhenAMaskWouldIncludeUnassignedPorts() {
-        assertEquals("0x00–0x01/0x80 -> device",
+        assertEquals("0x00–0x01/0x80 -> device" + System.lineSeparator() + "  0xFF -> other device",
                 AbstractCpuPortContext.describePortAssignments(
-                        Map.of(0, "device", 1, "device", 128, "device"), Function.identity()));
+                        Map.of(0, "device", 1, "device", 128, "device", 255, "other device"), Function.identity()));
     }
 }

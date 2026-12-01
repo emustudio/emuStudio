@@ -221,7 +221,7 @@ public class ContextPoolImpl implements ContextPool {
         }
 
         String describe() {
-            return connections.isEmpty() ? "none" : String.join(", ", connections);
+            return connections.isEmpty() ? "none" : String.join(System.lineSeparator() + "  ", connections);
         }
 
         @Override
