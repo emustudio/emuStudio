@@ -717,6 +717,18 @@ public class DisplayImplTest {
         assertEquals(9, VideoAttribute.getFg(display.getCurrentAttribute()));
     }
 
+    @Test
+    public void testSgrCombinedIndexedColorsAppliedToCharacter() {
+        writeSgr(0, 38, 5, 123, 48, 5, 201);
+        display.write((byte) 'A');
+
+        int attr = display.getAttributeMemory()[0];
+        assertEquals(123, VideoAttribute.getFg(attr));
+        assertEquals(201, VideoAttribute.getBg(attr));
+        assertEquals(new Color(135, 255, 255), VideoAttribute.resolveFgColor(attr));
+        assertEquals(new Color(255, 0, 255), VideoAttribute.resolveBgColor(attr));
+    }
+
     // ========== Erase in Display (ED) ==========
 
     @Test

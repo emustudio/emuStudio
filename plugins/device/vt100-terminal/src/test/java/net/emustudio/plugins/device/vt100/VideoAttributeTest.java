@@ -173,8 +173,16 @@ public class VideoAttributeTest {
     }
 
     @Test
-    public void testColorTableHas16Entries() {
-        assertEquals(16, VideoAttribute.COLOR_TABLE.length);
+    public void testColorTableHas256Entries() {
+        assertEquals(256, VideoAttribute.COLOR_TABLE.length);
+    }
+
+    @Test
+    public void testExtendedColorPaletteBoundaries() {
+        assertEquals(Color.BLACK, VideoAttribute.COLOR_TABLE[16]);
+        assertEquals(Color.WHITE, VideoAttribute.COLOR_TABLE[231]);
+        assertEquals(new Color(8, 8, 8), VideoAttribute.COLOR_TABLE[232]);
+        assertEquals(new Color(238, 238, 238), VideoAttribute.COLOR_TABLE[255]);
     }
 
     @Test

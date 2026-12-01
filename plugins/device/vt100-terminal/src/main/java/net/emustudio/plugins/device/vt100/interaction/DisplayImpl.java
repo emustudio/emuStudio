@@ -417,14 +417,13 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
             if (mode == 5 && i + 2 < params.size()) {
                 // 256-color: 38;5;n or 48;5;n
                 int colorIndex = params.get(i + 2);
-                if (colorIndex >= 0 && colorIndex <= 15) {
+                if (colorIndex >= 0 && colorIndex < VideoAttribute.COLOR_TABLE.length) {
                     if (foreground) {
                         currentAttribute = VideoAttribute.withFg(currentAttribute, colorIndex);
                     } else {
                         currentAttribute = VideoAttribute.withBg(currentAttribute, colorIndex);
                     }
                 }
-                // Colors 16-255 not supported in 16-color palette, silently ignore
                 return i + 2;
             } else if (mode == 2 && i + 4 < params.size()) {
                 // Truecolor: 38;2;r;g;b - not supported, skip params
