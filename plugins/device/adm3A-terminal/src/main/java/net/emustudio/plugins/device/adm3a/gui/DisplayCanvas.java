@@ -25,6 +25,7 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
     private final Timer repaintTimer;
     private final Display display; // Canvas is not owning display!
     private final AtomicBoolean painting = new AtomicBoolean(false);
+    private boolean repaintPending;
     private volatile DisplayFont displayFont;
     private volatile Dimension size = new Dimension(0, 0);
     private volatile Dimension minimumSize = new Dimension(0, 0);
@@ -46,6 +47,17 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
             createBufferStrategy(2);
             this.repaintTimer.restart();
         }
+    }
+
+    @Override
+    public void update(Graphics graphics) {
+        // Canvas.update clears the visible surface before painting.
+        paint(graphics);
+    }
+
+    @Override
+    public void paint(Graphics graphics) {
+        repaintPending = true;
     }
 
     @Override
@@ -134,7 +146,8 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         @Override
         public void run() {
             strategy = getBufferStrategy();
-            if (painting.get() && strategy != null && refreshFrame()) {
+            if (painting.get() && strategy != null && (refreshFrame() || repaintPending)) {
+                repaintPending = false;
                 paint();
             }
         }
