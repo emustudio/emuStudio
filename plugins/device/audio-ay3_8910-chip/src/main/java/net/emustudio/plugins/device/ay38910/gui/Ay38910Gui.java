@@ -63,7 +63,6 @@ public class Ay38910Gui extends DialogBase {
     @Override
     protected JComponent initializeComponents() {
         JLabel title = gui.label("<html><b>AY-3-8910</b> waveform monitor</html>");
-        JLabel subtitle = gui.label("Live PCM trace of the generated chip output");
 
         JPopupMenu volumePopup = createVerticalSliderPopup(
                 "Volume",
@@ -78,9 +77,8 @@ public class Ay38910Gui extends DialogBase {
         JToolBar toolbar = gui.toolBar();
         toolbar.add(btnVolume);
 
-        JPanel header = gui.panel("insets 12 14 8 14", "[grow]", "[][]");
-        header.add(title, "wrap");
-        header.add(subtitle);
+        JPanel header = gui.panel("insets 12 14 8 14", "[grow]", "[]");
+        header.add(title);
 
         JPanel bottomBar = gui.panel("insets 0", "[pref!]push", "[]");
         bottomBar.setBorder(new BevelBorder(BevelBorder.LOWERED));

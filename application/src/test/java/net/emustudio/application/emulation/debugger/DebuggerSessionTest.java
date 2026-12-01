@@ -126,7 +126,7 @@ public class DebuggerSessionTest {
             assertSame(failed, assertThrows(IllegalStateException.class, () -> session.runExecution(() -> {
                 assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
                 throw failed;
-            }, java.util.concurrent.CompletableFuture.completedFuture(null))));
+            })));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
         }
     }
@@ -270,32 +270,6 @@ public class DebuggerSessionTest {
     }
 
     @Test(timeout = 5000)
-    public void sourceCaptureBecomesReadyAfterListenersObservePausedState() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            java.util.concurrent.atomic.AtomicReference<DebuggerSession.SourceCaptureGuard> guard =
-                    new java.util.concurrent.atomic.AtomicReference<>();
-            List<String> order = new java.util.concurrent.CopyOnWriteArrayList<>();
-            machineExecution.addExecutionListener(state -> {
-                assertEquals(CPU.RunState.STATE_STOPPED_BREAK, state);
-                session.requirePaused();
-                assertFalse(guard.get().whenReady().isDone());
-                order.add("published");
-            });
-
-            machineExecution.compile(() -> {
-                guard.set(session.captureSourceGuard());
-                guard.get().whenReady().thenRun(() -> {
-                    session.applySourceCapture(guard.get(), () -> order.add("ready"));
-                });
-            }).join();
-
-            assertEquals(List.of("published", "ready"), order);
-        }
-    }
-
-    @Test(timeout = 5000)
     public void failedManualStepDoesNotLeaveBreakpointSuppressionEnabled() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
@@ -392,7 +366,7 @@ public class DebuggerSessionTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             long before = session.memoryRevision();
 
-            session.runCompilation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+            machineExecution.compile(() -> {}).join();
 
             assertEquals(before, session.memoryRevision());
         }
@@ -405,7 +379,7 @@ public class DebuggerSessionTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             long before = session.memoryRevision();
 
-            session.runCompilation(() -> machine.memoryChanged(1), java.util.concurrent.CompletableFuture.completedFuture(null));
+            machineExecution.compile(() -> machine.memoryChanged(1)).join();
 
             assertTrue(session.memoryRevision() > before);
         }
@@ -420,7 +394,7 @@ public class DebuggerSessionTest {
             IllegalStateException failure = new IllegalStateException("compile failed");
 
             assertSame(failure, assertThrows(IllegalStateException.class,
-                    () -> session.runCompilation(() -> { throw failure; }, java.util.concurrent.CompletableFuture.completedFuture(null))));
+                    () -> session.runCompilation(() -> { throw failure; }, null, null)));
 
             org.mockito.InOrder notifications = inOrder(machine.memory);
             notifications.verify(machine.memory).setMemoryNotificationsEnabled(true);
@@ -502,32 +476,13 @@ public class DebuggerSessionTest {
     }
 
     @Test
-    public void deferredSourceCaptureBelongsToCompletedCompileMutationOnly() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            java.util.concurrent.atomic.AtomicReference<DebuggerSession.SourceCaptureGuard> guard = new java.util.concurrent.atomic.AtomicReference<>();
-            session.runMutation(() -> {
-                guard.set(session.captureSourceGuard());
-                assertThrows(IllegalStateException.class, () -> session.applySourceCapture(guard.get(), () -> fail("unfinished")));
-                machine.memoryChanged(0);
-            }, java.util.concurrent.CompletableFuture.completedFuture(null));
-            AtomicBoolean applied = new AtomicBoolean();
-            session.applySourceCapture(guard.get(), () -> applied.set(true));
-            assertTrue(applied.get());
-            session.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
-            assertThrows(IllegalStateException.class, () -> session.applySourceCapture(guard.get(), () -> fail("stale")));
-        }
-    }
-
-    @Test
     public void executionAndMemoryChangesRetainObservedFlow() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             observed(session, 0, 1, "CAPTURED", OptionalInt.of(1));
             List<FlowAnalysis.Edge> old = session.observedEdges(0);
-            session.runExecution(() -> machine.state(CPU.RunState.STATE_RUNNING), java.util.concurrent.CompletableFuture.completedFuture(null));
+            session.runExecution(() -> machine.state(CPU.RunState.STATE_RUNNING));
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
             machine.memoryChanged(1);
 
@@ -677,10 +632,9 @@ public class DebuggerSessionTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             DebuggerSession.SourceCaptureGuard before = session.captureSourceGuard();
             assertThrows(IllegalArgumentException.class, () -> session.runMutation(() -> {
-                DebuggerSession.SourceCaptureGuard during = session.captureSourceGuard();
-                assertThrows(IllegalStateException.class, () -> session.applySourceCapture(during, () -> {}));
+                assertThrows(IllegalStateException.class, session::captureSourceGuard);
                 throw new IllegalArgumentException("edit failed");
-            }, java.util.concurrent.CompletableFuture.completedFuture(null)));
+            }));
 
             assertThrows(IllegalStateException.class, () -> session.applySourceCapture(before, () -> {}));
             session.applySourceCapture(session.captureSourceGuard(), () -> {});

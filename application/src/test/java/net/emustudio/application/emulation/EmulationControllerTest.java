@@ -2,20 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import static net.emustudio.application.TestCpu.mockCpu;
-
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import org.junit.Test;
 
+import javax.swing.JPanel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -255,6 +261,27 @@ public class EmulationControllerTest {
     }
 
     @Test(timeout = 5000)
+    public void cpuAndHostListenersSeeTheSameStepFailure() throws Exception {
+        assertStepFailure(new IndexOutOfBoundsException("instruction fetch outside memory"), STATE_STOPPED_ADDR_FALLOUT);
+        assertStepFailure(new Exception(new IndexOutOfBoundsException()), STATE_STOPPED_ADDR_FALLOUT);
+        assertStepFailure(new InvalidInstructionException("unknown opcode"), STATE_STOPPED_BAD_INSTR);
+    }
+
+    private void assertStepFailure(Exception failure, CPU.RunState expected) throws Exception {
+        FailingStepCpu cpu = new FailingStepCpu(failure);
+        List<CPU.RunState> cpuStates = new ArrayList<>();
+        List<CPU.RunState> hostStates = new ArrayList<>();
+        cpu.cpuContext().addCPUListener(listener(cpuStates::add));
+        try (EmulationController controller = new EmulationController(cpu, cpu.cpuContext(), null, List.of())) {
+            controller.addExecutionListener(hostStates::add);
+
+            assertSame(failure, assertThrows(ExecutionException.class, () -> await(controller.step())).getCause());
+            assertEquals(List.of(STATE_RUNNING, expected), cpuStates);
+            assertEquals(cpuStates, hostStates);
+        }
+    }
+
+    @Test(timeout = 5000)
     public void immediatePauseAfterStartDoesNotLoseInterruption() throws Exception {
         CPU cpu = mockCpu();
         when(cpu.execute()).thenAnswer(call -> {
@@ -429,6 +456,28 @@ public class EmulationControllerTest {
 
     static void assertRejected(CompletableFuture<?> future) throws Exception {
         assertTrue(assertThrows(ExecutionException.class, () -> await(future)).getCause() instanceof IllegalStateException);
+    }
+
+    private static final class FailingStepCpu extends AbstractCPU {
+        private final Exception failure;
+        private final AbstractCPUContext context = new AbstractCPUContext() {
+            @Override public boolean isPassedCyclesSupported() { return false; }
+        };
+
+        FailingStepCpu(Exception failure) {
+            super(0, mock(ApplicationApi.class), PluginSettings.UNAVAILABLE);
+            this.failure = failure;
+        }
+
+        @Override protected AbstractCPUContext cpuContext() { return context; }
+        @Override protected RunState stepInternal() throws Exception { throw failure; }
+        @Override protected RunState executeInternal() { throw new UnsupportedOperationException(); }
+        @Override protected void resetInternal(int location) {}
+        @Override protected boolean setInstructionLocationInternal(int location) { return false; }
+        @Override protected void destroyInternal() {}
+        @Override public JPanel getStatusPanel() { return null; }
+        @Override public int getAddressSpaceSize() { return 1; }
+        @Override public Decoder getDecoder() { return null; }
     }
 
     static final class RunGate {

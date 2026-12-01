@@ -155,7 +155,7 @@ public class Runner implements Callable<Integer> {
             splash.dispose();
 
             showMainWindow(
-                    computer, appConfig, dialogs, contextPool, inputFile, gui
+                    computer, appConfig, dialogs, inputFile, gui
             );
             return 0;
         } catch (Exception e) {

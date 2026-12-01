@@ -28,10 +28,6 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
         return frequencyCalculator.sample();
     }
 
-    void publishState(net.emustudio.emulib.plugin.cpu.CPU.RunState state, int instructionLocation, float frequencyKhz) {
-        fireStateChanged(state, instructionLocation, frequencyKhz);
-    }
-
     public final static int DEFAULT_FREQUENCY_KHZ = 4000;
     private final static byte NO_DATA = (byte) 0xFF;
     private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);

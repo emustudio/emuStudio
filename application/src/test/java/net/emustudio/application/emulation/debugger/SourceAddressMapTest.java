@@ -185,7 +185,7 @@ public class SourceAddressMapTest {
             assertEquals(annotation(source, 3, 0), session.sourceAt(2).orElseThrow());
             assertEquals(2, map.addressOf(annotation(source, 3, 0)).orElseThrow().address);
 
-            session.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+            session.runMutation(() -> {});
             assertTrue(session.sourceAt(2).isEmpty());
         }
     }
@@ -197,7 +197,7 @@ public class SourceAddressMapTest {
         SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\n"));
 
         when(memory.getSize()).thenReturn(8);
-        map.session().runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+        map.session().runMutation(() -> {});
 
         assertTrue(map.sourceAt(0).isEmpty());
         assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
@@ -336,7 +336,7 @@ public class SourceAddressMapTest {
         DebuggerSession index = session(4, ENGINES.get(memory));
         SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\n"), index);
 
-        index.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+        index.runMutation(() -> {});
 
         assertTrue(map.sourceAt(0).isEmpty());
         assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
@@ -383,7 +383,7 @@ public class SourceAddressMapTest {
         MemoryAnnotations engine = spy(ENGINES.get(memory));
         ENGINES.put(memory, engine);
         doAnswer(call -> {
-            index.runMutation(() -> {}, java.util.concurrent.CompletableFuture.completedFuture(null));
+            index.runMutation(() -> {});
             return call.callRealMethod();
         }).when(engine).all();
 

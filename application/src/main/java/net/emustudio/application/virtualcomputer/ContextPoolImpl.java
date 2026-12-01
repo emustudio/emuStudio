@@ -115,6 +115,15 @@ public class ContextPoolImpl implements ContextPool {
         );
     }
 
+    <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
+        verifyContextInterface(contextInterface);
+        List<Context> owned = contextOwners.getOrDefault(ownerId, List.of());
+        return contexts.getOrDefault(contextInterface, List.of()).stream()
+                .filter(owned::contains)
+                .map(contextInterface::cast)
+                .findFirst();
+    }
+
     /**
      * Set a computer, represented as plugin connections, loaded by emuStudio.
      * <p>

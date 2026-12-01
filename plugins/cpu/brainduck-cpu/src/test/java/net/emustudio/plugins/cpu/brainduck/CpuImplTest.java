@@ -120,7 +120,7 @@ public class CpuImplTest {
         }
     }
 
-    private void emulate(byte[] program, byte[] data, byte[] input) {
+    private void emulate(byte[] program, byte[] data, byte[] input) throws Exception {
         setupEmulator(program, data, input);
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, cpu.execute());
     }
@@ -154,7 +154,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testSimpleOutput() {
+    public void testSimpleOutput() throws Exception {
         // +[,.--]
         byte[] program = new byte[]{3, 7, 6, 5, 4, 4, 8};
         byte[] input = new byte[]{4, 3, 2};
@@ -172,7 +172,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testMoveCell() {
+    public void testMoveCell() throws Exception {
         // [->+<]
         byte[] program = new byte[]{7, 4, 1, 3, 2, 8};
         byte[] data = new byte[]{4};
@@ -185,7 +185,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testCopyCell() {
+    public void testCopyCell() throws Exception {
         // [->+>+<<]
         byte[] program = new byte[]{7, 4, 1, 3, 1, 3, 2, 2, 8};
         byte[] data = new byte[]{4};
@@ -199,7 +199,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testCopyCell2() {
+    public void testCopyCell2() throws Exception {
         // [->+>+<<]>>[-<<+>>]
         byte[] program = new byte[]{
                 7, 4, 1, 3, 1, 3, 2, 2, 8, 1, 1, 7, 4, 2, 2, 3,
@@ -216,7 +216,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testAddition() {
+    public void testAddition() throws Exception {
         // ,>++++++[<-------->-],[<+>-],<.>.
         byte[] program = new byte[]{
                 6, 1, 3, 3, 3, 3, 3, 3, 7, 2, 4, 4, 4, 4, 4, 4,
@@ -240,7 +240,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testMoreAddition() {
+    public void testMoreAddition() throws Exception {
         // ,>++++++[<-------->-],[<+>-],<.>.
         byte[] program = new byte[]{
                 6, 1, 3, 3, 3, 3, 3, 3, 7, 2, 4, 4, 4, 4, 4, 4,
@@ -263,7 +263,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testMultiplyThreeTimesFive() {
+    public void testMultiplyThreeTimesFive() throws Exception {
         // +++[>+++++<-]
         byte[] program = new byte[]{3, 3, 3, 7, 1, 3, 3, 3, 3, 3, 2, 4, 8};
 
@@ -275,7 +275,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testMultiply() {
+    public void testMultiply() throws Exception {
         // [>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<[>>>+>+<<<<-]>>>>[<<<<+>>>>-]<[<<+>>-]<-]
 
         byte[] program = new byte[]{
@@ -296,7 +296,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testDecrementZeroGives255() {
+    public void testDecrementZeroGives255() throws Exception {
         // -
         byte[] program = new byte[]{4};
 
@@ -307,7 +307,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testTwoLoopsInLoop() {
+    public void testTwoLoopsInLoop() throws Exception {
         // +[[-]+[-]]
         byte[] program = new byte[]{3, 7, 7, 4, 8, 3, 7, 4, 8, 8};
 
@@ -316,7 +316,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void testMinusPlusGivesZero() {
+    public void testMinusPlusGivesZero() throws Exception {
         // -+
         byte[] program = new byte[]{4, 3};
 
@@ -377,7 +377,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 3000)
-    public void recordingStopsContinuousExecutionAfterExactGuestInstruction() {
+    public void recordingStopsContinuousExecutionAfterExactGuestInstruction() throws Exception {
         setupEmulator(new byte[] {3, 3, 0}, null, null);
         java.util.List<StepView> events = new java.util.ArrayList<>();
         cpu.observe(new Debugging.Observer() {

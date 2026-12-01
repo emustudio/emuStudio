@@ -1,132 +1,38 @@
-/* SPDX-FileCopyrightText: 2026 Peter Jakubčo
-   SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
-import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.emulation.debugger.SourceAddressMap;
-import net.emustudio.application.emulation.debugger.SourceInputs;
+import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.editor.TabbedEditor;
-import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
-import javax.swing.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /** Coordinates view selections; execution state and source editing histories remain their owners'. */
 final class SourceNavigation implements AutoCloseable {
-    private static final Logger LOGGER = LoggerFactory.getLogger(SourceNavigation.class);
-
-    private final Compiler compiler;
     private final DebuggerSession session;
     private final TabbedEditor editor;
     private final DebuggerPanel debugger;
-    private final Supplier<Optional<Path>> compilingSource;
-    private volatile boolean closed;
+    private boolean closed;
     private boolean synchronizing;
-    private volatile long compilation;
-    private volatile boolean compiling;
-    private boolean failed, inputCaptureFailed;
-    private SourceInputs inputs = SourceInputs.empty();
-    private final CompilerListener listener = new CompilerListener() {
-        @Override public void onStart() {
-            final long current;
-            synchronized (SourceNavigation.this) {
-                current = ++compilation;
-                failed = false;
-                inputCaptureFailed = false;
-                compiling = true;
-                inputs = SourceInputs.empty();
-            }
-            SwingUtilities.invokeLater(() -> {
-                if (!closed && current == compilation) {
-                    debugger.setSourceMappingsCurrent(false);
-                }
-            });
-            try {
-                Path root = compilingSource.get().orElse(null);
-                SourceInputs captured = root == null ? SourceInputs.empty() : SourceInputs.capture(compiler, root);
-                synchronized (SourceNavigation.this) { if (current == compilation) inputs = captured; }
-            } catch (Exception e) {
-                synchronized (SourceNavigation.this) { if (current == compilation) inputCaptureFailed = true; }
-                LOGGER.debug("Source inputs unavailable", e);
-            }
-        }
 
-        @Override public void onMessage(CompilerMessage message) {
-            if (message.getType() == CompilerMessage.Type.ERROR)
-                synchronized (SourceNavigation.this) { failed = true; }
-        }
-
-        @Override public void onFinish() {
-            final long current;
-            final SourceInputs sourceInputs;
-            synchronized (SourceNavigation.this) {
-                compiling = false;
-                if (closed) return;
-                current = compilation;
-                if (failed || inputCaptureFailed) {
-                    publishCurrent(current, false);
-                    return;
-                }
-                sourceInputs = inputs;
-            }
-            // Publish after CompileAction's reset/mutation finishes.
-            final DebuggerSession.SourceCaptureGuard guard;
-            try {
-                guard = session.captureSourceGuard();
-            } catch (RuntimeException e) {
-                publishCurrent(current, false);
-                return;
-            }
-            // Install mappings on the completion thread before the next machine command can run.
-            // Only Swing presentation waits for the event queue.
-            guard.whenReady().thenRun(() -> {
-                synchronized (SourceNavigation.this) {
-                    if (closed || failed || current != compilation) return;
-                }
-                final SourceAddressMap captured;
-                try {
-                    captured = session.captureSources(guard, compiler, sourceInputs);
-                } catch (Exception e) {
-                    LOGGER.debug("Source navigation unavailable", e);
-                    publishCurrent(current, false);
-                    return;
-                }
-                synchronized (SourceNavigation.this) {
-                    if (closed || failed || current != compilation) return;
-                }
-                SwingUtilities.invokeLater(() -> {
-                    synchronized (SourceNavigation.this) {
-                        if (closed || failed || current != compilation
-                                || session.sourceMappings().orElse(null) != captured) return;
-                    }
-                    debugger.setSourceMappingsCurrent(!captured.sourceFiles().isEmpty());
-                    editor.currentSourcePosition().ifPresent(SourceNavigation.this::sourceSelected);
-                });
-            });
-        }
-    };
-
-    SourceNavigation(Compiler compiler, DebuggerSession session, TabbedEditor editor, DebuggerPanel debugger,
-                     Supplier<Optional<Path>> compilingSource) {
-        this.compiler = compiler;
+    SourceNavigation(DebuggerSession session, TabbedEditor editor, DebuggerPanel debugger) {
         this.session = session;
         this.editor = editor;
         this.debugger = debugger;
-        this.compilingSource = compilingSource;
         editor.setSourcePositionChanged(this::sourceSelected);
         debugger.setAddressSelectionListener(this::addressSelected);
-        debugger.setSymbols(() -> session.sourceMappings().map(SourceAddressMap::symbols).orElseGet(java.util.List::of));
-        debugger.setSourceMappingsCurrent(false);
-        if (compiler != null) compiler.addCompilerListener(listener);
+        debugger.setSourceLookup(this::sourceAt);
+        debugger.setSymbols(() -> session.sourceMappings().map(SourceAddressMap::symbols).orElseGet(List::of));
+    }
+
+    void compilationFinished() {
+        if (!closed) editor.currentSourcePosition().ifPresentOrElse(this::sourceSelected, this::current);
     }
 
     private boolean paused() {
@@ -135,38 +41,51 @@ final class SourceNavigation implements AutoCloseable {
         catch (IllegalStateException e) { return false; }
     }
 
-    private Optional<SourceAddressMap> current(SourceCodePosition position) {
+    private Optional<SourceAddressMap> current() {
         SourceAddressMap snapshot = session.sourceMappings().orElse(null);
-        if (compiling) return Optional.empty();
-        if (snapshot == null) return stale();
-        if (snapshot.sourceFiles().isEmpty() || (session.memory != null && snapshot.session() != session))
-            return stale();
-        if (!snapshot.inputsUnchanged()) return stale();
-        for (Path file : snapshot.sourceFiles())
-            if (editor.openSourceText(file).filter(text -> !snapshot.matches(file, text)).isPresent()) return stale();
-        boolean mappedFile = snapshot.sourceFiles().contains(Path.of(position.fileName).toAbsolutePath().normalize());
-        debugger.setSourceMappingsCurrent(true);
-        if (!mappedFile) return Optional.empty();
-        return session.sourceMappings().filter(current -> current == snapshot);
+        boolean valid = snapshot != null && !snapshot.sourceFiles().isEmpty()
+                && (session.memory == null || snapshot.session() == session)
+                && snapshot.inputsUnchanged();
+        if (valid) {
+            for (Path file : snapshot.sourceFiles()) {
+                if (editor.openSourceText(file).filter(text -> !snapshot.matches(file, text)).isPresent()) {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        Optional<SourceAddressMap> mapping = valid
+                ? session.sourceMappings().filter(current -> current == snapshot)
+                : Optional.empty();
+        debugger.setSourceMappingsCurrent(mapping.isPresent());
+        return mapping;
     }
 
-    private Optional<SourceAddressMap> stale() {
-        debugger.setSourceMappingsCurrent(false);
-        return Optional.empty();
+    private Optional<SourceAddressMap.Location> currentLocation(int address) {
+        return current().flatMap(snapshot -> snapshot.sourceAt(address)
+                .filter(location -> session.sourceMappings().orElse(null) == snapshot));
     }
 
-    private void publishCurrent(long generation, boolean current) {
-        SwingUtilities.invokeLater(() -> {
-            if (!closed && compilation == generation) debugger.setSourceMappingsCurrent(current);
-        });
+    private Optional<SourceCodePosition> sourceAt(int address) {
+        if (!paused()) return Optional.empty();
+        return currentLocation(address).map(location -> location.position)
+                .or(() -> session.annotatedSourceAt(address).filter(this::canJumpToAnnotation));
+    }
+
+    private boolean canJumpToAnnotation(SourceCodePosition position) {
+        try {
+            return !editor.isSourceDirty(Path.of(position.fileName));
+        } catch (InvalidPathException invalid) {
+            // The navigation action reports invalid paths.
+            return true;
+        }
     }
 
     private void sourceSelected(SourceCodePosition position) {
         if (synchronizing || closed) return;
-        Optional<SourceAddressMap> snapshot = current(position);
+        Optional<SourceAddressMap> snapshot = current();
         if (snapshot.isEmpty() || !paused()) return;
-        Optional<SourceAddressMap.Location> address = snapshot.get().addressOf(position);
-        address.ifPresent(location -> {
+        snapshot.get().addressOf(position).ifPresent(location -> {
             synchronizing = true;
             try {
                 debugger.synchronizeSourceAddress(location);
@@ -176,15 +95,7 @@ final class SourceNavigation implements AutoCloseable {
 
     private void addressSelected(int address) {
         if (synchronizing || !paused()) return;
-        SourceAddressMap snapshot = session.sourceMappings().orElse(null);
-        if (snapshot == null) return;
-        Optional<SourceAddressMap.Location> target = snapshot.sourceAt(address);
-        if (target.isEmpty()) {
-            editor.currentSourcePosition().flatMap(this::current).ifPresent(ignored ->
-                    debugger.setSourceMappingsCurrent(true));
-            return;
-        }
-        target.filter(location -> current(location.position).filter(snapshot::equals).isPresent()).ifPresent(location -> {
+        currentLocation(address).ifPresent(location -> {
             synchronizing = true;
             try {
                 if (location.instruction)
@@ -193,11 +104,12 @@ final class SourceNavigation implements AutoCloseable {
             } finally { synchronizing = false; }
         });
     }
+
     @Override public void close() {
         if (closed) return;
         closed = true;
-        if (compiler != null) compiler.removeCompilerListener(listener);
         editor.setSourcePositionChanged(position -> {});
         debugger.setAddressSelectionListener(address -> {});
+        debugger.setSourceLookup(address -> Optional.empty());
     }
 }

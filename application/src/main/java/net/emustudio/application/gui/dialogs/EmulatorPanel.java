@@ -106,7 +106,7 @@ public class EmulatorPanel extends JPanel {
                 if (viewRow < 0) {
                     return;
                 }
-                navigateToSource(viewRow, sourceNavigator);
+                navigateToSource(viewRow);
             }
         });
 
@@ -163,7 +163,7 @@ public class EmulatorPanel extends JPanel {
                     return;
                 }
                 int row = debugTable.getSelectedRow();
-                if (row >= 0) navigateToSource(row, sourceNavigator);
+                if (row >= 0) navigateToSource(row);
             }
         });
 
@@ -319,12 +319,12 @@ public class EmulatorPanel extends JPanel {
         }
     }
 
-    private void navigateToSource(int viewRow, Consumer<SourceCodePosition> sourceNavigator) {
-        if (memoryContext == null) return;
+    private void navigateToSource(int viewRow) {
+        if (memoryContext == null || debugger == null) return;
         if (((DebugTableImpl) debugTable).expandFoldedRow(viewRow)) return;
         int address = debugTableModel.getLocationAt(debugTable.convertRowIndexToModel(viewRow));
         if (address < 0) return;
-        if (session != null) session.sourceAt(address).ifPresent(sourceNavigator);
+        debugger.showSource(address);
     }
 
     public CPU.RunState getRunState() {

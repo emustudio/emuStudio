@@ -1,0 +1,39 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+sourceSets.test.java.srcDir "$rootDir/gradle/test-fixtures/java"
+
+dependencies {
+  testImplementation(libs.cacioTta) {
+    exclude group: 'org.assertj', module: 'assertj-swing-junit'
+    exclude group: 'org.junit.jupiter', module: 'junit-jupiter'
+    exclude group: 'org.junit.jupiter', module: 'junit-jupiter-engine'
+  }
+}
+
+tasks.withType(Test).configureEach {
+  // Cacio uses OpenJDK AWT internals that differ in IntelliJ's JetBrains Runtime.
+  javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(11)
+    vendor = JvmVendorSpec.ADOPTIUM
+  }
+  systemProperty 'java.awt.headless', 'false'
+  systemProperty 'awt.toolkit', 'com.github.caciocavallosilano.cacio.ctc.CTCToolkit'
+  systemProperty 'java.awt.graphicsenv', 'com.github.caciocavallosilano.cacio.ctc.CTCGraphicsEnvironment'
+  systemProperty 'cacio.managed.screensize', '1600x1200'
+  jvmArgs([
+          '--add-exports=java.desktop/java.awt=ALL-UNNAMED',
+          '--add-exports=java.desktop/java.awt.peer=ALL-UNNAMED',
+          '--add-exports=java.desktop/sun.awt.image=ALL-UNNAMED',
+          '--add-exports=java.desktop/sun.java2d=ALL-UNNAMED',
+          '--add-exports=java.desktop/java.awt.dnd.peer=ALL-UNNAMED',
+          '--add-exports=java.desktop/sun.awt=ALL-UNNAMED',
+          '--add-exports=java.desktop/sun.awt.event=ALL-UNNAMED',
+          '--add-exports=java.desktop/sun.awt.datatransfer=ALL-UNNAMED',
+          '--add-exports=java.base/sun.security.action=ALL-UNNAMED',
+          '--add-opens=java.base/java.util=ALL-UNNAMED',
+          '--add-opens=java.desktop/java.awt=ALL-UNNAMED',
+          '--add-opens=java.desktop/sun.java2d=ALL-UNNAMED',
+          '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
+  ])
+}

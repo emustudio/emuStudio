@@ -37,35 +37,6 @@ public class DebuggerSessionLifecycleTest {
         assertTrue(after.isEmpty());
     }
 
-    @Test
-    public void eachCaptureWaitsForItsOwnPublicationAndRejectsSupersededWork() throws Exception {
-        CPU cpu = mockCpu();
-        when(cpu.getAddressSpaceSize()).thenReturn(1);
-        try (DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), null, null)) {
-            java.util.concurrent.CompletableFuture<Void> firstPublished = new java.util.concurrent.CompletableFuture<>();
-            java.util.concurrent.CompletableFuture<Void> secondPublished = new java.util.concurrent.CompletableFuture<>();
-            java.util.concurrent.atomic.AtomicReference<DebuggerSession.SourceCaptureGuard> first = new java.util.concurrent.atomic.AtomicReference<>();
-            java.util.concurrent.atomic.AtomicReference<DebuggerSession.SourceCaptureGuard> second = new java.util.concurrent.atomic.AtomicReference<>();
-            session.runCompilation(() -> first.set(session.captureSourceGuard()), firstPublished);
-            session.runCompilation(() -> second.set(session.captureSourceGuard()), secondPublished);
-
-            firstPublished.complete(null);
-
-            assertTrue(first.get().whenReady().isDone());
-            assertFalse(second.get().whenReady().isDone());
-            assertThrows(IllegalStateException.class,
-                    () -> session.applySourceCapture(first.get(), () -> fail("Applied superseded compilation")));
-
-            session.executionChanged(CPU.RunState.STATE_STOPPED_BREAK, CPU.RunState.STATE_STOPPED_BREAK);
-            secondPublished.complete(null);
-
-            assertTrue(second.get().whenReady().isDone());
-            java.util.concurrent.atomic.AtomicBoolean applied = new java.util.concurrent.atomic.AtomicBoolean();
-            session.applySourceCapture(second.get(), () -> applied.set(true));
-            assertTrue(applied.get());
-        }
-    }
-
     @Test(timeout = 5000)
     public void closingDebuggerDuringAPausedMachineEditIsRejected() throws Exception {
         CPU cpu = mockCpu();

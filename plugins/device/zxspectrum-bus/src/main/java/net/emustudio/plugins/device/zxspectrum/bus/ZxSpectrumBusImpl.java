@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
@@ -12,6 +11,7 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.jcip.annotations.NotThreadSafe;
 
 import java.util.*;
+import java.util.function.IntPredicate;
 
 /**
  * Connects the ZX Spectrum CPU, memory, and devices.
@@ -21,7 +21,7 @@ import java.util.*;
  * byte memory while keeping cycle counters and device attachments local to the machine.
  */
 @NotThreadSafe
-public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus, CPUContext.PassedCyclesListener {
+public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     private static final int IO_PORTS = 0x100;
 
     private final ModelProfile profile;
@@ -40,6 +40,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     private long frameCycles;
 
     private final Context8080.CpuPortDevice[] attachedDevices = new Context8080.CpuPortDevice[IO_PORTS];
+    private final Map<Integer, List<PortAttachment>> decodedAttachments = new HashMap<>();
     private final Map<Integer, Context8080.CpuPortDevice> deferredAttachments = new HashMap<>();
     private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
     private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
@@ -120,9 +121,29 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     @Override
+    public boolean attachDevice(int port, Context8080.CpuPortDevice device, IntPredicate reads, IntPredicate writes) {
+        PortAttachment attachment = new PortAttachment(device, reads, writes);
+        decodedAttachments.computeIfAbsent(port & 0xFF, key -> new ArrayList<>()).add(attachment);
+        return true;
+    }
+
+    @Override
     public void detachDevice(int port) {
         deferredAttachments.remove(port);
         attachedDevices[port] = null;
+    }
+
+    @Override
+    public void detachDevice(int port, Context8080.CpuPortDevice device) {
+        int lowPort = port & 0xFF;
+        List<PortAttachment> attachments = decodedAttachments.get(lowPort);
+        if (attachments != null && attachments.removeIf(attachment -> attachment.device == device)) {
+            if (attachments.isEmpty()) {
+                decodedAttachments.remove(lowPort);
+            }
+        } else if (attachedDevices[lowPort] == device || deferredAttachments.get(lowPort) == device) {
+            detachDevice(lowPort);
+        }
     }
 
     @Override
@@ -261,12 +282,33 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         return memory.getSize();
     }
 
+    @Override
+    public void addMemoryListener(MemoryListener listener) {
+        memory.addMemoryListener(listener);
+    }
+
+    @Override
+    public void removeMemoryListener(MemoryListener listener) {
+        memory.removeMemoryListener(listener);
+    }
+
+    @Override
+    public void setMemoryNotificationsEnabled(boolean enabled) {
+        memory.setMemoryNotificationsEnabled(enabled);
+    }
+
+    @Override
+    public boolean areMemoryNotificationsEnabled() {
+        return memory.areMemoryNotificationsEnabled();
+    }
+
     public void destroy() {
         ContextZ80 tmp = cpu;
         if (tmp != null) {
             tmp.removePassedCyclesListener(this);
         }
         deferredAttachments.clear();
+        decodedAttachments.clear();
         Arrays.fill(attachedDevices, null);
     }
 
@@ -300,13 +342,25 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         frameCycles = (frameCycles + tstates) % displayFrameTstates;
     }
 
+    private static final class PortAttachment {
+        private final Context8080.CpuPortDevice device;
+        private final IntPredicate reads;
+        private final IntPredicate writes;
+
+        private PortAttachment(Context8080.CpuPortDevice device, IntPredicate reads, IntPredicate writes) {
+            this.device = Objects.requireNonNull(device);
+            this.reads = Objects.requireNonNull(reads);
+            this.writes = Objects.requireNonNull(writes);
+        }
+    }
+
     /**
      * Handles all I/O accesses whose low address byte matches {@code lowPort}.
      * <p>
      * The CPU API exposes one device slot per low byte, so this bus installs one dispatcher for each value from
      * {@code 0x00} to {@code 0xFF}. The dispatcher still receives the original 16-bit {@code portAddress}, applies
-     * the Spectrum contention rules for that full address, then either forwards the access to the registered device
-     * or models an unclaimed port: floating-bus on reads, ignored writes on writes.
+     * the Spectrum contention rules for that full address, and forwards it to every responding device.
+     * Unclaimed reads use the floating bus.
      */
     private class PortDispatcher implements Context8080.CpuPortDevice {
         // Floating-bus reads observe the ULA value on the last T-state of the 4T I/O read cycle.
@@ -323,8 +377,17 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         public byte read(int portAddress) {
             applyPortContention(portAddress);
             Context8080.CpuPortDevice device = attachedDevices[lowPort];
-            if (device != null) {
-                return device.read(portAddress);
+            int data = device == null ? 0xFF : device.read(portAddress) & 0xFF;
+            boolean driven = device != null;
+            // On an overlapping read (for example, ULA and AY), a low bit from either device wins.
+            for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
+                if (attachment.reads.test(portAddress)) {
+                    data &= attachment.device.read(portAddress);
+                    driven = true;
+                }
+            }
+            if (driven) {
+                return (byte) data;
             }
             // applyPortContention() advances frameCycles through cpu.addCycles(), so sample from
             // the already-delayed clock position instead of adding the same wait states twice.
@@ -338,6 +401,11 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             Context8080.CpuPortDevice device = attachedDevices[lowPort];
             if (device != null) {
                 device.write(portAddress, data);
+            }
+            for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
+                if (attachment.writes.test(portAddress)) {
+                    attachment.device.write(portAddress, data);
+                }
             }
         }
 
