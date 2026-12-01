@@ -82,7 +82,7 @@ public class EmulatorEngine {
         try {
             Byte[] instruction = memory.read(CI.addAndGet(4), 4);
             if (instruction.length != 4) throw new IndexOutOfBoundsException("Truncated instruction");
-            int lineAddress = Numbers.reverseBits(instruction[0] & LINE_MASK, 8) * 4;
+            int lineAddress = operandLine(instruction[0]) * 4;
             int opcode = instruction[1] & 7;
 
             Method instr = DISPATCH_TABLE[opcode];
@@ -139,7 +139,11 @@ public class EmulatorEngine {
     }
 
     private int readLineAddress(int lineAddress) {
-        return 4 * Numbers.reverseBits(memory.read(lineAddress) & LINE_MASK, 8);
+        return 4 * operandLine(memory.read(lineAddress));
+    }
+
+    static int operandLine(byte firstByte) {
+        return Numbers.reverseBits(firstByte & LINE_MASK, 8);
     }
 
     private int readInt(int line) {

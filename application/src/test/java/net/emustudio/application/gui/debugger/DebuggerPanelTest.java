@@ -13,8 +13,10 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.NavLink;
 import net.emustudio.emulib.plugin.debugger.StepView;
+import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.debugger.ViewRow;
 import net.emustudio.application.gui.LogCapture;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
@@ -550,6 +552,34 @@ public class DebuggerPanelTest {
                     button(frame, "Refresh").doClick(0);
                     assertEquals(1, values.getRowCount());
                     assertEquals("A", values.getValueAt(0, 1));
+                } finally {
+                    frame.dispose();
+                }
+            });
+        }
+    }
+
+    @Test
+    public void watchValueMenuOffersFormatsSuppliedByTheCpu() throws Exception {
+        try (Workspace workspace = workspace(new byte[][] {{0}}, 1, session -> {})) {
+            Debugging.Expression watch = mock(Debugging.Expression.class);
+            ValueView value = new ValueView("1", List.of(new ValueView.Format("CRT order", "1000 0000")), false);
+            when(watch.display()).thenReturn(value);
+            doReturn(watch).when((Debugging) workspace.machine.cpu).compile("line[0]");
+            workspace.session.editWatches(expressions -> expressions.add("line[0]"));
+            SwingUtilities.invokeAndWait(() -> {
+                JFrame frame = new JFrame();
+                try {
+                    frame.setContentPane(workspace.panel.watchesPanel());
+                    frame.setSize(320, 260);
+                    frame.setVisible(true);
+                    button(frame, "Refresh").doClick(0);
+                    JTable values = component(frame, JTable.class, "Watch expressions and values");
+                    rightClick(values, values.getCellRect(0, 1, true));
+                    JPopupMenu menu = (JPopupMenu) MenuSelectionManager.defaultManager().getSelectedPath()[0];
+                    button(menu, "CRT order").doClick(0);
+                    menu.setVisible(false);
+                    assertEquals("1000 0000", values.getValueAt(0, 1));
                 } finally {
                     frame.dispose();
                 }
