@@ -142,6 +142,32 @@ public class DriveTest {
     }
 
     @Test
+    public void testTrackZeroStatusFollowsHeadMovement() throws IOException {
+        Drive drive = new Drive(0, mock(Context8080.class), () -> 0, true);
+        drive.mount(testImageFile);
+        drive.select();
+
+        assertEquals(0, drive.getPort1status() & 0x40);
+
+        drive.writeToPort2((short) 0x01);
+        assertEquals(1, drive.getTrack());
+        assertEquals(0x40, drive.getPort1status() & 0x40);
+
+        drive.writeToPort2((short) 0x01);
+        drive.writeToPort2((short) 0x02);
+        assertEquals(1, drive.getTrack());
+        assertEquals(0x40, drive.getPort1status() & 0x40);
+
+        drive.writeToPort2((short) 0x02);
+        assertEquals(0, drive.getTrack());
+        assertEquals(0, drive.getPort1status() & 0x40);
+
+        drive.writeToPort2((short) 0x02);
+        assertEquals(0, drive.getTrack());
+        assertEquals(0, drive.getPort1status() & 0x40);
+    }
+
+    @Test
     public void testReadAllData() throws Exception {
         Drive drive = new Drive(0, mock(Context8080.class), () -> 0, true);
         drive.setDriveSettings(new DiskSettings.DriveSettings(SECTOR_SIZE, SECTORS_PER_TRACK, null, false));
