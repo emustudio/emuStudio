@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.vt100;
 
 import java.awt.*;
+import java.util.Arrays;
 
 /**
  * Packed video attribute for a terminal cell.
@@ -45,9 +46,9 @@ public final class VideoAttribute {
     private static final int ALL_FLAGS = FLAG_BOLD | FLAG_DIM | FLAG_ITALIC | FLAG_UNDERLINE | FLAG_BLINK | FLAG_INVERSE | FLAG_HIDDEN | FLAG_STRIKETHROUGH;
 
     /**
-     * Standard ANSI color palette (16 colors: 8 normal + 8 bright).
+     * Indexed palette with 16 ANSI colors followed by the xterm color cube and grayscale ramp.
      */
-    public static final Color[] COLOR_TABLE = {
+    public static final Color[] COLOR_TABLE = createColorTable(new Color[]{
             // Standard colors (0-7)
             new Color(0, 0, 0),         // 0: Black
             new Color(170, 0, 0),       // 1: Red
@@ -67,9 +68,23 @@ public final class VideoAttribute {
             new Color(255, 85, 255),    // 13: Bright Magenta
             new Color(85, 255, 255),    // 14: Bright Cyan
             new Color(255, 255, 255),   // 15: Bright White
-    };
+    });
 
     private VideoAttribute() {
+    }
+
+    private static Color[] createColorTable(Color[] ansiColors) {
+        Color[] colors = Arrays.copyOf(ansiColors, 256);
+        int[] levels = {0, 95, 135, 175, 215, 255};
+        for (int i = 16; i < 232; i++) {
+            int cubeIndex = i - 16;
+            colors[i] = new Color(levels[cubeIndex / 36], levels[cubeIndex / 6 % 6], levels[cubeIndex % 6]);
+        }
+        for (int i = 232; i < colors.length; i++) {
+            int gray = 8 + (i - 232) * 10;
+            colors[i] = new Color(gray, gray, gray);
+        }
+        return colors;
     }
 
     public static int pack(int fg, int bg, int flags) {
@@ -166,9 +181,6 @@ public final class VideoAttribute {
         if (isBold(attr) && fgIndex < 8) {
             fgIndex += 8;
         }
-        if (fgIndex < 0 || fgIndex >= COLOR_TABLE.length) {
-            fgIndex = DEFAULT_FG;
-        }
         Color c = COLOR_TABLE[fgIndex];
         if (isDim(attr)) {
             return new Color(c.getRed() / 2, c.getGreen() / 2, c.getBlue() / 2);
@@ -182,9 +194,6 @@ public final class VideoAttribute {
      */
     public static Color resolveBgColor(int attr) {
         int bgIndex = isInverse(attr) ? getFg(attr) : getBg(attr);
-        if (bgIndex < 0 || bgIndex >= COLOR_TABLE.length) {
-            bgIndex = DEFAULT_BG;
-        }
         return COLOR_TABLE[bgIndex];
     }
 }
