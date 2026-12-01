@@ -269,13 +269,9 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
                 break;
             case 0x48: // Cursor Position (CUP)
             case 0x66: // Horizontal And Vertical Position (HVP)
-                if (params.isEmpty()) {
-                    cursor.move(0, 0);
-                } else if (params.size() == 1) {
-                    cursor.move(0, params.get(0));
-                } else {
-                    cursor.move(params.get(1), params.get(0));
-                }
+                int row = param(params, 0, 1);
+                int column = param(params, 1, 1);
+                cursor.move(column - 1, row - 1);
                 break;
             case 0x4A: // Erase in Display (ED)
                 eraseInDisplay(param(params, 0, 0));
