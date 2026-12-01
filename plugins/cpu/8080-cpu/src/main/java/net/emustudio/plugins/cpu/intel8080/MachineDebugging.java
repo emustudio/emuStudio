@@ -105,11 +105,7 @@ public final class MachineDebugging implements Debugging {
                 "",
                 "reg(\"name\") returns a named value. Names are case-insensitive.",
                 "",
-                "mem[address]           Read one byte.",
-                "mem16[address]         Read two bytes, little-endian.",
-                "mem16be[address]       Read two bytes, big-endian.",
-                "mem32[address]         Read four bytes, little-endian.",
-                "mem32be[address]       Read four bytes, big-endian.",
+                ByteMemoryExpressions.help(),
                 "read[address]          Was this address read by the tracked instruction?",
                 "write[address]         Was this address written by the tracked instruction?",
                 "",
@@ -128,20 +124,11 @@ public final class MachineDebugging implements Debugging {
             int at = location(args);
             return packed.accessed(at, fn.equals("write"));
         };
-        if (!Set.of("mem", "mem16", "mem16be", "mem32", "mem32be").contains(fn))
+        Function<List<Object>, Object> memoryFunction =
+                ByteMemoryExpressions.resolve(name, machine, memory, MachineDebugging::location);
+        if (memoryFunction == null)
             throw new IllegalArgumentException("Unknown " + machine + " function: " + name);
-        if (memory.getCellTypeClass() != Byte.class)
-            throw new IllegalArgumentException("Byte memory unavailable for " + machine);
-        int width = fn.startsWith("mem16") ? 2 : fn.startsWith("mem32") ? 4 : 1;
-        return args -> {
-            int at = location(args);
-            if (memory.getCellTypeClass() != Byte.class || at < 0 || at > memory.getSize() - width)
-                throw new IllegalArgumentException("Memory address outside byte memory");
-            long value = 0;
-            for (int i = 0; i < width; i++)
-                value |= ((Byte) memory.peek(at + i) & 255L) << (8 * (fn.endsWith("be") ? width - i - 1 : i));
-            return value;
-        };
+        return memoryFunction;
     }
 
     static int location(List<Object> args) {
