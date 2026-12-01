@@ -69,7 +69,7 @@ public class TabbedEditor implements Editor {
 
     private void notifyActiveEditorChanged() {
         updatePaneContext();
-        if (searchBar != null) searchBar.refresh();
+        if (searchBar != null) searchBar.refreshFromEditor();
         activeEditorChanged.run();
     }
 
