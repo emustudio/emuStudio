@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.As8080Lexer;
 import net.emustudio.plugins.compiler.as8080.As8080Parser;
@@ -11,9 +12,11 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.tree.ParseTree;
 
-import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.couldNotReadFile;
 import static net.emustudio.plugins.compiler.as8080.CompileError.infiniteLoopDetected;
@@ -22,73 +25,50 @@ import static net.emustudio.plugins.compiler.as8080.CompileError.infiniteLoopDet
  * Integrate "include" files and remove PseudoInclude
  */
 public class ExpandIncludesVisitor extends NodeVisitor {
-    private final Set<String> includedFiles;
-    private String inputFileName;
+    private final SourceReader reader;
+    private final Set<Path> ancestors;
 
     public ExpandIncludesVisitor() {
-        this.includedFiles = Collections.emptySet();
+        this(Files::readString);
     }
 
-    public ExpandIncludesVisitor(Set<String> includedFiles) {
-        this.includedFiles = Objects.requireNonNull(includedFiles);
+    public ExpandIncludesVisitor(SourceReader reader) {
+        this(reader, Set.of());
     }
 
-    @Override
-    public void visit(Program node) {
-        this.inputFileName = node.position.fileName;
-        super.visit(node);
+    private ExpandIncludesVisitor(SourceReader reader, Set<Path> ancestors) {
+        this.reader = reader;
+        this.ancestors = ancestors;
     }
 
     @Override
     public void visit(PseudoInclude node) {
-        if (includedFiles.contains(node.filename)) {
-            fatalError(infiniteLoopDetected(node, "include"));
-        }
-
-        String absoluteFileName = findAbsoluteFileName(node.filename);
+        Path include = IncludePaths.resolve(Path.of(node.position.fileName), node.filename);
+        String fileName = include.toString();
         try {
-            As8080Lexer lexer = new As8080Lexer(CharStreams.fromFileName(absoluteFileName));
+            Set<Path> includedFiles = new HashSet<>(ancestors);
+            if (!includedFiles.add(include.toRealPath())) {
+                fatalError(infiniteLoopDetected(node, "include"));
+            }
+            As8080Lexer lexer = new As8080Lexer(CharStreams.fromString(reader.read(include), fileName));
             CommonTokenStream stream = new CommonTokenStream(lexer);
             As8080Parser parser = new As8080Parser(stream);
             stream.fill();
             ParseTree tree = parser.rStart();
-            Program program = new Program(new SourceCodePosition(node.position.line, node.position.column, absoluteFileName), env);
+            Program program = new Program(new SourceCodePosition(node.position.line, node.position.column, fileName), env);
 
             new CreateProgramVisitor(program).visit(tree);
-
-            Set<String> alreadyIncludedFiles = new HashSet<>(includedFiles);
-            alreadyIncludedFiles.add(node.filename);
-            new ExpandIncludesVisitor(alreadyIncludedFiles).visit(program);
+            new ExpandIncludesVisitor(reader, includedFiles).visit(program);
 
             node.addChildren(program.getChildren());
             node.exclude();
         } catch (IOException e) {
-            error(couldNotReadFile(node, absoluteFileName, e));
+            error(couldNotReadFile(node, fileName, e));
         }
     }
 
-    private String findAbsoluteFileName(String includeFileName) {
-        File includeFile = new File(includeFileName);
-        if (includeFile.isAbsolute()) {
-            return includeFileName;
-        }
-
-        String includeFileNameNormalized = includeFileName
-                .replace("/", File.separator)
-                .replace("\\", File.separator);
-
-        if (inputFileName != null) {
-            String inputFixed = inputFileName
-                    .replace("/", File.separator)
-                    .replace("\\", File.separator);
-
-            File parentFile = new File(inputFixed).getParentFile();
-            if (parentFile != null) {
-                return parentFile.toPath().resolve(includeFileNameNormalized).toString();
-            }
-            return includeFileNameNormalized;
-        } else {
-            return includeFileNameNormalized;
-        }
+    @FunctionalInterface
+    public interface SourceReader {
+        String read(Path path) throws IOException;
     }
 }

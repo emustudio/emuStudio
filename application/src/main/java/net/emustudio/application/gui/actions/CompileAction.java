@@ -83,7 +83,7 @@ public class CompileAction extends AbstractAction {
                     };
                     setEnabled(false);
                     CompletableFuture<?> completed = computer.getExecution()
-                            .<CompletableFuture<?>>map(execution -> execution.compileSource(source, compile))
+                            .<CompletableFuture<?>>map(execution -> execution.compileSource(compile))
                             .orElseGet(() -> CompletableFuture.runAsync(compile));
                     completed.whenComplete((ignored, failure) -> runOnEdt(() -> {
                         if (failure != null && !failed.get()) {

@@ -3,13 +3,73 @@
 package net.emustudio.plugins.compiler.as8080.e2e;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Test;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 
 public class Assembler8080Test extends AbstractCompilerTest {
+
+    @Test
+    public void editorAndCompilerResolveTheSameNestedIncludes() throws Exception {
+        Path root = folder.newFile("main.asm").toPath();
+        Path first = Files.createDirectory(root.resolveSibling("one")).resolve("part.inc");
+        Path second = Files.createDirectory(first.resolveSibling("two")).resolve("part.inc");
+        Path absolute = root.resolveSibling(File.separatorChar == '/' ? "literal\\backslash.inc" : "absolute.inc");
+        String rootText = "; 🚀\r\ninclude 'one/part.inc'\r\n";
+        String firstText = "include \"two\\part.inc\"\r\n";
+        String secondText = "include '" + absolute + "'\r\n";
+        String absoluteText = "nop\r\n";
+
+        assertInclude(root, rootText + "db 'plain string'\r\ninclude 42\r\n", "one/part.inc", first);
+        assertInclude(first, firstText, "two\\part.inc", second);
+        assertInclude(second, secondText, absolute.toString(), absolute);
+
+        Files.writeString(root, rootText);
+        Files.writeString(first, firstText);
+        Files.writeString(second, secondText);
+        Files.writeString(absolute, absoluteText);
+        Map<Path, String> reads = new LinkedHashMap<>();
+        List<String> errors = new ArrayList<>();
+        compiler.addCompilerListener(new CompilerListener() {
+            @Override
+            public void onSourceRead(Path path, String text) {
+                reads.put(path, text);
+            }
+
+            @Override
+            public void onMessage(CompilerMessage message) {
+                if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message.getFormattedMessage());
+            }
+        });
+        compiler.compile(root, Optional.empty());
+
+        assertEquals(List.of(), errors);
+        assertEquals(List.of(root, first, second, absolute), List.copyOf(reads.keySet()));
+        assertEquals(Map.of(root, rootText, first, firstText, second, secondText, absolute, absoluteText), reads);
+        assertEquals(absolute.toString(), annotations.at(0).get(0).source.fileName);
+    }
+
+    private void assertInclude(Path source, String text, String filename, Path target) {
+        List<IncludeReference> references = compiler.findIncludes(source, text);
+        assertEquals(1, references.size());
+        IncludeReference reference = references.get(0);
+        assertEquals(filename, text.substring(reference.startOffset, reference.endOffset));
+        assertEquals(target, reference.target);
+    }
 
     @Test
     public void testVersionIsKnown() {

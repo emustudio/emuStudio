@@ -532,9 +532,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     /**
-     * Captures inputs before compilation and installs mappings only after compilation and CPU reset succeed.
+     * Collects compiler-read inputs and installs mappings after compilation and CPU reset succeed.
      */
-    public void runCompilation(Runnable compilation, Compiler compiler, Path source) {
+    public void runCompilation(Runnable compilation, Compiler compiler) {
         long previousRevision;
         synchronized (this) {
             requirePaused();
@@ -544,41 +544,43 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
             stoppedAddress = -1;
             skipBeforeStep = false;
         }
+        boolean completed = false;
         boolean installed = false;
         try {
-            SourceInputs inputs = readSourceInputs(compiler, source);
-            boolean restoreNotifications = memory != null && !memory.areMemoryNotificationsEnabled();
+            SourceInputs.Collector inputsRead = new SourceInputs.Collector();
             SourceCaptureGuard guard;
-            if (restoreNotifications) memory.setMemoryNotificationsEnabled(true);
+            if (compiler != null) compiler.addCompilerListener(inputsRead);
             try {
-                guard = runMachineOperation(compilation, false);
-            } finally {
-                if (restoreNotifications) memory.setMemoryNotificationsEnabled(false);
-            }
-            if (inputs != null) {
+                boolean restoreNotifications = memory != null && !memory.areMemoryNotificationsEnabled();
+                if (restoreNotifications) memory.setMemoryNotificationsEnabled(true);
                 try {
-                    captureSources(guard, compiler, inputs);
-                    installed = true;
+                    guard = runMachineOperation(compilation, false);
+                    completed = true;
+                } finally {
+                    if (restoreNotifications) memory.setMemoryNotificationsEnabled(false);
+                }
+            } finally {
+                if (compiler != null) compiler.removeCompilerListener(inputsRead);
+            }
+            if (compiler != null) {
+                try {
+                    SourceInputs inputs = inputsRead.snapshot(compiler);
+                    if (!inputs.files().isEmpty()) {
+                        captureSources(guard, compiler, inputs);
+                        installed = true;
+                    }
                 } catch (RuntimeException failure) {
                     LOGGER.debug("Source navigation unavailable", failure);
                 }
             }
         } finally {
             synchronized (this) {
-                // An older mapping must never pick up annotations written by an unpublished build.
-                if (!installed && programRevision() != previousRevision) clearSourceMappings();
+                // A completed source build needs its own inputs, even if it produced the same bytes and annotations.
+                if (!installed && ((completed && compiler != null) || programRevision() != previousRevision)) {
+                    clearSourceMappings();
+                }
                 compiling = false;
             }
-        }
-    }
-
-    private SourceInputs readSourceInputs(Compiler compiler, Path source) {
-        if (compiler == null || source == null) return null;
-        try {
-            return SourceInputs.capture(compiler, source);
-        } catch (IOException | RuntimeException failure) {
-            LOGGER.debug("Source inputs unavailable", failure);
-            return null;
         }
     }
 

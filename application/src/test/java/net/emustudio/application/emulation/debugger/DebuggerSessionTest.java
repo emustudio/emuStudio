@@ -397,7 +397,7 @@ public class DebuggerSessionTest {
             IllegalStateException failure = new IllegalStateException("compile failed");
 
             assertSame(failure, assertThrows(IllegalStateException.class,
-                    () -> session.runCompilation(() -> { throw failure; }, null, null)));
+                    () -> session.runCompilation(() -> { throw failure; }, null)));
 
             org.mockito.InOrder notifications = inOrder(machine.memory);
             notifications.verify(machine.memory).setMemoryNotificationsEnabled(true);

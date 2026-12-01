@@ -22,10 +22,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.Reader;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -64,32 +61,30 @@ public class SSEMCompiler extends AbstractCompiler {
 
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
-        try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener(inputPath.toString()));
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+        Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), inputPath.toString()));
+        lexer.addErrorListener(new ParserErrorListener(inputPath.toString()));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
 
-            SSEMParser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener(inputPath.toString()));
+        SSEMParser parser = createParser(tokens);
+        parser.addErrorListener(new ParserErrorListener(inputPath.toString()));
 
-            ProgramParser programParser = new ProgramParser(inputPath.toString());
-            programParser.visit(parser.start());
+        ProgramParser programParser = new ProgramParser(inputPath.toString());
+        programParser.visit(parser.start());
 
-            Program program = programParser.getProgram();
-            CodeGenerator codeGenerator = new CodeGenerator();
-            ByteBuffer code = codeGenerator.generateCode(program);
+        Program program = programParser.getProgram();
+        CodeGenerator codeGenerator = new CodeGenerator();
+        ByteBuffer code = codeGenerator.generateCode(program);
 
-            int programLocation = program.getStartLine() * 4;
-            if (code.hasRemaining()) {
-                writeToFile(code, outputPath);
-                info(String.format(
-                        "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                        outputPath, formatHex(programLocation, 4)
-                ));
-                writeToMemory(code, program);
-            }
-            applicationApi.setProgramLocation(programLocation);
+        int programLocation = program.getStartLine() * 4;
+        if (code.hasRemaining()) {
+            writeToFile(code, outputPath);
+            info(String.format(
+                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
+                    outputPath, formatHex(programLocation, 4)
+            ));
+            writeToMemory(code, program);
         }
+        applicationApi.setProgramLocation(programLocation);
     }
 
     @Override

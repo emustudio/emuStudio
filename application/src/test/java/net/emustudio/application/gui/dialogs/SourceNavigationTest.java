@@ -6,6 +6,7 @@ import static net.emustudio.application.TestCpu.mockCpu;
 
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.emulation.debugger.SourceAddressMap;
 import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.AbstractSwingTest;
@@ -36,8 +37,10 @@ import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -153,7 +156,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
             doThrow(failure).when(f.cpu).reset();
 
             CompletionException result = assertThrows(CompletionException.class,
-                    () -> f.execution.compileSource(f.path, f::publishCompilation).join());
+                    () -> f.execution.compileSource(f::publishCompilation).join());
 
             assertSame(failure, result.getCause());
             assertTrue(f.session.sourceMappings().isEmpty());
@@ -166,7 +169,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         try (Fixture f = new Fixture()) {
             onEdt(() -> {
                 when(f.cpu.step()).thenReturn(CPU.RunState.STATE_STOPPED_BREAK);
-                f.execution.compileSource(f.path, f::publishCompilation).join();
+                f.execution.compileSource(f::publishCompilation).join();
                 f.execution.step().join();
 
                 assertTrue("Compilation must publish mappings before a later step can overtake them",
@@ -182,7 +185,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     public void runBeforeQueuedSwingUpdatesKeepsCompiledSourceMappings() throws Exception {
         try (Fixture f = new Fixture()) {
             runOnEdt(() -> {
-                f.execution.compileSource(f.path, f::publishCompilation).join();
+                f.execution.compileSource(f::publishCompilation).join();
                 f.execution.start().join();
 
                 assertTrue("Compilation must publish mappings before Run can overtake them",
@@ -417,7 +420,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 assertTrue(release.await(2, TimeUnit.SECONDS));
                 return null;
             }).when(f.cpu).reset();
-            CompletableFuture<CPU.RunState> compilation = f.execution.compileSource(f.path, f::publishCompilation);
+            CompletableFuture<CPU.RunState> compilation = f.execution.compileSource(f::publishCompilation);
             try {
                 assertTrue(resetting.await(2, TimeUnit.SECONDS));
                 assertTrue(f.session.sourceMappings().isEmpty());
@@ -476,6 +479,76 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
+    public void nestedCompilerInputsNavigateAndRejectDiskOrBufferEdits() throws Exception {
+        try (Fixture f = new Fixture("first: nop\nsecond: nop\nthird: nop\ninclude 'one.inc'\n")) {
+            Path include = f.path.resolveSibling("one.inc");
+            Path nested = Files.createDirectory(f.path.resolveSibling("sub")).resolve("two.inc");
+            String includeText = "include 'sub/two.inc'\r\n";
+            String nestedText = "nop\n";
+            Files.writeString(include, includeText);
+            Files.writeString(nested, nestedText);
+            f.execution.compileSource(() -> {
+                f.sourceRead(f.path, f.text);
+                f.sourceRead(include, includeText);
+                f.sourceRead(nested, nestedText);
+                f.annotations.replaceOwner(7, List.of(
+                        new MemoryAnnotations.Entry(7, 0, 0, 1, "source", "",
+                                SourceCodePosition.of(1, 7, f.path.toString())),
+                        new MemoryAnnotations.Entry(7, 1, 2, 3, "source", "",
+                                SourceCodePosition.of(1, 0, nested.toString()))));
+            }).join();
+            runOnEdt(f.navigation::compilationFinished);
+            SourceAddressMap snapshot = f.session.sourceMappings().orElseThrow();
+            assertEquals(Set.of(f.path, include, nested), snapshot.sourceFiles());
+            assertTrue(snapshot.inputsUnchanged());
+
+            runOnEdt(() -> {
+                f.debugger.showInstructions();
+                f.table.setRowSelectionInterval(1, 1);
+            });
+            assertEquals(nested.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            TextEditorPane includedPane = findComponent((java.awt.Container) f.editor.getView(),
+                    TextEditorPane.class, pane -> nestedText.equals(pane.getText()));
+            runOnEdt(() -> {
+                includedPane.insert("; unsaved edit\n", 0);
+                f.table.setRowSelectionInterval(0, 0);
+            });
+            assertTrue(snapshot.inputsUnchanged());
+            assertEquals(nested.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            runOnEdt(() -> {
+                includedPane.setText(nestedText);
+                f.table.setRowSelectionInterval(1, 1);
+                f.table.setRowSelectionInterval(0, 0);
+            });
+            assertEquals(f.path.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+
+            Files.writeString(nested, "hlt\n");
+            runOnEdt(() -> f.table.setRowSelectionInterval(1, 1));
+            assertFalse(snapshot.inputsUnchanged());
+            assertEquals(f.path.toString(), onEdt(() -> f.editor.currentSourcePosition().orElseThrow().fileName));
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void conflictingCompilerReadsInvalidatePreviousMappings() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.compile(false);
+            assertTrue(f.session.sourceAt(2).isPresent());
+
+            f.execution.compileSource(() -> {
+                f.sourceRead(f.path, f.text);
+                f.sourceRead(f.path, "; changed between reads\n" + f.text);
+            }).join();
+
+            assertTrue(f.compilerListeners.isEmpty());
+            assertTrue(f.session.sourceMappings().isEmpty());
+            assertTrue(f.session.sourceAt(2).isEmpty());
+        }
+    }
+
+    @Test(timeout = 10000)
     public void changesDuringCompilationNeverBindNewSourceToOldAddresses() throws Exception {
         try (Fixture f = new Fixture()) {
             f.compile(false);
@@ -516,6 +589,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         final Path path;
         final CPU cpu = mockCpu();
         final Compiler compiler = mock(Compiler.class);
+        final List<CompilerListener> compilerListeners = new ArrayList<>();
         final MemoryContext<Byte> memory;
         final MemoryAnnotations annotations = new MemoryAnnotations();
         final AtomicInteger bank = new AtomicInteger();
@@ -556,6 +630,14 @@ public class SourceNavigationTest extends AbstractSwingTest {
             LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
             when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
             when(compiler.createLexer()).thenReturn(lexer);
+            doAnswer(call -> {
+                compilerListeners.add(call.getArgument(0));
+                return null;
+            }).when(compiler).addCompilerListener(any());
+            doAnswer(call -> {
+                compilerListeners.remove(call.getArgument(0));
+                return null;
+            }).when(compiler).removeCompilerListener(any());
             java.util.List<Token> tokens = new java.util.ArrayList<>();
             for (String name : List.of("first:", "second:", "third:")) {
                 int start = text.indexOf(name), end = text.indexOf('\n', start);
@@ -612,14 +694,16 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 afterCompilation.run();
             };
             if (fail) {
-                assertThrows(CompletionException.class, () -> execution.compileSource(path, compilation).join());
+                assertThrows(CompletionException.class, () -> execution.compileSource(compilation).join());
             } else {
-                execution.compileSource(path, compilation).join();
+                execution.compileSource(compilation).join();
             }
+            assertTrue(compilerListeners.isEmpty());
             runOnEdt(navigation::compilationFinished);
         }
 
         void publishCompilation() {
+            sourceRead(path, text);
             java.util.List<MemoryAnnotations.Entry> mappings = new java.util.ArrayList<>();
             for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
                     "source", "", SourceCodePosition.of(i + 1,
@@ -628,6 +712,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
                     i * 2, i * 2 + 1, "label", List.of("first", "second", "third").get(i), null));
             annotations.replaceOwner(7, mappings);
             bank.set(0);
+        }
+
+        void sourceRead(Path source, String content) {
+            compilerListeners.forEach(listener -> listener.onSourceRead(source, content));
         }
 
         void sourceLine(int line) {

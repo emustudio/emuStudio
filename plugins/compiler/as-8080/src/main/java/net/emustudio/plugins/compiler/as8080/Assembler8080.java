@@ -7,6 +7,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
+import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -25,9 +26,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -75,67 +73,72 @@ public class Assembler8080 extends AbstractCompiler {
     }
 
     @Override
+    public List<IncludeReference> findIncludes(Path sourceFile, String text) {
+        char[] source = text.toCharArray();
+        As8080Lexer lexer = createLexer(new CharArrayCharStream(source, 0, source.length));
+        return SourceAnalysis.findIncludes(createParser(new CommonTokenStream(lexer)), sourceFile);
+    }
+
+    @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
         String fileName = inputPath.toString();
-        try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener(fileName));
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
+        lexer.addErrorListener(new ParserErrorListener(fileName));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
 
-            As8080Parser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener(fileName));
+        As8080Parser parser = createParser(tokens);
+        parser.addErrorListener(new ParserErrorListener(fileName));
 
-            Program program = new Program(fileName);
-            new CreateProgramVisitor(program).visit(parser.rStart());
+        Program program = new Program(fileName);
+        new CreateProgramVisitor(program).visit(parser.rStart());
 
-            IntelHEX hex = new IntelHEX();
-            EvaluateExprVisitor evaluator = new EvaluateExprVisitor();
-            BaseNodeVisitor[] visitors =
-                    new BaseNodeVisitor[]{
-                    new ExpandIncludesVisitor(),
-                    new CheckDeclarationsVisitor(),
-                    new ExpandMacrosVisitor(),
-                    new SortMacroArgumentsVisitor(),
-                    // macro expansion could bring re-definition of declarations, but we cannot check declarations again
-                    // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
-                    new CheckDeclarationsVisitor(),
-                    evaluator,
-                    new CheckExprSizesVisitor(),
-                    new GenerateCodeVisitor(hex)
-            };
+        IntelHEX hex = new IntelHEX();
+        EvaluateExprVisitor evaluator = new EvaluateExprVisitor();
+        BaseNodeVisitor[] visitors =
+                new BaseNodeVisitor[]{
+                new ExpandIncludesVisitor(this::readSource),
+                new CheckDeclarationsVisitor(),
+                new ExpandMacrosVisitor(),
+                new SortMacroArgumentsVisitor(),
+                // macro expansion could bring re-definition of declarations, but we cannot check declarations again
+                // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
+                new CheckDeclarationsVisitor(),
+                evaluator,
+                new CheckExprSizesVisitor(),
+                new GenerateCodeVisitor(hex)
+        };
 
-            for (BaseNodeVisitor visitor : visitors) {
-                visitor.visit(program);
+        for (BaseNodeVisitor visitor : visitors) {
+            visitor.visit(program);
+        }
+
+        if (!program.env().hasNoErrors()) {
+            for (CompileError error : program.env().getErrors()) {
+                error(error.position, error.msg);
             }
+            return;
+        }
 
-            if (!program.env().hasNoErrors()) {
-                for (CompileError error : program.env().getErrors()) {
-                    error(error.position, error.msg);
-                }
-                return;
-            }
+        hex.generate(outputPath);
+        int programLocation = hex.findProgramLocation();
+        applicationApi.setProgramLocation(programLocation);
 
-            hex.generate(outputPath);
-            int programLocation = hex.findProgramLocation();
-            applicationApi.setProgramLocation(programLocation);
+        info(String.format(
+                "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
+                outputPath, Numbers.formatHex(programLocation, 4)
+        ));
 
-            info(String.format(
-                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                    outputPath, Numbers.formatHex(programLocation, 4)
-            ));
-
-            if (memory != null) {
-                hex.loadIntoMemory(memory);
-                Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
-                    SourceCodeAnnotationsVisitor sourceMappings = new SourceCodeAnnotationsVisitor(pluginID);
-                    sourceMappings.visit(program);
-                    evaluator.labels().forEach(label -> sourceMappings.addLabel(label.getKey(), label.getValue()));
-                    annotations.replaceOwner(pluginID, sourceMappings.annotations());
-                });
-                info("Compiled file was loaded into memory.");
-            } else {
-                warning("Memory is not available.");
-            }
+        if (memory != null) {
+            hex.loadIntoMemory(memory);
+            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
+                SourceCodeAnnotationsVisitor sourceMappings = new SourceCodeAnnotationsVisitor(pluginID);
+                sourceMappings.visit(program);
+                evaluator.labels().forEach(label -> sourceMappings.addLabel(label.getKey(), label.getValue()));
+                annotations.replaceOwner(pluginID, sourceMappings.annotations());
+            });
+            info("Compiled file was loaded into memory.");
+        } else {
+            warning("Memory is not available.");
         }
     }
 

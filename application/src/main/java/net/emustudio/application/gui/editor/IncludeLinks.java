@@ -3,8 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import org.fife.ui.rsyntaxtextarea.SquiggleUnderlineHighlightPainter;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 
@@ -21,7 +20,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
 import java.beans.PropertyChangeListener;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -44,10 +42,11 @@ final class IncludeLinks extends MouseAdapter {
     private final Highlighter.HighlightPainter underline;
     private final KeyEventDispatcher controlKey = this::controlChanged;
     private final PropertyChangeListener activeWindow = event -> clearHover();
-    private NavigableMap<Integer, Reference> references;
+    private NavigableMap<Integer, IncludeReference> references;
+    private Path referencesSource;
     private Point pointer;
     private KeyboardFocusManager focusManager;
-    private Reference hovered;
+    private IncludeReference hovered;
     private Object highlight;
 
     IncludeLinks(TextEditorPane pane, Compiler compiler, Supplier<Optional<Path>> sourceFile, Consumer<Path> openFile) {
@@ -110,15 +109,15 @@ final class IncludeLinks extends MouseAdapter {
     }
 
     void openAt(int offset) {
-        resolve(referenceAt(offset)).ifPresent(path -> {
-            if (Files.isRegularFile(path)) {
-                clearHover();
-                pane.setToolTipText(null);
-                openFile.accept(path);
-            } else {
-                pane.setToolTipText("File not found: " + path);
-            }
-        });
+        IncludeReference reference = referenceAt(offset);
+        if (reference == null) return;
+        if (Files.isRegularFile(reference.target)) {
+            clearHover();
+            pane.setToolTipText(null);
+            openFile.accept(reference.target);
+        } else {
+            pane.setToolTipText("File not found: " + reference.target);
+        }
     }
 
     private boolean controlChanged(KeyEvent event) {
@@ -129,12 +128,12 @@ final class IncludeLinks extends MouseAdapter {
     }
 
     private void updateHover(boolean controlDown) {
-        Reference target = controlDown && pointer != null ? referenceAt(offsetAt(pointer)) : null;
+        IncludeReference target = controlDown && pointer != null ? referenceAt(offsetAt(pointer)) : null;
         if (target != hovered) {
             clearHover();
-            if (resolve(target).filter(Files::isRegularFile).isPresent()) {
+            if (target != null && Files.isRegularFile(target.target)) {
                 try {
-                    highlight = pane.getHighlighter().addHighlight(target.start, target.end, underline);
+                    highlight = pane.getHighlighter().addHighlight(target.startOffset, target.endOffset, underline);
                     hovered = target;
                 } catch (BadLocationException ignored) {
                     // The range disappeared with an editor document replacement.
@@ -180,66 +179,35 @@ final class IncludeLinks extends MouseAdapter {
         clearHover();
     }
 
-    private Reference referenceAt(int offset) {
-        if (offset < 0 || sourceFile.get().isEmpty()) return null;
-        // Keep mouse motion off the lexer until the document changes.
-        if (references == null) references = readReferences();
-        Map.Entry<Integer, Reference> entry = references.floorEntry(offset);
-        return entry != null && offset < entry.getValue().hitEnd ? entry.getValue() : null;
+    private IncludeReference referenceAt(int offset) {
+        Path source = sourceFile.get().orElse(null);
+        if (offset < 0 || source == null) return null;
+        if (references == null || !source.equals(referencesSource)) {
+            references = readReferences(source);
+            referencesSource = source;
+        }
+        Map.Entry<Integer, IncludeReference> entry = references.floorEntry(offset);
+        return entry != null && offset < entry.getValue().endOffset ? entry.getValue() : null;
     }
 
-    private NavigableMap<Integer, Reference> readReferences() {
-        NavigableMap<Integer, Reference> result = new TreeMap<>();
-        if (compiler == null) {
-            Matcher matcher = QUOTED_PATH.matcher(pane.getText());
-            while (matcher.find()) {
-                result.put(matcher.start(2), new Reference(matcher.start(2), matcher.end(2), matcher.end(2), matcher.group(2)));
+    private NavigableMap<Integer, IncludeReference> readReferences(Path source) {
+        NavigableMap<Integer, IncludeReference> result = new TreeMap<>();
+        String text = pane.getText();
+        if (compiler != null) {
+            for (IncludeReference reference : compiler.findIncludes(source, text)) {
+                result.put(reference.startOffset, reference);
             }
         } else {
-            LexicalAnalyzer lexer = compiler.createLexer();
-            char[] source = pane.getText().toCharArray();
-            lexer.reset(source, 0, source.length);
-            while (lexer.hasNext()) {
-                Token token = lexer.next();
-                String filename = token.getReferencedFile();
-                if (filename == null || filename.isEmpty()) continue;
-                String text = token.getText();
-                int start = token.getOffset();
-                int end = start + text.length();
-                if (text.length() >= 2 && (text.charAt(0) == '\'' || text.charAt(0) == '"')
-                        && text.charAt(0) == text.charAt(text.length() - 1)) {
-                    start++;
-                    end--;
-                }
-                if (start < end) {
-                    result.put(token.getOffset(), new Reference(start, end, token.getOffset() + text.length(),
-                            filename.replace('\\', File.separatorChar).replace('/', File.separatorChar)));
+            Matcher matcher = QUOTED_PATH.matcher(text);
+            while (matcher.find()) {
+                try {
+                    Path target = source.resolveSibling(matcher.group(2)).normalize();
+                    result.put(matcher.start(2), new IncludeReference(matcher.start(2), matcher.end(2), target));
+                } catch (InvalidPathException ignored) {
+                    // This quoted string cannot name a file.
                 }
             }
         }
         return result;
-    }
-
-    private Optional<Path> resolve(Reference reference) {
-        if (reference == null) return Optional.empty();
-        try {
-            return sourceFile.get().map(Path::getParent).map(parent -> parent.resolve(reference.filename).normalize());
-        } catch (InvalidPathException ignored) {
-            return Optional.empty();
-        }
-    }
-
-    private static final class Reference {
-        private final int start;
-        private final int end;
-        private final int hitEnd;
-        private final String filename;
-
-        private Reference(int start, int end, int hitEnd, String filename) {
-            this.start = start;
-            this.end = end;
-            this.hitEnd = hitEnd;
-            this.filename = filename;
-        }
     }
 }

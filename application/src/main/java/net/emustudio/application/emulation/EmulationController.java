@@ -11,7 +11,6 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 
 import java.io.Closeable;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
@@ -383,11 +382,11 @@ public final class EmulationController implements Closeable {
     }
 
     /** Compiles the editor's saved source and publishes its mappings before completing the command. */
-    public CompletableFuture<CPU.RunState> compileSource(Path source, Runnable compilation) {
-        return compile(compilation, null, Objects.requireNonNull(source));
+    public CompletableFuture<CPU.RunState> compileSource(Runnable compilation) {
+        return compile(compilation, null, compiler);
     }
 
-    private CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location, Path source) {
+    private CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location, Compiler mappingCompiler) {
         Objects.requireNonNull(compilation);
         return command(result -> {
             requirePaused();
@@ -398,7 +397,7 @@ public final class EmulationController implements Closeable {
                     resetCpu(location);
                 };
                 if (debugger == null) compileAndReset.run();
-                else debugger.runCompilation(compileAndReset, compiler, source);
+                else debugger.runCompilation(compileAndReset, mappingCompiler);
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
         });

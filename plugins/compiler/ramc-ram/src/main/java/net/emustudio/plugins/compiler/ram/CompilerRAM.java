@@ -22,9 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -63,32 +60,30 @@ public class CompilerRAM extends AbstractCompiler {
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
         String fileName = inputPath.toString();
-        try (Reader reader = Files.newBufferedReader(inputPath, StandardCharsets.UTF_8)) {
-            org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener(fileName));
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
+        lexer.addErrorListener(new ParserErrorListener(fileName));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
 
-            RAMParser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener(fileName));
+        RAMParser parser = createParser(tokens);
+        parser.addErrorListener(new ParserErrorListener(fileName));
 
-            Program program = new Program(fileName);
-            new ProgramParser(program).visit(parser.rStart());
+        Program program = new Program(fileName);
+        new ProgramParser(program).visit(parser.rStart());
 
-            program.assignLabels();
-            program.check();
-            program.saveToFile(outputPath);
+        program.assignLabels();
+        program.check();
+        program.saveToFile(outputPath);
 
-            info(String.format("Compile was successful.\n\tOutput: %s", outputPath));
+        info(String.format("Compile was successful.\n\tOutput: %s", outputPath));
 
-            if (memory != null) {
-                memory.clear();
-                program.loadIntoMemory(memory);
-                Optional.ofNullable(applicationApi.getAnnotations())
-                        .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
-                info("Compiled file was loaded into program memory.");
-            } else {
-                warning("Memory is not available");
-            }
+        if (memory != null) {
+            memory.clear();
+            program.loadIntoMemory(memory);
+            Optional.ofNullable(applicationApi.getAnnotations())
+                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
+            info("Compiled file was loaded into program memory.");
+        } else {
+            warning("Memory is not available");
         }
     }
 
