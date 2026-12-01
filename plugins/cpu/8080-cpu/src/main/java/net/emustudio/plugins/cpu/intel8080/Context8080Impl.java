@@ -28,10 +28,6 @@ public class Context8080Impl extends AbstractCPUContext implements Context8080 {
         return frequencyCalculator.sample();
     }
 
-    void publishState(net.emustudio.emulib.plugin.cpu.CPU.RunState state, int instructionLocation, float frequencyKhz) {
-        fireStateChanged(state, instructionLocation, frequencyKhz);
-    }
-
     public final static int DEFAULT_FREQUENCY_KHZ = 2000;
     private final static Logger LOGGER = LoggerFactory.getLogger(Context8080Impl.class);
     private final static byte NO_DATA = (byte) 0xFF; // ha! from survey.mac in cpm2.dsk: "inactive port could return 0xFF or echo port#"

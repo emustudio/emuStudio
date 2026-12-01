@@ -22,7 +22,6 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -54,10 +53,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     private boolean closed;
     // Inspection eligibility follows host notifications; command scheduling remains outside this module.
     private boolean running;
+    private boolean compiling;
     private boolean inObservationCallback;
     private int activeMutations;
-    private SourceCaptureGuard activeSourceCapture;
-    private SourceCaptureGuard completedSourceCapture;
     private OptionalInt pendingHit = OptionalInt.empty();
     public final InstructionRecording recording;
     private final WatchExpressions watches;
@@ -82,34 +80,24 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     /**
      * Machine provenance of a source capture; publication requires it to still match.
      */
-    public static final class SourceCaptureGuard {
+    static final class SourceCaptureGuard {
         private final DebuggerSession session;
-        private final CompletableFuture<Void> ready = new CompletableFuture<>();
-        private int size;
-        private long generation, memoryRevision, annotationRevision;
-        private volatile boolean captured;
+        private final int size;
+        private final long generation, memoryRevision, annotationRevision;
 
+        // Capture provenance while holding the owning session's monitor.
         private SourceCaptureGuard(DebuggerSession session) {
             this.session = session;
-        }
-
-        // Read and refresh provenance only while holding the owning session's monitor.
-        private void capture() {
             size = session.addressSpaceSize;
             generation = session.generation;
             memoryRevision = session.memoryRevision();
             annotationRevision = session.annotationEngine.revision();
-            captured = true;
         }
 
         private boolean matches(DebuggerSession current) {
             return current == session && current.generation == generation
                     && current.cpu.getAddressSpaceSize() == size && current.memoryRevision() == memoryRevision
                     && current.annotationEngine.revision() == annotationRevision;
-        }
-
-        public CompletableFuture<Void> whenReady() {
-            return ready.copy();
         }
     }
 
@@ -231,38 +219,36 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     public synchronized Optional<SourceAddressMap> sourceMappings() {
-        return Optional.ofNullable(sourceMappings);
+        return compiling ? Optional.empty() : Optional.ofNullable(sourceMappings);
     }
 
     /** Captures and installs the active mapping under the same provenance check. */
-    public synchronized SourceAddressMap captureSources(SourceCaptureGuard guard, Compiler compiler,
-                                                        SourceInputs inputs) throws IOException {
-        SourceAddressMap[] captured = new SourceAddressMap[1];
-        try {
-            applySourceCapture(guard, () -> {
-                try {
-                    captured[0] = SourceAddressMap.capture(compiler, memory, inputs,
-                            memory == null ? null : this, annotationEngine);
-                } catch (IOException failure) {
-                    throw new UncheckedIOException(failure);
-                }
-                setSourceMappings(captured[0]);
-            });
-        } catch (UncheckedIOException failure) {
-            throw failure.getCause();
-        }
-        return captured[0];
+    private void captureSources(SourceCaptureGuard guard, Compiler compiler, SourceInputs inputs) {
+        applySourceCapture(guard, () -> {
+            try {
+                setSourceMappings(SourceAddressMap.capture(compiler, memory, inputs,
+                        memory == null ? null : this, annotationEngine));
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
     }
 
     /**
      * Checks captured mappings for staleness; uncaptured compiler mappings remain directly accessible.
      */
     public synchronized Optional<SourceCodePosition> sourceAt(int address) {
+        if (compiling) return Optional.empty();
         if (sourceMappings != null) {
             if (sourceMappings.session() != this) return Optional.empty();
             return sourceMappings.sourceAt(address).map(location -> location.position);
         }
-        if (sourceMappingsCleared) return Optional.empty();
+        return annotatedSourceAt(address);
+    }
+
+    /** Source positions supplied by plugins before a compiled mapping has been captured. */
+    public synchronized Optional<SourceCodePosition> annotatedSourceAt(int address) {
+        if (compiling || sourceMappings != null || sourceMappingsCleared) return Optional.empty();
         return annotationEngine.at(address).stream().filter(entry -> entry.source != null).min(Comparator.comparingLong(entry -> entry.ownerId)).map(entry -> entry.source);
     }
 
@@ -276,7 +262,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
      */
     public synchronized void executionChanged(CPU.RunState previous, CPU.RunState current) {
         boolean starting = previous != CPU.RunState.STATE_RUNNING && current == CPU.RunState.STATE_RUNNING;
-        advanceHostGeneration();
+        generation++;
         running = current == CPU.RunState.STATE_RUNNING;
         if (starting) {
             watches.clearChanges();
@@ -292,32 +278,13 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         if (running) throw new IllegalStateException("Pause CPU first");
     }
 
-    /**
-     * Releases only the capture associated with the completed lifecycle publication.
-     */
-    private void completeSourceCapture(SourceCaptureGuard guard) {
-        synchronized (this) {
-            if (completedSourceCapture == guard) completedSourceCapture = null;
-        }
-        guard.ready.complete(null);
-    }
-
-    /**
-     * Associates a compiler callback with its enclosing machine mutation, including its reset.
-     */
-    public synchronized SourceCaptureGuard captureSourceGuard() {
+    synchronized SourceCaptureGuard captureSourceGuard() {
         requirePaused();
-        if (activeMutations > 1) throw new IllegalStateException("Concurrent machine mutations prevent source capture");
-        if (activeMutations == 1) return activeSourceCapture;
-        SourceCaptureGuard guard = new SourceCaptureGuard(this);
-        guard.capture();
-        guard.ready.complete(null);
-        return guard;
+        if (activeMutations != 0) throw new IllegalStateException("Machine mutation prevents source capture");
+        return new SourceCaptureGuard(this);
     }
 
-    public synchronized void applySourceCapture(SourceCaptureGuard guard, Runnable apply) {
-        Objects.requireNonNull(guard);
-        if (!guard.captured) throw new IllegalStateException("Compilation mutation has not finished");
+    synchronized void applySourceCapture(SourceCaptureGuard guard, Runnable apply) {
         // An execution boundary or memory write after compilation makes the mappings stale.
         synchronized (programLock) {
             if (closed || running || activeMutations != 0 || !guard.matches(this))
@@ -527,7 +494,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         // The machine owner stops execution before releasing debugger resources.
         synchronized (this) {
             if (closed) return;
-            if (running || activeMutations != 0 || completedSourceCapture != null)
+            if (running || compiling || activeMutations != 0)
                 throw new IllegalStateException("Machine work must finish before closing debugger resources");
             closed = true;
         }
@@ -549,14 +516,14 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     /**
      * Invalidates analysis before and after a machine edit, even if the CPU emits no event.
      */
-    public void runMutation(Runnable mutation, CompletionStage<Void> published) {
+    public void runMutation(Runnable mutation) {
         memoryImageRevision.incrementAndGet();
         synchronized (this) {
             stoppedAddress = -1;
             watches.clearChanges();
         }
         try {
-            runExecution(mutation, published);
+            runExecution(mutation);
         } finally {
             memoryImageRevision.incrementAndGet();
         }
@@ -565,12 +532,12 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     /**
      * Manual steps skip a breakpoint at the current PC without changing subsequent breakpoint policy.
      */
-    public void runStep(Runnable step, CompletionStage<Void> published) {
+    public void runStep(Runnable step) {
         synchronized (this) {
             skipBeforeStep = true;
         }
         try {
-            runExecution(step, published);
+            runExecution(step);
         } finally {
             synchronized (this) {
                 skipBeforeStep = false;
@@ -578,9 +545,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    public void runExecution(Runnable execution, CompletionStage<Void> published) {
+    public void runExecution(Runnable execution) {
         try {
-            runMachineOperation(execution, true, published);
+            runMachineOperation(execution, true);
         } finally {
             // A paused view must show the final machine value, even after a very short step.
             synchronized (this) {
@@ -590,19 +557,55 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     /**
-     * Compilers report memory writes through the memory listener while execution is paused.
+     * Collects compiler-read inputs and installs mappings after compilation and CPU reset succeed.
      */
-    public void runCompilation(Runnable compilation, CompletionStage<Void> published) {
+    public void runCompilation(Runnable compilation, Compiler compiler) {
+        long previousRevision;
         synchronized (this) {
+            requirePaused();
+            if (compiling) throw new IllegalStateException("Compilation already in progress");
+            compiling = true;
+            previousRevision = programRevision();
             stoppedAddress = -1;
             skipBeforeStep = false;
         }
-        boolean restoreNotifications = memory != null && !memory.areMemoryNotificationsEnabled();
-        if (restoreNotifications) memory.setMemoryNotificationsEnabled(true);
+        boolean completed = false;
+        boolean installed = false;
         try {
-            runMachineOperation(compilation, false, published);
+            SourceInputs.Collector inputsRead = new SourceInputs.Collector();
+            SourceCaptureGuard guard;
+            if (compiler != null) compiler.addCompilerListener(inputsRead);
+            try {
+                boolean restoreNotifications = memory != null && !memory.areMemoryNotificationsEnabled();
+                if (restoreNotifications) memory.setMemoryNotificationsEnabled(true);
+                try {
+                    guard = runMachineOperation(compilation, false);
+                    completed = true;
+                } finally {
+                    if (restoreNotifications) memory.setMemoryNotificationsEnabled(false);
+                }
+            } finally {
+                if (compiler != null) compiler.removeCompilerListener(inputsRead);
+            }
+            if (compiler != null) {
+                try {
+                    SourceInputs inputs = inputsRead.snapshot(compiler);
+                    if (!inputs.files().isEmpty()) {
+                        captureSources(guard, compiler, inputs);
+                        installed = true;
+                    }
+                } catch (RuntimeException failure) {
+                    LOGGER.debug("Source navigation unavailable", failure);
+                }
+            }
         } finally {
-            if (restoreNotifications) memory.setMemoryNotificationsEnabled(false);
+            synchronized (this) {
+                // A completed source build needs its own inputs, even if it produced the same bytes and annotations.
+                if (!installed && ((completed && compiler != null) || programRevision() != previousRevision)) {
+                    clearSourceMappings();
+                }
+                compiling = false;
+            }
         }
     }
 
@@ -614,18 +617,16 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         return List.copyOf(breakpoints);
     }
 
-    private void runMachineOperation(Runnable mutation, boolean invalidateMemory, CompletionStage<Void> published) {
+    private SourceCaptureGuard runMachineOperation(Runnable mutation, boolean invalidateMemory) {
         Objects.requireNonNull(mutation);
-        Objects.requireNonNull(published);
-        SourceCaptureGuard operation = new SourceCaptureGuard(this);
         synchronized (this) {
             if (closed) throw new IllegalStateException("Debugger session closed");
             pendingHit = OptionalInt.empty();
             generation++;
             if (invalidateMemory) invalidateProgram();
             activeMutations++;
-            activeSourceCapture = operation;
         }
+        SourceCaptureGuard guard;
         try {
             mutation.run();
         } finally {
@@ -634,22 +635,10 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
                 generation++;
                 if (invalidateMemory) invalidateProgram();
                 if (memory != null && !closed) addressSpaceSize();
-                operation.capture();
-                completedSourceCapture = operation;
-                if (activeMutations == 0) activeSourceCapture = null;
+                guard = invalidateMemory ? null : new SourceCaptureGuard(this);
             }
-            published.thenRun(() -> completeSourceCapture(operation));
         }
-    }
-
-    /**
-     * Carries a just-finished operation across host notifications, never across unrelated edits.
-     */
-    private void advanceHostGeneration() {
-        SourceCaptureGuard guard = completedSourceCapture;
-        boolean current = guard != null && !guard.ready.isDone() && guard.captured && guard.matches(this);
-        generation++;
-        if (current) guard.capture();
+        return guard;
     }
 
     private void invalidateAnalysis() {

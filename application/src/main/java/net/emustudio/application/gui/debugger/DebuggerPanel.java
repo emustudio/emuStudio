@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
@@ -34,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -49,6 +51,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(DebuggerPanel.class);
 
     private IntConsumer addressSelectionListener = address -> {};
+    private IntFunction<Optional<SourceCodePosition>> sourceAt;
     private Supplier<List<SourceAddressMap.Symbol>> compiledSymbols = List::of;
     private boolean sourceMappingsCurrent;
     private final DebuggerSession session;
@@ -92,6 +95,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
             Runnable breakpointsChanged,
             EmuStudioGui gui) {
         this.session = Objects.requireNonNull(session);
+        this.sourceAt = session::sourceAt;
         this.execution = Objects.requireNonNull(execution);
         this.gui = Objects.requireNonNull(gui);
         this.table = Objects.requireNonNull(table);
@@ -156,7 +160,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
                 boolean enabled = isInstructionView() && table.getSelectedRow() >= 0 && !running
                         && !instructionModel.isFolded(table.convertRowIndexToModel(table.getSelectedRow()));
                 int address = enabled ? selectedRowAddress() : -1;
-                goToSource.setEnabled(address >= 0 && session.sourceAt(address).isPresent());
+                goToSource.setEnabled(address >= 0 && sourceAt.apply(address).isPresent());
                 toggleBreakpoint.setEnabled(address >= 0 && isBreakpointDialogSupported());
                 toggleBreakpoint.setText(address >= 0 && session.isBreakpointSet(address)
                         ? "Unset breakpoint" : "Set breakpoint");
@@ -195,6 +199,10 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
 
     public void setAddressSelectionListener(IntConsumer listener) {
         addressSelectionListener = Objects.requireNonNull(listener);
+    }
+
+    public void setSourceLookup(IntFunction<Optional<SourceCodePosition>> lookup) {
+        sourceAt = Objects.requireNonNull(lookup);
     }
 
     public void setSourceMappingsCurrent(boolean current) {
@@ -468,8 +476,8 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         if (!disposed && !running) addressSelectionListener.accept(selectedAddress);
     }
 
-    private void showSource(int at) {
-        session.sourceAt(at).ifPresent(sourceNavigator);
+    public void showSource(int at) {
+        sourceAt.apply(at).ifPresent(sourceNavigator);
     }
 
     private List<MemoryAnnotations.Entry> annotationsCovering(int address) {
@@ -501,7 +509,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
     }
 
     private String sourceLabelsAt(int address) {
-        if (!sourceMappingsCurrent || address < 0) return "";
+        if (!sourceMappingsCurrent || address < 0 || session.sourceMappings().isEmpty()) return "";
         return session.annotationEngine.at(address).stream()
                 .filter(entry -> entry.start == address)
                 .filter(entry -> entry.kind.equals("label"))

@@ -320,7 +320,7 @@ public class CpuImplTest {
     }
 
     @Test(timeout = 2000)
-    public void testCallWithSTP() throws PluginInitializationException {
+    public void testCallWithSTP() throws Exception {
         // STP at line 1 (byte position 4): byte[0]=0x00, byte[1]=0x07
         short[] memContent = new short[32 * 4];
         memContent[4] = 0x00;

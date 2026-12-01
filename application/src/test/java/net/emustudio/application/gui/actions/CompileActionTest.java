@@ -51,10 +51,10 @@ public class CompileActionTest {
         compilerOutput = new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition);
         EmulationController execution = mock(EmulationController.class);
         when(computer.getExecution()).thenReturn(Optional.of(execution));
-        when(execution.compile(any())).thenAnswer(call -> {
+        when(execution.compileSource(any())).thenAnswer(call -> {
             CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
             try {
-                ((Runnable) call.getArgument(0)).run();
+                call.<Runnable>getArgument(0).run();
                 computer.getCPU().ifPresent(CPU::reset);
                 result.complete(CPU.RunState.STATE_STOPPED_BREAK);
             } catch (RuntimeException failure) { result.completeExceptionally(failure); }

@@ -22,10 +22,6 @@ class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext 
         return engine == null ? -1 : engine.IP;
     }
 
-    void publishState(net.emustudio.emulib.plugin.cpu.CPU.RunState state, int instructionLocation, float frequencyKhz) {
-        fireStateChanged(state, instructionLocation, frequencyKhz);
-    }
-
     private DeviceContext<Byte> device;
 
     BrainCPUContextImpl() {

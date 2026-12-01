@@ -122,6 +122,8 @@ with FlatLaf 3.7.1 in all three themes at 1× scale. Existing source-editor and
 88-HDSK settings screenshots in the sibling website repository supplied full-screen
 context; they are visual references, not proof of every current behavior.
 This capture does not establish Windows/macOS rendering parity or accessibility conformance.
+The current Swing shell offers Light (default) and Dark. References to the IntelliJ
+theme below describe the original capture.
 
 The [DESIGN.md format](https://raw.githubusercontent.com/google-labs-code/design.md/main/docs/spec.md)
 provides the portable token structure. In this Swing project, `px` denotes a
@@ -143,8 +145,8 @@ semantic colors identify machine state. Frontmatter holds exact values.
 | Selection Blue | `selection`, `selection-dark` | Standard table selection. |
 | Focus Blue | `focus`, `focus-dark` | Look-and-feel focus border roles. |
 
-Light uses a white default-button background rather than IntelliJ's blue fill.
-The default theme is IntelliJ. Do not collapse the three themes into one palette.
+The original capture recorded a white default-button background in Light and a blue
+fill in IntelliJ. Use the current look and feel for the default-button appearance.
 
 ### Neutral
 
@@ -289,10 +291,6 @@ complete Dark-theme palette contract. Preserve existing source navigation and zo
 The schema is a white technical canvas with a grid, square pastel plugin nodes,
 plugin name/type annotations, connections, and blue selection. It intentionally
 has separate colors and geometry from ordinary controls.
-
-The companion `.impeccable/design.json` contains portable HTML/CSS illustrations
-of these Swing patterns for Impeccable's panel. They are 1× visual translations,
-not executable Swing components, pixel-parity guarantees, or native behavior tests.
 
 ## Do's and Don'ts
 

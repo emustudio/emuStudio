@@ -31,6 +31,7 @@ public class CompileAction extends AbstractAction {
     private final Supplier<CPU.RunState> runState;
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
+    private Runnable compilationFinished = () -> {};
 
     public CompileAction(VirtualComputer computer, Dialogs dialogs, Editor editor, Supplier<CPU.RunState> runState,
                          CompilerOutputPanel compilerOutput, Runnable updateTitle) {
@@ -47,6 +48,10 @@ public class CompileAction extends AbstractAction {
         putValue(MNEMONIC_KEY, KeyEvent.VK_C);
 
         setEnabled(computer.getCompiler().isPresent());
+    }
+
+    public void setCompilationFinished(Runnable listener) {
+        compilationFinished = Objects.requireNonNull(listener);
     }
 
     @Override
@@ -78,7 +83,7 @@ public class CompileAction extends AbstractAction {
                     };
                     setEnabled(false);
                     CompletableFuture<?> completed = computer.getExecution()
-                            .<CompletableFuture<?>>map(execution -> execution.compile(compile))
+                            .<CompletableFuture<?>>map(execution -> execution.compileSource(compile))
                             .orElseGet(() -> CompletableFuture.runAsync(compile));
                     completed.whenComplete((ignored, failure) -> runOnEdt(() -> {
                         if (failure != null && !failed.get()) {
@@ -89,6 +94,7 @@ public class CompileAction extends AbstractAction {
                         }
                         compilerOutput.finish(failure != null);
                         setEnabled(true);
+                        compilationFinished.run();
                     }));
                 });
             }

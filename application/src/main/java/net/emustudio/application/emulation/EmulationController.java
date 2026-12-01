@@ -3,6 +3,7 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -50,10 +51,18 @@ public final class EmulationController implements Closeable {
         }
     }
 
+    private static final class CpuExecutionFailure extends CompletionException {
+        private final CPU.RunState state;
+
+        CpuExecutionFailure(Throwable cause, CPU.RunState state) {
+            super(cause);
+            this.state = state;
+        }
+    }
+
     private static final class Task {
         final Operation operation;
         final CompletableFuture<CPU.RunState> result;
-        final CompletableFuture<Void> published = new CompletableFuture<>();
         private Thread runner;
         private boolean interrupted;
 
@@ -369,13 +378,26 @@ public final class EmulationController implements Closeable {
     }
 
     public CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location) {
+        return compile(compilation, location, null);
+    }
+
+    /** Compiles the editor's saved source and publishes its mappings before completing the command. */
+    public CompletableFuture<CPU.RunState> compileSource(Runnable compilation) {
+        return compile(compilation, null, compiler);
+    }
+
+    private CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location, Compiler mappingCompiler) {
         Objects.requireNonNull(compilation);
         return command(result -> {
             requirePaused();
             cancelTimer();
             launch(Operation.COMPILATION, result, () -> {
-                compilation.run();
-                resetCpu(location);
+                Runnable compileAndReset = () -> {
+                    compilation.run();
+                    resetCpu(location);
+                };
+                if (debugger == null) compileAndReset.run();
+                else debugger.runCompilation(compileAndReset, mappingCompiler);
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
         });
@@ -405,7 +427,9 @@ public final class EmulationController implements Closeable {
             returned = invokeOperation(task, operation);
         } catch (Throwable problem) {
             failure = problem instanceof CompletionException && problem.getCause() != null ? problem.getCause() : problem;
-            returned = task.operation.isMutation() ? previousState : failureState(failure);
+            if (task.operation.isMutation()) returned = previousState;
+            else if (problem instanceof CpuExecutionFailure) returned = ((CpuExecutionFailure) problem).state;
+            else returned = AbstractCPU.classifyExecutionFailure(failure);
         } finally {
             task.exit();
             Thread.interrupted();
@@ -420,20 +444,23 @@ public final class EmulationController implements Closeable {
         Runnable action = () -> {
             try {
                 returned[0] = Objects.requireNonNull(operation.call());
-            } catch (Exception problem) {
+            } catch (Exception | Error problem) {
+                if (!task.operation.isMutation() && cpu instanceof AbstractCPU) {
+                    // The CPU publishes its stop reason before rethrowing the original failure.
+                    CPU.RunState reason = cpuContext.getRunState();
+                    if (reason == CPU.RunState.STATE_STOPPED_ADDR_FALLOUT || reason == CPU.RunState.STATE_STOPPED_BAD_INSTR) {
+                        throw new CpuExecutionFailure(problem, reason);
+                    }
+                }
+                if (problem instanceof Error) throw (Error) problem;
                 throw new CompletionException(problem);
             }
         };
-        if (debugger == null) action.run();
-        else if (task.operation == Operation.COMPILATION) debugger.runCompilation(action, task.published);
-        else if (task.operation.isMutation()) debugger.runMutation(action, task.published);
-        else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action, task.published);
-        else debugger.runExecution(action, task.published);
+        if (debugger == null || task.operation == Operation.COMPILATION) action.run();
+        else if (task.operation.isMutation()) debugger.runMutation(action);
+        else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action);
+        else debugger.runExecution(action);
         return returned[0];
-    }
-
-    private CPU.RunState failureState(Throwable failure) {
-        return failure instanceof IndexOutOfBoundsException || failure.getCause() instanceof IndexOutOfBoundsException ? CPU.RunState.STATE_STOPPED_ADDR_FALLOUT : CPU.RunState.STATE_STOPPED_BAD_INSTR;
     }
 
     private void finished(Task task, CPU.RunState returned, Throwable failure) {
@@ -447,7 +474,6 @@ public final class EmulationController implements Closeable {
             pending = null;
         }
         publish(returned, true);
-        task.published.complete(null);
         if (failure == null) task.result.complete(state);
         else task.result.completeExceptionally(failure);
         if (pending != null) finishPending();

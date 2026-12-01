@@ -107,11 +107,13 @@ use that controller for memory and compiler mutations too. It also implements `P
 the authority the context pool consults before letting two plugins share a
 context.
 
-PluginLoader:: Loads plugin JARs into a dedicated `URLClassLoader` (including
-each JAR's declared `Class-Path` dependencies), scans the classes and returns
-the single loadable main class for each configured JAR — the one that is
-annotated `@PluginRoot` and implements the `Plugin` contract. The
-`VirtualComputer` owns that class loader and closes it during shutdown.
+PluginLoader:: Uses one `URLClassLoader` per machine. Its parent supplies the
+application's bundled libraries. The loader resolves declared
+`Plugin-Dependencies` transitively from the configured plugin root, using
+Gradle-generated entries such as `cpu:8080-cpu`. Plugin JARs with a manifest
+`Class-Path` are rejected. Each configured JAR supplies one main class
+annotated `@PluginRoot` that implements `Plugin`. The `VirtualComputer`
+constructs the configured plugins and closes the class loader during shutdown.
 
 ContextPool:: The mediator through which plugins communicate. Plugins *register*
 the contexts they provide and *request* the contexts they need; the pool matches

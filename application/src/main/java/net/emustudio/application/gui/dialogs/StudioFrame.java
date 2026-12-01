@@ -88,8 +88,11 @@ public class StudioFrame extends JFrame {
         );
         this.sourceNavigation = emulatorPanel.getDebuggerPanel()
                 .flatMap(panel -> computer.getDebugger().map(session ->
-                        new SourceNavigation(computer.getCompiler().orElse(null), session, editor, panel)))
+                        new SourceNavigation(session, editor, panel)))
                 .orElse(null);
+        if (sourceNavigation != null) {
+            editorPanel.getCompileAction().setCompilationFinished(sourceNavigation::compilationFinished);
+        }
 
         this.saveFileAsAction = new SaveFileAsAction(editor, this::updateWindowTitle);
         this.closeTabAction = new CloseTabAction(editor, this::updateWindowTitle);
