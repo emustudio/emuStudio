@@ -15,7 +15,7 @@ since 2007.
 
 ## Available emulators
 
-* [MITS Altair8800](https://www.emustudio.net/documentation/user/altair8800/)
+* [MITS Altair 8800](https://www.emustudio.net/documentation/user/altair8800/) (8080 and Z80 configurations)
 
 * [Manchester SSEM](https://www.emustudio.net/documentation/user/ssem/)
 
@@ -24,6 +24,10 @@ since 2007.
 * [Random Access Stored Program (RASP)](https://www.emustudio.net/documentation/user/rasp/)
 
 * [BrainDuck (brainfuck interpreter)](https://www.emustudio.net/documentation/user/brainduck/)
+
+* [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/) (requires a ROM)
+
+* [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) (requires arcade ROMs)
 
 # License
 
