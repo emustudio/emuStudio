@@ -147,7 +147,8 @@ public class StudioFrame extends JFrame {
     }
 
     private void initComponents() {
-        setIconImage(Optional.ofNullable(loadIcon("/net/emustudio/application/gui/icons/favicon.png"))
+        String windowIcon = System.getProperty("os.name", "").startsWith("Windows") ? "logo.png" : "favicon.png";
+        setIconImage(Optional.ofNullable(loadIcon("/net/emustudio/application/gui/icons/" + windowIcon))
                 .filter(ImageIcon.class::isInstance)
                 .map(ImageIcon.class::cast)
                 .map(ImageIcon::getImage)
