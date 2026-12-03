@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -65,13 +66,11 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         try {
             int banksCount = settings.getInt("banksCount").orElse(1);
             if (banksCount <= 0) {
-                if (guiNotSupported) throw new PluginInitializationException("banksCount must be positive");
                 LOGGER.warn("Banks count <= 0. Resetting to 1");
                 banksCount = 1;
             }
             int bankCommon = settings.getInt("commonBoundary").orElse(0);
             if (bankCommon < 0) {
-                if (guiNotSupported) throw new PluginInitializationException("commonBoundary must be nonnegative");
                 LOGGER.warn("Common boundary < 0. Resetting to 0");
                 bankCommon = 0;
             }
@@ -179,31 +178,29 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         }
     }
 
-    private void loadImages() throws PluginInitializationException {
+    private void loadImages() {
         for (int i = 0; ; i++) {
-            Optional<Path> imageName = settings.getString("imageName" + i).map(Path::of);
-            if (imageName.isEmpty()) break;
-            Path image = imageName.get();
             try {
+                Optional<Path> imageName = settings.getString("imageName" + i).map(Path::of);
                 Optional<Integer> imageAddress = settings.getInt("imageAddress" + i);
-                if (imageAddress.isEmpty() && MemoryImageLoader.requiresLoadAddress(MemoryImageLoader.formatOf(image))) {
-                    throw new IllegalArgumentException("Set imageAddress" + i + " for a raw binary image");
+                Optional<Integer> imageBank = settings.getInt("imageBank" + i);
+
+                if (imageName.isPresent() && imageAddress.isPresent()) {
+                    loadImage(imageName.get(), imageAddress.get(), imageBank.orElse(0));
+                } else {
+                    break;
                 }
-                loadImage(image, imageAddress.orElse(0), settings.getInt("imageBank" + i).orElse(0));
-            } catch (IOException | RuntimeException e) {
-                if (guiNotSupported) {
-                    throw new PluginInitializationException("Cannot load memory image " + image + ": " + e.getMessage(), e);
-                }
-                LOGGER.error("Could not load memory image {}", image, e);
+            } catch (NumberFormatException e) {
+                LOGGER.error("Could not parse image address or bank", e);
+            } catch (FileNotFoundException e) {
+                LOGGER.error("Could not load image {}", settings.getString("imageName" + i), e);
+            } catch (Exception e) {
+                LOGGER.error("Could not load image due to unknown reason", e);
             }
         }
-        if (guiNotSupported) context.selectBank(0);
     }
 
     public void loadImage(Path imagePath, int address, int bank) throws IOException {
-        if (bank < 0 || bank >= context.getBanksCount()) {
-            throw new IllegalArgumentException("Invalid memory image bank " + bank);
-        }
         MemoryImageLoader.MemoryBank memoryBank = MemoryImageLoader.MemoryBank.of(bank, address);
         MemoryImageLoader.load(imagePath, context, memoryBank);
     }

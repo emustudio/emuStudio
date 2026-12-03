@@ -78,10 +78,6 @@ public class TerminalSettings {
         return inputPath;
     }
 
-    public boolean isInputConfigured() {
-        return settings.getString(KEY_INPUT_FILE_NAME).isPresent();
-    }
-
     public void setInputPath(Path inputPath) {
         this.inputPath = inputPath;
     }
@@ -149,14 +145,7 @@ public class TerminalSettings {
             );
         }
 
-        if (!guiSupported && (columns <= 0 || rows <= 0)) {
-            throw new IllegalArgumentException("Terminal columns and rows must be positive");
-        }
-        if (!guiSupported && inputReadDelayMillis < 0) {
-            throw new IllegalArgumentException("Terminal inputReadDelayMillis must be nonnegative");
-        }
-        if (inputPath.toAbsolutePath().normalize().equals(outputPath.toAbsolutePath().normalize())) {
-            if (!guiSupported) throw new IllegalArgumentException("Terminal input and output must use different files");
+        if (inputPath.toString().equals(outputPath.toString())) {
             LOGGER.error("VT100 Terminal settings: Input path is not allowed to be equal to the output path. Setting to default.");
             this.inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
             this.outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);

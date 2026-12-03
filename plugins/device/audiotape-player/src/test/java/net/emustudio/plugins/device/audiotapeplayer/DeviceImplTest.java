@@ -67,7 +67,6 @@ public class DeviceImplTest {
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(noGui));
         expect(settings.getBoolean(SettingsDialog.SETTINGS_KEY_SHOW_GUI_AT_STARTUP)).andStubReturn(Optional.of(false));
         expect(settings.getArray(SettingsDialog.SETTINGS_KEY_EVENTS)).andReturn(List.of("LOAD_TAPE:" + tape, "PLAY:"));
-        expect(settings.getString("inputFileName")).andReturn(Optional.empty());
         replay(cpu, lineIn, contexts, api, settings);
 
         DeviceImpl device = new DeviceImpl(1L, api, settings);

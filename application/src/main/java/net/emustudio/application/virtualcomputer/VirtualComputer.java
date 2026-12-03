@@ -31,7 +31,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -121,8 +120,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
         try {
             Map<Long, PluginMeta> plugins = constructPlugins(
-                    loadResult.getPluginClasses(), pluginConfigs, applicationApi, appSettings, computerConfig::save,
-                    computerConfig::getOverriddenSettings
+                    loadResult.getPluginClasses(), pluginConfigs, applicationApi, appSettings, computerConfig::save
             );
             return new LoadedPlugins(loadResult.getClassLoader(), plugins);
         } catch (InvalidPluginException | RuntimeException | Error failure) {
@@ -139,17 +137,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             AppSettings appSettings,
             Runnable save
     ) throws InvalidPluginException {
-        return constructPlugins(pluginClassesByFile, pluginConfigs, applicationApi, appSettings, save, plugin -> Set.of());
-    }
-
-    private static Map<Long, PluginMeta> constructPlugins(
-            Map<File, Class<Plugin>> pluginClassesByFile,
-            List<PluginConfig> pluginConfigs,
-            ApplicationApi applicationApi,
-            AppSettings appSettings,
-            Runnable save,
-            Function<PluginConfig, Set<String>> overrides
-    ) throws InvalidPluginException {
         long pluginFileCount = pluginConfigs.stream().map(c -> c.getPluginPath().toFile()).distinct().count();
         if (pluginClassesByFile.size() != pluginFileCount) {
             throw new InvalidPluginException("Plugin class count does not match plugin configuration count");
@@ -165,8 +152,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                     throw new InvalidPluginException("Missing loaded plugin class for " + pluginConfig.getPluginPath());
                 }
                 PluginSettings pluginSettings = new PluginSettingsImpl(
-                        pluginConfig.getPluginSettings(), appSettings, save, overrides.apply(pluginConfig),
-                        pluginConfig.getPluginName()
+                        pluginConfig.getPluginSettings(), appSettings, save
                 );
 
                 if (!doesImplement(pluginClass, pluginInterfaces.get(pluginConfig.getPluginType()))) {
@@ -325,14 +311,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     @Override
     public void close() {
         closeAndReportFailures().forEach(failure -> LOGGER.error("Could not close virtual computer", failure));
-    }
-
-    public void validateOverrides() {
-        for (PluginMeta plugin : pluginsById.values()) {
-            if (plugin.pluginSettings instanceof PluginSettingsImpl) {
-                ((PluginSettingsImpl) plugin.pluginSettings).validateOverrides();
-            }
-        }
     }
 
     /** Closes the machine and returns the failures encountered while releasing its resources. */

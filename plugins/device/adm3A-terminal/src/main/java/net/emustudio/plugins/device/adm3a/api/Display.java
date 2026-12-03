@@ -62,9 +62,6 @@ public interface Display extends AutoCloseable, Cursor.LineRoller {
 
     void reset();
 
-    @Override
-    void close();
-
     void write(byte data);
 
     Point getCursorPoint();

@@ -68,7 +68,7 @@ public class KeyboardFromFileTest {
     }
 
     @Test
-    public void testProcessRejectsMissingConfiguredInput() throws IOException {
+    public void testProcessNonExistentFileDoesNotThrow() throws IOException {
         Files.deleteIfExists(inputFile);
 
         TerminalSettings settings = TerminalSettingsTestHelper.createNoGuiSettings(
@@ -78,7 +78,7 @@ public class KeyboardFromFileTest {
         List<Byte> received = new ArrayList<>();
         keyboard.addOnKeyHandler(received::add);
 
-        assertThrows(IllegalArgumentException.class, keyboard::process);
+        keyboard.process();
         assertTrue(received.isEmpty());
     }
 

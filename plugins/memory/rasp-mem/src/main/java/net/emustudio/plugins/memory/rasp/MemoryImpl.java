@@ -3,7 +3,6 @@
 package net.emustudio.plugins.memory.rasp;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
@@ -14,11 +13,7 @@ import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import net.emustudio.plugins.memory.rasp.gui.MemoryGui;
 
 import javax.swing.*;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings("unused")
 @PluginRoot(
@@ -42,36 +37,6 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             pool.register(pluginID, context, RaspMemoryContext.class);
             pool.register(pluginID, context, MemoryContext.class);
         });
-    }
-
-    @Override
-    public void initialize() throws PluginInitializationException {
-        var image = settings.getString("imageName0");
-        if (image.isPresent()) {
-            try {
-                context.deserialize(image.get(), applicationApi::setProgramLocation);
-            } catch (IOException | ClassNotFoundException | RuntimeException e) {
-                throw new PluginInitializationException("Cannot load RASP image " + image.get(), e);
-            }
-        }
-    }
-
-    @Override
-    public CompletableFuture<Void> startAutomation() {
-        try {
-            var dataFile = settings.getString("dataFileName").map(Path::of);
-            if (dataFile.isPresent()) {
-                int address = settings.getInt("dataAddress").orElse(0);
-                var lines = Files.readAllLines(dataFile.get());
-                if (address < 0 || lines.size() > Integer.MAX_VALUE - address) {
-                    throw new IOException("Invalid RASP dataAddress " + address);
-                }
-                for (String line : lines) context.write(address++, Integer.decode(line.strip()));
-            }
-            return CompletableFuture.completedFuture(null);
-        } catch (IOException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
-        }
     }
 
     @Override

@@ -191,11 +191,8 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
 
     @Override
     public synchronized void close() {
-        try {
-            flushSamples();
-        } finally {
-            primarySink.close();
-        }
+        flushSamples();
+        primarySink.close();
     }
 
     private long cyclesUntilNextSample() {

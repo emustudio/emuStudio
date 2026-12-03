@@ -64,18 +64,8 @@ public final class MemoryImageLoader {
                     }
                 }
 
-                private void write(int address, byte[] bytes) throws IOException {
-                    int boundary = bank.bank == 0 ? 0 : memory.getCommonBoundary();
-                    if (bank.bank != 0 && address < boundary && bytes.length > boundary - address) {
-                        if (bytes.length > memory.getSize() - address) {
-                            throw new IOException("Image data at address " + address + " exceeds memory size");
-                        }
-                        int split = boundary - address;
-                        memory.write(address, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, 0, split)));
-                        memory.write(boundary, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, split, bytes.length)));
-                    } else {
-                        memory.write(address, Numbers.nativeBytesToBytes(bytes));
-                    }
+                private void write(int address, byte[] bytes) {
+                    memory.write(address, Numbers.nativeBytesToBytes(bytes));
                 }
             });
         } catch (IOException | RuntimeException e) {

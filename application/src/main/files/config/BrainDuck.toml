@@ -33,6 +33,7 @@ type = "DEVICE"
 
 [DEVICE.settings]
 outputFileName = "vt100-terminal.out"
+inputFileName = "vt100-terminal.in"
 inputReadDelayMillis = 0
 columns = 130
 rows = 50

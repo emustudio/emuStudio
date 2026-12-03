@@ -121,6 +121,7 @@ type = "DEVICE"
 
 [DEVICE.settings]
 outputFileName = "adm3A-terminal.out"
+inputFileName = "adm3A-terminal.in"
 alwaysOnTop = true
 inputReadDelayMillis = 0
 halfDuplex = false

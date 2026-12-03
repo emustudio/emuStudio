@@ -15,14 +15,10 @@ import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
-import javax.imageio.ImageIO;
 import javax.swing.JFrame;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.CompletableFuture;
 
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
@@ -46,8 +42,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     private int attachedPorts;
     private MemoryContext<Byte> memory;
     private FrameClock frameClock;
-    private Path screenOutput;
-    private AudioCapture audioCapture;
     private volatile DisplayWindow window;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
@@ -119,56 +113,21 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     @Override
     public void play(Sample sample, boolean loop) {
         sound.play(sample, loop);
-        if (audioCapture != null) audioCapture.play(sample, loop);
     }
 
     @Override
     public void stop(Sample sample) {
         sound.stop(sample);
-        if (audioCapture != null) audioCapture.stop(sample);
     }
 
     @Override
     public void stopAll() {
         sound.stopAll();
-        if (audioCapture != null) audioCapture.stopAll();
     }
 
     @Override
     public void reset() {
         hardware.reset();
-    }
-
-    @Override
-    public CompletableFuture<Void> startAutomation() {
-        try {
-            var input = settings.getString("controlsFileName").map(Path::of);
-            if (input.isPresent()) {
-                for (String line : Files.readAllLines(input.get())) {
-                    switch (line.strip()) {
-                        case "COIN": hardware.setInput1(SpaceInvadersHardware.COIN, true); break;
-                        case "START_1": hardware.setInput1(SpaceInvadersHardware.START_1, true); break;
-                        case "START_2": hardware.setInput1(SpaceInvadersHardware.START_2, true); break;
-                        case "FIRE": hardware.setInput1(SpaceInvadersHardware.FIRE, true); break;
-                        case "LEFT": hardware.setInput1(SpaceInvadersHardware.LEFT, true); break;
-                        case "RIGHT": hardware.setInput1(SpaceInvadersHardware.RIGHT, true); break;
-                        case "TILT": hardware.setInput2(SpaceInvadersHardware.TILT, true); break;
-                        case "": break;
-                        default: throw new IOException("Unknown cabinet control '" + line + "' in " + input.get());
-                    }
-                }
-            }
-            var audioOutput = settings.getString("audioFileName").map(Path::of);
-            if (audioOutput.isPresent()) {
-                audioCapture = new AudioCapture(audioOutput.get(), soundSamplesDirectory, cpu::getCPUFrequency,
-                        sound.getVolumePercent(), SOUND_SAMPLE_RATE);
-                cpu.addPassedCyclesListener(audioCapture);
-            }
-            screenOutput = settings.getString("screenFileName").map(Path::of).orElse(null);
-            return CompletableFuture.completedFuture(null);
-        } catch (IOException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
-        }
     }
 
     @Override
@@ -184,22 +143,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
             attachedPorts = 0;
         }
         sound.close();
-        if (audioCapture != null) {
-            cpu.removePassedCyclesListener(audioCapture);
-            audioCapture.close();
-        }
         if (window != null) {
             window.dispose();
             window = null;
-        }
-        if (screenOutput != null) {
-            BufferedImage image = new BufferedImage(DisplayPanel.WIDTH, DisplayPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
-            DisplayPanel.renderPixels(memory, colorOverlay, image);
-            try (var output = Files.newOutputStream(screenOutput)) {
-                if (!ImageIO.write(image, "png", output)) throw new IOException("PNG encoder unavailable");
-            } catch (IOException e) {
-                throw new UncheckedIOException("Cannot write display capture " + screenOutput, e);
-            }
         }
     }
 

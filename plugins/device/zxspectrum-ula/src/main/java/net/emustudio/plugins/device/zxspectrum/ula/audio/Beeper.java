@@ -232,9 +232,9 @@ public class Beeper implements AutoCloseable {
 
     @Override
     public void close() {
-        try (AudioSink recording = recordingSink; AudioSink primary = primarySink) {
-            rwl.lockWrite(this::flushSamples);
-        }
+        rwl.lockWrite(this::flushSamples);
+        primarySink.close();
+        recordingSink.close();
     }
 
     private void writeSample(short sampleValue) {

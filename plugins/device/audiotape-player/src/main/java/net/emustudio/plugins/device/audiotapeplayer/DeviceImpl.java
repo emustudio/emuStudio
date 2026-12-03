@@ -12,13 +12,10 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.plugins.device.audiotapeplayer.gui.SettingsDialog;
 import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerGui;
 
 import javax.swing.*;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -70,29 +67,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public CompletableFuture<Void> startAutomation() {
         List<String> events = settings.getArray(SettingsDialog.SETTINGS_KEY_EVENTS);
-        var parsed = AutomationEvent.deserializeAll(events);
-        if (parsed.size() != events.size()) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid audio tape automationEvents entry"));
-        }
-        var input = settings.getString("inputFileName");
-        if (input.isPresent()) {
-            if (!events.isEmpty()) {
-                return CompletableFuture.failedFuture(new IllegalArgumentException(
-                        "Specify either audio tape inputFileName or automationEvents"));
-            }
-            parsed = List.of(new AutomationEvent(AutomationEvent.Type.LOAD_TAPE, input.get()),
-                    new AutomationEvent(AutomationEvent.Type.PLAY));
-        }
-        for (AutomationEvent event : parsed) {
-            if (event.getType() == AutomationEvent.Type.LOAD_TAPE) {
-                Path path = Path.of(event.getParameter());
-                if (!Files.isRegularFile(path) || !Files.isReadable(path)
-                        || FileLoader.Format.fromPath(path).filter(FileLoader.Format::isTape).isEmpty()) {
-                    return CompletableFuture.failedFuture(new IllegalArgumentException("Cannot read TAP/TZX file " + path));
-                }
-            }
-        }
-        return automationController.play(parsed);
+        return automationController.play(AutomationEvent.deserializeAll(events));
     }
 
     @Override

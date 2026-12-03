@@ -18,12 +18,6 @@ import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.JFrame;
-import java.io.BufferedOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntPredicate;
@@ -83,35 +77,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
     }
 
-    private AudioSink openAudio() throws PluginInitializationException {
-        var path = settings.getString("audioFileName").map(Path::of);
-        if (path.isPresent()) {
-            try {
-                OutputStream stream = new BufferedOutputStream(Files.newOutputStream(path.get()));
-                return new AudioSink() {
-                    @Override
-                    public void accept(byte[] pcm, int length) {
-                        try {
-                            stream.write(pcm, 0, length);
-                        } catch (IOException e) {
-                            throw new UncheckedIOException("Cannot write AY audio " + path.get(), e);
-                        }
-                    }
-
-                    @Override
-                    public void close() {
-                        try {
-                            stream.close();
-                        } catch (IOException e) {
-                            throw new UncheckedIOException("Cannot close AY audio " + path.get(), e);
-                        }
-                    }
-                };
-            } catch (IOException e) {
-                throw new PluginInitializationException("Cannot open AY audio output " + path.get(), e);
-            }
-        }
-        if (!guiSupported) return AudioSink.NULL;
+    private AudioSink openAudio() {
         try {
             return AudioSink.open(DEFAULT_SAMPLE_RATE, Ay38910Chip.CHANNELS);
         } catch (LineUnavailableException | IllegalArgumentException e) {

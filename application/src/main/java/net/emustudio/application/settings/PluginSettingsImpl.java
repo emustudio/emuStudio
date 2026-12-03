@@ -8,8 +8,6 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -21,22 +19,11 @@ public class PluginSettingsImpl implements PluginSettings {
     private final Config config;
     private final PluginSettings application;
     private final Runnable save;
-    private final Set<String> overrides;
-    private final ConcurrentHashMap<String, String> pendingOverrides = new ConcurrentHashMap<>();
-    private final String target;
 
     public PluginSettingsImpl(Config config, PluginSettings application, Runnable save) {
-        this(config, application, save, Set.of(), "");
-    }
-
-    public PluginSettingsImpl(Config config, PluginSettings application, Runnable save,
-                              Set<String> overrides, String target) {
         this.config = Objects.requireNonNull(config);
         this.application = Objects.requireNonNull(application);
         this.save = Objects.requireNonNull(save);
-        this.overrides = Set.copyOf(overrides);
-        overrides.forEach(key -> pendingOverrides.put(key, ""));
-        this.target = target;
     }
 
     @Override
@@ -44,7 +31,7 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getString(applicationKey(key));
         }
-        return validateOverride(key, get(key, String.class), "string");
+        return get(key, String.class);
     }
 
     @Override
@@ -52,7 +39,7 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getBoolean(applicationKey(key));
         }
-        return validateOverride(key, get(key, Boolean.class), "boolean");
+        return get(key, Boolean.class);
     }
 
     @Override
@@ -60,10 +47,9 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getInt(applicationKey(key));
         }
-        Optional<Integer> value = getIntegral(key)
-                .filter(number -> number.longValue() == number.intValue())
+        return getIntegral(key)
+                .filter(value -> value.longValue() == value.intValue())
                 .map(Number::intValue);
-        return validateOverride(key, value, "32-bit integer");
     }
 
     @Override
@@ -71,7 +57,7 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getLong(applicationKey(key));
         }
-        return validateOverride(key, getIntegral(key).map(Number::longValue), "integer");
+        return getIntegral(key).map(Number::longValue);
     }
 
     @Override
@@ -79,7 +65,7 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getDouble(applicationKey(key));
         }
-        return validateOverride(key, get(key, Number.class).map(Number::doubleValue), "number");
+        return get(key, Number.class).map(Number::doubleValue);
     }
 
     @Override
@@ -87,11 +73,11 @@ public class PluginSettingsImpl implements PluginSettings {
         if (isApplicationKey(key)) {
             return application.getArray(applicationKey(key));
         }
-        Optional<List<String>> value = get(key, List.class)
+        return get(key, List.class)
                 .<List<?>>map(list -> list)
                 .filter(PluginSettingsImpl::isStringList)
-                .map(list -> list.stream().map(String.class::cast).collect(Collectors.toList()));
-        return validateOverride(key, value, "array of strings").orElse(List.of());
+                .map(list -> list.stream().map(String.class::cast).collect(Collectors.toList()))
+                .orElse(List.of());
     }
 
     @Override
@@ -129,23 +115,6 @@ public class PluginSettingsImpl implements PluginSettings {
 
     private Optional<Number> getIntegral(String key) {
         return get(key, Number.class).filter(value -> value instanceof Integer || value instanceof Long);
-    }
-
-    private <T> Optional<T> validateOverride(String key, Optional<T> value, String expected) {
-        if (overrides.contains(key)) {
-            if (value.isPresent()) pendingOverrides.remove(key);
-            else pendingOverrides.computeIfPresent(key, (k, previous) -> expected);
-        }
-        return value;
-    }
-
-    public void validateOverrides() {
-        pendingOverrides.forEach((key, expected) -> {
-            String setting = "--set " + target + "." + key;
-            throw new IllegalArgumentException(expected.isEmpty()
-                    ? setting + " is not used by this plugin in this run"
-                    : setting + " requires " + expected);
-        });
     }
 
     private static boolean isSupported(Object value) {

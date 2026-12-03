@@ -124,6 +124,7 @@ alwaysOnTop = true
 inputReadDelayMillis = 0
 halfDuplex = false
 outputFileName = "adm3A-terminal.out"
+inputFileName = "adm3A-terminal.in"
 font = "original"
 
 [[DEVICE]]

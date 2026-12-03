@@ -40,7 +40,6 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     private EmulatorEngine engine;
     private CPUContext.CPUListener automationListener;
     private boolean snapshotPending;
-    private Path snapshotPath;
 
     public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -57,7 +56,6 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     @Override
     public CompletableFuture<Void> startAutomation() {
-        snapshotPath = Path.of(settings.getString("snapshotFileName").orElse("ssem.out"));
         automationListener = new CPUContext.CPUListener() {
             private boolean running;
 
@@ -81,9 +79,9 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         if (snapshotPending) {
             // Machine teardown reaches the CPU after the devices stop and before memory is released.
             try {
-                writeAutomationSnapshot(snapshotPath);
+                writeAutomationSnapshot(Path.of(settings.getString("snapshotFileName").orElse("ssem.out")));
             } catch (IOException failure) {
-                throw new UncheckedIOException("Could not write SSEM snapshot " + snapshotPath, failure);
+                throw new UncheckedIOException("Could not write SSEM snapshot", failure);
             }
         }
     }

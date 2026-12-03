@@ -121,8 +121,8 @@ public class TerminalSettingsTest {
     public void testGuiNotSupportedWhenNoGui() {
         PluginSettings pluginSettings = createNiceMock(PluginSettings.class);
         expect(pluginSettings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(true));
-        expect(pluginSettings.getString(anyString())).andStubReturn(Optional.empty());
-        expect(pluginSettings.getInt(anyString())).andStubReturn(Optional.empty());
+        expect(pluginSettings.getString(anyString())).andStubReturn(Optional.of(TerminalSettings.DEFAULT_INPUT_FILE_NAME));
+        expect(pluginSettings.getInt(anyString())).andStubReturn(Optional.of(0));
         replay(pluginSettings);
 
         TerminalSettings noGuiSettings = new TerminalSettings(pluginSettings, dialogs);

@@ -163,12 +163,12 @@ public class Drive {
         }
 
         umount();
+        this.mountedImage = imagePath;
         Set<OpenOption> optionSet = new HashSet<>();
         optionSet.add(StandardOpenOption.READ);
         optionSet.add(StandardOpenOption.WRITE);
 
         imageChannel = Files.newByteChannel(imagePath, optionSet);
-        this.mountedImage = imagePath;
     }
 
     public boolean isMounted() {

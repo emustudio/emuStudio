@@ -102,28 +102,27 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public CompletableFuture<Void> startAutomation() {
+        var input = settings.getString("inputFileName").map(Path::of);
+        var output = settings.getString("outputFileName");
         try {
-            var input = settings.getString("inputFileName").map(Path::of);
-            var output = settings.getString("outputFileName").map(Path::of);
             if (input.isPresent()) {
-                if (output.isPresent() && Files.exists(output.get()) && Files.isSameFile(input.get(), output.get())) {
+                if (output.isPresent() && Files.exists(Path.of(output.get()))
+                        && Files.isSameFile(input.get(), Path.of(output.get()))) {
                     throw new IOException("Tape input and output require different files");
                 }
                 List<String> symbols = Files.readAllLines(input.get());
                 context.clear();
-                for (int i = 0; i < symbols.size(); i++) {
-                    context.setSymbolAt(i, TapeSymbol.guess(symbols.get(i)));
-                }
+                for (int i = 0; i < symbols.size(); i++) context.setSymbolAt(i, TapeSymbol.guess(symbols.get(i)));
             }
-            if (output.isPresent()) {
-                context.startLoggingSymbols(output.get());
-            } else if (!guiSupported && input.isEmpty()) {
-                context.startLoggingSymbols();
-            }
-            return CompletableFuture.completedFuture(null);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             return CompletableFuture.failedFuture(e);
         }
+        if (output.isPresent()) {
+            context.startLoggingSymbols(output.get());
+        } else if (!guiSupported) {
+            context.startLoggingSymbols();
+        }
+        return CompletableFuture.completedFuture(null);
     }
 
     @Override
