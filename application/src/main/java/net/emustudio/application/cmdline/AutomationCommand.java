@@ -47,6 +47,10 @@ public class AutomationCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        if (!gui) {
+            // AWT caches headless mode when first used, including during plugin construction.
+            System.setProperty("java.awt.headless", "true");
+        }
         runner.configureDirectories();
         Dialogs dialogs = new DialogsNoGui();
         DialogsGui guiDialogs = null;
