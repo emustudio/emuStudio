@@ -23,6 +23,8 @@ import picocli.CommandLine;
 
 import javax.swing.JOptionPane;
 import java.awt.*;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -72,6 +74,15 @@ public class AutomationCommand implements Callable<Integer> {
                 dialogs = guiDialogs;
             }
 
+            if (waitForFinishMillis < Automation.DONT_WAIT) {
+                throw new IllegalArgumentException("--waitmax must be -1 or a nonnegative millisecond count");
+            }
+            if (runner.inputFile != null && (!Files.isRegularFile(runner.inputFile) || !Files.isReadable(runner.inputFile))) {
+                throw new IOException("Cannot read --input-file " + runner.inputFile);
+            }
+            if (runner.configFile != null && (!Files.isRegularFile(runner.configFile) || !Files.isReadable(runner.configFile))) {
+                throw new IOException("Cannot read --computer-file " + runner.configFile);
+            }
             Optional<ComputerConfig> computerConfigOpt = runner.hasComputerSelection() ?
                     runner.loadConfiguration() :
                     (this.gui ? loadComputerConfigFromGui(appConfig, guiDialogs, gui) : Optional.empty());
@@ -128,10 +139,14 @@ public class AutomationCommand implements Callable<Integer> {
         }
     }
 
-    private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) {
-        if (overrides.isEmpty()) return selected;
+    private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) throws IOException {
+        if (runner.inputFile != null && selected.getCompiler().isEmpty()) {
+            selected.close();
+            throw new IllegalArgumentException("--input-file requires a compiler in the selected computer");
+        }
+        if (gui && overrides.isEmpty()) return selected;
         try (ComputerConfig original = selected) {
-            ComputerConfig run = ComputerConfig.loadForRun(original.getPath());
+            ComputerConfig run = ComputerConfig.loadForAutomation(original.getPath());
             try {
                 for (String override : overrides) {
                     int equals = override.indexOf('=');
@@ -147,6 +162,7 @@ public class AutomationCommand implements Callable<Integer> {
                         if (literal.size() != 1 || !literal.contains("value")) throw new IllegalArgumentException();
                         new PluginSettingsImpl(plugin.getPluginSettings(), appSettings, () -> {})
                                 .set(key, literal.get("value"));
+                        run.recordOverriddenSetting(plugin, key);
                     } catch (RuntimeException e) {
                         throw new IllegalArgumentException("Invalid --set value for " + target + "." + key, e);
                     }

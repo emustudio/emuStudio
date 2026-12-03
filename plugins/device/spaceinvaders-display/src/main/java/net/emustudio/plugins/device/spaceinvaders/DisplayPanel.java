@@ -83,13 +83,13 @@ final class DisplayPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
-        renderPixels(image);
+        renderPixels(memory, colorOverlay, image);
         drawImage(graphics, image, getWidth(), getHeight());
     }
 
     BufferedImage captureFrame(int width, int height) {
         BufferedImage pixels = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
-        renderPixels(pixels);
+        renderPixels(memory, colorOverlay, pixels);
         if (width == WIDTH && height == HEIGHT) {
             return pixels;
         }
@@ -100,8 +100,7 @@ final class DisplayPanel extends JPanel {
         return frame;
     }
 
-    private void renderPixels(BufferedImage pixels) {
-        boolean overlay = colorOverlay;
+    static void renderPixels(MemoryContext<Byte> memory, boolean overlay, BufferedImage pixels) {
         for (int y = 0; y < HEIGHT; y++) {
             int on = overlay ? overlayColor(y) : Color.WHITE.getRGB();
             for (int x = 0; x < WIDTH; x++) {

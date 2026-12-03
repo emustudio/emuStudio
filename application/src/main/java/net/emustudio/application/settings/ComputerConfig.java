@@ -12,15 +12,20 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import static java.util.stream.Collectors.toList;
 
 public class ComputerConfig implements Closeable {
     private final FileConfig config;
     private final boolean persistent;
+    private final Map<String, Set<String>> overriddenSettings = new HashMap<>();
 
     public ComputerConfig(FileConfig config) {
         this(config, true);
@@ -31,14 +36,31 @@ public class ComputerConfig implements Closeable {
         this.persistent = persistent;
     }
 
-    public static ComputerConfig loadForRun(Path path) {
+    public static ComputerConfig loadForAutomation(Path path) throws IOException {
+        if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+            throw new IOException("Cannot read computer configuration: " + path);
+        }
         FileConfig config = FileConfig.builder(path).sync().build();
-        config.load();
-        return new ComputerConfig(config, false);
+        try {
+            config.load();
+            return new ComputerConfig(config, false);
+        } catch (RuntimeException e) {
+            config.close();
+            throw new IOException("Cannot load computer configuration " + path, e);
+        }
     }
 
     public void save() {
         if (persistent) config.save();
+    }
+
+    public void recordOverriddenSetting(PluginConfig plugin, String key) {
+        if (persistent) throw new IllegalStateException("CLI settings require a temporary computer configuration");
+        overriddenSettings.computeIfAbsent(plugin.getPluginId(), id -> new HashSet<>()).add(key);
+    }
+
+    public Set<String> getOverriddenSettings(PluginConfig plugin) {
+        return overriddenSettings.getOrDefault(plugin.getPluginId(), Set.of());
     }
 
     public static ComputerConfig load(Path configurationFile) {

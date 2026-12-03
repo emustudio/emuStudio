@@ -79,7 +79,7 @@ public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTape
             punch.write(data & 0xFF);
             punch.flush();
         } catch (IOException e) {
-            detachPunch();
+            throw new java.io.UncheckedIOException("Cannot write paper tape " + punchPath, e);
         }
     }
 
@@ -118,11 +118,13 @@ public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTape
         if (punch != null) {
             try {
                 punch.close();
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException("Cannot close paper tape " + punchPath, e);
+            } finally {
+                punch = null;
+                punchPath = null;
             }
         }
-        punch = null;
-        punchPath = null;
     }
 
     @Override

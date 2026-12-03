@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.audio.AudioSink;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
@@ -17,6 +18,14 @@ import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.BufferedOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.LongSupplier;
 
 @SuppressWarnings("unused")
 @PluginRoot(
@@ -32,6 +41,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private boolean guiIOset = false;
 
     private ULA ula;
+    private ZxSpectrumBus bus;
+    private Path screenOutput;
     private ModelProfile profile;
     private PassedCyclesMediator passedCyclesMediator;
     private DisplayWindow gui;
@@ -44,12 +55,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        ZxSpectrumBus bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
+        bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
         this.profile = bus.getProfile();
         // Bus exposes CPU frequency in kHz (forwarded from CPUContext); convert to Hz for the Beeper
         // sample-rate conversion math, and consult on every sample so a runtime clock change is
         // immediately reflected in audio profile.
-        this.ula = new ULA(bus, Beeper.createDefault(profile, () -> bus.getCPUFrequency() * 1000L));
+        this.ula = new ULA(bus, openBeeper(() -> bus.getCPUFrequency() * 1000L));
         this.passedCyclesMediator = new PassedCyclesMediator(ula, profile);
         bus.addPassedCyclesListener(passedCyclesMediator);
         for (int port = 0; port < 0x100; port++) {
@@ -59,10 +70,48 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         }
     }
 
+    private Beeper openBeeper(LongSupplier frequency) throws PluginInitializationException {
+        var path = settings.getString("audioFileName").map(Path::of);
+        if (path.isEmpty()) {
+            return guiSupported ? Beeper.createDefault(profile, frequency) : Beeper.silent(profile, frequency);
+        }
+        try {
+            OutputStream output = new BufferedOutputStream(Files.newOutputStream(path.get()));
+            AudioSink sink = new AudioSink() {
+                @Override
+                public void accept(byte[] pcm, int length) {
+                    try {
+                        output.write(pcm, 0, length);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException("Cannot write beeper audio " + path.get(), e);
+                    }
+                }
+
+                @Override
+                public void close() {
+                    try {
+                        output.close();
+                    } catch (IOException e) {
+                        throw new UncheckedIOException("Cannot close beeper audio " + path.get(), e);
+                    }
+                }
+            };
+            return new Beeper(profile, sink, Beeper.DEFAULT_SAMPLE_RATE, frequency);
+        } catch (IOException e) {
+            throw new PluginInitializationException("Cannot open beeper audio " + path.get(), e);
+        }
+    }
+
     @Override
     public void reset() {
         ula.reset();
         passedCyclesMediator.reset();
+    }
+
+    @Override
+    public CompletableFuture<Void> startAutomation() {
+        screenOutput = settings.getString("screenFileName").map(Path::of).orElse(null);
+        return CompletableFuture.completedFuture(null);
     }
 
     @Override
@@ -75,6 +124,16 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             gui.destroy();
             gui = null;
             guiIOset = false;
+        }
+        if (screenOutput != null) {
+            byte[] screen = new byte[6912];
+            int base = profile.screenAddressAt(0, 0);
+            for (int i = 0; i < screen.length; i++) screen[i] = bus.readMemoryNotContended(base + i);
+            try {
+                Files.write(screenOutput, screen);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Cannot write Spectrum screen " + screenOutput, e);
+            }
         }
     }
 

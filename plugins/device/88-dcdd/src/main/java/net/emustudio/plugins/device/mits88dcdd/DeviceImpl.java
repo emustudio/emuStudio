@@ -34,7 +34,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final Dialogs dialogs;
     private final boolean guiSupported;
 
-    private Context8080 cpuContext;
     private DriveCollection drives;
     private DiskGui gui;
 
@@ -48,7 +47,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        cpuContext = applicationApi.getContextPool().get(pluginID, Context8080.class);
+        Context8080 cpuContext = applicationApi.getContextPool().get(pluginID, Context8080.class);
         drives = new DriveCollection(cpuContext, diskSettings, dialogs);
 
         StatusPort statusPort = new StatusPort(drives);
@@ -63,7 +62,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                 throw new RuntimeException(e);
             }
         });
-        drives.reset();
+        drives.reset(!guiSupported);
     }
 
     @Override
@@ -92,11 +91,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (gui != null) {
             gui.dispose();
             gui = null;
-        }
-        if (cpuContext != null) {
-            cpuContext.detachDevice(0x8);
-            cpuContext.detachDevice(0x9);
-            cpuContext.detachDevice(0xA);
         }
         if (drives != null) {
             drives.destroy();

@@ -3,6 +3,7 @@
 package net.emustudio.plugins.memory.ram;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
@@ -14,6 +15,7 @@ import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import net.emustudio.plugins.memory.ram.gui.MemoryGui;
 
 import javax.swing.*;
+import java.io.IOException;
 
 @PluginRoot(
         type = PLUGIN_TYPE.MEMORY,
@@ -36,6 +38,18 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         context = new MemoryContextImpl();
         contextPool.register(pluginID, context, RamMemoryContext.class);
         contextPool.register(pluginID, context, MemoryContext.class);
+    }
+
+    @Override
+    public void initialize() throws PluginInitializationException {
+        var image = settings.getString("imageName0");
+        if (image.isPresent()) {
+            try {
+                context.deserialize(image.get());
+            } catch (IOException | ClassNotFoundException | RuntimeException e) {
+                throw new PluginInitializationException("Cannot load RAM image " + image.get(), e);
+            }
+        }
     }
 
     @Override

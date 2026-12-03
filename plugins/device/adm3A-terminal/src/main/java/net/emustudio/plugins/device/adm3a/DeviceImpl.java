@@ -128,11 +128,7 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
             terminalGUI.destroy();
         }
         keyboard.close();
-        try {
-            display.close();
-        } catch (Exception e) {
-            LOGGER.error("Could not close ADM-3A display", e);
-        }
+        display.close();
     }
 
     @Override

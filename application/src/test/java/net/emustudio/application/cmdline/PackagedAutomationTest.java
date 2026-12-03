@@ -2,96 +2,383 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import com.electronwill.nightconfig.core.file.FileNotFoundAction;
+import com.electronwill.nightconfig.toml.TomlParser;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.junit.runners.model.MultipleFailureException;
 
+import javax.imageio.ImageIO;
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
 public class PackagedAutomationTest {
+    private static final String RAM = "Random Access Machine (RAM)";
+    private static final String RASP = "Random-Access Stored Program (RASP)";
+    private static final String SSEM = "SSEM (Baby)";
+    private static final String SPACE_INVADERS = "Space Invaders";
+    private static final String SPECTRUM = "ZX Spectrum 48K + AY";
+    private static final String ALTAIR = "MITS Altair8800";
+    private static final String ALTAIR_Z80 = "MITS Altair8800 (Z80)";
+    private static final String BRAIN_DUCK = "BrainDuck";
+
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
+    private Path installation;
+    private Path runDir;
+    private Path log;
 
-    @Test
-    public void terminalOverridesApplyForOneRun() throws Exception {
-        Path dir = temp.getRoot().toPath();
-        Path config = dir.resolve("brain.toml");
-        Files.copy(installation().resolve("config/BrainDuck.toml"), config);
-        byte[] original = Files.readAllBytes(config);
-        byte[] input = {65, (byte) 0x80, (byte) 0xff};
-        Files.writeString(dir.resolve("echo.b"), ",.,.,.");
-        Files.write(dir.resolve("run.in"), input);
-        run(0, "--computer-file", "brain.toml", "--input-file", "echo.b",
-                "--set", "device:VT100-terminal.inputFileName=\"run.in\"",
-                "--set", "device:0.outputFileName=\"run.out\"");
-        assertArrayEquals(input, Files.readAllBytes(dir.resolve("run.out")));
-
-        Files.write(dir.resolve("vt100-terminal.in"), new byte[]{1, 2, 3});
-        run(0, "--computer-file", "brain.toml", "--input-file", "echo.b");
-        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(dir.resolve("vt100-terminal.out")));
-        assertArrayEquals(original, Files.readAllBytes(config));
-        assertTrue(run(1, "--computer-file", "brain.toml", "--set", "device:99.rows=40")
-                .contains("Unknown --set target device:99"));
-        assertTrue(run(1, "--computer-file", "brain.toml", "--set", "device:0.rows=[")
-                .contains("Invalid --set value for device:0.rows"));
+    @Before
+    public void setUp() throws Exception {
+        assumeFalse("Packaged signal handling is exercised on Unix", System.getProperty("os.name").startsWith("Windows"));
+        installation = Path.of(System.getProperty("emustudio.test.installation"));
+        runDir = temp.newFolder().toPath();
+        log = runDir.resolve("console.log");
     }
 
     @Test
-    public void ramTargetsSeparateTapeInstances() throws Exception {
-        Path dir = temp.getRoot().toPath();
-        Files.writeString(dir.resolve("echo.ram"), "READ 1\nWRITE 1\nHALT\n");
-        Files.writeString(dir.resolve("tape.in"), "42\n");
-        run(0, "--computer-name", "Random Access Machine (RAM)", "--input-file", "echo.ram",
-                "--set", "device:1.inputFileName=\"tape.in\"", "--set", "device:2.outputFileName=\"ram.out\"");
-        assertEquals(List.of("0 42"), Files.readAllLines(dir.resolve("ram.out")));
-    }
-
-    @Test
-    public void altairKeepsDefaultTerminalInputAndAcceptsPaperTapePaths() throws Exception {
-        Path dir = temp.getRoot().toPath();
-        Files.writeString(dir.resolve("adm3A-terminal.in"), "A");
-        Files.writeString(dir.resolve("reader.tape"), "T");
-        Files.writeString(dir.resolve("i8080.asm"), "in 11h\nout 11h\nin 13h\nout 13h\nhlt\n");
-        Files.writeString(dir.resolve("z80.asm"), "in a,(11h)\nout (11h),a\nin a,(13h)\nout (13h),a\nhalt\n");
-        for (String computer : List.of("MITS Altair8800", "MITS Altair8800 (Z80)")) {
-            run(0, "--computer-name", computer, "--input-file", computer.endsWith("(Z80)") ? "z80.asm" : "i8080.asm",
-                    "--set", "device:88-ptr-ptp.readerFileName=\"reader.tape\"",
-                    "--set", "device:88-ptr-ptp.punchFileName=\"punch.tape\"");
-            assertEquals("A", Files.readString(dir.resolve("adm3A-terminal.out")));
-            assertEquals("T", Files.readString(dir.resolve("punch.tape")));
+    public void bundledComputers() throws Exception {
+        Map<String, Scenario> cases = Map.of(
+                BRAIN_DUCK, this::brainDuck,
+                ALTAIR, () -> altair(false),
+                ALTAIR_Z80, () -> altair(true),
+                RAM, this::ram,
+                RASP, this::rasp,
+                SSEM, this::ssem,
+                SPACE_INVADERS, this::spaceInvaders,
+                SPECTRUM, this::spectrum);
+        try (var configs = Files.list(installation.resolve("config"))) {
+            List<String> names = configs.filter(path -> path.toString().endsWith(".toml"))
+                    .map(path -> new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR).<String>get("name"))
+                    .sorted().collect(Collectors.toList());
+            assertEquals(names, cases.keySet().stream().sorted().collect(Collectors.toList()));
         }
+        List<Throwable> failures = new ArrayList<>();
+        for (String name : cases.keySet().stream().sorted().collect(Collectors.toList())) {
+            runDir = temp.newFolder().toPath();
+            log = runDir.resolve("console.log");
+            try {
+                cases.get(name).run();
+            } catch (AssertionError | Exception failure) {
+                failures.add(new AssertionError("Packaged automation failed for " + name + "\n" + console(), failure));
+            }
+        }
+        MultipleFailureException.assertEmpty(failures);
     }
 
-    private static Path installation() {
-        assumeFalse(System.getProperty("os.name").startsWith("Windows"));
-        return Path.of(System.getProperty("emustudio.test.installation"));
+    private void brainDuck() throws Exception {
+        writeSource("echo.b", ",.,.,.");
+        byte[] first = {0x41, (byte) 0x80, (byte) 0xff};
+        Files.write(runDir.resolve("first.in"), first);
+        Path config = runDir.resolve("computer.toml");
+        Files.copy(installation.resolve("config/BrainDuck.toml"), config);
+        Files.writeString(config, Files.readString(config).replace(
+                "outputFileName = \"vt100-terminal.out\"", "outputFileName = \"configured.out\""));
+        byte[] configBefore = Files.readAllBytes(config);
+        normal("--computer-file", "computer.toml", "--input-file", "echo.b",
+                "--set", file("device:0.inputFileName", "first.in"),
+                "--set", file("device:0.outputFileName", "first.out"));
+        assertArrayEquals(first, read("first.out"));
+        assertFalse(Files.exists(runDir.resolve("configured.out")));
+
+        byte[] second = {0x55, (byte) 0xfe, 0x7f};
+        Files.write(runDir.resolve("second.in"), second);
+        normal("--computer-file", "computer.toml", "--input-file", "echo.b",
+                "--set", file("device:VT100-terminal.inputFileName", "second.in"));
+        assertArrayEquals(second, read("configured.out"));
+        assertArrayEquals(first, read("first.out"));
+        assertArrayEquals(configBefore, Files.readAllBytes(config));
     }
 
-    private String run(int expected, String... options) throws Exception {
-        Path log = temp.getRoot().toPath().resolve("console.log");
-        List<String> command = new ArrayList<>(List.of(installation().resolve("emuStudio").toString(),
-                "automation", "--no-gui"));
-        command.addAll(List.of(options));
-        ProcessBuilder builder = new ProcessBuilder(command).directory(temp.getRoot())
-                .redirectErrorStream(true).redirectOutput(log.toFile());
-        builder.environment().keySet().removeAll(List.of("DISPLAY", "WAYLAND_DISPLAY",
-                "EMUSTUDIO_CONFIG_DIR", "EMUSTUDIO_PLUGINS_DIR", "JAVA_TOOL_OPTIONS"));
-        builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
-        Process process = builder.start();
+    private void altair(boolean z80) throws Exception {
+        String program = z80
+                ? "in a,(11h)\nout (11h),a\nin a,(13h)\nout (13h),a\n"
+                + "xor a\nout (8h),a\nld a,4\nout (9h),a\nin a,(0ah)\nout (11h),a\n"
+                + "ld a,80h\nout (9h),a\nld a,5ah\nout (0ah),a\nhalt\n"
+                : "in 11h\nout 11h\nin 13h\nout 13h\n"
+                + "xra a\nout 8h\nmvi a,4\nout 9h\nin 0ah\nout 11h\n"
+                + "mvi a,80h\nout 9h\nmvi a,5ah\nout 0ah\nhlt\n";
+        writeSource("altair.asm", program);
+        Files.write(runDir.resolve("adm3A-terminal.in"), new byte[]{(byte) 0xc3});
+        Files.write(runDir.resolve("reader.tape"), new byte[]{(byte) 0xf2});
+        byte[] disk = new byte[137 * 32];
+        disk[0] = 0x66;
+        Files.write(runDir.resolve("floppy.dsk"), disk);
+        normal("--computer-name", z80 ? ALTAIR_Z80 : ALTAIR, "--input-file", "altair.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "console.out"),
+                "--set", file("device:88-ptr-ptp.readerFileName", "reader.tape"),
+                "--set", file("device:88-ptr-ptp.punchFileName", "punch.tape"),
+                "--set", file("device:88-dcdd.image0", "floppy.dsk"));
+        assertArrayEquals(new byte[]{(byte) 0xc3, 0x66}, read("console.out"));
+        assertArrayEquals(new byte[]{(byte) 0xf2}, read("punch.tape"));
+        disk[0] = 0x5a;
+        assertArrayEquals(disk, read("floppy.dsk"));
+        if (z80) checkBankedMemory();
+    }
+
+    private void checkBankedMemory() throws Exception {
+        writeSource("banks.asm", "org 0c000h\nld a,(9000h)\nout (11h),a\n"
+                + "ld a,12\nout (0feh),a\nld a,1\nout (0feh),a\nld a,(9000h)\nout (11h),a\nhalt\n");
+        Files.write(runDir.resolve("bank0.bin"), new byte[]{0x12});
+        Files.write(runDir.resolve("bank1.bin"), new byte[]{0x34});
+        normal("--computer-name", ALTAIR_Z80, "--input-file", "banks.asm", "--program-location", "0xc000",
+                "--set", "cpu.frequency_khz=3500",
+                "--set", "memory.banksCount=2", "--set", "memory.commonBoundary=0xc000",
+                "--set", file("memory.imageName0", "bank0.bin"), "--set", "memory.imageAddress0=0x9000",
+                "--set", file("memory.imageName1", "bank1.bin"), "--set", "memory.imageAddress1=0x9000",
+                "--set", "memory.imageBank1=1", "--set", file("device:adm3A-terminal.outputFileName", "bank.out"));
+        assertArrayEquals(new byte[]{0x12, 0x34}, read("bank.out"));
+    }
+
+    private void ram() throws Exception {
+        writeSource("echo.ram", "READ 1\nWRITE 1\nHALT\n");
+        writeSource("tape.in", "31\n");
+        normal("--computer-name", RAM, "--input-file", "echo.ram",
+                "--set", file("device:1.inputFileName", "tape.in"),
+                "--set", file("device:c3d76043-bb08-4711-bb8c-14f908fa763b.outputFileName", "tape.out"));
+        assertEquals("0 31\n", Files.readString(runDir.resolve("tape.out")));
+        assertFalse(Files.exists(runDir.resolve("output_tape.out")));
+
+        writeSource("different.in", "42\n");
+        normal("--computer-name", RAM, "--set", file("memory.imageName0", "echo.bram"),
+                "--set", file("device:1.inputFileName", "different.in"),
+                "--set", file("device:2.outputFileName", "boot.out"));
+        assertEquals("0 42\n", Files.readString(runDir.resolve("boot.out")));
+    }
+
+    private void rasp() throws Exception {
+        writeSource("add.rasp", "ORG 100\nREAD 20\nLOAD 20\nADD 21\nSTORE 22\nWRITE 22\nHALT\n");
+        writeSource("tape.in", "23\n");
+        writeSource("words.txt", "19\n");
+        normal("--computer-name", RASP, "--input-file", "add.rasp",
+                "--set", file("memory.dataFileName", "words.txt"), "--set", "memory.dataAddress=21",
+                "--set", file("device:0.inputFileName", "tape.in"),
+                "--set", file("device:1.outputFileName", "tape.out"));
+        assertEquals("0 42\n", Files.readString(runDir.resolve("tape.out")));
+        normal("--computer-name", RASP, "--set", file("memory.imageName0", "add.brasp"),
+                "--set", file("memory.dataFileName", "words.txt"), "--set", "memory.dataAddress=21",
+                "--set", file("device:0.inputFileName", "tape.in"),
+                "--set", file("device:1.outputFileName", "boot.out"));
+        assertArrayEquals(read("tape.out"), read("boot.out"));
+    }
+
+    private void ssem() throws Exception {
+        writeSource("result.ssem", "01 LDN 29\n02 STO 30\n03 STP\n");
+        // SSEM stores word bits in reverse order. 0xa0000000 represents decimal 5.
+        Files.write(runDir.resolve("word.bin"), new byte[]{(byte) 0xa0, 0, 0, 0});
+        normal("--computer-name", SSEM, "--input-file", "result.ssem",
+                "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
+                "--set", file("cpu.snapshotFileName", "result.out"));
+        String snapshot = Files.readString(runDir.resolve("result.out"));
+        assertTrue(snapshot, snapshot.startsWith("ACC=0xfffffffb"));
+        assertTrue(snapshot, snapshot.lines().anyMatch(line -> line.startsWith("30 * *   *")));
+        normal("--computer-name", SSEM, "--set", file("memory.imageName0", "result.bssem"),
+                "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
+                "--set", file("cpu.snapshotFileName", "boot.out"));
+        assertArrayEquals(read("result.out"), read("boot.out"));
+    }
+
+    private void spaceInvaders() throws Exception {
+        // Diagnostic ROM copies cabinet port 1 to video memory and starts a sound sample.
+        Files.write(runDir.resolve("probe.bin"), new byte[]{
+                (byte) 0xdb, 1, 0x32, 0, 0x24,                        // IN 1 / STA 2400h
+                0x3e, 0x22, (byte) 0xd3, 3,                          // Enable audio and trigger sample 1
+                0x06, (byte) 0xff, 0x05, (byte) 0xc2, 11, 0, 0x76  // Delay, then HLT
+        });
+        Path samples = Files.createDirectory(runDir.resolve("samples"));
+        byte[] pcm = new byte[128];
+        for (int i = 0; i < pcm.length; i += 2) pcm[i + 1] = 0x20;
+        try (AudioInputStream input = new AudioInputStream(new ByteArrayInputStream(pcm),
+                new AudioFormat(48_000, 16, 1, true, false), pcm.length / 2)) {
+            AudioSystem.write(input, AudioFileFormat.Type.WAVE, samples.resolve("1.wav").toFile());
+        }
+        writeSource("controls.txt", "FIRE\n");
+        normal("--computer-name", SPACE_INVADERS, "--set", file("memory.imageName0", "probe.bin"),
+                "--set", "memory.imageAddress0=0", "--set", file("device:0.controlsFileName", "controls.txt"),
+                "--set", "device:0.colorOverlay=false", "--set", file("device:0.screenFileName", "frame.png"),
+                "--set", file("device:0.soundSamplesDirectory", "samples"),
+                "--set", file("device:0.audioFileName", "arcade.pcm"));
+        BufferedImage frame = ImageIO.read(runDir.resolve("frame.png").toFile());
+        assertEquals(224, frame.getWidth());
+        assertEquals(256, frame.getHeight());
+        for (int y = 0; y < frame.getHeight(); y++) {
+            for (int x = 0; x < frame.getWidth(); x++) {
+                assertEquals(x == 0 && (y == 251 || y == 252) ? 0xffffff : 0, frame.getRGB(x, y) & 0xffffff);
+            }
+        }
+        assertPcmSignal("arcade.pcm");
+    }
+
+    private void spectrum() throws Exception {
+        int[] probe = {
+                0xf3,                               // DI
+                0x01, 0xfd, 0xff,                   // LD BC,FFFDh
+                0x3e, 0, 0xed, 0x79,                // Select AY register 0
+                0x06, 0xbf, 0x3e, 0x20, 0xed, 0x79,  // Write tone period
+                0x06, 0xff, 0x3e, 7, 0xed, 0x79,     // Select mixer
+                0x06, 0xbf, 0x3e, 0x3e, 0xed, 0x79,  // Enable tone on channel A
+                0x06, 0xff, 0x3e, 8, 0xed, 0x79,     // Select channel A volume
+                0x06, 0xbf, 0x3e, 15, 0xed, 0x79,    // Set volume
+                0x3e, 0xff, 0xdb, 0xfe, 0xe6, 0x40,   // Read EAR bit
+                0x57,                                // LD D,A
+                0x3e, 0xff, 0xdb, 0xfe, 0xe6, 0x40,   // Read EAR bit again
+                0xba, 0x28, 0xf7,                     // Loop until the tape changes EAR
+                0x3e, 0x81, 0x32, 0, 0x40,           // Write screen bitmap
+                0x3e, 0x47, 0x32, 0, 0x58,           // Write attribute
+                0x3e, 0x10, 0xd3, 0xfe,              // Set beeper level
+                0x06, 0xff, 0x10, 0xfe, 0x76          // Delay for audio, then HALT
+        };
+        byte[] rom = new byte[16384];
+        for (int i = 0; i < probe.length; i++) rom[i] = (byte) probe[i];
+        Files.write(runDir.resolve("probe.rom"), rom);
+        Files.write(runDir.resolve("probe.tap"), new byte[]{3, 0, (byte) 0xff, 0x55, (byte) 0xaa});
+        normal("--computer-name", SPECTRUM, "--set", file("memory.imageName0", "probe.rom"),
+                "--set", file("device:audiotape-player.inputFileName", "probe.tap"),
+                "--set", file("device:zxspectrum-ula.screenFileName", "probe.scr"),
+                "--set", file("device:zxspectrum-ula.audioFileName", "beeper.pcm"),
+                "--set", file("device:audio-ay3_8910-chip.audioFileName", "probe.pcm"));
+        byte[] screen = new byte[6912];
+        screen[0] = (byte) 0x81;
+        screen[6144] = 0x47;
+        assertArrayEquals(screen, read("probe.scr"));
+        assertPcmSignal("probe.pcm");
+        assertPcmSignal("beeper.pcm");
+    }
+
+    private void assertPcmSignal(String file) throws Exception {
+        byte[] audio = read(file);
+        assertEquals(0, audio.length % 4);
+        boolean signal = false;
+        for (byte sample : audio) signal |= sample != 0;
+        assertTrue("Expected audio signal in " + file, signal);
+    }
+
+    @Test
+    public void failuresHaveNonzeroExitAndActionableDiagnostics() throws Exception {
+        writeSource("bad.asm", "unknown_opcode\n");
+        fails("Compilation failed", "--computer-name", ALTAIR, "--input-file", "bad.asm");
+        assertEquals(0, read("adm3A-terminal.out").length);
+        fails("missing.asm", "--computer-name", ALTAIR, "--input-file", "missing.asm");
+        fails("missing.in", "--computer-name", BRAIN_DUCK,
+                "--set", file("device:0.inputFileName", "missing.in"));
+        fails("Unknown --set target", "--computer-name", BRAIN_DUCK, "--set", "device:99.rows=80");
+        fails("Ambiguous --set target", "--computer-name", RAM,
+                "--set", file("device:abstract-tape.outputFileName", "out"));
+        fails("Invalid --set value", "--computer-name", BRAIN_DUCK, "--set", "cpu.key=[");
+        fails("requires 32-bit integer", "--computer-name", BRAIN_DUCK, "--set", "device:0.rows=\"bad\"");
+        fails("rows must be positive", "--computer-name", BRAIN_DUCK, "--set", "device:0.rows=0");
+        fails("is not used", "--computer-name", BRAIN_DUCK, "--set", "device:0.typo=1");
+        fails("missing/out.bin", "--computer-name", BRAIN_DUCK,
+                "--set", file("device:0.outputFileName", "missing/out.bin"));
+        Files.write(runDir.resolve("broken.hex"), new byte[]{1, 2, 3});
+        fails("broken.hex", "--computer-name", BRAIN_DUCK, "--set", file("memory.imageName0", "broken.hex"));
+        Files.write(runDir.resolve("image.bin"), new byte[]{1, 2, 3});
+        fails("Invalid memory image bank", "--computer-name", BRAIN_DUCK,
+                "--set", file("memory.imageName0", "image.bin"), "--set", "memory.imageAddress0=0",
+                "--set", "memory.imageBank0=1");
+    }
+
+    @Test
+    public void boundedAndCancelledRunsFinishWithCapturedOutput() throws Exception {
+        writeSource("loop.b", "+.+[><]");
+        String[] options = {"--computer-name", BRAIN_DUCK, "--input-file", "loop.b",
+                "--set", file("device:0.outputFileName", "loop.out")};
+        List<String> bounded = new ArrayList<>(List.of(options));
+        bounded.addAll(List.of("--waitmax", "150"));
+        assertEquals(0, run(bounded.toArray(new String[0])));
+        assertTrue(console(), console().contains("Run result: TIMED_OUT"));
+        assertArrayEquals(new byte[]{1}, read("loop.out"));
+
+        Files.delete(runDir.resolve("loop.out"));
+        Process cancelled = start(options);
         try {
-            assertTrue("Packaged launcher did not stop", process.waitFor(15, TimeUnit.SECONDS));
-            String console = Files.readString(log);
-            assertEquals(console, expected, process.exitValue());
-            return console;
+            Path output = runDir.resolve("loop.out");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (cancelled.isAlive() && (!Files.exists(output) || Files.size(output) == 0)
+                    && System.nanoTime() < deadline) Thread.sleep(25);
+            assertTrue(console(), cancelled.isAlive());
+            assertArrayEquals(new byte[]{1}, read("loop.out"));
+            cancelled.destroy();
+            assertEquals(143, await(cancelled));
+            assertTrue(console(), console().contains("Run result: CANCELLED"));
+            assertArrayEquals(new byte[]{1}, read("loop.out"));
         } finally {
-            if (process.isAlive()) process.destroyForcibly().waitFor();
+            if (cancelled.isAlive()) cancelled.destroyForcibly();
         }
+    }
+
+    private void normal(String... options) throws Exception {
+        int code = run(options);
+        assertEquals(console(), 0, code);
+        assertTrue(console(), console().contains("Run result: NORMAL_STOP"));
+    }
+
+    private void fails(String message, String... options) throws Exception {
+        int code = run(options);
+        assertEquals(console(), 1, code);
+        assertTrue(console(), console().contains(message));
+    }
+
+    private int run(String... options) throws Exception {
+        return await(start(options));
+    }
+
+    private int await(Process process) throws Exception {
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            process.waitFor(5, TimeUnit.SECONDS);
+            fail("Packaged process did not stop\n" + console());
+        }
+        return process.exitValue();
+    }
+
+    private Process start(String... options) throws Exception {
+        List<String> command = new ArrayList<>(List.of(installation.resolve("emuStudio").toString(),
+                "automation", "--no-gui"));
+        command.addAll(Arrays.asList(options));
+        ProcessBuilder process = new ProcessBuilder(command).directory(runDir.toFile())
+                .redirectErrorStream(true).redirectOutput(log.toFile());
+        process.environment().keySet().removeAll(List.of("DISPLAY", "WAYLAND_DISPLAY", "EMUSTUDIO_CONFIG_DIR",
+                "EMUSTUDIO_PLUGINS_DIR", "JAVA_OPTS", "EMUSTUDIO_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"));
+        process.environment().put("JAVA_HOME", System.getProperty("java.home"));
+        return process.start();
+    }
+
+    private String console() throws Exception {
+        return Files.exists(log) ? Files.readString(log) : "";
+    }
+
+    private byte[] read(String file) throws Exception {
+        return Files.readAllBytes(runDir.resolve(file));
+    }
+
+    private void writeSource(String name, String content) throws Exception {
+        Files.writeString(runDir.resolve(name), content);
+    }
+
+    private static String file(String setting, String name) {
+        return setting + "=\"" + name + "\"";
+    }
+
+    @FunctionalInterface
+    private interface Scenario {
+        void run() throws Exception;
     }
 }
