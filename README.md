@@ -91,6 +91,7 @@ There are several related projects used by emuStudio that contributors should be
 
 ## Documentation
 
+- [Headless automation CLI guide](application/src/main/files/README.md#headless-automation)
 - User documentation: <https://www.emustudio.net/documentation/user/introduction/>
 - Contributing guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Developer documentation: <https://emustudio.github.io/documentation/developer/getting_started/contributing>

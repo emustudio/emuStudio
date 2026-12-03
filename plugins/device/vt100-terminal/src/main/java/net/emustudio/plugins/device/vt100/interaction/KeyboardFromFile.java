@@ -5,39 +5,39 @@ package net.emustudio.plugins.device.vt100.interaction;
 import net.emustudio.emulib.SleepUtils;
 import net.emustudio.plugins.device.vt100.TerminalSettings;
 import net.emustudio.plugins.device.vt100.api.Keyboard;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 
 public class KeyboardFromFile extends Keyboard {
-    private final static Logger LOGGER = LoggerFactory.getLogger(KeyboardFromFile.class);
-
     private final long delayNanos;
     private final Path inputFile;
+    private final boolean inputConfigured;
 
     public KeyboardFromFile(TerminalSettings settings) {
         this.delayNanos = settings.getInputReadDelayMillis() * 1000000L;
         this.inputFile = Objects.requireNonNull(settings.getInputPath());
+        this.inputConfigured = settings.isInputConfigured();
     }
 
     public void process() {
-        if (!inputFile.toFile().exists()) {
-            LOGGER.warn("Input file {} does not exist", inputFile);
-        } else {
-            try (FileInputStream in = new FileInputStream(inputFile.toFile())) {
-                int key;
-                while ((key = in.read()) != -1) {
-                    notifyOnKey((byte) key);
-                    if (delayNanos > 0) {
-                        SleepUtils.preciseSleepNanos(delayNanos);
-                    }
+        if (!inputConfigured && Files.notExists(inputFile)) return;
+        if (!Files.isRegularFile(inputFile) || !Files.isReadable(inputFile)) {
+            throw new IllegalArgumentException("Cannot read terminal input " + inputFile);
+        }
+        try (FileInputStream in = new FileInputStream(inputFile.toFile())) {
+            int key;
+            while ((key = in.read()) != -1) {
+                notifyOnKey((byte) key);
+                if (delayNanos > 0) {
+                    SleepUtils.preciseSleepNanos(delayNanos);
                 }
-            } catch (Exception e) {
-                LOGGER.error("Could not process input file", e);
             }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read terminal input " + inputFile, e);
         }
     }
 }

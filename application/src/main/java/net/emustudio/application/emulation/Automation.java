@@ -124,6 +124,7 @@ public class Automation implements Runnable {
                 setProgress("Running emulation...", true);
                 showDevices(devices);
                 awaitPluginStartup(plugins);
+                if (!termination.isDone()) computer.validateOverrides();
 
                 CompletableFuture<CPU.RunState> started = startCpu(execution);
                 if (started != null) {

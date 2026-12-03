@@ -9,10 +9,15 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import net.emustudio.plugins.device.abstracttape.gui.SettingsDialog;
 import net.emustudio.plugins.device.abstracttape.gui.TapeGui;
 
 import javax.swing.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
@@ -97,10 +102,28 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public CompletableFuture<Void> startAutomation() {
-        if (!guiSupported) {
-            context.startLoggingSymbols();
+        try {
+            var input = settings.getString("inputFileName").map(Path::of);
+            var output = settings.getString("outputFileName").map(Path::of);
+            if (input.isPresent()) {
+                if (output.isPresent() && Files.exists(output.get()) && Files.isSameFile(input.get(), output.get())) {
+                    throw new IOException("Tape input and output require different files");
+                }
+                List<String> symbols = Files.readAllLines(input.get());
+                context.clear();
+                for (int i = 0; i < symbols.size(); i++) {
+                    context.setSymbolAt(i, TapeSymbol.guess(symbols.get(i)));
+                }
+            }
+            if (output.isPresent()) {
+                context.startLoggingSymbols(output.get());
+            } else if (!guiSupported && input.isEmpty()) {
+                context.startLoggingSymbols();
+            }
+            return CompletableFuture.completedFuture(null);
+        } catch (IOException | RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
         }
-        return CompletableFuture.completedFuture(null);
     }
 
     @Override

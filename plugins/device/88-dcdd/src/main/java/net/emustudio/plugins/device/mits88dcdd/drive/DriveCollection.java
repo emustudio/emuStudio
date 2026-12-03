@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -45,6 +46,8 @@ public class DriveCollection implements Iterable<Drive> {
     }
 
     public void destroy() {
+        detach();
+        drives.forEach(Drive::umount);
         drives.clear();
     }
 
@@ -125,8 +128,17 @@ public class DriveCollection implements Iterable<Drive> {
     }
 
     public void reset() {
+        reset(false);
+    }
+
+    public void reset(boolean strict) {
         foreach((i, drive) -> {
             DiskSettings.DriveSettings driveSettings = settings.getDriveSettings(i);
+            if (strict && (driveSettings.sectorSize <= 0 || driveSettings.sectorsPerTrack <= 0
+                    || driveSettings.sectorsPerTrack > 32)) {
+                throw new IllegalArgumentException("Invalid floppy geometry for drive " + i
+                        + ". Set a positive sectorSize and 1 to 32 sectorsPerTrack.");
+            }
             drive.setDriveSettings(driveSettings);
             drive.setInterruptsSupported(settings.getInterruptsSupported());
 
@@ -135,8 +147,12 @@ public class DriveCollection implements Iterable<Drive> {
                     .map(Path::of)
                     .ifPresent(path -> {
                         try {
+                            if (strict && Files.size(path) < driveSettings.sectorSize) {
+                                throw new IOException("Floppy image is shorter than one sector");
+                            }
                             drive.mount(path);
                         } catch (IOException ex) {
+                            if (strict) throw new java.io.UncheckedIOException("Cannot mount floppy image " + path, ex);
                             LOGGER.error("Could not mount image file {}", path, ex);
                             dialogs.showError(
                                     "Could not mount image file: " + path + ". Please see log file for more details.",

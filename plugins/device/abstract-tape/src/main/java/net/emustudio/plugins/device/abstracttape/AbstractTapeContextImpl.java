@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -288,22 +290,19 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
      * <p>
      * The log file name will be derived from a tape title: [tape-title].out
      */
-    public void startLoggingSymbols() {
+    public void startLoggingSymbols() throws IOException {
         String tmpTitle = title.get();
         String fileName = createValidFileName(tmpTitle.trim()) + ".out";
-        File file = new File(fileName);
         LOGGER.info("Starting logging symbols changes to a file: {}", fileName);
+        startLoggingSymbols(Path.of(fileName));
+    }
+
+    void startLoggingSymbols(Path file) throws IOException {
+        stopLoggingSymbols();
+        Writer writer = Files.newBufferedWriter(file);
         writeSynchronized(() -> {
-            try {
-                Writer w = new FileWriter(file);
-                Writer old = symbolWriter.getAndSet(w);
-                if (old != null) {
-                    old.close();
-                }
-                content.forEach(this::logSymbol);
-            } catch (IOException e) {
-                LOGGER.error("Could not create the symbol log file", e);
-            }
+            symbolWriter.set(writer);
+            content.forEach(this::logSymbol);
         });
     }
 
@@ -314,7 +313,7 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
             try {
                 w.close();
             } catch (IOException e) {
-                LOGGER.error("Could not close the symbol log", e);
+                throw new UncheckedIOException("Could not close the symbol log", e);
             }
         }
     }
@@ -338,7 +337,7 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
                 tmp.write(position + " " + symbol + "\n");
                 tmp.flush();
             } catch (IOException e) {
-                LOGGER.error("Could not write a symbol to symbol log", e);
+                throw new UncheckedIOException("Could not write a symbol to symbol log", e);
             }
         }
     }

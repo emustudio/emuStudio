@@ -4,9 +4,9 @@ package net.emustudio.plugins.memory.ssem.gui.actions;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.plugins.memory.ssem.MemoryImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,8 +15,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
-import java.io.FileInputStream;
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -57,14 +55,7 @@ public class LoadImageAction extends AbstractAction {
             recentOpenPath = path;
             setEnabled(false);
             try {
-                try (FileInputStream stream = new FileInputStream(path.toFile())) {
-                    ByteBuffer code = ByteBuffer.wrap(stream.readAllBytes());
-                    int startLine = code.getInt();
-                    byte[] data = new byte[code.remaining()];
-                    code.get(data);
-                    api.setProgramLocation(startLine * 4);
-                    context.write(0, Numbers.nativeBytesToBytes(data));
-                }
+                api.setProgramLocation(MemoryImpl.loadImage(path, context));
                 repaint.run();
             } catch (Exception failure) {
                 dialogs.showError("Could not load selected image file: " + failure.getMessage(), "Load image file");
