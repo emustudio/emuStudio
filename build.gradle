@@ -69,6 +69,10 @@ allprojects {
             'Build-OS'              : "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
     ]
 
+    // Plugins must not use manifest Class-Path (PluginLoader rejects it). Instead, declare other plugins
+    // this plugin depends on (e.g. z80-cpu -> "cpu:8080-cpu"), as "<type>:<name>" entries derived
+    // from :plugins:<type>:<name> project dependencies. PluginLoader resolves them transitively from the
+    // plugin root and loads them into the same per-machine class loader.
     def pluginDependencies = configurations.runtimeClasspath.allDependencies.withType(ProjectDependency)
             .collect { it.path.tokenize(':') }
             .findAll { it.size() == 3 && it[0] == 'plugins' }
