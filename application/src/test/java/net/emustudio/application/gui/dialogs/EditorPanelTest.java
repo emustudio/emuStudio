@@ -217,9 +217,7 @@ public class EditorPanelTest extends AbstractSwingTest {
                 MouseWheelEvent wheel = new MouseWheelEvent(scroll, MouseWheelEvent.MOUSE_WHEEL,
                         System.currentTimeMillis(), KeyEvent.CTRL_DOWN_MASK, 0, 0, 0, false,
                         MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -1);
-                for (java.awt.event.MouseWheelListener listener : scroll.getMouseWheelListeners()) {
-                    listener.mouseWheelMoved(wheel);
-                }
+                scroll.dispatchEvent(wheel);
             });
             assertEquals(baseSize * 3.5f, onEdt(editor::getFontSize), 0.001f);
             assertEquals("350%", onEdt(zoom::getSelectedItem));

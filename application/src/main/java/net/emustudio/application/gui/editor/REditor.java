@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
+import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.application.Constants;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -22,7 +23,7 @@ import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseWheelListener;
+import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextAttribute;
 import java.io.File;
 import java.io.IOException;
@@ -45,7 +46,27 @@ public class REditor implements Editor {
     private final static Logger LOGGER = LoggerFactory.getLogger(REditor.class);
     private static final String COMPILER_STYLE = "text/emustudio";
     private final TextEditorPane textPane = new MultipleSelection.Pane();
-    private final RTextScrollPane scrollPane = new RTextScrollPane(textPane);
+    private final RTextScrollPane scrollPane = new RTextScrollPane(textPane) {
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            // Swing calls this during construction and when the application changes look and feel.
+            if (commands != null) {
+                applyTheme();
+            }
+        }
+
+        @Override
+        protected void processMouseWheelEvent(MouseWheelEvent event) {
+            int rotation = event.getWheelRotation();
+            if (rotation != 0 && (event.getModifiersEx() & CTRL_DOWN_MASK) != 0) {
+                setFontSize(getFontSize() + (rotation > 0 ? -1 : 1));
+                event.consume();
+            } else {
+                super.processMouseWheelEvent(event);
+            }
+        }
+    };
     private final List<DocumentListener> changeListeners = new ArrayList<>();
 
     private final Dialogs dialogs;
@@ -86,24 +107,6 @@ public class REditor implements Editor {
         textPane.setClearWhitespaceLinesEnabled(false);
         scrollPane.setIconRowHeaderEnabled(true);
 
-        // CTRL+{mouse wheel} zooms text
-        MouseWheelListener[] listeners = scrollPane.getMouseWheelListeners();
-        for (MouseWheelListener listener : listeners) {
-            scrollPane.removeMouseWheelListener(listener);
-        }
-
-        scrollPane.addMouseWheelListener(e -> {
-            int wheelRotation = e.getWheelRotation();
-            if (wheelRotation != 0 && (e.getModifiersEx() & CTRL_DOWN_MASK) != 0) {
-                setFontSize(getFontSize() + (wheelRotation > 0 ? -1 : 1));
-                e.consume();
-            } else {
-                for (MouseWheelListener listener : listeners) {
-                    listener.mouseWheelMoved(e);
-                }
-            }
-        });
-
         bindFontZoom("zoomIn", 1,
                 KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, CTRL_DOWN_MASK),
                 KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CTRL_DOWN_MASK),
@@ -123,7 +126,6 @@ public class REditor implements Editor {
         });
         includeLinks = new IncludeLinks(textPane, compiler, () -> getCurrentFile().map(File::toPath),
                 path -> openFileHandler.accept(path));
-        setupSyntaxTheme();
 
         if (compiler != null) {
             fileTypes = List.copyOf(compiler.getSourceFileTypes());
@@ -132,6 +134,7 @@ public class REditor implements Editor {
         }
         textPane.setDirty(false);
         commands = new EditorCommands(textPane, compiler);
+        applyTheme();
     }
 
     TextEditorPane textPane() {
@@ -455,7 +458,23 @@ public class REditor implements Editor {
         textPane.setSyntaxEditingStyle(COMPILER_STYLE);
     }
 
-    private void setupSyntaxTheme() {
+    private void applyTheme() {
+        boolean dark = FlatLaf.isLafDark();
+        String resource = dark ? "themes/dark.xml" : "themes/default.xml";
+        try {
+            Theme theme = Theme.load(Theme.class.getResourceAsStream(resource), textPane.getFont());
+            theme.apply(textPane);
+            if (!dark) {
+                applyLightTokenColors();
+            }
+            textPane.setForeground(textPane.getForegroundForTokenType(Token.IDENTIFIER));
+            commands.applyColors();
+        } catch (IOException e) {
+            LOGGER.warn("Could not load the source editor theme {}", resource, e);
+        }
+    }
+
+    private void applyLightTokenColors() {
         SyntaxScheme scheme = textPane.getSyntaxScheme();
         scheme.getStyle(Token.COMMENT_MARKUP).foreground = Constants.TOKEN_COMMENT;
         scheme.getStyle(Token.RESERVED_WORD).foreground = Constants.TOKEN_RESERVED;
