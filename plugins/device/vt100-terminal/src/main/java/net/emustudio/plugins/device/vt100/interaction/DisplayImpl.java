@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import java.awt.*;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -49,13 +50,11 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         this.vt100 = new Vt100StateMachine(this);
 
         if (!settings.isGuiSupported()) {
-            OutputStream stream = null;
             try {
-                stream = Files.newOutputStream(settings.getOutputPath());
+                this.outputStream = Files.newOutputStream(settings.getOutputPath());
             } catch (IOException e) {
-                LOGGER.error("Could not open file for writing output: {}", settings.getOutputPath(), e);
+                throw new UncheckedIOException("Cannot open terminal output " + settings.getOutputPath(), e);
             }
-            this.outputStream = stream;
         } else {
             this.outputStream = null;
         }
@@ -80,7 +79,7 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
             try {
                 outputStream.close();
             } catch (IOException e) {
-                LOGGER.error("Could not close output file", e);
+                throw new UncheckedIOException("Cannot close terminal output " + settings.getOutputPath(), e);
             }
         }
     }
@@ -153,8 +152,8 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
 
     @Override
     public synchronized void write(byte data) {
+        writeToOutput(data);
         try {
-            writeToOutput(data);
             vt100.accept(data & 0xFF);
         } catch (Exception e) {
             LOGGER.error("Could not write data to display", e);
@@ -608,7 +607,7 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
             try {
                 outputStream.write(data & 0xFF);
             } catch (IOException e) {
-                LOGGER.error("Could not write to file: {}", settings.getOutputPath(), e);
+                throw new UncheckedIOException("Cannot write terminal output " + settings.getOutputPath(), e);
             }
         }
     }

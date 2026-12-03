@@ -4,12 +4,12 @@ package net.emustudio.plugins.device.adm3a.interaction;
 
 import net.emustudio.plugins.device.adm3a.TerminalSettings;
 import net.emustudio.plugins.device.adm3a.api.Display;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.awt.*;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -20,7 +20,6 @@ import java.util.Objects;
  * It interprets ASCII control codes (0-31) and printable characters, with CP437 extensions (128-255).
  */
 public class DisplayImpl implements Display, Cursor.LineRoller {
-    private static final Logger LOGGER = LoggerFactory.getLogger(DisplayImpl.class);
     private static final String HERE_IS_CONSTANT = "LSI ADM-3A Terminal";
     private static final char[] EXTENDED_CHARACTERS = (
             "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ"
@@ -39,7 +38,7 @@ public class DisplayImpl implements Display, Cursor.LineRoller {
     private final int lastRowEndIndex;
 
 
-    private FileWriter outputWriter = null;
+    private OutputStream outputWriter;
 
     public DisplayImpl(Cursor cursor, TerminalSettings settings) {
         this.settings = Objects.requireNonNull(settings);
@@ -65,10 +64,12 @@ public class DisplayImpl implements Display, Cursor.LineRoller {
         if (outputWriter != null) {
             try {
                 outputWriter.close();
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                throw new UncheckedIOException("Cannot close terminal output " + settings.getOutputPath(), e);
+            } finally {
+                outputWriter = null;
             }
         }
-        outputWriter = null;
     }
 
     @Override
@@ -181,19 +182,18 @@ public class DisplayImpl implements Display, Cursor.LineRoller {
 
     private void openOutputWriter() {
         try {
-            outputWriter = new FileWriter(settings.getOutputPath().toFile());
+            outputWriter = Files.newOutputStream(settings.getOutputPath());
         } catch (IOException e) {
-            LOGGER.error("Could not open file for writing output: {}", settings.getOutputPath(), e);
+            throw new UncheckedIOException("Cannot open terminal output " + settings.getOutputPath(), e);
         }
     }
 
     private void writeToOutput(byte data) {
         if (outputWriter != null) {
             try {
-                outputWriter.write((char) data);
-                outputWriter.flush();
+                outputWriter.write(data & 0xFF);
             } catch (IOException e) {
-                LOGGER.error("Could not write to file: {}", settings.getOutputPath(), e);
+                throw new UncheckedIOException("Cannot write terminal output " + settings.getOutputPath(), e);
             }
         }
     }
