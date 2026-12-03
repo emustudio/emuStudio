@@ -4,6 +4,7 @@ package net.emustudio.application.gui.dialogs;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 
+import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
@@ -85,9 +86,10 @@ public class StudioFrameTest extends AbstractSwingTest {
         assertEquals("Emulator", onEdt(() -> tabs.getTitleAt(1)));
         assertEquals("File", onEdt(() -> menuBar.getMenu(0).getText()));
         assertEquals("Edit", onEdt(() -> menuBar.getMenu(1).getText()));
-        assertEquals("Project", onEdt(() -> menuBar.getMenu(2).getText()));
-        assertEquals("Help", onEdt(() -> menuBar.getMenu(3).getText()));
-        assertEquals(4, onEdt(menuBar::getMenuCount).intValue());
+        assertEquals("View", onEdt(() -> menuBar.getMenu(2).getText()));
+        assertEquals("Project", onEdt(() -> menuBar.getMenu(3).getText()));
+        assertEquals("Help", onEdt(() -> menuBar.getMenu(4).getText()));
+        assertEquals(5, onEdt(menuBar::getMenuCount).intValue());
         JPopupMenu editMenu = onEdt(() -> menuBar.getMenu(1).getPopupMenu());
         List<String> editingItems = onEdt(() -> {
             List<String> labels = new ArrayList<>();
@@ -110,6 +112,48 @@ public class StudioFrameTest extends AbstractSwingTest {
                 item -> "Soft wrap".equals(item.getText()));
         assertEquals(editMenu, onEdt(softWrap::getParent));
         assertFalse(editingItems.contains("Editor display"));
+    }
+
+    @Test
+    public void themeMenuAppliesAndSavesTheSelectedTheme() throws IOException {
+        Path configFile = temporaryFolder.newFile("emuStudio.toml").toPath();
+        Files.writeString(configFile, "theme = \"DARK\"\n");
+        AppSettings settings = AppSettings.fromFile(configFile, false);
+        EmuStudioGui gui = new EmuStudioGui();
+        LookAndFeel originalLookAndFeel = onEdt(UIManager::getLookAndFeel);
+
+        try {
+            runOnEdt(() -> gui.initialize(settings));
+            StudioFrame frame = createFrame(null, null, null, settings, gui);
+            showFrame(frame);
+            runOnEdt(() -> {
+                JMenu view = frame.getJMenuBar().getMenu(2);
+                JMenu theme = (JMenu) view.getItem(0);
+                assertEquals("Theme", theme.getText());
+                JRadioButtonMenuItem light = (JRadioButtonMenuItem) theme.getItem(0);
+                JRadioButtonMenuItem dark = (JRadioButtonMenuItem) theme.getItem(1);
+                assertEquals("Light", light.getText());
+                assertEquals("Dark", dark.getText());
+                assertTrue(dark.isSelected());
+
+                light.doClick(0);
+                assertFalse(FlatLaf.isLafDark());
+                assertTrue(light.isSelected());
+                assertFalse(dark.isSelected());
+                assertEquals(Optional.of(AppSettings.Theme.LIGHT), AppSettings.fromFile(configFile, false).getTheme());
+
+                dark.doClick(0);
+                assertTrue(FlatLaf.isLafDark());
+                assertTrue(dark.isSelected());
+                assertFalse(light.isSelected());
+                assertEquals(Optional.of(AppSettings.Theme.DARK), AppSettings.fromFile(configFile, false).getTheme());
+            });
+        } finally {
+            onEdt(() -> {
+                UIManager.setLookAndFeel(originalLookAndFeel);
+                return null;
+            });
+        }
     }
 
     @Test
@@ -278,6 +322,13 @@ public class StudioFrameTest extends AbstractSwingTest {
 
     private StudioFrame createFrame(Path fileName, DebuggerSession session,
                                     net.emustudio.application.emulation.EmulationController machineExecution) {
+        return createFrame(fileName, session, machineExecution,
+                new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false), new EmuStudioGui());
+    }
+
+    private StudioFrame createFrame(Path fileName, DebuggerSession session,
+                                    net.emustudio.application.emulation.EmulationController machineExecution,
+                                    AppSettings settings, EmuStudioGui gui) {
         VirtualComputer computer = mock(VirtualComputer.class);
         ComputerConfig computerConfig = mock(ComputerConfig.class);
 
@@ -295,11 +346,11 @@ public class StudioFrameTest extends AbstractSwingTest {
 
         return onEdt(() -> new StudioFrame(
                 computer,
-                new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false),
+                settings,
                 mock(Dialogs.class),
                 null,
                 fileName,
-                new EmuStudioGui()
+                gui
         ));
     }
 
