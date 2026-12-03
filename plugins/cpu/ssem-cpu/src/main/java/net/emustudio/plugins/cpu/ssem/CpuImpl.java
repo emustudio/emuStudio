@@ -79,7 +79,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         if (snapshotPending) {
             // Machine teardown reaches the CPU after the devices stop and before memory is released.
             try {
-                writeAutomationSnapshot(Path.of("ssem.out"));
+                writeAutomationSnapshot(Path.of(settings.getString("snapshotFileName").orElse("ssem.out")));
             } catch (IOException failure) {
                 throw new UncheckedIOException("Could not write SSEM snapshot", failure);
             }

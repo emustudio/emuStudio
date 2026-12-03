@@ -290,7 +290,10 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
      */
     public void startLoggingSymbols() {
         String tmpTitle = title.get();
-        String fileName = createValidFileName(tmpTitle.trim()) + ".out";
+        startLoggingSymbols(createValidFileName(tmpTitle.trim()) + ".out");
+    }
+
+    void startLoggingSymbols(String fileName) {
         File file = new File(fileName);
         LOGGER.info("Starting logging symbols changes to a file: {}", fileName);
         writeSynchronized(() -> {
@@ -302,7 +305,7 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
                 }
                 content.forEach(this::logSymbol);
             } catch (IOException e) {
-                LOGGER.error("Could not create the symbol log file", e);
+                throw new UncheckedIOException("Cannot open tape log " + fileName, e);
             }
         });
     }

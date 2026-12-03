@@ -258,6 +258,8 @@ gradle.projectsEvaluated {
 }
 
 test {
+  dependsOn installDist
+  systemProperty 'emustudio.test.installation', installDist.destinationDir.absolutePath
   finalizedBy jacocoTestReport // report is always generated after tests run
 }
 

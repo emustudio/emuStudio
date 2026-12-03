@@ -120,7 +120,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
         try {
             Map<Long, PluginMeta> plugins = constructPlugins(
-                    loadResult.getPluginClasses(), pluginConfigs, applicationApi, appSettings, computerConfig.getConfig()::save
+                    loadResult.getPluginClasses(), pluginConfigs, applicationApi, appSettings, computerConfig::save
             );
             return new LoadedPlugins(loadResult.getClassLoader(), plugins);
         } catch (InvalidPluginException | RuntimeException | Error failure) {

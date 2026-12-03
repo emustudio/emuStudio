@@ -20,9 +20,25 @@ import static java.util.stream.Collectors.toList;
 
 public class ComputerConfig implements Closeable {
     private final FileConfig config;
+    private final boolean persistent;
 
     public ComputerConfig(FileConfig config) {
+        this(config, true);
+    }
+
+    private ComputerConfig(FileConfig config, boolean persistent) {
         this.config = Objects.requireNonNull(config);
+        this.persistent = persistent;
+    }
+
+    public static ComputerConfig loadForRun(Path path) {
+        FileConfig config = FileConfig.builder(path).sync().build();
+        config.load();
+        return new ComputerConfig(config, false);
+    }
+
+    public void save() {
+        if (persistent) config.save();
     }
 
     public static ComputerConfig load(Path configurationFile) {

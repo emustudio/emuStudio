@@ -45,6 +45,7 @@ public class DriveCollection implements Iterable<Drive> {
     }
 
     public void destroy() {
+        drives.forEach(Drive::umount);
         drives.clear();
     }
 

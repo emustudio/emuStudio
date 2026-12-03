@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.gui.dialogs.AutoDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
@@ -10,6 +11,8 @@ import net.emustudio.application.gui.framework.DialogsNoGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Numbers;
@@ -20,8 +23,10 @@ import picocli.CommandLine;
 
 import javax.swing.JOptionPane;
 import java.awt.*;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.cmdline.Utils.*;
 
@@ -44,6 +49,9 @@ public class AutomationCommand implements Callable<Integer> {
     @CommandLine.Option(names = {"-p", "--program-location"}, description = "program start location", paramLabel = "LOCATION")
     private String programLocation = "-1";
 
+    @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
+            description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
+    private List<String> overrides = List.of();
 
     @Override
     public Integer call() {
@@ -74,12 +82,11 @@ public class AutomationCommand implements Callable<Integer> {
                 return 1;
             }
 
-            ComputerConfig computerConfig = computerConfigOpt.get();
-
             Optional<LoadingDialog> splash = this.gui ? Optional.of(showSplashScreen(gui)) : Optional.empty();
 
             ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-            try (VirtualComputer computer = loadComputer(
+            try (ComputerConfig computerConfig = configure(computerConfigOpt.get(), appConfig);
+                 VirtualComputer computer = loadComputer(
                     appConfig, computerConfig, dialogs, contextPool, gui
             )) {
                 Integer programLocation = this.programLocation.equals("-1")
@@ -107,6 +114,7 @@ public class AutomationCommand implements Callable<Integer> {
                 }
                 if (!automation.result().isSuccessful()) return 1;
             } finally {
+                splash.ifPresent(Window::dispose);
                 if (this.gui) {
                     // All automation dialogs use Swing's shared owner when opened without a parent.
                     EventQueue.invokeAndWait(() -> JOptionPane.getRootFrame().dispose());
@@ -115,9 +123,66 @@ public class AutomationCommand implements Callable<Integer> {
             return 0;
         } catch (Exception e) {
             LOGGER.error("Unexpected error during automation", e);
-            dialogs.showError("Unexpected error during automation. Please see log file for details.", "Error");
+            dialogs.showError(e.getMessage(), "Automation failed");
             return 1;
         }
+    }
+
+    private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) {
+        if (overrides.isEmpty()) return selected;
+        try (ComputerConfig original = selected) {
+            ComputerConfig run = ComputerConfig.loadForRun(original.getPath());
+            try {
+                for (String override : overrides) {
+                    int equals = override.indexOf('=');
+                    int dot = override.lastIndexOf('.', equals - 1);
+                    if (dot < 1 || equals <= dot + 1) {
+                        throw new IllegalArgumentException("Expected --set TARGET.KEY=VALUE");
+                    }
+                    String target = override.substring(0, dot);
+                    String key = override.substring(dot + 1, equals);
+                    PluginConfig plugin = findPlugin(run, target);
+                    try {
+                        var literal = new TomlParser().parse("value = " + override.substring(equals + 1));
+                        if (literal.size() != 1 || !literal.contains("value")) throw new IllegalArgumentException();
+                        new PluginSettingsImpl(plugin.getPluginSettings(), appSettings, () -> {})
+                                .set(key, literal.get("value"));
+                    } catch (RuntimeException e) {
+                        throw new IllegalArgumentException("Invalid --set value for " + target + "." + key, e);
+                    }
+                }
+                return run;
+            } catch (RuntimeException e) {
+                run.close();
+                throw e;
+            }
+        }
+    }
+
+    private static PluginConfig findPlugin(ComputerConfig config, String target) {
+        Optional<PluginConfig> matched;
+        switch (target) {
+            case "compiler": matched = config.getCompiler(); break;
+            case "cpu": matched = config.getCPU(); break;
+            case "memory": matched = config.getMemory(); break;
+            default:
+                matched = Optional.empty();
+                if (target.startsWith("device:")) {
+                    String selector = target.substring("device:".length());
+                    List<PluginConfig> devices = config.getDevices();
+                    if (selector.matches("[0-9]+")) {
+                        int index = Integer.parseInt(selector);
+                        if (index < devices.size()) return devices.get(index);
+                    } else {
+                        List<PluginConfig> matches = devices.stream()
+                                .filter(device -> selector.equals(device.getPluginName()) || selector.equals(device.getPluginId()))
+                                .collect(Collectors.toList());
+                        if (matches.size() == 1) return matches.get(0);
+                        if (matches.size() > 1) throw new IllegalArgumentException("Ambiguous --set target " + target);
+                    }
+                }
+        }
+        return matched.orElseThrow(() -> new IllegalArgumentException("Unknown --set target " + target));
     }
 
     private static void runHeadless(Automation automation) {

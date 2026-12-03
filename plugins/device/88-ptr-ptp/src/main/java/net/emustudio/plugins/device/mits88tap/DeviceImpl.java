@@ -13,6 +13,10 @@ import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 
 import javax.swing.JFrame;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
@@ -52,6 +56,23 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void reset() {
         tape.rewindReader();
+    }
+
+    @Override
+    public CompletableFuture<Void> startAutomation() {
+        try {
+            var reader = settings.getString("readerFileName").map(Path::of);
+            var punch = settings.getString("punchFileName").map(Path::of);
+            if (reader.isPresent() && punch.isPresent() && Files.exists(punch.get())
+                    && Files.isSameFile(reader.get(), punch.get())) {
+                throw new IOException("Paper tape reader and punch require different files");
+            }
+            if (reader.isPresent()) tape.attachReader(reader.get());
+            if (punch.isPresent()) tape.attachPunch(punch.get());
+            return CompletableFuture.completedFuture(null);
+        } catch (IOException e) {
+            return CompletableFuture.failedFuture(e);
+        }
     }
 
     @Override
