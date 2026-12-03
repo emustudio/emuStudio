@@ -1,5 +1,6 @@
 ; Modified Disk Boot Loader (MDBL)
 ; reverse-engineered from simh emulator
+; See mdbl-LICENSE.txt for copyright and redistribution terms.
 ; only use with simh-formatted disk images
 
 org 0xFF00

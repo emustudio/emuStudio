@@ -1,7 +1,7 @@
-Altair 8800 boot loaders:
+Altair 8800 boot loader:
 
-- boot/mdbl.asm: 88-disk modified boot loader; reverse-engineered from simh emulator
-- boot/dbl.asm : 88-disk boot loader; reverse-engineered from simh emulator
+- `boot/mdbl.asm` and `boot/mdbl.bin` contain the modified 88-DISK boot loader
+  from SIMH. See `boot/mdbl-LICENSE.txt` for its copyright and license notice.
 
 Altair 88-DCDD Floppy disk images can be downloaded at:
 

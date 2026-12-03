@@ -1,5 +1,9 @@
+; SPDX-FileCopyrightText: 2026 Peter Jakubčo
+; SPDX-License-Identifier: GPL-3.0-or-later
+
 ; ZX Spectrum 48K AY-3-8910 example
 ; Plays a short three-voice arrangement of the opening phrase of "Ode to Joy".
+; The melody is from Ludwig van Beethoven's Ninth Symphony (public domain).
 ;
 ; Use the ZxSpectrum48K.toml (ZX Spectrum 48K + AY) configuration, assemble as code at 32768 (8000H),
 ; then run with:

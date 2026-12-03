@@ -1,5 +1,9 @@
+; SPDX-FileCopyrightText: 2026 Peter Jakubčo
+; SPDX-License-Identifier: GPL-3.0-or-later
+
 ; ZX Spectrum 48K beeper example
 ; Plays the first phrase of "Twinkle Twinkle Little Star": C C G G A A G
+; The melody is the traditional French tune "Ah! vous dirai-je, maman" (public domain).
 ;
 ; Assemble as code at 32768 (8000H) and run with:
 ;   RANDOMIZE USR 32768

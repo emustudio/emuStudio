@@ -17,7 +17,6 @@ ROM and tape files can be found at:
 Example sources:
 
 - `border_stripes.asm` beginner example: set the border, bitmap, and attributes.
-- `zx_audio.asm` standalone ZX Spectrum ROM `BEEP` melody demo (assemble for 32768 / 8000H, then run with `RANDOMIZE USR 32768`).
 - `twinkle_beeper.asm` (assemble for 32768 / 8000H, then run with `RANDOMIZE USR 32768`)
 - `ay_ode_to_joy.asm` AY-3-8910 three-voice demo. Add the AY device to the computer first, then assemble for 32768 / 8000H and run with `RANDOMIZE USR 32768`.
 
