@@ -52,13 +52,13 @@ Useful CLI entry points:
 
 ## Building and contributing
 
-Use JDK 11 to run Gradle and compile emuStudio. For the full test suite, use Eclipse Temurin 11:
+With an installed JDK 11, run:
 
 ```bash
 ./gradlew build
 ```
 
-The Swing tests use Cacio and Gradle selects Eclipse Temurin 11 for them.
+Gradle uses the Java 11 toolchain for compilation and tests. The Swing tests use Cacio.
 
 CI builds with published dependencies. The normal build resolves emuLib
 (`net.emustudio:emulib:12.1.0`), Edigen, and CPU test helpers from Maven Central.
