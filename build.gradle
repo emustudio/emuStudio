@@ -15,8 +15,8 @@ ext.versions = [
 ]
 
 ext.libs = [
-        emuLib           : "net.emustudio:emulib:12.1.0-SNAPSHOT",
-        cpuTestSuite     : "net.emustudio:cpu-testsuite_12:1.2.1-SNAPSHOT",
+        emuLib           : "net.emustudio:emulib:12.1.0",
+        cpuTestSuite     : "net.emustudio:cpu-testsuite_12:1.2.1",
 
         migLayout        : "com.miglayout:miglayout-swing:11.4.3",
         flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
@@ -46,7 +46,7 @@ ext.libs = [
 ]
 
 allprojects {
-  version = '0.50-SNAPSHOT'
+  version = '0.50'
 
   configurations {
     compilerLib

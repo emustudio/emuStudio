@@ -1,5 +1,6 @@
 # ![emuStudio logo](resources/logo/on-white.png "emuStudio logo") emuStudio
 
+[![emuStudio release version](https://img.shields.io/github/v/release/emustudio/emuStudio?label=emuStudio)](https://github.com/emustudio/emuStudio/releases/latest)
 ![emuStudio Build](https://github.com/emustudio/emuStudio/workflows/emuStudio%20Build/badge.svg)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -60,7 +61,7 @@ Use JDK 11 to run Gradle and compile emuStudio. For the full test suite, use Ecl
 The Swing tests use Cacio and Gradle selects Eclipse Temurin 11 for them.
 
 CI builds with published dependencies. The normal build resolves emuLib
-(`net.emustudio:emulib:12.1.0-SNAPSHOT`), Edigen, and CPU test helpers from the Central Portal snapshot repository.
+(`net.emustudio:emulib:12.1.0`), Edigen, and CPU test helpers from Maven Central.
 When changing a sibling project, substitute the local sources you need. Including emuLib source requires
 JDK 17 or later to run Gradle. Keep JDK 11 available for compilation and tests. For example, with Gradle running on JDK 21:
 
