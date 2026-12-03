@@ -4,6 +4,7 @@ package net.emustudio.application.gui.dialogs;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 
+import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
@@ -17,12 +18,16 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
+import org.fife.ui.rtextarea.RTextScrollPane;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Rectangle;
@@ -38,6 +43,7 @@ import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
@@ -85,9 +91,10 @@ public class StudioFrameTest extends AbstractSwingTest {
         assertEquals("Emulator", onEdt(() -> tabs.getTitleAt(1)));
         assertEquals("File", onEdt(() -> menuBar.getMenu(0).getText()));
         assertEquals("Edit", onEdt(() -> menuBar.getMenu(1).getText()));
-        assertEquals("Project", onEdt(() -> menuBar.getMenu(2).getText()));
-        assertEquals("Help", onEdt(() -> menuBar.getMenu(3).getText()));
-        assertEquals(4, onEdt(menuBar::getMenuCount).intValue());
+        assertEquals("View", onEdt(() -> menuBar.getMenu(2).getText()));
+        assertEquals("Project", onEdt(() -> menuBar.getMenu(3).getText()));
+        assertEquals("Help", onEdt(() -> menuBar.getMenu(4).getText()));
+        assertEquals(5, onEdt(menuBar::getMenuCount).intValue());
         JPopupMenu editMenu = onEdt(() -> menuBar.getMenu(1).getPopupMenu());
         List<String> editingItems = onEdt(() -> {
             List<String> labels = new ArrayList<>();
@@ -110,6 +117,71 @@ public class StudioFrameTest extends AbstractSwingTest {
                 item -> "Soft wrap".equals(item.getText()));
         assertEquals(editMenu, onEdt(softWrap::getParent));
         assertFalse(editingItems.contains("Editor display"));
+    }
+
+    @Test
+    public void themeMenuAppliesAndSavesTheSelectedTheme() throws IOException {
+        Path configFile = temporaryFolder.newFile("emuStudio.toml").toPath();
+        Files.writeString(configFile, "theme = \"DARK\"\ntokenColorComment = " + Color.MAGENTA.getRGB() + "\n");
+        AppSettings settings = AppSettings.fromFile(configFile, false);
+        EmuStudioGui gui = new EmuStudioGui();
+        LookAndFeel originalLookAndFeel = onEdt(UIManager::getLookAndFeel);
+
+        try {
+            runOnEdt(() -> gui.initialize(settings));
+            StudioFrame frame = createFrame(null, null, null, settings, gui);
+            showFrame(frame);
+            TextEditorPane source = findComponent(frame.getContentPane(), TextEditorPane.class, pane -> true);
+            RTextScrollPane scroll = findComponent(frame.getContentPane(), RTextScrollPane.class,
+                    pane -> pane.getTextArea() == source);
+            runOnEdt(() -> {
+                JMenu view = frame.getJMenuBar().getMenu(2);
+                JMenu theme = (JMenu) view.getItem(0);
+                assertEquals("Theme", theme.getText());
+                JRadioButtonMenuItem light = (JRadioButtonMenuItem) theme.getItem(0);
+                JRadioButtonMenuItem dark = (JRadioButtonMenuItem) theme.getItem(1);
+                assertEquals("Light", light.getText());
+                assertEquals("Dark", dark.getText());
+                assertTrue(dark.isSelected());
+                Color darkBackground = source.getBackground();
+                Color darkText = source.getForegroundForTokenType(TokenTypes.IDENTIFIER);
+                assertNotEquals(Color.WHITE, darkBackground);
+                assertNotEquals(Color.BLACK, darkText);
+                assertEquals(darkBackground, scroll.getGutter().getBackground());
+                assertEquals(Color.MAGENTA, source.getForegroundForTokenType(TokenTypes.COMMENT_MARKUP));
+                Font zoomedFont = source.getFont().deriveFont(19f);
+                source.setFont(zoomedFont);
+                source.setText("NOP\nHLT\n");
+                source.select(0, 3);
+
+                light.doClick(0);
+                assertFalse(FlatLaf.isLafDark());
+                assertTrue(light.isSelected());
+                assertFalse(dark.isSelected());
+                assertEquals(Optional.of(AppSettings.Theme.LIGHT), AppSettings.fromFile(configFile, false).getTheme());
+                assertEquals(Color.WHITE, source.getBackground());
+                assertEquals(Color.BLACK, source.getForegroundForTokenType(TokenTypes.IDENTIFIER));
+                assertEquals(Color.MAGENTA, source.getForegroundForTokenType(TokenTypes.COMMENT_MARKUP));
+
+                dark.doClick(0);
+                assertTrue(FlatLaf.isLafDark());
+                assertTrue(dark.isSelected());
+                assertFalse(light.isSelected());
+                assertEquals(Optional.of(AppSettings.Theme.DARK), AppSettings.fromFile(configFile, false).getTheme());
+                assertEquals(darkBackground, source.getBackground());
+                assertEquals(darkText, source.getForegroundForTokenType(TokenTypes.IDENTIFIER));
+                assertEquals(darkBackground, scroll.getGutter().getBackground());
+                assertEquals(Color.MAGENTA, source.getForegroundForTokenType(TokenTypes.COMMENT_MARKUP));
+                assertEquals(zoomedFont, source.getFont());
+                assertEquals("NOP\nHLT\n", source.getText());
+                assertEquals("NOP", source.getSelectedText());
+            });
+        } finally {
+            onEdt(() -> {
+                UIManager.setLookAndFeel(originalLookAndFeel);
+                return null;
+            });
+        }
     }
 
     @Test
@@ -278,6 +350,13 @@ public class StudioFrameTest extends AbstractSwingTest {
 
     private StudioFrame createFrame(Path fileName, DebuggerSession session,
                                     net.emustudio.application.emulation.EmulationController machineExecution) {
+        return createFrame(fileName, session, machineExecution,
+                new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false), new EmuStudioGui());
+    }
+
+    private StudioFrame createFrame(Path fileName, DebuggerSession session,
+                                    net.emustudio.application.emulation.EmulationController machineExecution,
+                                    AppSettings settings, EmuStudioGui gui) {
         VirtualComputer computer = mock(VirtualComputer.class);
         ComputerConfig computerConfig = mock(ComputerConfig.class);
 
@@ -295,11 +374,11 @@ public class StudioFrameTest extends AbstractSwingTest {
 
         return onEdt(() -> new StudioFrame(
                 computer,
-                new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false),
+                settings,
                 mock(Dialogs.class),
                 null,
                 fileName,
-                new EmuStudioGui()
+                gui
         ));
     }
 

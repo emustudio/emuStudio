@@ -8,6 +8,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.ui.FlatArrowButton;
 import com.formdev.flatlaf.ui.FlatSplitPaneUI;
 import com.formdev.flatlaf.util.UIScale;
+import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.components.FadingBorder;
 import net.emustudio.application.gui.components.ToolbarButton;
 import net.emustudio.application.gui.components.ToolbarToggleButton;
@@ -21,9 +22,11 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
 import java.awt.event.ActionEvent;
+import java.awt.image.BufferedImage;
 import java.awt.image.MultiResolutionImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -204,6 +207,41 @@ public class EmuStudioGuiTest {
         }
 
         assertEquals(AppSettings.Theme.DARK, gui.getCurrentTheme());
+    }
+
+    @Test
+    public void aboutMenuIconFollowsThemeChanges() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame frame = new JFrame();
+            EmuStudioGui gui = new EmuStudioGui();
+            AppSettings settings = new AppSettings(Config.inMemory(), false);
+            Icon icon = new JMenuItem(new AboutAction(frame, gui)).getIcon();
+            try {
+                for (AppSettings.Theme theme : AppSettings.Theme.values()) {
+                    settings.set(AppSettings.KEY_THEME, theme.name());
+                    gui.setTheme(settings);
+                    BufferedImage image = new BufferedImage(icon.getIconWidth(), icon.getIconHeight(),
+                            BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D graphics = image.createGraphics();
+                    try {
+                        icon.paintIcon(frame, graphics, 0, 0);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+                    boolean yellow = Arrays.stream(pixels).anyMatch(pixel -> (pixel >>> 24) != 0
+                            && (pixel & 0xFFFFFF) == 0xFFD700);
+                    assertEquals(theme == AppSettings.Theme.DARK, yellow);
+                    assertTrue(Arrays.stream(pixels).anyMatch(pixel -> pixel == 0xFFFFFFFF));
+                    if (theme == AppSettings.Theme.LIGHT) {
+                        assertTrue(Arrays.stream(pixels).anyMatch(pixel -> (pixel >>> 24) != 0
+                                && (pixel & 0xFFFFFF) == 0));
+                    }
+                }
+            } finally {
+                frame.dispose();
+            }
+        });
     }
 
 

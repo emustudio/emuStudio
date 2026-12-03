@@ -104,7 +104,7 @@ public class StudioFrame extends JFrame {
         this.compilerSettingsAction = new CompilerSettingsAction(this, computer);
         this.aboutAction = new AboutAction(this, gui);
 
-        initComponents();
+        initComponents(appSettings);
         GUI.relayoutOnShow(this);
 
         setTitle(computerTitle);
@@ -146,7 +146,7 @@ public class StudioFrame extends JFrame {
         if (emulatorPanel.isShowing()) emulatorPanel.resizeComponents(height);
     }
 
-    private void initComponents() {
+    private void initComponents(AppSettings appSettings) {
         String windowIcon = System.getProperty("os.name", "").startsWith("Windows") ? "logo.png" : "favicon.png";
         setIconImage(Optional.ofNullable(loadIcon("/net/emustudio/application/gui/icons/" + windowIcon))
                 .filter(ImageIcon.class::isInstance)
@@ -176,14 +176,14 @@ public class StudioFrame extends JFrame {
                 emulatorPanel.getDebuggerPanel().ifPresent(panel -> panel.showInstructions());
         });
 
-        JMenuBar mainMenu = setupMainMenu();
+        JMenuBar mainMenu = setupMainMenu(appSettings);
         setJMenuBar(mainMenu);
 
         getContentPane().setLayout(new net.miginfocom.swing.MigLayout("insets 0, fill", "[grow]", "[grow]"));
         getContentPane().add(tabbedPane, "grow");
     }
 
-    private JMenuBar setupMainMenu() {
+    private JMenuBar setupMainMenu(AppSettings appSettings) {
         JMenuBar mainMenuBar = new JMenuBar();
         JMenu mnuFile = new JMenu();
         JMenu mnuEdit = new JMenu();
@@ -223,6 +223,18 @@ public class StudioFrame extends JFrame {
                 mnuEdit.setEnabled(tabbedPane.getSelectedComponent() == editorPanel));
         mainMenuBar.add(mnuEdit);
 
+        JMenu viewMenu = new JMenu("View");
+        JMenu themeMenu = new JMenu("Theme");
+        ButtonGroup themes = new ButtonGroup();
+        JRadioButtonMenuItem light = themeItem("Light", AppSettings.Theme.LIGHT, appSettings);
+        JRadioButtonMenuItem dark = themeItem("Dark", AppSettings.Theme.DARK, appSettings);
+        themes.add(light);
+        themes.add(dark);
+        themeMenu.add(light);
+        themeMenu.add(dark);
+        viewMenu.add(themeMenu);
+        mainMenuBar.add(viewMenu);
+
         mnuProject.setText("Project");
         mnuProject.add(new JMenuItem(editorPanel.getCompileAction()));
         mnuProject.add(new JMenuItem(viewComputerAction));
@@ -233,6 +245,15 @@ public class StudioFrame extends JFrame {
         mnuHelp.add(new JMenuItem(aboutAction));
         mainMenuBar.add(mnuHelp);
         return mainMenuBar;
+    }
+
+    private JRadioButtonMenuItem themeItem(String label, AppSettings.Theme theme, AppSettings appSettings) {
+        JRadioButtonMenuItem item = new JRadioButtonMenuItem(label, gui.getCurrentTheme() == theme);
+        item.addActionListener(event -> {
+            appSettings.setTheme(theme);
+            gui.setTheme(appSettings);
+        });
+        return item;
     }
 
     boolean confirmSaveBeforeExit() {

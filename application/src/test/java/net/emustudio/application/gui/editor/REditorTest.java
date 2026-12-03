@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
@@ -24,7 +26,6 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
-import java.awt.event.MouseWheelListener;
 import java.awt.geom.Rectangle2D;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -41,6 +42,34 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 public class REditorTest extends AbstractSwingTest {
+
+    @Test
+    public void mouseWheelScrollsAfterSwitchingToDarkTheme() {
+        LookAndFeel original = onEdt(UIManager::getLookAndFeel);
+        try {
+            runOnEdt(FlatLightLaf::setup);
+            REditor editor = createEditor(mock(Dialogs.class), null);
+            RTextScrollPane scroll = scrollPane(editor);
+            JFrame frame = showInFrame(scroll);
+            runOnEdt(() -> {
+                editor.textPane().setText("NOP\n".repeat(100));
+                editor.textPane().setCaretPosition(0);
+                frame.setSize(420, 220);
+                frame.validate();
+                FlatDarkLaf.setup();
+                SwingUtilities.updateComponentTreeUI(frame);
+            });
+
+            fireMouseWheel(scroll, 0, 5);
+
+            assertTrue(onEdt(() -> scroll.getViewport().getViewPosition().y > 0));
+        } finally {
+            onEdt(() -> {
+                UIManager.setLookAndFeel(original);
+                return null;
+            });
+        }
+    }
 
     @Test
     public void measuresTrailingTabsWhenOpeningAndZoomingEditor() {
@@ -530,11 +559,7 @@ public class REditorTest extends AbstractSwingTest {
                 1,
                 rotation
         );
-        runOnEdt(() -> {
-            for (MouseWheelListener listener : scrollPane.getMouseWheelListeners()) {
-                listener.mouseWheelMoved(event);
-            }
-        });
+        runOnEdt(() -> scrollPane.dispatchEvent(event));
     }
 
     private Compiler compiler(LexicalAnalyzer lexer, List<FileType> fileTypes) {

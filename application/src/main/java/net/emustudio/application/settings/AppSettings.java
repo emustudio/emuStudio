@@ -77,6 +77,10 @@ public class AppSettings extends PluginSettingsImpl {
         }
     }
 
+    public void setTheme(Theme theme) {
+        set(KEY_THEME, theme.name());
+    }
+
     @Override
     public Optional<Boolean> getBoolean(String key) {
         if (KEY_NOGUI.equals(key)) {

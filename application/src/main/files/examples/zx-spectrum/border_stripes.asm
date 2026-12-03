@@ -1,3 +1,6 @@
+; SPDX-FileCopyrightText: 2026 Peter Jakubčo
+; SPDX-License-Identifier: GPL-3.0-or-later
+
 ; Beginner ZX Spectrum 48K example.
 ; Assemble at 8000H and run from BASIC with: RANDOMIZE USR 32768
 

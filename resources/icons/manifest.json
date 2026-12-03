@@ -17,6 +17,7 @@
     "disk-mounted.png": "memory/disk-mounted.svg",
     "eject.png": "memory/eject-media.svg",
     "erase-memory.png": "memory/erase-memory.svg",
+    "favicon-light.png": "application/emustudio-light.svg",
     "favicon.png": "application/emustudio.svg",
     "find.png": "text/find.svg",
     "grid.png": "memory/show-memory.svg",

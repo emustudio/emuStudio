@@ -244,7 +244,7 @@ final class EditorCommands {
         applyColors();
     }
 
-    private void applyColors() {
+    void applyColors() {
         SyntaxScheme scheme = (SyntaxScheme) pane.getSyntaxScheme().clone();
         for (TokenColor category : TokenColor.values()) {
             Optional<Integer> color = state.tokenColor(category.keySuffix);
