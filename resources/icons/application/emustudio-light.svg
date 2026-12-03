@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Light-theme variant of emustudio.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 29.727280 28.654556">
+    <g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 16.300003H23V0.300003H7Z M1 27.5H29V19.5H1Z" stroke-width="1.454544"/>
+        <path d="M3.597397 25.162872h0 M3.597397 23.482864h0 M3.597397 21.802856h0
+                 M5.277405 25.162872h0 M5.277405 23.482864h0 M5.277405 21.802856h0
+                 M6.957413 25.162872h0 M6.957413 23.482864h0 M6.957413 21.802856h0"
+              stroke-width="1.142853"/>
+    </g>
+    <path d="M9.909088 13.390915H20.090912V3.209091H9.909088Z"
+          fill="#fff" stroke="#fff" stroke-width="1.454544"/>
+    <path d="M18.333344 22.357147H26.142868V23.5H18.333344Z" fill="#000"/>
+</svg>
