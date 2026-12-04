@@ -99,7 +99,6 @@ public class OpenComputerDialog extends DialogBase {
         scrollPreview.setMinimumSize(new Dimension(0, 100));
         scrollConfiguration.setMinimumSize(new Dimension(0, 100));
         JSplitPane splitPreview = gui.splitPane(JSplitPane.VERTICAL_SPLIT, scrollPreview, scrollConfiguration, 0.75);
-        JButton btnClose = new JButton();
         JLabel lblLogo = gui.createLogoJLabel();
 
         lstConfig.addMouseListener(new MouseAdapter() {
@@ -155,11 +154,14 @@ public class OpenComputerDialog extends DialogBase {
         headerPanel.add(lblLogo);
         headerPanel.add(textPanel, "grow");
 
+        Font buttonFont = UIManager.getLookAndFeelDefaults().getFont("Button.font");
         JButton btnOpen = gui.button("Open computer");
+        btnOpen.setFont(buttonFont);
         btnOpen.addActionListener(openComputerAction);
         gui.buttonMakePrimary(btnOpen);
 
-        btnClose.setText("Exit");
+        JButton btnClose = gui.button("Exit");
+        btnClose.setFont(buttonFont);
         btnClose.addActionListener(this::btnCloseActionPerformed);
 
         addWindowListener(new WindowAdapter() {
@@ -177,8 +179,8 @@ public class OpenComputerDialog extends DialogBase {
 
         // Buttons Panel: Bottom Right
         JPanel buttonsPanel = gui.panel("insets 5 10 10 10, fillx", "[grow][][]", "[]");
-        buttonsPanel.add(btnOpen, "align right, skip 1, split 2, tag ok, wmin 100");
-        buttonsPanel.add(btnClose, "tag cancel, wmin 80");
+        buttonsPanel.add(btnOpen, "align right, skip 1, split 2, tag ok");
+        buttonsPanel.add(btnClose, "tag cancel");
 
         // Root Container to hold both centers
         JPanel root = gui.panel("fill, insets 0", "[grow]", "[grow]0[]");
