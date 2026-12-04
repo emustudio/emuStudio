@@ -19,13 +19,28 @@ public class InputDialog extends DialogBase {
     private String result;
 
     private InputDialog(Component parent, String message, String title, Object initialValue, GUI gui) {
-        super(parent instanceof Frame ? (Frame) parent : (Frame) SwingUtilities.getAncestorOfClass(Frame.class, parent),
-                title, true);
+        super(dialogOwner(parent), title, true);
         this.message = message;
         this.txtInput = new JTextField(String.valueOf(initialValue), 20);
         this.gui = gui;
         setResizable(false);
         buildContent();
+    }
+
+    private static Window dialogOwner(Component parent) {
+        Window owner = parent == null || parent instanceof Window
+                ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
+        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        // A closed prompt can still be active when its caller opens the next prompt.
+        while (active != null && !active.isShowing()) {
+            active = active.getOwner();
+        }
+        // Keep the prompt in the active modal window's ownership chain so it can receive input.
+        if (active instanceof Dialog && ((Dialog) active).isModal()
+                && (owner == null || SwingUtilities.isDescendingFrom(active, owner))) {
+            return active;
+        }
+        return owner;
     }
 
     @Override

@@ -7,7 +7,9 @@ import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.ui.FlatArrowButton;
 import com.formdev.flatlaf.ui.FlatSplitPaneUI;
+import com.formdev.flatlaf.util.FontUtils;
 import com.formdev.flatlaf.util.ScaledImageIcon;
+import com.formdev.flatlaf.util.SystemInfo;
 import net.emustudio.application.gui.components.FadingBorder;
 import net.emustudio.application.gui.components.ToolbarButton;
 import net.emustudio.application.gui.components.ToolbarPanel;
@@ -25,15 +27,17 @@ import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
+import java.awt.image.MultiResolutionImage;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URL;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static java.lang.StackWalker.Option.RETAIN_CLASS_REFERENCE;
-import static net.emustudio.emulib.ui.Constants.*;
 
 /**
  * Concrete implementation of the GUI interface using MigLayout for panel layouts.
@@ -46,14 +50,34 @@ public class EmuStudioGui implements GUI {
     private static final String CUSTOM_PREFIX = "emuStudio.icon.";
     private static final String TOOLBAR_ICON = "emuStudio.toolbarIcon";
     private static final String TOOLBAR_ICON_CALLER = "emuStudio.toolbarIconCaller";
-    public static final Font FONT_COMMON = new Font(Font.DIALOG, Font.PLAIN, 12);
-    public static final Font FONT_TITLE_BORDER = new Font(Font.SANS_SERIF, Font.BOLD, 12);
 
     static {
         FlatLaf.registerCustomDefaultsSource(EmuStudioGui.class.getPackageName(), EmuStudioGui.class.getClassLoader());
+        if (SystemInfo.isLinux) {
+            // JDK 11's native font manager needs the AWT toolkit initialized before font registration.
+            Toolkit.getDefaultToolkit();
+            for (String file : List.of("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationMono-Regular.ttf")) {
+                URL resource = EmuStudioGui.class.getResource("/net/emustudio/application/gui/" + file);
+                if (resource != null) FontUtils.installFont(resource);
+            }
+        }
     }
 
+    public static final Font FONT_COMMON = platformFont("Liberation Sans", Font.DIALOG, Font.PLAIN);
+    public static final Font FONT_TITLE_BORDER = platformFont("Liberation Sans", Font.SANS_SERIF, Font.BOLD);
+    public static final Font FONT_MONOSPACED = platformFont("Liberation Mono", Font.MONOSPACED, Font.PLAIN);
+
     private AppSettings.Theme currentTheme = AppSettings.Theme.LIGHT;
+
+    private static Font platformFont(String linuxFamily, String logicalFamily, int style) {
+        if (SystemInfo.isLinux) {
+            Font font = FontUtils.getCompositeFont(linuxFamily, style, 12);
+            if (linuxFamily.equals(font.getFamily(Locale.ROOT))) {
+                return font;
+            }
+        }
+        return new Font(logicalFamily, style, 12);
+    }
 
     public static Icon loadIcon(String resource) {
         return loadIcon(resource, EmuStudioGui.class);
@@ -71,6 +95,17 @@ public class EmuStudioGui implements GUI {
             UIManager.put(customKey, fallback);
         }
         return fallback;
+    }
+
+    public void setWindowIcon(Window window) {
+        String fileName = System.getProperty("os.name", "").startsWith("Windows") ? "favicon-light.png" : "favicon.png";
+        ImageIcon icon = GUI.loadIcon("/net/emustudio/application/gui/icons/" + fileName, EmuStudioGui.class);
+        if (icon != null) {
+            Image image = icon.getImage();
+            window.setIconImages(image instanceof MultiResolutionImage
+                    ? ((MultiResolutionImage) image).getResolutionVariants()
+                    : List.of(image));
+        }
     }
 
     static String customKey(String resource) {
@@ -413,8 +448,15 @@ public class EmuStudioGui implements GUI {
     }
 
     private static void updateToolbarIcon(AbstractButton button) {
-        Icon icon = loadIcon((String) button.getClientProperty(TOOLBAR_ICON),
-                (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER));
+        String resource = (String) button.getClientProperty(TOOLBAR_ICON);
+        Class<?> callerClass = (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER);
+        if (FlatLaf.isLafDark() && resource.endsWith(".png")) {
+            String dark = resource.substring(0, resource.length() - 4) + "-dark.png";
+            if (callerClass.getResource(dark) != null) {
+                resource = dark;
+            }
+        }
+        Icon icon = loadIcon(resource, callerClass);
         Icon disabled = UIManager.getLookAndFeel().getDisabledIcon(button, icon);
         button.setIcon(scaledIcon(icon));
         button.setDisabledIcon(scaledIcon(disabled));
@@ -437,11 +479,11 @@ public class EmuStudioGui implements GUI {
     }
 
     public static Font monospaced(Component component) {
-        return new Font(Font.MONOSPACED, Font.PLAIN, component.getFont().getSize());
+        return FONT_MONOSPACED.deriveFont((float) component.getFont().getSize());
     }
 
     public static Font monospaced(Font font) {
-        return new Font(Font.MONOSPACED, font.getStyle(), font.getSize()).deriveFont(font.getSize2D());
+        return FONT_MONOSPACED.deriveFont(font.getStyle(), font.getSize2D());
     }
 
     public static void onTextChange(Runnable action, JTextComponent... fields) {

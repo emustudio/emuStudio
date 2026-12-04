@@ -15,11 +15,15 @@ import org.junit.rules.TemporaryFolder;
 import javax.swing.*;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -29,6 +33,15 @@ import static org.mockito.Mockito.*;
 public class OpenComputerDialogTest extends AbstractSwingTest {
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void dialogUsesApplicationIconAtBothResolutions() {
+        OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
+
+        assertEquals(List.of(22, 44), onEdt(() -> dialog.getIconImages().stream()
+                .map(image -> image.getWidth(null))
+                .collect(Collectors.toList())));
+    }
 
     @Test
     public void openButtonRequiresSelectedComputer() {
@@ -57,25 +70,66 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void schemaGetsThreeQuartersOfPreviewHeightOnOpening() {
+    public void tallWindowsGiveConfigurationMoreOfThePreviewHeight() throws InterruptedException {
         for (Dimension size : List.of(new Dimension(900, 650), new Dimension(1400, 1600))) {
             OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
             showDialog(dialog);
-            runOnEdt(() -> {
-                dialog.setSize(size);
-                dialog.setVisible(true);
-            });
+            runOnEdt(() -> dialog.setSize(size));
+            openAndLayOut(dialog);
 
             JSplitPane split = findComponent(dialog, JSplitPane.class,
                     pane -> pane.getOrientation() == JSplitPane.VERTICAL_SPLIT);
             runOnEdt(() -> {
                 int availableHeight = split.getHeight() - split.getDividerSize();
                 assertTrue(availableHeight > 0);
-                assertEquals(0.75 * availableHeight, split.getTopComponent().getHeight(), 1.0);
+                double schemaShare = size.height == 650 ? 0.75 : 0.60;
+                assertEquals(schemaShare * availableHeight, split.getTopComponent().getHeight(), 1.0);
                 split.setDividerLocation(150);
                 assertEquals(150, split.getDividerLocation());
             });
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void initialComputerListFitsBuiltInLengthNames() throws IOException, InterruptedException {
+        Path configFile = temporaryFolder.newFile("long-name.toml").toPath();
+        Files.writeString(configFile, "name = 'Random-Access Stored Program (RASP)'\n");
+        try (ComputerConfig computer = ComputerConfig.load(configFile)) {
+            OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
+            showDialog(dialog);
+            JList<ComputerConfig> computerList = (JList<ComputerConfig>) findComponent(dialog, JList.class, list -> true);
+            JSplitPane split = findComponent(dialog, JSplitPane.class,
+                    pane -> pane.getOrientation() == JSplitPane.HORIZONTAL_SPLIT);
+            runOnEdt(() -> {
+                DefaultListModel<ComputerConfig> model = new DefaultListModel<>();
+                model.addElement(computer);
+                computerList.setModel(model);
+                split.setDividerLocation(230);
+            });
+            openAndLayOut(dialog);
+
+            runOnEdt(() -> {
+                int actual = computerList.getParent().getWidth();
+                int preferred = computerList.getPreferredSize().width;
+                assertTrue("Computer list width " + actual + " is smaller than the required " + preferred, actual >= preferred);
+            });
+        }
+    }
+
+    private void openAndLayOut(OpenComputerDialog dialog) throws InterruptedException {
+        CountDownLatch opened = new CountDownLatch(1);
+        runOnEdt(() -> {
+            dialog.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowOpened(WindowEvent e) {
+                    opened.countDown();
+                }
+            });
+            dialog.setVisible(true);
+        });
+        assertTrue("Computer picker did not open", opened.await(5, TimeUnit.SECONDS));
+        runOnEdt(dialog::validate);
     }
 
     @Test
@@ -114,6 +168,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             runOnEdt(() -> {
                 computerList.setModel(model);
                 computerList.setSelectedIndex(0);
+                dialog.validate();
             });
 
             JSplitPane split = findComponent(dialog, JSplitPane.class,
@@ -138,6 +193,12 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             assertRow(tables.get(4), 2, "editable", "true");
             for (JTable table : tables) {
                 assertNull(table.getTableHeader());
+                runOnEdt(() -> {
+                    int keyWidth = table.getColumnModel().getColumn(0).getWidth();
+                    int exampleKeyWidth = table.getFontMetrics(table.getFont()).stringWidth("outputInterruptVector");
+                    assertTrue("Setting names should fit in the key column", keyWidth >= exampleKeyWidth);
+                    assertTrue("Values should have more room", table.getColumnModel().getColumn(1).getWidth() > keyWidth);
+                });
                 for (int row = 0; row < table.getRowCount(); row++) {
                     assertFalse(table.isCellEditable(row, 0));
                     assertFalse(table.isCellEditable(row, 1));

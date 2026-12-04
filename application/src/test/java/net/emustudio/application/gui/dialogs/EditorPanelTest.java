@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
@@ -26,10 +27,13 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.Constants.FONT_CODE;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -37,6 +41,63 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class EditorPanelTest extends AbstractSwingTest {
+
+    @Test
+    public void sourceToolbarUsesThemeArtworkWhenTheLookAndFeelChanges() {
+        LookAndFeel original = onEdt(UIManager::getLookAndFeel);
+        try {
+            runOnEdt(FlatLightLaf::setup);
+            Dialogs dialogs = mock(Dialogs.class);
+            TabbedEditor editor = onEdt(() -> new TabbedEditor(dialogs, null));
+            EditorPanel panel = createPanel(dialogs, editor);
+            try {
+                AbstractButton undo = findComponent(panel, AbstractButton.class, button -> "Undo".equals(button.getToolTipText()));
+                runOnEdt(() -> {
+                    JToolBar toolbar = (JToolBar) undo.getParent();
+                    assertToolbarIcons(toolbar, "");
+
+                    FlatDarkLaf.setup();
+                    SwingUtilities.updateComponentTreeUI(panel);
+                    assertToolbarIcons(toolbar, "-dark");
+
+                    FlatLightLaf.setup();
+                    SwingUtilities.updateComponentTreeUI(panel);
+                    assertToolbarIcons(toolbar, "");
+                });
+            } finally {
+                runOnEdt(panel::dispose);
+            }
+        } finally {
+            onEdt(() -> { UIManager.setLookAndFeel(original); return null; });
+        }
+    }
+
+    private void assertToolbarIcons(JToolBar toolbar, String suffix) {
+        List<String> icons = List.of("new-file", "open-file", "save", "undo", "redo", "find", "compiler");
+        List<AbstractButton> buttons = Arrays.stream(toolbar.getComponents())
+                .filter(AbstractButton.class::isInstance)
+                .map(AbstractButton.class::cast)
+                .collect(Collectors.toList());
+        assertEquals(icons.size(), buttons.size());
+        for (int i = 0; i < icons.size(); i++) {
+            AbstractButton button = buttons.get(i);
+            Icon expected = EmuStudioGui.loadIcon("/net/emustudio/application/gui/icons/" + icons.get(i) + suffix + ".png");
+            assertArrayEquals(icons.get(i), iconPixels(expected, button), iconPixels(button.getIcon(), button));
+        }
+    }
+
+    private int[] iconPixels(Icon icon, AbstractButton button) {
+        int width = icon.getIconWidth();
+        int height = icon.getIconHeight();
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            icon.paintIcon(button, graphics, 0, 0);
+        } finally {
+            graphics.dispose();
+        }
+        return image.getRGB(0, 0, width, height, null, 0, width);
+    }
 
     @Test
     public void inlineSearchLeavesMostOfThePanelForSourceEditing() {

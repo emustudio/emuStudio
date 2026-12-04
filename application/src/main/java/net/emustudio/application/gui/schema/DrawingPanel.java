@@ -50,7 +50,6 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             1.0f,
             DOT,
             0.0f);
-    private final Color gridColor = new Color(0xDDDDDD);
     private final List<ToolListener> toolListeners = new ArrayList<>();
     private final ModeSelector mode;
     private final DrawingModel drawingModel = new DrawingModel();
@@ -61,9 +60,14 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         mode = new ModeSelector(this, drawingModel);
         mode.select(ModeSelector.SelectMode.MOVING);
 
-        setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setBackground(SchemaPalette.current().background);
     }
 
     public void addToolListener(ToolListener listener) {
@@ -92,15 +96,16 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 
-        paintGrid(graphics);
+        SchemaPalette palette = SchemaPalette.current();
+        paintGrid(graphics, palette);
         for (Element elem : schema.getAllElements()) {
             elem.measure(graphics);
         }
         for (ConnectionLine line : schema.getConnectionLines()) {
-            line.draw(graphics, false);
+            line.draw(graphics, false, palette);
         }
         for (Element elem : schema.getAllElements()) {
-            elem.draw(graphics);
+            elem.draw(graphics, palette);
         }
         mode.get().drawTemporaryGraphics(graphics);
     }
@@ -168,10 +173,10 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         mode.select(mode.get().mouseMoved(e));
     }
 
-    private void paintGrid(Graphics2D graphics) {
+    private void paintGrid(Graphics2D graphics, SchemaPalette palette) {
         if (schema.useSchemaGrid()) {
             int gridGap = schema.getSchemaGridGap();
-            graphics.setColor(gridColor);
+            graphics.setColor(palette.grid);
             graphics.setStroke(DOTTED_LINE);
 
             for (int x = 0; x < getWidth(); x += gridGap) {

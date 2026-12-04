@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo; SPDX-License-Identifier: GPL-3.0-or-later -->
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#687b8b"/><stop offset="1" stop-color="#3e4c59"/>
+    </linearGradient>
+  </defs>
+  <path d="M3.5 2.5h8l4 4v13h-12z" fill="url(#paper)" stroke="#b6c1cb" stroke-linejoin="round"/>
+  <path d="M11.5 2.5v4h4m-9 3H11m-4.5 3H9" fill="none" stroke="#adbfcf" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m15.4 15.4 4.2 4.2" stroke="#a6c8e8" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="13.3" cy="13.1" r="3.5" fill="#3e556b" stroke="#b3d5f4" stroke-width="1.5"/>
+</svg>

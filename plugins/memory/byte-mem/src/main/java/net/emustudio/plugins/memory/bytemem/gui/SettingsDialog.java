@@ -138,13 +138,7 @@ public class SettingsDialog extends DialogBase {
 
     private void btnAddRangeActionPerformed(java.awt.event.ActionEvent evt) {
         try {
-            Optional<Integer> from = dialogs.readInteger("Enter FROM address:", "Add ROM range", 0);
-            Optional<Integer> to = dialogs.readInteger("Enter TO address:", "Add ROM range", 0);
-
-            if (from.isPresent() && to.isPresent()) {
-                RangeTree.Range range = new RangeTree.Range(from.get(), to.get());
-                mutate(() -> context.setReadOnly(range));
-            }
+            readROMRange("Add ROM range").ifPresent(range -> mutate(() -> context.setReadOnly(range)));
         } catch (NumberFormatException e) {
             dialogs.showError("Invalid number format!", "Add ROM range");
         } catch (IllegalArgumentException e) {
@@ -155,27 +149,25 @@ public class SettingsDialog extends DialogBase {
     private void btnRemoveRangeActionPerformed(java.awt.event.ActionEvent evt) {
         int i = tblROM.getSelectedRow();
 
-        Optional<RangeTree.Range> rangeOpt = Optional.empty();
         try {
+            Optional<RangeTree.Range> rangeOpt;
             if (i >= 0) {
                 int from = Numbers.parseRadix((String) romModel.getValueAt(i, 0));
                 int to = Numbers.parseRadix((String) romModel.getValueAt(i, 1));
                 rangeOpt = Optional.of(new RangeTree.Range(from, to));
             } else {
-                Optional<Integer> from = dialogs.readInteger("Enter FROM address:", "Remove ROM range", 0);
-                Optional<Integer> to = dialogs.readInteger("Enter TO address:", "Remove ROM range", 0);
-
-                if (from.isPresent() && to.isPresent()) {
-                    rangeOpt = Optional.of(new RangeTree.Range(from.get(), to.get()));
-                }
+                rangeOpt = readROMRange("Remove ROM range");
             }
 
-            rangeOpt.ifPresent(range -> {
-                mutate(() -> context.setReadWrite(range));
-            });
+            rangeOpt.ifPresent(range -> mutate(() -> context.setReadWrite(range)));
         } catch (NumberFormatException e) {
             dialogs.showError("Invalid number format", "Remove ROM range");
         }
+    }
+
+    private Optional<RangeTree.Range> readROMRange(String title) {
+        return dialogs.readInteger("Enter FROM address:", title, 0).flatMap(from ->
+                dialogs.readInteger("Enter TO address:", title, 0).map(to -> new RangeTree.Range(from, to)));
     }
 
     private int getPositiveIntegerOrThrow(String name, JTextField textField) {

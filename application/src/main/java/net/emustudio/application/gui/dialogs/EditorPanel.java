@@ -163,7 +163,7 @@ public class EditorPanel extends JPanel {
     }
 
     private AbstractButton findToolbarButton() {
-        if (!(editor instanceof TabbedEditor)) return gui.toolbarButton(findAction);
+        if (!(editor instanceof TabbedEditor)) return editorToolbarButton(findAction, "find.png");
 
         InlineSearchBar search = ((TabbedEditor) editor).searchBar();
         JToggleButton button = gui.toolbarToggleButton(event -> {
@@ -183,12 +183,17 @@ public class EditorPanel extends JPanel {
         return button;
     }
 
+    private JButton editorToolbarButton(Action action, String iconFile) {
+        return gui.toolbarButton(action, "/net/emustudio/application/gui/icons/" + iconFile,
+                (String) action.getValue(Action.SHORT_DESCRIPTION));
+    }
+
     private JToolBar setupMainToolbar() {
         JToolBar mainToolBar = gui.toolBar();
 
-        mainToolBar.add(gui.toolbarButton(newFileAction));
-        mainToolBar.add(gui.toolbarButton(openFileAction));
-        mainToolBar.add(gui.toolbarButton(saveFileAction));
+        mainToolBar.add(editorToolbarButton(newFileAction, "new-file.png"));
+        mainToolBar.add(editorToolbarButton(openFileAction, "open-file.png"));
+        mainToolBar.add(editorToolbarButton(saveFileAction, "save.png"));
         mainToolBar.addSeparator();
         mainToolBar.add(gui.toolbarButton(
                 RTextArea.getAction(RTextArea.UNDO_ACTION),
@@ -203,7 +208,7 @@ public class EditorPanel extends JPanel {
         mainToolBar.addSeparator();
         mainToolBar.add(findToolbarButton());
         mainToolBar.addSeparator();
-        JButton compileButton = gui.toolbarButton(compileAction);
+        JButton compileButton = editorToolbarButton(compileAction, "compiler.png");
         compileButton.getAccessibleContext().setAccessibleName("Save & Compile source file");
         mainToolBar.add(compileButton);
         mainToolBar.addSeparator();

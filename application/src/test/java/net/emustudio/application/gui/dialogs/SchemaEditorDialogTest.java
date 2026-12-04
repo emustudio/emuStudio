@@ -4,11 +4,17 @@ package net.emustudio.application.gui.dialogs;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
+import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaPalette;
+import net.emustudio.application.gui.schema.SchemaTestSupport;
+import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
@@ -19,12 +25,17 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -35,6 +46,51 @@ import static org.mockito.Mockito.*;
 public class SchemaEditorDialogTest extends AbstractSwingTest {
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void editorCanvasAndSelectionFollowTheme() throws Exception {
+        AppSettings settings = SchemaTestSupport.createAppSettings(true, 20);
+        try (ComputerConfig config = createComputerConfig("Schema theme")) {
+            Schema schema = new Schema(config, settings);
+            schema.setCompilerElement(new Point(100, 100), "compiler.jar");
+            schema.setCpuElement(new Point(300, 100), "cpu.jar");
+            List<Element> nodes = schema.getAllElements();
+            schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(P.of(220, 100)), true);
+
+            onEdt(() -> {
+                LookAndFeel original = UIManager.getLookAndFeel();
+                BufferedImage image = new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = image.createGraphics();
+                try {
+                    FlatDarkLaf.setup();
+                    SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
+                    showDialog(dialog);
+                    DrawingPanel panel = findComponent(dialog, DrawingPanel.class, canvas -> true);
+                    panel.setSize(image.getWidth(), image.getHeight());
+                    panel.paintComponent(graphics);
+                    assertEquals(SchemaPalette.DARK.background.getRGB(), image.getRGB(5, 5));
+                    assertEquals(SchemaPalette.DARK.grid.getRGB(), image.getRGB(20, 0));
+                    assertEquals(SchemaPalette.DARK.connection.getRGB(), image.getRGB(200, 100));
+
+                    panel.mousePressed(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, 320, 150));
+                    panel.mouseDragged(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 370, 175));
+                    panel.paintComponent(graphics);
+                    assertEquals(SchemaPalette.DARK.selection.getRGB(), image.getRGB(320, 150));
+
+                    FlatLightLaf.setup();
+                    SwingUtilities.updateComponentTreeUI(panel);
+                    panel.paintComponent(graphics);
+                    assertEquals(SchemaPalette.LIGHT.background.getRGB(), image.getRGB(5, 5));
+                    assertEquals(SchemaPalette.LIGHT.grid.getRGB(), image.getRGB(20, 0));
+                    assertEquals(SchemaPalette.LIGHT.selection.getRGB(), image.getRGB(320, 150));
+                } finally {
+                    graphics.dispose();
+                    UIManager.setLookAndFeel(original);
+                }
+                return null;
+            });
+        }
+    }
 
     @Test
     public void gridControlsReflectInitialSchemaSettings() throws Exception {

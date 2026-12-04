@@ -40,10 +40,15 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.schema = schema;
 
-        setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
         getAccessibleContext().setAccessibleName("Virtual computer schema preview");
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setBackground(SchemaPalette.current().background);
     }
 
     public void setSchema(Schema schema) {
@@ -71,7 +76,7 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         Graphics2D graphics = (Graphics2D) g.create();
         try {
             measureSchema(graphics);
-            drawSchema(graphics, getWidth(), getHeight());
+            drawSchema(graphics, getWidth(), getHeight(), SchemaPalette.current());
         } finally { graphics.dispose(); }
     }
 
@@ -99,7 +104,7 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
 
                 Graphics2D graphics = bi.createGraphics();
                 try {
-                    graphics.setColor(Color.WHITE);
+                    graphics.setColor(SchemaPalette.LIGHT.background);
                     graphics.fillRect(0, 0, schemaWidth, schemaHeight);
                     RenderingHints hints = new RenderingHints(Map.of(
                             RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON,
@@ -107,7 +112,7 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
                             RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON
                     ));
                     graphics.setRenderingHints(hints);
-                    drawSchema(graphics, schemaWidth, schemaHeight);
+                    drawSchema(graphics, schemaWidth, schemaHeight, SchemaPalette.LIGHT);
                 } finally {
                     graphics.dispose();
                 }
@@ -159,15 +164,15 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         if (changed) revalidate();
     }
 
-    private void drawSchema(Graphics2D graphics, int width, int height) {
+    private void drawSchema(Graphics2D graphics, int width, int height, SchemaPalette palette) {
         if (width <= 0 || height <= 0) return;
         graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         double scale = Math.min(1, Math.min((double) width / schemaWidth, (double) height / schemaHeight));
         graphics.translate((width - schemaWidth * scale) / 2, (height - schemaHeight * scale) / 2);
         graphics.scale(scale, scale);
         graphics.translate(Schema.MIN_LEFT_MARGIN - schemaBounds.x, Schema.MIN_TOP_MARGIN - schemaBounds.y);
-        schema.getConnectionLines().forEach(line -> line.draw(graphics, true));
-        schema.getAllElements().forEach(element -> element.draw(graphics));
+        schema.getConnectionLines().forEach(line -> line.draw(graphics, true, palette));
+        schema.getAllElements().forEach(element -> element.draw(graphics, palette));
     }
 
     @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }

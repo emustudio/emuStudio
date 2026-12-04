@@ -40,6 +40,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -87,6 +88,9 @@ public class StudioFrameTest extends AbstractSwingTest {
         JMenuBar menuBar = onEdt(frame::getJMenuBar);
 
         assertEquals("emuStudio [Demo computer]", onEdt(frame::getTitle));
+        assertEquals(List.of(22, 44), onEdt(() -> frame.getIconImages().stream()
+                .map(image -> image.getWidth(null))
+                .collect(Collectors.toList())));
         assertEquals("Source code editor", onEdt(() -> tabs.getTitleAt(0)));
         assertEquals("Emulator", onEdt(() -> tabs.getTitleAt(1)));
         assertEquals("File", onEdt(() -> menuBar.getMenu(0).getText()));

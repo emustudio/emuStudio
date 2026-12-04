@@ -194,11 +194,11 @@ public class ViewComputerDialog extends DialogBase {
         infoToolbar.add(btnDevice);
 
         for (java.awt.Component component : infoToolbar.getComponents()) component.setFocusable(true);
-        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "[grow][]");
+        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "");
         descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240, wrap");
         descriptionPanel.add(btnDocumentation, "gap top 6");
 
-        JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "[][][][][][grow]");
+        JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "");
         infoPanel.add(lblCategory, "wrap, gapbottom 6");
         infoPanel.add(lblSelectDevice, "split 2");
         infoPanel.add(cmbDevice, "grow, wrap");
@@ -210,7 +210,7 @@ public class ViewComputerDialog extends DialogBase {
         metadataPanel.add(lblFileName, "growx, wrap");
         metadataPanel.add(lblCopyright, "span, growx");
         infoPanel.add(metadataPanel, "growx, wrap");
-        infoPanel.add(descriptionPanel, "growx, wrap");
+        infoPanel.add(descriptionPanel, "grow, pushy, wrap");
 
         JPanel infoTab = gui.panel("insets dialog", "[][grow]", "[grow]");
         infoTab.add(infoToolbar, "grow");

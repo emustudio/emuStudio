@@ -61,13 +61,13 @@ public class SettingsDialog extends DialogBase {
     @Override
     protected JComponent initializeComponents() {
         // Tab 1: General settings
-        JPanel panelSettings = gui.panel("insets dialog", "[grow]", "[][][][18][][18][][][grow]");
-        panelSettings.add(chkTtyMode, "wrap");
-        panelSettings.add(chkAnsiMode, "wrap");
-        panelSettings.add(chkToUpperCase, "gaptop 18, wrap");
-        panelSettings.add(gui.label("Map DEL char to:"), "gaptop 18, split 2");
+        JPanel panelSettings = gui.panel("insets dialog", "[pref][grow]", "[][][][18][][18][][][grow]");
+        panelSettings.add(chkTtyMode, "span, wrap");
+        panelSettings.add(chkAnsiMode, "span, wrap");
+        panelSettings.add(chkToUpperCase, "gaptop 18, span, wrap");
+        panelSettings.add(gui.label("Map DEL char to:"), "gaptop 18");
         panelSettings.add(cmbMapDel, "w 157!, wrap");
-        panelSettings.add(gui.label("Map BACKSPACE char to:"), "split 2");
+        panelSettings.add(gui.label("Map BACKSPACE char to:"));
         panelSettings.add(cmbMapBs, "w 157!, wrap");
 
         // Tab 2: Connection with CPU
@@ -87,15 +87,15 @@ public class SettingsDialog extends DialogBase {
             chkInterruptsSupported.setSelected(false);
         });
 
-        JPanel panelInterrupts = gui.panel("insets dialog", "[grow]", "[][][][][][grow][]");
-        panelInterrupts.add(gui.label("<html>88-SIO can support input and output interrupts. Input interrupt is triggered when 88-SIO received data from connected device. Output interrupt is triggered when 88-SIO receives data from CPU."), "growx, h 63!, wrap");
-        panelInterrupts.add(chkInterruptsSupported, "gaptop 18, wrap");
-        panelInterrupts.add(gui.label("Input interrupt vector:"), "split 2");
+        JPanel panelInterrupts = gui.panel("insets dialog", "[pref][grow]", "[][][][][][grow][]");
+        panelInterrupts.add(gui.label("<html>88-SIO can support input and output interrupts. Input interrupt is triggered when 88-SIO received data from connected device. Output interrupt is triggered when 88-SIO receives data from CPU."), "span, growx, h 63!, wrap");
+        panelInterrupts.add(chkInterruptsSupported, "gaptop 18, span, wrap");
+        panelInterrupts.add(gui.label("Input interrupt vector:"));
         panelInterrupts.add(spnInputInterrupt, "wrap");
-        panelInterrupts.add(gui.label("Output interrupt vector:"), "split 2");
+        panelInterrupts.add(gui.label("Output interrupt vector:"));
         panelInterrupts.add(spnOutputInterrupt, "wrap");
-        panelInterrupts.add(new JPanel(), "grow, wrap");
-        panelInterrupts.add(btnInterruptDefaults, "align right");
+        panelInterrupts.add(new JPanel(), "span, grow, wrap");
+        panelInterrupts.add(btnInterruptDefaults, "span, align right");
 
         // Tabbed pane
         JTabbedPane tabbedPane = new JTabbedPane();

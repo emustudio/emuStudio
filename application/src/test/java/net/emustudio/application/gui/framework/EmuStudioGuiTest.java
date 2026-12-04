@@ -7,6 +7,7 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.ui.FlatArrowButton;
 import com.formdev.flatlaf.ui.FlatSplitPaneUI;
+import com.formdev.flatlaf.util.SystemInfo;
 import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.components.FadingBorder;
@@ -34,7 +35,7 @@ import java.util.stream.Stream;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_COMMON;
-import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
+import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
 import static org.junit.Assert.*;
 import static org.junit.Assert.assertSame;
 
@@ -131,6 +132,12 @@ public class EmuStudioGuiTest {
             assertEquals(Boolean.TRUE, UIManager.get("Button.opaque"));
             assertEquals(FONT_COMMON, UIManager.get("Button.font"));
             assertEquals(FONT_MONOSPACED, UIManager.get("TextField.font"));
+            assertEquals(SystemInfo.isLinux ? "Liberation Sans" : Font.DIALOG,
+                    UIManager.getFont("Menu.font").getFamily());
+            assertEquals(SystemInfo.isLinux ? "Liberation Sans" : Font.SANS_SERIF,
+                    UIManager.getFont("TabbedPane.font").getFamily());
+            assertEquals(SystemInfo.isLinux ? "Liberation Mono" : Font.MONOSPACED,
+                    UIManager.getFont("List.font").getFamily());
             assertEquals(UIManager.get("Panel.background"), UIManager.get("TabbedPane.selected"));
         }
     }

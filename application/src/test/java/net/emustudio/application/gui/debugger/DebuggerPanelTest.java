@@ -878,7 +878,7 @@ public class DebuggerPanelTest {
                 JTextPane detail = component(workspace.panel, JTextPane.class, "Recorded instruction state");
                 JComboBox<?> memory = component(workspace.panel, JComboBox.class, "Memory navigation");
                 assertEquals("Read 0x0010", memory.getSelectedItem().toString());
-                assertEquals(java.awt.Font.MONOSPACED, detail.getFont().getFamily());
+                assertEquals(EmuStudioGui.FONT_MONOSPACED.getFamily(), detail.getFont().getFamily());
                 assertEquals(13, timeline.getFont().getSize());
                 assertFalse(detail.getText().contains("A\t0"));
                 button(workspace.panel, "Show unchanged values").doClick(0);

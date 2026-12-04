@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
-import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
+import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
 
 public final class CompilerOutputPanel extends JPanel {
     private static final String OUTPUT_PREFIX = "Compile was successful.\n\tOutput: ";
