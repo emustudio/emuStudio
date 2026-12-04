@@ -57,7 +57,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void schemaGetsThreeQuartersOfPreviewHeightOnOpening() {
+    public void tallWindowsGiveConfigurationMoreOfThePreviewHeight() {
         for (Dimension size : List.of(new Dimension(900, 650), new Dimension(1400, 1600))) {
             OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
             showDialog(dialog);
@@ -71,7 +71,8 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             runOnEdt(() -> {
                 int availableHeight = split.getHeight() - split.getDividerSize();
                 assertTrue(availableHeight > 0);
-                assertEquals(0.75 * availableHeight, split.getTopComponent().getHeight(), 1.0);
+                double schemaShare = size.height == 650 ? 0.75 : 0.60;
+                assertEquals(schemaShare * availableHeight, split.getTopComponent().getHeight(), 1.0);
                 split.setDividerLocation(150);
                 assertEquals(150, split.getDividerLocation());
             });
@@ -87,6 +88,28 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
                 pane -> pane.getOrientation() == JSplitPane.VERTICAL_SPLIT);
         assertTrue(onEdt(() -> split.getTopComponent() instanceof JScrollPane));
         assertTrue(onEdt(() -> split.getBottomComponent() instanceof JScrollPane));
+    @Test
+    @SuppressWarnings("unchecked")
+    public void initialComputerListFitsBuiltInLengthNames() throws IOException {
+        Path configFile = temporaryFolder.newFile("long-name.toml").toPath();
+        Files.writeString(configFile, "name = 'Random-Access Stored Program (RASP)'\n");
+        try (ComputerConfig computer = ComputerConfig.load(configFile)) {
+            OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
+            showDialog(dialog);
+            JList<ComputerConfig> computerList = (JList<ComputerConfig>) findComponent(dialog, JList.class, list -> true);
+            runOnEdt(() -> {
+                DefaultListModel<ComputerConfig> model = new DefaultListModel<>();
+                model.addElement(computer);
+                computerList.setModel(model);
+                dialog.setVisible(true);
+                dialog.validate();
+            });
+
+            JViewport viewport = (JViewport) computerList.getParent();
+            assertTrue(onEdt(() -> viewport.getWidth() >= computerList.getPreferredSize().width));
+        }
+    }
+
         runOnEdt(() -> split.setDividerLocation(150));
         assertEquals(150, (int) onEdt(split::getDividerLocation));
     }
@@ -123,6 +146,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
                     .filter(JTable.class::isInstance).map(JTable.class::cast).collect(Collectors.toList()));
             assertEquals(5, tables.size());
             assertEquals(10, (int) onEdt(configuration::getComponentCount));
+                dialog.validate();
             assertTrue(onEdt(() -> Arrays.stream(configuration.getComponents())
                     .allMatch(component -> component instanceof JLabel || component instanceof JTable)));
             assertTrue(onEdt(() -> tables.stream().allMatch(Component::isVisible)));
@@ -147,6 +171,12 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             assertEquals(toml.toString(), Files.readString(configFile));
 
             runOnEdt(computerList::clearSelection);
+                runOnEdt(() -> {
+                    int keyWidth = table.getColumnModel().getColumn(0).getWidth();
+                    int exampleKeyWidth = table.getFontMetrics(table.getFont()).stringWidth("outputInterruptVector");
+                    assertTrue("Setting names should fit in the key column", keyWidth >= exampleKeyWidth);
+                    assertTrue("Values should have more room", table.getColumnModel().getColumn(1).getWidth() > keyWidth);
+                });
             assertEquals(0, (int) onEdt(configuration::getComponentCount));
             runOnEdt(() -> computerList.setSelectedIndex(0));
             runOnEdt(dialog::update);

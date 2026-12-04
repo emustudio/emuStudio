@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import javax.swing.*;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -37,6 +38,9 @@ import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
 
 public class OpenComputerDialog extends DialogBase {
     private final static Logger LOGGER = LoggerFactory.getLogger(OpenComputerDialog.class);
+    private static final double SCHEMA_RESIZE_WEIGHT = 0.60;
+    private static final int PREFERRED_SCHEMA_HEIGHT = 480;
+    private static final int MAX_CONFIGURATION_KEY_WIDTH = 180;
 
     private final ConfigurationsListModel configurationsModel;
     private final SchemaPreviewPanel preview;
@@ -85,7 +89,7 @@ public class OpenComputerDialog extends DialogBase {
 
     @Override
     protected JComponent initializeComponents() {
-        JSplitPane splitConfig = gui.splitPane(JSplitPane.HORIZONTAL_SPLIT, null, null, 0.3);
+        JSplitPane splitConfig = gui.splitPane(JSplitPane.HORIZONTAL_SPLIT, null, null, 0);
         JToolBar toolConfig = gui.toolBar();
         toolConfig.setOrientation(SwingConstants.VERTICAL);
         JButton btnAdd = gui.toolbarButton(addNewComputerAction);
@@ -98,7 +102,7 @@ public class OpenComputerDialog extends DialogBase {
         JScrollPane scrollConfiguration = gui.scrollPane(configurationPanel);
         scrollPreview.setMinimumSize(new Dimension(0, 100));
         scrollConfiguration.setMinimumSize(new Dimension(0, 100));
-        JSplitPane splitPreview = gui.splitPane(JSplitPane.VERTICAL_SPLIT, scrollPreview, scrollConfiguration, 0.75);
+        JSplitPane splitPreview = gui.splitPane(JSplitPane.VERTICAL_SPLIT, scrollPreview, scrollConfiguration, SCHEMA_RESIZE_WEIGHT);
         JLabel lblLogo = gui.createLogoJLabel();
 
         lstConfig.addMouseListener(new MouseAdapter() {
@@ -167,8 +171,12 @@ public class OpenComputerDialog extends DialogBase {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
-                splitConfig.setDividerLocation(270);
-                splitPreview.setDividerLocation(0.75);
+                int listWidthLimit = (int) ((splitConfig.getWidth() - splitConfig.getDividerSize()) * 0.4);
+                splitConfig.setDividerLocation(Math.min(panelConfig.getPreferredSize().width, listWidthLimit));
+
+                int previewHeight = splitPreview.getHeight() - splitPreview.getDividerSize();
+                double schemaHeight = Math.max(PREFERRED_SCHEMA_HEIGHT, previewHeight * SCHEMA_RESIZE_WEIGHT);
+                splitPreview.setDividerLocation((int) Math.round(Math.min(previewHeight * 0.75, schemaHeight)));
             }
         });
 
@@ -229,6 +237,9 @@ public class OpenComputerDialog extends DialogBase {
         gui.styleTable(table);
         table.setTableHeader(null);
 
+        TableColumn keyColumn = table.getColumnModel().getColumn(0);
+        keyColumn.setPreferredWidth(MAX_CONFIGURATION_KEY_WIDTH);
+        keyColumn.setMaxWidth(MAX_CONFIGURATION_KEY_WIDTH);
         JLabel header = new JLabel(title);
         header.setFont(header.getFont().deriveFont(Font.BOLD));
         configurationPanel.add(header, "gaptop 5");
