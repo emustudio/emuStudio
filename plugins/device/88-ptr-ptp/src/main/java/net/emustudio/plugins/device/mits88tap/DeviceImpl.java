@@ -21,13 +21,14 @@ import java.util.concurrent.CompletableFuture;
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
         title = "Altair PTR/PTP",
-        description = "Emulates the Altair paper tape reader and punch on SIMH-compatible ports 12h and 13h. "
+        description = "Emulates the Altair paper tape reader and punch. The configurable CPU ports default to 12h and 13h for SIMH compatibility. "
                 + "The reader feeds bytes from a host file to an Altair program. The punch saves bytes written by the program to a host file.",
         documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp"
 )
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
-    private final PaperTapeUnit tape = new PaperTapeUnit();
+    private final TapePorts ports;
+    private final PaperTapeUnit tape;
     private final boolean guiSupported;
     private Context8080 cpu;
     private PaperTapeGui gui;
@@ -35,19 +36,22 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
+        ports = TapePorts.load(settings);
+        tape = new PaperTapeUnit(ports);
         applicationApi.getContextPool().register(pluginID, tape, PaperTapeContext.class);
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
-        if (!cpu.attachDevice(PaperTapeUnit.STATUS_PORT, tape)) {
-            throw new PluginInitializationException("PTR/PTP cannot attach to CPU status port 12h");
+        Context8080 context = applicationApi.getContextPool().get(pluginID, Context8080.class);
+        if (!context.attachDevice(ports.status, tape)) {
+            throw new PluginInitializationException(String.format("PTR/PTP cannot attach to CPU status port %02Xh", ports.status));
         }
-        if (!cpu.attachDevice(PaperTapeUnit.DATA_PORT, tape)) {
-            cpu.detachDevice(PaperTapeUnit.STATUS_PORT);
-            throw new PluginInitializationException("PTR/PTP cannot attach to CPU data port 13h");
+        if (!context.attachDevice(ports.data, tape)) {
+            context.detachDevice(ports.status, tape);
+            throw new PluginInitializationException(String.format("PTR/PTP cannot attach to CPU data port %02Xh", ports.data));
         }
+        cpu = context;
         if (guiSupported && settings.getBoolean(SettingsDialog.SHOW_GUI_AT_STARTUP).orElse(false)) {
             showGUI(null);
         }
@@ -79,8 +83,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void destroy() {
         if (cpu != null) {
-            cpu.detachDevice(PaperTapeUnit.STATUS_PORT);
-            cpu.detachDevice(PaperTapeUnit.DATA_PORT);
+            cpu.detachDevice(ports.status, tape);
+            cpu.detachDevice(ports.data, tape);
+            cpu = null;
         }
         if (gui != null) {
             gui.dispose();
