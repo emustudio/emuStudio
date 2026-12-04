@@ -31,6 +31,10 @@ public class InputDialog extends DialogBase {
         Window owner = parent == null || parent instanceof Window
                 ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
         Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        // A closed prompt can still be active when its caller opens the next prompt.
+        while (active != null && !active.isShowing()) {
+            active = active.getOwner();
+        }
         // An input opened from modal settings must be owned by those settings to receive keyboard focus.
         if (active instanceof Dialog && ((Dialog) active).isModal()) {
             for (Window window = active; window != null; window = window.getOwner()) {

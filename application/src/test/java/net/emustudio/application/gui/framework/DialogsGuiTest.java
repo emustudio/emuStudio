@@ -10,7 +10,9 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Point;
 import java.awt.Robot;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -124,7 +126,7 @@ public class DialogsGuiTest extends AbstractSwingTest {
     }
 
     @Test
-    public void escapeCancelsInputOpenedFromModalSettings() throws Exception {
+    public void consecutiveInputsStayInteractiveInsideModalSettings() throws Exception {
         JFrame frame = showFrame(onEdt(() -> new JFrame("parent")));
         JDialog memory = showDialog(onEdt(() -> new JDialog(frame, "Byte Operating Memory", false)));
         JDialog settings = onEdt(() -> new JDialog(memory, "Memory Settings", true));
@@ -141,19 +143,42 @@ public class DialogsGuiTest extends AbstractSwingTest {
         });
         waitForWindow(JDialog.class, dialog -> dialog == settings);
 
+        FutureTask<Optional<Integer>> inputTask = startDialogCall(() ->
+                dialogs.readInteger("Enter FROM address:", "Add ROM range", 0).flatMap(from ->
+                        dialogs.readInteger("Enter TO address:", "Add ROM range", 0)));
+        JDialog from = waitForWindow(JDialog.class, dialog -> "Add ROM range".equals(dialog.getTitle()));
+        assertSame(settings, onEdt(from::getOwner));
         Robot robot = new Robot();
-        for (String message : new String[]{"Enter FROM address:", "Enter TO address:"}) {
-            FutureTask<Optional<Integer>> inputTask = startDialogCall(() ->
-                    dialogs.readInteger(message, "Add ROM range", 0));
-            JDialog prompt = waitForWindow(JDialog.class, dialog -> "Add ROM range".equals(dialog.getTitle()));
-            assertSame(settings, onEdt(prompt::getOwner));
-            robot.waitForIdle();
-            robot.keyPress(KeyEvent.VK_ESCAPE);
-            robot.keyRelease(KeyEvent.VK_ESCAPE);
+        click(robot, findButton(from, "OK"));
 
-            assertEquals(Optional.empty(), inputTask.get(5, TimeUnit.SECONDS));
-            assertTrue(onEdt(settings::isShowing));
-        }
+        JDialog to = waitForWindow(JDialog.class, dialog -> dialog != from && "Add ROM range".equals(dialog.getTitle()));
+        assertSame(settings, onEdt(to::getOwner));
+        JTextField toField = findComponent(to, JTextField.class, field -> true);
+        click(robot, toField);
+        assertTrue(onEdt(toField::isFocusOwner));
+        robot.keyPress(KeyEvent.VK_END);
+        robot.keyRelease(KeyEvent.VK_END);
+        robot.keyPress(KeyEvent.VK_7);
+        robot.keyRelease(KeyEvent.VK_7);
+        robot.waitForIdle();
+        assertEquals("07", onEdt(toField::getText));
+
+        robot.keyPress(KeyEvent.VK_ESCAPE);
+        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        assertEquals(Optional.empty(), inputTask.get(5, TimeUnit.SECONDS));
+        assertTrue(onEdt(settings::isShowing));
+    }
+
+    private void click(Robot robot, JComponent component) {
+        Point center = onEdt(() -> {
+            Point location = component.getLocationOnScreen();
+            location.translate(component.getWidth() / 2, component.getHeight() / 2);
+            return location;
+        });
+        robot.mouseMove(center.x, center.y);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        robot.waitForIdle();
     }
 
     private <T> FutureTask<T> startDialogCall(java.util.concurrent.Callable<T> callable) {
