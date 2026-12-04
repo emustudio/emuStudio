@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
@@ -53,11 +52,9 @@ final class SettingsDialog extends DialogBase {
             try {
                 TapePorts ports = TapePorts.parse(statusPort.getText(), dataPort.getText());
                 settings.set(SHOW_GUI_AT_STARTUP, showGuiAtStartup.isSelected());
-                if (ports.status != savedPorts.status || ports.data != savedPorts.data) {
-                    settings.set(TapePorts.SETTING, ports.settingValue());
-                }
+                ports.save(settings, savedPorts);
                 dispose();
-            } catch (CannotUpdateSettingException | IllegalArgumentException e) {
+            } catch (RuntimeException e) {
                 dialogs.showError(e.getMessage(), "Save settings");
             }
         });

@@ -5,8 +5,12 @@ package net.emustudio.plugins.device.mits88tap;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 final class TapePorts {
-    static final String SETTING = "cpuPorts";
+    private static final String STATUS_PORT = "statusPort";
+    private static final String DATA_PORT = "dataPort";
     static final TapePorts DEFAULT = new TapePorts(PaperTapeUnit.STATUS_PORT, PaperTapeUnit.DATA_PORT);
 
     final int status;
@@ -24,20 +28,39 @@ final class TapePorts {
     }
 
     static TapePorts load(PluginSettings settings) {
-        return settings.getString(SETTING).map(value -> {
-            String[] addresses = value.split(",", -1);
-            if (addresses.length != 2) {
-                throw new IllegalArgumentException("cpuPorts must contain a status address and a data address");
-            }
-            return parse(addresses[0], addresses[1]);
-        }).orElse(DEFAULT);
+        return new TapePorts(settings.getInt(STATUS_PORT).orElse(DEFAULT.status),
+                settings.getInt(DATA_PORT).orElse(DEFAULT.data));
     }
 
     static TapePorts parse(String status, String data) {
         return new TapePorts(Numbers.parseRadix(status.strip()), Numbers.parseRadix(data.strip()));
     }
 
-    String settingValue() {
-        return String.format("0x%02X,0x%02X", status, data);
+    void save(PluginSettings settings, TapePorts savedPorts) {
+        Map<String, Integer> previousValues = new LinkedHashMap<>();
+        try {
+            if (status != savedPorts.status) {
+                setPort(settings, STATUS_PORT, status, previousValues);
+            }
+            if (data != savedPorts.data) {
+                setPort(settings, DATA_PORT, data, previousValues);
+            }
+        } catch (RuntimeException error) {
+            previousValues.forEach((key, value) -> {
+                try {
+                    settings.set(key, value);
+                } catch (RuntimeException rollbackError) {
+                    if (rollbackError != error) {
+                        error.addSuppressed(rollbackError);
+                    }
+                }
+            });
+            throw error;
+        }
+    }
+
+    private static void setPort(PluginSettings settings, String key, int port, Map<String, Integer> previousValues) {
+        previousValues.put(key, settings.getInt(key).orElse(null));
+        settings.set(key, port);
     }
 }

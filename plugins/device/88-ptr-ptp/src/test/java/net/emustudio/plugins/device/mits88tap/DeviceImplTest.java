@@ -18,26 +18,32 @@ import static org.junit.Assert.*;
 
 public class DeviceImplTest {
     @Test public void noGuiModeNeverReadsStartupPreferenceOrRequestsUiServices() throws Exception {
-        checkPorts(true, Optional.empty(), 0x12, 0x13, true);
+        checkPorts(true, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
     }
 
     @Test public void defaultStartupLeavesGuiClosedAndEnablesSettings() throws Exception {
-        checkPorts(false, Optional.empty(), 0x12, 0x13, true);
+        checkPorts(false, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
     }
 
     @Test public void configuredPortsAreUsedForIoAndReleasedOnDestroy() throws Exception {
-        checkPorts(true, Optional.of("0x20,7Fh"), 0x20, 0x7F, true);
+        checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, true);
+    }
+
+    @Test public void omittedStatusPortUsesItsOwnDefault() throws Exception {
+        checkPorts(true, Optional.empty(), Optional.of(0x7F), 0x12, 0x7F, true);
     }
 
     @Test public void dataPortConflictReleasesOnlyTheAttachedStatusPort() throws Exception {
-        checkPorts(true, Optional.of("0x20,7Fh"), 0x20, 0x7F, false);
+        checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, false);
     }
 
-    private void checkPorts(boolean noGui, Optional<String> setting, int status, int data, boolean dataAvailable)
+    private void checkPorts(boolean noGui, Optional<Integer> statusSetting, Optional<Integer> dataSetting,
+                            int status, int data, boolean dataAvailable)
             throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(noGui));
-        expect(settings.getString("cpuPorts")).andReturn(setting);
+        expect(settings.getInt("statusPort")).andReturn(statusSetting);
+        expect(settings.getInt("dataPort")).andReturn(dataSetting);
         if (!noGui && dataAvailable) {
             expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         }
@@ -63,7 +69,7 @@ public class DeviceImplTest {
             device.initialize();
             assertEquals(2, tape.getValue().read(status));
             assertEquals(0, tape.getValue().read(data));
-            if (setting.isPresent()) {
+            if (status != 0x13 && data != 0x13) {
                 assertEquals(0xFF, tape.getValue().read(0x13) & 0xFF);
             }
         } else {
