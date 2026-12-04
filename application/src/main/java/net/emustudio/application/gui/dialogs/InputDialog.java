@@ -19,13 +19,27 @@ public class InputDialog extends DialogBase {
     private String result;
 
     private InputDialog(Component parent, String message, String title, Object initialValue, GUI gui) {
-        super(parent instanceof Frame ? (Frame) parent : (Frame) SwingUtilities.getAncestorOfClass(Frame.class, parent),
-                title, true);
+        super(dialogOwner(parent), title, true);
         this.message = message;
         this.txtInput = new JTextField(String.valueOf(initialValue), 20);
         this.gui = gui;
         setResizable(false);
         buildContent();
+    }
+
+    private static Window dialogOwner(Component parent) {
+        Window owner = parent == null || parent instanceof Window
+                ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
+        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        // An input opened from modal settings must be owned by those settings to receive keyboard focus.
+        if (active instanceof Dialog && ((Dialog) active).isModal()) {
+            for (Window window = active; window != null; window = window.getOwner()) {
+                if (window == owner || owner == null) {
+                    return active;
+                }
+            }
+        }
+        return owner;
     }
 
     @Override

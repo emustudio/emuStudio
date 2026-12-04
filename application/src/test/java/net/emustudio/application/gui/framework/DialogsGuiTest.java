@@ -10,6 +10,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Robot;
+import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Optional;
@@ -18,6 +20,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class DialogsGuiTest extends AbstractSwingTest {
     @Rule
@@ -117,6 +121,39 @@ public class DialogsGuiTest extends AbstractSwingTest {
         );
         cancelFileChooser(waitForWindow(JDialog.class, dialog -> "Default directory".equals(dialog.getTitle())));
         assertFalse(defaultDirectoryTask.get(5, TimeUnit.SECONDS).isPresent());
+    }
+
+    @Test
+    public void escapeCancelsInputOpenedFromModalSettings() throws Exception {
+        JFrame frame = showFrame(onEdt(() -> new JFrame("parent")));
+        JDialog memory = showDialog(onEdt(() -> new JDialog(frame, "Byte Operating Memory", false)));
+        JDialog settings = onEdt(() -> new JDialog(memory, "Memory Settings", true));
+        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+        dialogs.setParent(frame);
+        runOnEdt(() -> {
+            settings.add(new JButton("Add ROM range"));
+            settings.pack();
+            memory.pack();
+            frame.pack();
+            frame.setVisible(true);
+            memory.setVisible(true);
+            SwingUtilities.invokeLater(() -> settings.setVisible(true));
+        });
+        waitForWindow(JDialog.class, dialog -> dialog == settings);
+
+        Robot robot = new Robot();
+        for (String message : new String[]{"Enter FROM address:", "Enter TO address:"}) {
+            FutureTask<Optional<Integer>> inputTask = startDialogCall(() ->
+                    dialogs.readInteger(message, "Add ROM range", 0));
+            JDialog prompt = waitForWindow(JDialog.class, dialog -> "Add ROM range".equals(dialog.getTitle()));
+            assertSame(settings, onEdt(prompt::getOwner));
+            robot.waitForIdle();
+            robot.keyPress(KeyEvent.VK_ESCAPE);
+            robot.keyRelease(KeyEvent.VK_ESCAPE);
+
+            assertEquals(Optional.empty(), inputTask.get(5, TimeUnit.SECONDS));
+            assertTrue(onEdt(settings::isShowing));
+        }
     }
 
     private <T> FutureTask<T> startDialogCall(java.util.concurrent.Callable<T> callable) {
