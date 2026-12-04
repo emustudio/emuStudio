@@ -64,6 +64,7 @@ public class OpenComputerDialog extends DialogBase {
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
+        gui.setWindowIcon(this);
         this.preview = new SchemaPreviewPanel(null, dialogs);
 
         addNewComputerAction = new AddNewComputerAction(dialogs, appSettings, this::update, this, gui);
@@ -236,10 +237,10 @@ public class OpenComputerDialog extends DialogBase {
         table.setName(title);
         gui.styleTable(table);
         table.setTableHeader(null);
-
         TableColumn keyColumn = table.getColumnModel().getColumn(0);
         keyColumn.setPreferredWidth(MAX_CONFIGURATION_KEY_WIDTH);
         keyColumn.setMaxWidth(MAX_CONFIGURATION_KEY_WIDTH);
+
         JLabel header = new JLabel(title);
         header.setFont(header.getFont().deriveFont(Font.BOLD));
         configurationPanel.add(header, "gaptop 5");

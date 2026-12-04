@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
      SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Light-theme variant of emustudio.svg -->
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 29.727280 28.654556">
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="-2.1 -3.4 34 34">
     <g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
         <path d="M7 16.300003H23V0.300003H7Z M1 27.5H29V19.5H1Z" stroke-width="1.454544"/>
         <path d="M3.597397 25.162872h0 M3.597397 23.482864h0 M3.597397 21.802856h0

@@ -31,6 +31,15 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
+    public void dialogUsesApplicationIconAtBothResolutions() {
+        OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
+
+        assertEquals(List.of(22, 44), onEdt(() -> dialog.getIconImages().stream()
+                .map(image -> image.getWidth(null))
+                .collect(Collectors.toList())));
+    }
+
+    @Test
     public void openButtonRequiresSelectedComputer() {
         Dialogs dialogs = mock(Dialogs.class);
         Consumer<ComputerConfig> selectComputer = mock(Consumer.class);
@@ -80,15 +89,6 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void configurationIsBelowSchemaWithMovableDivider() {
-        OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
-        showDialog(dialog);
-
-        JSplitPane split = findComponent(dialog, JSplitPane.class,
-                pane -> pane.getOrientation() == JSplitPane.VERTICAL_SPLIT);
-        assertTrue(onEdt(() -> split.getTopComponent() instanceof JScrollPane));
-        assertTrue(onEdt(() -> split.getBottomComponent() instanceof JScrollPane));
-    @Test
     @SuppressWarnings("unchecked")
     public void initialComputerListFitsBuiltInLengthNames() throws IOException {
         Path configFile = temporaryFolder.newFile("long-name.toml").toPath();
@@ -110,6 +110,15 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
         }
     }
 
+    @Test
+    public void configurationIsBelowSchemaWithMovableDivider() {
+        OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
+        showDialog(dialog);
+
+        JSplitPane split = findComponent(dialog, JSplitPane.class,
+                pane -> pane.getOrientation() == JSplitPane.VERTICAL_SPLIT);
+        assertTrue(onEdt(() -> split.getTopComponent() instanceof JScrollPane));
+        assertTrue(onEdt(() -> split.getBottomComponent() instanceof JScrollPane));
         runOnEdt(() -> split.setDividerLocation(150));
         assertEquals(150, (int) onEdt(split::getDividerLocation));
     }
@@ -137,6 +146,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             runOnEdt(() -> {
                 computerList.setModel(model);
                 computerList.setSelectedIndex(0);
+                dialog.validate();
             });
 
             JSplitPane split = findComponent(dialog, JSplitPane.class,
@@ -146,7 +156,6 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
                     .filter(JTable.class::isInstance).map(JTable.class::cast).collect(Collectors.toList()));
             assertEquals(5, tables.size());
             assertEquals(10, (int) onEdt(configuration::getComponentCount));
-                dialog.validate();
             assertTrue(onEdt(() -> Arrays.stream(configuration.getComponents())
                     .allMatch(component -> component instanceof JLabel || component instanceof JTable)));
             assertTrue(onEdt(() -> tables.stream().allMatch(Component::isVisible)));
@@ -162,6 +171,12 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             assertRow(tables.get(4), 2, "editable", "true");
             for (JTable table : tables) {
                 assertNull(table.getTableHeader());
+                runOnEdt(() -> {
+                    int keyWidth = table.getColumnModel().getColumn(0).getWidth();
+                    int exampleKeyWidth = table.getFontMetrics(table.getFont()).stringWidth("outputInterruptVector");
+                    assertTrue("Setting names should fit in the key column", keyWidth >= exampleKeyWidth);
+                    assertTrue("Values should have more room", table.getColumnModel().getColumn(1).getWidth() > keyWidth);
+                });
                 for (int row = 0; row < table.getRowCount(); row++) {
                     assertFalse(table.isCellEditable(row, 0));
                     assertFalse(table.isCellEditable(row, 1));
@@ -171,12 +186,6 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
             assertEquals(toml.toString(), Files.readString(configFile));
 
             runOnEdt(computerList::clearSelection);
-                runOnEdt(() -> {
-                    int keyWidth = table.getColumnModel().getColumn(0).getWidth();
-                    int exampleKeyWidth = table.getFontMetrics(table.getFont()).stringWidth("outputInterruptVector");
-                    assertTrue("Setting names should fit in the key column", keyWidth >= exampleKeyWidth);
-                    assertTrue("Values should have more room", table.getColumnModel().getColumn(1).getWidth() > keyWidth);
-                });
             assertEquals(0, (int) onEdt(configuration::getComponentCount));
             runOnEdt(() -> computerList.setSelectedIndex(0));
             runOnEdt(dialog::update);

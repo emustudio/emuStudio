@@ -29,9 +29,6 @@ import java.awt.event.*;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
-
-import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
 
 
 public class StudioFrame extends JFrame {
@@ -147,12 +144,7 @@ public class StudioFrame extends JFrame {
     }
 
     private void initComponents(AppSettings appSettings) {
-        String windowIcon = System.getProperty("os.name", "").startsWith("Windows") ? "logo.png" : "favicon.png";
-        setIconImage(Optional.ofNullable(loadIcon("/net/emustudio/application/gui/icons/" + windowIcon))
-                .filter(ImageIcon.class::isInstance)
-                .map(ImageIcon.class::cast)
-                .map(ImageIcon::getImage)
-                .orElse(null));
+        gui.setWindowIcon(this);
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 

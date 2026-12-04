@@ -27,6 +27,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.io.IOException;
 import java.net.URI;
+import java.awt.image.MultiResolutionImage;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -96,6 +97,17 @@ public class EmuStudioGui implements GUI {
         AppSettings.Theme theme = config.getTheme().orElse(AppSettings.Theme.LIGHT);
         try {
             switch (theme) {
+    public void setWindowIcon(Window window) {
+        String fileName = System.getProperty("os.name", "").startsWith("Windows") ? "favicon-light.png" : "favicon.png";
+        ImageIcon icon = GUI.loadIcon("/net/emustudio/application/gui/icons/" + fileName, EmuStudioGui.class);
+        if (icon != null) {
+            Image image = icon.getImage();
+            window.setIconImages(image instanceof MultiResolutionImage
+                    ? ((MultiResolutionImage) image).getResolutionVariants()
+                    : List.of(image));
+        }
+    }
+
                 case LIGHT:
                     FlatLightLaf.setup();
                     break;
