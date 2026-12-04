@@ -30,6 +30,7 @@ public final class InstructionRecording implements AutoCloseable {
     private static final int MAX_PAGE_BYTES = 32 * 1024 * 1024;
 
     public static final int DEFAULT_LIMIT = 1_000;
+    public static final long FIRST_PAGE = 0;
     public static final long LATEST_PAGE = -1;
     public static final int PAGE_SIZE = 250;
 
@@ -146,13 +147,14 @@ public final class InstructionRecording implements AutoCloseable {
 
     public static final class Page {
         public final List<Event> events;
-        public final long start, previous, next;
+        public final long start, previous, next, number;
 
-        Page(List<Event> events, long start, long previous, long next) {
+        Page(List<Event> events, long start, long previous, long next, long number) {
             this.events = events;
             this.start = start;
             this.previous = previous;
             this.next = next;
+            this.number = number;
         }
     }
 
@@ -208,7 +210,7 @@ public final class InstructionRecording implements AutoCloseable {
 
     public Page page(Recording recording, long start) throws IOException {
         synchronized (this) {
-            if (!recordings.contains(recording)) return new Page(List.of(), 0, -1, -1);
+            if (!recordings.contains(recording)) return new Page(List.of(), 0, -1, -1, 1);
             if (recording.file == null) return memoryPage(recording, start);
         }
         return recording.file.page(start);
@@ -224,7 +226,8 @@ public final class InstructionRecording implements AutoCloseable {
         int count = (int) (pageEnd - start);
         long previous = start > first ? Math.max(first, boundary - PAGE_SIZE) : -1;
         long next = pageEnd < end ? pageEnd : -1;
-        return new Page(recording.copy(start, count), start, previous, next);
+        long number = boundary / PAGE_SIZE - first / PAGE_SIZE + 1;
+        return new Page(recording.copy(start, count), start, previous, next, number);
     }
 
     public synchronized List<Event> events() {

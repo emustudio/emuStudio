@@ -112,7 +112,7 @@ final class RecordingFile {
         int index, pages;
         synchronized (this) {
             pages = offsets.size();
-            if (pages == 0) return new Page(List.of(), 0, -1, -1);
+            if (pages == 0) return new Page(List.of(), 0, -1, -1, 1);
             index = requested == LATEST_PAGE ? pages - 1 : (int) Math.max(0, Math.min(requested, pages - 1));
             start = offsets.get(index);
             end = index + 1 < pages ? offsets.get(index + 1) : publishedEnd;
@@ -130,7 +130,7 @@ final class RecordingFile {
             }
         }
         return new Page(List.copyOf(events), index, index > 0 ? index - 1 : -1,
-                index + 1 < pages ? index + 1 : -1);
+                index + 1 < pages ? index + 1 : -1, index + 1L);
     }
 
     private void write() {
