@@ -24,8 +24,8 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 - [Random Access Machine (RAM)](https://www.emustudio.net/documentation/user/ram/)
 - [Random Access Stored Program (RASP)](https://www.emustudio.net/documentation/user/rasp/)
 - [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a Brainfuck-oriented teaching machine
-- [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/) (development build)
-- [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) (development build)
+- [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/)
+- [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/)
 
 Bundled configuration files live in [`application/src/main/files/config`](application/src/main/files/config).
 
@@ -35,7 +35,7 @@ Bundled configuration files live in [`application/src/main/files/config`](applic
 
 Prerequisite is to have:
 - Java 11 or newer
-- Linux or Windows (the distributed launchers); macOS operation is unverified for the development version.
+- Linux or Windows
 
 After unpacking the release package, start emuStudio with:
 

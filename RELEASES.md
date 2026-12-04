@@ -1,4 +1,4 @@
-# Version 0.50 (unreleased)
+# Version 0.50
 
 - Added bundled ZX Spectrum 48K + AY and Space Invaders configurations. Supply ROMs as described in the
   [Spectrum guide](https://www.emustudio.net/documentation/user/zxspectrum48k/) and
@@ -7,12 +7,16 @@
   [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)
 - Reworked debugger inspection, including compiler source navigation, watches, breakpoints, memory annotations,
   observed instruction flow, and instruction recordings. [Debugger inspection](https://www.emustudio.net/documentation/user/application/debugger-analysis)
-- Added configuration and plugin roots, explicit automation run results, and clearer headless device inputs.
+- Added configuration and plugin roots, explicit automation run results, and file-based input and output for
+  headless automation on bundled computers.
   [Configuration](https://www.emustudio.net/documentation/user/application/configuration-file),
   [Automation](https://www.emustudio.net/documentation/user/application/automation)
+- Added a Light and Dark theme selector and improved the virtual computer picker.
 - Migrated bundled plugins to the current emuLib API. Plugin manifests declare other plugin dependencies, compilers
   supply include links and exact source reads, and CPU plugins use shared lifecycle hooks.
   [Plugin development guide](https://www.emustudio.net/documentation/developer/plugin_basics/)
+
+[Issues included in 0.50](https://github.com/emustudio/emuStudio/milestone/6?closed=1)
 
 # Version 0.41
 
