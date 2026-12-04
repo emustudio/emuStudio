@@ -107,11 +107,6 @@ public final class PioBoard implements Context8080.CpuPortDevice, PioContext {
         checkChannel(channel); return pias[channel / 2].getC1(channel & 1);
     }
 
-    synchronized boolean getControlLine2(int channel) {
-        checkChannel(channel); return pias[channel / 2].getC2(channel & 1);
-    }
-
-    synchronized boolean hasPeripheral() { return peripheral != null; }
     synchronized Peripheral getPeripheral() { return peripheral; }
 
     public synchronized void reset() {
