@@ -20,6 +20,7 @@ public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTape
     private static final int RESET = 0x03;
     private static final int CPM_END_OF_FILE = 0x1A;
 
+    private final TapePorts ports;
     private byte[] readerData;
     private int readerPosition;
     private boolean endOfTape;
@@ -27,31 +28,33 @@ public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTape
     private Path punchPath;
     private OutputStream punch;
 
+    public PaperTapeUnit() {
+        this(TapePorts.DEFAULT);
+    }
+
+    PaperTapeUnit(TapePorts ports) {
+        this.ports = ports;
+    }
+
     @Override
     public synchronized byte read(int portAddress) {
-        switch (portAddress & 0xFF) {
-            case STATUS_PORT:
-                return (byte) (CAN_WRITE | (readerData != null && !endOfTape ? CAN_READ : 0));
-            case DATA_PORT:
-                return readTape();
-            default:
-                return (byte) 0xFF;
+        int port = portAddress & 0xFF;
+        if (port == ports.status) {
+            return (byte) (CAN_WRITE | (readerData != null && !endOfTape ? CAN_READ : 0));
         }
+        if (port == ports.data) {
+            return readTape();
+        }
+        return (byte) 0xFF;
     }
 
     @Override
     public synchronized void write(int portAddress, byte data) {
-        switch (portAddress & 0xFF) {
-            case STATUS_PORT:
-                if ((data & 0xFF) == RESET) {
-                    endOfTape = false;
-                }
-                break;
-            case DATA_PORT:
-                writeTape(data);
-                break;
-            default:
-                break;
+        int port = portAddress & 0xFF;
+        if (port == ports.status && (data & 0xFF) == RESET) {
+            endOfTape = false;
+        } else if (port == ports.data) {
+            writeTape(data);
         }
     }
 

@@ -38,6 +38,12 @@ When a task requires a sibling repository, first look for it as a local checkout
 
 If it is not available locally, do not guess. Report that it is unavailable and continue with what can be done in the current repository.
 
+## Verification
+
+- Start with the affected Gradle module's test task. See the [build guide](README.md#building-and-contributing) for JDK and local sibling builds.
+- For changes to the packaged launcher, bundled plugin wiring, or headless automation, run `./gradlew :application:test --tests '*PackagedAutomationTest'`.
+- For a reproducible bug, run the same focused check before and after the fix when practical. Report the command, observed result, and any verification blocker.
+
 ## Tickets And Commits
 
 Every change must have an existing GitHub ticket.

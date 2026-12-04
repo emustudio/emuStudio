@@ -49,6 +49,7 @@ final class RecordingPanel extends JPanel {
     private final List<Step> steps = new ArrayList<>();
     private final HistoryModel model = new HistoryModel();
     private final JTable history = new JTable(model);
+    private final JScrollPane historyScroll;
     private final JComboBox<Link> navigation = new JComboBox<>();
     private final JToggleButton fold;
     private final JComboBox<Recording> origin = new JComboBox<>();
@@ -64,7 +65,7 @@ final class RecordingPanel extends JPanel {
     private boolean updatingOrigin, disposed, foldedPage;
     private final JToggleButton showUnchangedValues;
     private final JTextPane state = new JTextPane();
-    private final JButton create, open, save, start, stop, edit, delete, earlierWrite, previous, latest, next;
+    private final JButton create, open, save, start, stop, edit, delete, earlierWrite, first, previous, latest, next;
     private final JLabel pageLabel = new JLabel();
     private final JToggleButton pause;
     private Popup writeFeedback;
@@ -170,13 +171,14 @@ final class RecordingPanel extends JPanel {
         recording.setLayout(new BorderLayout(0, 6));
         recording.setBorder(BorderFactory.createCompoundBorder(recording.getBorder(),
                 BorderFactory.createEmptyBorder(8, 8, 8, 8)));
-        JScrollPane historyScroll = new JScrollPane(history);
+        historyScroll = new JScrollPane(history);
         recording.add(historyScroll, BorderLayout.CENTER);
+        first = gui.toolbarButton(event -> showPage(InstructionRecording.FIRST_PAGE), "/net/emustudio/application/gui/icons/page-first.png", "First recording page");
         previous = gui.toolbarButton(event -> showPage(page.previous), "/net/emustudio/application/gui/icons/page-back.png", "Previous recording page");
         next = gui.toolbarButton(event -> showPage(page.next), "/net/emustudio/application/gui/icons/run.png", "Next recording page");
         latest = gui.toolbarButton(event -> showPage(InstructionRecording.LATEST_PAGE), "/net/emustudio/application/gui/icons/page-last.png", "Latest recording page");
         JPanel paging = gui.toolbarPanel();
-        gui.toolbarRow(paging, previous, next, latest).add(pageLabel, "pushx, alignx right");
+        gui.toolbarRow(paging, first, previous, next, latest).add(pageLabel, "pushx, alignx right");
         recording.add(paging, BorderLayout.SOUTH);
         JSplitPane split = gui.splitPane(JSplitPane.VERTICAL_SPLIT, recording, detail, .6);
         split.setOneTouchExpandable(false);
@@ -338,8 +340,12 @@ final class RecordingPanel extends JPanel {
         save.setEnabled(!disposed && fileAction == null && chosen != null && !chosen.isPending()
                 && (!chosen.isFile() || chosen.isFileFinished()));
         delete.setEnabled(!disposed && chosen != null && session.recording.canDelete(chosen));
-        boolean canPage = !disposed && page != null && pageRead == null;
-        previous.setEnabled(canPage && page.previous >= 0);
+        // The displayed tail still has valid navigation targets during a background refresh.
+        boolean canPage = !disposed && page != null && (pageRead == null
+                || pageStart == InstructionRecording.LATEST_PAGE && page.next < 0);
+        boolean hasPreviousPage = canPage && page.previous >= 0;
+        first.setEnabled(hasPreviousPage);
+        previous.setEnabled(hasPreviousPage);
         next.setEnabled(canPage && page.next >= 0);
         latest.setEnabled(canPage && pageStart != InstructionRecording.LATEST_PAGE);
         showUnchangedValues.setEnabled(!disposed);
@@ -512,12 +518,17 @@ final class RecordingPanel extends JPanel {
     private void showPageContents(Page upcoming) {
         List<InstructionRecording.Event> events = upcoming == null ? List.of() : upcoming.events;
         boolean rebuild = !sameEvents(events, displayed) || foldedPage != fold.isSelected();
+        boolean pageChanged = upcoming != null && (page == null || page.start != upcoming.start);
         page = upcoming;
-        String range = pageAddressRange(events);
+        String position = "";
+        if (!events.isEmpty()) {
+            String range = pageAddressRange(events);
+            position = "Page " + upcoming.number + (range.isEmpty() ? "" : " · " + range);
+        }
         String status = pageSource == null ? "" : pageSource.error();
         if (pageSource != null && pageSource.isPending()) status = "Ready to start";
         if (status.isEmpty() && pageSource != null && pageSource.isComplete()) status = "Complete";
-        pageLabel.setText(status.isEmpty() ? range : range.isEmpty() ? status : range + " · " + status);
+        pageLabel.setText(status.isEmpty() ? position : position.isEmpty() ? status : position + " · " + status);
         if (!rebuild) {
             if (pendingWrite >= 0 && selectSequence(pendingWrite, true)) pendingWrite = -1;
             updateControls();
@@ -536,6 +547,7 @@ final class RecordingPanel extends JPanel {
             i = last;
         }
         model.fireTableDataChanged();
+        if (pageChanged) historyScroll.getVerticalScrollBar().setValue(0);
         if (pendingWrite >= 0 && selectSequence(pendingWrite, true)) pendingWrite = -1;
         else if (selectedSequence >= 0) selectSequence(selectedSequence, false);
         if (history.getSelectedRow() < 0) showState(-1);

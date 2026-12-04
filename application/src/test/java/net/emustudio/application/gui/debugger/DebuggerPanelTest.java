@@ -28,6 +28,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import javax.swing.event.TableModelEvent;
+import javax.swing.event.TableModelListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -1025,7 +1027,7 @@ public class DebuggerPanelTest {
                 AbstractButton previous = button(workspace.panel, "Previous recording page");
                 Container paging = previous.getParent();
                 JLabel range = component(paging, JLabel.class, null);
-                assertEquals("2FBA – 2FBC", range.getText());
+                assertEquals("Page 1 · 2FBA – 2FBC", range.getText());
                 paging.setSize(300, paging.getPreferredSize().height);
                 paging.doLayout();
                 int previousX = previous.getX();
@@ -1171,12 +1173,80 @@ public class DebuggerPanelTest {
                 assertEquals(0, timeline.getSelectedRow());
                 AbstractButton next = button(workspace.panel, "Next recording page");
                 JLabel range = component(next.getParent(), JLabel.class, null);
-                assertEquals("042D – 0000", range.getText());
+                assertEquals("Page 1 · 042D – 0000", range.getText());
                 next.doClick(0);
                 assertEquals("READ", timeline.getValueAt(0, 1));
-                assertEquals("0003 – 0003", range.getText());
+                assertEquals("Page 2 · 0003 – 0003", range.getText());
             });
         }
+    }
+
+    @Test
+    public void continuousRecordingBrowsesWholePagesFromFirstToLatest() throws Exception {
+        int limit = InstructionRecording.DEFAULT_LIMIT;
+        int pageSize = InstructionRecording.PAGE_SIZE;
+        int tailSize = pageSize / 2;
+        Path path = temporary.getRoot().toPath().resolve("continuous-pages.emutrace");
+        try (Workspace workspace = workspace(new byte[][] {new byte[limit + pageSize]}, limit + pageSize, session -> {})) {
+            JFrame frame = new JFrame();
+            try {
+                awaitRecordingPage(workspace, limit, tailSize, () -> {
+                    frame.setAutoRequestFocus(false);
+                    frame.setContentPane(workspace.panel);
+                    frame.setSize(560, 420);
+                    selectRecording(workspace);
+                    frame.setVisible(true);
+                    workspace.session.recording.prepare(path, null);
+                    recordingPanel(workspace).refresh();
+                    recordingControl(workspace).doClick(0);
+                    for (int i = 0; i < limit + tailSize; i++) {
+                        capture(workspace.session, event(i + 1, i, i % 2 == 0 ? "NOP" : "INC A", "", List.of(), true));
+                    }
+                });
+                awaitRecordingPage(workspace, limit - pageSize, pageSize,
+                        () -> button(workspace.panel, "Previous recording page").doClick(0));
+                awaitRecordingPage(workspace, limit, tailSize, () -> {
+                    JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
+                    JScrollPane scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, timeline);
+                    scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());
+                    assertTrue(timeline.getVisibleRect().y > 0);
+                    button(workspace.panel, "Next recording page").doClick(0);
+                });
+                SwingUtilities.invokeAndWait(() -> assertEquals(0,
+                        component(workspace.panel, JTable.class, "Recorded instructions").getVisibleRect().y));
+                awaitRecordingPage(workspace, 0, pageSize,
+                        () -> button(workspace.panel, "First recording page").doClick(0));
+                SwingUtilities.invokeAndWait(() -> {
+                    AbstractButton first = button(workspace.panel, "First recording page");
+                    assertFalse(first.isEnabled());
+                    assertTrue(workspace.session.recording.isRecording());
+                    JLabel range = component(first.getParent(), JLabel.class, null);
+                    assertEquals("Page 1 · 0000 – 00F9", range.getText());
+                });
+                awaitRecordingPage(workspace, limit, tailSize,
+                        () -> button(workspace.panel, "Latest recording page").doClick(0));
+            } finally {
+                SwingUtilities.invokeAndWait(frame::dispose);
+            }
+        }
+    }
+
+    private static void awaitRecordingPage(Workspace workspace, int address, int rows, Runnable action) throws Exception {
+        CountDownLatch displayed = new CountDownLatch(1);
+        String firstAddress = String.format("%04X", address);
+        SwingUtilities.invokeAndWait(() -> {
+            JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
+            timeline.getModel().addTableModelListener(new TableModelListener() {
+                @Override public void tableChanged(TableModelEvent event) {
+                    if (timeline.getRowCount() == rows && firstAddress.equals(timeline.getValueAt(0, 0))) {
+                        timeline.getModel().removeTableModelListener(this);
+                        displayed.countDown();
+                    }
+                }
+            });
+            action.run();
+        });
+        assertTrue("Recording page beginning at " + firstAddress, displayed.await(5, TimeUnit.SECONDS));
     }
 
     private static InstructionRecording.Event traceEvent(long sequence, String mnemonic, String opcode, boolean completed) {
