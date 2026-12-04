@@ -5,8 +5,10 @@ package net.emustudio.plugins.device.mits88tap;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+import org.easymock.Capture;
 import org.junit.Test;
 
 import java.util.Optional;
@@ -16,24 +18,40 @@ import static org.junit.Assert.*;
 
 public class DeviceImplTest {
     @Test public void noGuiModeNeverReadsStartupPreferenceOrRequestsUiServices() throws Exception {
-        checkUiSupport(true);
+        checkPorts(true, Optional.empty(), 0x12, 0x13, true);
     }
 
     @Test public void defaultStartupLeavesGuiClosedAndEnablesSettings() throws Exception {
-        checkUiSupport(false);
+        checkPorts(false, Optional.empty(), 0x12, 0x13, true);
     }
 
-    private void checkUiSupport(boolean noGui) throws Exception {
+    @Test public void configuredPortsAreUsedForIoAndReleasedOnDestroy() throws Exception {
+        checkPorts(true, Optional.of("0x20,7Fh"), 0x20, 0x7F, true);
+    }
+
+    @Test public void dataPortConflictReleasesOnlyTheAttachedStatusPort() throws Exception {
+        checkPorts(true, Optional.of("0x20,7Fh"), 0x20, 0x7F, false);
+    }
+
+    private void checkPorts(boolean noGui, Optional<String> setting, int status, int data, boolean dataAvailable)
+            throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(noGui));
-        if (!noGui) {
+        expect(settings.getString("cpuPorts")).andReturn(setting);
+        if (!noGui && dataAvailable) {
             expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         }
         Context8080 cpu = createStrictMock(Context8080.class);
-        expect(cpu.attachDevice(eq(0x12), anyObject())).andReturn(true);
-        expect(cpu.attachDevice(eq(0x13), anyObject())).andReturn(true);
-        cpu.detachDevice(0x12);
-        cpu.detachDevice(0x13);
+        Capture<Context8080.CpuPortDevice> tape = newCapture();
+        expect(cpu.attachDevice(eq(status), capture(tape))).andReturn(true);
+        expect(cpu.attachDevice(eq(data), anyObject())).andAnswer(() -> {
+            assertSame(tape.getValue(), getCurrentArgument(1));
+            return dataAvailable;
+        });
+        cpu.detachDevice(eq(status), anyObject());
+        if (dataAvailable) {
+            cpu.detachDevice(eq(data), anyObject());
+        }
         ContextPool pool = createStrictMock(ContextPool.class);
         pool.register(eq(0L), anyObject(PaperTapeContext.class), eq(PaperTapeContext.class));
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
@@ -41,7 +59,17 @@ public class DeviceImplTest {
         expect(api.getContextPool()).andReturn(pool).times(2);
         replay(settings, cpu, pool, api);
         DeviceImpl device = new DeviceImpl(0, api, settings);
-        device.initialize();
+        if (dataAvailable) {
+            device.initialize();
+            assertEquals(2, tape.getValue().read(status));
+            assertEquals(0, tape.getValue().read(data));
+            if (setting.isPresent()) {
+                assertEquals(0xFF, tape.getValue().read(0x13) & 0xFF);
+            }
+        } else {
+            PluginInitializationException error = assertThrows(PluginInitializationException.class, device::initialize);
+            assertEquals("PTR/PTP cannot attach to CPU data port 7Fh", error.getMessage());
+        }
         assertEquals(!noGui, device.isGuiSupported());
         assertEquals(!noGui, device.isShowSettingsSupported());
         if (noGui) {
