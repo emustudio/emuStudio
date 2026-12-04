@@ -1,4 +1,4 @@
-# ![emuStudio logo](resources/logo/on-white.png "emuStudio logo") emuStudio
+# <img src="resources/logo/website.svg" width="99" alt=""> emuStudio
 
 [![emuStudio release version](https://img.shields.io/github/v/release/emustudio/emuStudio?label=emuStudio)](https://github.com/emustudio/emuStudio/releases/latest)
 ![emuStudio Build](https://github.com/emustudio/emuStudio/workflows/emuStudio%20Build/badge.svg)
