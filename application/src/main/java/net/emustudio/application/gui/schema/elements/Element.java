@@ -68,10 +68,6 @@ public abstract class Element {
         this.pluginSettings = Objects.requireNonNull(pluginSettings);
     }
 
-    public void draw(Graphics2D g) {
-        draw(g, SchemaPalette.current());
-    }
-
     public void draw(Graphics2D g, SchemaPalette palette) {
         if (!wasMeasured) {
             measure(g);

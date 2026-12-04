@@ -490,12 +490,9 @@ public class ConnectionLine {
      * Draws this connection line.
      *
      * @param g       Graphics2D object, where to draw the line
-     * @param preview whether to draw line points
+     * @param preview whether to hide the connection handles
+     * @param palette colors to use for this render
      */
-    public void draw(Graphics2D g, boolean preview) {
-        draw(g, preview, SchemaPalette.current());
-    }
-
     public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
         Color lineColor = selected ? palette.selection : palette.connection;
         g.setColor(lineColor);

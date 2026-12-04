@@ -71,30 +71,24 @@ class MemoryCellRenderer extends JLabel implements TableCellRenderer {
         boolean mapped = tableModel.isMappedAddress(address);
         String label = mapped ? AnnotationLabels.at(annotations, address) : "";
         boolean current = mapped && executionState != null && executionState.getInstructionLocation() == address;
+        boolean readOnly = tableModel.isROMAt(row, column);
+        boolean banked = tableModel.isAtBANK(row, column);
         StringBuilder tooltip = new StringBuilder("<html>");
         if (current) tooltip.append("Current instruction<br>");
         if (!label.isEmpty()) tooltip.append("Label: ").append(escape(label)).append("<br>");
-        if (tableModel.isROMAt(row, column)) tooltip.append("Read-only memory<br>");
-        if (tableModel.isAtBANK(row, column)) tooltip.append("Banked memory<br>");
+        if (readOnly) tooltip.append("Read-only memory<br>");
+        if (banked) tooltip.append("Banked memory<br>");
         setToolTipText(tooltip.length() == 6 ? null : tooltip.append("</html>").toString());
-        if (isSelected) {
-            setBackground(table.getSelectionBackground());
-            setForeground(table.getSelectionForeground());
-        } else {
-            boolean dark = UIManager.getBoolean("laf.dark");
-            if (current) {
-                setBackground(dark ? DARK_INSTRUCTION_COLOR : INSTRUCTION_COLOR);
-            } else if (!label.isEmpty()) {
-                setBackground(dark ? DARK_LABEL_COLOR : LABEL_COLOR);
-            } else if (tableModel.isROMAt(row, column)) {
-                setBackground(dark ? DARK_ROM_COLOR : ROM_COLOR);
-            } else if (tableModel.isAtBANK(row, column)) {
-                setBackground(dark ? DARK_BANK_COLOR : BANK_COLOR);
-            } else {
-                setBackground(table.getBackground());
-            }
-            setForeground(table.getForeground());
-        }
+
+        boolean dark = UIManager.getBoolean("laf.dark");
+        Color background = table.getBackground();
+        if (isSelected) background = table.getSelectionBackground();
+        else if (current) background = dark ? DARK_INSTRUCTION_COLOR : INSTRUCTION_COLOR;
+        else if (!label.isEmpty()) background = dark ? DARK_LABEL_COLOR : LABEL_COLOR;
+        else if (readOnly) background = dark ? DARK_ROM_COLOR : ROM_COLOR;
+        else if (banked) background = dark ? DARK_BANK_COLOR : BANK_COLOR;
+        setBackground(background);
+        setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
         remakeAddresses();
         setText(value.toString());
         return this;

@@ -4,6 +4,7 @@ package net.emustudio.application.gui.schema.elements;
 
 import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.gui.schema.SchemaTestSupport;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
@@ -83,8 +84,8 @@ public class ConnectionLineTest {
 
         oneWay.setSelected(true);
         assertTrue(oneWay.isSelected());
-        oneWay.draw(graphics, false);
-        twoWay.draw(graphics, true);
+        oneWay.draw(graphics, false, SchemaPalette.LIGHT);
+        twoWay.draw(graphics, true, SchemaPalette.LIGHT);
 
         assertNull(SchemaTestSupport.getField(oneWay, "arrow1LeftEnd", P.class));
         assertNull(SchemaTestSupport.getField(oneWay, "arrow1RightEnd", P.class));

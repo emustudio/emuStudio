@@ -5,7 +5,6 @@ package net.emustudio.application.gui.schema;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.schema.elements.CompilerElement;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -47,7 +46,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
             List<Element> nodes = schema.getAllElements();
             schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
 
-            onEdt(() -> {
+            Dimension exportSize = onEdt(() -> {
                 LookAndFeel original = UIManager.getLookAndFeel();
                 try {
                     FlatLightLaf.setup();
@@ -58,15 +57,20 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
                     FlatDarkLaf.setup();
                     SwingUtilities.updateComponentTreeUI(panel);
                     assertColors(paint(panel), SchemaPalette.DARK);
+
+                    panel.setSize(45, 35);
+                    paint(panel);
+                    assertTrue(panel.getPreferredSize().width > panel.getWidth());
                     panel.saveSchemaImage();
+                    return panel.getPreferredSize();
                 } finally {
                     UIManager.setLookAndFeel(original);
                 }
-                return null;
             });
 
             BufferedImage saved = waitForImage(output);
             assertNotNull("Schema image export did not finish", saved);
+            assertEquals(exportSize, new Dimension(saved.getWidth(), saved.getHeight()));
             assertColors(saved, SchemaPalette.LIGHT);
         }
     }
@@ -90,42 +94,6 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
     }
 
     @Test
-    public void paintComputesPreferredSizeAndSaveWritesImage() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Path output = temporaryFolder.newFile("schema.png").toPath();
-
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "preview")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-            schema.setCompilerElement(new Point(50, 60), "compiler.jar");
-            CompilerElement compiler = findElement(schema);
-            compiler.measure(SchemaTestSupport.createGraphics());
-
-            SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, dialogs);
-            panel.setSize(45, 35);
-            Graphics2D graphics = SchemaTestSupport.createGraphics();
-            try {
-                panel.paintComponent(graphics);
-            } finally {
-                graphics.dispose();
-            }
-
-            assertTrue(panel.getPreferredSize().width > 0);
-            assertTrue(panel.getPreferredSize().height > 0);
-
-            when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
-                    .thenReturn(Optional.of(output));
-
-            panel.saveSchemaImage();
-
-            BufferedImage saved = waitForImage(output);
-            assertNotNull("Schema image export did not finish", saved);
-            assertEquals(panel.getPreferredSize().width, saved.getWidth());
-            assertEquals(panel.getPreferredSize().height, saved.getHeight());
-            assertTrue(saved.getWidth() > panel.getWidth());
-        }
-    }
-
-    @Test
     public void fittingLargeSchemaPreservesPositionsAndSelection() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "large preview")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
@@ -136,9 +104,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
                     .map(element -> new Point(element.getX(), element.getY())).collect(Collectors.toList());
             SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, mock(Dialogs.class));
             panel.setSize(320, 180);
-            BufferedImage image = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = image.createGraphics();
-            try { panel.paintComponent(graphics); } finally { graphics.dispose(); }
+            BufferedImage image = paint(panel);
 
             assertEquals(positions, schema.getAllElements().stream()
                     .map(element -> new Point(element.getX(), element.getY())).collect(Collectors.toList()));
@@ -166,15 +132,6 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         panel.saveSchemaImage();
 
         verify(dialogs).showError("Could not save schema image: schema is not set.", "Save schema image");
-    }
-
-    private CompilerElement findElement(Schema schema) {
-        for (net.emustudio.application.gui.schema.elements.Element element : schema.getAllElements()) {
-            if (element instanceof CompilerElement) {
-                return (CompilerElement) element;
-            }
-        }
-        throw new AssertionError("Missing compiler element");
     }
 
     private BufferedImage waitForImage(Path image) throws Exception {

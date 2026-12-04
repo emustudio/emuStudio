@@ -36,46 +36,38 @@ public class ColumnsRepainter {
     }
 
     private static class UBorder extends AbstractBorder {
+        private static final int THICKNESS = 3;
+        private static final Stroke STROKE = new BasicStroke(THICKNESS);
         private final boolean upper;
-        private final int thickness;
-        private final Stroke stroke;
 
-        public UBorder(int thickness, boolean upper) {
-            this.thickness = thickness;
-            this.stroke = new BasicStroke(thickness);
+        public UBorder(boolean upper) {
             this.upper = upper;
         }
 
         @Override
         public Insets getBorderInsets(Component c, Insets insets) {
-            insets.set(thickness, thickness, thickness, thickness);
+            insets.set(THICKNESS, THICKNESS, THICKNESS, THICKNESS);
             return insets;
         }
 
         @Override
         public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
-            if ((thickness > 0) && (g instanceof Graphics2D)) {
-                Graphics2D g2d = (Graphics2D) g;
+            if (!(g instanceof Graphics2D)) return;
 
-                Color oldColor = g2d.getColor();
+            Graphics2D g2d = (Graphics2D) g.create();
+            try {
                 g2d.setColor(c.getForeground());
-
-                Stroke oldStroke = g2d.getStroke();
-                g2d.setStroke(stroke);
-
+                g2d.setStroke(STROKE);
                 g2d.drawLine(x, y + height, x, y);
                 g2d.drawLine(x + width, y, x + width, y + height);
 
-                if (upper) {
-                    g2d.drawLine(x, y + height, x + width, y + height);
-                } else {
+                if (!upper) {
                     g2d.drawLine(x, y, x + width, y);
                     g2d.drawLine(x + width - 1, y, x + width - 1, y + height);
-                    g2d.drawLine(x, y + height, x + width, y + height); // separator
                 }
-
-                g2d.setStroke(oldStroke);
-                g2d.setColor(oldColor);
+                g2d.drawLine(x, y + height, x + width, y + height);
+            } finally {
+                g2d.dispose();
             }
         }
 
@@ -85,7 +77,7 @@ public class ColumnsRepainter {
 
         private MainRenderer(boolean upper) {
             setFont(FONT_MONOSPACED);
-            setBorder(new UBorder(3, upper));
+            setBorder(new UBorder(upper));
             setHorizontalAlignment(CENTER);
         }
 

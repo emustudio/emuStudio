@@ -96,15 +96,16 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 
-        paintGrid(graphics);
+        SchemaPalette palette = SchemaPalette.current();
+        paintGrid(graphics, palette);
         for (Element elem : schema.getAllElements()) {
             elem.measure(graphics);
         }
         for (ConnectionLine line : schema.getConnectionLines()) {
-            line.draw(graphics, false);
+            line.draw(graphics, false, palette);
         }
         for (Element elem : schema.getAllElements()) {
-            elem.draw(graphics);
+            elem.draw(graphics, palette);
         }
         mode.get().drawTemporaryGraphics(graphics);
     }
@@ -172,10 +173,10 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         mode.select(mode.get().mouseMoved(e));
     }
 
-    private void paintGrid(Graphics2D graphics) {
+    private void paintGrid(Graphics2D graphics, SchemaPalette palette) {
         if (schema.useSchemaGrid()) {
             int gridGap = schema.getSchemaGridGap();
-            graphics.setColor(SchemaPalette.current().grid);
+            graphics.setColor(palette.grid);
             graphics.setStroke(DOTTED_LINE);
 
             for (int x = 0; x < getWidth(); x += gridGap) {
