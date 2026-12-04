@@ -104,26 +104,24 @@ final class PaperTapeGui extends DialogBase {
         available.add(gui.scrollPane(tapeList), "grow, wrap");
         available.add(availableToolbar, "growx");
 
-        JPanel reader = gui.panel("insets dialog", "[grow]", "[][grow][][]");
+        JPanel reader = gui.panel("insets dialog", "[grow]", "[][grow][]");
         reader.add(tapeInfo(readerFile, readerStatus), "growx, wrap");
-        reader.add(gui.label("Guest software reads tape through CPU port 13h."), "growx, wrap");
-        reader.add(progress, "growx, wrap");
+        reader.add(progress, "growx, aligny bottom, wrap");
         JToolBar readerToolbar = gui.toolBar();
         readerToolbar.add(rewind);
         readerToolbar.add(Box.createHorizontalGlue());
         readerToolbar.add(eject);
         reader.add(readerToolbar, "growx");
 
-        JPanel punch = gui.panel("insets dialog", "[grow]", "[][grow][]");
+        JPanel punch = gui.panel("insets dialog", "[grow]", "[][grow]");
         punch.add(tapeInfo(punchFile, punchStatus), "growx, wrap");
-        punch.add(gui.label("<html>Guest software writes tape through CPU port 13h.<br>Opening an output tape replaces its existing contents."), "growx, wrap");
         JToolBar punchToolbar = gui.toolBar();
         JButton savePunch = button("/net/emustudio/plugins/device/mits88tap/icons/save.png", "Save tape");
         savePunch.addActionListener(event -> choosePunch());
         punchToolbar.add(savePunch);
         punchToolbar.add(Box.createHorizontalGlue());
         punchToolbar.add(closeOutput);
-        punch.add(punchToolbar, "growx");
+        punch.add(punchToolbar, "growx, aligny bottom");
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Reader", reader);

@@ -189,14 +189,23 @@ public class PaperTapeGuiTest {
         });
     }
 
-    @Test public void settingsSavePersistsStartupPreference() throws Exception {
+    @Test public void settingsSavePersistsStartupPreferenceAndSeparatePorts() throws Exception {
         PluginSettings settings = createMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty()).times(2);
+        expect(settings.getInt("dataPort")).andReturn(Optional.empty()).times(2);
         settings.set("showGuiAtStartup", true);
+        settings.set("statusPort", 0x20);
+        settings.set("dataPort", 0x7F);
         replay(settings, dialogs);
         SwingUtilities.invokeAndWait(() -> {
             settingsWindow = new SettingsDialog(null, settings, dialogs, gui);
             components(settingsWindow, JCheckBox.class).get(0).setSelected(true);
+            var ports = components(settingsWindow, JTextField.class);
+            assertEquals("0x12", ports.get(0).getText());
+            assertEquals("0x13", ports.get(1).getText());
+            ports.get(0).setText("20h");
+            ports.get(1).setText("127");
             settingsWindow.getRootPane().getDefaultButton().doClick();
             assertFalse(settingsWindow.isDisplayable());
         });
@@ -206,6 +215,8 @@ public class PaperTapeGuiTest {
     @Test public void startupPreferenceShowsGuiAfterPortsAttach() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(false));
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty());
+        expect(settings.getInt("dataPort")).andReturn(Optional.empty());
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(true));
         Context8080 cpu = createNiceMock(Context8080.class);
         expect(cpu.attachDevice(eq(0x12), anyObject())).andReturn(true);
@@ -235,10 +246,16 @@ public class PaperTapeGuiTest {
     @Test public void settingsEscapeDiscardsDraft() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(true));
+        expect(settings.getInt("statusPort")).andReturn(Optional.of(0x20));
+        expect(settings.getInt("dataPort")).andReturn(Optional.of(0x7F));
         replay(settings, dialogs);
         SwingUtilities.invokeAndWait(() -> {
             settingsWindow = new SettingsDialog(null, settings, dialogs, gui);
             components(settingsWindow, JCheckBox.class).get(0).setSelected(false);
+            var ports = components(settingsWindow, JTextField.class);
+            assertEquals("0x20", ports.get(0).getText());
+            assertEquals("0x7F", ports.get(1).getText());
+            ports.get(0).setText("12h");
             escape(settingsWindow);
             assertFalse(settingsWindow.isDisplayable());
         });
@@ -248,6 +265,8 @@ public class PaperTapeGuiTest {
     @Test public void settingsPersistenceFailureKeepsDraftOpen() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty());
+        expect(settings.getInt("dataPort")).andReturn(Optional.empty());
         settings.set("showGuiAtStartup", true);
         expectLastCall().andThrow(new CannotUpdateSettingException("Read-only settings"));
         dialogs.showError(eq("Read-only settings"), eq("Save settings"));
@@ -258,6 +277,53 @@ public class PaperTapeGuiTest {
             settingsWindow.getRootPane().getDefaultButton().doClick();
             assertTrue(settingsWindow.isDisplayable());
             assertTrue(components(settingsWindow, JCheckBox.class).get(0).isSelected());
+        });
+        verify(settings, dialogs);
+    }
+
+    @Test public void settingsRejectDuplicateOrOutOfRangePortsWithoutSaving() throws Exception {
+        PluginSettings settings = createStrictMock(PluginSettings.class);
+        expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty());
+        expect(settings.getInt("dataPort")).andReturn(Optional.empty());
+        dialogs.showError("Status and data ports must have different addresses", "Save settings");
+        dialogs.showError("CPU port addresses must be between 00h and FFh", "Save settings");
+        replay(settings, dialogs);
+        SwingUtilities.invokeAndWait(() -> {
+            settingsWindow = new SettingsDialog(null, settings, dialogs, gui);
+            var ports = components(settingsWindow, JTextField.class);
+            ports.get(1).setText("12h");
+            settingsWindow.getRootPane().getDefaultButton().doClick();
+            assertTrue(settingsWindow.isDisplayable());
+            ports.get(1).setText("100h");
+            settingsWindow.getRootPane().getDefaultButton().doClick();
+            assertTrue(settingsWindow.isDisplayable());
+        });
+        verify(settings, dialogs);
+    }
+
+    @Test public void failingToSaveDataPortRestoresBothPreviousValues() throws Exception {
+        PluginSettings settings = createStrictMock(PluginSettings.class);
+        expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty());
+        expect(settings.getInt("dataPort")).andReturn(Optional.of(0x21));
+        settings.set("showGuiAtStartup", false);
+        expect(settings.getInt("statusPort")).andReturn(Optional.empty());
+        settings.set("statusPort", 0x20);
+        expect(settings.getInt("dataPort")).andReturn(Optional.of(0x21));
+        settings.set("dataPort", 0x7F);
+        expectLastCall().andThrow(new IllegalStateException("Could not save the data port"));
+        settings.set("statusPort", null);
+        settings.set("dataPort", 0x21);
+        dialogs.showError("Could not save the data port", "Save settings");
+        replay(settings, dialogs);
+        SwingUtilities.invokeAndWait(() -> {
+            settingsWindow = new SettingsDialog(null, settings, dialogs, gui);
+            var ports = components(settingsWindow, JTextField.class);
+            ports.get(0).setText("20h");
+            ports.get(1).setText("7Fh");
+            settingsWindow.getRootPane().getDefaultButton().doClick();
+            assertTrue(settingsWindow.isDisplayable());
         });
         verify(settings, dialogs);
     }

@@ -25,11 +25,7 @@ final class PioGui extends DialogBase {
     private final JLabel input = new JLabel();
     private final JLabel output = new JLabel();
     private final JLabel direction = new JLabel();
-    private final JSpinner inputValue = new JSpinner(new SpinnerNumberModel(0, 0, 255, 1));
-    private final JCheckBox ready = new JCheckBox("Output device ready");
-    private final JCheckBox c1 = new JCheckBox("C1 high");
-    private final JCheckBox c2 = new JCheckBox("C2 high");
-    private final JButton applyInput;
+    private final JCheckBox ready;
     private final Timer timer = new Timer(100, event -> refresh());
 
     PioGui(JFrame parent, PioUnit pio, PioBoard board, int basePort, GUI gui, Supplier<String> attachedDeviceId) {
@@ -39,47 +35,13 @@ final class PioGui extends DialogBase {
         this.board = board;
         this.basePort = basePort;
         this.attachedDeviceId = attachedDeviceId;
-        applyInput = gui.button(board == null ? "Strobe input" : "Set input pins");
+        ready = board == null ? new JCheckBox("Output device ready") : null;
         if (board != null) {
             for (int channel = 0; channel < board.getChannelCount(); channel++) {
                 channels.addItem("PIA" + (channel / 2 + 1) + ((channel & 1) == 0 ? "-A" : "-B"));
             }
-            channels.addActionListener(event -> {
-                inputValue.setValue(board.getInputPins(channels.getSelectedIndex()));
-                refresh();
-            });
-            inputValue.setValue(board.getInputPins(0));
+            channels.addActionListener(event -> refresh());
         }
-        applyInput.addActionListener(event -> {
-            try {
-                inputValue.commitEdit();
-                int value = ((Number) inputValue.getValue()).intValue();
-                if (board == null) { pio.writeData((byte) value); }
-                else {
-                    synchronized (board) {
-                        if (!board.hasPeripheral()) { board.setInputPins(channels.getSelectedIndex(), value); }
-                    }
-                }
-                refresh();
-            } catch (ParseException e) {
-                inputValue.requestFocusInWindow();
-            }
-        });
-        ready.addActionListener(event -> { pio.setOutputReady(ready.isSelected()); refresh(); });
-        c1.addActionListener(event -> {
-            synchronized (board) {
-                if (!board.hasPeripheral()) { board.setControlLine1(channels.getSelectedIndex(), c1.isSelected()); }
-            }
-            refresh();
-        });
-        c2.addActionListener(event -> {
-            synchronized (board) {
-                if (!board.hasPeripheral() && (board.getControl(channels.getSelectedIndex()) & 0x20) == 0) {
-                    board.setControlLine2(channels.getSelectedIndex(), c2.isSelected());
-                }
-            }
-            refresh();
-        });
         setResizable(false);
         refresh();
         buildContent();
@@ -126,17 +88,6 @@ final class PioGui extends DialogBase {
             data.add(gui.label("DDR: 1 = output, 0 = input"), "span, wrap");
         }
 
-        JPanel manual = gui.section("Peripheral input", "insets dialog", "[][grow][]", "[][]");
-        manual.add(gui.label("Input byte:"));
-        manual.add(inputValue, "w 100!");
-        manual.add(applyInput, "wrap");
-        if (board == null) { manual.add(ready, "span"); }
-        else {
-            manual.add(c1, "split 2");
-            manual.add(c2, "span, wrap");
-            manual.add(gui.label("Manual input is available when no peripheral is connected."), "span");
-        }
-
         JPanel content = gui.panel("insets dialog", "[grow][grow]", "[][][grow][]");
         content.add(attached, "span, growx, wrap");
         if (board != null) {
@@ -145,7 +96,27 @@ final class PioGui extends DialogBase {
         }
         content.add(status, "grow");
         content.add(data, "grow, wrap");
-        content.add(manual, "span, growx");
+        if (board == null) {
+            JSpinner inputValue = new JSpinner(new SpinnerNumberModel(0, 0, 255, 1));
+            JButton strobeInput = gui.button("Strobe input");
+            strobeInput.addActionListener(event -> {
+                try {
+                    inputValue.commitEdit();
+                    pio.writeData(((Number) inputValue.getValue()).byteValue());
+                    refresh();
+                } catch (ParseException e) {
+                    inputValue.requestFocusInWindow();
+                }
+            });
+            ready.addActionListener(event -> { pio.setOutputReady(ready.isSelected()); refresh(); });
+
+            JPanel manual = gui.section("Peripheral input", "insets dialog", "[][grow][]", "[][]");
+            manual.add(gui.label("Input byte:"));
+            manual.add(inputValue, "w 100!");
+            manual.add(strobeInput, "wrap");
+            manual.add(ready, "span");
+            content.add(manual, "span, growx");
+        }
         return content;
     }
 
@@ -173,13 +144,6 @@ final class PioGui extends DialogBase {
                 input.setText(hex(board.getInputPins(channel)));
                 output.setText(hex(board.getOutputPins(channel)));
                 direction.setText(hex(board.getOutputMask(channel)));
-                c1.setSelected(board.getControlLine1(channel));
-                c2.setSelected(board.getControlLine2(channel));
-                boolean manual = !board.hasPeripheral();
-                inputValue.setEnabled(manual);
-                applyInput.setEnabled(manual);
-                c1.setEnabled(manual);
-                c2.setEnabled(manual && (value & 0x20) == 0);
             }
         }
     }

@@ -6,7 +6,6 @@ import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.plugins.device.mits88pio.api.PioContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -271,38 +270,13 @@ public class PioGuiTest {
         });
     }
 
-    @Test public void fourPioManualInputTargetsSelectedChannelAndRespectsC2Direction() throws Exception {
+    @Test public void fourPioStatusHasNoManualPeripheralControls() throws Exception {
         PioBoard board = new PioBoard(0xA0, 2);
         SwingUtilities.invokeAndWait(() -> {
             status = new PioGui(null, null, board, 0xA0, gui, () -> "unknown");
-            components(status, JComboBox.class).get(0).setSelectedIndex(3);
-            components(status, JSpinner.class).get(0).setValue(42);
-            button(status, "Set input pins").doClick();
-            button(status, "C1 high").doClick();
-            assertEquals(42, board.getInputPins(3));
-            assertEquals(255, board.getInputPins(0));
-            assertFalse(board.getControlLine1(3));
-            board.write(0xA6, (byte) 0x38); // Static-high C2 output.
-            board.setControlLine2(3, false);
-            status.refresh();
-            assertFalse(button(status, "C2 high").isEnabled());
-            assertTrue(button(status, "C2 high").isSelected());
-        });
-    }
-
-    @Test public void attachedPeripheralOwnsManualInputsUntilDetached() throws Exception {
-        PioBoard board = new PioBoard(0xA0, 2);
-        PioContext.Peripheral peripheral = createNiceMock(PioContext.Peripheral.class);
-        replay(peripheral);
-        board.attachPeripheral(peripheral);
-        SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, null, board, 0xA0, gui, () -> "unknown");
-            assertFalse(button(status, "Set input pins").isEnabled());
-            assertFalse(button(status, "C1 high").isEnabled());
-            assertFalse(button(status, "C2 high").isEnabled());
-            board.detachPeripheral(peripheral);
-            status.refresh();
-            assertTrue(button(status, "Set input pins").isEnabled());
+            assertTrue(components(status, JSpinner.class).isEmpty());
+            assertTrue(components(status, JCheckBox.class).isEmpty());
+            assertFalse(components(status, JButton.class).stream().anyMatch(button -> "Set input pins".equals(button.getText())));
         });
     }
 
