@@ -35,13 +35,10 @@ public class InputDialog extends DialogBase {
         while (active != null && !active.isShowing()) {
             active = active.getOwner();
         }
-        // An input opened from modal settings must be owned by those settings to receive keyboard focus.
-        if (active instanceof Dialog && ((Dialog) active).isModal()) {
-            for (Window window = active; window != null; window = window.getOwner()) {
-                if (window == owner || owner == null) {
-                    return active;
-                }
-            }
+        // Keep the prompt in the active modal window's ownership chain so it can receive input.
+        if (active instanceof Dialog && ((Dialog) active).isModal()
+                && (owner == null || SwingUtilities.isDescendingFrom(active, owner))) {
+            return active;
         }
         return owner;
     }
