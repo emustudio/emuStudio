@@ -22,6 +22,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Container;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -137,8 +138,18 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             showDialog(dialog);
             JTextArea description = findComponent(dialog, JTextArea.class, area -> true);
             JScrollPane scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, description);
+            Container section = onEdt(scroll::getParent);
+            runOnEdt(dialog::validate);
             int shortHeight = onEdt(scroll::getHeight);
             assertTrue("One-line descriptions should stay compact", shortHeight < 60);
+
+            runOnEdt(() -> {
+                int sectionHeight = section.getHeight();
+                dialog.setSize(dialog.getWidth(), dialog.getHeight() + 150);
+                dialog.validate();
+                assertEquals("Description border should follow the bottom of the tab", sectionHeight + 150, section.getHeight());
+                assertEquals("Resizing should keep short descriptions compact", shortHeight, scroll.getHeight());
+            });
 
             triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
             runOnEdt(dialog::validate);
