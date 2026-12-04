@@ -413,8 +413,15 @@ public class EmuStudioGui implements GUI {
     }
 
     private static void updateToolbarIcon(AbstractButton button) {
-        Icon icon = loadIcon((String) button.getClientProperty(TOOLBAR_ICON),
-                (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER));
+        String resource = (String) button.getClientProperty(TOOLBAR_ICON);
+        Class<?> callerClass = (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER);
+        if (FlatLaf.isLafDark() && resource.endsWith(".png")) {
+            String dark = resource.substring(0, resource.length() - 4) + "-dark.png";
+            if (callerClass.getResource(dark) != null) {
+                resource = dark;
+            }
+        }
+        Icon icon = loadIcon(resource, callerClass);
         Icon disabled = UIManager.getLookAndFeel().getDisabledIcon(button, icon);
         button.setIcon(scaledIcon(icon));
         button.setDisabledIcon(scaledIcon(disabled));

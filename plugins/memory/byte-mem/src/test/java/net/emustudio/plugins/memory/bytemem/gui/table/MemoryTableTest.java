@@ -6,12 +6,15 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.plugins.memory.bytemem.RangeTree;
 import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
 import java.awt.Color;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.Assert.*;
 
@@ -98,6 +101,42 @@ public class MemoryTableTest {
         assertTrue(dataEnd.getToolTipText().contains("Label: buffer"));
         JLabel empty = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 6), 0, 6);
         assertNull(empty.getToolTipText());
+    }
+
+    @Test
+    public void rendererFollowsThemeAndKeepsMemoryHighlightsDistinct() {
+        var memory = TestMemoryContextFactory.create(65536, 2, 4);
+        memory.setReadOnly(new RangeTree.Range(7, 7));
+        MemoryTable table = new MemoryTable(new MemoryTableModel(memory), new JScrollPane(), metadata, execution);
+        Object previous = UIManager.get("laf.dark");
+        try {
+            UIManager.put("laf.dark", true);
+            table.setBackground(new Color(0x3c3f41));
+            table.setForeground(new Color(0xbbbbbb));
+            table.setSelectionBackground(new Color(0x264f78));
+            table.setSelectionForeground(Color.WHITE);
+
+            JLabel normal = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 6), 0, 6);
+            assertEquals(table.getBackground(), normal.getBackground());
+            assertEquals(table.getForeground(), normal.getForeground());
+
+            Set<Color> highlights = new HashSet<>();
+            highlights.add(table.getBackground());
+            for (int column : new int[]{0, 1, 3, 7}) {
+                JLabel cell = (JLabel) table.prepareRenderer(table.getCellRenderer(0, column), 0, column);
+                Color background = cell.getBackground();
+                assertTrue(highlights.add(background));
+                assertTrue(Math.max(background.getRed(), Math.max(background.getGreen(), background.getBlue())) < 128);
+                assertEquals(table.getForeground(), cell.getForeground());
+            }
+
+            table.changeSelection(0, 3, false, false);
+            JLabel selection = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3);
+            assertEquals(table.getSelectionBackground(), selection.getBackground());
+            assertEquals(table.getSelectionForeground(), selection.getForeground());
+        } finally {
+            UIManager.put("laf.dark", previous);
+        }
     }
 
     @Test

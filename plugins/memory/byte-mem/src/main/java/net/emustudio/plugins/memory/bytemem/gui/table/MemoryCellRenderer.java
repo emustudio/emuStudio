@@ -18,8 +18,12 @@ import static net.emustudio.plugins.memory.bytemem.gui.Constants.BANK_COLOR;
 import static net.emustudio.plugins.memory.bytemem.gui.Constants.ROM_COLOR;
 
 class MemoryCellRenderer extends JLabel implements TableCellRenderer {
-    private final Color selectedBackground;
-    private final Color selectedForeground;
+    private static final Color INSTRUCTION_COLOR = new Color(0xffcccc);
+    private static final Color LABEL_COLOR = new Color(0xe6e6e6);
+    private static final Color DARK_INSTRUCTION_COLOR = new Color(0x5c3c42);
+    private static final Color DARK_LABEL_COLOR = new Color(0x4e5156);
+    private static final Color DARK_ROM_COLOR = new Color(0x6b3931);
+    private static final Color DARK_BANK_COLOR = new Color(0x55472f);
 
     private final MemoryTableModel tableModel;
     private final MemoryAnnotations annotations;
@@ -39,9 +43,6 @@ class MemoryCellRenderer extends JLabel implements TableCellRenderer {
         setBorder(BorderFactory.createEmptyBorder());
         setFont(FONT_MONOSPACED);
         setHorizontalAlignment(CENTER);
-
-        this.selectedBackground = UIManager.getColor("Table.selectionBackground");
-        this.selectedForeground = UIManager.getColor("Table.selectionForeground");
 
         currentPage = tableModel.getPage();
         addresses = new String[tableModel.getRowCount()];
@@ -77,21 +78,22 @@ class MemoryCellRenderer extends JLabel implements TableCellRenderer {
         if (tableModel.isAtBANK(row, column)) tooltip.append("Banked memory<br>");
         setToolTipText(tooltip.length() == 6 ? null : tooltip.append("</html>").toString());
         if (isSelected) {
-            this.setBackground(selectedBackground);
-            this.setForeground(selectedForeground);
+            setBackground(table.getSelectionBackground());
+            setForeground(table.getSelectionForeground());
         } else {
+            boolean dark = UIManager.getBoolean("laf.dark");
             if (current) {
-                this.setBackground(new Color(255, 204, 204));
+                setBackground(dark ? DARK_INSTRUCTION_COLOR : INSTRUCTION_COLOR);
             } else if (!label.isEmpty()) {
-                this.setBackground(new Color(230, 230, 230));
+                setBackground(dark ? DARK_LABEL_COLOR : LABEL_COLOR);
             } else if (tableModel.isROMAt(row, column)) {
-                this.setBackground(ROM_COLOR);
+                setBackground(dark ? DARK_ROM_COLOR : ROM_COLOR);
             } else if (tableModel.isAtBANK(row, column)) {
-                this.setBackground(BANK_COLOR);
+                setBackground(dark ? DARK_BANK_COLOR : BANK_COLOR);
             } else {
-                this.setBackground(Color.WHITE);
+                setBackground(table.getBackground());
             }
-            this.setForeground(Color.BLACK);
+            setForeground(table.getForeground());
         }
         remakeAddresses();
         setText(value.toString());

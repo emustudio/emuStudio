@@ -50,7 +50,6 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             1.0f,
             DOT,
             0.0f);
-    private final Color gridColor = new Color(0xDDDDDD);
     private final List<ToolListener> toolListeners = new ArrayList<>();
     private final ModeSelector mode;
     private final DrawingModel drawingModel = new DrawingModel();
@@ -61,9 +60,14 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         mode = new ModeSelector(this, drawingModel);
         mode.select(ModeSelector.SelectMode.MOVING);
 
-        setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setBackground(SchemaPalette.current().background);
     }
 
     public void addToolListener(ToolListener listener) {
@@ -171,7 +175,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     private void paintGrid(Graphics2D graphics) {
         if (schema.useSchemaGrid()) {
             int gridGap = schema.getSchemaGridGap();
-            graphics.setColor(gridColor);
+            graphics.setColor(SchemaPalette.current().grid);
             graphics.setStroke(DOTTED_LINE);
 
             for (int x = 0; x < getWidth(); x += gridGap) {

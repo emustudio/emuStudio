@@ -4,6 +4,7 @@ package net.emustudio.application.gui.schema.elements;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.components.P;
+import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
@@ -24,7 +25,6 @@ public abstract class Element {
     private final static Font PLUGIN_TYPE_FONT = new Font(Font.MONOSPACED, Font.ITALIC, 12);
 
     private final Color backColor;
-    private final Color foreColor = new Color(0x909090);
 
     private final String pluginId;
     private final PLUGIN_TYPE pluginType;
@@ -41,7 +41,6 @@ public abstract class Element {
      * The measurement is realized manually, by external call of the measure() method.
      */
     private boolean wasMeasured = false;
-    private GradientPaint gradient;
 
     private P schemaPoint;
 
@@ -69,21 +68,20 @@ public abstract class Element {
     }
 
     public void draw(Graphics2D g) {
+        draw(g, SchemaPalette.current());
+    }
+
+    public void draw(Graphics2D g, SchemaPalette palette) {
         if (!wasMeasured) {
             measure(g);
         }
-        g.setPaint(gradient);
+        g.setPaint(new GradientPaint(leftX, topY, palette.nodeHighlight,
+                leftX, getBottomY(), palette.nodeFill(backColor), true));
         g.fillRect(leftX, topY, getWidth(), getHeight());
-        if (selected) {
-            g.setColor(Color.BLUE);
-        } else {
-            g.setColor(foreColor);
-        }
+        g.setColor(selected ? palette.selection : palette.nodeBorder);
         g.draw3DRect(leftX, topY, getWidth(), getHeight(), true);
         g.setFont(PLUGIN_NAME_FONT);
-        if (!selected) {
-            g.setColor(Color.BLACK);
-        }
+        g.setColor(selected ? palette.selection : palette.label);
         g.drawString(pluginName, textX, textY);
         g.setFont(PLUGIN_TYPE_FONT);
         g.drawString(pluginType.name(), detailsX, detailsY);
@@ -105,7 +103,6 @@ public abstract class Element {
 
             detailsX += diffX;
             detailsY += diffY;
-            gradient = new GradientPaint(leftX, topY, Color.WHITE, leftX, getBottomY(), backColor, true);
         }
     }
 
@@ -142,8 +139,6 @@ public abstract class Element {
 
         leftX = schemaPoint.ix() - getWidth() / 2;
         topY = schemaPoint.iy() - getHeight() / 2;
-
-        gradient = new GradientPaint(leftX, topY, Color.WHITE, leftX, getBottomY(), backColor, true);
 
         textX = leftX + (getWidth() - tW) / 2;
         textY += topY;

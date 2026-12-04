@@ -3,7 +3,7 @@
 package net.emustudio.plugins.cpu.brainduck.gui;
 
 import javax.swing.*;
-import javax.swing.border.LineBorder;
+import javax.swing.border.AbstractBorder;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
@@ -35,14 +35,21 @@ public class ColumnsRepainter {
         header.repaint();
     }
 
-    private static class UBorder extends LineBorder {
+    private static class UBorder extends AbstractBorder {
         private final boolean upper;
+        private final int thickness;
         private final Stroke stroke;
 
-        public UBorder(Color color, int thickness, boolean upper) {
-            super(color, thickness);
+        public UBorder(int thickness, boolean upper) {
+            this.thickness = thickness;
             this.stroke = new BasicStroke(thickness);
             this.upper = upper;
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c, Insets insets) {
+            insets.set(thickness, thickness, thickness, thickness);
+            return insets;
         }
 
         @Override
@@ -51,7 +58,7 @@ public class ColumnsRepainter {
                 Graphics2D g2d = (Graphics2D) g;
 
                 Color oldColor = g2d.getColor();
-                g2d.setColor(this.lineColor);
+                g2d.setColor(c.getForeground());
 
                 Stroke oldStroke = g2d.getStroke();
                 g2d.setStroke(stroke);
@@ -78,12 +85,13 @@ public class ColumnsRepainter {
 
         private MainRenderer(boolean upper) {
             setFont(FONT_MONOSPACED);
-            setBorder(new UBorder(Color.BLACK, 3, upper));
+            setBorder(new UBorder(3, upper));
             setHorizontalAlignment(CENTER);
         }
 
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                        boolean hasFocus, int rowIndex, int vColIndex) {
+            setForeground(rowIndex < 0 ? table.getTableHeader().getForeground() : table.getForeground());
             setText(value.toString());
             setToolTipText((String) value);
             return this;

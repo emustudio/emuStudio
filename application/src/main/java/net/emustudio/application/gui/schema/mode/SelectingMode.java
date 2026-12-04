@@ -4,6 +4,7 @@ package net.emustudio.application.gui.schema.mode;
 
 import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
+import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.gui.schema.mode.ModeSelector.SelectMode;
 
 import java.awt.*;
@@ -18,7 +19,7 @@ class SelectingMode extends AbstractMode {
     @Override
     public void drawTemporaryGraphics(Graphics2D graphics) {
         if ((drawingModel.selectionStart != null) && (drawingModel.selectionEnd != null)) {
-            graphics.setColor(Color.BLUE);
+            graphics.setColor(SchemaPalette.current().selection);
             graphics.setStroke(DrawingPanel.DASHED_LINE);
 
             int x = drawingModel.selectionStart.x;

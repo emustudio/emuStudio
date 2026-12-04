@@ -105,7 +105,6 @@ public class StatusPanel extends JPanel {
 
     private void initComponents() {
         tblFlags.setAutoCreateRowSorter(true);
-        tblFlags.setBackground(Color.white);
         tblFlags.setBorder(null);
         tblFlags.setRowSelectionAllowed(false);
 

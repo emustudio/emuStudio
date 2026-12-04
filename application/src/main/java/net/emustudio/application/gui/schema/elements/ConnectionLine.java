@@ -4,6 +4,7 @@ package net.emustudio.application.gui.schema.elements;
 
 import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
 
@@ -26,7 +27,6 @@ public class ConnectionLine {
 
     private final static BasicStroke thickLine = new BasicStroke(2);
 
-    private final Color lineColor = new Color(0x333333);
     private final List<P> points;
     private final boolean bidirectional;
     private final int[] xx1 = new int[4];
@@ -221,7 +221,7 @@ public class ConnectionLine {
     public static void drawSketch(Graphics2D g, Element ee1, Point ee2, List<P> ppoints) {
         Stroke ss = g.getStroke();
         g.setStroke(thickLine);
-        g.setColor(Color.GRAY);
+        g.setColor(SchemaPalette.current().connectionSketch);
         int x1 = ee1.getX();
         int y1 = ee1.getY();
         int x2, y2;
@@ -251,7 +251,7 @@ public class ConnectionLine {
     }
 
     /**
-     * Draws a small red circle around given point
+     * Draws a highlight around the given point.
      *
      * @param point the center of the circle
      * @param g     Graphics2D object
@@ -259,12 +259,11 @@ public class ConnectionLine {
     public static void highlightPoint(P point, Graphics2D g) {
         int xx = point.ix();
         int yy = point.iy();
-        g.setColor(Color.WHITE);
+        SchemaPalette palette = SchemaPalette.current();
+        g.setColor(palette.background);
         g.setStroke(thickLine);
         g.fillOval(xx - SELECTION_TOLERANCE - 2, yy - SELECTION_TOLERANCE - 2, (SELECTION_TOLERANCE + 2) * 2, (SELECTION_TOLERANCE + 2) * 2);
-        // TODO:     if (selected)
-        //               g.setColor(Color.BLUE);
-        g.setColor(Color.BLACK);
+        g.setColor(palette.label);
         g.drawOval(xx - SELECTION_TOLERANCE, yy - SELECTION_TOLERANCE, SELECTION_TOLERANCE * 2, SELECTION_TOLERANCE * 2);
 
     }
@@ -494,11 +493,12 @@ public class ConnectionLine {
      * @param preview whether to draw line points
      */
     public void draw(Graphics2D g, boolean preview) {
-        if (selected) {
-            g.setColor(Color.BLUE);
-        } else {
-            g.setColor(lineColor);
-        }
+        draw(g, preview, SchemaPalette.current());
+    }
+
+    public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
+        Color lineColor = selected ? palette.selection : palette.connection;
+        g.setColor(lineColor);
         int x1 = elementFrom.getX();
         int y1 = elementFrom.getY();
         int x2, y2;
@@ -534,7 +534,7 @@ public class ConnectionLine {
 
             if (!preview) {
                 if (!selected) {
-                    g.setColor(Color.LIGHT_GRAY);
+                    g.setColor(palette.connectionHandle);
                 }
                 g.fill3DRect(x2 - 1, y2 - 5, 2, 10, false); // .fillOval(x2 - 4, y2 - 4, 8, 8);
                 g.fill3DRect(x2 - 5, y2 - 1, 10, 2, false);
