@@ -1,0 +1,925 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.cpu.i8086;
+
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.cpu.i8086.api.Context8086;
+
+import java.util.Arrays;
+import java.util.function.IntUnaryOperator;
+import java.util.function.IntSupplier;
+
+final class EmulatorEngine {
+    static final int ADDRESS_MASK = 0xfffff;
+    static final int RESET_VECTOR = 0xffff0;
+
+    private static final int AX = 0, CX = 1, DX = 2, BX = 3, SP = 4, BP = 5, SI = 6, DI = 7;
+    private static final int ES = 0, CS = 1, SS = 2, DS = 3;
+    private static final int CF = 1, PF = 4, AF = 0x10, ZF = 0x40, SF = 0x80;
+    private static final int TF = 0x100, IF = 0x200, DF = 0x400, OF = 0x800;
+    private static final int FLAGS_MASK = 0x0fd5, FLAGS_FIXED = 0xf002;
+
+    final int[] general = new int[8];
+    final int[] segments = new int[4];
+    final Instruction instruction = new Instruction();
+    int ip, flags;
+    boolean halted;
+
+    private final boolean narrowBus;
+    private final MemoryContext<Byte> memory;
+    private final Context8086.Bus bus;
+    private final PrefetchQueue prefetch;
+    private final IntUnaryOperator fetchByte = ignored -> fetch();
+    private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
+    private int repeatExit;
+    private boolean interrupted, trapPending, redirected, repeating, busLocked;
+    CpuDebugging debugger;
+
+    EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
+        this.narrowBus = narrowBus;
+        this.memory = memory;
+        this.bus = bus;
+        prefetch = new PrefetchQueue(narrowBus, memory, this::advanceCycles, bus::isReady, this::grantBusCycle);
+    }
+
+    void reset() {
+        Arrays.fill(general, 0);
+        Arrays.fill(segments, 0);
+        segments[CS] = 0xffff;
+        ip = 0;
+        flags = FLAGS_FIXED;
+        shadow = 0;
+        halted = trapPending = repeating = busLocked = false;
+        prefetch.reset(segments[CS], ip);
+    }
+
+    int address() { return physical(segments[CS], ip); }
+
+    void goTo(int address) {
+        if (((address - (segments[CS] << 4)) & ADDRESS_MASK) > 0xffff) segments[CS] = address >>> 4;
+        ip = (address - (segments[CS] << 4)) & 0xffff;
+        halted = false;
+        repeating = false;
+        prefetch.reset(segments[CS], ip);
+    }
+
+    boolean stopped() { return halted && !flag(IF) && !trapPending; }
+
+    boolean isRepeating() { return repeating; }
+
+    boolean doInterrupt(IntSupplier externalInterrupt) {
+        beginTiming();
+        if (shadow != 0) return false;
+        if (trapPending) {
+            interrupt(1);
+            finishTiming(50);
+            return true;
+        }
+        if (!flag(IF)) return false;
+        int vector = externalInterrupt.getAsInt();
+        if (vector < 0) vector = bus.acknowledgeInterrupt();
+        if (vector < 0) return false;
+        dataTransfer(false);
+        dataTransfer(false);
+        interrupt(vector);
+        finishTiming(61);
+        return true;
+    }
+
+    int elapsed() { return cycles; }
+
+    void dispatch() {
+        beginTiming();
+        if (halted) {
+            for (int i = 0; i < 16; i++) {
+                if (!grantBusCycle()) advanceCycles(1);
+            }
+            return;
+        }
+        if (shadow > 0) shadow--;
+        boolean trace = flag(TF);
+        interrupted = false;
+        int start = ip;
+        boolean repeatIteration = repeating;
+        if (repeatIteration) ip = repeatExit;
+        else instruction.read(fetchByte);
+        boolean emptyRepeat = instruction.repeat != 0 && general[CX] == 0;
+        int opcode = instruction.opcode;
+        busLocked = instruction.lock || (opcode & 0xfe) == 0x86 && instruction.mode != 3;
+        try {
+            DispatchTables.OPCODES[opcode].run(this, (opcode & 1) != 0, start);
+            finishTiming(instructionClocks(repeatIteration, emptyRepeat));
+        } finally {
+            busLocked = false;
+        }
+        trapPending = !interrupted && trace;
+    }
+
+    private void beginTiming() {
+        cycles = executionClocks = addressingClocks = extraClocks = 0;
+        redirected = false;
+    }
+
+    private void advanceCycles(int amount) {
+        cycles += amount;
+        bus.advance(amount);
+    }
+
+    private boolean grantBusCycle() {
+        if (busLocked || !bus.isBusRequested()) return false;
+        cycles++;
+        bus.grantBusCycle();
+        return true;
+    }
+
+    private void work(int clocks) {
+        executionClocks += clocks;
+        prefetch.advance(clocks);
+    }
+
+    private void dataTransfer(boolean extra) {
+        prefetch.finishTransfer();
+        while (grantBusCycle()) {
+            // External bus activity consumes clocks before this transfer can start.
+        }
+        advanceCycles(3);
+        while (!bus.isReady()) advanceCycles(1);
+        advanceCycles(1);
+        if (!extra) executionClocks += 4;
+    }
+
+    private void finishTiming(int budget) {
+        int remaining = Math.max(0, budget - executionClocks);
+        if (redirected) {
+            // A transfer already on the bus completes before the new instruction stream can start.
+            int firstFetch = Math.min(4, remaining);
+            work(remaining - firstFetch);
+            prefetch.finishTransfer();
+            prefetch.reset(segments[CS], ip);
+            work(firstFetch);
+        } else if (halted) {
+            advanceCycles(remaining);
+        } else {
+            work(remaining);
+        }
+    }
+
+    private int instructionClocks(boolean repeatIteration, boolean emptyRepeat) {
+        int op = instruction.opcode;
+        boolean memoryOperand = instruction.mode != 3;
+        int budget = memoryOperand ? EmulatorTables.MEMORY_CLOCKS[op] : EmulatorTables.REGISTER_CLOCKS[op];
+        int prefixClocks = repeatIteration ? 0 : 2 * instruction.prefixes;
+        if (op >= 0x70 && op <= 0x7f && redirected) budget = 16;
+        else if (op >= 0x80 && op <= 0x83 && instruction.reg == 7 && memoryOperand) budget = 10;
+        else if (op >= 0xe0 && op <= 0xe3 && redirected) budget = EmulatorTables.LOOP_TAKEN_CLOCKS[op & 3];
+        else if (op == 0xce && interrupted) budget = 53;
+        else if (op == 0xf6 || op == 0xf7) {
+            int kind = instruction.reg;
+            budget = (op == 0xf6 ? EmulatorTables.UNARY_BYTE_CLOCKS : EmulatorTables.UNARY_WORD_CLOCKS)[kind];
+            if (memoryOperand) budget += kind < 2 ? 6 : kind < 4 ? 13 : 6;
+        } else if (op == 0xfe || op == 0xff) {
+            budget = (memoryOperand ? EmulatorTables.CONTROL_MEMORY_CLOCKS : EmulatorTables.CONTROL_REGISTER_CLOCKS)[instruction.reg];
+        } else if (op >= 0xa4 && op <= 0xaf && op != 0xa8 && op != 0xa9 && instruction.repeat != 0) {
+            budget = emptyRepeat ? 0 : EmulatorTables.REPEAT_CLOCKS[(op - 0xa4) >>> 1];
+            if (!repeatIteration) budget += 7; // REP setup is nine clocks including the prefix.
+        }
+        return budget + prefixClocks + addressingClocks + extraClocks;
+    }
+
+    void I_PUSH_SEG(boolean word, int start) {
+        int op = instruction.opcode;
+        push(segments[(op >>> 3) & 3]);
+    }
+
+    void I_POP_SEG(boolean word, int start) {
+        int op = instruction.opcode;
+        setSegment((op >>> 3) & 3, pop());
+    }
+
+    void I_DAA(boolean word, int start) {
+        decimal(false);
+    }
+
+    void I_DAS(boolean word, int start) {
+        decimal(true);
+    }
+
+    void I_AAA(boolean word, int start) {
+        ascii(false);
+    }
+
+    void I_AAS(boolean word, int start) {
+        ascii(true);
+    }
+
+    void I_ALU_RM_IMM(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        locate();
+        int rhs = op == 0x83 ? (byte) in.immediate & 0xffff : in.immediate;
+        int value = alu(in.reg, operand(word), rhs, word);
+        if (in.reg != 7) operand(word, value);
+    }
+
+    void I_TEST_RM_REG(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); alu(4, operand(word), getReg(in.reg, word), word);
+    }
+
+    void I_XCHG_RM_REG(boolean word, int start) {
+        Instruction in = instruction;
+        locate();
+        int value = operand(word);
+        operand(word, getReg(in.reg, word));
+        putReg(in.reg, word, value);
+    }
+
+    void I_MOV_RM_REG(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); operand(word, getReg(in.reg, word));
+    }
+
+    void I_MOV_REG_RM(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); putReg(in.reg, word, operand(word));
+    }
+
+    void I_MOV_RM_SEG(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); operand(true, segments[in.reg & 3]);
+    }
+
+    void I_LEA(boolean word, int start) {
+        Instruction in = instruction;
+        requireMemory(); locate(); general[in.reg] = effectiveOffset;
+    }
+
+    void I_MOV_SEG_RM(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); setSegment(in.reg & 3, operand(true));
+    }
+
+    void I_POP_RM(boolean word, int start) {
+        locate(); operand(true, pop());
+    }
+
+    void I_NOP(boolean word, int start) {}
+
+    void I_CBW(boolean word, int start) {
+        general[AX] = (byte) general[AX] & 0xffff;
+    }
+
+    void I_CWD(boolean word, int start) {
+        general[DX] = (short) general[AX] < 0 ? 0xffff : 0;
+    }
+
+    void I_CALL_FAR_IMM(boolean word, int start) {
+        Instruction in = instruction;
+        farCall(in.second, in.immediate);
+    }
+
+    void I_PUSHF(boolean word, int start) {
+        push(flags);
+    }
+
+    void I_POPF(boolean word, int start) {
+        flags = (pop() & FLAGS_MASK) | FLAGS_FIXED;
+    }
+
+    void I_SAHF(boolean word, int start) {
+        flags = (flags & 0xff00) | (getReg(4, false) & 0xd5) | 2;
+    }
+
+    void I_LAHF(boolean word, int start) {
+        putReg(4, false, flags);
+    }
+
+    void I_MOV_ACC_MEM(boolean word, int start) {
+        Instruction in = instruction;
+        work(3);
+        putReg(AX, word, read(segment(DS), in.immediate, word));
+    }
+
+    void I_MOV_MEM_ACC(boolean word, int start) {
+        Instruction in = instruction;
+        work(3);
+        write(segment(DS), in.immediate, word, getReg(AX, word));
+    }
+
+    void I_TEST_ACC_IMM(boolean word, int start) {
+        Instruction in = instruction;
+        alu(4, getReg(AX, word), in.immediate, word);
+    }
+
+    void I_STRING(boolean word, int start) {
+        int op = instruction.opcode;
+        string(op, word, start);
+    }
+
+    void I_RET(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        int target = pop();
+        jump((op & 8) != 0 ? pop() : segments[CS], target);
+        general[SP] = (general[SP] + in.immediate) & 0xffff;
+    }
+
+    void I_LOAD_FAR_POINTER(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        requireMemory();
+        locate();
+        general[in.reg] = read(effectiveSegment, effectiveOffset, true);
+        segments[op == 0xc4 ? ES : DS] = read(effectiveSegment, effectiveOffset + 2, true);
+    }
+
+    void I_MOV_RM_IMM(boolean word, int start) {
+        Instruction in = instruction;
+        locate(); operand(word, in.immediate);
+    }
+
+    void I_INT3(boolean word, int start) {
+        interrupt(3);
+    }
+
+    void I_INT(boolean word, int start) {
+        Instruction in = instruction;
+        interrupt(in.immediate);
+    }
+
+    void I_INTO(boolean word, int start) {
+        if (flag(OF)) interrupt(4);
+    }
+
+    void I_IRET(boolean word, int start) {
+        int target = pop();
+        jump(pop(), target);
+        flags = (pop() & FLAGS_MASK) | FLAGS_FIXED;
+    }
+
+    void I_SHIFT(boolean word, int start) {
+        int op = instruction.opcode;
+        shift(word, (op & 2) == 0 ? 1 : general[CX] & 0xff);
+    }
+
+    void I_AAM(boolean word, int start) {
+        Instruction in = instruction;
+        if (in.immediate == 0) interrupt(0);
+        else {
+            int al = getReg(AX, false);
+            general[AX] = (al / in.immediate << 8) | (al % in.immediate);
+            resultFlags(general[AX] & 0xff, false);
+        }
+    }
+
+    void I_AAD(boolean word, int start) {
+        Instruction in = instruction;
+        general[AX] = ((general[AX] >>> 8) * in.immediate + general[AX]) & 0xff;
+        resultFlags(general[AX], false);
+    }
+
+    void I_SALC(boolean word, int start) {
+        putReg(AX, false, flag(CF) ? 0xff : 0);
+    }
+
+    void I_XLAT(boolean word, int start) {
+        int address = (general[BX] + getReg(AX, false)) & 0xffff;
+        putReg(AX, false, read(segment(DS), address, false));
+    }
+
+    void I_ESC(boolean word, int start) {
+        Instruction in = instruction;
+        if (in.mode != 3) { locate(); read(effectiveSegment, effectiveOffset, true); } // No 8087 installed.
+    }
+
+    void I_LOOP(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        general[CX] = (general[CX] - 1) & 0xffff;
+        if (general[CX] != 0 && (op == 0xe2 || flag(ZF) == (op == 0xe1))) branch((byte) in.immediate);
+    }
+
+    void I_JCXZ(boolean word, int start) {
+        Instruction in = instruction;
+        if (general[CX] == 0) branch((byte) in.immediate);
+    }
+
+    void I_IN(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        putReg(AX, word, input(op < 0xe8 ? in.immediate : general[DX], word));
+    }
+
+    void I_OUT(boolean word, int start) {
+        int op = instruction.opcode;
+        Instruction in = instruction;
+        output(op < 0xe8 ? in.immediate : general[DX], word, general[AX]);
+    }
+
+    void I_CALL(boolean word, int start) {
+        Instruction in = instruction;
+        push(ip); branch((short) in.immediate);
+    }
+
+    void I_JMP_NEAR(boolean word, int start) {
+        Instruction in = instruction;
+        branch((short) in.immediate);
+    }
+
+    void I_JMP_FAR(boolean word, int start) {
+        Instruction in = instruction;
+        jump(in.second, in.immediate);
+    }
+
+    void I_JMP_SHORT(boolean word, int start) {
+        Instruction in = instruction;
+        branch((byte) in.immediate);
+    }
+
+    void I_HLT(boolean word, int start) {
+        halted = true;
+    }
+
+    void I_CMC(boolean word, int start) {
+        flags ^= CF;
+    }
+
+    void I_UNARY(boolean word, int start) {
+        unary(word);
+    }
+
+    void I_CLC(boolean word, int start) {
+        flags &= ~CF;
+    }
+
+    void I_STC(boolean word, int start) {
+        flags |= CF;
+    }
+
+    void I_CLI(boolean word, int start) {
+        flags &= ~IF;
+    }
+
+    void I_STI(boolean word, int start) {
+        if (!flag(IF)) shadow = 1; flags |= IF;
+    }
+
+    void I_CLD(boolean word, int start) {
+        flags &= ~DF;
+    }
+
+    void I_STD(boolean word, int start) {
+        flags |= DF;
+    }
+
+    void I_CONTROL(boolean word, int start) {
+        control(word);
+    }
+
+    void I_INVALID(boolean word, int start) {
+        throw invalid();
+    }
+
+    void I_ALU_REG_RM(boolean word, int start) {
+        aluOperands(word);
+    }
+
+    void I_ALU_ACC_IMM(boolean word, int start) {
+        aluAccumulator(word);
+    }
+
+    void I_INC_REG(boolean word, int start) {
+        incDecRegister(false);
+    }
+
+    void I_DEC_REG(boolean word, int start) {
+        incDecRegister(true);
+    }
+
+    void I_PUSH(boolean word, int start) {
+        int r = instruction.opcode & 7;
+        push(r == SP ? general[SP] - 2 : general[r]);
+    }
+
+    void I_POP(boolean word, int start) {
+        general[instruction.opcode & 7] = pop();
+    }
+
+    void I_JMP_COND(boolean word, int start) {
+        if (condition(instruction.opcode & 15)) branch((byte) instruction.immediate);
+    }
+
+    void I_XCHG(boolean word, int start) {
+        exchangeAccumulator();
+    }
+
+    void I_MOV_REG_IMM(boolean word, int start) {
+        putReg(instruction.opcode & 7, (instruction.opcode & 8) != 0, instruction.immediate);
+    }
+
+    private void aluAccumulator(boolean word) {
+        int kind = instruction.opcode >>> 3;
+        int result = alu(kind, getReg(AX, word), instruction.immediate, word);
+        if (kind != 7) putReg(AX, word, result);
+    }
+
+    private void aluOperands(boolean word) {
+        int kind = instruction.opcode >>> 3;
+        locate();
+        boolean toRegister = (instruction.opcode & 2) != 0;
+        int r = getReg(instruction.reg, word);
+        int m = operand(word);
+        int result = toRegister ? alu(kind, r, m, word) : alu(kind, m, r, word);
+        if (kind != 7) {
+            if (toRegister) putReg(instruction.reg, word, result);
+            else operand(word, result);
+        }
+    }
+
+    private void incDecRegister(boolean decrement) {
+        int r = instruction.opcode & 7;
+        general[r] = increment(general[r], decrement, true);
+    }
+
+    private void exchangeAccumulator() {
+        int r = instruction.opcode & 7;
+        int other = general[r];
+        general[r] = general[AX];
+        general[AX] = other;
+    }
+
+    private void control(boolean word) {
+        int operation = instruction.reg;
+        if (operation == 7 || !word && operation > 1) throw invalid();
+        if (operation == 3 || operation == 5) requireMemory();
+        locate();
+        int value = operand(word);
+        switch (operation) {
+            case 0: case 1: operand(word, increment(value, operation == 1, word)); break;
+            case 2: push(ip); jump(segments[CS], value); break;
+            case 3: farCall(read(effectiveSegment, effectiveOffset + 2, true), value); break;
+            case 4: jump(segments[CS], value); break;
+            case 5: jump(read(effectiveSegment, effectiveOffset + 2, true), value); break;
+            case 6: push(instruction.mode == 3 && instruction.rm == SP ? value - 2 : value); break;
+            default: throw invalid();
+        }
+    }
+
+    private void unary(boolean word) {
+        locate();
+        int value = operand(word);
+        switch (instruction.reg) {
+            case 0: case 1: alu(4, value, instruction.immediate, word); break;
+            case 2: operand(word, ~value); break;
+            case 3: operand(word, alu(5, 0, value, word)); break;
+            case 4: case 5: multiply(value, word, instruction.reg == 5); break;
+            case 6: case 7: divide(value, word, instruction.reg == 7); break;
+            default: throw invalid();
+        }
+    }
+
+    private void multiply(int value, boolean word, boolean signed) {
+        int accumulator = getReg(AX, word);
+        int product = signed ? signed(accumulator, word) * signed(value, word) : accumulator * value;
+        if (word) {
+            general[AX] = product & 0xffff;
+            general[DX] = product >>> 16;
+        } else {
+            general[AX] = product & 0xffff;
+        }
+        boolean overflow = signed ? product != signed(product, word) : (product & ~mask(word)) != 0;
+        setFlag(CF, overflow);
+        setFlag(OF, overflow);
+        if (signed) {
+            extraClocks += Integer.bitCount(accumulator & (mask(word) >>> 1));
+            extraClocks += (signed(accumulator, word) < 0 ? 5 : 0) + (signed(value, word) < 0 ? 5 : 0);
+        } else {
+            // Unsigned MUL adds a clock for each set multiplier bit and skips a clock when the high half is nonzero.
+            extraClocks += Integer.bitCount(accumulator) - (overflow ? 1 : 0);
+        }
+    }
+
+    private void divide(int value, boolean word, boolean signed) {
+        long dividend = word ? (long) general[DX] << 16 | general[AX] : general[AX];
+        long divisor = signed ? signed(value, word) : value;
+        if (signed) dividend = word ? (int) dividend : (short) dividend;
+        if (divisor == 0) { interrupt(0); return; }
+        long quotient = dividend / divisor;
+        long remainder = dividend % divisor;
+        int limit = signed ? mask(word) >>> 1 : mask(word);
+        if (quotient > limit || quotient < (signed ? -limit - 1 : 0)) { interrupt(0); return; }
+        extraClocks += Integer.bitCount((int) Math.abs(quotient));
+        if (signed) extraClocks += (dividend < 0 ? 4 : 0) + (divisor < 0 ? 2 : 0);
+        putReg(AX, word, (int) quotient);
+        putReg(word ? DX : 4, word, (int) remainder);
+    }
+
+    private void string(int op, boolean word, int start) {
+        int repeat = instruction.repeat;
+        if (repeat != 0 && general[CX] == 0) return;
+        int source = segment(DS);
+        int destination = segments[ES];
+        int delta = (flag(DF) ? -1 : 1) * (word ? 2 : 1);
+        boolean compare = false;
+        switch (op & 0xfe) {
+            case 0xa4:
+                write(destination, general[DI], word, read(source, general[SI], word));
+                general[SI] = (general[SI] + delta) & 0xffff;
+                general[DI] = (general[DI] + delta) & 0xffff;
+                break;
+            case 0xa6:
+                alu(7, read(source, general[SI], word), read(destination, general[DI], word), word);
+                general[SI] = (general[SI] + delta) & 0xffff;
+                general[DI] = (general[DI] + delta) & 0xffff;
+                compare = true;
+                break;
+            case 0xaa:
+                write(destination, general[DI], word, getReg(AX, word));
+                general[DI] = (general[DI] + delta) & 0xffff;
+                break;
+            case 0xac:
+                putReg(AX, word, read(source, general[SI], word));
+                general[SI] = (general[SI] + delta) & 0xffff;
+                break;
+            case 0xae:
+                alu(7, getReg(AX, word), read(destination, general[DI], word), word);
+                general[DI] = (general[DI] + delta) & 0xffff;
+                compare = true;
+                break;
+            default: throw invalid();
+        }
+        repeating = repeat != 0 && --general[CX] != 0 && (!compare || flag(ZF) == (repeat == 0xf3));
+        if (repeating) {
+            repeatExit = ip;
+            ip = start;
+        }
+    }
+
+    private void shift(boolean word, int count) {
+        locate();
+        int value = operand(word);
+        if (count == 0) return;
+        int mask = mask(word);
+        int high = (mask + 1) >>> 1;
+        int original = value;
+        int operation = instruction.reg;
+        boolean carry = flag(CF);
+        for (int i = 0; i < count; i++) {
+            boolean lowBit = (value & 1) != 0;
+            boolean highBit = (value & high) != 0;
+            switch (operation) {
+                case 0: value = (value << 1) | (highBit ? 1 : 0); carry = highBit; break;
+                case 1: value = (value >>> 1) | (lowBit ? high : 0); carry = lowBit; break;
+                case 2: value = (value << 1) | (carry ? 1 : 0); carry = highBit; break;
+                case 3: value = (value >>> 1) | (carry ? high : 0); carry = lowBit; break;
+                case 4: case 6: value <<= 1; carry = highBit; break;
+                case 5: value >>>= 1; carry = lowBit; break;
+                default: value = (value >>> 1) | (value & high); carry = lowBit; break;
+            }
+            value &= mask;
+        }
+        if (operation >= 4) resultFlags(value, word);
+        setFlag(CF, carry);
+        if (count == 1) {
+            boolean msb = (value & high) != 0;
+            boolean overflow;
+            switch (operation) {
+                case 1: case 3: overflow = msb ^ ((value & (high >>> 1)) != 0); break;
+                case 5: overflow = (original & high) != 0; break;
+                case 7: overflow = false; break;
+                default: overflow = msb ^ carry; break;
+            }
+            setFlag(OF, overflow);
+        }
+        operand(word, value);
+        if ((instruction.opcode & 2) != 0) extraClocks += 4 * count;
+    }
+
+    private void ascii(boolean subtract) {
+        int ax = general[AX];
+        boolean adjust = (ax & 15) > 9 || flag(AF);
+        if (adjust) ax += subtract ? -0x106 : 0x106;
+        general[AX] = ax & 0xff0f;
+        setFlag(AF, adjust);
+        setFlag(CF, adjust);
+    }
+
+    private void decimal(boolean subtract) {
+        int original = getReg(AX, false);
+        int result = original;
+        boolean adjustLow = (original & 15) > 9 || flag(AF);
+        boolean adjustHigh = original > 0x99 || flag(CF);
+        if (adjustLow) result += subtract ? -6 : 6;
+        setFlag(CF, adjustHigh || subtract && result < 0);
+        if (adjustHigh) result += subtract ? -0x60 : 0x60;
+        result &= 0xff;
+        putReg(AX, false, result);
+        resultFlags(result, false);
+        setFlag(AF, adjustLow);
+    }
+
+    private int increment(int value, boolean decrement, boolean word) {
+        boolean carry = flag(CF);
+        int result = alu(decrement ? 5 : 0, value, 1, word);
+        setFlag(CF, carry);
+        return result;
+    }
+
+    private int alu(int kind, int left, int right, boolean word) {
+        int carry = flag(CF) ? 1 : 0;
+        int limit = mask(word);
+        int sign = (limit + 1) >>> 1;
+        int full;
+        switch (kind) {
+            case 1: full = left | right; break;
+            case 4: full = left & right; break;
+            case 6: full = left ^ right; break;
+            default:
+                boolean subtract = kind == 3 || kind == 5 || kind == 7;
+                int extra = kind == 2 || kind == 3 ? carry : 0;
+                full = subtract ? left - right - extra : left + right + extra;
+                int differing = left ^ right;
+                setFlag(OF, ((subtract ? differing : ~differing) & (left ^ full) & sign) != 0);
+                setFlag(CF, (full & ~limit) != 0);
+                setFlag(AF, ((left ^ right ^ full) & 0x10) != 0);
+                resultFlags(full & limit, word);
+                return full & limit;
+        }
+        flags &= ~(CF | OF | AF);
+        resultFlags(full, word);
+        return full;
+    }
+
+    private void resultFlags(int result, boolean word) {
+        int low = EmulatorTables.SZP[result & 0xff];
+        int high = EmulatorTables.SZP[result >>> 8];
+        int next = word ? (high & SF) | (low & PF) | (low & high & ZF) : low;
+        flags = (flags & ~(SF | ZF | PF)) | next;
+    }
+
+
+    private boolean condition(int condition) {
+        int index = (flags & CF) | ((flags & PF) >>> 1) | ((flags & (SF | ZF)) >>> 4) | ((flags & OF) >>> 7);
+        return (EmulatorTables.CONDITIONS[index] & (1 << condition)) != 0;
+    }
+
+    private boolean flag(int bit) { return (flags & bit) != 0; }
+    private void setFlag(int bit, boolean value) { flags = value ? flags | bit : flags & ~bit; }
+    private static int mask(boolean word) { return word ? 0xffff : 0xff; }
+    private static int signed(int value, boolean word) { return word ? (short) value : (byte) value; }
+
+    private int getReg(int register, boolean word) {
+        if (word) return general[register];
+        return (general[register & 3] >>> ((register & 4) << 1)) & 0xff;
+    }
+
+    private void putReg(int register, boolean word, int value) {
+        if (word) {
+            general[register] = value & 0xffff;
+        } else {
+            int shift = (register & 4) << 1;
+            general[register & 3] = (general[register & 3] & ~(0xff << shift)) | ((value & 0xff) << shift);
+        }
+    }
+
+    private void setSegment(int register, int value) {
+        if (register == CS) jump(value, ip);
+        else segments[register] = value;
+        if (register == SS) shadow = 1;
+    }
+
+    private int segment(int defaultSegment) {
+        return segments[instruction.segment < 0 ? defaultSegment : instruction.segment];
+    }
+
+    private void locate() {
+        if (instruction.mode == 3) return;
+        int rm = instruction.rm;
+        boolean direct = instruction.mode == 0 && rm == 6;
+        int base = EmulatorTables.EFFECTIVE_BASE[rm];
+        int index = EmulatorTables.EFFECTIVE_INDEX[rm];
+        int offset = direct ? 0 : general[base] + (index < 0 ? 0 : general[index]);
+        int segment = !direct && base == BP ? SS : DS;
+        effectiveOffset = (offset + instruction.displacement) & 0xffff;
+        effectiveSegment = segment(segment);
+        addressingClocks = direct ? 6 : EmulatorTables.EFFECTIVE_CLOCKS[rm] + (instruction.mode == 0 ? 0 : 4);
+        work(addressingClocks);
+    }
+
+    private void requireMemory() {
+        if (instruction.mode == 3) throw invalid();
+    }
+
+    private IllegalArgumentException invalid() {
+        return new IllegalArgumentException(String.format("Invalid 8086-family opcode %02X at %04X:%04X",
+                instruction.opcode, segments[CS], (ip - instruction.length) & 0xffff));
+    }
+
+    private int operand(boolean word) {
+        return instruction.mode == 3 ? getReg(instruction.rm, word) : read(effectiveSegment, effectiveOffset, word);
+    }
+
+    private void operand(boolean word, int value) {
+        if (instruction.mode == 3) putReg(instruction.rm, word, value);
+        else write(effectiveSegment, effectiveOffset, word, value);
+    }
+
+    private int fetch() {
+        int value = prefetch.take();
+        ip = (ip + 1) & 0xffff;
+        work(1);
+        return value;
+    }
+
+    private static int physical(int segment, int offset) { return ((segment << 4) + (offset & 0xffff)) & ADDRESS_MASK; }
+
+    private int read(int segment, int offset, boolean word) {
+        int address = physical(segment, offset);
+        dataTransfer(false);
+        int low = readByte(address);
+        if (!word) return low;
+        if (splitWord(address)) dataTransfer(true);
+        return low | readByte(physical(segment, offset + 1)) << 8;
+    }
+
+    private void write(int segment, int offset, boolean word, int value) {
+        int address = physical(segment, offset);
+        dataTransfer(false);
+        writeByte(address, value);
+        if (word) {
+            if (splitWord(address)) dataTransfer(true);
+            writeByte(physical(segment, offset + 1), value >>> 8);
+        }
+    }
+
+    private int readByte(int address) {
+        int at = address & ADDRESS_MASK;
+        int value = memory.read(at) & 0xff;
+        if (debugger != null) debugger.access(at, value, false);
+        return value;
+    }
+
+    private void writeByte(int address, int value) {
+        int at = address & ADDRESS_MASK;
+        memory.write(at, (byte) value);
+        if (debugger != null) debugger.access(at, value & 0xff, true);
+    }
+
+    private boolean splitWord(int address) {
+        return narrowBus || (address & 1) != 0;
+    }
+
+    private int input(int port, boolean word) {
+        dataTransfer(false);
+        int low = bus.readPort(port) & 0xff;
+        if (!word) return low;
+        if (splitWord(port)) dataTransfer(true);
+        return low | (bus.readPort((port + 1) & 0xffff) & 0xff) << 8;
+    }
+
+    private void output(int port, boolean word, int value) {
+        dataTransfer(false);
+        bus.writePort(port, value & 0xff);
+        if (word) {
+            if (splitWord(port)) dataTransfer(true);
+            bus.writePort((port + 1) & 0xffff, (value >>> 8) & 0xff);
+        }
+    }
+
+    private void push(int value) {
+        general[SP] = (general[SP] - 2) & 0xffff;
+        write(segments[SS], general[SP], true, value);
+    }
+
+    private int pop() {
+        int value = read(segments[SS], general[SP], true);
+        general[SP] = (general[SP] + 2) & 0xffff;
+        return value;
+    }
+
+    private void branch(int delta) { jump(segments[CS], (ip + delta) & 0xffff); }
+
+    private void jump(int segment, int offset) {
+        segments[CS] = segment;
+        ip = offset;
+        redirected = true;
+        repeating = false;
+    }
+
+    private void farCall(int segment, int offset) {
+        push(segments[CS]);
+        push(ip);
+        jump(segment, offset);
+    }
+
+    private void interrupt(int vector) {
+        push(flags);
+        push(segments[CS]);
+        push(ip);
+        flags &= ~(TF | IF);
+        int target = read(0, vector << 2, true);
+        jump(read(0, (vector << 2) + 2, true), target);
+        interrupted = true;
+        trapPending = halted = false;
+    }
+}

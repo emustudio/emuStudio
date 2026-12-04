@@ -1,0 +1,10 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+dependencies {
+  deviceLib project(':plugins:device:pc-pic')
+  deviceLib project(':plugins:device:pc-dma')
+  deviceLib project(':plugins:device:pc-drive')
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

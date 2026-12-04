@@ -1,5 +1,6 @@
 # emuStudio
 *.hex
+!/application/src/test/resources/ibm-xt/smoke-*.hex
 *.jar
 
 ### Eclipse ###

@@ -259,6 +259,7 @@ gradle.projectsEvaluated {
 
 test {
   dependsOn installDist
+  inputs.dir(installDist.destinationDir).withPathSensitivity(PathSensitivity.RELATIVE)
   systemProperty 'emustudio.test.installation', installDist.destinationDir.absolutePath
   finalizedBy jacocoTestReport // report is always generated after tests run
 }

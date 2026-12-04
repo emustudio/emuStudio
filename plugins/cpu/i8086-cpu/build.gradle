@@ -1,0 +1,91 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+import groovy.json.JsonSlurper
+
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+plugins {
+  id 'net.emustudio.edigen-gradle-plugin' version '1.6.0'
+}
+
+edigen {
+  decoderName = 'net.emustudio.plugins.cpu.i8086.DecoderImpl'
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+
+def corpora = [
+        '8086': [revision: '26c3a7815e8837db75e066fb5ada4da5a003d625', directory: 'v2_minimal/core',
+                 companion: 'revocation_list.txt'],
+        '8088': [revision: '8c57917bdb99550f4e3a1f90cef0d0f499f6aaf9', directory: 'v2_binary',
+                 companion: 'v2/metadata.json']
+]
+def corpusDirs = corpora.collectEntries { model, corpus ->
+  [(model): rootProject.file(".gradle/single-step-tests/${model}/${corpus.revision}")]
+}
+
+def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {
+  description = 'Caches the pinned hardware captures used by the CPU unit tests.'
+  inputs.properties(corpora.collectEntries { model, corpus -> [(model): corpus.revision] })
+  outputs.dirs(corpusDirs.values())
+
+  doLast {
+    def workers = Executors.newFixedThreadPool(8)
+    try {
+      corpora.each { model, corpus ->
+        def target = corpusDirs[model]
+        def upstream = "https://raw.githubusercontent.com/SingleStepTests/${model}/${corpus.revision}"
+        def listing = new URL("https://api.github.com/repos/SingleStepTests/${model}/contents/${corpus.directory}?ref=${corpus.revision}")
+        def captures = new JsonSlurper().parseText(listing.getText(connectTimeout: 15000, readTimeout: 15000))
+                .findAll { it.name.endsWith('.MOO.gz') }
+        if (captures.isEmpty()) throw new GradleException("No SingleStepTests captures found for ${model}")
+        Files.createDirectories(target.toPath())
+        def downloads = captures.collect { entry ->
+          def file = new File(target, entry.name)
+          if (file.isFile() && file.length() == entry.size) return null
+          return { downloadFixture(new URL("${upstream}/${corpus.directory}/${entry.name}"), file, entry.size as long) } as Callable
+        }.findAll { it != null }
+        def companion = new File(target, corpus.companion.tokenize('/').last())
+        downloads.add({ downloadFixture(new URL("${upstream}/${corpus.companion}"), companion, -1) } as Callable)
+        workers.invokeAll(downloads).each { it.get() }
+      }
+    } finally {
+      workers.shutdown()
+    }
+  }
+}
+
+static void downloadFixture(URL url, File file, long size) {
+  def output = file.toPath()
+  def part = Files.createTempFile(output.parent, output.fileName.toString(), '.part')
+  try {
+    def connection = url.openConnection()
+    connection.connectTimeout = 15000
+    connection.readTimeout = 30000
+    connection.inputStream.withCloseable { Files.copy(it, part, StandardCopyOption.REPLACE_EXISTING) }
+    if (size >= 0 && Files.size(part) != size) throw new IOException("Incomplete fixture: ${url}")
+    Files.move(part, output, StandardCopyOption.REPLACE_EXISTING)
+  } finally {
+    Files.deleteIfExists(part)
+  }
+}
+
+tasks.named('test', Test) {
+  dependsOn prepareSingleStepFixtures
+  inputs.files(prepareSingleStepFixtures)
+  corpusDirs.each { model, dir ->
+    systemProperty "singleStep.${model}.dir", dir.absolutePath
+  }
+  doFirst {
+    def metadata = new File(corpusDirs['8088'], 'metadata.json')
+    new JsonSlurper().parse(metadata).opcodes.each { code, spec ->
+      systemProperty "singleStep.8088.mask.${code}", spec.get('flags-mask', 0xffff)
+      spec.reg?.each { group, extension ->
+        systemProperty "singleStep.8088.mask.${code}.${group}", extension.get('flags-mask', 0xffff)
+      }
+    }
+  }
+}
