@@ -10,6 +10,7 @@ import javax.swing.border.Border;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 
+import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -143,11 +144,11 @@ public class TextCellRendererTest {
         for (String family : new String[] {Font.DIALOG, Font.SANS_SERIF}) {
             table.setFont(new Font(family, Font.ITALIC, 16).deriveFont(16.5f));
             renderer.getTableCellRendererComponent(table, "nop", false, false, 0, 0);
-            assertEquals(Font.MONOSPACED, renderer.getFont().getFamily());
+            assertEquals(FONT_MONOSPACED.getFamily(), renderer.getFont().getFamily());
             assertEquals(16.5f, renderer.getFont().getSize2D(), 0);
             assertEquals(Font.ITALIC, renderer.getFont().getStyle());
             renderer.getTableCellRendererComponent(table, "hlt", false, false, 1, 0);
-            assertEquals(Font.MONOSPACED, renderer.getFont().getFamily());
+            assertEquals(FONT_MONOSPACED.getFamily(), renderer.getFont().getFamily());
             assertEquals(16.5f, renderer.getFont().getSize2D(), 0);
             assertEquals(Font.ITALIC, renderer.getFont().getStyle());
         }

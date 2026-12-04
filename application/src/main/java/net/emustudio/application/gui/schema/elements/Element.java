@@ -4,6 +4,7 @@ package net.emustudio.application.gui.schema.elements;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.components.P;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
@@ -21,8 +22,8 @@ public abstract class Element {
     final static int MOUSE_TOLERANCE = 5;
     private final static int MIN_WIDTH = 80;
     private final static int MIN_HEIGHT = 50;
-    private final static Font PLUGIN_NAME_FONT = new Font(Font.DIALOG, Font.BOLD, 13);
-    private final static Font PLUGIN_TYPE_FONT = new Font(Font.MONOSPACED, Font.ITALIC, 12);
+    private final static Font PLUGIN_NAME_FONT = EmuStudioGui.FONT_TITLE_BORDER.deriveFont(13f);
+    private final static Font PLUGIN_TYPE_FONT = EmuStudioGui.FONT_MONOSPACED.deriveFont(Font.ITALIC);
 
     private final Color backColor;
 
@@ -131,8 +132,8 @@ public abstract class Element {
         // compute width and height
         Rectangle2D wrect = fm.getStringBounds("w", g);
 
-        width = tW + 2 * (int) wrect.getWidth();
-        height = 2 * tH + 2 * (int) wrect.getHeight();
+        width = Math.max(MIN_WIDTH, tW + 2 * (int) wrect.getWidth());
+        height = Math.max(MIN_HEIGHT, 2 * tH + 2 * (int) wrect.getHeight());
 
         textY = height / 2 + 10 - fm.getAscent();
         // set starting x and y

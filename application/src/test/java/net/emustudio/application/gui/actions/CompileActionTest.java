@@ -108,7 +108,9 @@ public class CompileActionTest {
 
         assertTrue(labels().contains("Compiled and loaded"));
         assertTrue(labels().stream().anyMatch(text -> text.contains("program.hex") && text.contains("0x03E8")));
-        assertTrue(components(compilerOutput, JTextArea.class).get(0).getText().contains("/example/program.hex"));
+        JTextArea log = components(compilerOutput, JTextArea.class).get(0);
+        assertTrue(log.getText().contains("/example/program.hex"));
+        assertEquals(EmuStudioGui.FONT_MONOSPACED, log.getFont());
 
         compileWithMessages(output, new CompilerMessage(CompilerMessage.Type.WARNING, "Memory is not available.", null));
         assertTrue(labels().contains("Compiled · memory unavailable"));
