@@ -3,7 +3,7 @@
 lxi h, hello  ; load address of 'hello' label to HL
 call print    ; print hello
 
-mvi a, 1      ; 88-SIO: input interrupts enable
+mvi a, 91h    ; 88-2SIO: enable receive interrupts, 8N2, divide by 16
 out 0x10
 
 ei            ; enable CPU interrupts
