@@ -1,0 +1,38 @@
+<style>
+body, body h1, body h2, body h3, body h4, body h5, body h6,
+body #toctitle, body #toc ul, body .sidebarblock > .content > .title,
+body .admonitionblock > table td.icon .title, body .verseblock pre {
+  font-family: system-ui, sans-serif;
+}
+
+body code, body kbd, body pre, body samp {
+  font-family: monospace;
+}
+
+#content .paragraph > p, #content li > p {
+  max-inline-size: 64ch;
+}
+
+#header .details, #header .details span, #toc.toc2 > ul,
+#footer-text {
+  font-size: 0.875rem;
+}
+
+@media screen and (max-width: 767px) {
+  .literalblock pre, .listingblock > .content > pre {
+    font-size: 0.875rem;
+  }
+
+  table.tableblock {
+    overflow-wrap: anywhere;
+  }
+
+  table.tableblock th {
+    overflow-wrap: normal;
+  }
+
+  table.tableblock col {
+    width: auto !important; /* Let the browser redistribute AsciiDoc column widths on narrow screens. */
+  }
+}
+</style>

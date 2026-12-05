@@ -54,6 +54,15 @@ typography:
     fontFamily: JetBrains Mono NL, monospace
     fontSize: 14px
     fontWeight: 400
+  docs-body:
+    fontFamily: system-ui, sans-serif
+    fontSize: 16px
+  docs-secondary:
+    fontFamily: system-ui, sans-serif
+    fontSize: 14px
+  docs-code:
+    fontFamily: monospace
+    fontSize: 14px
 rounded:
   control: 4px
 spacing:
@@ -192,6 +201,10 @@ The hierarchy is compact and functional. There is no application-wide display or
 hero type scale. Source zoom and font fallback must remain usable. Retain the
 bundled font's OFL notice. Schema nodes locally use Dialog bold for names and
 Monospaced italic for plugin types; these are diagram annotations, not shell headings.
+
+The generated architecture guide uses the browser's system sans-serif for prose
+and headings, and its monospace font for code. Navigation, document details,
+and mobile code blocks use at least 14 CSS pixels at the default browser size.
 
 **The Technical Type Rule.** Keep source, addresses, and machine data monospaced; use the logical dialog font for surrounding controls.
 
