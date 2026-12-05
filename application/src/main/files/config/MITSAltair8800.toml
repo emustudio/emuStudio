@@ -108,7 +108,8 @@ clearOutputBit8 = false
 inputToUpperCase = false
 mapDeleteChar = "UNCHANGED"
 mapBackspaceChar = "UNCHANGED"
-interruptsSupported = false
+use2SioControlRegister = true
+interruptsSupported = true
 inputInterruptVector = 7
 outputInterruptVector = 7
 

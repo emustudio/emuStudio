@@ -51,6 +51,7 @@ public class UART {
     private final Queue<Byte> bufferFromDevice = new ConcurrentLinkedQueue<>();
     private final Lock bufferAndStatusLock = new ReentrantLock();
     private final Context8080 cpu;
+    private final boolean use2SioControlRegister;
     private final List<Observer> observers = new ArrayList<>();
     private volatile DeviceContext<Byte, Byte> device;
     private byte statusRegister = XMITTER_BUFFER_EMPTY;
@@ -62,6 +63,7 @@ public class UART {
 
     public UART(Context8080 cpu, SioUnitSettings settings) {
         this.cpu = Objects.requireNonNull(cpu);
+        this.use2SioControlRegister = settings.uses2SioControlRegister();
         this.interruptsSupported = settings.getInterruptsSupported();
         this.inputRstInterrupt = new byte[]{RST_MAP.get(settings.getInputInterruptVector())};
         this.outputRstInterrupt = new byte[]{RST_MAP.get(settings.getOutputInterruptVector())};
@@ -156,8 +158,15 @@ public class UART {
     }
 
     public void setStatus(byte status) {
-        inputInterruptEnabled = (status & 1) == 1;
-        outputInterruptEnabled = (status & 2) == 2;
+        if (use2SioControlRegister) {
+            // On the 88-2SIO, bits 1 and 0 select the clock divider or master reset.
+            boolean masterReset = (status & 0x03) == 0x03;
+            inputInterruptEnabled = !masterReset && (status & 0x80) != 0;
+            outputInterruptEnabled = !masterReset && (status & 0x60) == 0x20;
+        } else {
+            inputInterruptEnabled = (status & 1) == 1;
+            outputInterruptEnabled = (status & 2) == 2;
+        }
     }
 
     public void addObserver(Observer observer) {

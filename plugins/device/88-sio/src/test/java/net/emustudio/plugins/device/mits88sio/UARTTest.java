@@ -16,14 +16,21 @@ public class UARTTest {
 
     @Before
     public void setup() {
-        this.settings = mock(SioUnitSettings.class);
-        expect(settings.getInterruptsSupported()).andReturn(true).anyTimes();
+        this.settings = settings(true, false);
+        this.context = mock(Context8080.class);
+        replay(context);
+    }
+
+    private static SioUnitSettings settings(boolean interruptsSupported, boolean use2SioControlRegister) {
+        SioUnitSettings settings = mock(SioUnitSettings.class);
+        expect(settings.uses2SioControlRegister()).andReturn(use2SioControlRegister).anyTimes();
+        expect(settings.getInterruptsSupported()).andReturn(interruptsSupported).anyTimes();
         expect(settings.getInputInterruptVector()).andReturn(7).anyTimes();
         expect(settings.getOutputInterruptVector()).andReturn(7).anyTimes();
         settings.addObserver(anyObject());
         expectLastCall().once();
-        this.context = mock(Context8080.class);
-        replay(settings, context);
+        replay(settings);
+        return settings;
     }
 
     @Test
@@ -110,6 +117,56 @@ public class UARTTest {
         uart.sendToDevice((byte) 1);
 
         verify(context);
+    }
+
+    @Test
+    public void test2SioCpmInitializationLeavesReceiveInterruptDisabled() {
+        UART uart = new UART(context, settings(true, true));
+        ControlChannel control = new ControlChannel(uart);
+
+        control.writeData(0x10, 0x03); // ACIA master reset
+        control.writeData(0x10, 0x11); // CP/M console setup
+        uart.receiveFromDevice((byte) 'D');
+
+        assertEquals(1, control.readData(0x10) & 1);
+        assertEquals('D', uart.readBuffer());
+        verify(context);
+    }
+
+    @Test
+    public void test2SioReceiveInterruptUsesBit7AndMasterResetDisablesIt() {
+        Context8080 cpu = mock(Context8080.class);
+        expect(cpu.isInterruptSupported()).andReturn(true).once();
+        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
+        expectLastCall().once();
+        replay(cpu);
+        UART uart = new UART(cpu, settings(true, true));
+
+        uart.setStatus((byte) 0x91);
+        uart.receiveFromDevice((byte) 'D');
+        verify(cpu);
+
+        uart.setStatus((byte) 0x93);
+        uart.receiveFromDevice((byte) 'I');
+    }
+
+    @Test
+    public void test2SioTransmitInterruptUsesControlBits5And6() {
+        Context8080 cpu = mock(Context8080.class);
+        expect(cpu.isInterruptSupported()).andReturn(true).once();
+        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
+        expectLastCall().once();
+        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
+        replay(cpu, device);
+        UART uart = new UART(cpu, settings(true, true));
+        uart.setDevice(device);
+
+        uart.setStatus((byte) 0x31);
+        uart.sendToDevice((byte) 'D');
+        verify(cpu);
+
+        uart.setStatus((byte) 0x71);
+        uart.sendToDevice((byte) 'I');
     }
 
     @Test
@@ -403,13 +460,7 @@ public class UARTTest {
 
     @Test
     public void testInputInterruptNotTriggeredWhenInterruptsNotSupported() {
-        SioUnitSettings noInterruptSettings = mock(SioUnitSettings.class);
-        expect(noInterruptSettings.getInterruptsSupported()).andReturn(false).anyTimes();
-        expect(noInterruptSettings.getInputInterruptVector()).andReturn(7).anyTimes();
-        expect(noInterruptSettings.getOutputInterruptVector()).andReturn(7).anyTimes();
-        noInterruptSettings.addObserver(anyObject());
-        expectLastCall().once();
-        replay(noInterruptSettings);
+        SioUnitSettings noInterruptSettings = settings(false, false);
 
         Context8080 context = niceMock(Context8080.class);
         replay(context);
@@ -424,13 +475,7 @@ public class UARTTest {
 
     @Test
     public void testOutputInterruptNotTriggeredWhenInterruptsNotSupported() {
-        SioUnitSettings noInterruptSettings = mock(SioUnitSettings.class);
-        expect(noInterruptSettings.getInterruptsSupported()).andReturn(false).anyTimes();
-        expect(noInterruptSettings.getInputInterruptVector()).andReturn(7).anyTimes();
-        expect(noInterruptSettings.getOutputInterruptVector()).andReturn(7).anyTimes();
-        noInterruptSettings.addObserver(anyObject());
-        expectLastCall().once();
-        replay(noInterruptSettings);
+        SioUnitSettings noInterruptSettings = settings(false, false);
 
         Context8080 context = niceMock(Context8080.class);
         replay(context);
