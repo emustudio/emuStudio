@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.mits88tap;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -18,13 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Altair PTR/PTP",
-        description = "Emulates the Altair paper tape reader and punch. The configurable CPU ports default to 12h and 13h for SIMH compatibility. "
-                + "The reader feeds bytes from a host file to an Altair program. The punch saves bytes written by the program to a host file.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp"
-)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final TapePorts ports;

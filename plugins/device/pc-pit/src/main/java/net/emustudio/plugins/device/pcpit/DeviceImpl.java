@@ -5,16 +5,12 @@ package net.emustudio.plugins.device.pcpit;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Intel 8253 PIT",
-        description = "Three-channel programmable interval timer.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final Pit8253 controller = new Pit8253();
     private StatusDialog statusDialog;

@@ -5,8 +5,6 @@ package net.emustudio.plugins.cpu.ssem;
 
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
@@ -25,13 +23,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "SSEM CPU",
-        description = "Emulates the CPU of the Manchester Small-Scale Experimental Machine, also called the Manchester Baby. "
-                + "Step through instructions and inspect the accumulator, control instruction register, and store in the CPU status panel.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-cpu"
-)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final CpuContextImpl context = new CpuContextImpl();

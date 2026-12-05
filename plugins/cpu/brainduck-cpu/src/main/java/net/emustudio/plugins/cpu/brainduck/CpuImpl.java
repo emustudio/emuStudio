@@ -6,8 +6,6 @@ package net.emustudio.plugins.cpu.brainduck;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -21,13 +19,6 @@ import org.slf4j.LoggerFactory;
 import javax.swing.*;
 import java.io.IOException;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "BrainDuck CPU",
-        description = "Executes BrainDuck instructions compiled from brainfuck source. "
-                + "The CPU moves a data pointer across byte memory and uses the connected terminal for input and output. The status panel shows the instruction pointer, data pointer, and active cell.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/cpu"
-)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private static final Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);

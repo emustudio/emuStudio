@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.mits88mds;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -16,13 +14,6 @@ import javax.swing.JFrame;
 import java.io.IOException;
 import java.nio.file.Path;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "MITS 88-MDS",
-        description = "Emulates the MITS 88-MDS controller for 35-track Altair minidisks. "
-                + "Mount raw minidisk images and use the device window to select a drive and inspect its state while the guest accesses the disk.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-mds"
-)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final MdsController controller = new MdsController();

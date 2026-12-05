@@ -88,7 +88,6 @@ public class DeviceImplTest {
 
     @Test
     public void testGetTitle() {
-        // Title comes from @PluginRoot annotation
         assertNotNull(device.getTitle());
     }
 }

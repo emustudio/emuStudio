@@ -1,0 +1,22 @@
+pluginClass = "net.emustudio.plugins.device.simh.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "SIMH pseudo device"
+description = "Provides the SIMH004 host-service interface for Altair guest programs. Software can query the host clock, work with paper tape files, and request other SIMH services through the device's command port."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/simh-pseudo"
+category = "composite"
+tags = ["host-services","s-100"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.mits88tap.api.PaperTapeContext"
+index = 0

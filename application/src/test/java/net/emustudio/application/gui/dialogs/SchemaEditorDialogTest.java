@@ -3,438 +3,383 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.electronwill.nightconfig.core.Config;
-import com.electronwill.nightconfig.core.file.FileConfig;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLightLaf;
+import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
-import net.emustudio.application.gui.schema.SchemaPalette;
-import net.emustudio.application.gui.schema.SchemaTestSupport;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.application.virtualcomputer.JarCreator;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Graphics2D;
-import java.awt.Point;
-import java.awt.event.KeyEvent;
+import javax.swing.tree.TreePath;
+import java.awt.Component;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.io.IOException;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.*;
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.mock;
 
 public class SchemaEditorDialogTest extends AbstractSwingTest {
     @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    public final TemporaryFolder temporary = new TemporaryFolder();
+
+    @Before
+    public void openPackagedLibrary() {
+        Path installation = Path.of(System.getProperty("emustudio.test.installation"));
+        ConfigFiles.setBasePaths(temporary.getRoot().toPath(), installation);
+    }
+
+    @After
+    public void restoreLibraryPath() {
+        Path workingDirectory = Path.of(System.getProperty("user.dir"));
+        ConfigFiles.setBasePaths(workingDirectory, workingDirectory);
+    }
 
     @Test
-    public void editorCanvasAndSelectionFollowTheme() throws Exception {
-        AppSettings settings = SchemaTestSupport.createAppSettings(true, 20);
-        try (ComputerConfig config = createComputerConfig("Schema theme")) {
-            Schema schema = new Schema(config, settings);
-            schema.setCompilerElement(new Point(100, 100), "compiler.jar");
-            schema.setCpuElement(new Point(300, 100), "cpu.jar");
-            List<Element> nodes = schema.getAllElements();
-            schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(P.of(220, 100)), true);
+    public void libraryShowsMatchesMismatchesAndUnverifiedChoicesAndPreviewsWiring() throws Exception {
+        try (ComputerConfig config = createComputer("Altair wiring")) {
+            config.setDevices(List.of(device("dcdd", "88-dcdd.jar", Config.inMemory())));
+            SchemaEditorDialog dialog = openEditor(config);
+            Schema schema = dialog.getSchema();
+            var canvas = findComponent(dialog, DrawingPanel.class, panel -> true);
+            triggerButton(findButton(dialog, "+"));
+            double enlarged = onEdt(canvas::zoom);
+            triggerButton(findButton(dialog, "Fit"));
+            assertTrue(onEdt(canvas::zoom) < enlarged);
+            var details = findComponent(dialog, JScrollPane.class, pane -> "schemaDetails".equals(pane.getName()));
+            JToggleButton detailsToggle = findComponent(dialog, JToggleButton.class, button -> "Details".equals(button.getText()));
+            triggerButton(detailsToggle);
+            assertFalse(onEdt(details::isVisible));
+            triggerButton(detailsToggle);
+            assertTrue(onEdt(details::isVisible));
+            Element dcdd = schema.getAllElements().get(0);
+            select(dialog, dcdd);
+            findLabel(dialog, "⚠ Missing connection");
+            triggerButton(findButton(dialog, "Find provider…"));
 
-            onEdt(() -> {
-                LookAndFeel original = UIManager.getLookAndFeel();
-                BufferedImage image = new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB);
-                Graphics2D graphics = image.createGraphics();
-                try {
-                    FlatDarkLaf.setup();
-                    SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-                    showDialog(dialog);
-                    DrawingPanel panel = findComponent(dialog, DrawingPanel.class, canvas -> true);
-                    panel.setSize(image.getWidth(), image.getHeight());
-                    panel.paintComponent(graphics);
-                    assertEquals(SchemaPalette.DARK.background.getRGB(), image.getRGB(5, 5));
-                    assertEquals(SchemaPalette.DARK.grid.getRGB(), image.getRGB(20, 0));
-                    assertEquals(SchemaPalette.DARK.connection.getRGB(), image.getRGB(200, 100));
+            var search = findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName()));
+            JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
+            var status = findComponent(dialog, JLabel.class, label -> "schemaToolStatus".equals(label.getName()));
+            setText(search, "ssem cpu");
+            TreePath mismatch = treeItem(tree, "SSEM CPU");
+            assertFalse(onEdt(() -> render(tree, mismatch).isEnabled()));
+            runOnEdt(() -> tree.setSelectionPath(mismatch));
+            assertTrue(onEdt(status::getText).contains("Context mismatch"));
+            click(dialog, 300, 240);
+            assertEquals(1, schema.getAllElements().size());
 
-                    panel.mousePressed(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, 320, 150));
-                    panel.mouseDragged(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 370, 175));
-                    panel.paintComponent(graphics);
-                    assertEquals(SchemaPalette.DARK.selection.getRGB(), image.getRGB(320, 150));
+            select(dialog, dcdd);
+            triggerButton(findButton(dialog, "Find provider…"));
+            setText(search, "88-4pio");
+            TreePath unknown = treeItem(tree, "MITS 88-PIO / 88-4PIO");
+            assertTrue(onEdt(() -> render(tree, unknown).isEnabled()));
+            runOnEdt(() -> tree.setSelectionPath(unknown));
+            assertTrue(onEdt(status::getText).contains("Unverified"));
+            setText(search, "8080");
+            TreePath match = treeItem(tree, "Intel 8080 CPU");
+            assertTrue(onEdt(() -> render(tree, match).isEnabled()));
+            runOnEdt(() -> tree.setSelectionPath(match));
+            click(dialog, 365, 240);
 
-                    FlatLightLaf.setup();
-                    SwingUtilities.updateComponentTreeUI(panel);
-                    panel.paintComponent(graphics);
-                    assertEquals(SchemaPalette.LIGHT.background.getRGB(), image.getRGB(5, 5));
-                    assertEquals(SchemaPalette.LIGHT.grid.getRGB(), image.getRGB(20, 0));
-                    assertEquals(SchemaPalette.LIGHT.selection.getRGB(), image.getRGB(320, 150));
-                } finally {
-                    graphics.dispose();
-                    UIManager.setLookAndFeel(original);
-                }
-                return null;
-            });
+            assertTrue(schema.getConnectionLines().isEmpty());
+            triggerButton(findButton(dialog, "Apply connection"));
+            Element cpu = schema.getAllElements().stream().filter(e -> e.getPluginType() == PLUGIN_TYPE.CPU)
+                    .findFirst().orElseThrow();
+            assertTrue(schema.allowsLookup(dcdd.getPluginId(), cpu.getPluginId()));
+            assertFalse(schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId()));
+            findLabel(dialog, "✓ Context match");
+
+            triggerButton(findButton(dialog, "Remove"));
+            findLabel(dialog, "⚠ Missing connection");
+            triggerButton(findButton(dialog, "Preview connection"));
+            assertTrue(schema.getConnectionLines().isEmpty());
+            triggerButton(findButton(dialog, "Apply connection"));
+            findLabel(dialog, "✓ Context match");
         }
     }
 
     @Test
-    public void gridControlsReflectInitialSchemaSettings() throws Exception {
-        AppSettings appSettings = new AppSettings(Config.inMemory(), false);
-        appSettings.setUseSchemaGrid(false);
-        appSettings.setSchemaGridGap(42);
-
-        try (ComputerConfig computerConfig = createComputerConfig("Schema test")) {
-            Schema schema = new Schema(computerConfig, appSettings);
-            SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-
-            showDialog(dialog);
-
-            JToggleButton gridButton = findToggleButtonByTooltip(dialog, "Set/unset using grid");
-            JSlider gridSlider = findComponent(dialog, JSlider.class, slider -> true);
-
-            assertFalse(onEdt(gridButton::isSelected));
-            assertEquals(42, onEdt(gridSlider::getValue).intValue());
-            assertFalse(onEdt(findComponent(dialog, JComboBox.class, combo -> true)::isEnabled));
-            findLabel(dialog, "Select and move components. Choose a toolbar tool to edit the schema.");
+    public void manuallyWiresAndSavesAWrongProviderWithWarnings() throws Exception {
+        try (ComputerConfig config = createComputer("Incompatible wiring")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "SSEM CPU", "ssem-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("dcdd", "88-dcdd.jar", Config.inMemory()),
+                    PluginConfig.create("pio", PLUGIN_TYPE.DEVICE, "PIO", "88-pio.jar",
+                            SchemaPoint.of(150, 415), Config.inMemory())));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element consumer = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("dcdd")).findFirst().orElseThrow();
+            Element wrongProvider = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+            triggerButton(findComponent(dialog, JToggleButton.class, button -> "Wire".equals(button.getText())));
+            select(dialog, consumer);
+            select(dialog, wrongProvider);
+            select(dialog, consumer);
+            findLabel(dialog, "⚠ Missing connection");
+            findComponent(dialog, JTextArea.class, text -> text.getText().contains("does not register"));
+            triggerButton(findButton(dialog, "Save & Close"));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                assertEquals("dcdd", reopened.getConnections().get(0).getFromPluginId());
+                assertEquals("cpu", reopened.getConnections().get(0).getToPluginId());
+            }
         }
     }
 
     @Test
-    public void saveButtonPersistsSchemaAndClosesDialog() {
-        Dialogs dialogs = mock(Dialogs.class);
-        Schema schema = mockSchema("Save test");
-        SchemaEditorDialog dialog = createDialog(schema, dialogs);
+    public void settingsStayStagedAndSaveScalarListNestedAndUndeclaredValues() throws Exception {
+        Path jar = settingsFixture();
+        try (ComputerConfig config = createComputer("Settings")) {
+            Config stored = new TomlParser().parse("scalar = 3\npalette = [1, 2]\nlegacy = \"kept\"\nmode = \"legacy-mode\"\n"
+                    + "[options]\ncount = 9\nunchanged = true\nlegacyNested = 42\n");
+            config.setDevices(List.of(device("settings", jar.toString(), stored)));
+            byte[] before = Files.readAllBytes(config.getPath());
 
-        showDialog(dialog);
-        triggerButton(findButtonByTooltip(dialog, "Save & Close"));
-
-        verify(schema).save();
-        assertFalse(onEdt(dialog::isDisplayable));
-    }
-
-    @Test
-    public void deleteKeyRemovesSelectedSchemaItems() {
-        Schema schema = mockSchema("Delete test");
-        SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-
-        showDialog(dialog);
-        runOnEdt(() -> dialog.keyPressed(new KeyEvent(
-                dialog, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_DELETE, KeyEvent.CHAR_UNDEFINED
-        )));
-
-        verify(schema).deleteSelected();
-    }
-
-    @Test
-    public void escapeKeyCancelsDrawingAndClearsSelection() throws Exception {
-        Schema schema = mockSchema("Escape test");
-        SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-
-        showDialog(dialog);
-        setDrawingTool(dialog, DrawingPanel.Tool.TOOL_DELETE, "device.jar");
-
-        runOnEdt(() -> dialog.keyPressed(new KeyEvent(
-                dialog, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED
-        )));
-
-        verify(schema).select(-1, -1, 0, 0);
-        assertEquals(DrawingPanel.Tool.TOOL_NOTHING, getDrawingModel(dialog).drawTool);
-    }
-
-    @Test
-    public void pluginButtonsPopulateComboSetToolAndSecondClickClearsSelection() throws Exception {
-        assertPluginButtonBehavior("Set compiler", PLUGIN_TYPE.COMPILER, DrawingPanel.Tool.TOOL_COMPILER);
-        assertPluginButtonBehavior("Set CPU", PLUGIN_TYPE.CPU, DrawingPanel.Tool.TOOL_CPU);
-        assertPluginButtonBehavior("Set operating memory", PLUGIN_TYPE.MEMORY, DrawingPanel.Tool.TOOL_MEMORY);
-        assertPluginButtonBehavior("Add device", PLUGIN_TYPE.DEVICE, DrawingPanel.Tool.TOOL_DEVICE);
-    }
-
-    @Test
-    public void lineButtonTogglesConnectionMode() throws Exception {
-        SchemaEditorDialog dialog = createDialog(mockSchema("Line test"), mock(Dialogs.class));
-
-        showDialog(dialog);
-        JToggleButton lineButton = findToggleButtonByTooltip(dialog, "Add connection");
-        JComboBox<?> pluginCombo = findComponent(dialog, JComboBox.class, combo -> true);
-
-        triggerButton(lineButton);
-
-        assertEquals(DrawingPanel.Tool.TOOL_CONNECTION, getDrawingModel(dialog).drawTool);
-        assertTrue(readButtonSelected(dialog));
-        assertTrue(onEdt(lineButton::isSelected));
-        assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-
-        triggerButton(lineButton);
-
-        assertEquals(DrawingPanel.Tool.TOOL_NOTHING, getDrawingModel(dialog).drawTool);
-        assertFalse(readButtonSelected(dialog));
-        assertFalse(onEdt(lineButton::isSelected));
-        assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-    }
-
-    @Test
-    public void deleteButtonTogglesDeleteMode() throws Exception {
-        SchemaEditorDialog dialog = createDialog(mockSchema("Delete mode"), mock(Dialogs.class));
-
-        showDialog(dialog);
-        JToggleButton deleteButton = findToggleButtonByTooltip(dialog, "Delete component or connection");
-        JComboBox<?> pluginCombo = findComponent(dialog, JComboBox.class, combo -> true);
-
-        triggerButton(deleteButton);
-
-        assertEquals(DrawingPanel.Tool.TOOL_DELETE, getDrawingModel(dialog).drawTool);
-        assertTrue(readButtonSelected(dialog));
-        assertTrue(onEdt(deleteButton::isSelected));
-        assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-
-        triggerButton(deleteButton);
-
-        assertEquals(DrawingPanel.Tool.TOOL_NOTHING, getDrawingModel(dialog).drawTool);
-        assertFalse(readButtonSelected(dialog));
-        assertFalse(onEdt(deleteButton::isSelected));
-        assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-    }
-
-    @Test
-    public void gridAndBidirectionButtonsUpdateSchemaAndDrawingModel() throws Exception {
-        Schema schema = mockSchema("Controls test");
-        SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-
-        showDialog(dialog);
-        JToggleButton gridButton = findToggleButtonByTooltip(dialog, "Set/unset using grid");
-        JToggleButton bidirectionButton = findToggleButtonByTooltip(dialog, "Bidirectional connection");
-        JSlider gridSlider = findComponent(dialog, JSlider.class, slider -> true);
-
-        runOnEdt(() -> gridSlider.setValue(35));
-        verify(schema, atLeastOnce()).setSchemaGridGap(35);
-
-        triggerButton(gridButton);
-
-        verify(schema, atLeastOnce()).setUseSchemaGrid(false);
-        verify(schema, atLeastOnce()).setSchemaGridGap(35);
-        assertFalse(onEdt(gridSlider::isEnabled));
-
-        triggerButton(bidirectionButton);
-
-        assertFalse(getDrawingModel(dialog).bidirectional);
-    }
-
-    @Test
-    public void toolListenerResetsToolbarStateAfterToolUse() throws Exception {
-        Path plugin = createPluginFile(PLUGIN_TYPE.COMPILER);
-        try (ComputerConfig computerConfig = createComputerConfig("Listener test")) {
-            Schema schema = new Schema(computerConfig, new AppSettings(Config.inMemory(), false));
-            SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
-
-            showDialog(dialog);
-            JToggleButton compilerButton = findToggleButtonByTooltip(dialog, "Set compiler");
-            JComboBox<?> pluginCombo = findComponent(dialog, JComboBox.class, combo -> true);
-
-            triggerButton(compilerButton);
+            SchemaEditorDialog dialog = openEditor(config);
+            Element instance = dialog.getSchema().getAllElements().get(0);
+            select(dialog, instance);
+            DrawingPanel canvas = findComponent(dialog, DrawingPanel.class, panel -> true);
+            JTable table = findComponent(dialog, JTable.class, widget -> "schemaSettings".equals(widget.getName()));
+            assertFalse(onEdt(() -> table.isCellEditable(row(table, "legacy (read-only)"), 1)));
             runOnEdt(() -> {
-                try { getDrawingPanel(dialog).fireToolWasUsed(); }
-                catch (Exception e) { throw new RuntimeException(e); }
+                assertTrue(table.editCellAt(row(table, "Scalar"), 1));
+                JTextField field = (JTextField) table.getEditorComponent();
+                field.setText("invalid integer");
+                assertFalse(table.getCellEditor().stopCellEditing());
+                int x = instance.getX();
+                int y = instance.getY();
+                int border = x + instance.getWidth() / 2;
+                canvas.mouseMoved(mouse(canvas, MouseEvent.MOUSE_MOVED, MouseEvent.NOBUTTON, border, y));
+                canvas.mousePressed(mouse(canvas, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, border, y));
+                canvas.mouseDragged(mouse(canvas, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x + 120, y + 100));
+                canvas.mouseReleased(mouse(canvas, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x + 120, y + 100));
+                assertEquals(x, instance.getX());
+                assertEquals(y, instance.getY());
+                field.setText("27");
+                assertTrue(table.getCellEditor().stopCellEditing());
+                assertTrue(table.editCellAt(row(table, "Mode"), 1));
+                assertEquals("legacy-mode", ((JComboBox<?>) table.getEditorComponent()).getSelectedItem());
+                assertTrue(table.getCellEditor().stopCellEditing());
             });
 
-            assertEquals(DrawingPanel.Tool.TOOL_NOTHING, getDrawingModel(dialog).drawTool);
-            assertFalse(readButtonSelected(dialog));
-            assertFalse(onEdt(compilerButton::isSelected));
-            assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-            assertFalse(onEdt(pluginCombo::isEnabled));
-            findLabel(dialog, "Select and move components. Choose a toolbar tool to edit the schema.");
-        } finally {
-            cleanupPluginFile(plugin, PLUGIN_TYPE.COMPILER);
+            JButton add = findButton(dialog, "Add setting…");
+            SwingUtilities.invokeLater(() -> add.doClick(0));
+            var addDialog = waitForWindow(JDialog.class, window -> "Add setting".equals(window.getTitle()));
+            var choice = findComponent(addDialog, JOptionPane.class, pane -> true);
+            runOnEdt(() -> {
+                assertEquals(List.of("Declared flag (flag)"),
+                        Arrays.stream(choice.getSelectionValues()).map(Object::toString).collect(java.util.stream.Collectors.toList()));
+                choice.setInputValue(choice.getSelectionValues()[0]);
+                choice.setValue(JOptionPane.OK_OPTION);
+            });
+            waitUntil(() -> rowOrMissing(table, "Declared flag") >= 0);
+
+            editToml(dialog, table, "Palette", "value = [2, 7, 1]");
+            editToml(dialog, table, "Options", "[value]\ncount = 18");
+            assertArrayEquals(before, Files.readAllBytes(config.getPath()));
+
+            triggerButton(findButton(dialog, "Save & Close"));
+            assertFalse(onEdt(dialog::isDisplayable));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                Config actual = reopened.getDevices().get(0).getPluginSettings();
+                assertEquals(27, actual.getInt("scalar"));
+                assertEquals(List.of(2, 7, 1), actual.<List<Integer>>get("palette"));
+                assertEquals(18, actual.getInt("options.count"));
+                assertEquals(true, actual.get("options.unchanged"));
+                assertEquals(42, actual.getInt("options.legacyNested"));
+                assertEquals("kept", actual.get("legacy"));
+                assertEquals("legacy-mode", actual.get("mode"));
+                assertEquals(true, actual.get("flag"));
+            }
         }
     }
 
     @Test
-    public void getSchemaAndEscapeSettingsReflectDialogConfiguration() throws Exception {
-        Schema schema = mockSchema("Getter test");
-        SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
+    public void unavailableArtifactCanBeReplacedAndSavedWithItsSettingsAndConnections() throws Exception {
+        try (ComputerConfig config = createComputer("Unavailable device")) {
+            Config settings = Config.inMemory();
+            settings.set("oldValue", List.of(1, 2, 3));
+            String root = "dependencies/APluginDependsOnB.class";
+            File classFile = new File(getClass().getClassLoader().getResource(root).toURI());
+            File unavailable = temporary.newFile("legacy-plugin.jar");
+            new JarCreator().createJar(unavailable, root, classFile, null);
+            config.setDevices(List.of(device("device", unavailable.toString(), settings),
+                    PluginConfig.create("frontPanel", PLUGIN_TYPE.DEVICE, "Panel", "altair8800-frontpanel.jar",
+                            SchemaPoint.of(460, 315), Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("frontPanel", "device", false, List.of())));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element missing = dialog.getSchema().getAllElements().get(0);
+            select(dialog, missing);
+            findLabel(dialog, "Plugin unavailable");
+            findComponent(dialog, JTextArea.class,
+                    text -> text.getText().contains("Missing META-INF/emustudio/plugin.toml"));
+            assertEquals("Plugin unavailable", missing.displayTitle());
+            triggerButton(findButton(dialog, "Replace plugin…"));
+            setText(findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName())), "88-dcdd");
+            JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
+            TreePath replacement = treeItem(tree, "MITS 88-DCDD");
+            runOnEdt(() -> tree.setSelectionPath(replacement));
+            click(dialog, 300, 240);
+            findLabel(dialog, "⚠ Missing connection");
+            triggerButton(findButton(dialog, "Save & Close"));
 
-        assertSame(schema, dialog.getSchema());
-        assertFalse(shouldCloseOnEscape(dialog));
-
-        dialog.keyTyped(new KeyEvent(dialog, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, 0, 'a'));
-        dialog.keyReleased(new KeyEvent(dialog, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, KeyEvent.VK_A, 'a'));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                assertEquals("device", reopened.getDevices().get(0).getPluginId());
+                assertEquals("88-dcdd.jar", reopened.getDevices().get(0).getPluginFile());
+                assertEquals(List.of(1, 2, 3), reopened.getDevices().get(0).getPluginSettings().get("oldValue"));
+                assertEquals("device", reopened.getConnections().get(0).getToPluginId());
+            }
+        }
     }
 
-    @Test
-    public void saveButtonShowsErrorWhenSchemaSaveFails() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Schema schema = mockSchema("Save error");
-        doThrow(new CannotUpdateSettingException("boom")).when(schema).save();
-        SchemaEditorDialog dialog = createDialog(schema, dialogs);
+    private ComputerConfig createComputer(String name) throws Exception {
+        return ComputerConfig.create(name, temporary.getRoot().toPath().resolve("computer.toml"));
+    }
 
+    private PluginConfig device(String id, String path, Config settings) {
+        return PluginConfig.create(id, PLUGIN_TYPE.DEVICE, id, path, SchemaPoint.of(155, 140), settings);
+    }
+
+    private Path settingsFixture() throws Exception {
+        String root = "dependencies/APluginDependsOnB.class";
+        File classFile = new File(getClass().getClassLoader().getResource(root).toURI());
+        File plugin = temporary.newFile("settings-fixture.jar");
+        new JarCreator().createJar(plugin, root, classFile, String.join("\n",
+                "pluginClass = \"dependencies.APluginDependsOnB\"",
+                "type = \"device\"",
+                "title = \"Settings fixture\"",
+                "provides = []",
+                "requires = []",
+                "[settings]",
+                "scalar = {label = \"Scalar\", type = \"integer\"}",
+                "flag = {label = \"Declared flag\", type = \"boolean\", default = true}",
+                "mode = {label = \"Mode\", type = \"string\", choices = [\"first\", \"second\"]}",
+                "palette = {label = \"Palette\", type = \"list\", items = {type = \"integer\"}}",
+                "[settings.options]",
+                "label = \"Options\"",
+                "type = \"table\"",
+                "[settings.options.keys]",
+                "count = {label = \"Count\", type = \"integer\"}",
+                "unchanged = {label = \"Unchanged\", type = \"boolean\"}"));
+        return plugin.toPath();
+    }
+
+    private SchemaEditorDialog openEditor(ComputerConfig config) throws InterruptedException {
+        var dialog = onEdt(() -> new SchemaEditorDialog(new JDialog(),
+                new Schema(config, new AppSettings(Config.inMemory(), false)), mock(Dialogs.class), new EmuStudioGui()));
         showDialog(dialog);
-        triggerButton(findButtonByTooltip(dialog, "Save & Close"));
-
-        verify(dialogs).showError(
-                "Could not save computer schema. Please consult log file for details.",
-                "Save schema"
-        );
-        assertTrue(onEdt(dialog::isDisplayable));
+        runOnEdt(() -> {
+            dialog.setModal(false);
+            dialog.setVisible(true);
+        });
+        JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
+        waitUntil(() -> tree.getRowCount() > 0);
+        return dialog;
     }
 
-    private SchemaEditorDialog createDialog(Schema schema, Dialogs dialogs) {
-        return onEdt(() -> {
-            SchemaEditorDialog dialog = new SchemaEditorDialog(new JDialog(), schema, dialogs, new EmuStudioGui());
-            dialog.setModal(false);
-            return dialog;
+    private void select(SchemaEditorDialog dialog, Element element) {
+        click(dialog, element.getX(), element.getY());
+    }
+
+    private void click(SchemaEditorDialog dialog, int x, int y) {
+        DrawingPanel canvas = findComponent(dialog, DrawingPanel.class, panel -> true);
+        runOnEdt(() -> {
+            canvas.setZoom(1);
+            var image = new BufferedImage(600, 500, BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            try {
+                canvas.paintComponent(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            canvas.mousePressed(mouse(canvas, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
+            canvas.mouseReleased(mouse(canvas, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x, y));
         });
     }
 
-    private Schema mockSchema(String computerName) {
-        Schema schema = mock(Schema.class);
-        ComputerConfig computerConfig = mock(ComputerConfig.class);
-
-        when(computerConfig.getName()).thenReturn(computerName);
-        when(schema.getComputerConfig()).thenReturn(computerConfig);
-        when(schema.useSchemaGrid()).thenReturn(true);
-        when(schema.getSchemaGridGap()).thenReturn(20);
-
-        return schema;
+    private static MouseEvent mouse(DrawingPanel canvas, int id, int button, int x, int y) {
+        return new MouseEvent(canvas, id, 0, 0, x, y, 1, false, button);
     }
 
-    private ComputerConfig createComputerConfig(String computerName) throws IOException {
-        FileConfig config = FileConfig.of(temporaryFolder.newFile(computerName.replace(' ', '_') + ".toml"));
-        config.set("name", computerName);
-        return new ComputerConfig(config);
+    private TreePath treeItem(JTree tree, String title) {
+        return onEdt(() -> {
+            for (int row = 0; row < tree.getRowCount(); row++) {
+                TreePath path = tree.getPathForRow(row);
+                Component view = render(tree, path);
+                if (view instanceof JLabel && ((JLabel) view).getText().contains("<b>" + title + "</b>")) {
+                    return path;
+                }
+            }
+            throw new AssertionError("Could not find library row " + title);
+        });
     }
 
-    private void assertPluginButtonBehavior(String tooltip, PLUGIN_TYPE pluginType, DrawingPanel.Tool expectedTool)
-            throws Exception {
-        Path pluginFile = createPluginFile(pluginType);
+    private Component render(JTree tree, TreePath path) {
+        return tree.getCellRenderer().getTreeCellRendererComponent(tree, path.getLastPathComponent(),
+                false, false, true, tree.getRowForPath(path), false);
+    }
 
-        try (ComputerConfig computerConfig = createComputerConfig(pluginType.name() + " test")) {
-            Schema schema = new Schema(computerConfig, new AppSettings(Config.inMemory(), false));
-            SchemaEditorDialog dialog = createDialog(schema, mock(Dialogs.class));
+    private void editToml(SchemaEditorDialog editor, JTable table, String label, String source) throws InterruptedException {
+        runOnEdt(() -> {
+            int row = row(table, label);
+            table.setRowSelectionInterval(row, row);
+        });
+        JButton edit = findButton(editor, "Edit TOML…");
+        SwingUtilities.invokeLater(() -> edit.doClick(0));
+        JDialog valueDialog = waitForWindow(JDialog.class, window -> label.equals(window.getTitle()));
+        JTextArea input = findComponent(valueDialog, JTextArea.class, area -> "schemaTomlValue".equals(area.getName()));
+        var pane = findComponent(valueDialog, JOptionPane.class, widget -> true);
+        runOnEdt(() -> {
+            input.setText(source);
+            pane.setValue(JOptionPane.OK_OPTION);
+        });
+        waitUntil(() -> !valueDialog.isShowing());
+    }
 
-            showDialog(dialog);
-
-            JToggleButton button = findToggleButtonByTooltip(dialog, tooltip);
-            JComboBox<?> pluginCombo = findComponent(dialog, JComboBox.class, combo -> true);
-
-            triggerButton(button);
-
-            waitForPluginLoad(pluginCombo);
-            assertEquals(1, onEdt(pluginCombo::getItemCount).intValue());
-            assertEquals(displayName(pluginFile), onEdt(() -> String.valueOf(pluginCombo.getSelectedItem())));
-            assertEquals(expectedTool, getDrawingModel(dialog).drawTool);
-            assertEquals(pluginFile.getFileName().toString(), getDrawingModel(dialog).pluginFileName);
-            assertTrue(readButtonSelected(dialog));
-
-            triggerButton(button);
-
-            assertEquals(0, onEdt(pluginCombo::getItemCount).intValue());
-            assertEquals(DrawingPanel.Tool.TOOL_NOTHING, getDrawingModel(dialog).drawTool);
-            assertFalse(readButtonSelected(dialog));
-            assertFalse(onEdt(button::isSelected));
-        } finally {
-            cleanupPluginFile(pluginFile, pluginType);
+    private static int row(JTable table, String label) {
+        int row = rowOrMissing(table, label);
+        if (row < 0) {
+            throw new AssertionError("Could not find settings row " + label);
         }
+        return row;
     }
 
-    private DrawingPanel getDrawingPanel(SchemaEditorDialog dialog) throws Exception {
-        return getField(dialog, "panel", DrawingPanel.class);
+    private static int rowOrMissing(JTable table, String label) {
+        for (int row = 0; row < table.getRowCount(); row++) {
+            if (label.equals(table.getValueAt(row, 0))) {
+                return row;
+            }
+        }
+        return -1;
     }
 
-    private DrawingModel getDrawingModel(SchemaEditorDialog dialog) throws Exception {
-        return getField(getDrawingPanel(dialog), "drawingModel", DrawingModel.class);
-    }
-
-    private boolean readButtonSelected(SchemaEditorDialog dialog) throws Exception {
-        return getField(dialog, "buttonSelected", Boolean.class);
-    }
-
-    private void waitForPluginLoad(JComboBox<?> pluginCombo) throws Exception {
-        for (int i = 0; i < 200; i++) {
-            if (onEdt(pluginCombo::getItemCount) == 1) {
+    private void waitUntil(BooleanSupplier condition) throws InterruptedException {
+        long end = System.nanoTime() + 5_000_000_000L;
+        while (System.nanoTime() < end) {
+            if (onEdt(condition::getAsBoolean)) {
                 return;
             }
-            Thread.sleep(10);
+            Thread.sleep(25);
         }
-        throw new AssertionError("Plugin list did not load");
-    }
-
-    private void setDrawingTool(SchemaEditorDialog dialog, DrawingPanel.Tool tool, String fileName) throws Exception {
-        runOnEdt(() -> {
-            try {
-                getDrawingPanel(dialog).setTool(tool, fileName);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-    }
-
-    private boolean shouldCloseOnEscape(SchemaEditorDialog dialog) throws Exception {
-        Method method = SchemaEditorDialog.class.getDeclaredMethod("shouldCloseOnEscape");
-        method.setAccessible(true);
-        return (Boolean) method.invoke(dialog);
-    }
-
-    private Path createPluginFile(PLUGIN_TYPE pluginType) throws IOException {
-        Path pluginDir = Path.of(System.getProperty("user.dir"), pluginDirName(pluginType));
-        Files.createDirectories(pluginDir);
-
-        Path pluginFile = pluginDir.resolve("schema-editor-" + pluginType.name().toLowerCase() + ".jar");
-        Files.write(pluginFile, new byte[0]);
-        return pluginFile;
-    }
-
-    private void cleanupPluginFile(Path pluginFile, PLUGIN_TYPE pluginType) throws IOException {
-        Files.deleteIfExists(pluginFile);
-
-        Path pluginDir = Path.of(System.getProperty("user.dir"), pluginDirName(pluginType));
-        if (Files.isDirectory(pluginDir) && isDirectoryEmpty(pluginDir)) {
-            Files.deleteIfExists(pluginDir);
-        }
-    }
-
-    private boolean isDirectoryEmpty(Path dir) throws IOException {
-        try (var entries = Files.list(dir)) {
-            return entries.findAny().isEmpty();
-        }
-    }
-
-    private String pluginDirName(PLUGIN_TYPE pluginType) {
-        switch (pluginType) {
-            case COMPILER:
-                return "compiler";
-            case CPU:
-                return "cpu";
-            case MEMORY:
-                return "memory";
-            case DEVICE:
-                return "device";
-            default:
-                throw new IllegalArgumentException("Unexpected plugin type: " + pluginType);
-        }
-    }
-
-    private String displayName(Path pluginFile) {
-        String fileName = pluginFile.getFileName().toString();
-        return fileName.substring(0, fileName.length() - ".jar".length());
-    }
-
-    private <T> T getField(Object target, String name, Class<T> type) throws Exception {
-        Field field = target.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        return type.cast(field.get(target));
+        fail("The editor did not reach the expected state");
     }
 }

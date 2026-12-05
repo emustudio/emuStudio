@@ -6,8 +6,6 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -18,13 +16,6 @@ import net.emustudio.plugins.cpu.zilogZ80.gui.StatusPanel;
 
 import javax.swing.*;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Zilog Z80 CPU",
-        description = "Emulates the Zilog Z80, the 8-bit processor used in the ZX Spectrum and Z80-based Altair configurations. "
-                + "The debugger shows main and alternate registers, flags, and interrupt state. You can adjust the emulated clock speed and step through instructions.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/z80-cpu"
-)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final ContextZ80Impl context = new ContextZ80Impl();

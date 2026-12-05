@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.rasp;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -32,13 +30,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "RASP Machine Assembler",
-        description = "Assembles programs for the abstract Random Access Stored Program (RASP) machine. "
-                + "Use labels and directives to place instructions and data in shared memory, or assemble from the command line to create a program image.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/rasp/raspc-rasp"
-)
 public class CompilerRASP extends AbstractCompiler {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompilerRASP.class);
     private static final List<FileType> SOURCE_FILE_TYPES = List.of(

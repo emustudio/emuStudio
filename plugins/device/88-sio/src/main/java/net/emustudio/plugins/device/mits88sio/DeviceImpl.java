@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.mits88sio;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -19,13 +17,6 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "MITS 88-SIO",
-        description = "Emulates the MITS 88-SIO serial board between the Altair CPU and a serial terminal. "
-                + "Configure CPU port aliases, character conversions, and interrupt settings to match the guest software.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-sio"
-)
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);

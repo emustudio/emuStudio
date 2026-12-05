@@ -7,8 +7,6 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
@@ -16,8 +14,6 @@ import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 
 import javax.swing.*;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Altair 8800 Front Panel",
-        description = "Enter programs with the address and data switches, control the CPU, and watch the bus lamps.")
 public final class DeviceImpl extends AbstractPlugin implements Device, DeviceContext<Integer, Integer> {
     private static final int SENSE_PORT = 0xFF;
     private volatile int addressSwitches;

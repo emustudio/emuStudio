@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.audiotapeplayer;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -22,13 +20,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Audio Tape Player",
-        description = "Emulates a cassette deck for the ZX Spectrum. "
-                + "Load TAP or TZX images and play them while the Spectrum's tape loader is running. The Events tab shows tape blocks and playback activity.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/audiotape-player"
-)
 public class DeviceImpl extends AbstractPlugin implements Device {
 
     private final boolean guiSupported;

@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.pcvideo;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
@@ -18,8 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "PC Display",
-        description = "IBM-compatible RGBI color graphics or monochrome text adapter.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final PcVideo video;
     private final String adapter;

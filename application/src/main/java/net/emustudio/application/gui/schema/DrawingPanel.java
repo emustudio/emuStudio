@@ -31,7 +31,10 @@ import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public class DrawingPanel extends JPanel implements MouseListener, MouseMotionListener {
     private final static float[] DASH = {10.0f};
@@ -42,18 +45,20 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             10.0f,
             DASH,
             0.0f);
-    private final static float[] DOT = {1.0f};
-    private final static BasicStroke DOTTED_LINE = new BasicStroke(
-            1.0f,
-            BasicStroke.CAP_BUTT,
-            BasicStroke.JOIN_MITER,
-            1.0f,
-            DOT,
-            0.0f);
     private final List<ToolListener> toolListeners = new ArrayList<>();
     private final ModeSelector mode;
     private final DrawingModel drawingModel = new DrawingModel();
     private final Schema schema;
+    private double zoom = 1;
+    private int originX;
+    private int originY;
+    private Consumer<Point> placement;
+    private BooleanSupplier canInteract = () -> true;
+    private Runnable onInteraction = () -> {};
+    private Map<Element, String> warnings = Map.of();
+    private Element previewFrom;
+    private Element previewTo;
+
     public DrawingPanel(Schema schema) {
         this.schema = Objects.requireNonNull(schema);
 
@@ -62,6 +67,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
         setDoubleBuffered(true);
         setOpaque(true);
+        setToolTipText("");
     }
 
     @Override
@@ -91,14 +97,23 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
-        Graphics2D graphics = (Graphics2D) g;
-
-        SchemaPalette palette = SchemaPalette.current();
-        paintGrid(graphics, palette);
-        schema.measure(graphics);
-        schema.draw(graphics, false, palette);
-        correctPanelSize();
-        mode.get().drawTemporaryGraphics(graphics);
+        Graphics2D graphics = (Graphics2D) g.create();
+        try {
+            schema.measure(graphics);
+            correctPanelSize();
+            graphics.scale(zoom, zoom);
+            graphics.translate(originX, originY);
+            SchemaPalette palette = SchemaPalette.current();
+            paintGrid(graphics, palette);
+            schema.draw(graphics, false, palette);
+            mode.get().drawTemporaryGraphics(graphics);
+            if (previewTo != null) {
+                highlightProvider(graphics, palette);
+            }
+            warnings.forEach((element, status) -> drawWarning(graphics, element, status));
+        } finally {
+            graphics.dispose();
+        }
     }
 
     public Schema getSchema() {
@@ -110,6 +125,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     public void setTool(Tool tool, String fileName) {
+        placement = null;
         drawingModel.clear();
 
         drawingModel.drawTool = tool;
@@ -127,9 +143,69 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         drawingModel.bidirectional = bidirectional;
     }
 
+    public void setPlacement(Consumer<Point> placement) {
+        setTool(Tool.TOOL_NOTHING, null);
+        this.placement = placement;
+        setCursor(Cursor.getPredefinedCursor(placement == null ? Cursor.DEFAULT_CURSOR : Cursor.CROSSHAIR_CURSOR));
+    }
+
+    public void onInteraction(Runnable listener) {
+        onInteraction = listener;
+    }
+
+    public void setInteractionGuard(BooleanSupplier guard) {
+        canInteract = guard;
+    }
+
+    public void setWarnings(Map<Element, String> warnings) {
+        this.warnings = Map.copyOf(warnings);
+        repaint();
+    }
+
+    public void showPreview(Element requester, Element provider) {
+        previewFrom = requester;
+        previewTo = provider;
+        repaint();
+    }
+
+    public double zoom() {
+        return zoom;
+    }
+
+    public void setZoom(double newZoom) {
+        zoom = Math.max(0.01, Math.min(2.5, newZoom));
+        correctPanelSize();
+        repaint();
+    }
+
+    public void fit(Dimension viewport) {
+        Dimension size = schemaSize();
+        setZoom(Math.min(1, Math.min(viewport.getWidth() / Math.max(1, size.width),
+                viewport.getHeight() / Math.max(1, size.height))));
+    }
+
+    public Point schemaPoint(Point point) {
+        return new Point((int) Math.round(point.x / zoom) - originX, (int) Math.round(point.y / zoom) - originY);
+    }
+
+    public Rectangle viewBounds(Rectangle bounds) {
+        return new Rectangle((int) ((bounds.x + originX) * zoom), (int) ((bounds.y + originY) * zoom),
+                (int) Math.ceil(bounds.width * zoom), (int) Math.ceil(bounds.height * zoom));
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        Element element = schema.getCrossingElement(schemaPoint(event.getPoint()));
+        if (element == null) {
+            return null;
+        }
+        String warning = warnings.get(element);
+        return warning == null ? element.displayTitle() : element.displayTitle() + " · " + warning;
+    }
+
     @Override
     public void mouseClicked(MouseEvent e) {
-        mode.select(mode.get().mouseClicked(e));
+        mode.select(mode.get().mouseClicked(atSchemaPoint(e)));
     }
 
     @Override
@@ -142,6 +218,10 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     @Override
     public void mousePressed(MouseEvent e) {
+        if (!canInteract.getAsBoolean() || (placement != null && SwingUtilities.isLeftMouseButton(e))) {
+            return;
+        }
+        e = atSchemaPoint(e);
         var currentMode = mode.get();
         ModeSelector.SelectMode nextMode = currentMode.mousePressed(e);
         mode.select(nextMode);
@@ -152,76 +232,115 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     @Override
     public void mouseReleased(MouseEvent e) {
-        mode.select(mode.get().mouseReleased(e));
+        if (!canInteract.getAsBoolean()) {
+            return;
+        }
+        if (placement != null && SwingUtilities.isLeftMouseButton(e)) {
+            placement.accept(schemaPoint(e.getPoint()));
+        } else {
+            mode.select(mode.get().mouseReleased(atSchemaPoint(e)));
+        }
         correctPanelSize();
+        onInteraction.run();
         repaint();
     }
 
     @Override
     public void mouseDragged(MouseEvent e) {
-        mode.select(mode.get().mouseDragged(e));
+        if (placement != null || !canInteract.getAsBoolean()) {
+            return;
+        }
+        mode.select(mode.get().mouseDragged(atSchemaPoint(e)));
         correctPanelSize();
         repaint();
     }
 
     @Override
     public void mouseMoved(MouseEvent e) {
-        mode.select(mode.get().mouseMoved(e));
+        if (placement == null) {
+            mode.select(mode.get().mouseMoved(atSchemaPoint(e)));
+        }
     }
 
     private void paintGrid(Graphics2D graphics, SchemaPalette palette) {
         if (schema.useSchemaGrid()) {
-            int gridGap = schema.getSchemaGridGap();
+            int gridGap = Math.max(schema.getSchemaGridGap(), (int) Math.ceil(8 / zoom));
             graphics.setColor(palette.grid);
-            graphics.setStroke(DOTTED_LINE);
-
-            for (int x = 0; x < getWidth(); x += gridGap) {
-                graphics.drawLine(x, 0, x, getHeight());
+            Rectangle clip = graphics.getClipBounds();
+            if (clip == null) {
+                clip = new Rectangle(0, 0, (int) (getWidth() / zoom), (int) (getHeight() / zoom));
             }
-            for (int y = 0; y < getHeight(); y += gridGap) {
-                graphics.drawLine(0, y, getWidth(), y);
+            int startX = Math.floorDiv(clip.x, gridGap) * gridGap;
+            int startY = Math.floorDiv(clip.y, gridGap) * gridGap;
+            int dot = Math.max(1, (int) Math.round(1 / zoom));
+            for (int y = startY; y <= clip.y + clip.height; y += gridGap) {
+                for (int x = startX; x <= clip.x + clip.width; x += gridGap) {
+                    graphics.fillRect(x, y, dot, dot);
+                }
             }
         }
     }
 
     private void correctPanelSize() {
-        Dimension convexHull = new Dimension(0, 0);
+        Dimension size = schemaSize();
+        Dimension scaled = new Dimension((int) Math.ceil(size.width * zoom), (int) Math.ceil(size.height * zoom));
+        if (!scaled.equals(getPreferredSize())) {
+            setPreferredSize(scaled);
+            revalidate();
+        }
+    }
 
-        convexHull.width = 0;
-        convexHull.height = 0;
+    private Dimension schemaSize() {
+        Rectangle bounds = new Rectangle();
         for (Element element : schema.getAllElements()) {
-            Rectangle rect = element.getRectangle();
-
-            int leftAndWidth = rect.x + rect.width;
-            if (leftAndWidth > convexHull.width) {
-                convexHull.width = leftAndWidth;
-            }
-
-            int topAndHeight = rect.y + rect.height;
-            if (topAndHeight > convexHull.height) {
-                convexHull.height = topAndHeight;
-            }
+            bounds.add(element.getRectangle());
         }
 
         for (ConnectionLine line : schema.getConnectionLines()) {
             for (P p : line.getPoints()) {
-                if (p.x > convexHull.width) {
-                    convexHull.width = p.ix();
-                }
-                if (p.y > convexHull.height) {
-                    convexHull.height = p.iy();
-                }
+                bounds.add(p.ix(), p.iy());
             }
         }
 
-        if (convexHull.width != 0 && convexHull.height != 0) {
-            convexHull.width += Schema.MIN_LEFT_MARGIN;
-            convexHull.height += Schema.MIN_TOP_MARGIN;
+        originX = bounds.x < 0 ? 12 - bounds.x : 0;
+        originY = bounds.y < 0 ? 12 - bounds.y : 0;
+        return bounds.isEmpty() ? new Dimension() : new Dimension(
+                bounds.x + bounds.width + originX + 24, bounds.y + bounds.height + originY + 24);
+    }
+
+    private MouseEvent atSchemaPoint(MouseEvent event) {
+        if (zoom == 1 && originX == 0 && originY == 0) {
+            return event;
         }
-        if (!convexHull.equals(getPreferredSize())) {
-            this.setPreferredSize(convexHull);
-            this.revalidate();
-        }
+        Point point = schemaPoint(event.getPoint());
+        return new MouseEvent(this, event.getID(), event.getWhen(), event.getModifiersEx(),
+                point.x, point.y, event.getXOnScreen(), event.getYOnScreen(), event.getClickCount(),
+                event.isPopupTrigger(), event.getButton());
+    }
+
+    private void highlightProvider(Graphics2D graphics, SchemaPalette palette) {
+        Rectangle bounds = previewTo.getRectangle();
+        graphics.setColor(palette.selection);
+        graphics.setStroke(new BasicStroke(2));
+        graphics.drawRoundRect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8, 15, 15);
+        ConnectionLine.drawPreview(graphics, previewFrom, previewTo, palette.selection);
+    }
+
+    private void drawWarning(Graphics2D graphics, Element element, String status) {
+        Rectangle bounds = element.getRectangle();
+        Color background = getBackground();
+        boolean dark = background.getRed() < 128;
+        Color warning = dark ? new Color(255, 195, 91) : new Color(145, 78, 0);
+        int x = bounds.x + bounds.width - 8;
+        int y = bounds.y - 7;
+        boolean unknown = "Unverified".equals(status);
+        graphics.setColor(background);
+        graphics.fillOval(x, y, 15, 15);
+        graphics.setColor(warning);
+        graphics.setStroke(new BasicStroke(1.5f));
+        graphics.drawOval(x, y, 15, 15);
+        graphics.setFont(getFont().deriveFont(Font.BOLD, 12f));
+        graphics.drawString(unknown ? "?" : "!", x + (unknown ? 4 : 5), y + 12);
     }
 
     public enum Tool {

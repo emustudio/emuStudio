@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.mits88dcdd;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -20,15 +18,6 @@ import net.emustudio.plugins.device.mits88dcdd.ports.StatusPort;
 
 import javax.swing.*;
 
-import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE;
-
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = DIALOG_TITLE,
-        description = "Emulates the MITS 88-DCDD floppy controller for the Altair 8800. "
-                + "Mount floppy images to boot systems such as Altair DOS or CP/M. The drive window lets you select a drive and inspect its state.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-dcdd"
-)
 public class DeviceImpl extends AbstractPlugin implements Device {
     private final DiskSettings diskSettings;
     private final Dialogs dialogs;

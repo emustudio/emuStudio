@@ -1,0 +1,85 @@
+pluginClass = "net.emustudio.plugins.device.mits88dcdd.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "MITS 88-DCDD"
+description = "Emulates the MITS 88-DCDD floppy controller for the Altair 8800. Mount floppy images to boot systems such as Altair DOS or CP/M. The drive window lets you select a drive and inspect its state."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-dcdd"
+category = "controller"
+tags = ["storage","floppy","s-100"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = -1
+
+[settings]
+image0 = { label = "Disk image file 0", type = "string" }
+image1 = { label = "Disk image file 1", type = "string" }
+image2 = { label = "Disk image file 2", type = "string" }
+image3 = { label = "Disk image file 3", type = "string" }
+image4 = { label = "Disk image file 4", type = "string" }
+image5 = { label = "Disk image file 5", type = "string" }
+image6 = { label = "Disk image file 6", type = "string" }
+image7 = { label = "Disk image file 7", type = "string" }
+image8 = { label = "Disk image file 8", type = "string" }
+image9 = { label = "Disk image file 9", type = "string" }
+image10 = { label = "Disk image file 10", type = "string" }
+image11 = { label = "Disk image file 11", type = "string" }
+image12 = { label = "Disk image file 12", type = "string" }
+image13 = { label = "Disk image file 13", type = "string" }
+image14 = { label = "Disk image file 14", type = "string" }
+image15 = { label = "Disk image file 15", type = "string" }
+imageMounted0 = { label = "Mount image on startup 0", type = "boolean", default = false }
+imageMounted1 = { label = "Mount image on startup 1", type = "boolean", default = false }
+imageMounted2 = { label = "Mount image on startup 2", type = "boolean", default = false }
+imageMounted3 = { label = "Mount image on startup 3", type = "boolean", default = false }
+imageMounted4 = { label = "Mount image on startup 4", type = "boolean", default = false }
+imageMounted5 = { label = "Mount image on startup 5", type = "boolean", default = false }
+imageMounted6 = { label = "Mount image on startup 6", type = "boolean", default = false }
+imageMounted7 = { label = "Mount image on startup 7", type = "boolean", default = false }
+imageMounted8 = { label = "Mount image on startup 8", type = "boolean", default = false }
+imageMounted9 = { label = "Mount image on startup 9", type = "boolean", default = false }
+imageMounted10 = { label = "Mount image on startup 10", type = "boolean", default = false }
+imageMounted11 = { label = "Mount image on startup 11", type = "boolean", default = false }
+imageMounted12 = { label = "Mount image on startup 12", type = "boolean", default = false }
+imageMounted13 = { label = "Mount image on startup 13", type = "boolean", default = false }
+imageMounted14 = { label = "Mount image on startup 14", type = "boolean", default = false }
+imageMounted15 = { label = "Mount image on startup 15", type = "boolean", default = false }
+interruptsSupported = { label = "Enable interrupts", type = "boolean", default = true }
+interruptVector = { label = "Interrupt vector", type = "integer", default = 7 }
+port1CPU = { label = "Status port", type = "integer", default = 8 }
+port2CPU = { label = "Control port", type = "integer", default = 9 }
+port3CPU = { label = "Data port", type = "integer", default = 10 }
+sectorSize0 = { label = "Sector size (bytes) 0", type = "integer", default = 137 }
+sectorSize1 = { label = "Sector size (bytes) 1", type = "integer", default = 137 }
+sectorSize2 = { label = "Sector size (bytes) 2", type = "integer", default = 137 }
+sectorSize3 = { label = "Sector size (bytes) 3", type = "integer", default = 137 }
+sectorSize4 = { label = "Sector size (bytes) 4", type = "integer", default = 137 }
+sectorSize5 = { label = "Sector size (bytes) 5", type = "integer", default = 137 }
+sectorSize6 = { label = "Sector size (bytes) 6", type = "integer", default = 137 }
+sectorSize7 = { label = "Sector size (bytes) 7", type = "integer", default = 137 }
+sectorSize8 = { label = "Sector size (bytes) 8", type = "integer", default = 137 }
+sectorSize9 = { label = "Sector size (bytes) 9", type = "integer", default = 137 }
+sectorSize10 = { label = "Sector size (bytes) 10", type = "integer", default = 137 }
+sectorSize11 = { label = "Sector size (bytes) 11", type = "integer", default = 137 }
+sectorSize12 = { label = "Sector size (bytes) 12", type = "integer", default = 137 }
+sectorSize13 = { label = "Sector size (bytes) 13", type = "integer", default = 137 }
+sectorSize14 = { label = "Sector size (bytes) 14", type = "integer", default = 137 }
+sectorSize15 = { label = "Sector size (bytes) 15", type = "integer", default = 137 }
+sectorsPerTrack0 = { label = "Sectors per track 0", type = "integer", default = 32 }
+sectorsPerTrack1 = { label = "Sectors per track 1", type = "integer", default = 32 }
+sectorsPerTrack2 = { label = "Sectors per track 2", type = "integer", default = 32 }
+sectorsPerTrack3 = { label = "Sectors per track 3", type = "integer", default = 32 }
+sectorsPerTrack4 = { label = "Sectors per track 4", type = "integer", default = 32 }
+sectorsPerTrack5 = { label = "Sectors per track 5", type = "integer", default = 32 }
+sectorsPerTrack6 = { label = "Sectors per track 6", type = "integer", default = 32 }
+sectorsPerTrack7 = { label = "Sectors per track 7", type = "integer", default = 32 }
+sectorsPerTrack8 = { label = "Sectors per track 8", type = "integer", default = 32 }
+sectorsPerTrack9 = { label = "Sectors per track 9", type = "integer", default = 32 }
+sectorsPerTrack10 = { label = "Sectors per track 10", type = "integer", default = 32 }
+sectorsPerTrack11 = { label = "Sectors per track 11", type = "integer", default = 32 }
+sectorsPerTrack12 = { label = "Sectors per track 12", type = "integer", default = 32 }
+sectorsPerTrack13 = { label = "Sectors per track 13", type = "integer", default = 32 }
+sectorsPerTrack14 = { label = "Sectors per track 14", type = "integer", default = 32 }
+sectorsPerTrack15 = { label = "Sectors per track 15", type = "integer", default = 32 }

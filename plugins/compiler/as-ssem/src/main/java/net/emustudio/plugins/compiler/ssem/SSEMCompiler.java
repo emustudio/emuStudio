@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -29,13 +27,6 @@ import java.util.Optional;
 
 import static net.emustudio.emulib.Numbers.formatHex;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "SSEM Assembler",
-        description = "Assembles programs for the Manchester Small-Scale Experimental Machine (SSEM). "
-                + "Use labels and directives to place instructions and data in the store, or run the standalone assembler to produce a binary image.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ssem/as-ssem"
-)
 @SuppressWarnings("unused")
 public class SSEMCompiler extends AbstractCompiler {
     private static final Logger LOGGER = LoggerFactory.getLogger(SSEMCompiler.class);

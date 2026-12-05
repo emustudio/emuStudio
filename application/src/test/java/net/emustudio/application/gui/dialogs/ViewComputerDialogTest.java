@@ -41,6 +41,41 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
+    public void displaysTheOwningDescriptorForEachPlugin() throws Exception {
+        try (ComputerConfig computerConfig = createComputerConfig()) {
+            DialogFixture fixture = createFixture(computerConfig);
+            var cpu = fixture.computer.getCPU().orElseThrow();
+            var device = fixture.computer.getDevices().get(0);
+            when(fixture.computer.getPluginDescriptor(cpu)).thenReturn(Optional.of(
+                    descriptor("cpu", "Descriptor CPU", "1.2.3", "CPU rights", CPU_DOCS)));
+            when(fixture.computer.getPluginDescriptor(device)).thenReturn(Optional.of(
+                    descriptor("device", "Descriptor device", "4.5.6", "Device rights", DEVICE_DOCS)));
+            ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings);
+            showDialog(dialog);
+
+            findLabel(dialog, "Descriptor CPU");
+            findLabel(dialog, "1.2.3");
+            findLabel(dialog, "CPU rights");
+            triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
+            findLabel(dialog, "Descriptor device");
+            findLabel(dialog, "4.5.6");
+            findLabel(dialog, "Device rights");
+            JTextArea description = findComponent(dialog, JTextArea.class, area -> true);
+            assertEquals("Descriptor device purpose", onEdt(description::getText));
+            JButton documentation = findButton(dialog, "User documentation");
+            assertEquals(DEVICE_DOCS, onEdt(documentation::getToolTipText));
+        }
+    }
+
+    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
+            String type, String title, String version, String copyright, String url) throws IOException {
+        return net.emustudio.emulib.plugin.PluginDescriptor.parse(new java.io.StringReader(
+                "pluginClass = \"example.Root\"\ntype = \"" + type + "\"\ntitle = \"" + title
+                        + "\"\nversion = \"" + version + "\"\ncopyright = \"" + copyright + "\"\ndescription = \""
+                        + title + " purpose\"\ndocumentationUrl = \"" + url + "\""));
+    }
+
+    @Test
     public void dialogShowsCpuInfoByDefault() throws Exception {
         try (ComputerConfig computerConfig = createComputerConfig()) {
             DialogFixture fixture = createFixture(computerConfig);

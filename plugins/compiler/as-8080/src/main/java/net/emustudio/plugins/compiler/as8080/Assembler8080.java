@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -30,13 +28,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "Intel 8080 Assembler",
-        description = "Assembles Intel 8080 source for the Altair and other 8080 computers. "
-                + "Supports labels, expressions, macros, and include files. Use it to load code into emulated memory or assemble from the command line.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-8080"
-)
 @SuppressWarnings("unused")
 public class Assembler8080 extends AbstractCompiler {
     @Override

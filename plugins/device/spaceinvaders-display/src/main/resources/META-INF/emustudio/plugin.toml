@@ -1,0 +1,26 @@
+pluginClass = "net.emustudio.plugins.device.spaceinvaders.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Space Invaders display"
+description = "Emulates the Space Invaders arcade computer's video, controls, hardware shift register, and sound. It draws the framebuffer from byte memory, sends raster interrupts to the 8080 CPU, and maps keyboard input to the cabinet controls."
+documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/#open-and-use-the-device"
+category = "composite"
+tags = ["display","input","audio","arcade"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[settings]
+colorOverlay = { label = "Color overlay", type = "boolean", default = true }
+scale = { label = "Display scale", type = "integer", default = 2 }
+screenFileName = { label = "Screen output file", type = "string" }
+soundEnabled = { label = "Enable sound", type = "boolean" }
+soundSamplesDirectory = { label = "Sound samples directory", type = "string", default = "examples/space-invaders/sounds" }

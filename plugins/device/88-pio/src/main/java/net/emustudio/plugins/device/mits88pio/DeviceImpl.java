@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.mits88pio;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.device.DeviceContext;
@@ -17,13 +15,6 @@ import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
 import javax.swing.JFrame;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "MITS 88-PIO / 88-4PIO",
-        description = "Emulates the MITS 88-PIO parallel latches or the Motorola 6820-based 88-4PIO interface. "
-                + "Attach a parallel peripheral and use the device window to view registers and test handshakes.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-pio"
-)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final PioUnit pio;

@@ -6,8 +6,6 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -26,13 +24,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.StringJoiner;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.MEMORY,
-        title = "Byte-cell based operating memory",
-        description = "Provides byte-addressable memory for computers such as the Altair and ZX Spectrum. "
-                + "Configure memory banks and read-only regions, load binary images, or inspect and edit bytes in the memory window.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/byte-mem"
-)
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private final static Logger LOGGER = LoggerFactory.getLogger(MemoryImpl.class);

@@ -1,0 +1,39 @@
+pluginClass = "net.emustudio.plugins.device.mits88pio.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "MITS 88-PIO / 88-4PIO"
+description = "Emulates the MITS 88-PIO parallel latches or the Motorola 6820-based 88-4PIO interface. Attach a parallel peripheral and use the device window to view registers and test handshakes."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-pio"
+category = "controller"
+tags = ["parallel","s-100"]
+
+[[contextNotes]]
+interface = "net.emustudio.plugins.device.mits88pio.api.PioContext"
+direction = "provides"
+mode = "88-4PIO"
+purpose = "Addressable parallel interfaces on the 88-4PIO board."
+
+[[contextNotes]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+direction = "provides"
+mode = "88-PIO"
+purpose = "Byte-wide parallel peripheral channel on the original 88-PIO."
+
+[[contextNotes]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+direction = "requires"
+mode = "88-PIO"
+purpose = "Optional byte-wide peripheral connected to the original 88-PIO."
+
+[[contextNotes]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+direction = "requires"
+mode = "Both board modes"
+purpose = "CPU I/O ports and interrupts used by either 88-PIO board mode."
+
+[settings]
+basePort = { label = "Base port", type = "integer" }
+boardType = { label = "Board", type = "string", default = "88-4PIO", choices = ["88-PIO","88-4PIO"] }
+interruptVector = { label = "Interrupt vector", type = "integer", default = 7 }
+piaCount = { label = "Number of PIAs", type = "integer", default = 2 }

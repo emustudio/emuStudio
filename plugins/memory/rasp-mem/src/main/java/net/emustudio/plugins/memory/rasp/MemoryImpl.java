@@ -4,8 +4,6 @@ package net.emustudio.plugins.memory.rasp;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -21,13 +19,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings("unused")
-@PluginRoot(
-        type = PLUGIN_TYPE.MEMORY,
-        title = "RASP Memory",
-        description = "Stores a RASP program and its data in the same memory. "
-                + "Use the memory window to inspect or edit numeric words and load a compiled program image. Changes can affect either instructions or data.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/rasp/rasp-mem"
-)
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private final MemoryContextImpl context;
     private final boolean guiNotSupported;

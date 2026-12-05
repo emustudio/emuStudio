@@ -4,8 +4,6 @@ package net.emustudio.plugins.memory.ram;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -17,13 +15,6 @@ import net.emustudio.plugins.memory.ram.gui.MemoryGui;
 import javax.swing.*;
 import java.io.IOException;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.MEMORY,
-        title = "RAM Program Tape",
-        description = "Stores the compiled instruction tape for the abstract RAM machine. "
-                + "Inspect instruction addresses and labels in the memory window, or load a compiled program image. The CPU accesses data registers through a separate storage tape.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ram/ram-mem"
-)
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private final MemoryContextImpl context;

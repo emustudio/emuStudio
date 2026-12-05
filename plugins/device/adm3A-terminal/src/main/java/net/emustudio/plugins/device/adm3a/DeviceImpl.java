@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.adm3a;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -28,13 +26,6 @@ import javax.swing.*;
 
 import static net.emustudio.plugins.device.adm3a.gui.DisplayFont.fromTerminalFont;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "LSI ADM-3A terminal",
-        description = "Emulates the Lear Siegler ADM-3A text terminal used by the bundled Altair configurations. "
-                + "Use its keyboard and display to interact with guest programs through the serial board. It interprets ADM-3A cursor and screen control codes.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/adm3a-terminal"
-)
 public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettings.ChangedObserver {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     public static final int DEFAULT_COLUMNS = 80;

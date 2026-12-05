@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.device.ay38910.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Audio AY-3-8910 Chip"
+description = "Emulates the General Instrument AY-3-8910 programmable sound generator. The ZX Spectrum 48K + AY configuration uses it for three-channel sound. Guest programs control tones, noise, and envelopes through the chip's registers."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/audio-ay3_8910-chip"
+category = "peripheral"
+tags = ["audio","output"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = -1

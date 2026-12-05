@@ -6,8 +6,6 @@ package net.emustudio.plugins.cpu.rasp;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -25,13 +23,6 @@ import javax.swing.*;
 import java.io.IOException;
 import java.util.List;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Random Access Stored Program (RASP)",
-        description = "Runs programs for the abstract Random Access Stored Program (RASP) machine. "
-                + "It fetches instructions and data from shared memory and uses separate tapes for input and output. Editing memory can change both data and instructions.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/rasp/rasp-cpu"
-)
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final static Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);
 

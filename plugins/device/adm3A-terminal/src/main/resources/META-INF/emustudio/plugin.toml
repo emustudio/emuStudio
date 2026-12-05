@@ -1,0 +1,30 @@
+pluginClass = "net.emustudio.plugins.device.adm3a.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo; © Copyright 2020, Marcin Wieczorek"
+type = "device"
+title = "LSI ADM-3A terminal"
+description = "Emulates the Lear Siegler ADM-3A text terminal used by the bundled Altair configurations. Use its keyboard and display to interact with guest programs through the serial board. It interprets ADM-3A cursor and screen control codes."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/adm3a-terminal"
+category = "peripheral"
+tags = ["display","input","serial"]
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = 0
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"
+
+[[contextNotes]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+direction = "requires"
+mode = "Configured device index"
+purpose = "Serial board channel selected by deviceIndex."
+
+[settings]
+alwaysOnTop = { label = "Always on top", type = "boolean", default = false }
+deviceIndex = { label = "Serial device index", type = "integer", default = 0 }
+font = { label = "Font", type = "string", default = "original", choices = ["original","modern"] }
+halfDuplex = { label = "Half duplex", type = "boolean", default = false }
+inputFileName = { label = "Input file", type = "string", default = "adm3A-terminal.in" }
+inputReadDelayMillis = { label = "Input delay (ms)", type = "integer", default = 0 }
+outputFileName = { label = "Output file", type = "string", default = "adm3A-terminal.out" }

@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.compiler.ssem.SSEMCompiler"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "compiler"
+title = "SSEM Assembler"
+description = "Assembles programs for the Manchester Small-Scale Experimental Machine (SSEM). Use labels and directives to place instructions and data in the store, or run the standalone assembler to produce a binary image."
+documentationUrl = "https://www.emustudio.net/documentation/user/ssem/as-ssem"
+provides = []
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+optional = true

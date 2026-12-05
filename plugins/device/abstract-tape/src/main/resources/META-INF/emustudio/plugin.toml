@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.device.abstracttape.AbstractTape"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Abstract tape"
+description = "Provides a tape for abstract machines such as RAM and RASP. Depending on its connection, the tape supplies program input, collects output, or represents storage registers. Open its window to inspect symbols and the current tape position."
+documentationUrl = "https://www.emustudio.net/documentation/user/ram/abstract-tape"
+category = "peripheral"
+tags = ["storage","input","output"]
+requires = []
+
+[[provides]]
+interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext"
+index = 0

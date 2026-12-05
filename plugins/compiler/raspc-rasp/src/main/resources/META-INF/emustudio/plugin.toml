@@ -1,0 +1,13 @@
+pluginClass = "net.emustudio.plugins.compiler.rasp.CompilerRASP"
+version = "@project.version@"
+copyright = "\"© Copyright 2016-2017, Michal Šipoš\n© Copyright 2006-@today.year@, Peter Jakubčo\""
+type = "compiler"
+title = "RASP Machine Assembler"
+description = "Assembles programs for the abstract Random Access Stored Program (RASP) machine. Use labels and directives to place instructions and data in shared memory, or assemble from the command line to create a program image."
+documentationUrl = "https://www.emustudio.net/documentation/user/rasp/raspc-rasp"
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.memory.rasp.api.RaspMemoryContext"
+index = -1
+optional = true

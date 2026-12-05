@@ -1,0 +1,65 @@
+pluginClass = "net.emustudio.plugins.device.ibmxt.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "IBM PC/XT motherboard"
+description = "IBM 5160 memory map, PPI, XT keyboard, and expansion bus."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/ibm-xt-board"
+category = "composite"
+tags = ["bus","keyboard","isa","ibm-pc"]
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = 0
+cellType = "java.lang.Byte"
+
+[[provides]]
+interface = "net.emustudio.plugins.device.ibmxt.api.XtCheckContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.i8086.api.Context8086"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcdisk.api.PcDiskContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcvideo.api.VideoContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcpit.api.PitContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcfloppy.api.FloppyContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcspeaker.api.SpeakerContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.i8087.api.Coprocessor8087"
+index = -1
+optional = true
+
+[settings]
+firmwareFileName = { label = "BIOS image", type = "string", default = "xt-bios.bin" }
+keyboardDelayMillis = { label = "Keyboard input delay (ms)", type = "integer", default = 2500 }
+keyboardFileName = { label = "Keyboard input file", type = "string", default = "" }

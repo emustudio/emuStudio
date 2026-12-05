@@ -2,108 +2,85 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.schema.DrawingPanel;
-import net.emustudio.application.gui.schema.DrawingPanel.Tool;
-import net.emustudio.application.gui.schema.Schema;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.application.gui.schema.DrawingPanel;
+import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.elements.ConnectionLine;
+import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.virtualcomputer.ContextResolver;
+import net.emustudio.application.virtualcomputer.ContextResolver.Status;
+import net.emustudio.application.virtualcomputer.PluginCatalog;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.PluginContext;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import javax.swing.event.ChangeEvent;
+import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
-import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.KeyListener;
-import java.io.IOException;
-import java.util.Collections;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ExecutionException;
 
-import static net.emustudio.application.settings.ConfigFiles.listPluginFiles;
+import static net.emustudio.application.gui.dialogs.PluginLibraryPanel.heading;
 
-public class SchemaEditorDialog extends DialogBase implements KeyListener {
-    private final static Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
-    private final static PluginComboModel EMPTY_MODEL = new PluginComboModel(Collections.emptyList());
+public class SchemaEditorDialog extends DialogBase {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
+    private static final String DEFAULT_TOOL = "Select a plugin on the canvas or place one from the library.";
 
     private final Schema schema;
     private final Dialogs dialogs;
-    private final EmuStudioGui gui;
+    private final DrawingPanel canvas;
+    private final PluginLibraryPanel library;
+    private final SchemaSettingsPanel settings;
+    private final JScrollPane workspace;
+    private final DetailsColumn detailsContents = new DetailsColumn();
+    private final JScrollPane details;
+    private final JLabel toolStatus = new JLabel(DEFAULT_TOOL);
+    private final JLabel zoomLevel = new JLabel("100%");
+    private final JToggleButton pluginsToggle = new JToggleButton("Plugins", true);
+    private final JToggleButton detailsToggle = new JToggleButton("Details", true);
+    private final JToggleButton wireTool = new JToggleButton("Wire");
+    private final JToggleButton deleteTool = new JToggleButton("Delete");
+    private final ButtonGroup modes = new ButtonGroup();
+    private final JCheckBox bothDirections = new JCheckBox("Both directions");
 
-    private final DrawingPanel panel;
-    private final AtomicInteger pluginLoadId = new AtomicInteger();
-    private boolean buttonSelected = false;
-    private JToggleButton btnBidirection;
-    private JToggleButton btnCPU;
-    private JToggleButton btnCompiler;
-    private JToggleButton btnDelete;
-    private JToggleButton btnDevice;
-    private JToggleButton btnLine;
-    private JToggleButton btnRAM;
-    private JToggleButton btnUseGrid;
-    private JComboBox<String> cmbPlugin;
-    private ButtonGroup groupDraw;
-    private JScrollPane scrollScheme;
-    private JSlider sliderGridGap;
-    private final JLabel toolStatus = new JLabel("Select and move components. Choose a toolbar tool to edit the schema.");
-    private String pluginHint = "Choose a component tool first";
+    private PluginCatalog catalog;
+    private Element selected;
+    private Element editedSettings;
+    private Element replacement;
+    private Lookup providerRequest;
+    private Preview preview;
+    private List<Element> registrationOrder = List.of();
+    private Map<String, ContextResolver.Node> nodes = Map.of();
+    private ContextResolver resolver = new ContextResolver(List.of(), (from, to) -> false);
 
     public SchemaEditorDialog(JDialog parent, Schema schema, Dialogs dialogs, EmuStudioGui gui) {
-        super(parent, "Computer editor [" + schema.getComputerConfig().getName() + "]", true);
-
+        super(parent, "Schema Editor · " + schema.getComputerConfig().getName(), true);
         this.schema = Objects.requireNonNull(schema);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.gui = Objects.requireNonNull(gui);
-
+        this.canvas = new DrawingPanel(schema);
+        this.settings = new SchemaSettingsPanel(gui);
+        this.workspace = new JScrollPane(canvas);
+        this.details = new JScrollPane(detailsContents);
+        this.library = new PluginLibraryPanel(this::armPlugin, this::showStatus, this::clearScope);
         buildContent();
-
-        // Additional initialization after buildContent is called
-        btnUseGrid.setSelected(schema.useSchemaGrid());
-        panel = new DrawingPanel(this.schema);
-        scrollScheme.setViewportView(panel);
-        scrollScheme.getHorizontalScrollBar().setUnitIncrement(10);
-        scrollScheme.getVerticalScrollBar().setUnitIncrement(10);
-        sliderGridGap.setValue(schema.getSchemaGridGap());
-        panel.addMouseListener(panel);
-        panel.addMouseMotionListener(panel);
-        GUI.addKeyListenerRecursively(this, this);
-
-        panel.addToolListener(this::resetTool);
-    }
-
-    @Override
-    protected boolean shouldCloseOnEscape() {
-        // ESC is used for canceling drawing operations in the schema editor
-        return false;
-    }
-
-    @Override
-    public void keyTyped(KeyEvent e) {
-    }
-
-    @Override
-    public void keyPressed(KeyEvent e) {
-        int kCode = e.getKeyCode();
-        if (kCode == KeyEvent.VK_ESCAPE) {
-            resetTool();
-            schema.select(-1, -1, 0, 0);
-        } else if (kCode == KeyEvent.VK_DELETE) {
-            panel.cancelDrawing();
-            schema.deleteSelected();
-            panel.repaint();
-        }
-    }
-
-    @Override
-    public void keyReleased(KeyEvent e) {
+        loadPlugins();
     }
 
     public Schema getSchema() {
@@ -111,330 +88,625 @@ public class SchemaEditorDialog extends DialogBase implements KeyListener {
     }
 
     @Override
+    protected boolean shouldCloseOnEscape() {
+        return false;
+    }
+
+    @Override
     protected JComponent initializeComponents() {
+        JPanel root = new JPanel(new BorderLayout());
+        root.setPreferredSize(new Dimension(1260, 770));
+        root.add(header(), BorderLayout.NORTH);
 
-        groupDraw = new ButtonGroup();
-        JToolBar toolDraw = gui.toolBar();
-        JButton btnSave = gui.toolbarButton(
-                this::btnSaveActionPerformed,
-                "/net/emustudio/application/gui/icons/save.png",
-                "Save & Close"
-        );
-        JToolBar.Separator separator1 = new JToolBar.Separator();
-        btnCompiler = gui.toolbarToggleButton(
-                this::btnCompilerActionPerformed,
-                this::btnCompilerItemStateChanged,
-                "/net/emustudio/application/gui/icons/compiler.png",
-                "Set compiler"
-        );
-        btnCPU = gui.toolbarToggleButton(
-                this::btnCPUActionPerformed,
-                this::btnCPUItemStateChanged,
-                "/net/emustudio/application/gui/icons/cpu.png",
-                "Set CPU"
-        );
-        btnRAM = gui.toolbarToggleButton(
-                this::btnRAMActionPerformed,
-                this::btnRAMItemStateChanged,
-                "/net/emustudio/application/gui/icons/memory.png",
-                "Set operating memory"
-        );
-        btnDevice = gui.toolbarToggleButton(
-                this::btnDeviceActionPerformed,
-                this::btnDeviceItemStateChanged,
-                "/net/emustudio/application/gui/icons/device.png",
-                "Add device"
-        );
-        JToolBar.Separator separator2 = new JToolBar.Separator();
-        btnLine = gui.toolbarToggleButton(
-                this::btnLineActionPerformed,
-                this::btnLineItemStateChanged,
-                "/net/emustudio/application/gui/icons/connection.png",
-                "Add connection"
-        );
-        btnBidirection = gui.toolbarToggleButton(
-                this::btnBidirectionActionPerformed,
-                "/net/emustudio/application/gui/icons/bidirection.png",
-                "Bidirectional connection"
-        );
-        JToolBar.Separator separator3 = new JToolBar.Separator();
-        btnDelete = gui.toolbarToggleButton(
-                this::btnDeleteActionPerformed,
-                this::btnDeleteItemStateChanged,
-                "/net/emustudio/application/gui/icons/delete.png",
-                "Delete component or connection"
-        );
-        JToolBar.Separator separator4 = new JToolBar.Separator();
-        cmbPlugin = new JComboBox<>();
-        cmbPlugin.setEnabled(false);
-        cmbPlugin.getAccessibleContext().setAccessibleName("Plugin to place");
-        DefaultListCellRenderer pluginRenderer = new DefaultListCellRenderer();
-        cmbPlugin.setRenderer((list, value, index, selected, focus) ->
-                pluginRenderer.getListCellRendererComponent(list, value == null ? pluginHint : value,
-                        index, selected, focus));
-        JToolBar.Separator separator5 = new JToolBar.Separator();
-        btnUseGrid = gui.toolbarToggleButton(
-                this::btnUseGridActionPerformed,
-                "/net/emustudio/application/gui/icons/grid.png",
-                "Set/unset using grid"
-        );
-        scrollScheme = new JScrollPane();
-        scrollScheme.setPreferredSize(new Dimension(800, 600));
-        sliderGridGap = new JSlider();
+        canvas.setName("schemaCanvas");
+        canvas.setFocusable(true);
+        canvas.getAccessibleContext().setAccessibleName("Computer schema canvas");
+        canvas.addMouseListener(canvas);
+        canvas.addMouseMotionListener(canvas);
+        canvas.setInteractionGuard(settings::commitEditing);
+        canvas.onInteraction(this::canvasChanged);
+        canvas.addToolListener(this::clearTool);
+        canvas.setTransferHandler(new CanvasDrop());
+        workspace.getHorizontalScrollBar().setUnitIncrement(24);
+        workspace.getVerticalScrollBar().setUnitIncrement(24);
+        workspace.setBorder(BorderFactory.createEmptyBorder());
 
+        details.setName("schemaDetails");
+        details.setPreferredSize(new Dimension(350, 0));
+        details.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        details.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
+        details.getVerticalScrollBar().setUnitIncrement(16);
+        detailsContents.add(heading("Select a plugin"), "wrap");
 
-        toolDraw.add(btnSave);
-        toolDraw.add(separator1);
-        toolDraw.add(btnCompiler);
-        toolDraw.add(btnCPU);
-        toolDraw.add(btnRAM);
-        toolDraw.add(btnDevice);
-        toolDraw.add(separator2);
-        toolDraw.add(btnLine);
-
-        btnBidirection.setSelected(true);
-        toolDraw.add(btnBidirection);
-        toolDraw.add(separator3);
-        toolDraw.add(btnDelete);
-        toolDraw.add(separator4);
-
-        groupDraw.add(btnCompiler);
-        groupDraw.add(btnCPU);
-        groupDraw.add(btnRAM);
-        groupDraw.add(btnDevice);
-        groupDraw.add(btnLine);
-        groupDraw.add(btnDelete);
-
-        cmbPlugin.setToolTipText(pluginHint);
-        cmbPlugin.addActionListener(this::cmbPluginActionPerformed);
-        toolDraw.add(cmbPlugin);
-        toolDraw.add(separator5);
-
-        btnUseGrid.setSelected(true);
-        toolDraw.add(btnUseGrid);
-
-        sliderGridGap.setMinimum(5);
-        sliderGridGap.setOrientation(JSlider.VERTICAL);
-        sliderGridGap.setPaintTicks(true);
-        sliderGridGap.setSnapToTicks(true);
-        sliderGridGap.setToolTipText("Set grid size");
-        sliderGridGap.setValue(30);
-        sliderGridGap.addChangeListener(this::sliderGridGapStateChanged);
-
-        for (Component component : toolDraw.getComponents())
-            if (component instanceof AbstractButton) component.setFocusable(true);
+        JPanel center = new JPanel(new BorderLayout());
+        center.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
+        center.add(canvasTools(), BorderLayout.NORTH);
+        center.add(workspace, BorderLayout.CENTER);
         toolStatus.setName("schemaToolStatus");
-        toolStatus.getAccessibleContext().setAccessibleDescription("Current schema tool and next action");
-        JPanel mainPanel = gui.panel("insets dialog", "[grow][]", "[][][grow]");
-        mainPanel.add(toolDraw, "growx, span, wrap");
-        mainPanel.add(toolStatus, "growx, span, wrap");
-        mainPanel.add(scrollScheme, "grow");
-        mainPanel.add(sliderGridGap, "w 31!, growy");
+        toolStatus.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, separatorColor()),
+                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+        center.add(toolStatus, BorderLayout.SOUTH);
 
-        return mainPanel;
-    }
+        JPanel columns = new JPanel(new BorderLayout());
+        columns.add(library, BorderLayout.WEST);
+        columns.add(center, BorderLayout.CENTER);
+        columns.add(details, BorderLayout.EAST);
+        root.add(columns, BorderLayout.CENTER);
 
-    private void sliderGridGapStateChanged(ChangeEvent evt) {
-        panel.setGridGap(sliderGridGap.getValue());
-        schema.setSchemaGridGap(sliderGridGap.getValue());
-    }
-
-    private void btnCompilerActionPerformed(ActionEvent evt) {
-        if (checkUnsetDrawingTool()) {
-            buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.COMPILER);
-        }
-    }
-
-    private void btnCPUActionPerformed(ActionEvent evt) {
-        if (checkUnsetDrawingTool()) {
-            buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.CPU);
-        }
-    }
-
-    private void btnRAMActionPerformed(ActionEvent evt) {
-        if (checkUnsetDrawingTool()) {
-            buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.MEMORY);
-        }
-    }
-
-    private void btnDeviceActionPerformed(ActionEvent evt) {
-        if (checkUnsetDrawingTool()) {
-            buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.DEVICE);
-        }
-    }
-
-    private void btnLineActionPerformed(ActionEvent evt) {
-        pluginLoadId.incrementAndGet();
-        panel.setTool(Tool.TOOL_NOTHING, null);
-        cmbPlugin.setModel(EMPTY_MODEL);
-        cmbPlugin.setEnabled(false);
-        if (buttonSelected) {
-            resetTool();
-            return;
-        }
-        panel.setTool(Tool.TOOL_CONNECTION, null);
-        buttonSelected = true;
-        setToolStatus("Click a component to start, empty space for waypoints, and a component to finish. Esc cancels.",
-                "Connection tool does not need a plugin");
-    }
-
-    private void cmbPluginActionPerformed(ActionEvent evt) {
-        Optional<String> pluginFile = ((PluginComboModel) cmbPlugin.getModel()).getSelectedFileName();
-        pluginFile.ifPresentOrElse(fileName -> {
-            if (btnCompiler.isSelected()) {
-                panel.setTool(Tool.TOOL_COMPILER, fileName);
-            }
-            if (btnCPU.isSelected()) {
-                panel.setTool(Tool.TOOL_CPU, fileName);
-            } else if (btnRAM.isSelected()) {
-                panel.setTool(Tool.TOOL_MEMORY, fileName);
-            } else if (btnDevice.isSelected()) {
-                panel.setTool(Tool.TOOL_DEVICE, fileName);
-            }
-            String type = btnCompiler.isSelected() ? "compiler" : btnCPU.isSelected() ? "CPU"
-                    : btnRAM.isSelected() ? "memory" : "device";
-            setToolStatus("Place " + type + " — click the canvas; Esc cancels.", "Choose a " + type + " plugin");
-        }, panel::cancelDrawing);
-    }
-
-    private void btnCompilerItemStateChanged(ItemEvent evt) {
-        if (!btnCompiler.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnCPUItemStateChanged(ItemEvent evt) {
-        if (!btnCPU.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnRAMItemStateChanged(ItemEvent evt) {
-        if (!btnRAM.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnDeviceItemStateChanged(ItemEvent evt) {
-        if (!btnDevice.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnLineItemStateChanged(ItemEvent evt) {
-        if (!btnLine.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnDeleteItemStateChanged(ItemEvent evt) {
-        if (!btnDelete.isSelected()) {
-            buttonSelected = false;
-        }
-    }
-
-    private void btnDeleteActionPerformed(ActionEvent evt) {
-        pluginLoadId.incrementAndGet();
-        panel.setTool(Tool.TOOL_NOTHING, null);
-        cmbPlugin.setModel(EMPTY_MODEL);
-        cmbPlugin.setEnabled(false);
-        if (buttonSelected) {
-            resetTool();
-        } else {
-            panel.setTool(Tool.TOOL_DELETE, null);
-            buttonSelected = true;
-            setToolStatus("Delete tool — choose a component or connection; Esc cancels.", "Delete tool does not need a plugin");
-        }
-    }
-
-    private void btnSaveActionPerformed(ActionEvent evt) {
-        try {
-            schema.save();
-        } catch (CannotUpdateSettingException e) {
-            LOGGER.error("Could not save computer schema", e);
-            dialogs.showError("Could not save computer schema. Please consult log file for details.", "Save schema");
-            return;
-        }
-        dispose();
-    }
-
-    private void btnUseGridActionPerformed(ActionEvent evt) {
-        panel.setUsingGrid(btnUseGrid.isSelected());
-        sliderGridGap.setEnabled(btnUseGrid.isSelected());
-        schema.setUseSchemaGrid(btnUseGrid.isSelected());
-        schema.setSchemaGridGap(sliderGridGap.getValue());
-    }
-
-    private void btnBidirectionActionPerformed(ActionEvent evt) {
-        panel.setFutureLineDirection(btnBidirection.isSelected());
-    }
-
-    private void resetComboWithPluginFiles(PLUGIN_TYPE pluginType) {
-        int loadId = pluginLoadId.incrementAndGet();
-        String type = pluginType == PLUGIN_TYPE.CPU ? "CPU" : pluginType.name().toLowerCase(java.util.Locale.ROOT);
-        cmbPlugin.setModel(EMPTY_MODEL);
-        cmbPlugin.setEnabled(false);
-        setToolStatus("Loading " + type + " plugins…", "Loading plugins…");
-
-        new SwingWorker<List<String>, Void>() {
+        pluginsToggle.addActionListener(event -> toggle(library, pluginsToggle.isSelected()));
+        detailsToggle.addActionListener(event -> toggle(details, detailsToggle.isSelected()));
+        addWindowListener(new WindowAdapter() {
             @Override
-            protected List<String> doInBackground() throws IOException {
-                return listPluginFiles(pluginType);
+            public void windowOpened(WindowEvent event) {
+                fit();
+            }
+        });
+        bindKey(root, KeyEvent.VK_ESCAPE, "cancelSchemaTool", () -> {
+            if (providerRequest != null || replacement != null) {
+                clearScope();
+            }
+            clearTool();
+        });
+        bindKey(root, KeyEvent.VK_DELETE, "deleteSchemaSelection", () -> {
+            Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (!(focus instanceof JTextComponent) && (focus == null || !settings.isAncestorOf(focus))
+                    && settings.commitEditing()) {
+                clearTool();
+                schema.deleteSelected();
+                canvasChanged();
+                canvas.repaint();
+            }
+        });
+        return root;
+    }
+
+    private JComponent header() {
+        JPanel header = new JPanel(new BorderLayout(8, 0));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, separatorColor()),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        header.add(heading(schema.getComputerConfig().getName()), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 5, 0));
+        actions.add(pluginsToggle);
+        actions.add(detailsToggle);
+        actions.add(button("−", "Zoom out", () -> zoom(canvas.zoom() / 1.25)));
+        actions.add(zoomLevel);
+        actions.add(button("+", "Zoom in", () -> zoom(canvas.zoom() * 1.25)));
+        actions.add(button("Fit", "Fit the computer schema", this::fit));
+        JButton save = button("Save & Close", "Save and close the Schema Editor", this::save);
+        save.setName("schemaSave");
+        actions.add(save);
+        header.add(actions, BorderLayout.EAST);
+        return header;
+    }
+
+    private JComponent canvasTools() {
+        JPanel tools = new JPanel(new BorderLayout(3, 0));
+        tools.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 8));
+        tools.add(heading("Computer schema"), BorderLayout.WEST);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
+        modes.add(wireTool);
+        modes.add(deleteTool);
+        wireTool.setToolTipText("Draw a connection from the requester to the provider");
+        wireTool.addActionListener(event -> selectTool(DrawingPanel.Tool.TOOL_CONNECTION));
+        deleteTool.addActionListener(event -> selectTool(DrawingPanel.Tool.TOOL_DELETE));
+        bothDirections.addActionListener(event -> canvas.setFutureLineDirection(bothDirections.isSelected()));
+        canvas.setFutureLineDirection(false);
+        JCheckBox grid = new JCheckBox("Grid", schema.useSchemaGrid());
+        int gridGap = Math.max(5, schema.getSchemaGridGap());
+        JSpinner spacing = new JSpinner(new SpinnerNumberModel(gridGap, 5, Math.max(gridGap, 250), 1));
+        spacing.setToolTipText("Grid spacing");
+        spacing.getAccessibleContext().setAccessibleName("Grid spacing");
+        spacing.setEnabled(grid.isSelected());
+        grid.addActionListener(event -> {
+            canvas.setUsingGrid(grid.isSelected());
+            spacing.setEnabled(grid.isSelected());
+        });
+        spacing.addChangeListener(event -> canvas.setGridGap((int) spacing.getValue()));
+        actions.add(wireTool);
+        actions.add(bothDirections);
+        actions.add(deleteTool);
+        actions.add(grid);
+        actions.add(spacing);
+        tools.add(actions, BorderLayout.EAST);
+        return tools;
+    }
+
+    private void loadPlugins() {
+        Map<Path, PLUGIN_TYPE> referenced = new HashMap<>();
+        schema.getAllElements().forEach(element -> referenced.put(path(element), element.getPluginType()));
+        new SwingWorker<PluginCatalog, Void>() {
+            @Override
+            protected PluginCatalog doInBackground() {
+                return PluginCatalog.load(referenced);
             }
 
             @Override
             protected void done() {
-                if (loadId != pluginLoadId.get() || !isDisplayable()) {
+                if (!isDisplayable()) {
                     return;
                 }
                 try {
-                    cmbPlugin.setModel(new PluginComboModel(get()));
-                    cmbPlugin.setEnabled(cmbPlugin.getItemCount() > 0);
-                    if (cmbPlugin.getItemCount() == 0)
-                        setToolStatus("No " + type + " plugins installed. Choose another tool.", "No plugins installed");
-                    selectFirstPlugin();
-                } catch (Exception e) {
-                    LOGGER.error("Could not load plugin files", e);
-                    cmbPlugin.setModel(EMPTY_MODEL);
-                    cmbPlugin.setEnabled(false);
-                    setToolStatus("Could not load " + type + " plugins. Choose the tool again to retry.", "Plugin loading failed");
+                    catalog = get();
+                    library.setPlugins(catalog.library());
+                    updateFeedback();
+                } catch (ExecutionException failure) {
+                    LOGGER.error("Cannot load the plugin library", failure.getCause());
+                    showStatus("The plugin library could not be loaded.");
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
                 }
             }
         }.execute();
     }
 
-    private boolean checkUnsetDrawingTool() {
-        if (buttonSelected) {
-            resetTool();
-            return false;
+    private void updateFeedback() {
+        if (catalog == null) {
+            return;
         }
-        return true;
+        registrationOrder = new ArrayList<>(schema.getAllElements());
+        // VirtualComputer constructs compilers, CPUs, memory, and devices in that order.
+        registrationOrder.sort(Comparator.comparing(Element::getPluginType));
+        Map<String, ContextResolver.Node> current = new HashMap<>();
+        for (Element element : registrationOrder) {
+            var entry = entry(element);
+            element.setDescriptorTitle(entry.title(), entry.descriptor().isEmpty());
+            current.put(element.getPluginId(), new ContextResolver.Node(element.getPluginId(),
+                    element.displayTitle(), entry.descriptor()));
+        }
+        nodes = current;
+        resolver = new ContextResolver(registrationOrder.stream().map(element -> nodes.get(element.getPluginId()))
+                .collect(java.util.stream.Collectors.toList()), schema::allowsLookup);
+        Map<Element, String> warnings = new HashMap<>();
+        for (Element element : registrationOrder) {
+            var descriptor = entry(element).descriptor();
+            if (descriptor.isEmpty()) {
+                warnings.put(element, "Plugin unavailable · " + entry(element).filename() + " · " + entry(element).problem());
+                continue;
+            }
+            if (descriptor.get().requires().isEmpty() || descriptor.get().provides().isEmpty()) {
+                warnings.put(element, Status.UNVERIFIED.label());
+            }
+            for (PluginContext requirement : descriptor.get().requires().orElse(List.of())) {
+                var check = resolver.lookup(element.getPluginId(), requirement);
+                if (check.status != Status.MATCH && !(requirement.optional() && check.status == Status.MISSING)) {
+                    warnings.put(element, check.status.label());
+                    if (check.status != Status.UNVERIFIED) {
+                        break;
+                    }
+                }
+            }
+        }
+        canvas.setWarnings(warnings);
+        updateDetails();
     }
 
-    private void selectFirstPlugin() {
-        if (cmbPlugin.getItemCount() > 0) {
-            cmbPlugin.setSelectedIndex(0);
+    private void updateDetails() {
+        detailsContents.removeAll();
+        if (selected == null) {
+            editedSettings = null;
+            detailsContents.add(heading("Select a plugin"));
+        } else {
+            var entry = entry(selected);
+            Optional<PluginDescriptor> descriptor = entry.descriptor();
+            detailsContents.add(heading(entry.title()));
+            detailsContents.add(text(entry.filename() + " · " + PluginCatalog.typeLabel(selected.getPluginType())));
+            if (descriptor.isPresent()) {
+                detailsContents.add(text(descriptor.get().description()));
+            } else {
+                detailsContents.add(text(entry.problem()));
+            }
+            detailsContents.add(button("Replace plugin…", "Find a replacement for this instance", this::findReplacement),
+                    "align left");
+
+            detailsContents.add(heading("Settings"), "gaptop 7");
+            if (editedSettings != selected) {
+                settings.showSettings(selected.getPluginSettings(), descriptor.map(PluginDescriptor::settings).orElse(Map.of()));
+                editedSettings = selected;
+            }
+            detailsContents.add(settings, "growx");
+            detailsContents.add(new JSeparator(), "gaptop 5");
+            detailsContents.add(heading("Connections"));
+            if (descriptor.isPresent()) {
+                showLookups(descriptor.get());
+            }
+            showWires();
+        }
+        detailsContents.revalidate();
+        detailsContents.repaint();
+    }
+
+    private void showLookups(PluginDescriptor descriptor) {
+        if (descriptor.provides().isEmpty() || descriptor.requires().isEmpty()) {
+            detailsContents.add(status(Status.UNVERIFIED), "gaptop 3");
+            detailsContents.add(text("Context availability or lookups depend on how this plugin runs."));
+        }
+        for (PluginContext requirement : descriptor.requires().orElse(List.of())) {
+            var check = resolver.lookup(selected.getPluginId(), requirement);
+            if (requirement.optional() && check.status == Status.MISSING) {
+                continue;
+            }
+            detailsContents.add(status(check.status), "gaptop 4");
+            detailsContents.add(text(requirement.lookupDescription() + " · " + check.reason));
+            if (check.status == Status.MATCH) {
+                detailsContents.add(text("I/O port ownership is checked at startup."));
+            } else {
+                offerProvider(new Lookup(selected, requirement));
+            }
         }
     }
 
-    private void setToolStatus(String status, String hint) {
+    private void showWires() {
+        for (ConnectionLine line : schema.getConnectionLines()) {
+            if (!line.containsElement(selected)) {
+                continue;
+            }
+            detailsContents.add(text(line.from().displayTitle() + (line.isBidirectional() ? " ↔ " : " → ")
+                    + line.to().displayTitle()), "gaptop 3");
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 3, 0));
+            JCheckBox direction = new JCheckBox("Both directions", line.isBidirectional());
+            direction.setToolTipText("Allow each plugin to look up contexts owned by the other");
+            direction.addActionListener(event -> {
+                line.setBidirectional(direction.isSelected());
+                connectionsChanged();
+            });
+            actions.add(direction);
+            actions.add(button("Remove", "Remove this connection", () -> {
+                schema.removeConnectionLine(line);
+                connectionsChanged();
+            }));
+            detailsContents.add(actions);
+        }
+    }
+
+    private void offerProvider(Lookup lookup) {
+        if (preview != null && preview.lookup.same(lookup)) {
+            detailsContents.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.provider.displayTitle()));
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+            actions.add(button("Apply connection", "Apply the previewed connection", this::applyPreview));
+            actions.add(button("Cancel", "Cancel the connection preview", () -> {
+                clearPreview();
+                updateDetails();
+            }));
+            detailsContents.add(actions);
+            return;
+        }
+        List<Element> candidates = new ArrayList<>();
+        for (Element provider : registrationOrder) {
+            if (provider == lookup.consumer) {
+                continue;
+            }
+            var result = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, nodes.get(provider.getPluginId()));
+            if (result.status == Status.MATCH) {
+                candidates.add(provider);
+            } else if (result.status == Status.MISMATCH && schema.allowsLookup(
+                    lookup.consumer.getPluginId(), provider.getPluginId())) {
+                detailsContents.add(text(result.reason));
+            }
+        }
+        if (candidates.isEmpty()) {
+            detailsContents.add(button("Find provider…", "Show library choices for this requirement", () -> findProvider(lookup)),
+                    "align left");
+        } else {
+            JComboBox<String> choices = new JComboBox<>(candidates.stream().map(Element::displayTitle).toArray(String[]::new));
+            if (candidates.size() > 1) {
+                detailsContents.add(choices, "growx");
+            }
+            detailsContents.add(button("Preview connection", "Highlight the provider and preview the connection",
+                    () -> preview(lookup, candidates.get(choices.getSelectedIndex()))), "align left");
+        }
+    }
+
+    private void findProvider(Lookup lookup) {
+        replacement = null;
+        providerRequest = lookup;
+        showLibrary();
+        library.showScope("Provider for " + lookup.requirement.label(), null, this::checkLibraryProvider);
+    }
+
+    private ContextResolver.Result checkLibraryProvider(PluginCatalog.Entry entry) {
+        Lookup lookup = providerRequest;
+        List<ContextResolver.Node> projected = new ArrayList<>();
+        Element existing = entry.type() == PLUGIN_TYPE.DEVICE ? null : registrationOrder.stream()
+                .filter(element -> element.getPluginType() == entry.type()).findFirst().orElse(null);
+        if (existing == lookup.consumer) {
+            return new ContextResolver.Result(Status.MISMATCH, null, "Placing this plugin would replace the requester.");
+        }
+        String id = existing == null ? "#library-provider" : existing.getPluginId();
+        var candidate = new ContextResolver.Node(id, entry.title(), entry.descriptor());
+        boolean added = false;
+        for (Element element : registrationOrder) {
+            if (!added && element.getPluginType().ordinal() >= entry.type().ordinal() && entry.type() != PLUGIN_TYPE.DEVICE) {
+                projected.add(candidate);
+                added = true;
+            }
+            if (element != existing) {
+                projected.add(nodes.get(element.getPluginId()));
+            }
+        }
+        if (!added) {
+            projected.add(candidate);
+        }
+        return new ContextResolver(projected, schema::allowsLookup)
+                .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
+    }
+
+    private void findReplacement() {
+        replacement = selected;
+        providerRequest = null;
+        showLibrary();
+        library.showScope("Replace " + selected.displayTitle(), selected.getPluginType(), null);
+    }
+
+    private void showLibrary() {
+        pluginsToggle.setSelected(true);
+        toggle(library, true);
+    }
+
+    private void clearScope() {
+        replacement = null;
+        providerRequest = null;
+        library.showScope("", null, null);
+        armPlugin(null);
+    }
+
+    private void armPlugin(PluginCatalog.Entry entry) {
+        modes.clearSelection();
+        canvas.setPlacement(entry == null ? null : point -> place(entry, point));
+        if (entry != null) {
+            clearPreview();
+            showStatus("Click the canvas or drag to place " + entry.title() + ".");
+        } else {
+            showStatus(DEFAULT_TOOL);
+        }
+    }
+
+    private void place(PluginCatalog.Entry entry, Point point) {
+        if (!library.canPlace(entry) || !settings.commitEditing()) {
+            return;
+        }
+        Lookup request = providerRequest;
+        Element target = replacement;
+        if (target == null && entry.type() != PLUGIN_TYPE.DEVICE) {
+            target = registrationOrder.stream().filter(element -> element.getPluginType() == entry.type())
+                    .findFirst().orElse(null);
+        }
+        Element placed = target == null ? schema.placePlugin(entry.type(), entry.filename(), point)
+                : schema.replacePlugin(target, entry.filename(),
+                        replacement == null ? point : new Point(target.getX(), target.getY()));
+        clearScope();
+        select(request == null ? placed : request.consumer);
+        updateFeedback();
+        if (request != null) {
+            var result = resolver.candidate(request.consumer.getPluginId(), request.requirement, nodes.get(placed.getPluginId()));
+            if (result.status == Status.MATCH && !schema.allowsLookup(request.consumer.getPluginId(), placed.getPluginId())) {
+                preview(request, placed);
+            }
+        }
+        canvas.repaint();
+    }
+
+    private void select(Element element) {
+        schema.deselectAll();
+        selected = element;
+        if (element != null) {
+            element.setSelected(true);
+        }
+    }
+
+    private void preview(Lookup lookup, Element provider) {
+        preview = new Preview(lookup, provider);
+        canvas.showPreview(lookup.consumer, provider);
+        canvas.scrollRectToVisible(canvas.viewBounds(provider.getRectangle()));
+        updateDetails();
+    }
+
+    private void applyPreview() {
+        var active = preview;
+        if (active == null) {
+            return;
+        }
+        schema.connectRequirement(active.lookup.consumer, active.provider);
+        connectionsChanged();
+    }
+
+    private void clearPreview() {
+        preview = null;
+        canvas.showPreview(null, null);
+    }
+
+    private void connectionsChanged() {
+        clearPreview();
+        updateFeedback();
+        library.refreshScope();
+        canvas.repaint();
+    }
+
+    private void canvasChanged() {
+        Element selection = schema.getAllElements().stream().filter(Element::isSelected).findFirst().orElse(null);
+        if (selected != selection) {
+            if (!settings.commitEditing()) {
+                select(selected);
+                return;
+            }
+            clearPreview();
+            if (providerRequest != null || replacement != null) {
+                clearScope();
+            }
+        }
+        selected = selection;
+        updateFeedback();
+    }
+
+    private void selectTool(DrawingPanel.Tool tool) {
+        if (!settings.commitEditing()) {
+            modes.clearSelection();
+            return;
+        }
+        clearScope();
+        clearPreview();
+        if (tool == DrawingPanel.Tool.TOOL_CONNECTION) {
+            wireTool.setSelected(true);
+            showStatus("Choose the requester, then the provider. Click the canvas to add a bend.");
+        } else {
+            deleteTool.setSelected(true);
+            showStatus("Choose a plugin or connection to delete.");
+        }
+        canvas.setTool(tool, null);
+        canvas.requestFocusInWindow();
+    }
+
+    private void clearTool() {
+        library.clearSelection();
+        armPlugin(null);
+        clearPreview();
+        if (catalog != null) {
+            updateDetails();
+        }
+    }
+
+    private void save() {
+        if (!settings.commitEditing()) {
+            return;
+        }
+        try {
+            schema.save();
+            dispose();
+        } catch (RuntimeException failure) {
+            LOGGER.error("Could not save computer schema", failure);
+            dialogs.showError("Could not save computer schema. " + failure.getMessage(), "Save schema");
+        }
+    }
+
+    private void fit() {
+        canvas.fit(workspace.getViewport().getExtentSize());
+        workspace.getViewport().setViewPosition(new Point());
+        zoomLevel.setText(Math.round(canvas.zoom() * 100) + "%");
+    }
+
+    private void zoom(double value) {
+        canvas.setZoom(value);
+        zoomLevel.setText(Math.round(canvas.zoom() * 100) + "%");
+    }
+
+    private PluginCatalog.Entry entry(Element element) {
+        return catalog.entry(path(element), element.getPluginType());
+    }
+
+    private static Path path(Element element) {
+        return ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType());
+    }
+
+    private void showStatus(String status) {
         toolStatus.setText(status);
-        pluginHint = hint;
-        cmbPlugin.setToolTipText(hint);
-        cmbPlugin.repaint();
+        toolStatus.setToolTipText(status);
     }
 
-    private void resetTool() {
-        pluginLoadId.incrementAndGet();
-        groupDraw.clearSelection();
-        buttonSelected = false;
-        panel.setTool(Tool.TOOL_NOTHING, null);
-        cmbPlugin.setModel(EMPTY_MODEL);
-        cmbPlugin.setEnabled(false);
-        setToolStatus("Select and move components. Choose a toolbar tool to edit the schema.", "Choose a component tool first");
+    private void toggle(Component pane, boolean show) {
+        pane.setVisible(show);
+        getContentPane().revalidate();
+        getContentPane().repaint();
+    }
+
+    private static JTextArea text(String content) {
+        JTextArea text = new JTextArea(content);
+        text.setEditable(false);
+        text.setFocusable(false);
+        text.setOpaque(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setFont(UIManager.getFont("Label.font"));
+        text.setColumns(22);
+        return text;
+    }
+
+    private static JLabel status(Status status) {
+        String icon = status == Status.MATCH ? "✓ " : status == Status.UNVERIFIED ? "? " : "⚠ ";
+        return heading(icon + status.label());
+    }
+
+    private static Color separatorColor() {
+        Color separator = UIManager.getColor("Separator.foreground");
+        return separator == null ? Color.GRAY : separator;
+    }
+
+    private static JButton button(String label, String accessibleName, Runnable action) {
+        JButton button = new JButton(label);
+        button.getAccessibleContext().setAccessibleName(accessibleName);
+        button.setToolTipText(accessibleName);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private static void bindKey(JComponent component, int key, String name, Runnable action) {
+        component.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key, 0), name);
+        component.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                action.run();
+            }
+        });
+    }
+
+    private final class CanvasDrop extends TransferHandler {
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDrop() && support.isDataFlavorSupported(PluginLibraryPanel.PLUGIN);
+        }
+
+        @Override
+        public boolean importData(TransferSupport support) {
+            if (!canImport(support)) {
+                return false;
+            }
+            try {
+                var entry = (PluginCatalog.Entry) support.getTransferable().getTransferData(PluginLibraryPanel.PLUGIN);
+                if (!library.canPlace(entry)) {
+                    return false;
+                }
+                place(entry, canvas.schemaPoint(support.getDropLocation().getDropPoint()));
+                return true;
+            } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException failure) {
+                LOGGER.debug("Could not place the dragged plugin", failure);
+                return false;
+            }
+        }
+    }
+
+    private static final class DetailsColumn extends JPanel implements Scrollable {
+        DetailsColumn() {
+            super(new MigLayout("insets 10, fillx, wrap 1", "[0, grow, fill]", "[]"));
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle bounds, int axis, int direction) { return 16; }
+        @Override public int getScrollableBlockIncrement(Rectangle bounds, int axis, int direction) { return bounds.height; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
+    private static final class Lookup {
+        final Element consumer;
+        final PluginContext requirement;
+
+        Lookup(Element consumer, PluginContext requirement) {
+            this.consumer = consumer;
+            this.requirement = requirement;
+        }
+
+        boolean same(Lookup other) {
+            return consumer == other.consumer && requirement == other.requirement;
+        }
+    }
+
+    private static final class Preview {
+        final Lookup lookup;
+        final Element provider;
+
+        Preview(Lookup lookup, Element provider) {
+            this.lookup = lookup;
+            this.provider = provider;
+        }
     }
 }

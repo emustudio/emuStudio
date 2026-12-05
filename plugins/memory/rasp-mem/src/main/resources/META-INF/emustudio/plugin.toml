@@ -1,0 +1,17 @@
+pluginClass = "net.emustudio.plugins.memory.rasp.MemoryImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "memory"
+title = "RASP Memory"
+description = "Stores a RASP program and its data in the same memory. Use the memory window to inspect or edit numeric words and load a compiled program image. Changes can affect either instructions or data."
+documentationUrl = "https://www.emustudio.net/documentation/user/rasp/rasp-mem"
+requires = []
+
+[[provides]]
+interface = "net.emustudio.plugins.memory.rasp.api.RaspMemoryContext"
+index = 0
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = 0
+cellType = "java.lang.Integer"

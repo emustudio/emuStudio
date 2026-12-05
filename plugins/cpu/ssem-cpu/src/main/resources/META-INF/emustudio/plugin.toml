@@ -1,0 +1,16 @@
+pluginClass = "net.emustudio.plugins.cpu.ssem.CpuImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "cpu"
+title = "SSEM CPU"
+description = "Emulates the CPU of the Manchester Small-Scale Experimental Machine, also called the Manchester Baby. Step through instructions and inspect the accumulator, control instruction register, and store in the CPU status panel."
+documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-cpu"
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"

@@ -1,0 +1,34 @@
+pluginClass = "net.emustudio.plugins.device.vt100.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "VT100 Terminal"
+description = "Emulates a DEC VT100 text terminal with ANSI cursor and screen controls. Use it to type into guest programs and view their output. The terminal also supports file-based input and output."
+documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/terminal"
+category = "peripheral"
+tags = ["display","input","serial"]
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = 0
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"
+
+[[contextNotes]]
+interface = "net.emustudio.plugins.cpu.brainduck.BrainCPUContext"
+direction = "requires"
+mode = "BrainDuck CPU connected"
+purpose = "Connects terminal I/O directly to the BrainDuck CPU."
+
+[[contextNotes]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+direction = "requires"
+mode = "Serial device connected"
+purpose = "Connects terminal I/O to an accessible byte-wide serial channel."
+
+[settings]
+columns = { label = "Columns", type = "integer", default = 80 }
+inputFileName = { label = "Input file", type = "string", default = "vt100-terminal.in" }
+inputReadDelayMillis = { label = "Input delay (ms)", type = "integer", default = 0 }
+outputFileName = { label = "Output file", type = "string", default = "vt100-terminal.out" }
+rows = { label = "Rows", type = "integer", default = 24 }

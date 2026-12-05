@@ -2,18 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
+import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.elements.*;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import java.awt.*;
 import java.util.List;
 import java.util.*;
 import java.util.stream.Collectors;
-import java.util.function.Consumer;
 
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
@@ -64,20 +65,59 @@ public class Schema {
         appSettings.setSchemaGridGap(gridGap);
     }
 
-    public void setCompilerElement(Point clickPoint, String pluginFile) {
-        compilerElement = replaceElement(clickPoint, pluginFile, CompilerElement::new, compilerElement);
+    public Element setCompilerElement(Point clickPoint, String pluginFile) {
+        compilerElement = placeSingleton(clickPoint, pluginFile, CompilerElement::new, compilerElement);
+        return compilerElement;
     }
 
-    public void setCpuElement(Point clickPoint, String pluginFile) {
-        cpuElement = replaceElement(clickPoint, pluginFile, CpuElement::new, cpuElement);
+    public Element setCpuElement(Point clickPoint, String pluginFile) {
+        cpuElement = placeSingleton(clickPoint, pluginFile, CpuElement::new, cpuElement);
+        return cpuElement;
     }
 
-    public void setMemoryElement(Point clickPoint, String pluginFile) {
-        memoryElement = replaceElement(clickPoint, pluginFile, MemoryElement::new, memoryElement);
+    public Element setMemoryElement(Point clickPoint, String pluginFile) {
+        memoryElement = placeSingleton(clickPoint, pluginFile, MemoryElement::new, memoryElement);
+        return memoryElement;
     }
 
-    public void addDeviceElement(Point clickPoint, String pluginFile) {
-        deviceElements.add(createElement(clickPoint, pluginFile, DeviceElement::new));
+    public Element addDeviceElement(Point clickPoint, String pluginFile) {
+        DeviceElement element = createElement(clickPoint, pluginFile, DeviceElement::new);
+        deviceElements.add(element);
+        return element;
+    }
+
+    public Element placePlugin(PLUGIN_TYPE type, String pluginFile, Point location) {
+        switch (type) {
+            case COMPILER: return setCompilerElement(location, pluginFile);
+            case CPU: return setCpuElement(location, pluginFile);
+            case MEMORY: return setMemoryElement(location, pluginFile);
+            case DEVICE: return addDeviceElement(location, pluginFile);
+            default: throw new AssertionError(type);
+        }
+    }
+
+    public Element replacePlugin(Element current, String filename, Point location) {
+        PluginConfig previous = current.save();
+        Config settings = current.isUnavailable() || current.getPluginFileName().equals(filename)
+                ? current.getPluginSettings() : Config.inMemory();
+        PluginConfig replacement = PluginConfig.create(current.getPluginId(), current.getPluginType(),
+                pluginName(filename), filename, searchGridPoint(location).toSchemaPoint(), settings);
+        previous.getSchemaLabel().ifPresent(replacement::setSchemaLabel);
+        replacement.setSchemaSize(previous.getSchemaWidth(), previous.getSchemaHeight());
+        Element element;
+        switch (current.getPluginType()) {
+            case COMPILER: element = compilerElement = new CompilerElement(replacement); break;
+            case CPU: element = cpuElement = new CpuElement(replacement); break;
+            case MEMORY: element = memoryElement = new MemoryElement(replacement); break;
+            case DEVICE:
+                DeviceElement device = new DeviceElement(replacement);
+                deviceElements.set(deviceElements.indexOf(current), device);
+                element = device;
+                break;
+            default: throw new AssertionError(current.getPluginType());
+        }
+        updateIncidentLines(current, element);
+        return element;
     }
 
     public void removeElement(Element element) {
@@ -110,6 +150,22 @@ public class Schema {
 
     public boolean isConnected(Element e1, Element e2) {
         return lines.stream().anyMatch(l -> l.containsElement(e1) && l.containsElement(e2));
+    }
+
+    public boolean allowsLookup(String requester, String provider) {
+        return lines.stream().anyMatch(line -> line.allowsLookup(requester, provider));
+    }
+
+    public void connectRequirement(Element requester, Element provider) {
+        for (ConnectionLine line : lines) {
+            if (line.containsElement(requester) && line.containsElement(provider)) {
+                if (!line.allowsLookup(requester.getPluginId(), provider.getPluginId())) {
+                    line.setBidirectional(true);
+                }
+                return;
+            }
+        }
+        addConnectionLine(requester, provider, List.of(), false);
     }
 
     public List<ConnectionLine> getConnectionLines() {
@@ -392,15 +448,9 @@ public class Schema {
         List<PluginConnection> connections = lines.stream()
                 .map(ConnectionLine::toPluginConnection)
                 .collect(Collectors.toList());
-
-        config.setConnections(connections);
-
-        saveElement(compilerElement, config::setCompiler);
-        saveElement(cpuElement, config::setCPU);
-        saveElement(memoryElement, config::setMemory);
-
         List<PluginConfig> devices = deviceElements.stream().map(Element::save).collect(Collectors.toList());
-        config.setDevices(devices);
+        config.setSchema(saveElement(compilerElement), saveElement(cpuElement), saveElement(memoryElement),
+                devices, connections);
     }
 
     /**
@@ -499,11 +549,15 @@ public class Schema {
     }
 
     private <T extends Element> T createElement(Point clickPoint, String pluginFile, ElementFactory<T> factory) {
-        String pluginName = pluginFile.substring(0, pluginFile.length() - ".jar".length());
-        return factory.create(searchGridPoint(P.of(clickPoint)), pluginName, pluginFile);
+        return factory.create(searchGridPoint(P.of(clickPoint)), pluginName(pluginFile), pluginFile);
     }
 
-    private <T extends Element> T replaceElement(Point clickPoint, String pluginFile, ElementFactory<T> factory, T current) {
+    private static String pluginName(String filename) {
+        String base = java.nio.file.Path.of(filename).getFileName().toString();
+        return base.endsWith(".jar") ? base.substring(0, base.length() - ".jar".length()) : base;
+    }
+
+    private <T extends Element> T placeSingleton(Point clickPoint, String pluginFile, ElementFactory<T> factory, T current) {
         T element = createElement(clickPoint, pluginFile, factory);
         if (current != null) {
             updateIncidentLines(current, element);
@@ -511,8 +565,8 @@ public class Schema {
         return element;
     }
 
-    private static void saveElement(Element element, Consumer<PluginConfig> setter) {
-        setter.accept(element == null ? null : element.save());
+    private static PluginConfig saveElement(Element element) {
+        return element == null ? null : element.save();
     }
 
     @FunctionalInterface

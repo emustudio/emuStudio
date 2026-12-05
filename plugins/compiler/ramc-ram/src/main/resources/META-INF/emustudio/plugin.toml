@@ -1,0 +1,13 @@
+pluginClass = "net.emustudio.plugins.compiler.ram.CompilerRAM"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "compiler"
+title = "RAM Machine Assembler"
+description = "Assembles programs for the abstract Random Access Machine (RAM). Programs can read and write tapes, address registers directly or indirectly, and jump conditionally. The assembler can save a compiled program image."
+documentationUrl = "https://www.emustudio.net/documentation/user/ram/ramc-ram"
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.memory.ram.api.RamMemoryContext"
+index = -1
+optional = true

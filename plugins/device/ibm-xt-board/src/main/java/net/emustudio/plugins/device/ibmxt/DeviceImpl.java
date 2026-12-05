@@ -8,8 +8,6 @@ import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
@@ -29,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "IBM PC/XT motherboard", description = "IBM 5160 memory map, PPI, XT keyboard, and expansion bus.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String CONVENTIONAL_RAM_KIB = "conventionalRamKiB";
 

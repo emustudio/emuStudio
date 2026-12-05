@@ -1,0 +1,17 @@
+pluginClass = "net.emustudio.plugins.device.pcspeaker.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "PC Speaker"
+description = "Renders the PC speaker input as PCM audio."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-speaker"
+category = "peripheral"
+tags = ["audio","output","ibm-pc"]
+requires = []
+
+[[provides]]
+interface = "net.emustudio.plugins.device.pcspeaker.api.SpeakerContext"
+index = 0
+
+[settings]
+enabled = { label = "Enabled", type = "boolean", default = true }

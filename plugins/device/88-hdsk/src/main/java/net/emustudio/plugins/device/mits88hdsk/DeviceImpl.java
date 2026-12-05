@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.mits88hdsk;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -18,11 +16,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Altair HDSK / MITS MHDSK",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-hdsk"
-)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
