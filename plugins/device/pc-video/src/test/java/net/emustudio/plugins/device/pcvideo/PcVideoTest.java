@@ -370,6 +370,32 @@ public class PcVideoTest {
     }
 
     @Test
+    public void mdaTextUsesRomScanlinesAndJoinsBoxDrawingCells() {
+        byte[] vram = new byte[4_096];
+        vram[0] = 'M';
+        vram[1] = 0x07;
+        vram[2] = vram[4] = (byte) 0xc4;
+        vram[3] = vram[5] = 0x07;
+        PcVideo video = attachedVideo(true, MDA_MEMORY, vram);
+        writeCrtc(video, MDA_BASE, 10, 0x20); // Hide the cursor.
+        video.writeData(0x3b8, 0x08);
+
+        BufferedImage image = video.image();
+        int[] scanlines = new int[14];
+        for (int y = 0; y < scanlines.length; y++) {
+            for (int x = 0; x < 9; x++) {
+                scanlines[y] = (scanlines[y] << 1) | (image.getRGB(x, y) == BLACK ? 0 : 1);
+            }
+        }
+
+        assertArrayEquals(new int[]{0, 0, 0x186, 0x1ce, 0x1fe, 0x1b6, 0x186, 0x186, 0x186, 0x186, 0x186, 0, 0, 0},
+                scanlines);
+        assertSolidColor(image, 9, 6, 18, 1, BLACK);
+        assertSolidColor(image, 9, 7, 18, 1, 0xff39c969);
+        assertSolidColor(image, 9, 8, 18, 1, BLACK);
+    }
+
+    @Test
     public void mdaUnderlineFillsThePenultimateScanlineOfABlankCharacter() {
         byte[] vram = new byte[4_096];
         vram[0] = ' ';
