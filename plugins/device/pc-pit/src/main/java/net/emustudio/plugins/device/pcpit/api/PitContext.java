@@ -2,12 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcpit.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 /**
  * Three independent counters on an Intel 8253. The motherboard supplies input ticks.
+ * Addresses 0 to 2 select counters. Address 3 selects the control register and reads as 0xff.
  */
-public interface PitContext extends Context {
+public interface PitContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
+
     /**
      * Advance a channel by the specified number of input clocks.
      *
@@ -16,22 +20,6 @@ public interface PitContext extends Context {
      * @return number of terminal events during the interval
      */
     int advance(int channel, int ticks);
-
-    /**
-     * Read a timer counter.
-     *
-     * @param register offset from the PIT base, from 0 to 3
-     * @return unsigned byte, or {@code 0xff} for the control register
-     */
-    int read(int register);
-
-    /**
-     * Write a counter or the control register.
-     *
-     * @param register offset from the PIT base, from 0 to 3
-     * @param value    unsigned byte
-     */
-    void write(int register, int value);
 
     /**
      * Drive the gate input of a counter.

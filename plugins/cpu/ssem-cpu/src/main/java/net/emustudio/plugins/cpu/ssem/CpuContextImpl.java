@@ -5,6 +5,11 @@ package net.emustudio.plugins.cpu.ssem;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 
 final class CpuContextImpl extends AbstractCPUContext {
+    @Override
+    public String getName() {
+        return "SSEM CPU";
+    }
+
 
     private volatile EmulatorEngine engine;
 

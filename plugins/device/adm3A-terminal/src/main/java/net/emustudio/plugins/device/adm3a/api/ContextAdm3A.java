@@ -4,22 +4,21 @@ package net.emustudio.plugins.device.adm3a.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.jcip.annotations.ThreadSafe;
-
 import java.util.Objects;
 import java.util.function.Supplier;
 
 @ThreadSafe
-public class ContextAdm3A implements DeviceContext<Byte> {
+public class ContextAdm3A implements DeviceContext<Byte, Byte> {
     private final Supplier<Boolean> isHalfDuplex;
 
-    private volatile DeviceContext<Byte> externalDevice;
+    private volatile DeviceContext<Byte, Byte> externalDevice;
     private volatile Display display = Display.DUMMY; // is never null; and this context is not an owner of display
 
     public ContextAdm3A(Supplier<Boolean> isHalfDuplex) {
         this.isHalfDuplex = Objects.requireNonNull(isHalfDuplex);
     }
 
-    public void setExternalDevice(DeviceContext<Byte> externalDevice) {
+    public void setExternalDevice(DeviceContext<Byte, Byte> externalDevice) {
         this.externalDevice = Objects.requireNonNull(externalDevice);
     }
 
@@ -32,33 +31,31 @@ public class ContextAdm3A implements DeviceContext<Byte> {
     }
 
     @Override
-    public Byte readData() {
+    public Byte readData(int address) {
         // All data is immediately sent to externalDevice. We're not buffering anything.
-        return 0;
+        return (byte) 0;
     }
 
     @Override
-    public void writeData(Byte data) {
+    public void writeData(int address, Byte data) {
         display.write(data);
     }
 
-    @Override
-    public Class<Byte> getDataType() {
-        return Byte.class;
-    }
-
     public void onKeyFromKeyboard(byte key) {
-        DeviceContext<Byte> device = externalDevice;
+        DeviceContext<Byte, Byte> device = externalDevice;
         if (device != null) {
-            device.writeData(key);
+            device.writeData(0, key);
         }
         if (isHalfDuplex.get()) {
-            writeData(key);
+            writeData(0, key);
         }
     }
 
+    @Override public Class<Byte> getReadType() { return Byte.class; }
+    @Override public Class<Byte> getWriteType() { return Byte.class; }
+
     @Override
-    public String toString() {
+    public String getName() {
         return "LSI ADM-3A terminal";
     }
 }

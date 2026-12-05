@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -73,7 +74,7 @@ public class DeviceImplTest {
         MemoryContext<Byte> memory = memory();
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         expect(pool.getMemory(0, Byte.class)).andReturn(memory);
-        Capture<Context8080.CpuPortDevice> controller = newCapture();
+        Capture<DeviceContext<Integer, Integer>> controller = newCapture();
         expect(cpu.attachDevice(eq(0xFD), capture(controller))).andReturn(true);
         cpu.detachDevice(0xFD);
         replay(pool, cpu);
@@ -178,7 +179,7 @@ public class DeviceImplTest {
         MemoryContext<Byte> memory = memory();
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         expect(pool.getMemory(0, Byte.class)).andReturn(memory);
-        Capture<Context8080.CpuPortDevice> captured = newCapture();
+        Capture<DeviceContext<Integer, Integer>> captured = newCapture();
         expect(cpu.attachDevice(eq(0xFD), capture(captured))).andReturn(true);
         cpu.detachDevice(0xFD);
         replay(pool, cpu);
@@ -238,7 +239,7 @@ public class DeviceImplTest {
         Context8080 cpu = createStrictMock(Context8080.class);
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         expect(pool.getMemory(0, Byte.class)).andReturn(memory());
-        Capture<Context8080.CpuPortDevice> captured = newCapture();
+        Capture<DeviceContext<Integer, Integer>> captured = newCapture();
         expect(cpu.attachDevice(eq(0xFD), capture(captured))).andReturn(true);
         cpu.detachDevice(0xFD);
         replay(pool, cpu);

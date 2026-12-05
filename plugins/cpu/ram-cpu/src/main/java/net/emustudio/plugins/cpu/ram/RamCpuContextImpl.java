@@ -14,6 +14,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 public class RamCpuContextImpl extends AbstractCPUContext implements RamCpuContext {
+    @Override
+    public String getName() {
+        return "RAM CPU";
+    }
+
 
     private volatile EmulatorEngine engine;
 

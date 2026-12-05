@@ -3,10 +3,31 @@
 package net.emustudio.plugins.device.mits88pio;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 /** Original 88-PIO: separate Intel 8212 input/output latches and two handshake flags. */
-public final class PioUnit implements Context8080.CpuPortDevice, DeviceContext<Byte> {
+public final class PioUnit implements DeviceContext<Integer, Integer> {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
+    private final DeviceContext<Byte, Byte> peripheral = new DeviceContext<Byte, Byte>() {
+        @Override
+        public Byte readData(int address) {
+            return consumeOutput();
+        }
+
+        @Override
+        public void writeData(int address, Byte value) {
+            strobeInput(value);
+        }
+
+        @Override public Class<Byte> getReadType() { return Byte.class; }
+        @Override public Class<Byte> getWriteType() { return Byte.class; }
+
+        @Override
+        public String getName() {
+            return PioUnit.this.getName();
+        }
+    };
     private final int basePort;
     private Runnable interrupt = () -> { };
     private int inputLatch;
@@ -23,27 +44,31 @@ public final class PioUnit implements Context8080.CpuPortDevice, DeviceContext<B
         this.basePort = basePort;
     }
 
+    DeviceContext<Byte, Byte> peripheral() {
+        return peripheral;
+    }
+
     public synchronized void setInterruptHandler(Runnable interrupt) {
         this.interrupt = interrupt;
         updateInterrupt();
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         int port = portAddress & 0xFF;
         if (port == basePort) {
-            return (byte) ((inputReady ? 2 : 0) | (outputReady ? 1 : 0));
+            return (inputReady ? 2 : 0) | (outputReady ? 1 : 0);
         }
         if (port == basePort + 1) {
             inputReady = false;
             updateInterrupt();
-            return (byte) inputLatch;
+            return inputLatch;
         }
-        return (byte) 0xFF;
+        return 0xFF;
     }
 
     @Override
-    public synchronized void write(int portAddress, byte data) {
+    public synchronized void writeData(int portAddress, Integer data) {
         int port = portAddress & 0xFF;
         if (port == basePort) {
             enables = data & 3;
@@ -55,16 +80,14 @@ public final class PioUnit implements Context8080.CpuPortDevice, DeviceContext<B
     }
 
     /** Peripheral consumes output and requests another byte. */
-    @Override
-    public synchronized Byte readData() {
+    private synchronized byte consumeOutput() {
         outputReady = true;
         updateInterrupt();
         return (byte) outputLatch;
     }
 
     /** Peripheral strobes one byte into the input latch; there is no input queue. */
-    @Override
-    public synchronized void writeData(Byte data) {
+    public synchronized void strobeInput(int data) {
         inputLatch = data & 0xFF;
         inputReady = true;
         updateInterrupt();
@@ -94,9 +117,6 @@ public final class PioUnit implements Context8080.CpuPortDevice, DeviceContext<B
         interruptPending = pending;
         if (signal) { interrupt.run(); }
     }
-
-    @Override
-    public Class<Byte> getDataType() { return Byte.class; }
 
     @Override
     public String getName() { return "MITS 88-PIO"; }

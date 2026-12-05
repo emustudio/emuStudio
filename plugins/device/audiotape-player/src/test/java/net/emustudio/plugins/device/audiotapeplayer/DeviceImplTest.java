@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.audiotapeplayer;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.audiotapeplayer.gui.SettingsDialog;
 import org.easymock.Capture;
 import org.junit.Rule;
@@ -50,16 +50,16 @@ public class DeviceImplTest {
         cpu.removePassedCyclesListener(anyObject());
 
         AtomicBoolean played = new AtomicBoolean();
-        DeviceContext<Byte> lineIn = mock(DeviceContext.class);
-        lineIn.writeData(anyByte());
+        DeviceContext<Byte, Byte> lineIn = mock(DeviceContext.class);
+        lineIn.writeData(eq(0), anyByte());
         expectLastCall().andAnswer(() -> {
-            if ((byte) getCurrentArgument(0) == 1) played.set(true);
+            if ((byte) getCurrentArgument(1) == 1) played.set(true);
             return null;
         }).anyTimes();
 
         ContextPool contexts = mock(ContextPool.class);
         expect(contexts.get(1L, CPUContext.class)).andReturn(cpu);
-        expect(contexts.getDevice(1L, Byte.class)).andReturn(lineIn);
+        expect(contexts.getDevice(1L, Byte.class, Byte.class)).andReturn(lineIn);
         ApplicationApi api = mock(ApplicationApi.class);
         expect(api.getContextPool()).andReturn(contexts);
 

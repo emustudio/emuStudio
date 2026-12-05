@@ -40,9 +40,9 @@ public class PaperTapeCommandsIntegrationTest {
         expectLastCall().once();
         replay(memory, tape);
 
-        context.write(0xFE, (byte) Commands.attachPTRCmd.ordinal());
-        assertEquals(0, context.read(0xFE));
-        context.write(0xFE, (byte) Commands.resetPTRCmd.ordinal());
+        context.writeData(0xFE, (Commands.attachPTRCmd.ordinal()) & 0xFF);
+        assertEquals(0, context.readData(0xFE).byteValue());
+        context.writeData(0xFE, (Commands.resetPTRCmd.ordinal()) & 0xFF);
 
         verify(memory, tape);
     }
@@ -56,9 +56,9 @@ public class PaperTapeCommandsIntegrationTest {
         expectLastCall().once();
         replay(memory, tape);
 
-        context.write(0xFE, (byte) Commands.attachPTPCmd.ordinal());
-        assertEquals(0, context.read(0xFE));
-        context.write(0xFE, (byte) Commands.detachPTPCmd.ordinal());
+        context.writeData(0xFE, (Commands.attachPTPCmd.ordinal()) & 0xFF);
+        assertEquals(0, context.readData(0xFE).byteValue());
+        context.writeData(0xFE, (Commands.detachPTPCmd.ordinal()) & 0xFF);
 
         verify(memory, tape);
     }

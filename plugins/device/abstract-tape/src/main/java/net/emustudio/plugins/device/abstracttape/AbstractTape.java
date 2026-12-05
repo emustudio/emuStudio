@@ -112,7 +112,7 @@ public class AbstractTape extends AbstractPlugin implements Device {
                 List<String> symbols = Files.readAllLines(input.get());
                 context.clear();
                 for (int i = 0; i < symbols.size(); i++) {
-                    context.setSymbolAt(i, TapeSymbol.guess(symbols.get(i)));
+                    context.writeData(i, TapeSymbol.guess(symbols.get(i)));
                 }
             }
             if (output.isPresent()) {

@@ -83,7 +83,7 @@ public class DebugHooksTest extends AbstractEngineTest {
     @Test public void recordsTypedInstructionAndStringOperandWithoutByteMemory() {
         setProgram(instr(RamInstruction.Opcode.WRITE, RamInstruction.Direction.CONSTANT, "hello"),
                 instr(RamInstruction.Opcode.HALT, RamInstruction.Direction.DIRECT));
-        output.writeData(eq(new TapeSymbol("hello")));
+        output.writeHead(eq(new TapeSymbol("hello")));
         expectLastCall().once();
         output.moveRight();
         expectLastCall().once();
@@ -154,8 +154,8 @@ public class DebugHooksTest extends AbstractEngineTest {
     @Test
     public void symbolConditionsAndCapturePreserveStringStorage() throws Exception {
         java.util.concurrent.atomic.AtomicReference<TapeSymbol> r0 = new java.util.concurrent.atomic.AtomicReference<>(TapeSymbol.EMPTY);
-        expect(storage.getSymbolAt(0)).andAnswer(() -> Optional.of(r0.get())).anyTimes();
-        storage.setSymbolAt(eq(0), anyObject(TapeSymbol.class));
+        expect(storage.readData(0)).andAnswer(() -> Optional.of(r0.get())).anyTimes();
+        storage.writeData(eq(0), anyObject(TapeSymbol.class));
         expectLastCall().andAnswer(() -> { r0.set(getCurrentArgument(1)); return null; }).once();
         setProgram(instr(RamInstruction.Opcode.LOAD, RamInstruction.Direction.CONSTANT, "hello"));
         replay(input, storage, output);

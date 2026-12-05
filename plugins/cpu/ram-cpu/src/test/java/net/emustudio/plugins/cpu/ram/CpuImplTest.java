@@ -44,9 +44,9 @@ public class CpuImplTest {
         inputTape = createNiceMock(AbstractTapeContext.class);
         outputTape = createNiceMock(AbstractTapeContext.class);
         storageTape = createNiceMock(AbstractTapeContext.class);
-        expect(inputTape.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(outputTape.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(storageTape.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(inputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(outputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(storageTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
 
         expect(contextPool.get(eq(0L), eq(RamMemoryContext.class))).andReturn(memory).anyTimes();
         expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq(0))).andReturn(storageTape).anyTimes();
@@ -153,7 +153,7 @@ public class CpuImplTest {
         storageTape.setShowPositions(true);
         storageTape.clear();
         expectLastCall().anyTimes();
-        expect(storageTape.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(42))).anyTimes();
+        expect(storageTape.readData(0)).andReturn(Optional.of(new TapeSymbol(42))).anyTimes();
         replay(storageTape);
 
         expect(memory.getInputs()).andReturn(Collections.emptyList()).anyTimes();

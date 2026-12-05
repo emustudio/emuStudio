@@ -2,9 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
-public class FakeByteDevice implements Context8080.CpuPortDevice {
+public class FakeByteDevice implements DeviceContext<Integer, Integer> {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     private byte value;
 
     public byte getValue() {
@@ -16,13 +19,13 @@ public class FakeByteDevice implements Context8080.CpuPortDevice {
     }
 
     @Override
-    public byte read(int portAddress) {
-        return (byte) (value & 0xFF);
+    public Integer readData(int portAddress) {
+        return value & 0xFF;
     }
 
     @Override
-    public void write(int portAddress, byte value) {
-        this.value = value;
+    public void writeData(int portAddress, Integer value) {
+        this.value = value.byteValue();
     }
 
     @Override

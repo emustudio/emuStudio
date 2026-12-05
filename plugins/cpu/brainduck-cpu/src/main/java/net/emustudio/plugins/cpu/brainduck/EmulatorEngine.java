@@ -49,6 +49,7 @@ public class EmulatorEngine {
     /** The engine executes raw bank zero even when a different bank is selected in the memory UI. */
     private static MemoryContext<Byte> rawBankZero(Byte[] raw) {
         return new AbstractMemoryContext<Byte>() {
+            @Override public String getName() { return "BrainDuck code memory"; }
             @Override public Byte read(int address) { return raw[address]; }
             @Override public Byte[] read(int address, int count) {
                 java.util.Objects.checkFromToIndex(address, address, raw.length);

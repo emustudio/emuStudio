@@ -28,7 +28,7 @@ public class DeviceImplTest {
         ContextPool contextPool = createNiceMock(ContextPool.class);
         expect(contextPool.get(0, Context8080.class))
                 .andReturn(createNiceMock(Context8080.class)).anyTimes();
-        expect(contextPool.getDevice(0, Byte.class))
+        expect(contextPool.getDevice(0, Byte.class, Byte.class))
                 .andThrow(new ContextNotFoundException("")).anyTimes();
         replay(contextPool);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);

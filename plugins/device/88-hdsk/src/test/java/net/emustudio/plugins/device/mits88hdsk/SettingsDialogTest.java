@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -93,7 +94,7 @@ public class SettingsDialogTest {
             ApplicationApi api = createNiceMock(ApplicationApi.class);
             expect(api.getContextPool()).andReturn(pool).anyTimes();
             Capture<PioContext.Peripheral> physical = newCapture();
-            Capture<Context8080.CpuPortDevice> synthetic = newCapture();
+            Capture<DeviceContext<Integer, Integer>> synthetic = newCapture();
             if (mits) {
                 values.put("controllerType", "MITS");
                 PioContext pio = createNiceMock(PioContext.class);

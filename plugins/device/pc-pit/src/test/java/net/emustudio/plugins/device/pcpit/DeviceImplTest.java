@@ -31,12 +31,12 @@ public class DeviceImplTest {
 
         // Program all three channels through the same context the motherboard receives.
         device.initialize();
-        timer.write(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
-        timer.write(0, 1);
-        timer.write(CONTROL, 0x50); // Channel 1, same format.
-        timer.write(1, 1);
-        timer.write(CONTROL, 0x90); // Channel 2, same format.
-        timer.write(2, 1);
+        timer.writeData(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
+        timer.writeData(0, 1);
+        timer.writeData(CONTROL, 0x50); // Channel 1, same format.
+        timer.writeData(1, 1);
+        timer.writeData(CONTROL, 0x90); // Channel 2, same format.
+        timer.writeData(2, 1);
         int channelZeroEvents = timer.advance(0, 1);
         int channelOneEvents = timer.advance(1, 1);
         int channelTwoEvents = timer.advance(2, 1);
@@ -59,16 +59,16 @@ public class DeviceImplTest {
 
         // Leave channel 2 running with an unread latched byte and a half-written reload.
         timer.gate(2, true);
-        timer.write(CONTROL, 0xb4); // Channel 2, mode 2, low byte then high byte.
-        timer.write(2, 0x34);
-        timer.write(2, 0x12);
-        timer.write(CONTROL, 0x80); // Latch channel 2.
-        timer.read(2);
-        timer.write(2, 0xff);
+        timer.writeData(CONTROL, 0xb4); // Channel 2, mode 2, low byte then high byte.
+        timer.writeData(2, 0x34);
+        timer.writeData(2, 0x12);
+        timer.writeData(CONTROL, 0x80); // Latch channel 2.
+        timer.readData(2);
+        timer.writeData(2, 0xff);
 
         device.reset();
-        int resetLowByte = timer.read(2);
-        int resetHighByte = timer.read(2);
+        int resetLowByte = timer.readData(2);
+        int resetHighByte = timer.readData(2);
         int eventsFromOldTimer = timer.advance(2, 5_000);
         boolean resetOutput = timer.output(2);
 
@@ -78,8 +78,8 @@ public class DeviceImplTest {
         assertFalse(resetOutput);
 
         // Use the reset access format and mode to program a fresh one-shot count.
-        timer.write(2, 2);
-        timer.write(2, 0);
+        timer.writeData(2, 2);
+        timer.writeData(2, 0);
         int eventsWhileGateIsLow = timer.advance(2, 2);
         timer.gate(2, true);
         int earlyEvents = timer.advance(2, 1);

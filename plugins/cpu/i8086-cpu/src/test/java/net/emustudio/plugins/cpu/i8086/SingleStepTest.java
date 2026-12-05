@@ -325,6 +325,11 @@ public class SingleStepTest {
     }
 
     private static final class Memory extends AbstractMemoryContext<Byte> {
+        @Override
+        public String getName() {
+            return "Test memory";
+        }
+
         private final Map<Integer, Byte> data;
 
         Memory(Map<Integer, Byte> data) { this.data = data; }

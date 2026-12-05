@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
@@ -45,9 +45,9 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     private long frameCycles;
     private boolean startupPortsLogged;
 
-    private final Context8080.CpuPortDevice[] attachedDevices = new Context8080.CpuPortDevice[IO_PORTS];
+    private final List<DeviceContext<Integer, Integer>> attachedDevices = new ArrayList<>(Collections.nCopies(IO_PORTS, null));
     private final Map<Integer, List<PortAttachment>> decodedAttachments = new HashMap<>();
-    private final Map<Integer, Context8080.CpuPortDevice> deferredAttachments = new HashMap<>();
+    private final Map<Integer, DeviceContext<Integer, Integer>> deferredAttachments = new HashMap<>();
     private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
     private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
 
@@ -73,7 +73,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
 
         attachPortDispatchers();
 
-        for (Map.Entry<Integer, Context8080.CpuPortDevice> attachment : deferredAttachments.entrySet()) {
+        for (Map.Entry<Integer, DeviceContext<Integer, Integer>> attachment : deferredAttachments.entrySet()) {
             registerDevice(attachment.getKey(), attachment.getValue());
         }
         for (CPUContext.PassedCyclesListener listener : deferredListeners) {
@@ -116,9 +116,9 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     private void logStartupPorts() {
-        Map<Integer, Context8080.CpuPortDevice> exclusive = new HashMap<>();
-        for (int port = 0; port < attachedDevices.length; port++) {
-            Context8080.CpuPortDevice device = attachedDevices[port];
+        Map<Integer, DeviceContext<Integer, Integer>> exclusive = new HashMap<>();
+        for (int port = 0; port < attachedDevices.size(); port++) {
+            DeviceContext<Integer, Integer> device = attachedDevices.get(port);
             if (device != null) {
                 exclusive.put(port, device);
             }
@@ -128,16 +128,16 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
                 .map(attachment -> attachment.device.getName())
                 .collect(Collectors.joining(" + ")));
         LOGGER.info("ZX Spectrum bus I/O ports{}  {}", System.lineSeparator(),
-                AbstractCpuPortContext.describePortAssignments(exclusive, Context8080.CpuPortDevice::getName));
+                AbstractCpuPortContext.describePortAssignments(exclusive, DeviceContext::getName));
         LOGGER.info("ZX Spectrum bus low-byte slots with address decoding{}  {}", System.lineSeparator(), decoded);
     }
 
     @Override
-    public boolean attachDevice(int port, Context8080.CpuPortDevice device) {
-        Context8080.CpuPortDevice checked = Objects.requireNonNull(device);
+    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
+        DeviceContext<Integer, Integer> checked = Objects.requireNonNull(device);
         int lowPort = port & 0xFF;
         if (cpu == null) {
-            Context8080.CpuPortDevice old = deferredAttachments.putIfAbsent(lowPort, checked);
+            DeviceContext<Integer, Integer> old = deferredAttachments.putIfAbsent(lowPort, checked);
             if (old != null) {
                 throw portConflict(lowPort, checked, old);
             }
@@ -148,7 +148,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     @Override
-    public boolean attachDevice(int port, Context8080.CpuPortDevice device, IntPredicate reads, IntPredicate writes) {
+    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device, IntPredicate reads, IntPredicate writes) {
         PortAttachment attachment = new PortAttachment(device, reads, writes);
         decodedAttachments.computeIfAbsent(port & 0xFF, key -> new ArrayList<>()).add(attachment);
         return true;
@@ -157,18 +157,18 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     @Override
     public void detachDevice(int port) {
         deferredAttachments.remove(port);
-        attachedDevices[port] = null;
+        attachedDevices.set(port, null);
     }
 
     @Override
-    public void detachDevice(int port, Context8080.CpuPortDevice device) {
+    public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
         int lowPort = port & 0xFF;
         List<PortAttachment> attachments = decodedAttachments.get(lowPort);
         if (attachments != null && attachments.removeIf(attachment -> attachment.device == device)) {
             if (attachments.isEmpty()) {
                 decodedAttachments.remove(lowPort);
             }
-        } else if (attachedDevices[lowPort] == device || deferredAttachments.get(lowPort) == device) {
+        } else if (attachedDevices.get(lowPort) == device || deferredAttachments.get(lowPort) == device) {
             detachDevice(lowPort);
         }
     }
@@ -251,12 +251,12 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     @Override
-    public Byte readData() {
+    public Byte readData(int address) {
         return tapeEarLineDriven ? busData : (byte) 0;
     }
 
     @Override
-    public void writeData(Byte data) {
+    public void writeData(int address, Byte data) {
         this.busData = data;
         this.tapeEarLineDriven = true;
     }
@@ -295,9 +295,12 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         return Byte.class;
     }
 
+    @Override public Class<Byte> getReadType() { return Byte.class; }
+    @Override public Class<Byte> getWriteType() { return Byte.class; }
+
     @Override
-    public Class<Byte> getDataType() {
-        return Byte.class;
+    public String getName() {
+        return "ZX-Spectrum Bus";
     }
 
     @Override
@@ -337,7 +340,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         }
         deferredAttachments.clear();
         decodedAttachments.clear();
-        Arrays.fill(attachedDevices, null);
+        Collections.fill(attachedDevices, null);
     }
 
     private void applyMemoryContention(int location) {
@@ -349,15 +352,15 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         }
     }
 
-    private void registerDevice(int lowPort, Context8080.CpuPortDevice device) {
-        Context8080.CpuPortDevice old = attachedDevices[lowPort];
+    private void registerDevice(int lowPort, DeviceContext<Integer, Integer> device) {
+        DeviceContext<Integer, Integer> old = attachedDevices.get(lowPort);
         if (old != null) {
             throw portConflict(lowPort, device, old);
         }
-        attachedDevices[lowPort] = device;
+        attachedDevices.set(lowPort, device);
     }
 
-    private IllegalStateException portConflict(int port, Context8080.CpuPortDevice requester, Context8080.CpuPortDevice owner) {
+    private IllegalStateException portConflict(int port, DeviceContext<Integer, Integer> requester, DeviceContext<Integer, Integer> owner) {
         String message = AbstractCpuPortContext.portConflictMessage("ZX Spectrum bus", port, requester, owner);
         LOGGER.warn(message);
         return new IllegalStateException(message);
@@ -377,11 +380,11 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     private static final class PortAttachment {
-        private final Context8080.CpuPortDevice device;
+        private final DeviceContext<Integer, Integer> device;
         private final IntPredicate reads;
         private final IntPredicate writes;
 
-        private PortAttachment(Context8080.CpuPortDevice device, IntPredicate reads, IntPredicate writes) {
+        private PortAttachment(DeviceContext<Integer, Integer> device, IntPredicate reads, IntPredicate writes) {
             this.device = Objects.requireNonNull(device);
             this.reads = Objects.requireNonNull(reads);
             this.writes = Objects.requireNonNull(writes);
@@ -396,7 +399,10 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
      * the Spectrum contention rules for that full address, and forwards it to every responding device.
      * Unclaimed reads use the floating bus.
      */
-    private class PortDispatcher implements Context8080.CpuPortDevice {
+    private class PortDispatcher implements DeviceContext<Integer, Integer> {
+        @Override public Class<Integer> getReadType() { return Integer.class; }
+        @Override public Class<Integer> getWriteType() { return Integer.class; }
+
         // Floating-bus reads observe the ULA value on the last T-state of the 4T I/O read cycle.
         // By the time readIO() reaches this bus dispatcher, frameCycles already points at the start of that cycle,
         // so sampling the ULA fetch position requires a +3 T-state offset.
@@ -408,44 +414,44 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         }
 
         @Override
-        public byte read(int portAddress) {
+        public Integer readData(int portAddress) {
             applyPortContention(portAddress);
-            Context8080.CpuPortDevice device = attachedDevices[lowPort];
-            int data = device == null ? 0xFF : device.read(portAddress) & 0xFF;
+            DeviceContext<Integer, Integer> device = attachedDevices.get(lowPort);
+            int data = device == null ? 0xFF : device.readData(portAddress) & 0xFF;
             boolean driven = device != null;
             // On an overlapping read (for example, ULA and AY), a low bit from either device wins.
             for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
                 if (attachment.reads.test(portAddress)) {
-                    data &= attachment.device.read(portAddress);
+                    data &= attachment.device.readData(portAddress);
                     driven = true;
                 }
             }
             if (driven) {
-                return (byte) data;
+                return data;
             }
             // applyPortContention() advances frameCycles through cpu.addCycles(), so sample from
             // the already-delayed clock position instead of adding the same wait states twice.
             long sampleCycle = (frameCycles + IO_READ_SAMPLE_OFFSET) % displayFrameTstates;
-            return readFloatingBus(sampleCycle);
+            return readFloatingBus(sampleCycle) & 0xFF;
         }
 
         @Override
-        public void write(int portAddress, byte data) {
+        public void writeData(int portAddress, Integer data) {
             applyPortContention(portAddress);
-            Context8080.CpuPortDevice device = attachedDevices[lowPort];
+            DeviceContext<Integer, Integer> device = attachedDevices.get(lowPort);
             if (device != null) {
-                device.write(portAddress, data);
+                device.writeData(portAddress, data);
             }
             for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
                 if (attachment.writes.test(portAddress)) {
-                    attachment.device.write(portAddress, data);
+                    attachment.device.writeData(portAddress, data);
                 }
             }
         }
 
         @Override
         public String getName() {
-            return "ZX-Spectrum Bus";
+            return ZxSpectrumBusImpl.this.getName();
         }
 
         private void applyPortContention(int portAddress) {

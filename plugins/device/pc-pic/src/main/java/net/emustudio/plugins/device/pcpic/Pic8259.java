@@ -8,6 +8,11 @@ import net.emustudio.plugins.device.pcpic.api.PicContext;
  * Single 8259A with edge-triggered inputs.
  */
 final class Pic8259 implements PicContext {
+    @Override
+    public String getName() {
+        return "Intel 8259A PIC";
+    }
+
     String snapshot() {
         return String.format("Vector base        %02Xh%nRequest (IRR)      %02Xh%n"
                 + "Mask (IMR)         %02Xh%nIn service (ISR)   %02Xh", base, request, mask, service);
@@ -53,7 +58,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public int read(int port) {
+    public Integer readData(int port) {
         if ((port & 1) != 0) return mask;
         if (poll) {
             poll = false;
@@ -64,7 +69,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public void write(int port, int value) {
+    public void writeData(int port, Integer value) {
         if ((port & 1) != 0) {
             switch (phase) {
                 case 2:

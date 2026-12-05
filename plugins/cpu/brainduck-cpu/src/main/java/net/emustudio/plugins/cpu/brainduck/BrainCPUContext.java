@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 public interface BrainCPUContext extends CPUContext {
-    void attachDevice(DeviceContext<Byte> device);
+    void attachDevice(DeviceContext<Byte, Byte> device);
 
     void detachDevice();
 }

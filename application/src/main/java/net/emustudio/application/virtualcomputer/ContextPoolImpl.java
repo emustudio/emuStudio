@@ -104,9 +104,14 @@ public class ContextPoolImpl implements ContextPool {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <D> DeviceContext<D> getDevice(long pluginID, Class<D> dataType) throws ContextNotFoundException {
-        return get(pluginID, DeviceContext.class, -1,
-                device -> checkDataType("device data", dataType, device.getDataType()));
+    public <R, W> DeviceContext<R, W> getDevice(long pluginID, Class<R> readType, Class<W> writeType, int index)
+            throws ContextNotFoundException {
+        Objects.requireNonNull(readType);
+        Objects.requireNonNull(writeType);
+        return get(pluginID, DeviceContext.class, index, device -> {
+            checkDataType("device read", readType, device.getReadType());
+            checkDataType("device write", writeType, device.getWriteType());
+        });
     }
 
     private <T extends Context> T get(long pluginID, Class<T> contextInterface, int index, ContextCheck<T> check)
@@ -135,7 +140,7 @@ public class ContextPoolImpl implements ContextPool {
             check.validate(resolved);
             LOGGER.debug("Found context with index {}", currentIndex);
             if (startup != null && owner.isPresent() && owner.get() != pluginID) {
-                startup.add(pluginID, owner.get(), contextInterface);
+                startup.add(pluginID, owner.get(), contextInterface, resolved.getName());
             }
             return resolved;
         }
@@ -215,9 +220,9 @@ public class ContextPoolImpl implements ContextPool {
             this.pluginNames = pluginNames;
         }
 
-        private void add(long requester, long provider, Class<? extends Context> contextInterface) {
+        private void add(long requester, long provider, Class<? extends Context> contextInterface, String contextName) {
             connections.add(pluginNames.apply(requester) + " -> " + pluginNames.apply(provider)
-                    + " (" + contextInterface.getSimpleName() + ")");
+                    + " (" + contextInterface.getSimpleName() + ": " + contextName + ")");
         }
 
         String describe() {

@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.audio.SamplePlayer;
+import net.emustudio.emulib.io.audio.SamplePlayer;
 import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;

@@ -19,18 +19,19 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.fail;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 
 public class DeviceImplTest {
     @Test public void originalBoardUsesConnectedContextToString() throws Exception {
-        assertOriginalIdentity(new ByteDevice(), "Byte peripheral");
+        assertOriginalIdentity(new ByteDevice());
     }
 
     @Test public void originalBoardWithoutAConnectedContextShowsUnknown() throws Exception {
-        assertOriginalIdentity(null, "unknown");
+        assertOriginalIdentity(null);
     }
 
-    private void assertOriginalIdentity(DeviceContext<Byte> connected, String name) throws Exception {
+    private void assertOriginalIdentity(DeviceContext<Byte, Byte> connected) throws Exception {
         PluginSettings settings = createNiceMock(PluginSettings.class);
         expect(settings.getString("boardType")).andReturn(Optional.of("88-PIO"));
         expect(settings.getInt("basePort")).andReturn(Optional.of(4));
@@ -41,18 +42,18 @@ public class DeviceImplTest {
         ContextPool pool = createNiceMock(ContextPool.class);
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         if (connected == null) {
-            expect(pool.get(0, DeviceContext.class)).andThrow(new ContextNotFoundException("No peripheral"));
+            expect(pool.getDevice(0, Byte.class, Byte.class)).andThrow(new ContextNotFoundException("No peripheral"));
         } else {
-            expect(pool.get(0, DeviceContext.class)).andReturn(connected);
+            expect(pool.getDevice(0, Byte.class, Byte.class)).andReturn(connected);
         }
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         expect(api.getContextPool()).andReturn(pool).anyTimes();
         replay(settings, cpu, pool, api);
         DeviceImpl device = new DeviceImpl(0, api, settings);
         device.initialize();
-        assertEquals(name, device.getAttachedDeviceId());
+        assertSame(connected, device.getAttachedDevice());
         device.destroy();
-        assertEquals("unknown", device.getAttachedDeviceId());
+        assertNull(device.getAttachedDevice());
         verify(settings, cpu, pool);
     }
 
@@ -64,31 +65,33 @@ public class DeviceImplTest {
         expect(api.getContextPool()).andReturn(pool).anyTimes();
         replay(pool, api);
         DeviceImpl device = new DeviceImpl(0, api, PluginSettings.UNAVAILABLE);
-        assertEquals("unknown", device.getAttachedDeviceId());
+        assertNull(device.getAttachedDevice());
         Peripheral peripheral = new Peripheral();
         PioContext board = registered.getValue();
         board.attachPeripheral(peripheral);
-        assertEquals("Pin peripheral", device.getAttachedDeviceId());
+        assertSame(peripheral, device.getAttachedDevice());
         board.detachPeripheral(new Peripheral());
-        assertEquals("Pin peripheral", device.getAttachedDeviceId());
+        assertSame(peripheral, device.getAttachedDevice());
         board.detachPeripheral(peripheral);
-        assertEquals("unknown", device.getAttachedDeviceId());
+        assertNull(device.getAttachedDevice());
         device.destroy();
         verify(pool);
     }
 
-    private static class ByteDevice implements DeviceContext<Byte> {
-        @Override public Byte readData() { return 0; }
-        @Override public void writeData(Byte data) { }
-        @Override public Class<Byte> getDataType() { return Byte.class; }
-        @Override public String toString() { return "Byte peripheral"; }
+    private static class ByteDevice implements DeviceContext<Byte, Byte> {
+        @Override public Class<Byte> getReadType() { return Byte.class; }
+        @Override public Class<Byte> getWriteType() { return Byte.class; }
+
+        @Override public Byte readData(int address) { return (byte) 0; }
+        @Override public void writeData(int address, Byte data) { }
+        @Override public String getName() { return "Byte peripheral"; }
     }
 
     private static class Peripheral implements PioContext.Peripheral {
         @Override public void outputChanged(int channel, int data, int mask) { }
         @Override public void controlOutputChanged(int channel, boolean high) { }
         @Override public void reset() { }
-        @Override public String toString() { return "Pin peripheral"; }
+        @Override public String getName() { return "Pin peripheral"; }
     }
 
     @Test public void statusAndSettingsAreSupportedTogether() {
@@ -129,7 +132,7 @@ public class DeviceImplTest {
         expect(settings.getInt("interruptVector")).andReturn(Optional.of(3));
         emptyByDefault(settings);
         Context8080 cpu = createStrictMock(Context8080.class);
-        Capture<Context8080.CpuPortDevice> ports = newCapture();
+        Capture<DeviceContext<Integer, Integer>> ports = newCapture();
         expect(cpu.attachDevice(eq(4), capture(ports))).andReturn(true);
         expect(cpu.attachDevice(eq(5), anyObject())).andReturn(true);
         expect(cpu.isInterruptSupported()).andReturn(true);
@@ -142,8 +145,8 @@ public class DeviceImplTest {
         replay(settings, cpu, pool, api);
         DeviceImpl device = new DeviceImpl(0, api, settings);
         device.initialize();
-        ports.getValue().write(4, (byte) 2);
-        ((PioUnit) ports.getValue()).writeData((byte) 42);
+        ports.getValue().writeData(4, 2);
+        ((PioUnit) ports.getValue()).strobeInput(42);
         device.destroy();
         verify(settings, cpu);
     }

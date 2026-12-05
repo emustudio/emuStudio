@@ -42,38 +42,38 @@ public class SpaceInvadersHardwareTest {
     public void soundPortsTriggerOnlyOnRisingEdges() {
         RecordingSound sound = new RecordingSound();
         SpaceInvadersHardware hardware = new SpaceInvadersHardware(sound);
-        hardware.write(3, (byte) 0x3E);
-        hardware.write(3, (byte) 0x3E);
-        hardware.write(5, (byte) 0x1F);
-        hardware.write(5, (byte) 0x1F);
+        hardware.writeData(3, 0x3E);
+        hardware.writeData(3, 0x3E);
+        hardware.writeData(5, 0x1F);
+        hardware.writeData(5, 0x1F);
         assertEquals(Arrays.asList(SHOT, PLAYER_HIT, INVADER_HIT, BONUS,
                 FLEET_1, FLEET_2, FLEET_3, FLEET_4, UFO_HIT), sound.played);
 
-        hardware.write(3, (byte) 0x20);
-        hardware.write(3, (byte) 0x22);
+        hardware.writeData(3, 0x20);
+        hardware.writeData(3, 0x22);
         assertEquals(SHOT, sound.played.get(9));
         // Reading port 3 remains the shifter even when writing it controls sound.
-        hardware.write(4, (byte) 0xAA);
-        hardware.write(4, (byte) 0xCC);
-        hardware.write(2, (byte) 3);
-        assertEquals(0x65, hardware.read(3) & 0xFF);
+        hardware.writeData(4, 0xAA);
+        hardware.writeData(4, 0xCC);
+        hardware.writeData(2, 3);
+        assertEquals(0x65, hardware.readData(3).intValue() & 0xFF);
     }
 
     @Test
     public void ufoLoopsUntilClearedAndMuteStopsAllSounds() {
         RecordingSound sound = new RecordingSound();
         SpaceInvadersHardware hardware = new SpaceInvadersHardware(sound);
-        hardware.write(3, (byte) 0x21);
-        hardware.write(3, (byte) 0x21);
+        hardware.writeData(3, 0x21);
+        hardware.writeData(3, 0x21);
         assertEquals(1, sound.loops);
-        hardware.write(3, (byte) 0x20);
+        hardware.writeData(3, 0x20);
         assertEquals(1, sound.ufoStops);
-        hardware.write(3, (byte) 0x21);
-        hardware.write(3, (byte) 0x01);
+        hardware.writeData(3, 0x21);
+        hardware.writeData(3, 0x01);
         assertEquals(1, sound.stops);
-        hardware.write(5, (byte) 0x1F);
+        hardware.writeData(5, 0x1F);
         assertEquals(Arrays.asList(UFO, UFO), sound.played);
-        hardware.write(3, (byte) 0x21);
+        hardware.writeData(3, 0x21);
         assertEquals(3, sound.loops);
     }
 
@@ -81,36 +81,36 @@ public class SpaceInvadersHardwareTest {
     public void resetStopsAudioAndClearsSoundLatches() {
         RecordingSound sound = new RecordingSound();
         SpaceInvadersHardware hardware = new SpaceInvadersHardware(sound);
-        hardware.write(3, (byte) 0x22);
-        hardware.write(5, (byte) 0x01);
+        hardware.writeData(3, 0x22);
+        hardware.writeData(5, 0x01);
         hardware.reset();
-        hardware.write(5, (byte) 0x10);
+        hardware.writeData(5, 0x10);
         assertEquals(1, sound.stops);
         assertEquals(Arrays.asList(SHOT, FLEET_1), sound.played);
-        hardware.write(3, (byte) 0x22);
-        hardware.write(5, (byte) 0x01);
+        hardware.writeData(3, 0x22);
+        hardware.writeData(5, 0x01);
         assertEquals(Arrays.asList(SHOT, FLEET_1, SHOT, FLEET_1), sound.played);
     }
 
     @Test
     public void shiftsTwoWrittenBytesBySelectedAmount() {
         SpaceInvadersHardware hardware = new SpaceInvadersHardware();
-        hardware.write(4, (byte) 0xAA);
-        hardware.write(4, (byte) 0xCC);
-        hardware.write(2, (byte) 3);
+        hardware.writeData(4, 0xAA);
+        hardware.writeData(4, 0xCC);
+        hardware.writeData(2, 3);
 
-        assertEquals(0x65, hardware.read(3) & 0xFF);
+        assertEquals(0x65, hardware.readData(3).intValue() & 0xFF);
     }
 
     @Test
     public void mapsMomentaryInputBits() {
         SpaceInvadersHardware hardware = new SpaceInvadersHardware();
-        assertEquals(SpaceInvadersHardware.ALWAYS_ON, hardware.read(1) & 0xFF);
+        assertEquals(SpaceInvadersHardware.ALWAYS_ON, hardware.readData(1).intValue() & 0xFF);
         hardware.setInput1(SpaceInvadersHardware.COIN, true);
         hardware.setInput1(SpaceInvadersHardware.LEFT, true);
-        assertEquals(0x29, hardware.read(1) & 0xFF);
+        assertEquals(0x29, hardware.readData(1).intValue() & 0xFF);
         hardware.setInput1(SpaceInvadersHardware.COIN, false);
-        assertEquals(0x28, hardware.read(1) & 0xFF);
+        assertEquals(0x28, hardware.readData(1).intValue() & 0xFF);
     }
 
     @SuppressWarnings("unchecked")

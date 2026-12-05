@@ -6,7 +6,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import org.easymock.Capture;
@@ -82,9 +82,11 @@ public class DeviceImplTest {
     @Test
     public void rendersSignedLittleEndianSamplesAndSilenceForBothDisabledLevels() throws Exception {
         SpeakerContext speaker = createSpeakerWithSink(Optional.empty());
+        assertEquals(Void.class, speaker.getReadType());
+        assertEquals(SpeakerContext.Signal.class, speaker.getWriteType());
         speaker.setClockKhz(48); // One frame per input cycle.
 
-        speaker.advance(64, true, true);
+        speaker.writeData(0, new SpeakerContext.Signal(64, true, true));
         speaker.advance(64, true, false);
         speaker.advance(64, false, true);
         speaker.advance(64, false, false);

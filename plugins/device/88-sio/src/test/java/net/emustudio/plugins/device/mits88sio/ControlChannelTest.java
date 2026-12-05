@@ -16,7 +16,7 @@ public class ControlChannelTest {
         replay(uart);
 
         ControlChannel channel = new ControlChannel(uart);
-        assertEquals(2, channel.read(0) & 0xFF);
+        assertEquals(2, channel.readData(0).intValue());
     }
 
     @Test
@@ -26,7 +26,7 @@ public class ControlChannelTest {
         replay(uart);
 
         ControlChannel channel = new ControlChannel(uart);
-        assertEquals(0x23, channel.read(0xFF) & 0xFF);
+        assertEquals(0x23, channel.readData(0xFF).intValue());
     }
 
     @Test
@@ -37,7 +37,7 @@ public class ControlChannelTest {
         replay(uart);
 
         ControlChannel channel = new ControlChannel(uart);
-        channel.write(0, (byte) 2);
+        channel.writeData(0, 2);
 
         verify(uart);
     }
@@ -50,27 +50,18 @@ public class ControlChannelTest {
         replay(uart);
 
         ControlChannel channel = new ControlChannel(uart);
-        channel.write(0x10, (byte) 0x55);
+        channel.writeData(0x10, 0x55);
 
         verify(uart);
     }
 
     @Test
-    public void testGetNameReturnsToString() {
+    public void testGetName() {
         UART uart = niceMock(UART.class);
         replay(uart);
 
         ControlChannel channel = new ControlChannel(uart);
-        assertEquals(channel.toString(), channel.getName());
-    }
-
-    @Test
-    public void testToStringContainsSIO() {
-        UART uart = niceMock(UART.class);
-        replay(uart);
-
-        ControlChannel channel = new ControlChannel(uart);
-        assertEquals("88-SIO Control Channel", channel.toString());
+        assertEquals("88-SIO Control Channel", channel.getName());
     }
 
     @Test(expected = NullPointerException.class)

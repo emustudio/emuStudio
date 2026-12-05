@@ -87,7 +87,7 @@ public class PaperTapeGuiTest {
             assertEquals(Optional.of(input), tape.getReaderPath());
             button(window, "Refresh").doClick();
             assertEquals(input, list.getSelectedValue());
-            assertEquals(1, tape.read(PaperTapeUnit.DATA_PORT));
+            assertEquals(1, tape.readData(PaperTapeUnit.DATA_PORT).intValue());
             button(window, "Rewind").doClick();
             assertEquals(0, tape.getReaderPosition());
             button(window, "Eject").doClick();
@@ -106,12 +106,12 @@ public class PaperTapeGuiTest {
             createWindow();
             window.refresh();
             assertEquals(0, tape.getReaderPosition());
-            assertEquals(42, tape.read(PaperTapeUnit.DATA_PORT));
+            assertEquals(42, tape.readData(PaperTapeUnit.DATA_PORT).intValue());
             window.refresh();
             JProgressBar progress = components(window, JProgressBar.class).get(0);
             assertEquals("1 / 1 bytes", progress.getString());
             assertEquals(1, progress.getValue());
-            assertEquals(0x1A, tape.read(PaperTapeUnit.DATA_PORT));
+            assertEquals(0x1A, tape.readData(PaperTapeUnit.DATA_PORT).intValue());
         });
     }
 
@@ -124,7 +124,7 @@ public class PaperTapeGuiTest {
             createWindow();
             button(window, "Save tape").doClick();
             assertTrue(button(window, "Close output").isEnabled());
-            tape.write(PaperTapeUnit.DATA_PORT, (byte) 0xFE);
+            tape.writeData(PaperTapeUnit.DATA_PORT, 0xFE);
             button(window, "Close output").doClick();
             assertTrue(tape.getPunchPath().isEmpty());
             assertFalse(button(window, "Close output").isEnabled());

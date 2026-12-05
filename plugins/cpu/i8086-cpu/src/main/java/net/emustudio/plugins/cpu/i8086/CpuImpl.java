@@ -159,6 +159,11 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     @Override public AutoCloseable observe(Observer observer, Capture capture) { return debugger.observe(observer, capture); }
 
     private final class Context extends AbstractCPUContext implements Context8086, Context8086.Bus {
+        @Override
+        public String getName() {
+            return "Intel 8086/8088 CPU";
+        }
+
         @Override public void signalNonMaskableInterrupt() { processor.requestNonMaskableInterrupt(); }
 
         @Override public void attachBus(Bus next) {

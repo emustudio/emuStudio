@@ -173,12 +173,12 @@ final class XtBoard implements Context8086.Bus {
 
     @Override
     public int readPort(int port) {
-        if (port < 0x10) return dma.read(port);
-        if (port >= 0x20 && port <= 0x21) return pic.read(port - 0x20);
-        if (port >= 0x40 && port <= 0x43) return pit.read(port - 0x40);
-        if (video.accepts(port)) return video.read(port);
-        if (port >= 0x3f0 && port <= 0x3f7) return floppy.read(port);
-        if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.read(port);
+        if (port < 0x10) return dma.readData(port);
+        if (port >= 0x20 && port <= 0x21) return pic.readData(port - 0x20);
+        if (port >= 0x40 && port <= 0x43) return pit.readData(port - 0x40);
+        if (video.accepts(port)) return video.readData(port);
+        if (port >= 0x3f0 && port <= 0x3f7) return floppy.readData(port);
+        if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.readData(port);
         switch (port) {
             case 0x60:
                 return readPortA(ppiMode, ppiB, ppiA);
@@ -204,15 +204,15 @@ final class XtBoard implements Context8086.Bus {
 
     @Override
     public void writePort(int port, int value) {
-        if (port < 0x10) dma.write(port, value);
+        if (port < 0x10) dma.writeData(port, value);
         else if (port >= 0x80 && port <= 0x87) {
             int channel = DMA_PAGES[port & 7];
             if (channel >= 0) dma.setPage(channel, value);
-        } else if (port >= 0x20 && port <= 0x21) pic.write(port - 0x20, value);
-        else if (port >= 0x40 && port <= 0x43) pit.write(port - 0x40, value);
-        else if (video.accepts(port)) video.write(port, value);
-        else if (port >= 0x3f0 && port <= 0x3f7) floppy.write(port, value);
-        else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.write(port, value);
+        } else if (port >= 0x20 && port <= 0x21) pic.writeData(port - 0x20, value);
+        else if (port >= 0x40 && port <= 0x43) pit.writeData(port - 0x40, value);
+        else if (video.accepts(port)) video.writeData(port, value);
+        else if (port >= 0x3f0 && port <= 0x3f7) floppy.writeData(port, value);
+        else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.writeData(port, value);
         else if (port == 0x60) ppiA = value;
         else if (port == 0x61) {
             ppiB = value;

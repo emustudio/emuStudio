@@ -48,7 +48,7 @@ public class EmulatorEngine {
     }
 
     private static Object inspect(AbstractTapeContext tape, int at) {
-        TapeSymbol value = tape.getSymbolAt(at).orElse(TapeSymbol.EMPTY);
+        TapeSymbol value = tape.readData(at).orElse(TapeSymbol.EMPTY);
         return value.type == TapeSymbol.Type.NUMBER ? value.number : value.string;
     }
 
@@ -65,7 +65,7 @@ public class EmulatorEngine {
         int position = 0;
         inputTape.clear();
         for (RamValue input : memory.getInputs()) {
-            inputTape.setSymbolAt(position++, toSymbol(input));
+            inputTape.writeData(position++, toSymbol(input));
         }
         storageTape.clear();
         outputTape.clear();
@@ -91,21 +91,21 @@ public class EmulatorEngine {
     }
 
     private Optional<TapeSymbol> readStorage(int at) {
-        Optional<TapeSymbol> value = storageTape.getSymbolAt(at);
+        Optional<TapeSymbol> value = storageTape.readData(at);
         value.ifPresent(symbol -> debugger.tapeAccess("storage", at, symbol, symbol, false));
         return value;
     }
 
     private void writeStorage(int at, TapeSymbol value) {
-        TapeSymbol before = debugger.isCapturing() ? storageTape.getSymbolAt(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
-        storageTape.setSymbolAt(at, value);
+        TapeSymbol before = debugger.isCapturing() ? storageTape.readData(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
+        storageTape.writeData(at, value);
         debugger.tapeAccess("storage", at, before, value, true);
     }
 
     private void writeOutput(TapeSymbol value) {
         int at = outputTape.getHeadPosition();
-        TapeSymbol before = debugger.isCapturing() ? outputTape.getSymbolAt(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
-        outputTape.writeData(value);
+        TapeSymbol before = debugger.isCapturing() ? outputTape.readData(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
+        outputTape.writeHead(value);
         debugger.tapeAccess("output", at, before, value, true);
     }
 
@@ -117,7 +117,7 @@ public class EmulatorEngine {
 
         switch (instruction.getOpcode()) {
             case READ:
-                TapeSymbol input = inputTape.readData();
+                TapeSymbol input = inputTape.readHead();
                 debugger.tapeAccess("input", inputTape.getHeadPosition(), input, input, false);
                 inputTape.moveRight();
                 getRegisterNumber(instruction).ifPresent(r -> writeStorage(r, input));

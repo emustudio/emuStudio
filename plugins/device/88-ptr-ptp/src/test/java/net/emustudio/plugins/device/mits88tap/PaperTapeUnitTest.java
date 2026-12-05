@@ -26,12 +26,12 @@ public class PaperTapeUnitTest {
         unit.attachReader(input);
 
         for (byte expected : tape) {
-            assertEquals(3, unit.read(PaperTapeUnit.STATUS_PORT) & 0xFF);
-            assertEquals(expected & 0xFF, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
+            assertEquals(3, unit.readData(PaperTapeUnit.STATUS_PORT).intValue() & 0xFF);
+            assertEquals(expected & 0xFF, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
         }
-        assertEquals(0x1A, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
-        assertEquals(2, unit.read(PaperTapeUnit.STATUS_PORT) & 0xFF);
-        assertEquals(0, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
+        assertEquals(0x1A, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
+        assertEquals(2, unit.readData(PaperTapeUnit.STATUS_PORT).intValue() & 0xFF);
+        assertEquals(0, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
     }
 
     @Test
@@ -40,9 +40,9 @@ public class PaperTapeUnitTest {
         Files.write(input, new byte[]{1, 2});
         PaperTapeUnit unit = new PaperTapeUnit();
         unit.attachReader(input);
-        assertEquals(1, unit.read(PaperTapeUnit.DATA_PORT));
+        assertEquals(1, unit.readData(PaperTapeUnit.DATA_PORT).intValue());
         unit.rewindReader();
-        assertEquals(1, unit.read(PaperTapeUnit.DATA_PORT));
+        assertEquals(1, unit.readData(PaperTapeUnit.DATA_PORT).intValue());
     }
 
     @Test
@@ -50,8 +50,8 @@ public class PaperTapeUnitTest {
         Path output = temporaryFolder.newFile("output.pt").toPath();
         PaperTapeUnit unit = new PaperTapeUnit();
         unit.attachPunch(output);
-        unit.write(PaperTapeUnit.DATA_PORT, (byte) 0x10);
-        unit.write(PaperTapeUnit.DATA_PORT, (byte) 0xFE);
+        unit.writeData(PaperTapeUnit.DATA_PORT, 0x10);
+        unit.writeData(PaperTapeUnit.DATA_PORT, 0xFE);
         unit.detachPunch();
 
         assertArrayEquals(new byte[]{0x10, (byte) 0xFE}, Files.readAllBytes(output));
@@ -60,9 +60,9 @@ public class PaperTapeUnitTest {
     @Test
     public void testUnattachedReaderIsIdleAndPunchWritesAreIgnored() {
         PaperTapeUnit unit = new PaperTapeUnit();
-        assertEquals(2, unit.read(PaperTapeUnit.STATUS_PORT) & 0xFF);
-        assertEquals(0, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
-        unit.write(PaperTapeUnit.DATA_PORT, (byte) 1);
+        assertEquals(2, unit.readData(PaperTapeUnit.STATUS_PORT).intValue() & 0xFF);
+        assertEquals(0, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
+        unit.writeData(PaperTapeUnit.DATA_PORT, 1);
     }
 
     @Test
@@ -70,9 +70,9 @@ public class PaperTapeUnitTest {
         Path input = temporaryFolder.newFile("empty.pt").toPath();
         PaperTapeUnit unit = new PaperTapeUnit();
         unit.attachReader(input);
-        assertEquals(0x1A, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
-        unit.write(PaperTapeUnit.STATUS_PORT, (byte) 3);
-        assertEquals(3, unit.read(PaperTapeUnit.STATUS_PORT) & 0xFF);
-        assertEquals(0x1A, unit.read(PaperTapeUnit.DATA_PORT) & 0xFF);
+        assertEquals(0x1A, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
+        unit.writeData(PaperTapeUnit.STATUS_PORT, 3);
+        assertEquals(3, unit.readData(PaperTapeUnit.STATUS_PORT).intValue() & 0xFF);
+        assertEquals(0x1A, unit.readData(PaperTapeUnit.DATA_PORT).intValue() & 0xFF);
     }
 }

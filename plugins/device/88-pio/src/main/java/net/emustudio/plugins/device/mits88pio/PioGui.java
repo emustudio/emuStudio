@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 
@@ -16,7 +17,7 @@ final class PioGui extends DialogBase {
     private final PioUnit pio;
     private final PioBoard board;
     private final int basePort;
-    private final Supplier<String> attachedDeviceId;
+    private final Supplier<Context> attachedDevice;
     private final JComboBox<String> channels = new JComboBox<>();
     private final JTextField device = new JTextField();
     private final JLabel flags = new JLabel();
@@ -28,13 +29,13 @@ final class PioGui extends DialogBase {
     private final JCheckBox ready;
     private final Timer timer = new Timer(100, event -> refresh());
 
-    PioGui(JFrame parent, PioUnit pio, PioBoard board, int basePort, GUI gui, Supplier<String> attachedDeviceId) {
+    PioGui(JFrame parent, PioUnit pio, PioBoard board, int basePort, GUI gui, Supplier<Context> attachedDevice) {
         super(parent, board == null ? "MITS 88-PIO" : "MITS 88-4PIO", false);
         this.gui = gui;
         this.pio = pio;
         this.board = board;
         this.basePort = basePort;
-        this.attachedDeviceId = attachedDeviceId;
+        this.attachedDevice = attachedDevice;
         ready = board == null ? new JCheckBox("Output device ready") : null;
         if (board != null) {
             for (int channel = 0; channel < board.getChannelCount(); channel++) {
@@ -102,7 +103,7 @@ final class PioGui extends DialogBase {
             strobeInput.addActionListener(event -> {
                 try {
                     inputValue.commitEdit();
-                    pio.writeData(((Number) inputValue.getValue()).byteValue());
+                    pio.strobeInput(((Number) inputValue.getValue()).intValue());
                     refresh();
                 } catch (ParseException e) {
                     inputValue.requestFocusInWindow();
@@ -121,10 +122,11 @@ final class PioGui extends DialogBase {
     }
 
     void refresh() {
-        device.setText(attachedDeviceId.get());
+        Context connected = attachedDevice.get();
+        device.setText(connected == null ? "unknown" : connected.getName());
         if (board == null) {
             synchronized (pio) {
-                int status = pio.read(basePort) & 255; // Status reads do not acknowledge input.
+                int status = pio.readData(basePort) & 255; // Status reads do not acknowledge input.
                 flags.setText(((status & 1) != 0 ? "R" : ".") + " " + ((status & 2) != 0 ? "D" : "."));
                 control.setText(hex(status));
                 enables.setText(hex(pio.getEnables()));

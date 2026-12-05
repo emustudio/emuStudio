@@ -13,8 +13,8 @@ public class BrainCPUContextImplTest {
     @Test
     public void testWriteToDeviceWithAttachedDevice() {
         BrainCPUContextImpl context = new BrainCPUContextImpl();
-        DeviceContext<Byte> device = createMock(DeviceContext.class);
-        device.writeData((byte) 42);
+        DeviceContext<Byte, Byte> device = createMock(DeviceContext.class);
+        device.writeData(0, (byte) 42);
         expectLastCall().once();
         replay(device);
 
@@ -32,8 +32,8 @@ public class BrainCPUContextImplTest {
     @Test
     public void testReadFromDeviceWithAttachedDevice() {
         BrainCPUContextImpl context = new BrainCPUContextImpl();
-        DeviceContext<Byte> device = createMock(DeviceContext.class);
-        expect(device.readData()).andReturn((byte) 42).once();
+        DeviceContext<Byte, Byte> device = createMock(DeviceContext.class);
+        expect(device.readData(0)).andReturn((byte) 42).once();
         replay(device);
 
         context.attachDevice(device);
@@ -50,8 +50,8 @@ public class BrainCPUContextImplTest {
     @Test
     public void testReadFromDeviceReturnsNull() {
         BrainCPUContextImpl context = new BrainCPUContextImpl();
-        DeviceContext<Byte> device = createMock(DeviceContext.class);
-        expect(device.readData()).andReturn(null).once();
+        DeviceContext<Byte, Byte> device = createMock(DeviceContext.class);
+        expect(device.readData(0)).andReturn(null).once();
         replay(device);
 
         context.attachDevice(device);
@@ -62,7 +62,7 @@ public class BrainCPUContextImplTest {
     @Test
     public void testDetachDevice() {
         BrainCPUContextImpl context = new BrainCPUContextImpl();
-        DeviceContext<Byte> device = createMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> device = createMock(DeviceContext.class);
         replay(device);
 
         context.attachDevice(device);
@@ -88,7 +88,7 @@ public class BrainCPUContextImplTest {
     @Test
     public void testWriteAfterDetach() {
         BrainCPUContextImpl context = new BrainCPUContextImpl();
-        DeviceContext<Byte> device = createMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> device = createMock(DeviceContext.class);
         replay(device);
 
         context.attachDevice(device);

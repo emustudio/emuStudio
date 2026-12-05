@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 
 import java.io.IOException;
@@ -12,7 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
-public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTapeContext, AutoCloseable {
+public final class PaperTapeUnit implements PaperTapeContext, AutoCloseable {
     public static final int STATUS_PORT = 0x12;
     public static final int DATA_PORT = 0x13;
     private static final int CAN_READ = 0x01;
@@ -37,24 +36,24 @@ public final class PaperTapeUnit implements Context8080.CpuPortDevice, PaperTape
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         int port = portAddress & 0xFF;
         if (port == ports.status) {
-            return (byte) (CAN_WRITE | (readerData != null && !endOfTape ? CAN_READ : 0));
+            return CAN_WRITE | (readerData != null && !endOfTape ? CAN_READ : 0);
         }
         if (port == ports.data) {
-            return readTape();
+            return readTape() & 0xFF;
         }
-        return (byte) 0xFF;
+        return 0xFF;
     }
 
     @Override
-    public synchronized void write(int portAddress, byte data) {
+    public synchronized void writeData(int portAddress, Integer data) {
         int port = portAddress & 0xFF;
         if (port == ports.status && (data & 0xFF) == RESET) {
             endOfTape = false;
         } else if (port == ports.data) {
-            writeTape(data);
+            writeTape(data.byteValue());
         }
     }
 

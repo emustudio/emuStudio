@@ -2,12 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcspeaker.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 /**
  * Consumes the sampled digital line presented to a PC speaker.
  */
-public interface SpeakerContext extends Context {
+public interface SpeakerContext extends DeviceContext<Void, SpeakerContext.Signal> {
+    @Override default Class<Void> getReadType() { return Void.class; }
+    @Override default Class<Signal> getWriteType() { return Signal.class; }
+
+    @Override
+    default Void readData(int address) {
+        throw new UnsupportedOperationException("The PC speaker only accepts input");
+    }
+
+    /** Supplies a digital sample and its duration to the speaker at address 0. */
+    @Override
+    default void writeData(int address, Signal signal) {
+        advance(signal.cycles, signal.enabled, signal.level);
+    }
+
     /**
      * Set the frequency of the clock driving {@link #advance}.
      *
@@ -23,4 +37,16 @@ public interface SpeakerContext extends Context {
      * @param level   current timer output
      */
     void advance(int cycles, boolean enabled, boolean level);
+    /** A digital speaker sample held for the specified number of input cycles. */
+    final class Signal {
+        private final int cycles;
+        private final boolean enabled;
+        private final boolean level;
+
+        public Signal(int cycles, boolean enabled, boolean level) {
+            this.cycles = cycles;
+            this.enabled = enabled;
+            this.level = level;
+        }
+    }
 }

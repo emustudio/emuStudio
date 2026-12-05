@@ -7,6 +7,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -27,14 +28,14 @@ import javax.swing.JFrame;
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final PioUnit pio;
     private final PioBoard fourPio;
-    private final Context8080.CpuPortDevice ports;
+    private final DeviceContext<Integer, Integer> ports;
     private final int portCount;
     private final int basePort;
     private final int interruptVector;
     private int attachedPorts;
     private final boolean guiSupported;
     private Context8080 cpu;
-    private DeviceContext<?> attachedDevice;
+    private DeviceContext<Byte, Byte> attachedDevice;
     private PioGui gui;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
@@ -54,7 +55,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         ports = originalPio ? pio : fourPio;
         portCount = originalPio ? 2 : fourPio.getPortCount();
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        if (originalPio) { applicationApi.getContextPool().register(pluginID, pio, DeviceContext.class); }
+        if (originalPio) { applicationApi.getContextPool().register(pluginID, pio.peripheral(), DeviceContext.class); }
         else { applicationApi.getContextPool().register(pluginID, fourPio, PioContext.class); }
     }
 
@@ -63,7 +64,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
         if (pio != null) {
             try {
-                attachedDevice = applicationApi.getContextPool().get(pluginID, DeviceContext.class);
+                attachedDevice = applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class);
             } catch (ContextNotFoundException e) {
                 attachedDevice = null;
             }
@@ -114,7 +115,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (guiSupported) {
             if (gui == null) {
-                gui = new PioGui(parent, pio, fourPio, basePort, applicationApi.getGUI(), this::getAttachedDeviceId);
+                gui = new PioGui(parent, pio, fourPio, basePort, applicationApi.getGUI(), this::getAttachedDevice);
             }
             gui.setVisible(true);
         }
@@ -125,9 +126,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         return guiSupported;
     }
 
-    String getAttachedDeviceId() {
-        Object device = fourPio == null ? attachedDevice : fourPio.getPeripheral();
-        return device == null ? "unknown" : device.toString();
+    Context getAttachedDevice() {
+        return fourPio == null ? attachedDevice : fourPio.getPeripheral();
     }
 
     @Override

@@ -2,12 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcpic.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 /**
- * One programmable 8259A interrupt controller. Access registers from the guest execution thread.
+ * One programmable 8259A interrupt controller.
+ * Address 0 accesses command/status, and address 1 accesses the mask. Access registers from the guest execution thread.
  */
-public interface PicContext extends Context {
+public interface PicContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
+
     /**
      * Latch a rising edge on an interrupt input.
      *
@@ -21,20 +25,4 @@ public interface PicContext extends Context {
      * @return interrupt vector, or {@code -1} when the CPU has no pending interrupt
      */
     int acknowledge();
-
-    /**
-     * Read a controller register.
-     *
-     * @param register 0 for command/status, 1 for the mask
-     * @return unsigned byte
-     */
-    int read(int register);
-
-    /**
-     * Write a controller register.
-     *
-     * @param register 0 for command, 1 for data
-     * @param value    unsigned byte
-     */
-    void write(int register, int value);
 }

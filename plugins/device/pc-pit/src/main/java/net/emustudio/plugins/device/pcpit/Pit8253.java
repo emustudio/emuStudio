@@ -8,6 +8,11 @@ import net.emustudio.plugins.device.pcpit.api.PitContext;
  * Three 8253 channels driven by the motherboard's PIT clock.
  */
 final class Pit8253 implements PitContext {
+    @Override
+    public String getName() {
+        return "Intel 8253 PIT";
+    }
+
     String snapshot() {
         StringBuilder text = new StringBuilder("Channel   Mode   Count\n");
         for (int channel = 0; channel < counters.length; channel++) {
@@ -29,12 +34,12 @@ final class Pit8253 implements PitContext {
     }
 
     @Override
-    public int read(int port) {
+    public Integer readData(int port) {
         return port == 3 ? 0xff : counters[port & 3].read();
     }
 
     @Override
-    public void write(int port, int value) {
+    public void writeData(int port, Integer value) {
         if (port != 3) counters[port & 3].write(value);
         else if ((value >>> 6) < 3) counters[value >>> 6].configure(value);
     }

@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
@@ -44,7 +45,10 @@ import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
  * <p>
  * 4)  Commands requiring parameters and returning results do not exist currently.
  */
-class PseudoContext implements Context8080.CpuPortDevice, Command.Control {
+class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     private ByteMemoryContext memory;
     private Context8080 cpu;
     private PaperTapeContext paperTape;
@@ -103,40 +107,35 @@ class PseudoContext implements Context8080.CpuPortDevice, Command.Control {
 
 
     @Override
-    public byte read(int portAddress) {
+    public Integer readData(int portAddress) {
         int lastCommandOrdinal = lastReadCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
             System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", lastCommandOrdinal);
             clearCommand();
         } else {
-            return COMMANDS_MAP.get(lastReadCommand.ordinal()).read(this);
+            return COMMANDS_MAP.get(lastReadCommand.ordinal()).read(this) & 0xFF;
         }
         return 0;
     }
 
     @Override
-    public void write(int portAddress, byte data) {
+    public void writeData(int portAddress, Integer data) {
         int lastCommandOrdinal = lastWriteCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
             if (!COMMANDS_MAP.containsKey(data & 0xFF)) {
                 System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", data);
             } else {
-                lastReadCommand = Commands.fromInt(data);
+                lastReadCommand = Commands.fromInt(data.byteValue());
                 lastWriteCommand = lastReadCommand;
                 COMMANDS_MAP.get(lastWriteCommand.ordinal()).start(this);
             }
         } else {
-            COMMANDS_MAP.get(lastCommandOrdinal).write(data, this);
+            COMMANDS_MAP.get(lastCommandOrdinal).write(data.byteValue(), this);
         }
     }
 
     @Override
     public String getName() {
-        return toString();
-    }
-
-    @Override
-    public String toString() {
         return "SIMH-pseudo context";
     }
 }

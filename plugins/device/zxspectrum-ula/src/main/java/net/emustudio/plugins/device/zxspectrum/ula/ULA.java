@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula;
 
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ReadWriteLockSupport;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
@@ -79,7 +79,10 @@ import static java.awt.event.KeyEvent.*;
  * </ul>
  */
 @ThreadSafe
-public class ULA implements Context8080.CpuPortDevice, KeyboardDispatcher.OnKeyListener {
+public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.OnKeyListener {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     private final static byte[] KEY_SHIFT = new byte[]{0, 1};
     private final static byte[] KEY_SYM_SHIFT = new byte[]{7, 2};
     @GuardedBy("keymapLock")
@@ -208,7 +211,7 @@ public class ULA implements Context8080.CpuPortDevice, KeyboardDispatcher.OnKeyL
         // On real hardware the tape EAR input is analog-mixed into the speaker output through
         // the ULA.  Emulate this by sampling the bus data (tape signal) and updating the beeper
         // whenever the tape level changes.
-        boolean tapeIn = (bus.readData() & 1) != 0;
+        boolean tapeIn = (bus.readData(0) & 1) != 0;
         if (tapeIn != lastTapeIn) {
             lastTapeIn = tapeIn;
             beeper.setLevel(lastEarOut, lastMicOut, lastTapeIn);
@@ -285,7 +288,7 @@ public class ULA implements Context8080.CpuPortDevice, KeyboardDispatcher.OnKeyL
     }
 
     @Override
-    public byte read(int portAddress) {
+    public Integer readData(int portAddress) {
         // A zero in one of the five lowest bits means that the corresponding key is pressed.
         // If more than one address line is made low, the result is the logical AND of all single inputs
 
@@ -313,24 +316,19 @@ public class ULA implements Context8080.CpuPortDevice, KeyboardDispatcher.OnKeyL
         }
 
         // LINE IN?
-        return (byte) (result | profile.earInputFrom(bus.readData()));
+        return (result | profile.earInputFrom(bus.readData(0))) & 0xFF;
     }
 
     @Override
-    public void write(int portAddress, byte data) {
-        this.borderColor = profile.borderColorFrom(data);
-        lastEarOut = profile.earOutputFrom(data);
-        lastMicOut = profile.micOutputFrom(data);
+    public void writeData(int portAddress, Integer data) {
+        this.borderColor = profile.borderColorFrom(data.byteValue());
+        lastEarOut = profile.earOutputFrom(data.byteValue());
+        lastMicOut = profile.micOutputFrom(data.byteValue());
         beeper.setLevel(lastEarOut, lastMicOut, lastTapeIn);
     }
 
     @Override
     public String getName() {
-        return toString();
-    }
-
-    @Override
-    public String toString() {
         return profile.displayName + " ULA";
     }
 

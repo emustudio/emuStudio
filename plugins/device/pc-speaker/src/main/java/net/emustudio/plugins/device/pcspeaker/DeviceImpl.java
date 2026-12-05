@@ -8,7 +8,7 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 
@@ -18,6 +18,11 @@ import javax.swing.*;
 @PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "PC speaker",
         description = "Renders the PC speaker input as PCM audio.")
 public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerContext {
+    @Override
+    public String getName() {
+        return "PC speaker";
+    }
+
     private static final int SAMPLE_RATE = 48000;
     private static final int PEAK_SAMPLE = 2600;
     private static final int MAX_VOLUME = 100;

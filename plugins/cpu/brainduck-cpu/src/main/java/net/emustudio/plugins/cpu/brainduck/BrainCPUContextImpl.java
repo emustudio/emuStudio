@@ -2,14 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.util.Objects;
 
 class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext {
+    @Override
+    public String getName() {
+        return "BrainDuck CPU";
+    }
+
 
     private volatile EmulatorEngine engine;
 
@@ -22,14 +27,14 @@ class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext 
         return engine == null ? -1 : engine.IP;
     }
 
-    private DeviceContext<Byte> device;
+    private DeviceContext<Byte, Byte> device;
 
     BrainCPUContextImpl() {
         device = null;
     }
 
     @Override
-    public void attachDevice(DeviceContext<Byte> device) {
+    public void attachDevice(DeviceContext<Byte, Byte> device) {
         this.device = Objects.requireNonNull(device);
     }
 
@@ -44,11 +49,11 @@ class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext 
      * @param data value that will be written into the device
      */
     public void writeToDevice(byte data) {
-        DeviceContext<Byte> tmp = device;
+        DeviceContext<Byte, Byte> tmp = device;
         if (tmp == null) {
             return;
         }
-        tmp.writeData(data);
+        tmp.writeData(0, data);
     }
 
     /**
@@ -60,11 +65,11 @@ class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext 
      * @return value from the device, or 0 if the device is null or there's anything
      */
     public byte readFromDevice() {
-        DeviceContext<Byte> tmp = device;
+        DeviceContext<Byte, Byte> tmp = device;
         if (tmp == null) {
             return 0;
         }
-        Byte value = tmp.readData();
+        Byte value = tmp.readData(0);
         return (value == null) ? 0 : value;
     }
 

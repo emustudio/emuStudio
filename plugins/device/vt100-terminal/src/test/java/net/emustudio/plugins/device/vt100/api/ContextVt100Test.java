@@ -57,13 +57,13 @@ public class ContextVt100Test {
         replay(display);
 
         context.setDisplay(display);
-        context.writeData((byte) 0xFF);
+        context.writeData(0, (byte) 0xFF);
         verify(display);
     }
 
     @Test
-    public void testGetDataTypeIsByte() {
-        assertEquals(Byte.class, context.getDataType());
+    public void testGetNameIsByte() {
+        assertEquals("VT100 terminal", context.getName());
     }
 
     @Test
@@ -79,14 +79,14 @@ public class ContextVt100Test {
         this.context = new ContextVt100(keyboard);
 
         captureOnKey.getValue().accept((byte) 0xFF);
-        assertEquals((byte) 0xFF, context.readData().byteValue());
+        assertEquals((byte) 0xFF, context.readData(0).byteValue());
         verify(keyboard);
     }
 
     @Test
     public void testOnKeyFromKeyboardSendsDataToDevice() {
-        DeviceContext<Byte> device = mock(DeviceContext.class);
-        device.writeData((byte) 0xFF);
+        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
+        device.writeData(0, (byte) 0xFF);
         replay(device);
 
         context.setExternalDevice(device);

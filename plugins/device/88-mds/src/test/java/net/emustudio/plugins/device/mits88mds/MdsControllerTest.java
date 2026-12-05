@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88mds;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -16,9 +16,9 @@ import static org.junit.Assert.assertEquals;
 public class MdsControllerTest {
     private final MdsController controller = new MdsController();
     private Path image;
-    private Context8080.CpuPortDevice status;
-    private Context8080.CpuPortDevice control;
-    private Context8080.CpuPortDevice data;
+    private DeviceContext<Integer, Integer> status;
+    private DeviceContext<Integer, Integer> control;
+    private DeviceContext<Integer, Integer> data;
 
     @Before
     public void setUp() throws Exception {
@@ -28,9 +28,9 @@ public class MdsControllerTest {
         status = controller.statusPort();
         control = controller.controlPort();
         data = controller.dataPort();
-        status.write(MdsController.STATUS_PORT, (byte) 0);
-        control.read(MdsController.CONTROL_PORT);
-        control.read(MdsController.CONTROL_PORT);
+        status.writeData(MdsController.STATUS_PORT, 0);
+        control.readData(MdsController.CONTROL_PORT);
+        control.readData(MdsController.CONTROL_PORT);
     }
 
     @After
@@ -49,7 +49,7 @@ public class MdsControllerTest {
 
         byte[] actual = new byte[MdsDrive.SECTOR_SIZE];
         for (int i = 0; i < actual.length; i++) {
-            actual[i] = data.read(MdsController.DATA_PORT);
+            actual[i] = data.readData(MdsController.DATA_PORT).byteValue();
         }
 
         byte[] expected = new byte[MdsDrive.SECTOR_SIZE];
@@ -61,9 +61,9 @@ public class MdsControllerTest {
 
     @Test
     public void writesCompleteRawSector() throws Exception {
-        control.write(MdsController.CONTROL_PORT, (byte) 0x80);
+        control.writeData(MdsController.CONTROL_PORT, 0x80);
         for (int i = 0; i < MdsDrive.SECTOR_SIZE; i++) {
-            data.write(MdsController.DATA_PORT, (byte) (255 - i));
+            data.writeData(MdsController.DATA_PORT, ((255 - i)) & 0xFF);
         }
         controller.detach(0);
 
@@ -76,15 +76,15 @@ public class MdsControllerTest {
     @Test
     public void clampsTrackToMinidiskGeometry() {
         for (int i = 0; i < 50; i++) {
-            control.write(MdsController.CONTROL_PORT, (byte) 1);
+            control.writeData(MdsController.CONTROL_PORT, 1);
         }
         assertEquals(MdsDrive.TRACKS - 1, controller.track(0));
     }
 
     @Test
     public void reportsNoDriveWhenUnattachedDriveSelected() {
-        status.write(MdsController.STATUS_PORT, (byte) 1);
-        assertEquals(0xFF, status.read(MdsController.STATUS_PORT) & 0xFF);
-        assertEquals(0xFF, control.read(MdsController.CONTROL_PORT) & 0xFF);
+        status.writeData(MdsController.STATUS_PORT, 1);
+        assertEquals(0xFF, status.readData(MdsController.STATUS_PORT).byteValue() & 0xFF);
+        assertEquals(0xFF, control.readData(MdsController.CONTROL_PORT).byteValue() & 0xFF);
     }
 }

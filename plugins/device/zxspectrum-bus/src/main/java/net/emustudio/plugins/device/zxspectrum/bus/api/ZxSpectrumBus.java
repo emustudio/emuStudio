@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus.api;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 
@@ -13,7 +13,7 @@ import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
  * It's a proxy between CPU, memory and devices. Mostly due to contention, but also for CPU cycles synchronization
  * (devices are usually not connected to CPU directly).
  */
-public interface ZxSpectrumBus extends DeviceContext<Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
+public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
 
     /**

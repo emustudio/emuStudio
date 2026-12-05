@@ -11,6 +11,11 @@ import net.emustudio.plugins.memory.ram.api.RamValue;
 import java.util.*;
 
 public class MemoryStub extends AbstractMemoryContext<RamInstruction> implements RamMemoryContext {
+    @Override
+    public String getName() {
+        return "Test memory";
+    }
+
     private final RamInstruction[] memory = new RamInstruction[1000];
     private final Map<Integer, RamLabel> labels = new HashMap<>();
     private final List<RamValue> inputs = new ArrayList<>();

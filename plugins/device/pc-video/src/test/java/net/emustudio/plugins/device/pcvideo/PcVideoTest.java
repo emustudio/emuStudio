@@ -38,15 +38,15 @@ public class PcVideoTest {
     public void mirroredCrtcPortsShareARegisterIndexAndMaskItToFiveBits() {
         PcVideo video = new PcVideo(false);
         video.reset();
-        video.write(0x3d0, 0xf1); // Select register 17, the last implemented register.
-        video.write(0x3d3, 0xa5);
-        video.write(0x3d4, 12);
-        video.write(0x3d7, 0x12);
+        video.writeData(0x3d0, 0xf1); // Select register 17, the last implemented register.
+        video.writeData(0x3d3, 0xa5);
+        video.writeData(0x3d4, 12);
+        video.writeData(0x3d7, 0x12);
 
-        video.write(0x3d2, 17);
-        int lastRegister = video.read(0x3d5);
-        video.write(0x3d6, 12);
-        int startAddressHigh = video.read(0x3d1);
+        video.writeData(0x3d2, 17);
+        int lastRegister = video.readData(0x3d5);
+        video.writeData(0x3d6, 12);
+        int startAddressHigh = video.readData(0x3d1);
 
         assertEquals(0xa5, lastRegister);
         assertEquals(0x12, startAddressHigh);
@@ -58,13 +58,13 @@ public class PcVideoTest {
         video.reset();
         writeCrtc(video, MDA_BASE, 17, 0x5a);
 
-        video.write(0x3b4, 18);
-        video.write(0x3b5, 0xa5);
-        int unsupportedRegister = video.read(0x3b5);
-        video.write(0x3b4, 17);
-        video.write(0x3bb, 0x70);
-        int unsupportedPort = video.read(0x3bb);
-        int lastRegister = video.read(0x3b5);
+        video.writeData(0x3b4, 18);
+        video.writeData(0x3b5, 0xa5);
+        int unsupportedRegister = video.readData(0x3b5);
+        video.writeData(0x3b4, 17);
+        video.writeData(0x3bb, 0x70);
+        int unsupportedPort = video.readData(0x3bb);
+        int lastRegister = video.readData(0x3b5);
 
         assertEquals(0xff, unsupportedRegister);
         assertEquals(0xff, unsupportedPort);
@@ -79,11 +79,11 @@ public class PcVideoTest {
 
         // Cross the horizontal blanking threshold on the first scanline.
         video.advance(50);
-        int beforeHorizontalBlank = video.read(0x3da);
+        int beforeHorizontalBlank = video.readData(0x3da);
         video.advance(1);
-        int horizontalBlank = video.read(0x3da);
+        int horizontalBlank = video.readData(0x3da);
         video.advance(13);
-        int nextScanline = video.read(0x3da);
+        int nextScanline = video.readData(0x3da);
 
         assertEquals(0x00, beforeHorizontalBlank);
         assertEquals(0x01, horizontalBlank);
@@ -91,13 +91,13 @@ public class PcVideoTest {
 
         // Enter vertical blanking after 200 visible scanlines, then wrap the frame.
         video.advance(12_799 - 64);
-        int lastVisibleCycle = video.read(0x3da);
+        int lastVisibleCycle = video.readData(0x3da);
         video.advance(1);
-        int verticalBlank = video.read(0x3da);
+        int verticalBlank = video.readData(0x3da);
         video.advance(3_967);
-        int lastCycle = video.read(0x3da);
+        int lastCycle = video.readData(0x3da);
         video.advance(1);
-        int newFrame = video.read(0x3da);
+        int newFrame = video.readData(0x3da);
 
         assertEquals(0x01, lastVisibleCycle);
         assertEquals(0x09, verticalBlank);
@@ -113,13 +113,13 @@ public class PcVideoTest {
         video.advance(18_899);
 
         // The last visible cycle is horizontally blank. The next line is vertically blank.
-        int lastVisibleCycle = video.read(0x3ba);
+        int lastVisibleCycle = video.readData(0x3ba);
         video.advance(1);
-        int verticalBlank = video.read(0x3ba);
+        int verticalBlank = video.readData(0x3ba);
         video.advance(42);
-        int beforeHorizontalBlank = video.read(0x3ba);
+        int beforeHorizontalBlank = video.readData(0x3ba);
         video.advance(1);
-        int bothBlank = video.read(0x3ba);
+        int bothBlank = video.readData(0x3ba);
 
         assertEquals(0xf1, lastVisibleCycle);
         assertEquals(0xf8, verticalBlank);
@@ -128,7 +128,7 @@ public class PcVideoTest {
 
         // Cross the frame boundary and keep 43 cycles of overshoot.
         video.advance(1_080);
-        int newFrameHorizontalBlank = video.read(0x3ba);
+        int newFrameHorizontalBlank = video.readData(0x3ba);
 
         assertEquals(0xf1, newFrameHorizontalBlank);
     }
@@ -140,19 +140,19 @@ public class PcVideoTest {
         vram[3] = 0x0f;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
         video.setClockKhz(1_000);
-        video.write(0x3d8, 0x08);
+        video.writeData(0x3d8, 0x08);
         setDisplayStart(video, CGA_BASE, 1);
         writeCrtc(video, CGA_BASE, 10, 0);
         video.advance(12_800);
 
         video.reset();
-        int selectedRegister = video.read(0x3d5);
-        int status = video.read(0x3da);
+        int selectedRegister = video.readData(0x3d5);
+        int status = video.readData(0x3da);
         String text = video.text();
-        video.write(0x3d4, 10);
-        int cursorStart = video.read(0x3d5);
-        video.write(0x3d4, 13);
-        int startAddressLow = video.read(0x3d5);
+        video.writeData(0x3d4, 10);
+        int cursorStart = video.readData(0x3d5);
+        video.writeData(0x3d4, 13);
+        int startAddressLow = video.readData(0x3d5);
 
         assertEquals(0x00, selectedRegister);
         assertEquals(0x00, status);
@@ -172,7 +172,7 @@ public class PcVideoTest {
         vram[78] = 0x7f; // House glyph in the final column.
         vram[80] = 'B';
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x08);
+        video.writeData(0x3d8, 0x08);
 
         String text = video.text();
 
@@ -185,7 +185,7 @@ public class PcVideoTest {
         vram[158] = 'X';
         vram[160] = 'Y';
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x09);
+        video.writeData(0x3d8, 0x09);
 
         String text = video.text();
 
@@ -198,7 +198,7 @@ public class PcVideoTest {
         vram[0x3ffe] = 'A';
         vram[0] = 'B';
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x08);
+        video.writeData(0x3d8, 0x08);
         setDisplayStart(video, CGA_BASE, 0x1fff);
 
         String text = video.text();
@@ -213,7 +213,7 @@ public class PcVideoTest {
         vram[156] = 'Z';
         vram[158] = 'B';
         PcVideo video = attachedVideo(true, MDA_MEMORY, vram);
-        video.write(0x3b8, 0x0a); // CGA's graphics bit does not select graphics on MDA.
+        video.writeData(0x3b8, 0x0a); // CGA's graphics bit does not select graphics on MDA.
         setDisplayStart(video, MDA_BASE, 0x07ff);
 
         String text = video.text();
@@ -227,7 +227,7 @@ public class PcVideoTest {
         vram[0] = 'A';
         vram[1] = (byte) 0xff;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x01);
+        video.writeData(0x3d8, 0x01);
 
         BufferedImage image = video.image();
         String text = video.text();
@@ -245,9 +245,9 @@ public class PcVideoTest {
         vram[1] = 0x1f;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
 
-        video.write(0x3d8, 0x09);
+        video.writeData(0x3d8, 0x09);
         BufferedImage eightyColumns = video.image();
-        video.write(0x3d8, 0x08);
+        video.writeData(0x3d8, 0x08);
         BufferedImage fortyColumns = video.image();
 
         assertEquals(640, fortyColumns.getWidth());
@@ -270,9 +270,9 @@ public class PcVideoTest {
         vram[1] = (byte) 0x9f;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
 
-        video.write(0x3d8, 0x09);
+        video.writeData(0x3d8, 0x09);
         BufferedImage brightBackground = video.image();
-        video.write(0x3d8, 0x29);
+        video.writeData(0x3d8, 0x29);
         BufferedImage blinkingEnabled = video.image();
 
         assertSolidColor(brightBackground, 0, 0, 8, 16, 0xff5555ff);
@@ -288,7 +288,7 @@ public class PcVideoTest {
         vram[3] = 0x1f;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
         video.setClockKhz(1_000);
-        video.write(0x3d8, 0x29);
+        video.writeData(0x3d8, 0x29);
 
         BufferedImage visiblePhase = video.image();
 
@@ -316,7 +316,7 @@ public class PcVideoTest {
         vram[1] = 0x0f;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
         video.setClockKhz(1_000);
-        video.write(0x3d8, 0x09);
+        video.writeData(0x3d8, 0x09);
         setDisplayStart(video, CGA_BASE, 0x1fff);
         writeCrtc(video, CGA_BASE, 14, 0);
         writeCrtc(video, CGA_BASE, 15, 0);
@@ -350,7 +350,7 @@ public class PcVideoTest {
         vram[6] = 'A';
         vram[7] = 0x08;
         PcVideo video = attachedVideo(true, MDA_MEMORY, vram);
-        video.write(0x3b8, 0x08);
+        video.writeData(0x3b8, 0x08);
 
         BufferedImage image = video.image();
         int[] normal = pixels(image, 0, 0, 9, 14);
@@ -377,7 +377,7 @@ public class PcVideoTest {
         vram[2] = ' ';
         vram[3] = 0x07;
         PcVideo video = attachedVideo(true, MDA_MEMORY, vram);
-        video.write(0x3b8, 0x08);
+        video.writeData(0x3b8, 0x08);
 
         BufferedImage image = video.image();
 
@@ -395,8 +395,8 @@ public class PcVideoTest {
         vram[80] = 0x40; // First pixel on the second even line.
         vram[0x3f3f] = 0x02; // Last pixel on the last odd line.
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x0a);
-        video.write(0x3d9, 0x01); // Blue background with the green, red and brown palette.
+        video.writeData(0x3d8, 0x0a);
+        video.writeData(0x3d9, 0x01); // Blue background with the green, red and brown palette.
 
         BufferedImage image = video.image();
         String text = video.text();
@@ -415,11 +415,11 @@ public class PcVideoTest {
         byte[] vram = new byte[16_384];
         vram[0] = 0x1b;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x0a);
+        video.writeData(0x3d8, 0x0a);
 
-        video.write(0x3d9, 0x25);
+        video.writeData(0x3d9, 0x25);
         BufferedImage normalPalette = video.image();
-        video.write(0x3d9, 0x35);
+        video.writeData(0x3d9, 0x35);
         BufferedImage brightPalette = video.image();
 
         assertArrayEquals(new int[]{0xffaa00aa, 0xff00aaaa, 0xffaa00aa, 0xffaaaaaa}, pixels(normalPalette, 0, 0, 4, 1));
@@ -431,9 +431,9 @@ public class PcVideoTest {
         byte[] vram = new byte[16_384];
         vram[0] = 0x1b;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d9, 0x35);
+        video.writeData(0x3d9, 0x35);
 
-        video.write(0x3d8, 0x0e);
+        video.writeData(0x3d8, 0x0e);
         BufferedImage image = video.image();
 
         assertArrayEquals(new int[]{0xffaa00aa, 0xff5555ff, 0xffff5555, WHITE}, pixels(image, 0, 0, 4, 1));
@@ -446,8 +446,8 @@ public class PcVideoTest {
         vram[1] = 0x40;
         vram[0x2000 + 79] = 0x01;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x1a);
-        video.write(0x3d9, 0x3e);
+        video.writeData(0x3d8, 0x1a);
+        video.writeData(0x3d9, 0x3e);
 
         BufferedImage image = video.image();
 
@@ -465,8 +465,8 @@ public class PcVideoTest {
         byte[] vram = new byte[16_384];
         vram[0] = (byte) 0xff;
         PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
-        video.write(0x3d8, 0x12);
-        video.write(0x3d9, 0x0f);
+        video.writeData(0x3d8, 0x12);
+        video.writeData(0x3d9, 0x0f);
 
         BufferedImage image = video.image();
 
@@ -483,8 +483,8 @@ public class PcVideoTest {
     }
 
     private static void writeCrtc(PcVideo video, int basePort, int register, int value) {
-        video.write(basePort + 4, register);
-        video.write(basePort + 5, value);
+        video.writeData(basePort + 4, register);
+        video.writeData(basePort + 5, value);
     }
 
     private static void setDisplayStart(PcVideo video, int basePort, int wordAddress) {

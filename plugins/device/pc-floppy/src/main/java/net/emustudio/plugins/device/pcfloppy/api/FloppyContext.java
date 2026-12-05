@@ -2,30 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcfloppy.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 /**
- * Port interface of a PC-compatible uPD765 floppy adapter.
+ * Port interface of a PC-compatible uPD765 floppy adapter. Use absolute I/O port addresses.
  */
-public interface FloppyContext extends Context {
+public interface FloppyContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
+
     /**
      * Number of drive units on the adapter.
      */
     int DRIVE_COUNT = 4;
-
-    /**
-     * Read a floppy status register or the next byte of a result.
-     *
-     * @param port absolute I/O port
-     * @return unsigned byte
-     */
-    int read(int port);
-
-    /**
-     * Write a floppy control register or a command byte.
-     *
-     * @param port  absolute I/O port
-     * @param value unsigned byte
-     */
-    void write(int port, int value);
 }

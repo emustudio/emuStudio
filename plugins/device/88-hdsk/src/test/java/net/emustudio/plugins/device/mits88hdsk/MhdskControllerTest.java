@@ -37,8 +37,8 @@ public class MhdskControllerTest {
     }
 
     @After public void tearDown() { controller.close(); }
-    private void out(int port, int value) { pio.write(port, (byte) value); }
-    private int in(int port) { return pio.read(port) & 255; }
+    private void out(int port, int value) { pio.writeData(port, value); }
+    private int in(int port) { return pio.readData(port) & 255; }
     private boolean ready(int port) { return (in(port) & 128) != 0; }
 
     private void command(int high, int low) {

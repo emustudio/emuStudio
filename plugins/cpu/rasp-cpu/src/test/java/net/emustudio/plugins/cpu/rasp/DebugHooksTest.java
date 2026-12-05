@@ -118,8 +118,8 @@ public class DebugHooksTest {
         memory.write(7, HALT);
         AbstractTapeContext input = createNiceMock(AbstractTapeContext.class);
         AbstractTapeContext output = createNiceMock(AbstractTapeContext.class);
-        expect(input.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.of(new net.emustudio.plugins.device.abstracttape.api.TapeSymbol(-12)));
-        expect(output.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(input.readData(anyInt())).andStubReturn(java.util.Optional.of(new net.emustudio.plugins.device.abstracttape.api.TapeSymbol(-12)));
+        expect(output.readData(anyInt())).andStubReturn(java.util.Optional.empty());
         replay(input, output);
         EmulatorEngine engine = new EmulatorEngine(memory, input, output);
         engine.IP.set(5);
@@ -152,8 +152,8 @@ public class DebugHooksTest {
         memory.write(0, HALT);
         AbstractTapeContext input = createNiceMock(AbstractTapeContext.class);
         AbstractTapeContext output = createNiceMock(AbstractTapeContext.class);
-        expect(input.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(output.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(input.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(output.readData(anyInt())).andStubReturn(java.util.Optional.empty());
         replay(input, output);
         EmulatorEngine engine = new EmulatorEngine(memory, input, output);
         engine.debugger.observe(new Debugging.Observer() {
@@ -172,8 +172,8 @@ public class DebugHooksTest {
         memory.write(0, HALT);
         AbstractTapeContext input = createNiceMock(AbstractTapeContext.class);
         AbstractTapeContext output = createNiceMock(AbstractTapeContext.class);
-        expect(input.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(output.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(input.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(output.readData(anyInt())).andStubReturn(java.util.Optional.empty());
         replay(input, output);
         EmulatorEngine engine = new EmulatorEngine(memory, input, output);
         engine.debugger.observe(new Debugging.Observer() {
@@ -193,8 +193,8 @@ public class DebugHooksTest {
         memory.write(0, 99);
         AbstractTapeContext input = createNiceMock(AbstractTapeContext.class);
         AbstractTapeContext output = createNiceMock(AbstractTapeContext.class);
-        expect(input.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(output.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(input.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(output.readData(anyInt())).andStubReturn(java.util.Optional.empty());
         replay(input, output);
         EmulatorEngine engine = new EmulatorEngine(memory, input, output);
         engine.debugger.observe(new Debugging.Observer() {

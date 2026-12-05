@@ -14,6 +14,11 @@ import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import java.util.Optional;
 
 public class RaspCpuContextImpl extends AbstractCPUContext implements RaspCpuContext {
+    @Override
+    public String getName() {
+        return "RASP CPU";
+    }
+
 
     private volatile EmulatorEngine engine;
 

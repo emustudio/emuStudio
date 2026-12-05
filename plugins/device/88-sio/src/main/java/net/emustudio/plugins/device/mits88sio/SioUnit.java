@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import java.util.LinkedHashMap;
@@ -24,7 +25,7 @@ public class SioUnit implements AutoCloseable {
     private final DataChannel dataChannel;
     private final Context8080 cpu;
 
-    private final Map<Integer, Context8080.CpuPortDevice> attachedPorts = new LinkedHashMap<>();
+    private final Map<Integer, DeviceContext<Integer, Integer>> attachedPorts = new LinkedHashMap<>();
     private boolean closed;
 
     public SioUnit(SioUnitSettings settings, Context8080 cpu) {
@@ -53,7 +54,7 @@ public class SioUnit implements AutoCloseable {
         return statusAttached && dataAttached;
     }
 
-    private boolean attach(List<Integer> ports, Context8080.CpuPortDevice channel) {
+    private boolean attach(List<Integer> ports, DeviceContext<Integer, Integer> channel) {
         boolean allAttached = true;
         for (int port : ports) {
             if (cpu.attachDevice(port, channel)) {

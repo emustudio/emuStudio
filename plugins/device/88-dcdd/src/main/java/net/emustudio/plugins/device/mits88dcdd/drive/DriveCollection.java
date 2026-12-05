@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.drive;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080.CpuPortDevice;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,7 +83,7 @@ public class DriveCollection implements Iterable<Drive> {
         }
     }
 
-    public void attach(CpuPortDevice port1, CpuPortDevice port2, CpuPortDevice port3) throws PluginInitializationException {
+    public void attach(DeviceContext<Integer, Integer> port1, DeviceContext<Integer, Integer> port2, DeviceContext<Integer, Integer> port3) throws PluginInitializationException {
         detach();
         int port1cpu = settings.getPort1CPU();
         int port2cpu = settings.getPort2CPU();

@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.ports;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 
@@ -16,7 +16,10 @@ import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE
  * IN: read data
  * OUT: write data
  */
-public class DataPort implements Context8080.CpuPortDevice {
+public class DataPort implements DeviceContext<Integer, Integer> {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     private final DriveCollection disk;
 
     public DataPort(DriveCollection disk) {
@@ -24,22 +27,17 @@ public class DataPort implements Context8080.CpuPortDevice {
     }
 
     @Override
-    public byte read(int portAddress) {
-        return disk.getCurrentDrive().map(Drive::readData).orElse((byte) 0);
+    public Integer readData(int portAddress) {
+        return disk.getCurrentDrive().map(Drive::readData).orElse((byte) 0) & 0xFF;
     }
 
     @Override
-    public void write(int portAddress, byte data) {
-        disk.getCurrentDrive().ifPresent(drive -> drive.writeData(data));
+    public void writeData(int portAddress, Integer data) {
+        disk.getCurrentDrive().ifPresent(drive -> drive.writeData(data.byteValue()));
     }
 
     @Override
     public String getName() {
-        return toString();
-    }
-
-    @Override
-    public String toString() {
         return DIALOG_TITLE + " Data Port";
     }
 }

@@ -97,9 +97,9 @@ public class TapeGui extends DialogBase {
                 dialogs.showError("A symbol must be selected", "Edit symbol");
             } else {
                 dialogs
-                        .readString("Enter symbol value:", "Edit symbol", tapeContext.getSymbolAt(symbolIndex).toString())
+                        .readString("Enter symbol value:", "Edit symbol", tapeContext.readData(symbolIndex).toString())
                         .map(TapeSymbol::guess)
-                        .ifPresent(symbol -> tapeContext.setSymbolAt(symbolIndex, symbol));
+                        .ifPresent(symbol -> tapeContext.writeData(symbolIndex, symbol));
             }
         });
         btnRemove.addActionListener(e -> {

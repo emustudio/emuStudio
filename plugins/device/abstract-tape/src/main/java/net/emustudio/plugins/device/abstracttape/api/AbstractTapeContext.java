@@ -20,7 +20,17 @@ import java.util.Set;
  */
 @SuppressWarnings("unused")
 @ThreadSafe
-public interface AbstractTapeContext extends DeviceContext<TapeSymbol> {
+public interface AbstractTapeContext extends DeviceContext<Optional<TapeSymbol>, TapeSymbol> {
+    @Override
+    default Class<? super Optional<TapeSymbol>> getReadType() {
+        return Optional.class;
+    }
+
+    @Override
+    default Class<TapeSymbol> getWriteType() {
+        return TapeSymbol.class;
+    }
+
 
     /**
      * Clear content of the tape.
@@ -98,7 +108,8 @@ public interface AbstractTapeContext extends DeviceContext<TapeSymbol> {
      * @param position position in the tape, starting from 0
      * @return symbol at given position; or Optional.empty() if the position is out of bounds
      */
-    Optional<TapeSymbol> getSymbolAt(int position);
+    @Override
+    Optional<TapeSymbol> readData(int position);
 
     /**
      * Set symbol at the specified position.
@@ -107,7 +118,8 @@ public interface AbstractTapeContext extends DeviceContext<TapeSymbol> {
      * @param symbol   symbol value
      * @throws IllegalArgumentException if the symbol type is not among accepted ones, or position is < 0
      */
-    void setSymbolAt(int position, TapeSymbol symbol);
+    @Override
+    void writeData(int position, TapeSymbol symbol);
 
     /**
      * Remove symbol at given position
@@ -175,9 +187,12 @@ public interface AbstractTapeContext extends DeviceContext<TapeSymbol> {
     boolean isEmpty();
 
     /**
-     * {@inheritDoc}
+     * Writes at the current head position.
      *
      * @throws IllegalArgumentException if the symbol type is not among accepted ones
      */
-    void writeData(TapeSymbol value);
+    void writeHead(TapeSymbol value);
+
+    /** Reads the symbol at the current head, or {@link TapeSymbol#EMPTY} at a blank position. */
+    TapeSymbol readHead();
 }

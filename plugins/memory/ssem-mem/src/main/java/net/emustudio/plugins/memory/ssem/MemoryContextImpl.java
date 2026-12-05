@@ -7,6 +7,11 @@ import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import java.util.Arrays;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Byte> {
+    @Override
+    public String getName() {
+        return "SSEM memory";
+    }
+
     public static final int NUMBER_OF_CELLS = 32 * 4;
 
     // byte type is atomic in JVM memory model

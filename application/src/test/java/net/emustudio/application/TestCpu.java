@@ -43,6 +43,7 @@ public final class TestCpu {
     }
 
     private static final class Context extends AbstractCPUContext {
+        @Override public String getName() { return "Test CPU"; }
         @Override public boolean isPassedCyclesSupported() { return false; }
         void publish(CPU.RunState state, int address) { fireStateChanged(state, address, Float.NaN); }
     }

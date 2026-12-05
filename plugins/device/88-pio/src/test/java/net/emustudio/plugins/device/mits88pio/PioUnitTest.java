@@ -7,43 +7,55 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.*;
 
 public class PioUnitTest {
+    @Test
+    public void peripheralAddressZeroIsIndependentOfCpuPortZero() {
+        PioUnit pio = new PioUnit(0);
+        pio.peripheral().writeData(0, (byte) 0xFF);
+        assertEquals(2, pio.readData(0).intValue());
+        assertEquals(0xFF, pio.readData(1).intValue());
+
+        pio.writeData(1, 0xA5);
+        assertEquals((byte) 0xA5, pio.peripheral().readData(0).byteValue());
+        assertEquals(1, pio.readData(0).intValue());
+    }
+
     @Test public void inputStrobeOverwritesLatchAndReadClearsReady() {
         PioUnit pio = new PioUnit(4);
-        pio.writeData((byte) 0x42);
-        pio.writeData((byte) 0xA5);
-        assertEquals(2, pio.read(4));
-        assertEquals(2, pio.read(4));
-        assertEquals(0xA5, pio.read(0x1205) & 255);
-        assertEquals(0, pio.read(4));
-        assertEquals(0xA5, pio.read(5) & 255);
+        pio.peripheral().writeData(0, (byte) 0x42);
+        pio.peripheral().writeData(0, (byte) 0xA5);
+        assertEquals(2, pio.readData(4).intValue());
+        assertEquals(2, pio.readData(4).intValue());
+        assertEquals(0xA5, pio.readData(0x1205).intValue() & 255);
+        assertEquals(0, pio.readData(4).intValue());
+        assertEquals(0xA5, pio.readData(5).intValue() & 255);
     }
 
     @Test public void outputAcknowledgementRequestsNextByte() {
         PioUnit pio = new PioUnit(4);
         pio.setOutputReady(true);
-        assertEquals(1, pio.read(4));
-        pio.write(5, (byte) 0x5A);
-        assertEquals(0, pio.read(4));
-        assertEquals(0x5A, pio.readData() & 255);
-        assertEquals(1, pio.read(4));
+        assertEquals(1, pio.readData(4).intValue());
+        pio.writeData(5, 0x5A);
+        assertEquals(0, pio.readData(4).intValue());
+        assertEquals(0x5A, pio.peripheral().readData(0) & 255);
+        assertEquals(1, pio.readData(4).intValue());
     }
 
     @Test public void interruptsRequireEnabledReadyFlagAndRearmAfterAcknowledge() {
         PioUnit pio = new PioUnit(4);
         AtomicInteger interrupts = new AtomicInteger();
         pio.setInterruptHandler(interrupts::incrementAndGet);
-        pio.writeData((byte) 1);
+        pio.peripheral().writeData(0, (byte) 1);
         assertEquals(0, interrupts.get());
-        pio.write(4, (byte) 2);
+        pio.writeData(4, 2);
         assertEquals(1, interrupts.get());
-        pio.writeData((byte) 2);
+        pio.peripheral().writeData(0, (byte) 2);
         assertEquals(1, interrupts.get());
-        pio.read(5);
-        pio.writeData((byte) 3);
+        pio.readData(5);
+        pio.peripheral().writeData(0, (byte) 3);
         assertEquals(2, interrupts.get());
         pio.reset();
-        assertEquals(0, pio.read(4));
-        pio.writeData((byte) 4);
+        assertEquals(0, pio.readData(4).intValue());
+        pio.peripheral().writeData(0, (byte) 4);
         assertEquals(2, interrupts.get());
     }
 

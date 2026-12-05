@@ -58,7 +58,7 @@ public class EmulatorEngine {
     }
 
     private static Object inspect(AbstractTapeContext tape, int at) {
-        TapeSymbol value = tape.getSymbolAt(at).orElse(TapeSymbol.EMPTY);
+        TapeSymbol value = tape.readData(at).orElse(TapeSymbol.EMPTY);
         return value.type == TapeSymbol.Type.NUMBER ? value.number : value.string;
     }
 
@@ -67,7 +67,7 @@ public class EmulatorEngine {
         int position = 0;
         inputTape.clear();
         for (int input : memory.getInputs()) {
-            inputTape.setSymbolAt(position++, new TapeSymbol(input));
+            inputTape.writeData(position++, new TapeSymbol(input));
         }
         outputTape.clear();
     }
@@ -112,7 +112,7 @@ public class EmulatorEngine {
 
     private CPU.RunState read() {
         int register = readWord(IP.getAndIncrement());
-        int input = inputTape.readData().number;
+        int input = inputTape.readHead().number;
 
         inputTape.moveRight();
         writeWord(register, input);
@@ -121,7 +121,7 @@ public class EmulatorEngine {
 
     private CPU.RunState write_c() {
         int constant = readWord(IP.getAndIncrement());
-        outputTape.writeData(new TapeSymbol(constant));
+        outputTape.writeHead(new TapeSymbol(constant));
         outputTape.moveRight();
         return CPU.RunState.STATE_STOPPED_BREAK;
     }
@@ -129,7 +129,7 @@ public class EmulatorEngine {
     private CPU.RunState write() {
         int register = readWord(IP.getAndIncrement());
         int value = readWord(register);
-        outputTape.writeData(new TapeSymbol(value));
+        outputTape.writeHead(new TapeSymbol(value));
         outputTape.moveRight();
         return CPU.RunState.STATE_STOPPED_BREAK;
     }

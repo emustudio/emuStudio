@@ -40,8 +40,8 @@ public class CpuImplTest {
         memory = new MemoryStub();
         inputTape = createNiceMock(AbstractTapeContext.class);
         outputTape = createNiceMock(AbstractTapeContext.class);
-        expect(inputTape.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
-        expect(outputTape.getSymbolAt(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(inputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
+        expect(outputTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
 
         expect(contextPool.get(eq(0L), eq(RaspMemoryContext.class))).andReturn(memory).anyTimes();
         expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq(0))).andReturn(inputTape).anyTimes();

@@ -21,21 +21,21 @@ public class Pic8259Test {
     public void resetRestoresDefaultMaskVectorPriorityAndAcknowledgmentMode() {
         Pic8259 pic = new Pic8259();
         initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
-        pic.write(COMMAND, 0x80); // Rotate on automatic EOI.
+        pic.writeData(COMMAND, 0x80); // Rotate on automatic EOI.
         pic.raise(2);
         pic.acknowledge(); // Move IRQ3 to highest priority.
-        pic.write(DATA, 0x08);
+        pic.writeData(DATA, 0x08);
         pic.raise(3);
-        pic.write(COMMAND, POLL | 0x03); // Arm a poll and select the in-service register.
+        pic.writeData(COMMAND, POLL | 0x03); // Arm a poll and select the in-service register.
 
         pic.reset();
         pic.raise(1);
         pic.raise(4);
-        int requests = pic.read(COMMAND);
+        int requests = pic.readData(COMMAND);
         int vector = pic.acknowledge();
         int nextVector = pic.acknowledge();
 
-        assertEquals("Reset clears the mask", 0, pic.read(DATA));
+        assertEquals("Reset clears the mask", 0, pic.readData(DATA).intValue());
         assertEquals("Status shows only the IRQ1 and IRQ4 requests raised after reset", 0x12, requests);
         assertEquals("IRQ1 wins at the default vector base and priority", 0x09, vector);
         assertEquals("IRQ4 waits for an end-of-interrupt command", -1, nextVector);
@@ -44,15 +44,15 @@ public class Pic8259Test {
     @Test
     public void resetCancelsAnUnfinishedInitializationSequence() {
         Pic8259 pic = new Pic8259();
-        pic.write(COMMAND, 0x13); // The controller is waiting for ICW2.
+        pic.writeData(COMMAND, 0x13); // The controller is waiting for ICW2.
 
         pic.reset();
-        pic.write(DATA, 0x02); // Mask IRQ1 with the first data write after reset.
+        pic.writeData(DATA, 0x02); // Mask IRQ1 with the first data write after reset.
         pic.raise(1);
         pic.raise(3);
         int vector = pic.acknowledge();
 
-        assertEquals(0x02, pic.read(DATA));
+        assertEquals(0x02, pic.readData(DATA).intValue());
         assertEquals("IRQ3 uses the reset vector base", 0x0b, vector);
     }
 
@@ -60,14 +60,14 @@ public class Pic8259Test {
     public void singleControllerWithoutIcw4AcceptsTheMaskAfterTheVectorBase() {
         Pic8259 pic = new Pic8259();
 
-        pic.write(COMMAND, 0x12); // Single controller, no ICW4.
-        pic.write(DATA, 0xff); // ICW2 uses only the top five bits.
-        pic.write(DATA, 0x01); // Mask IRQ0.
+        pic.writeData(COMMAND, 0x12); // Single controller, no ICW4.
+        pic.writeData(DATA, 0xff); // ICW2 uses only the top five bits.
+        pic.writeData(DATA, 0x01); // Mask IRQ0.
         pic.raise(0);
         pic.raise(7);
         int vector = pic.acknowledge();
 
-        assertEquals(0x01, pic.read(DATA));
+        assertEquals(0x01, pic.readData(DATA).intValue());
         assertEquals("IRQ7 uses the top vector of the aligned F8h base", 0xff, vector);
     }
 
@@ -75,17 +75,17 @@ public class Pic8259Test {
     public void cascadedInitializationWithoutIcw4AcceptsTheMaskAfterIcw3() {
         Pic8259 pic = new Pic8259();
 
-        pic.write(COMMAND, 0x10); // Cascaded initialization sequence, no ICW4.
-        pic.write(DATA, 0x30); // ICW2: vector base.
-        pic.write(DATA, 0x04); // ICW3: slave connected to IRQ2.
-        int maskAfterIcw3 = pic.read(DATA);
-        pic.write(DATA, 0x02); // Mask IRQ1.
+        pic.writeData(COMMAND, 0x10); // Cascaded initialization sequence, no ICW4.
+        pic.writeData(DATA, 0x30); // ICW2: vector base.
+        pic.writeData(DATA, 0x04); // ICW3: slave connected to IRQ2.
+        int maskAfterIcw3 = pic.readData(DATA);
+        pic.writeData(DATA, 0x02); // Mask IRQ1.
         pic.raise(1);
         pic.raise(4);
         int vector = pic.acknowledge();
 
         assertEquals("ICW3 does not set the interrupt mask", 0, maskAfterIcw3);
-        assertEquals(0x02, pic.read(DATA));
+        assertEquals(0x02, pic.readData(DATA).intValue());
         assertEquals(0x34, vector);
     }
 
@@ -93,18 +93,18 @@ public class Pic8259Test {
     public void cascadedInitializationUsesIcw4ToEnableAutomaticEoi() {
         Pic8259 pic = new Pic8259();
 
-        pic.write(COMMAND, 0x11); // Cascaded initialization sequence, ICW4 required.
-        pic.write(DATA, 0x30); // ICW2: vector base.
-        pic.write(DATA, 0x04); // ICW3: slave connected to IRQ2.
-        pic.write(DATA, 0x03); // ICW4: 8086 mode with automatic EOI.
-        pic.write(DATA, 0x02); // Mask IRQ1.
+        pic.writeData(COMMAND, 0x11); // Cascaded initialization sequence, ICW4 required.
+        pic.writeData(DATA, 0x30); // ICW2: vector base.
+        pic.writeData(DATA, 0x04); // ICW3: slave connected to IRQ2.
+        pic.writeData(DATA, 0x03); // ICW4: 8086 mode with automatic EOI.
+        pic.writeData(DATA, 0x02); // Mask IRQ1.
         pic.raise(1);
         pic.raise(3);
         pic.raise(5);
         int firstVector = pic.acknowledge();
         int secondVector = pic.acknowledge();
 
-        assertEquals(0x02, pic.read(DATA));
+        assertEquals(0x02, pic.readData(DATA).intValue());
         assertEquals("Masked IRQ1 is skipped", 0x33, firstVector);
         assertEquals("IRQ5 can follow IRQ3 without an EOI", 0x35, secondVector);
     }
@@ -115,17 +115,17 @@ public class Pic8259Test {
         pic.reset();
         pic.raise(2);
         pic.acknowledge(); // Put IRQ2 in service before reinitializing.
-        pic.write(DATA, 0x80);
+        pic.writeData(DATA, 0x80);
         pic.raise(7);
 
-        pic.write(COMMAND, 0x13); // Start a fresh single-controller initialization with ICW4.
-        int requests = pic.read(COMMAND);
-        pic.write(COMMAND, READ_IN_SERVICE);
-        int inService = pic.read(COMMAND);
+        pic.writeData(COMMAND, 0x13); // Start a fresh single-controller initialization with ICW4.
+        int requests = pic.readData(COMMAND);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
+        int inService = pic.readData(COMMAND);
 
         assertEquals(0, requests);
         assertEquals(0, inService);
-        assertEquals(0, pic.read(DATA));
+        assertEquals(0, pic.readData(DATA).intValue());
         assertEquals(-1, pic.acknowledge());
     }
 
@@ -133,20 +133,20 @@ public class Pic8259Test {
     public void maskedRequestStaysLatchedUntilTheGuestUnmasksIt() {
         Pic8259 pic = new Pic8259();
         pic.reset();
-        pic.write(DATA, 0x80);
+        pic.writeData(DATA, 0x80);
 
         pic.raise(7);
         int vectorWhileMasked = pic.acknowledge();
 
         assertEquals(-1, vectorWhileMasked);
-        assertEquals("IRQ7 is visible in the request register while masked", 0x80, pic.read(COMMAND));
+        assertEquals("IRQ7 is visible in the request register while masked", 0x80, pic.readData(COMMAND).intValue());
 
         // The guest unmasks the pending request without a new edge on IRQ7.
-        pic.write(DATA, 0x00);
+        pic.writeData(DATA, 0x00);
         int vectorAfterUnmasking = pic.acknowledge();
 
         assertEquals(0x0f, vectorAfterUnmasking);
-        assertEquals(0, pic.read(COMMAND));
+        assertEquals(0, pic.readData(COMMAND).intValue());
     }
 
     @Test
@@ -175,14 +175,14 @@ public class Pic8259Test {
         int vectorDuringService = pic.acknowledge();
 
         assertEquals(-1, vectorDuringService);
-        assertEquals("The new IRQ4 edge is pending", 0x10, pic.read(COMMAND));
+        assertEquals("The new IRQ4 edge is pending", 0x10, pic.readData(COMMAND).intValue());
 
         // The second IRQ4 can run once the handler ends the first service.
-        pic.write(COMMAND, NON_SPECIFIC_EOI);
+        pic.writeData(COMMAND, NON_SPECIFIC_EOI);
         int nextVector = pic.acknowledge();
 
         assertEquals(0x0c, nextVector);
-        assertEquals(0, pic.read(COMMAND));
+        assertEquals(0, pic.readData(COMMAND).intValue());
     }
 
     @Test
@@ -202,26 +202,26 @@ public class Pic8259Test {
         // A higher-priority IRQ1 can interrupt the IRQ3 handler.
         pic.raise(1);
         int nestedVector = pic.acknowledge();
-        pic.write(COMMAND, READ_IN_SERVICE);
-        int nestedService = pic.read(COMMAND);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
+        int nestedService = pic.readData(COMMAND);
 
         assertEquals(0x21, nestedVector);
         assertEquals("IRQ1 and IRQ3 are in service", 0x0a, nestedService);
 
         // The nested handler ends first. IRQ3 still blocks the pending IRQ6.
-        pic.write(COMMAND, NON_SPECIFIC_EOI);
-        int remainingService = pic.read(COMMAND);
+        pic.writeData(COMMAND, NON_SPECIFIC_EOI);
+        int remainingService = pic.readData(COMMAND);
         int vectorAfterNestedEoi = pic.acknowledge();
 
         assertEquals("IRQ3 is still in service", 0x08, remainingService);
         assertEquals(-1, vectorAfterNestedEoi);
 
         // Ending IRQ3 service releases the waiting IRQ6.
-        pic.write(COMMAND, NON_SPECIFIC_EOI);
+        pic.writeData(COMMAND, NON_SPECIFIC_EOI);
         int finalVector = pic.acknowledge();
 
         assertEquals(0x26, finalVector);
-        assertEquals("Only IRQ6 is in service", 0x40, pic.read(COMMAND));
+        assertEquals("Only IRQ6 is in service", 0x40, pic.readData(COMMAND).intValue());
     }
 
     @Test
@@ -232,10 +232,10 @@ public class Pic8259Test {
         pic.acknowledge(); // Start IRQ5 service before letting IRQ2 preempt it.
         pic.raise(2);
         pic.acknowledge();
-        pic.write(COMMAND, READ_IN_SERVICE);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
 
-        pic.write(COMMAND, 0x65); // Specific EOI for IRQ5 while IRQ2 is also in service.
-        int remainingService = pic.read(COMMAND);
+        pic.writeData(COMMAND, 0x65); // Specific EOI for IRQ5 while IRQ2 is also in service.
+        int remainingService = pic.readData(COMMAND);
 
         assertEquals("IRQ2 is still in service", 0x04, remainingService);
     }
@@ -246,16 +246,16 @@ public class Pic8259Test {
         pic.reset();
         pic.raise(2);
         pic.acknowledge(); // IRQ2 is in service when the lower-priority IRQ6 arrives.
-        pic.write(DATA, 0x80);
+        pic.writeData(DATA, 0x80);
         pic.raise(6);
 
-        int defaultStatus = pic.read(COMMAND);
-        pic.write(COMMAND, READ_IN_SERVICE);
-        int service = pic.read(COMMAND);
-        int mask = pic.read(DATA);
-        int serviceAfterMaskRead = pic.read(COMMAND);
-        pic.write(COMMAND, READ_REQUESTS);
-        int requests = pic.read(COMMAND);
+        int defaultStatus = pic.readData(COMMAND);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
+        int service = pic.readData(COMMAND);
+        int mask = pic.readData(DATA);
+        int serviceAfterMaskRead = pic.readData(COMMAND);
+        pic.writeData(COMMAND, READ_REQUESTS);
+        int requests = pic.readData(COMMAND);
 
         assertEquals("Status defaults to the request register", 0x40, defaultStatus);
         assertEquals("IRQ2 is in service", 0x04, service);
@@ -268,17 +268,17 @@ public class Pic8259Test {
     public void pollAcknowledgesOneIrqAndThenReturnsToTheSelectedStatusRegister() {
         Pic8259 pic = new Pic8259();
         initializeSinglePic(pic, 0x30, ICW4_8086_MANUAL_EOI);
-        pic.write(DATA, 0x01);
+        pic.writeData(DATA, 0x01);
         pic.raise(0);
         pic.raise(5);
-        pic.write(COMMAND, READ_IN_SERVICE);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
 
-        pic.write(COMMAND, POLL);
-        int mask = pic.read(DATA);
-        int pollResult = pic.read(COMMAND);
-        int statusAfterPoll = pic.read(COMMAND);
-        pic.write(COMMAND, READ_REQUESTS);
-        int remainingRequests = pic.read(COMMAND);
+        pic.writeData(COMMAND, POLL);
+        int mask = pic.readData(DATA);
+        int pollResult = pic.readData(COMMAND);
+        int statusAfterPoll = pic.readData(COMMAND);
+        pic.writeData(COMMAND, READ_REQUESTS);
+        int remainingRequests = pic.readData(COMMAND);
 
         assertEquals("Reading the mask leaves the poll armed", 0x01, mask);
         assertEquals("Poll reports the unmasked IRQ number with the valid bit set", 0x85, pollResult);
@@ -294,9 +294,9 @@ public class Pic8259Test {
         pic.acknowledge(); // Keep IRQ1 in service so that it blocks IRQ3.
         pic.raise(3);
 
-        pic.write(COMMAND, POLL);
-        int pollResult = pic.read(COMMAND);
-        int requestsAfterPoll = pic.read(COMMAND);
+        pic.writeData(COMMAND, POLL);
+        int pollResult = pic.readData(COMMAND);
+        int requestsAfterPoll = pic.readData(COMMAND);
 
         assertEquals(0, pollResult);
         assertEquals("Blocked IRQ3 remains pending and poll mode is consumed", 0x08, requestsAfterPoll);
@@ -310,11 +310,11 @@ public class Pic8259Test {
         pic.acknowledge(); // Put IRQ2 in service before queuing IRQ1 and IRQ3.
         pic.raise(1);
         pic.raise(3);
-        pic.write(COMMAND, READ_IN_SERVICE);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
 
-        pic.write(COMMAND, 0xa0); // Rotate on non-specific EOI.
+        pic.writeData(COMMAND, 0xa0); // Rotate on non-specific EOI.
         int nextVector = pic.acknowledge();
-        int service = pic.read(COMMAND);
+        int service = pic.readData(COMMAND);
 
         assertEquals("IRQ3 now has higher priority than IRQ1", 0x0b, nextVector);
         assertEquals("IRQ2 has left service", 0x08, service);
@@ -324,12 +324,12 @@ public class Pic8259Test {
     public void rotateOnNonSpecificEoiWithoutAnActiveIrqPreservesRequestsAndPriority() {
         Pic8259 pic = new Pic8259();
         pic.reset();
-        pic.write(COMMAND, 0xc3); // Make IRQ3 lowest priority so IRQ5 comes before IRQ0.
+        pic.writeData(COMMAND, 0xc3); // Make IRQ3 lowest priority so IRQ5 comes before IRQ0.
         pic.raise(0);
         pic.raise(5);
 
-        pic.write(COMMAND, 0xa0); // Rotate on non-specific EOI with no IRQ in service.
-        int requests = pic.read(COMMAND);
+        pic.writeData(COMMAND, 0xa0); // Rotate on non-specific EOI with no IRQ in service.
+        int requests = pic.readData(COMMAND);
         int nextVector = pic.acknowledge();
 
         assertEquals("IRQ0 and IRQ5 are still pending after the EOI", 0x21, requests);
@@ -345,11 +345,11 @@ public class Pic8259Test {
         pic.raise(1);
         pic.acknowledge();
         pic.raise(4);
-        pic.write(COMMAND, READ_IN_SERVICE);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
 
-        pic.write(COMMAND, 0xe3); // Rotate on specific EOI for IRQ3.
+        pic.writeData(COMMAND, 0xe3); // Rotate on specific EOI for IRQ3.
         int nextVector = pic.acknowledge();
-        int service = pic.read(COMMAND);
+        int service = pic.readData(COMMAND);
 
         assertEquals("IRQ4 can now preempt IRQ1", 0x0c, nextVector);
         assertEquals("IRQ1 and IRQ4 are in service", 0x12, service);
@@ -359,7 +359,7 @@ public class Pic8259Test {
     public void settingLowestPriorityOrdersIrqsAcrossTheWrapFromSevenToZero() {
         Pic8259 pic = new Pic8259();
         pic.reset();
-        pic.write(COMMAND, 0xc5); // Make IRQ5 lowest priority. IRQ6 and IRQ7 precede IRQ0.
+        pic.writeData(COMMAND, 0xc5); // Make IRQ5 lowest priority. IRQ6 and IRQ7 precede IRQ0.
         pic.raise(0);
         pic.raise(7);
 
@@ -370,7 +370,7 @@ public class Pic8259Test {
         assertEquals("IRQ0 is behind the active IRQ7 in the rotated order", -1, vectorDuringIrq7);
 
         // Once IRQ7 completes, IRQ0 is next in the rotated order.
-        pic.write(COMMAND, NON_SPECIFIC_EOI);
+        pic.writeData(COMMAND, NON_SPECIFIC_EOI);
         int nextVector = pic.acknowledge();
 
         assertEquals(0x08, nextVector);
@@ -382,7 +382,7 @@ public class Pic8259Test {
         initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.raise(1);
         pic.raise(5);
-        pic.write(COMMAND, READ_IN_SERVICE);
+        pic.writeData(COMMAND, READ_IN_SERVICE);
 
         int firstVector = pic.acknowledge();
         pic.raise(1);
@@ -392,14 +392,14 @@ public class Pic8259Test {
         assertEquals(0x21, firstVector);
         assertEquals("A fresh IRQ1 edge still has priority over IRQ5", 0x21, repeatedVector);
         assertEquals("IRQ5 can run without a manual EOI for IRQ1", 0x25, lowerPriorityVector);
-        assertEquals(0, pic.read(COMMAND));
+        assertEquals(0, pic.readData(COMMAND).intValue());
     }
 
     @Test
     public void automaticEoiRotationGivesAnotherPendingLinePriorityOverARepeatedEdge() {
         Pic8259 pic = new Pic8259();
         initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
-        pic.write(COMMAND, 0x80); // Enable rotation on automatic EOI.
+        pic.writeData(COMMAND, 0x80); // Enable rotation on automatic EOI.
         pic.raise(0);
         pic.raise(1);
         pic.acknowledge(); // Service IRQ0 once to move IRQ1 to highest priority.
@@ -416,12 +416,12 @@ public class Pic8259Test {
     public void clearingAutomaticEoiRotationKeepsTheCurrentPriorityOnLaterAcknowledgments() {
         Pic8259 pic = new Pic8259();
         initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
-        pic.write(COMMAND, 0x80); // Enable rotation on automatic EOI.
+        pic.writeData(COMMAND, 0x80); // Enable rotation on automatic EOI.
         pic.raise(2);
         pic.acknowledge(); // Move IRQ3 to highest priority.
 
         // Servicing IRQ4 must leave IRQ3 first after rotation is disabled.
-        pic.write(COMMAND, 0x00);
+        pic.writeData(COMMAND, 0x00);
         pic.raise(4);
         int vectorDuringFixedPriority = pic.acknowledge();
         pic.raise(0);
@@ -434,8 +434,8 @@ public class Pic8259Test {
     }
 
     private static void initializeSinglePic(Pic8259 pic, int vectorBase, int icw4) {
-        pic.write(COMMAND, 0x13); // Single controller, ICW4 required.
-        pic.write(DATA, vectorBase);
-        pic.write(DATA, icw4);
+        pic.writeData(COMMAND, 0x13); // Single controller, ICW4 required.
+        pic.writeData(DATA, vectorBase);
+        pic.writeData(DATA, icw4);
     }
 }

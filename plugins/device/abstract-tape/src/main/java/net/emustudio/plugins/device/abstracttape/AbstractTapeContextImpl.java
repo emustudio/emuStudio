@@ -222,22 +222,16 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
     }
 
     @Override
-    public Optional<TapeSymbol> getSymbolAt(int position) {
+    public Optional<TapeSymbol> readData(int position) {
         return readSynchronized(() -> Optional.ofNullable(content.get(position)));
     }
 
     @Override
-    public void setSymbolAt(int position, TapeSymbol symbol) {
+    public void writeData(int position, TapeSymbol symbol) {
         if (position < 0) {
             throw new IllegalArgumentException("Position must be >= 0. Was: " + position);
         }
-        if (!acceptedTypes.get().contains(symbol.type)) {
-            throw new IllegalArgumentException("Tape symbol type is not accepted");
-        }
-        writeSynchronized(() -> {
-            content.put(position, symbol);
-            logSymbol(position, symbol);
-        });
+        writeSynchronized(() -> writeSymbol(position, symbol));
         fireChange();
     }
 
@@ -271,18 +265,27 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
     }
 
     @Override
-    public TapeSymbol readData() {
+    public TapeSymbol readHead() {
         return readSynchronized(() -> content.getOrDefault(position, TapeSymbol.EMPTY));
     }
 
     @Override
-    public void writeData(TapeSymbol symbol) {
-        setSymbolAt(position, symbol);
+    public void writeHead(TapeSymbol symbol) {
+        writeSynchronized(() -> writeSymbol(position, symbol));
+        fireChange();
+    }
+
+    private void writeSymbol(int position, TapeSymbol symbol) {
+        if (!acceptedTypes.get().contains(symbol.type)) {
+            throw new IllegalArgumentException("Tape symbol type is not accepted");
+        }
+        content.put(position, symbol);
+        logSymbol(position, symbol);
     }
 
     @Override
-    public Class<TapeSymbol> getDataType() {
-        return TapeSymbol.class;
+    public String getName() {
+        return "Abstract tape";
     }
 
     /**

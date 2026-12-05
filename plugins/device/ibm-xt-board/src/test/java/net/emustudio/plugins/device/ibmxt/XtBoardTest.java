@@ -36,16 +36,16 @@ public class XtBoardTest {
     @Test
     public void routesEveryDmaPicAndPitRegisterUsingControllerOffsets() {
         for (int i = 0; i < 16; i++) {
-            expect(dma.read(i)).andReturn(0x10 + i);
-            dma.write(i, 0x90 + i);
+            expect(dma.readData(i)).andReturn(0x10 + i);
+            dma.writeData(i, 0x90 + i);
         }
         for (int i = 0; i < 2; i++) {
-            expect(pic.read(i)).andReturn(0x20 + i);
-            pic.write(i, 0xa0 + i);
+            expect(pic.readData(i)).andReturn(0x20 + i);
+            pic.writeData(i, 0xa0 + i);
         }
         for (int i = 0; i < 4; i++) {
-            expect(pit.read(i)).andReturn(0x30 + i);
-            pit.write(i, 0xb0 + i);
+            expect(pit.readData(i)).andReturn(0x30 + i);
+            pit.writeData(i, 0xb0 + i);
         }
         XtBoard board = start(false, false);
 
@@ -60,15 +60,15 @@ public class XtBoardTest {
 
     @Test
     public void routesVideoAndDiskPortsWithTheirFullAddresses() {
-        expect(video.read(VIDEO_PORT)).andReturn(0x89);
-        video.write(VIDEO_PORT, 0x98);
+        expect(video.readData(VIDEO_PORT)).andReturn(0x89);
+        video.writeData(VIDEO_PORT, 0x98);
         for (int port = 0x320; port <= 0x323; port++) {
-            expect(disk.read(port)).andReturn(0x20 + port - 0x320);
-            disk.write(port, 0x60 + port - 0x320);
+            expect(disk.readData(port)).andReturn(0x20 + port - 0x320);
+            disk.writeData(port, 0x60 + port - 0x320);
         }
         for (int port = 0x3f0; port <= 0x3f7; port++) {
-            expect(floppy.read(port)).andReturn(0x30 + port - 0x3f0);
-            floppy.write(port, 0x70 + port - 0x3f0);
+            expect(floppy.readData(port)).andReturn(0x30 + port - 0x3f0);
+            floppy.writeData(port, 0x70 + port - 0x3f0);
         }
         XtBoard board = start(false, true);
 

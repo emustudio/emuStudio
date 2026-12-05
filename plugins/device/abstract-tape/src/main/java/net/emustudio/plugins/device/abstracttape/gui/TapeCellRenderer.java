@@ -30,7 +30,7 @@ public class TapeCellRenderer extends DefaultListCellRenderer {
                 setBackground(Color.WHITE);
             }
 
-            String s = tapeContext.getSymbolAt(index).map(TapeSymbol::toString).orElse("");
+            String s = tapeContext.readData(index).map(TapeSymbol::toString).orElse("");
             if (s.isEmpty()) {
                 setForeground(Color.DARK_GRAY);
             } else {

@@ -82,7 +82,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
     }
 
     @Override
-    public String toString() {
+    public String getName() {
         return "MITS 88-HDSK";
     }
 

@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -75,7 +75,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             BrainCPUContext cpu = applicationApi.getContextPool().get(pluginID, BrainCPUContext.class);
             cpu.attachDevice(context);
         } catch (ContextNotFoundException e) {
-            context.setExternalDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class));
+            context.setExternalDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
         }
         context.setDisplay(display);
         terminalSettings.addSizeChangedObserver(display::setSize);
