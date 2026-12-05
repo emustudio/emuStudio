@@ -10,7 +10,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
@@ -34,7 +34,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private MhdskController mitsController;
     private HdskGui gui;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -119,7 +119,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         if (portAttached) {
             cpu.detachDevice(HdskController.PORT);
             portAttached = false;
@@ -157,8 +158,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(parent, settings, mits, controller, mitsController,
-                applicationApi.getDialogs(), applicationApi.getGUI(), this::applySettings));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog(parent, settings, mits, controller, mitsController,
+                        applicationApi.getDialogs(), applicationApi.getGUI(), this::applySettings));
     }
 
     void applySettings() {

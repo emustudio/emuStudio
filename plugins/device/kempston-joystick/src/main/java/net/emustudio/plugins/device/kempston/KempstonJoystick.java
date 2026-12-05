@@ -7,7 +7,7 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +57,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
-    private final ModelessDialog bindingsDialog = new ModelessDialog();
+    private JDialog bindingsDialog;
 
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
@@ -180,7 +180,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void showBindings(Component parent) {
-        bindingsDialog.show(() -> createBindingsDialog(parent));
+        bindingsDialog = DialogBase.showModeless(bindingsDialog, () -> createBindingsDialog(parent));
     }
 
     private JDialog createBindingsDialog(Component parent) {
@@ -208,7 +208,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        return ModelessDialog.confirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
+        return DialogBase.createConfirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
             try {
                 setKeys(bindings);
             } catch (CannotUpdateSettingException e) {
@@ -219,6 +219,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void closeBindings() {
-        bindingsDialog.close();
+        DialogBase.disposeOnEdt(bindingsDialog);
+        bindingsDialog = null;
     }
 }

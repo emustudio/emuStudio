@@ -12,7 +12,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.adm3a.api.ContextAdm3A;
 import net.emustudio.plugins.device.adm3a.api.Display;
 import net.emustudio.plugins.device.adm3a.api.Keyboard;
@@ -48,7 +48,7 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     private boolean guiIOset = false;
     private TerminalWindow terminalGUI;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -118,7 +118,8 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         terminalSettings.removeChangedObserver(this);
         if (terminalGUI != null) {
             terminalGUI.destroy();
@@ -130,8 +131,9 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                parent, terminalSettings, terminalGUI, applicationApi.getDialogs(), applicationApi.getGUI()));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( parent, terminalSettings, terminalGUI, applicationApi.getDialogs(),
+                        applicationApi.getGUI()));
     }
 
     @Override

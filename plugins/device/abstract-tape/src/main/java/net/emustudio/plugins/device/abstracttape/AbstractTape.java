@@ -8,7 +8,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import net.emustudio.plugins.device.abstracttape.gui.SettingsDialog;
@@ -37,7 +37,7 @@ public class AbstractTape extends AbstractPlugin implements Device {
     private String guiTitle = Device.super.getTitle();
     private TapeGui gui;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public AbstractTape(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -91,7 +91,8 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         context.stopLoggingSymbols();
         if (gui != null) {
             gui.dispose();
@@ -133,8 +134,9 @@ public class AbstractTape extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                parent, settings, applicationApi.getDialogs(), gui, guiTitle, applicationApi.getGUI()));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( parent, settings, applicationApi.getDialogs(), gui, guiTitle,
+                        applicationApi.getGUI()));
     }
 
     @Override

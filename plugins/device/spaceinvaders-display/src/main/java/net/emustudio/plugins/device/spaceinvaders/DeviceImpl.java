@@ -11,7 +11,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.audio.SamplePlayer;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import javax.sound.sampled.LineUnavailableException;
@@ -51,7 +51,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     private AudioCapture audioCapture;
     private volatile DisplayWindow window;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -176,7 +176,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         if (frameClock != null) {
             frameClock.close();
             frameClock = null;
@@ -226,8 +227,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(parent, settings, applicationApi.getDialogs(),
-                applicationApi.getGUI(), this::applySettings));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog(parent, settings, applicationApi.getDialogs(),
+                        applicationApi.getGUI(), this::applySettings));
     }
 
     private void applySettings() {

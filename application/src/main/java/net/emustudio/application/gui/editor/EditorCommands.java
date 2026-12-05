@@ -3,7 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.*;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextAreaEditorKit;
@@ -28,7 +28,7 @@ final class EditorCommands {
     private final MultipleSelection selections;
     private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
-    private final Map<String, ModelessDialog> settingsDialogs = new HashMap<>();
+    private final Map<String, JDialog> settingsDialogs = new HashMap<>();
 
     EditorCommands(TextEditorPane pane, Compiler compiler) {
         this.pane = pane;
@@ -244,12 +244,12 @@ final class EditorCommands {
     }
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
-        settingsDialogs.computeIfAbsent(title, ignored -> new ModelessDialog())
-                .show(() -> ModelessDialog.confirmation(pane, title, content, messageType, apply));
+        settingsDialogs.compute(title, (ignored, open) -> DialogBase.showModeless(open,
+                () -> DialogBase.createConfirmation(pane, title, content, messageType, apply)));
     }
 
     void closeSettings() {
-        settingsDialogs.values().forEach(ModelessDialog::close);
+        settingsDialogs.values().forEach(DialogBase::disposeOnEdt);
         settingsDialogs.clear();
     }
 

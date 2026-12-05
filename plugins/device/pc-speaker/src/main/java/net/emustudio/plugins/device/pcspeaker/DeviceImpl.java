@@ -10,7 +10,6 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 
 import javax.sound.sampled.LineUnavailableException;
@@ -34,8 +33,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     private long clockHz = 4773000, phase;
     private int at;
     private volatile int volumePercent;
-    private final ModelessDialog volumeDialog = new ModelessDialog();
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase volumeDialog;
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -73,7 +72,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
         var gui = applicationApi.getGUI();
-        volumeDialog.show(() -> new DialogBase(parent, NAME, false) {
+        volumeDialog = DialogBase.showModeless(volumeDialog, () -> new DialogBase(parent, NAME, false) {
             {
                 buildContent();
             }
@@ -109,7 +108,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
         var gui = applicationApi.getGUI();
-        settingsDialog.show(() -> new DialogBase(parent, NAME + " settings", false) {
+        String title = NAME + " settings";
+        settingsDialog = DialogBase.showModeless(settingsDialog, () -> new DialogBase(parent, title, false) {
             {
                 buildContent();
             }
@@ -161,8 +161,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
-        volumeDialog.close();
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(volumeDialog);
+        DialogBase.disposeOnEdt(settingsDialog);
+        volumeDialog = null;
+        settingsDialog = null;
         AudioSink closing = sink;
         sink = AudioSink.NULL;
         closing.close();

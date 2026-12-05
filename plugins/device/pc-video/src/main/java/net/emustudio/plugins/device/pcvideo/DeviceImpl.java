@@ -9,7 +9,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
 import javax.swing.JFrame;
@@ -27,7 +27,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private Path textFile;
     private DisplayWindow display;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -83,13 +83,14 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings));
     }
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         DisplayWindow window = display;
         display = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);

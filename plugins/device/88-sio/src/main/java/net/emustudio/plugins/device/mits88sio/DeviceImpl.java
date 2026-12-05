@@ -11,7 +11,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88sio.gui.SettingsDialog;
 import net.emustudio.plugins.device.mits88sio.gui.SioGui;
@@ -38,7 +38,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private UART uart;
     private SioGui gui;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -95,7 +95,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         sioSettings.clearObservers();
         if (sioUnit != null) {
             sioUnit.close();
@@ -112,8 +113,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                parent, sioSettings, applicationApi.getDialogs(), applicationApi.getGUI()));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( parent, sioSettings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override

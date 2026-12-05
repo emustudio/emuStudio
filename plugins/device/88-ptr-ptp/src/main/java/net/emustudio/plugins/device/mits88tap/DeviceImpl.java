@@ -9,7 +9,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 
@@ -34,7 +34,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private Context8080 cpu;
     private PaperTapeGui gui;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -85,7 +85,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         if (cpu != null) {
             cpu.detachDevice(ports.status, tape);
             cpu.detachDevice(ports.data, tape);
@@ -116,8 +117,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                parent, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( parent, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override

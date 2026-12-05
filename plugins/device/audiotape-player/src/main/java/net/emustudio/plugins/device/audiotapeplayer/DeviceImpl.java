@@ -13,7 +13,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.FileLoader;
-import net.emustudio.emulib.ui.components.ModelessDialog;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.audiotapeplayer.gui.SettingsDialog;
 import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerGui;
 
@@ -39,7 +39,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private AutomationController automationController;
     private CPUContext cpu;
 
-    private final ModelessDialog settingsDialog = new ModelessDialog();
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -107,7 +107,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        settingsDialog.close();
+        DialogBase.disposeOnEdt(settingsDialog);
+        settingsDialog = null;
         try {
             if (automationController != null) {
                 stopAutomation().handle((ignored, failure) -> null).join();
@@ -129,8 +130,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame jFrame) {
         if (!guiSupported) return;
-        settingsDialog.show(() -> new SettingsDialog(
-                jFrame, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
+        settingsDialog = DialogBase.showModeless(settingsDialog,
+                () -> new SettingsDialog( jFrame, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override
