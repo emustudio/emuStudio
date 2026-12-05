@@ -22,12 +22,6 @@ final class DisplayWindow extends DialogBase {
         screen.setFocusTraversalKeysEnabled(false);
         if (keyboard != null) screen.addKeyListener(keyboard);
         if (keyboardFocus != null) screen.addFocusListener(keyboardFocus);
-        screen.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mousePressed(java.awt.event.MouseEvent e) {
-                screen.requestFocusInWindow();
-            }
-        });
         refresh = new Timer(33, event -> screen.repaint());
         buildContent();
     }
