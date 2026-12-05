@@ -12,7 +12,7 @@ final class Instruction {
     static final String[] SEGMENT = {"ES", "CS", "SS", "DS"};
     static final String[] EFFECTIVE = {"BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"};
     private static final String[] ALU = {"ADD", "OR", "ADC", "SBB", "AND", "SUB", "XOR", "CMP"};
-    private static final String[] SHIFT = {"ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SHL", "SAR"};
+    private static final String[] SHIFT = {"ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SETMO", "SAR"};
     private static final String[] CONDITIONS = {"JO", "JNO", "JB", "JAE", "JE", "JNE", "JBE", "JA",
             "JS", "JNS", "JP", "JNP", "JL", "JGE", "JLE", "JG"};
     private final int[] bytes = new int[15];
@@ -26,7 +26,7 @@ final class Instruction {
         lock = false;
         for (;;) {
             opcode = next(source);
-            if (opcode == 0x26 || opcode == 0x2e || opcode == 0x36 || opcode == 0x3e) {
+            if (isSegmentPrefix(opcode)) {
                 segment = (opcode >>> 3) & 3;
             } else if (opcode == 0xf2 || opcode == 0xf3) {
                 repeat = opcode;
@@ -37,6 +37,9 @@ final class Instruction {
             }
         }
         prefixes = length - 1;
+        // The original decoder ignores these bits for the conditional jump and return families.
+        if ((opcode & 0xf0) == 0x60) opcode |= 0x10;
+        if ((opcode & 0xf6) == 0xc0) opcode |= 2;
         int op = opcode;
         int encoding = EmulatorTables.ENCODING[op];
         mode = 3;
@@ -44,6 +47,7 @@ final class Instruction {
             int modrm = next(source);
             mode = modrm >>> 6;
             reg = (modrm >>> 3) & 7;
+            if (op == 0xff && reg == 7) reg = 6; // PUSH alias
             rm = modrm & 7;
             displacement = mode == 2 || mode == 0 && rm == 6 ? word(source)
                     : mode == 1 ? (byte) next(source) : 0;
@@ -56,6 +60,14 @@ final class Instruction {
             case 1: immediate = next(source); break;
             default: immediate = 0; break;
         }
+    }
+
+    static boolean isPrefix(int opcode) {
+        return isSegmentPrefix(opcode) || opcode == 0xf0 || (opcode & 0xfe) == 0xf2;
+    }
+
+    private static boolean isSegmentPrefix(int opcode) {
+        return (opcode & 0xe7) == 0x26;
     }
 
     private int next(IntUnaryOperator source) {
@@ -76,8 +88,12 @@ final class Instruction {
             if (i > 0) encoding.append(' ');
             encoding.append(String.format("%02X", bytes[i]));
         }
+        return DecodedInstruction.of(address, length, disassemble(), encoding.toString());
+    }
+
+    String disassemble() {
         String prefix = (lock ? "LOCK " : "") + (repeat == 0xf3 ? "REP " : repeat == 0xf2 ? "REPNE " : "");
-        return DecodedInstruction.of(address, length, prefix + mnemonic(), encoding.toString());
+        return prefix + mnemonic();
     }
 
     private String operand(boolean word) {
@@ -110,7 +126,11 @@ final class Instruction {
                 : "MOV " + registers[reg] + ", " + operand(word);
         if (op >= 0x91 && op <= 0x97) return "XCHG AX, " + WORD[op & 7];
         if (op >= 0xb0 && op <= 0xbf) return "MOV " + ((op & 8) == 0 ? BYTE : WORD)[op & 7] + ", " + hex(immediate);
-        if (op >= 0xd0 && op <= 0xd3) return SHIFT[reg] + " " + operand(word) + ", " + ((op & 2) == 0 ? "1" : "CL");
+        if (op >= 0xd0 && op <= 0xd3) {
+            boolean variable = (op & 2) != 0;
+            String name = variable && reg == 6 ? "SETMOC" : SHIFT[reg];
+            return name + " " + operand(word) + ", " + (variable ? "CL" : "1");
+        }
         if (op >= 0xd8 && op <= 0xdf) return "ESC " + hex(op) + ", " + operand(true);
         if (op >= 0xe0 && op <= 0xe3) return new String[]{"LOOPNE", "LOOPE", "LOOP", "JCXZ"}[op & 3] + " " + signedOffset();
         if (op == 0xf6 || op == 0xf7) return new String[]{"TEST", "TEST", "NOT", "NEG", "MUL", "IMUL", "DIV", "IDIV"}[reg]

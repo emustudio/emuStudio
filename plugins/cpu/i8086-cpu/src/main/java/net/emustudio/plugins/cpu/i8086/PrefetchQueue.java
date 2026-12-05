@@ -16,7 +16,7 @@ final class PrefetchQueue {
     private final BooleanSupplier ready;
     private final BooleanSupplier grantBusCycle;
     private int head, count, segment, offset, remaining, transferWidth, restartDelay;
-    private boolean full;
+    private boolean full, suspended, finishQueueFill, dataTail;
 
     PrefetchQueue(boolean narrow, MemoryContext<Byte> memory, IntConsumer clock,
                   BooleanSupplier ready, BooleanSupplier grantBusCycle) {
@@ -30,7 +30,7 @@ final class PrefetchQueue {
 
     void reset(int codeSegment, int instructionPointer) {
         head = count = remaining = restartDelay = 0;
-        full = false;
+        full = suspended = finishQueueFill = dataTail = false;
         segment = codeSegment;
         offset = instructionPointer;
     }
@@ -49,11 +49,37 @@ final class PrefetchQueue {
 
     /** A data or I/O request waits for the current fetch, but takes priority over the next fetch. */
     void finishTransfer() {
+        if (dataTail) advance(1);
         while (remaining > 0) advance(remaining);
+    }
+
+    /** Let an active fetch finish while the EU works out the replacement instruction stream. */
+    void suspend() {
+        suspended = true;
+    }
+
+    void suspendAfterQueueFill() {
+        suspended = true;
+        finishQueueFill = true;
+    }
+
+    void resume() {
+        suspended = finishQueueFill = false;
+    }
+
+    /** The EU has received the data, but T4 still uses the bus for one clock. */
+    void finishDataTransferNextClock() {
+        dataTail = true;
     }
 
     void advance(int clocks) {
         while (clocks > 0) {
+            if (dataTail) {
+                clock.accept(1);
+                dataTail = false;
+                clocks--;
+                continue;
+            }
             if (remaining == 0 && grantBusCycle.getAsBoolean()) {
                 if (restartDelay > 0) restartDelay--;
                 clocks--;
@@ -67,8 +93,8 @@ final class PrefetchQueue {
             }
             if (remaining == 0) {
                 transferWidth = nextWidth();
-                if (queue.length - count < transferWidth) {
-                    full = true;
+                if (suspended && (!finishQueueFill || count != 0) || queue.length - count < transferWidth) {
+                    if (!suspended) full = true;
                     clock.accept(1);
                     clocks--;
                     continue;

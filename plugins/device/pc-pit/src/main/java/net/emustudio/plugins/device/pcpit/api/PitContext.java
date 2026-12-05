@@ -2,18 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcpit.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 
 /** Three independent counters on an Intel 8253. The motherboard supplies input ticks. */
-public interface PitContext extends DeviceContext<Byte> {
-    /** Reads a byte from the channel 0 register. */
-    @Override default Byte readData() { return (byte) read(0); }
-
-    /** Writes a byte to the channel 0 register. */
-    @Override default void writeData(Byte value) { write(0, value & 0xff); }
-
-    @Override default Class<Byte> getDataType() { return Byte.class; }
-
+public interface PitContext extends Context {
     /**
      * Advance a channel by the specified number of input clocks.
      * @param channel timer channel, from 0 to 2

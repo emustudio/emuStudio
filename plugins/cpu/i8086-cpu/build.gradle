@@ -11,6 +11,10 @@ plugins {
   id 'net.emustudio.edigen-gradle-plugin' version '1.6.0'
 }
 
+dependencies {
+  testImplementation libs.cpuTestSuite
+}
+
 edigen {
   decoderName = 'net.emustudio.plugins.cpu.i8086.DecoderImpl'
 }
@@ -31,6 +35,17 @@ def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {
   description = 'Caches the pinned hardware captures used by the CPU unit tests.'
   inputs.properties(corpora.collectEntries { model, corpus -> [(model): corpus.revision] })
   outputs.dirs(corpusDirs.values())
+  outputs.upToDateWhen {
+    corpusDirs.values().every { dir ->
+      def manifest = new File(dir, 'fixtures.txt')
+      def entries = manifest.isFile() ? manifest.readLines('UTF-8') : []
+      !entries.isEmpty() && entries.every { entry ->
+        def (name, size) = entry.split(' ', 2)
+        def file = new File(dir, name)
+        file.isFile() && file.length() == size.toLong()
+      }
+    }
+  }
 
   doLast {
     def workers = Executors.newFixedThreadPool(8)
@@ -51,6 +66,9 @@ def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {
         def companion = new File(target, corpus.companion.tokenize('/').last())
         downloads.add({ downloadFixture(new URL("${upstream}/${corpus.companion}"), companion, -1) } as Callable)
         workers.invokeAll(downloads).each { it.get() }
+        def manifest = captures.collect { "${it.name} ${it.size}" }
+        manifest.add("${companion.name} ${companion.length()}")
+        new File(target, 'fixtures.txt').setText(manifest.join('\n') + '\n', 'UTF-8')
       }
     } finally {
       workers.shutdown()

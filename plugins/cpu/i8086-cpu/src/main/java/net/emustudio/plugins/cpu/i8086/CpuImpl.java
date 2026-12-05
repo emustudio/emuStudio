@@ -62,7 +62,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
             String[] encoding = decoded.encoding().split(" ");
             instruction.read(index -> Integer.parseInt(encoding[index], 16));
             if (instruction.length != decoded.length()) throw new InvalidInstructionException("Inconsistent x86 encoding");
-            return instruction.describe(address);
+            return DecodedInstruction.of(decoded.address(), decoded.length(), instruction.disassemble(), decoded.encoding());
         };
         context.addPassedCyclesListener(frequency);
         if (applicationApi.getGUI() != null) {
@@ -148,11 +148,14 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     @Override public JPanel getStatusPanel() { return statusPanel; }
     @Override public int getAddressSpaceSize() { return EmulatorEngine.ADDRESS_MASK + 1; }
     @Override public Decoder getDecoder() { return decoder; }
+    EmulatorEngine getEngine() { return processor; }
     @Override public Expression compile(String source) { return debugger.compile(source); }
     @Override public String getExpressionsHelp() { return debugger.getExpressionsHelp(); }
     @Override public AutoCloseable observe(Observer observer, Capture capture) { return debugger.observe(observer, capture); }
 
     private final class Context extends AbstractCPUContext implements Context8086, Context8086.Bus {
+        @Override public void signalNonMaskableInterrupt() { processor.requestNonMaskableInterrupt(); }
+
         @Override public void attachBus(Bus next) {
             if (bus != OPEN_BUS) throw new IllegalStateException("8086 bus already attached");
             bus = Objects.requireNonNull(next);

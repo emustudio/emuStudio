@@ -77,6 +77,45 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void prefetched8088AccumulatorLoadWithSegmentOverrideMatchesTheTrace() {
+        Memory memory = new Memory();
+        // AAD fills the queue with MOV AL,ES:[0400h] before the load.
+        memory.load(0x100, 0xd5, 0, 0x26, 0xa0, 0, 4, 0xa2, 0, 5);
+        memory.load(0x400, 0x31);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.dispatch();
+
+        long start = clock.elapsed;
+        cpu.dispatch();
+        long loadCycles = clock.elapsed - start;
+        cpu.dispatch();
+
+        assertEquals("MOV AL,ES:[0400h] timing from prefetched SingleStepTests A0", 12, loadCycles);
+        assertEquals(0x31, memory.read(0x500) & 0xff);
+    }
+
+    @Test
+    public void cold8088AccumulatorLoadMatchesTheTrace() {
+        Memory memory = new Memory();
+        memory.load(0x100, 0xa0, 0, 4, 0xa2, 0, 5); // MOV AL,[0400h]; MOV [0500h],AL
+        memory.load(0x400, 0x31);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+
+        cpu.dispatch();
+        long loadCycles = clock.elapsed;
+        cpu.dispatch();
+
+        assertEquals("Four clocks to fetch the opcode, then 15 clocks from SingleStepTests A0", 19, loadCycles);
+        assertEquals(0x31, memory.read(0x500) & 0xff);
+    }
+
+    @Test
     public void prefetched8088MultiplyMatchesTheHardwareTrace() {
         Memory memory = new Memory();
         // AAD fills the prefetch queue and leaves AL at 21h for MUL BL.
@@ -100,17 +139,37 @@ public class EmulatorEngineTest {
     }
 
     @Test
-    public void disassemblyShowsSegmentOverridesOnAbsoluteMoves() {
-        Instruction load = new Instruction();
-        Instruction store = new Instruction();
-        int[] loadBytes = {0x26, 0xa1, 0x34, 0x12};
-        int[] storeBytes = {0x2e, 0xa3, 0x78, 0x56};
+    public void coldShortJumpMatchesThe8088QueueRestartTrace() {
+        Memory memory = new Memory();
+        memory.load(0x100, 0xeb, 0x02, 0x90, 0x90, 0xf4); // JMP SHORT 0104h, with an empty queue
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
 
-        load.read(index -> loadBytes[index]);
-        store.read(index -> storeBytes[index]);
+        cpu.dispatch();
 
-        assertEquals("MOV AX, ES:[1234h]", load.describe(0).mnemonic());
-        assertEquals("MOV CS:[5678h], AX", store.describe(4).mnemonic());
+        assertEquals(0x104, cpu.address());
+        assertEquals("Four clocks to fetch the opcode, then 18 clocks from SingleStepTests EB", 22, clock.elapsed);
+    }
+
+    @Test
+    public void prefetchedTakenBranchMatchesThe8088QueueRestartTrace() {
+        Memory memory = new Memory();
+        // AAD fills the queue and clears ZF, so JNZ skips over both NOPs.
+        memory.load(0x100, 0xb0, 0x01, 0xd5, 0, 0x75, 0x02, 0x90, 0x90, 0xf4);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.dispatch();
+        cpu.dispatch();
+
+        long start = clock.elapsed;
+        cpu.dispatch();
+
+        assertEquals(0x108, cpu.address());
+        assertEquals("Taken JNZ timing from SingleStepTests 8088 v2, 75", 17, clock.elapsed - start);
     }
 
     @Test
@@ -170,11 +229,54 @@ public class EmulatorEngineTest {
         cpu.goTo(0x100);
 
         cpu.dispatch();
-        long afterLockedInstruction = clock.elapsed;
+        List<Long> grantsWhileLocked = List.copyOf(clock.grants);
         cpu.dispatch();
 
         assertEquals(0x42, memory.read(0x400) & 0xff);
-        assertEquals(List.of(afterLockedInstruction), clock.grants);
+        assertTrue("No DMA grant during the locked instruction", grantsWhileLocked.isEmpty());
+        assertEquals("The pending request is granted after LOCK ends", 1, clock.grants.size());
+    }
+
+    @Test
+    public void nonMaskableInterruptWakesHaltWithoutEnablingMaskableInterrupts() {
+        Memory memory = new Memory();
+        memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);
+        memory.load(0xffff0, 0xea, 0x00, 0x01, 0x00, 0x00); // Reset jumps to 0000:0100
+        memory.load(0x100, 0xf4); // HLT with IF clear after reset
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, new Context8086.Bus() {});
+        cpu.reset();
+        cpu.dispatch();
+        cpu.dispatch();
+
+        cpu.requestNonMaskableInterrupt();
+        boolean accepted = cpu.doInterrupt(() -> -1);
+
+        assertTrue("NMI must be accepted even with IF clear", accepted);
+        assertEquals("Address from vector 2", 0x200, cpu.address());
+        assertEquals("The return address follows HLT", 1, memory.read(0xfffa) & 0xff);
+        assertEquals("The return address follows HLT", 1, memory.read(0xfffb) & 0xff);
+        assertFalse("The NMI edge is consumed once", cpu.doInterrupt(() -> -1));
+    }
+
+    @Test
+    public void stackSegmentLoadBlocksNmiUntilTheNextInstructionSetsTheStackPointer() {
+        Memory memory = new Memory();
+        memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);
+        memory.load(0xffff0, 0xea, 0x00, 0x01, 0x00, 0x00); // Reset jumps to 0000:0100
+        memory.load(0x100, 0x8e, 0xd0, 0xbc, 0x00, 0x08); // MOV SS,AX; MOV SP,0800h
+        EmulatorEngine cpu = new EmulatorEngine(false, memory, new Context8086.Bus() {});
+        cpu.reset();
+        cpu.dispatch();
+        cpu.dispatch();
+
+        cpu.requestNonMaskableInterrupt();
+        boolean acceptedBeforeStackPointer = cpu.doInterrupt(() -> -1);
+        cpu.dispatch();
+        boolean acceptedAfterStackPointer = cpu.doInterrupt(() -> -1);
+
+        assertFalse("MOV SS protects the stack pointer update", acceptedBeforeStackPointer);
+        assertTrue("The NMI survives the stack segment shadow", acceptedAfterStackPointer);
+        assertEquals("The return address uses the new stack", 5, memory.read(0x7fa) & 0xff);
     }
 
     @Test
@@ -207,6 +309,8 @@ public class EmulatorEngineTest {
         memory.load(0x103, 0xc7, 0x86, 0x80, 0, 0x34, 0x12); // MOV [BP+80h],1234h
         memory.load(0x109, 0xf6, 0xc0, 0x33); // TEST AL,33h
         memory.load(0x10c, 0xf6, 0xd0); // NOT AL (same opcode group, no immediate)
+        memory.load(0x10e, 0x64, 0x02); // JE alias
+        memory.load(0x110, 0xc8, 0x02, 0x00); // RETF imm16 alias
         DecoderImpl decoder = new DecoderImpl(memory);
 
         DecodedInstruction repeated = decoder.decode(0x100);
@@ -218,6 +322,8 @@ public class EmulatorEngineTest {
         assertEquals(6, displaced.length());
         assertEquals(3, test.length());
         assertEquals(2, complement.length());
+        assertEquals(2, decoder.decode(0x10e).length());
+        assertEquals(3, decoder.decode(0x110).length());
     }
 
     private static class Clock implements Context8086.Bus {

@@ -2,11 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdrive.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
+
 import java.io.IOException;
 
 /** Sector-linear access to the image currently mounted in a PC drive. */
-public interface DiskContext extends DeviceContext<byte[]> {
+public interface DiskContext extends Context {
     /**
      * Size of a raw image sector in bytes.
      */

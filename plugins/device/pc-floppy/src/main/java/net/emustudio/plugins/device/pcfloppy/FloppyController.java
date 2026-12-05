@@ -30,9 +30,11 @@ final class FloppyController implements FloppyContext {
     private int control, cylinder, length, operation, position, unit, head, track, sector, size, firstSector;
     private boolean nonDma, writing, dmaActive;
     private byte[] transfer;
-    private DiskContext disk;
+    private final DiskContext disk;
     private DiskGeometry geometry;
     private long mediaGeneration;
+
+    FloppyController(DiskContext disk) { this.disk = disk; }
 
     void attach(DmaContext dma, PicContext pic, MemoryContext<Byte> memory, int irq, int dmaChannel) {
         this.irq = irq;
@@ -42,13 +44,11 @@ final class FloppyController implements FloppyContext {
         this.memory = memory;
     }
 
-    void mount(DiskContext disk) { this.disk = disk; }
-
     synchronized String snapshot() {
         return String.format("IRQ %d    DMA channel %d%n%nDrive %d    Motor %s%nCylinder %d    Head %d    Sector %d%n"
-                        + "Main status %02Xh    Output register %02Xh%nCommand %02Xh    Result bytes %d%n%nMounted image%n%s",
+                        + "Main status %02Xh    Output register %02Xh%nCommand %02Xh    Result bytes %d",
                 irq, dmaChannel, control & 3, (control & 0x10) != 0 ? "On" : "Off", cylinder, head, sector,
-                read(0x3f4), control, operation, result.size(), disk.isMounted() ? disk.mountedImage() : "Empty");
+                read(0x3f4), control, operation, result.size());
     }
 
     synchronized void reset() {

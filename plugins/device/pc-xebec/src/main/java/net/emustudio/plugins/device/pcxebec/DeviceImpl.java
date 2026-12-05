@@ -9,17 +9,15 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcdrive.api.DiskContext;
 import net.emustudio.plugins.device.pcdrive.api.DiskGeometry;
-import net.emustudio.plugins.device.pcdrive.gui.ControllerSettingsDialog;
 import net.emustudio.plugins.device.pcdrive.gui.DiskStatusDialog;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import net.emustudio.plugins.device.pcxebec.api.FixedDiskContext;
+
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-
-import net.emustudio.plugins.device.pcxebec.api.FixedDiskContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,19 +26,21 @@ import java.nio.file.Path;
 @PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "IBM Xebec fixed-disk adapter",
         description = "8-bit ISA fixed-disk adapter for a 306-cylinder, 4-head, 17-sector drive.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
+    private static final int DEFAULT_IRQ = 5;
+    private static final int DEFAULT_DMA_CHANNEL = 3;
+
     private final FixedDiskController controller = new FixedDiskController();
     private DiskStatusDialog status;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         api.getContextPool().register(id, controller, FixedDiskContext.class);
-        api.getContextPool().register(id, controller, DeviceContext.class);
     }
 
     @Override public void initialize() throws PluginInitializationException {
         var pool = applicationApi.getContextPool();
-        int irq = settings.getInt("irq").orElse(5);
-        int dmaChannel = settings.getInt("dmaChannel").orElse(3);
+        int irq = settings.getInt("irq").orElse(DEFAULT_IRQ);
+        int dmaChannel = settings.getInt("dmaChannel").orElse(DEFAULT_DMA_CHANNEL);
         if (irq < 0 || irq > 7 || dmaChannel < 0 || dmaChannel > 3) {
             throw new PluginInitializationException("IRQ must be 0–7 and DMA channel 0–3");
         }
@@ -92,8 +92,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        new ControllerSettingsDialog(parent, "IBM Xebec adapter settings", applicationApi.getGUI(),
-                applicationApi.getDialogs(), settings, 5, 3, true).setVisible(true);
+        new ControllerSettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings,
+                DEFAULT_IRQ, DEFAULT_DMA_CHANNEL).setVisible(true);
     }
 
     @Override public void destroy() {

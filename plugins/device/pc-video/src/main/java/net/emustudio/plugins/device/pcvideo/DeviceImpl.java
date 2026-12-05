@@ -8,7 +8,6 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
@@ -33,7 +32,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         adapter = settings.getString("display").orElse("CGA");
         video = new PcVideo(adapter.equals("MDA"));
         api.getContextPool().register(id, video, VideoContext.class);
-        api.getContextPool().register(id, video, DeviceContext.class);
     }
 
     @Override public void initialize() throws PluginInitializationException {
@@ -60,7 +58,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (!isGuiSupported()) return;
         Runnable show = () -> {
             if (display == null) {
-                display = new DisplayWindow(parent, applicationApi.getGUI(), video, video.keyboard, video.keyboardFocus);
+                display = new DisplayWindow(parent, video, video.keyboard, video.keyboardFocus);
             }
             display.open();
         };

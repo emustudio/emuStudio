@@ -6,6 +6,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
 
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntUnaryOperator;
 import java.util.function.IntSupplier;
 
@@ -18,6 +19,7 @@ final class EmulatorEngine {
     private static final int CF = 1, PF = 4, AF = 0x10, ZF = 0x40, SF = 0x80;
     private static final int TF = 0x100, IF = 0x200, DF = 0x400, OF = 0x800;
     private static final int FLAGS_MASK = 0x0fd5, FLAGS_FIXED = 0xf002;
+    private static final int INTERRUPT_SHADOW = 1, STACK_SEGMENT_SHADOW = 2;
 
     final int[] general = new int[8];
     final int[] segments = new int[4];
@@ -29,10 +31,11 @@ final class EmulatorEngine {
     private final MemoryContext<Byte> memory;
     private final Context8086.Bus bus;
     private final PrefetchQueue prefetch;
-    private final IntUnaryOperator fetchByte = ignored -> fetch();
+    private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
+    private final IntUnaryOperator fetchByte = this::fetch;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
-    private int repeatExit;
-    private boolean interrupted, trapPending, redirected, repeating, busLocked;
+    private int repeatExit, firstInstructionByte, lastInstructionByte;
+    private boolean interrupted, trapPending, redirected, repeating, busLocked, stalledOnOperandFetch, readingOpcode;
     CpuDebugging debugger;
 
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
@@ -49,6 +52,7 @@ final class EmulatorEngine {
         ip = 0;
         flags = FLAGS_FIXED;
         shadow = 0;
+        pendingNonMaskableInterrupt.set(false);
         halted = trapPending = repeating = busLocked = false;
         prefetch.reset(segments[CS], ip);
     }
@@ -63,19 +67,26 @@ final class EmulatorEngine {
         prefetch.reset(segments[CS], ip);
     }
 
-    boolean stopped() { return halted && !flag(IF) && !trapPending; }
+    boolean stopped() { return halted && !flag(IF) && !trapPending && !pendingNonMaskableInterrupt.get(); }
 
     boolean isRepeating() { return repeating; }
 
+    void requestNonMaskableInterrupt() { pendingNonMaskableInterrupt.set(true); }
+
     boolean doInterrupt(IntSupplier externalInterrupt) {
         beginTiming();
-        if (shadow != 0) return false;
+        if (shadow == STACK_SEGMENT_SHADOW) return false;
+        if (pendingNonMaskableInterrupt.get() && pendingNonMaskableInterrupt.getAndSet(false)) {
+            interrupt(2);
+            finishTiming(50);
+            return true;
+        }
         if (trapPending) {
             interrupt(1);
             finishTiming(50);
             return true;
         }
-        if (!flag(IF)) return false;
+        if (shadow != 0 || !flag(IF)) return false;
         int vector = externalInterrupt.getAsInt();
         if (vector < 0) vector = bus.acknowledgeInterrupt();
         if (vector < 0) return false;
@@ -96,7 +107,7 @@ final class EmulatorEngine {
             }
             return;
         }
-        if (shadow > 0) shadow--;
+        shadow = 0;
         boolean trace = flag(TF);
         interrupted = false;
         int start = ip;
@@ -108,7 +119,11 @@ final class EmulatorEngine {
         busLocked = instruction.lock || (opcode & 0xfe) == 0x86 && instruction.mode != 3;
         try {
             DispatchTables.OPCODES[opcode].run(this, (opcode & 1) != 0, start);
-            finishTiming(instructionClocks(repeatIteration, emptyRepeat));
+            if (narrowBus && redirected && (opcode == 0xeb || opcode >= 0x70 && opcode <= 0x7f)) {
+                finishShortBranch();
+            } else {
+                finishTiming(instructionClocks(repeatIteration, emptyRepeat));
+            }
         } finally {
             busLocked = false;
         }
@@ -117,7 +132,7 @@ final class EmulatorEngine {
 
     private void beginTiming() {
         cycles = executionClocks = addressingClocks = extraClocks = 0;
-        redirected = false;
+        redirected = stalledOnOperandFetch = false;
     }
 
     private void advanceCycles(int amount) {
@@ -138,14 +153,19 @@ final class EmulatorEngine {
     }
 
     private void dataTransfer(boolean extra) {
+        dataTransfer(extra, false);
+    }
+
+    private void dataTransfer(boolean extra, boolean overlapT4) {
         prefetch.finishTransfer();
         while (grantBusCycle()) {
             // External bus activity consumes clocks before this transfer can start.
         }
         advanceCycles(3);
         while (!bus.isReady()) advanceCycles(1);
-        advanceCycles(1);
-        if (!extra) executionClocks += 4;
+        if (overlapT4) prefetch.finishDataTransferNextClock();
+        else advanceCycles(1);
+        if (!extra) executionClocks += overlapT4 ? 3 : 4;
     }
 
     private void finishTiming(int budget) {
@@ -162,6 +182,17 @@ final class EmulatorEngine {
         } else {
             work(remaining);
         }
+    }
+
+    private void finishShortBranch() {
+        // The 8088 suspends sequential prefetch while redirecting. A branch whose displacement
+        // stalled has a different restart point than one that starts with its bytes queued.
+        prefetch.suspend();
+        int restart = stalledOnOperandFetch ? lastInstructionByte + 10 : firstInstructionByte + 13;
+        work(Math.max(0, restart - cycles));
+        prefetch.finishTransfer();
+        prefetch.reset(segments[CS], ip);
+        work(4);
     }
 
     private int instructionClocks(boolean repeatIteration, boolean emptyRepeat) {
@@ -296,8 +327,23 @@ final class EmulatorEngine {
 
     void I_MOV_ACC_MEM(boolean word, int start) {
         Instruction in = instruction;
-        work(3);
-        putReg(AX, word, read(segment(DS), in.immediate, word));
+        if (!narrowBus) {
+            work(3);
+            putReg(AX, word, read(segment(DS), in.immediate, word));
+            return;
+        }
+
+        work(Math.max(0, lastInstructionByte + 4 - cycles));
+        int source = segment(DS);
+        int address = physical(source, in.immediate);
+        dataTransfer(false, !word);
+        int value = readByte(address);
+        if (word) {
+            dataTransfer(true, true);
+            value |= readByte(physical(source, in.immediate + 1)) << 8;
+        }
+        prefetch.resume();
+        putReg(AX, word, value);
     }
 
     void I_MOV_MEM_ACC(boolean word, int start) {
@@ -364,8 +410,10 @@ final class EmulatorEngine {
 
     void I_AAM(boolean word, int start) {
         Instruction in = instruction;
-        if (in.immediate == 0) interrupt(0);
-        else {
+        if (in.immediate == 0) {
+            resultFlags(0, false);
+            interrupt(0);
+        } else {
             int al = getReg(AX, false);
             general[AX] = (al / in.immediate << 8) | (al % in.immediate);
             resultFlags(general[AX] & 0xff, false);
@@ -461,7 +509,8 @@ final class EmulatorEngine {
     }
 
     void I_STI(boolean word, int start) {
-        if (!flag(IF)) shadow = 1; flags |= IF;
+        if (!flag(IF)) shadow = INTERRUPT_SHADOW;
+        flags |= IF;
     }
 
     void I_CLD(boolean word, int start) {
@@ -581,6 +630,8 @@ final class EmulatorEngine {
     private void multiply(int value, boolean word, boolean signed) {
         int accumulator = getReg(AX, word);
         int product = signed ? signed(accumulator, word) * signed(value, word) : accumulator * value;
+        // The multiply microcode uses the REP latch to track the result sign.
+        if (instruction.repeat != 0) product = -product;
         if (word) {
             general[AX] = product & 0xffff;
             general[DX] = product >>> 16;
@@ -607,7 +658,8 @@ final class EmulatorEngine {
         long quotient = dividend / divisor;
         long remainder = dividend % divisor;
         int limit = signed ? mask(word) >>> 1 : mask(word);
-        if (quotient > limit || quotient < (signed ? -limit - 1 : 0)) { interrupt(0); return; }
+        if (quotient > limit || quotient < (signed ? -limit : 0)) { interrupt(0); return; }
+        if (signed && instruction.repeat != 0) quotient = -quotient;
         extraClocks += Integer.bitCount((int) Math.abs(quotient));
         if (signed) extraClocks += (dividend < 0 ? 4 : 0) + (divisor < 0 ? 2 : 0);
         putReg(AX, word, (int) quotient);
@@ -660,9 +712,16 @@ final class EmulatorEngine {
         int value = operand(word);
         if (count == 0) return;
         int mask = mask(word);
+        int operation = instruction.reg;
+        if ((instruction.opcode & 2) != 0) extraClocks += 4 * count;
+        if (operation == 6) {
+            operand(word, mask); // SETMO, or SETMOC when CL is nonzero
+            flags &= ~(CF | OF | AF);
+            resultFlags(mask, word);
+            return;
+        }
         int high = (mask + 1) >>> 1;
         int original = value;
-        int operation = instruction.reg;
         boolean carry = flag(CF);
         for (int i = 0; i < count; i++) {
             boolean lowBit = (value & 1) != 0;
@@ -672,7 +731,7 @@ final class EmulatorEngine {
                 case 1: value = (value >>> 1) | (lowBit ? high : 0); carry = lowBit; break;
                 case 2: value = (value << 1) | (carry ? 1 : 0); carry = highBit; break;
                 case 3: value = (value >>> 1) | (carry ? high : 0); carry = lowBit; break;
-                case 4: case 6: value <<= 1; carry = highBit; break;
+                case 4: value <<= 1; carry = highBit; break;
                 case 5: value >>>= 1; carry = lowBit; break;
                 default: value = (value >>> 1) | (value & high); carry = lowBit; break;
             }
@@ -692,14 +751,18 @@ final class EmulatorEngine {
             setFlag(OF, overflow);
         }
         operand(word, value);
-        if ((instruction.opcode & 2) != 0) extraClocks += 4 * count;
     }
 
     private void ascii(boolean subtract) {
         int ax = general[AX];
         boolean adjust = (ax & 15) > 9 || flag(AF);
-        if (adjust) ax += subtract ? -0x106 : 0x106;
-        general[AX] = ax & 0xff0f;
+        int al = ax & 0xff;
+        int ah = ax >>> 8;
+        if (adjust) {
+            al += subtract ? -6 : 6;
+            ah += subtract ? -1 : 1;
+        }
+        general[AX] = ((ah & 0xff) << 8) | (al & 0x0f);
         setFlag(AF, adjust);
         setFlag(CF, adjust);
     }
@@ -707,10 +770,11 @@ final class EmulatorEngine {
     private void decimal(boolean subtract) {
         int original = getReg(AX, false);
         int result = original;
-        boolean adjustLow = (original & 15) > 9 || flag(AF);
-        boolean adjustHigh = original > 0x99 || flag(CF);
+        boolean auxiliary = flag(AF);
+        boolean adjustLow = (original & 15) > 9 || auxiliary;
+        boolean adjustHigh = original > (auxiliary ? 0x9f : 0x99) || flag(CF);
         if (adjustLow) result += subtract ? -6 : 6;
-        setFlag(CF, adjustHigh || subtract && result < 0);
+        setFlag(CF, adjustHigh);
         if (adjustHigh) result += subtract ? -0x60 : 0x60;
         result &= 0xff;
         putReg(AX, false, result);
@@ -785,7 +849,7 @@ final class EmulatorEngine {
     private void setSegment(int register, int value) {
         if (register == CS) jump(value, ip);
         else segments[register] = value;
-        if (register == SS) shadow = 1;
+        if (register == SS) shadow = STACK_SEGMENT_SHADOW;
     }
 
     private int segment(int defaultSegment) {
@@ -824,10 +888,26 @@ final class EmulatorEngine {
         else write(effectiveSegment, effectiveOffset, word, value);
     }
 
-    private int fetch() {
+    private int fetch(int index) {
+        int before = cycles;
         int value = prefetch.take();
+        if (index == 0) {
+            firstInstructionByte = cycles;
+            readingOpcode = true;
+        } else {
+            stalledOnOperandFetch |= cycles != before;
+        }
+        lastInstructionByte = cycles;
         ip = (ip + 1) & 0xffff;
-        work(1);
+        if (readingOpcode) {
+            readingOpcode = Instruction.isPrefix(value);
+            work(narrowBus && (readingOpcode || (value & 0xfe) == 0xa0) ? 2 : 1);
+        } else {
+            if (narrowBus && (instruction.opcode & 0xfe) == 0xa0 && index == instruction.prefixes + 2) {
+                prefetch.suspendAfterQueueFill();
+            }
+            work(1);
+        }
         return value;
     }
 
@@ -913,12 +993,13 @@ final class EmulatorEngine {
     }
 
     private void interrupt(int vector) {
-        push(flags);
-        push(segments[CS]);
-        push(ip);
-        flags &= ~(TF | IF);
+        // The vector is read before the stack writes, even when the stack overlaps it.
         int target = read(0, vector << 2, true);
-        jump(read(0, (vector << 2) + 2, true), target);
+        int segment = read(0, (vector << 2) + 2, true);
+        int savedFlags = flags;
+        flags &= ~(TF | IF);
+        push(savedFlags);
+        farCall(segment, target);
         interrupted = true;
         trapPending = halted = false;
     }

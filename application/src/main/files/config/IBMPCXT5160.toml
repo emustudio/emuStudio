@@ -22,19 +22,6 @@ name = "IBM PC/XT (5160)"
         frequency_khz = 4773
 
 [[DEVICE]]
-    schemaPoint = "720,80"
-    path = "pc-drive.jar"
-    name = "pc-floppy-drive"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab01"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        kind = "floppy"
-        sectors = 720
-        imageFileName = ""
-        readOnly = true
-
-[[DEVICE]]
     schemaPoint = "720,400"
     path = "pc-drive.jar"
     name = "pc-fixed-drive"
@@ -42,7 +29,6 @@ name = "IBM PC/XT (5160)"
     type = "DEVICE"
 
     [DEVICE.settings]
-        kind = "fixed"
         sectors = 20808
         imageFileName = ""
         readOnly = false
@@ -77,7 +63,11 @@ name = "IBM PC/XT (5160)"
     name = "pc-floppy"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
     type = "DEVICE"
-    settings = {}
+
+    [DEVICE.settings]
+        sectors = 720
+        imageFileName = ""
+        readOnly = true
 
 [[DEVICE]]
     schemaPoint = "520,400"
@@ -171,12 +161,6 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
-
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab01"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
     points = []
 
 [[connections]]

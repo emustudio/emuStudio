@@ -7,6 +7,12 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 /** CPU context for the 8088 and 8086. Physical memory is supplied through a separate memory context. */
 public interface Context8086 extends CPUContext {
     /**
+     * Latch a rising edge on NMI. The CPU services vector 2 at the next eligible instruction boundary,
+     * independently of the interrupt-enable flag.
+     */
+    void signalNonMaskableInterrupt();
+
+    /**
      * Attach a motherboard or I/O bus before CPU execution begins.
      * @param bus attached system
      * @throws IllegalStateException if another bus is attached

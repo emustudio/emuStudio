@@ -2,18 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcpic.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 
 /** One programmable 8259A interrupt controller. Access registers from the guest execution thread. */
-public interface PicContext extends DeviceContext<Byte> {
-    /** Reads a byte from the command/status register. */
-    @Override default Byte readData() { return (byte) read(0); }
-
-    /** Writes a byte to the command/status register. */
-    @Override default void writeData(Byte value) { write(0, value & 0xff); }
-
-    @Override default Class<Byte> getDataType() { return Byte.class; }
-
+public interface PicContext extends Context {
     /**
      * Latch a rising edge on an interrupt input.
      * @param irq input line, from 0 to 7

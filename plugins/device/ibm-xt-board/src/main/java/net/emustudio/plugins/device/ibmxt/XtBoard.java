@@ -113,7 +113,6 @@ final class XtBoard implements Context8086.Bus {
         keyboard.advance(cycles);
         if (adapterInstalled) fixedDisk.advance();
         video.advance(cycles);
-        speaker.writeData(pit.output(2));
-        speaker.advance(cycles, (ppiB & 2) != 0);
+        speaker.advance(cycles, (ppiB & 2) != 0, pit.output(2));
     }
 }

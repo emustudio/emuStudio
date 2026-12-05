@@ -8,7 +8,6 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
@@ -23,7 +22,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         api.getContextPool().register(id, controller, PitContext.class);
-        api.getContextPool().register(id, controller, DeviceContext.class);
     }
 
     @Override public void initialize() { controller.reset(); }

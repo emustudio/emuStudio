@@ -2,19 +2,20 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcspeaker.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 
 /** Consumes the sampled digital line presented to a PC speaker. */
-public interface SpeakerContext extends DeviceContext<Boolean> {
+public interface SpeakerContext extends Context {
     /**
      * Set the frequency of the clock driving {@link #advance}.
      * @param frequencyKhz positive input frequency in kHz
      */
     void setClockKhz(int frequencyKhz);
     /**
-     * Advance audio time using the level last supplied through {@link #writeData}.
+     * Advance audio time at the supplied digital level.
      * @param cycles number of elapsed input cycles
      * @param enabled true while the speaker is driven
+     * @param level current timer output
      */
-    void advance(int cycles, boolean enabled);
+    void advance(int cycles, boolean enabled, boolean level);
 }

@@ -2,22 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 
 import java.awt.image.BufferedImage;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyListener;
 
 /** CGA or MDA video adapter connected to a PC address space. */
-public interface VideoContext extends DeviceContext<Byte> {
-    /** Reads the adapter status byte. */
-    @Override default Byte readData() { return (byte) read(isMonochrome() ? 0x3ba : 0x3da); }
-
-    /** Writes the adapter mode control byte. */
-    @Override default void writeData(Byte value) { write(isMonochrome() ? 0x3b8 : 0x3d8, value & 0xff); }
-
-    @Override default Class<Byte> getDataType() { return Byte.class; }
-
+public interface VideoContext extends Context {
     /**
      * Get the adapter's display memory base.
      * @return physical byte address

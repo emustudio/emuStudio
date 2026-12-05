@@ -133,6 +133,10 @@ public class SingleStepTest {
             readRegisters(result.get("RMSK"), caseMasks);
             for (int i = 0; i < masks.length; i++) masks[i] &= caseMasks[i];
         }
+        // The 8088 opcode-wide metadata cannot express OF being undefined only for counts above one.
+        if (narrowBus && (opcode.startsWith("D2.") || opcode.startsWith("D3.")) && (start[2] & 0xff) > 1) {
+            masks[FLAGS] &= ~0x800;
+        }
 
         Map<Integer, Byte> initialRam = readRam(initial.get("RAM "));
         Map<Integer, Byte> expectedRam = new HashMap<>(initialRam);

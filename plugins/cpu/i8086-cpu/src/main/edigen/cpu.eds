@@ -99,6 +99,7 @@ instruction =
   "POP":       0x5D |
   "POP":       0x5E |
   "POP":       0x5F |
+  "JCC":       0110 condition(4) octet |
   "JO":        0x70 octet |
   "JNO":       0x71 octet |
   "JB":        0x72 octet |
@@ -179,12 +180,16 @@ instruction =
   "MOV":       0xBD word |
   "MOV":       0xBE word |
   "MOV":       0xBF word |
+  "RET":       0xC0 word |
+  "RET":       0xC1 |
   "RET":       0xC2 word |
   "RET":       0xC3 |
   "LES":       0xC4 modrm |
   "LDS":       0xC5 modrm |
   "MOV":       0xC6 modrmByte |
   "MOV":       0xC7 modrmWord |
+  "RETF":      0xC8 word |
+  "RETF":      0xC9 |
   "RETF":      0xCA word |
   "RETF":      0xCB |
   "INT":       0xCC |

@@ -275,7 +275,7 @@ public class PackagedAutomationTest {
         for (String display : List.of("CGA", "MDA")) {
             normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
                     "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
-                    "--set", file("device:pc-floppy-drive.imageFileName", "fixture.img"),
+                    "--set", file("device:pc-floppy.imageFileName", "fixture.img"),
                     "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
                     "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
                     "--set", file("device:pc-video.screenTextFileName", display + ".txt"),
@@ -322,7 +322,7 @@ public class PackagedAutomationTest {
     private void runFixedDiskFixture(String screen, boolean writeProtected) throws Exception {
         normal("--computer-name", IBM_XT,
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
-                "--set", file("device:pc-floppy-drive.imageFileName", ""),
+                "--set", file("device:pc-floppy.imageFileName", ""),
                 "--set", file("device:pc-xebec.firmwareFileName", "adapter.rom"),
                 "--set", file("device:pc-fixed-drive.imageFileName", "disk.img"),
                 "--set", "device:pc-fixed-drive.readOnly=" + writeProtected,

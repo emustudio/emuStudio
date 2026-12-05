@@ -2,21 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdma.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.util.function.IntConsumer;
 
 /** Four 8-bit DMA channels with external four-bit page registers. */
-public interface DmaContext extends DeviceContext<Byte> {
-    /** Reads a byte from the command/status register. */
-    @Override default Byte readData() { return (byte) read(8); }
-
-    /** Writes a byte to the command/status register. */
-    @Override default void writeData(Byte value) { write(8, value & 0xff); }
-
-    @Override default Class<Byte> getDataType() { return Byte.class; }
-
+public interface DmaContext extends Context {
     /**
      * Read an 8237A register. Reading status clears its terminal count bits.
      * @param register offset from the DMA base, from 0 to 15

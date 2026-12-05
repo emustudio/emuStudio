@@ -8,7 +8,6 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
@@ -24,12 +23,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     private AudioSink sink = AudioSink.NULL;
     private long clockHz = 4773000, phase;
     private int at;
-    private boolean level;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         api.getContextPool().register(id, this, SpeakerContext.class);
-        api.getContextPool().register(id, this, DeviceContext.class);
     }
 
     @Override public void initialize() {
@@ -97,15 +94,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     }
     @Override public void setClockKhz(int frequencyKhz) { clockHz = frequencyKhz * 1000L; }
 
-    /** Reads the most recent level supplied by the motherboard. */
-    @Override public Boolean readData() { return level; }
-
-    /** Supplies a digital signal level to be held until the next write. */
-    @Override public void writeData(Boolean value) { level = value; }
-
-    @Override public Class<Boolean> getDataType() { return Boolean.class; }
-
-    @Override public void advance(int cycles, boolean enabled) {
+    @Override public void advance(int cycles, boolean enabled, boolean level) {
         if (sink == AudioSink.NULL) return;
         phase += cycles * SAMPLE_RATE;
         while (phase >= clockHz) {
@@ -122,7 +111,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override public void reset() {
         phase = at = 0;
-        level = false;
         sink.flushAudio();
     }
 
