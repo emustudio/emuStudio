@@ -1,0 +1,112 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+import groovy.json.JsonSlurper
+
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+plugins {
+  id 'net.emustudio.edigen-gradle-plugin' version '1.6.0'
+}
+
+dependencies {
+  testImplementation libs.cpuTestSuite
+}
+
+edigen {
+  decoderName = 'net.emustudio.plugins.cpu.i8086.DecoderImpl'
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+
+def corpora = [
+        '8086': '26c3a7815e8837db75e066fb5ada4da5a003d625',
+        '8088': '8c57917bdb99550f4e3a1f90cef0d0f499f6aaf9'
+]
+def corpusDirs = corpora.collectEntries { model, revision ->
+  [(model): rootProject.file(".gradle/single-step-tests/${model}/${revision}")]
+}
+// Each manifest lists upstream paths and byte lengths for its pinned revision.
+def manifests = corpora.collectEntries { model, revision ->
+  [(model): file("single-step-fixtures/${model}-${revision}.txt")]
+}
+
+def prepareSingleStepFixtures = tasks.register('prepareSingleStepFixtures') {
+  description = 'Caches the pinned hardware captures used by the CPU unit tests.'
+  inputs.properties(corpora)
+  inputs.files(manifests.values())
+  outputs.dirs(corpusDirs.values())
+  outputs.upToDateWhen {
+    manifests.every { model, manifest ->
+      readFixtureManifest(manifest).every { entry ->
+        matchesFixture(new File(corpusDirs[model], entry.name), entry.size)
+      }
+    }
+  }
+
+  doLast {
+    def workers = Executors.newFixedThreadPool(8)
+    try {
+      corpora.each { model, revision ->
+        def target = corpusDirs[model]
+        def upstream = "https://raw.githubusercontent.com/SingleStepTests/${model}/${revision}"
+        Files.createDirectories(target.toPath())
+        def downloads = readFixtureManifest(manifests[model]).collect { entry ->
+          def file = new File(target, entry.name)
+          if (matchesFixture(file, entry.size)) return null
+          return { downloadFixture(new URL("${upstream}/${entry.path}"), file, entry.size) } as Callable
+        }.findAll { it != null }
+        workers.invokeAll(downloads).each { it.get() }
+      }
+    } finally {
+      workers.shutdown()
+    }
+  }
+}
+
+static List<Map> readFixtureManifest(File manifest) {
+  def lines = manifest.readLines('UTF-8')
+  if (lines.isEmpty()) throw new GradleException("No SingleStepTests fixtures listed in ${manifest}")
+  return lines.collect { line ->
+    def (path, size) = line.split(' ', 2)
+    [path: path, name: path.tokenize('/').last(), size: size.toLong()]
+  }
+}
+
+static boolean matchesFixture(File file, long size) {
+  return file.isFile() && file.length() == size
+}
+
+static void downloadFixture(URL url, File file, long size) {
+  def output = file.toPath()
+  def part = Files.createTempFile(output.parent, output.fileName.toString(), '.part')
+  try {
+    def connection = url.openConnection()
+    connection.connectTimeout = 15000
+    connection.readTimeout = 30000
+    connection.inputStream.withCloseable { Files.copy(it, part, StandardCopyOption.REPLACE_EXISTING) }
+    if (Files.size(part) != size) throw new IOException("Incomplete fixture: ${url}")
+    Files.move(part, output, StandardCopyOption.REPLACE_EXISTING)
+  } finally {
+    Files.deleteIfExists(part)
+  }
+}
+
+tasks.named('test', Test) {
+  dependsOn prepareSingleStepFixtures
+  inputs.files(prepareSingleStepFixtures)
+  corpusDirs.each { model, dir ->
+    systemProperty "singleStep.${model}.dir", dir.absolutePath
+  }
+  doFirst {
+    def metadata = new File(corpusDirs['8088'], 'metadata.json')
+    new JsonSlurper().parse(metadata).opcodes.each { code, spec ->
+      systemProperty "singleStep.8088.mask.${code}", spec.get('flags-mask', 0xffff)
+      spec.reg?.each { group, extension ->
+        systemProperty "singleStep.8088.mask.${code}.${group}", extension.get('flags-mask', 0xffff)
+      }
+    }
+  }
+}

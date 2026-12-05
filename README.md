@@ -26,6 +26,7 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 - [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a Brainfuck-oriented teaching machine
 - [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/)
 - [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/)
+- [IBM PC/XT (5160)](docs/ibm-pc-xt.md) (8088, CGA or MDA, PC DOS boot)
 
 Bundled configuration files live in [`application/src/main/files/config`](application/src/main/files/config).
 

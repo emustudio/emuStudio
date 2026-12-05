@@ -1,0 +1,19 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+plugins {
+  id 'idea'
+  id 'antlr'
+}
+
+ext {
+  moduleMainClass = 'net.emustudio.plugins.compiler.as8086.Runner'
+  antlrPackage = 'net.emustudio.plugins.compiler.as8086'
+}
+
+dependencies {
+  antlr libs.antlr
+  implementation libs.antlrRuntime
+}
+
+apply from: "$rootDir/gradle/conventions/antlr-compiler-conventions.gradle"

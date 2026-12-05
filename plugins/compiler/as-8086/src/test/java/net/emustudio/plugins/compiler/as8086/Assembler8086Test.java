@@ -1,0 +1,295 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.compiler.as8086;
+
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.Token;
+import org.easymock.Capture;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.NavigableMap;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import static org.easymock.EasyMock.*;
+import static org.junit.Assert.*;
+
+public class Assembler8086Test {
+    @Rule
+    public TemporaryFolder temp = new TemporaryFolder();
+
+    @Test
+    public void assemblesBootSectorWithForwardBranchAndPadding() throws IOException {
+        TestCompilation compilation = compile(
+                ".8086\r\n.model tiny\r\n.code\r\norg 7c00h\r\n"
+                        + "boot: jmp short Start ; forward, case-insensitive\r\n"
+                        + "Signature EQU 0AA55h\r\n"
+                        + "msg DB 'XT', 0\r\n"
+                        + "start: cli\r\n"
+                        + "mov si, OFFSET msg\r\n"
+                        + "hlt\r\n"
+                        + "db 510 - ($ - boot) DUP (?)\r\n"
+                        + "dw Signature\r\n"
+                        + "END boot");
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertEquals(512, code.size());
+        assertBytes(code, 0x7c00, 0xeb, 3, 'X', 'T', 0, 0xfa, 0xbe, 2, 0x7c, 0xf4);
+        assertBytes(code, 0x7dfe, 0x55, 0xaa);
+        assertEquals(Integer.valueOf(0x7c00), compilation.location.getValue());
+    }
+
+    @Test
+    public void encodesMemoryModesAndInfersTheSizeOfNamedData() throws IOException {
+        TestCompilation compilation = compile(
+                "ORG 100h\n"
+                        + "mov ax, [bp]\n"
+                        + "mov dx, [di+bx-3]\n"
+                        + "mov al, es:[1234h]\n"
+                        + "mov [bx+si+200], dh\n"
+                        + "mov byte PTR [di], 20h\n"
+                        + "mov ds, bx\n"
+                        + "inc dataByte\n"
+                        + "mov bx, dataWord[si]\n"
+                        + "hlt\n"
+                        + "dataByte db ?\n"
+                        + "dataWord dw 20h\n");
+        assertBytes(compilation.code(), 0x100,
+                0x8b, 0x46, 0, 0x8b, 0x51, 0xfd, 0x26, 0xa0, 0x34, 0x12,
+                0x88, 0xb0, 0xc8, 0, 0xc6, 0x05, 0x20, 0x8e, 0xdb,
+                0xfe, 0x06, 0x1c, 0x01, 0x8b, 0x9c, 0x1d, 0x01, 0xf4, 0, 0x20, 0);
+    }
+
+    @Test
+    public void encodesControlFlowPortsPrefixesAndGroupInstructions() throws IOException {
+        TestCompilation compilation = compile(
+                "ORG 200h\n"
+                        + "again: call near ptr subroutine\n"
+                        + "jnz again\n"
+                        + "jmp far ptr 0F000h:0FFF0h\n"
+                        + "call far ptr [bx]\n"
+                        + "subroutine: push ds\n"
+                        + "in al, 60h\n"
+                        + "out dx, ax\n"
+                        + "rep movsw\n"
+                        + "lock xor word ptr [bx], ax\n"
+                        + "rol byte ptr [si], cl\n"
+                        + "ret 2\n"
+                        + "end subroutine\n");
+        assertBytes(compilation.code(), 0x200,
+                0xe8, 0x09, 0, 0x75, 0xfb, 0xea, 0xf0, 0xff, 0x00, 0xf0, 0xff, 0x1f,
+                0x1e, 0xe4, 0x60, 0xef, 0xf3, 0xa5, 0xf0, 0x31, 0x07, 0xd2, 0x04, 0xc2, 2, 0);
+        assertEquals(Integer.valueOf(0x20c), compilation.location.getValue());
+    }
+
+    @Test
+    public void evaluatesExpressionsAndKeepsOriginGaps() throws IOException {
+        TestCompilation compilation = compile(
+                "ORG Base\n"
+                        + "db 2 DUP (1, 2 DUP ('A')), 'it''s', 101b, 17q\n"
+                        + "dw (3 + 2 * 4) SHL 2, Finish - $\n"
+                        + "dd 0FFFFFFFFh\n"
+                        + "Base EQU 10h\n"
+                        + "ORG 40h\n"
+                        + "Finish: db HIGH 1234h, LOW 1234h, 1 OR 3 XOR 1, (NOT 1 + 1) AND 0ffh\n");
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertBytes(code, 0x10, 1, 'A', 'A', 1, 'A', 'A', 'i', 't', '\'', 's', 5, 15,
+                44, 0, 0x22, 0, 0xff, 0xff, 0xff, 0xff);
+        assertEquals(Integer.valueOf(0x40), code.higherKey(0x23));
+        assertBytes(code, 0x40, 0x12, 0x34, 2, 0xfd);
+    }
+
+    @Test
+    public void rejectsInvalidProgramsWithSourcePositionsAndNoOutput() throws IOException {
+        assertError("org 100h\nmov [bx], 1", "Specify BYTE PTR", 2);
+        assertError("org 100h\nmov al, 256", "Value out of range", 2);
+        assertError("org 100h\nmov ax, [sp]", "Invalid 8086 address registers", 2);
+        assertError("org 100h\nmov ax, [bx+bp]", "Invalid 8086 address registers", 2);
+        assertError("org 100h\nmov al, word ptr [bx]", "Operand sizes", 2);
+        assertError("org 100h\nmov ax, [bx+]", "", 2);
+        assertError("org 100h\nshl ax, 2", "Invalid operands", 2);
+        assertError("org 100h\npush 1", "Invalid operands", 2);
+        assertError("org 100h\nmov cs, ax", "Invalid operands", 2);
+        assertError("org 100h\njz remote\norg 200h\nremote: hlt", "Short branch out of range", 2);
+        assertError("org 100h\ncall Missing", "Undefined symbol Missing", 2);
+        assertError("org 100h\nlabel: db 0\nLABEL: hlt", "Duplicate symbol LABEL", 3);
+        assertError("org 100h\nvalue equ value+1", "Circular EQU", 2);
+        assertError("org 100h\n dw 0\norg 101h\n db 0", "Output overlaps", 4);
+        assertError("org 0ffffh\n dw 0", "Output exceeds", 2);
+    }
+
+    @Test
+    public void expandsForwardAndNestedMacroCallsWith8086Operands() throws IOException {
+        TestCompilation compilation = compile(
+                "org 100h\n"
+                        + "start: STORE_WORD es:[bx+si+4], (2 + 3) * 4\n"
+                        + "zero_dx\n"
+                        + "load_address si, message\n"
+                        + "message db 'X'\n"
+                        + "store_word macro destination, value\n"
+                        + "  store_inner destination, VALUE\n"
+                        + "endm\n"
+                        + "store_inner macro destination, value\n"
+                        + "  mov word ptr destination, value\n"
+                        + "endm\n"
+                        + "zero_dx macro\n"
+                        + "  xor dx, dx\n"
+                        + "endm\n"
+                        + "load_address macro destination, target\n"
+                        + "  mov destination, OFFSET target\n"
+                        + "endm\n"
+                        + "unused macro\n"
+                        + "  db 99\n"
+                        + "endm\n"
+                        + "end start");
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertBytes(code, 0x100, 0x26, 0xc7, 0x40, 4, 20, 0, 0x31, 0xd2, 0xbe, 0x0b, 1, 'X');
+        assertEquals(Integer.valueOf(0x10b), code.lastKey());
+        assertEquals(Integer.valueOf(0x100), compilation.location.getValue());
+    }
+
+    @Test
+    public void allocatesDistinctLocalLabelsOnEveryMacroCall() throws IOException {
+        TestCompilation compilation = compile(
+                "org 100h\n"
+                        + "??0: nop\n"
+                        + "step_over macro destination\n"
+                        + "  local skip_data\n"
+                        + "  jmp short skip_data\n"
+                        + "  db 0ffh\n"
+                        + "skip_data: inc destination\n"
+                        + "endm\n"
+                        + "step_over ax\n"
+                        + "step_over bx\n"
+                        + "jmp short ??0\n");
+        assertBytes(compilation.code(), 0x100, 0x90, 0xeb, 1, 0xff, 0x40, 0xeb, 1, 0xff, 0x43, 0xeb, 0xf5);
+    }
+
+    @Test
+    public void expandsAngleBracketArgumentsWithoutReplacingQuotedText() throws IOException {
+        TestCompilation compilation = compile(
+                "org 100h\n"
+                        + "packet macro payload, suffix\n"
+                        + "  db payload, suffix, 'suffix'\n"
+                        + "endm\n"
+                        + "packet <1, 2 DUP (3, 4), 'a,b'>, '!'\n");
+        assertBytes(compilation.code(), 0x100, 1, 3, 4, 3, 4, 'a', ',', 'b', '!', 's', 'u', 'f', 'f', 'i', 'x');
+    }
+
+    @Test
+    public void expandsTheLocationCounterAndPreservesLabelsOnEmptyCalls() throws IOException {
+        TestCompilation compilation = compile(
+                "org 100h\n"
+                        + "empty macro\nendm\n"
+                        + "emit_offset macro base\n  db $ - base\nendm\n"
+                        + "start: empty\n"
+                        + "emit_offset start\n"
+                        + "emit_offset start\n"
+                        + "end start\n");
+        assertBytes(compilation.code(), 0x100, 0, 1);
+        assertEquals(Integer.valueOf(0x100), compilation.location.getValue());
+    }
+
+    @Test
+    public void rejectsInvalidMacroDefinitionsAndCallsAtTheirSourceLocations() throws IOException {
+        assertError("missing_macro ax\n", "Undefined macro missing_macro", 1);
+        assertError("put_byte macro value\n  db value\nendm\nput_byte\n", "expects 1 argument(s), got 0", 4);
+        assertError("put_byte macro value\n  db value\nendm\nput_byte 1, 2\n", "expects 1 argument(s), got 2", 4);
+        assertError("repeat_it macro\n  repeat_it\nendm\nrepeat_it\n", "Recursive macro call repeat_it", 4);
+        assertError("outer macro\n  inner\nendm\ninner macro\n  outer\nendm\nouter\n", "Recursive macro call outer", 7);
+        assertError("duplicate macro\nendm\nDUPLICATE macro\nendm", "Duplicate macro DUPLICATE", 3);
+        assertError("duplicate macro value, VALUE\nendm", "Duplicate macro parameter or local name", 1);
+        assertError("reserved_name macro\nendm\nreserved_name: nop", "Duplicate symbol reserved_name", 3);
+        assertError("bad macro source\n  mov ax, source\nendm\nbad < >", "", 4);
+        assertError("bad macro source\n  push source\nendm\nbad al", "Invalid operands", 4);
+        assertError("incomplete macro\n  nop", "", 2);
+        assertError("endm\n", "", 1);
+    }
+
+    @Test
+    public void editorTokensIdentifyDeclarationsAtUtf16Offsets() {
+        String source = "; \uD83D\uDCBE\nstart: cli\nitem db 1\nconstant equ 2\n";
+        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        List<Token> tokens = compiler.createLexer().analyze(source);
+        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.SYMBOL_DEFINITION)
+                .collect(Collectors.toList());
+        assertEquals(List.of("start", "item", "constant"),
+                declarations.stream().map(Token::getSymbolName).collect(Collectors.toList()));
+        assertEquals("start:", declarations.get(0).getText());
+        assertEquals(source.indexOf("start"), declarations.get(0).getOffset());
+        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.COMMENT));
+    }
+
+    @Test
+    public void editorHighlightsMacroBlocksAndIdentifiesDeclarations() {
+        String source = "; \uD83D\uDCBE\nload_value macro destination, value\n  mov destination, value\nendm\nload_value ax, 1\n";
+        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        List<Token> tokens = compiler.createLexer().analyze(source);
+        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.SYMBOL_DEFINITION)
+                .collect(Collectors.toList());
+        assertEquals(List.of("load_value", "destination", "value"),
+                declarations.stream().map(Token::getSymbolName).collect(Collectors.toList()));
+        assertEquals(source.indexOf("load_value"), declarations.get(0).getOffset());
+        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_START && token.getText().equals("macro")));
+        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_END && token.getText().equals("endm")));
+    }
+
+    private void assertError(String source, String problem, int line) throws IOException {
+        TestCompilation compilation = compile(source);
+        CompilerMessage error = compilation.errors.get(0);
+        assertTrue(error.getFormattedMessage(), error.getFormattedMessage().contains(problem));
+        assertEquals(line, error.getPosition().orElseThrow().getLine());
+        assertFalse(Files.exists(compilation.output));
+        assertFalse(compilation.location.hasCaptured());
+    }
+
+    private TestCompilation compile(String source) throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path input = Files.writeString(directory.resolve("program.asm"), source);
+        ApplicationApi api = createMock(ApplicationApi.class);
+        Capture<Integer> location = newCapture();
+        api.setProgramLocation(captureInt(location));
+        expectLastCall().anyTimes();
+        replay(api);
+        Assembler8086 compiler = new Assembler8086(1, api, PluginSettings.UNAVAILABLE);
+        List<CompilerMessage> errors = new ArrayList<>();
+        compiler.addCompilerListener(message -> {
+            if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message);
+        });
+        compiler.compile(input, Optional.empty());
+        return new TestCompilation(location, directory.resolve("program.hex"), errors);
+    }
+
+    private static void assertBytes(NavigableMap<Integer, Byte> code, int address, int... expected) {
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(Integer.toHexString(address + i), Byte.valueOf((byte) expected[i]), code.get(address + i));
+        }
+    }
+
+    private static final class TestCompilation {
+        final Capture<Integer> location;
+        final Path output;
+        final List<CompilerMessage> errors;
+
+        TestCompilation(Capture<Integer> location, Path output, List<CompilerMessage> errors) {
+            this.location = location;
+            this.output = output;
+            this.errors = errors;
+        }
+
+        NavigableMap<Integer, Byte> code() throws IOException {
+            assertTrue(errors.toString(), errors.isEmpty());
+            return IntelHEX.parse(output).getCode();
+        }
+    }
+}
