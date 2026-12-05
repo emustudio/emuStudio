@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
@@ -84,16 +85,36 @@ public class Runner implements Callable<Integer> {
         cmdline.setExecutionStrategy(new CommandLine.RunLast() {
             @Override
             protected List<Object> handle(CommandLine.ParseResult result) {
-                runner.validateOptions(result);
+                CommandLine.ParseResult subcommand = result.subcommand();
+                CommandLine.ParseResult selected = subcommand == null ? result : subcommand;
+                CommandLine command = selected.commandSpec().commandLine();
+                runner.validateOptions(result, subcommand, command);
+                if (runner.opensGui(selected)) {
+                    try {
+                        OptionalInt exitCode = SwayGuiLauncher.relaunchIfNeeded(result.originalArgs());
+                        if (exitCode.isPresent()) {
+                            int status = exitCode.getAsInt();
+                            command.setExecutionResult(status);
+                            return List.of(status);
+                        }
+                    } catch (IOException e) {
+                        throw new CommandLine.ExecutionException(command, "Could not start emuStudio on Sway", e);
+                    }
+                }
                 return super.handle(result);
             }
         });
         return cmdline;
     }
 
-    private void validateOptions(CommandLine.ParseResult result) {
-        CommandLine.ParseResult subcommand = result.subcommand();
-        CommandLine commandLine = (subcommand == null ? result : subcommand).commandSpec().commandLine();
+    private boolean opensGui(CommandLine.ParseResult selected) {
+        Object command = selected.commandSpec().userObject();
+        return command == this ? !listConfigs
+                : command instanceof AutomationCommand && ((AutomationCommand) command).opensGui();
+    }
+
+    private void validateOptions(CommandLine.ParseResult result, CommandLine.ParseResult subcommand,
+                                 CommandLine commandLine) {
         // Picocli validates repeats per command and does not support inherited argument groups.
         if (subcommand != null) {
             for (CommandLine.Model.OptionSpec option : subcommand.matchedOptions()) {
@@ -178,7 +199,7 @@ public class Runner implements Callable<Integer> {
         if (environmentValue != null && !environmentValue.isBlank()) {
             return Path.of(environmentValue);
         }
-        return Path.of(System.getProperty("user.dir"));
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }
 
     boolean hasComputerSelection() {
