@@ -171,11 +171,15 @@ final class EmulatorEngine {
     }
 
     private void dataTransfer(boolean extra, boolean overlapT4) {
+        dataTransfer(extra, overlapT4, 0);
+    }
+
+    private void dataTransfer(boolean extra, boolean overlapT4, int waitStates) {
         prefetch.finishTransfer();
         while (grantBusCycle()) {
             // External bus activity consumes clocks before this transfer can start.
         }
-        advanceCycles(3);
+        advanceCycles(3 + waitStates);
         while (!bus.isReady()) advanceCycles(1);
         if (overlapT4) prefetch.finishDataTransferNextClock();
         else advanceCycles(1);
@@ -1327,19 +1331,21 @@ final class EmulatorEngine {
     }
 
     private int input(int port, boolean word) {
-        dataTransfer(false);
+        int waitStates = bus.ioWaitStates();
+        dataTransfer(false, false, waitStates);
         int low = bus.readPort(port) & 0xff;
         if (!word) return low;
-        if (splitWord(port)) dataTransfer(true);
+        if (splitWord(port)) dataTransfer(true, false, waitStates);
         return low | (bus.readPort((port + 1) & 0xffff) & 0xff) << 8;
     }
 
     private void output(int port, boolean word, int value) {
         boolean split = word && splitWord(port);
-        dataTransfer(false, !split);
+        int waitStates = bus.ioWaitStates();
+        dataTransfer(false, !split, waitStates);
         bus.writePort(port, value & 0xff);
         if (word) {
-            if (split) dataTransfer(true, true);
+            if (split) dataTransfer(true, true, waitStates);
             bus.writePort((port + 1) & 0xffff, (value >>> 8) & 0xff);
         }
     }
