@@ -9,7 +9,6 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
 import javax.swing.JFrame;
@@ -23,43 +22,37 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
     private final KempstonJoystick joystick;
     private ZxSpectrumBus bus;
-    private KempstonControls controls;
-    private DeviceContext<Integer, Integer> portDevice;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        joystick = new KempstonJoystick(settings);
+        joystick = new KempstonJoystick(settings, applicationApi.getDialogs(), applicationApi.getGUI());
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
         bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
-        if (guiSupported) {
-            controls = new KempstonControls(joystick, applicationApi.getDialogs(), applicationApi.getGUI());
-        }
-        portDevice = controls == null ? joystick : controls;
-        if (!bus.attachDevice(KempstonJoystick.PORT, portDevice, address -> true, address -> false)) {
+        if (!bus.attachDevice(KempstonJoystick.PORT, joystick, address -> true, address -> false)) {
             throw new PluginInitializationException("Cannot attach Kempston joystick to port 0x1F");
         }
     }
 
     @Override
     public void destroy() {
-        joystick.setActive(false);
-        if (portDevice != null) {
-            bus.detachDevice(KempstonJoystick.PORT, portDevice);
+        joystick.releaseInput();
+        if (bus != null) {
+            bus.detachDevice(KempstonJoystick.PORT, joystick);
         }
     }
 
     @Override
     public boolean isShowSettingsSupported() {
-        return controls != null;
+        return guiSupported && bus != null;
     }
 
     @Override
     public void showSettings(JFrame parent) {
-        controls.showBindings(parent);
+        joystick.showBindings(parent);
     }
 
     @Override
