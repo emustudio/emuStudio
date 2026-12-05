@@ -7,6 +7,7 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +57,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
-    private JDialog bindingsDialog;
+    private final ModelessDialog bindingsDialog = new ModelessDialog();
 
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
@@ -179,10 +180,10 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void showBindings(Component parent) {
-        if (bindingsDialog != null && bindingsDialog.isDisplayable()) {
-            bindingsDialog.toFront();
-            return;
-        }
+        bindingsDialog.show(() -> createBindingsDialog(parent));
+    }
+
+    private JDialog createBindingsDialog(Component parent) {
         JPanel panel = gui.panel("insets 0", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
@@ -207,29 +208,17 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        JOptionPane options = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
-        JDialog dialog = options.createDialog(parent, title);
-        dialog.setModal(false);
-        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
-            Object value = event.getNewValue();
-            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
-            dialog.dispose();
-            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) {
-                try {
-                    setKeys(bindings);
-                } catch (CannotUpdateSettingException e) {
-                    LOGGER.error("Could not save Kempston key bindings", e);
-                    dialogs.showError("Could not save Kempston key bindings.", title);
-                }
+        return ModelessDialog.confirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
+            try {
+                setKeys(bindings);
+            } catch (CannotUpdateSettingException e) {
+                LOGGER.error("Could not save Kempston key bindings", e);
+                dialogs.showError("Could not save Kempston key bindings.", title);
             }
         });
-        bindingsDialog = dialog;
-        dialog.setVisible(true);
     }
 
     void closeBindings() {
-        JDialog dialog = bindingsDialog;
-        bindingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        bindingsDialog.close();
     }
 }

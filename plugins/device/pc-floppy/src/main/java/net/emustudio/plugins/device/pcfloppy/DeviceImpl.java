@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.device.pcfloppy.gui.ControllerChannels;
 import net.emustudio.plugins.device.pcfloppy.gui.SettingsDialog;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -30,7 +31,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final DiskDrive[] drives = new DiskDrive[FloppyContext.DRIVE_COUNT];
     private final FloppyController controller;
     private StatusDialog status;
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -93,16 +94,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
         Map<String, DiskDrive> namedDrives = new LinkedHashMap<>();
         for (int i = 0; i < drives.length; i++) namedDrives.put(driveName(i), drives[i]);
         var channels = new ControllerChannels(settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
-        settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(), applicationApi.getDialogs(),
-                namedDrives, channels);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
+                applicationApi.getDialogs(), namedDrives, channels));
     }
 
     static String driveName(int index) {
@@ -118,9 +114,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         StatusDialog window = status;
         status = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);
-        SettingsDialog settingsWindow = settingsDialog;
-        settingsDialog = null;
-        if (settingsWindow != null) SwingUtilities.invokeLater(settingsWindow::dispose);
+        settingsDialog.close();
         for (DiskDrive drive : drives) drive.close();
     }
 }

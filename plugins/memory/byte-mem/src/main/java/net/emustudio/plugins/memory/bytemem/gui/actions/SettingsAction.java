@@ -5,6 +5,7 @@ package net.emustudio.plugins.memory.bytemem.gui.actions;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.MemoryImpl;
@@ -26,7 +27,7 @@ public class SettingsAction extends AbstractAction {
     private final MemoryTable table;
     private final PluginSettings settings;
     private final GUI gui;
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public SettingsAction(Dialogs dialogs, JDialog parent, MemoryImpl memory, MemoryContextImpl context,
                           MemoryTable table, PluginSettings settings, GUI gui) {
@@ -42,11 +43,6 @@ public class SettingsAction extends AbstractAction {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, memory, context, table, settings, dialogs, gui);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(parent, memory, context, table, settings, dialogs, gui));
     }
 }

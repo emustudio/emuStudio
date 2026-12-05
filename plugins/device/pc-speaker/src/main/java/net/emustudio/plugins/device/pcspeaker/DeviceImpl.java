@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 
 import javax.sound.sampled.LineUnavailableException;
@@ -33,8 +34,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     private long clockHz = 4773000, phase;
     private int at;
     private volatile int volumePercent;
-    private DialogBase volumeDialog;
-    private DialogBase settingsDialog;
+    private final ModelessDialog volumeDialog = new ModelessDialog();
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -71,12 +72,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
-        if (volumeDialog != null && volumeDialog.isDisplayable()) {
-            volumeDialog.toFront();
-            return;
-        }
         var gui = applicationApi.getGUI();
-        volumeDialog = new DialogBase(parent, NAME, false) {
+        volumeDialog.show(() -> new DialogBase(parent, NAME, false) {
             {
                 buildContent();
             }
@@ -105,19 +102,14 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(close, "span, align right, gaptop 8");
                 return panel;
             }
-        };
-        volumeDialog.setVisible(true);
+        });
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
         var gui = applicationApi.getGUI();
-        settingsDialog = new DialogBase(parent, NAME + " settings", false) {
+        settingsDialog.show(() -> new DialogBase(parent, NAME + " settings", false) {
             {
                 buildContent();
             }
@@ -136,8 +128,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(save, "align right, gaptop 8");
                 return panel;
             }
-        };
-        settingsDialog.setVisible(true);
+        });
     }
 
     @Override
@@ -170,12 +161,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
-        DialogBase volume = volumeDialog;
-        DialogBase dialog = settingsDialog;
-        volumeDialog = null;
-        settingsDialog = null;
-        if (volume != null) SwingUtilities.invokeLater(volume::dispose);
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        volumeDialog.close();
+        settingsDialog.close();
         AudioSink closing = sink;
         sink = AudioSink.NULL;
         closing.close();

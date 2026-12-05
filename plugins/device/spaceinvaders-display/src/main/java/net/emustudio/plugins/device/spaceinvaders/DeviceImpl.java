@@ -11,13 +11,13 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.audio.SamplePlayer;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -51,7 +51,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     private AudioCapture audioCapture;
     private volatile DisplayWindow window;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -176,9 +176,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         if (frameClock != null) {
             frameClock.close();
             frameClock = null;
@@ -228,13 +226,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI(),
-                this::applySettings);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(parent, settings, applicationApi.getDialogs(),
+                applicationApi.getGUI(), this::applySettings));
     }
 
     private void applySettings() {

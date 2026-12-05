@@ -12,11 +12,11 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
@@ -39,7 +39,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private DeviceContext<Byte, Byte> attachedDevice;
     private PioGui gui;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -97,9 +97,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         detachPorts();
         attachedDevice = null;
         if (gui != null) {
@@ -139,12 +137,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(
+                parent, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override

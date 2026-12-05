@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.ay38910.gui.Ay38910Gui;
 import net.emustudio.plugins.device.ay38910.gui.AyPortSettingsDialog;
@@ -18,7 +19,6 @@ import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -48,7 +48,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private Ay38910Gui gui;
     private Context8080 cpu;
 
-    private AyPortSettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -132,9 +132,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        AyPortSettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         if (gui != null) {
             gui.destroy();
             gui = null;
@@ -155,12 +153,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new AyPortSettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new AyPortSettingsDialog(
+                parent, settings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override

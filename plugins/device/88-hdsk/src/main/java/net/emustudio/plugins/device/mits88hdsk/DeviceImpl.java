@@ -10,11 +10,11 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -34,7 +34,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private MhdskController mitsController;
     private HdskGui gui;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -119,9 +119,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         if (portAttached) {
             cpu.detachDevice(HdskController.PORT);
             portAttached = false;
@@ -159,13 +157,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, settings, mits, controller, mitsController,
-                applicationApi.getDialogs(), applicationApi.getGUI(), this::applySettings);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(parent, settings, mits, controller, mitsController,
+                applicationApi.getDialogs(), applicationApi.getGUI(), this::applySettings));
     }
 
     void applySettings() {

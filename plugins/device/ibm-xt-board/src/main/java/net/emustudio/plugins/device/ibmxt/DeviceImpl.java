@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -21,7 +22,6 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -37,7 +37,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private XtBoard board;
     private volatile Path loadedFirmware;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -166,19 +166,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(
+                parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings));
     }
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         if (board != null && isGuiSupported()) board.video.setKeyboard(null, null);
         if (board != null) cpu.detachBus(board);
     }

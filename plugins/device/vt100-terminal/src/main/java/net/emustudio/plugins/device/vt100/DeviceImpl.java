@@ -12,6 +12,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.cpu.brainduck.BrainCPUContext;
 import net.emustudio.plugins.device.vt100.api.ContextVt100;
 import net.emustudio.plugins.device.vt100.api.Keyboard;
@@ -45,7 +46,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private boolean guiIOset = false;
     private TerminalWindow terminalGUI;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -91,9 +92,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         terminalSettings.destroy();
         keyboard.close();
         if (terminalGUI != null) {
@@ -105,12 +104,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
-        settingsDialog = new SettingsDialog(parent, terminalSettings, applicationApi.getDialogs(), applicationApi.getGUI());
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(
+                parent, terminalSettings, applicationApi.getDialogs(), applicationApi.getGUI()));
     }
 
     @Override

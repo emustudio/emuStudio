@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.ui.components.ModelessDialog;
 import net.emustudio.plugins.device.pcdisk.gui.SettingsDialog;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -32,7 +33,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final FixedDiskController controller;
     private StatusDialog status;
 
-    private SettingsDialog settingsDialog;
+    private final ModelessDialog settingsDialog = new ModelessDialog();
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -121,17 +122,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
         var gui = applicationApi.getGUI();
         var dialogs = applicationApi.getDialogs();
         var controllerSettings = new XebecSettings(gui, dialogs, settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
         var driveSettings = new LinkedHashMap<String, DiskDrive>();
         for (int i = 0; i < drives.length; i++) driveSettings.put(driveName(i), drives[i]);
-        settingsDialog = new SettingsDialog(parent, getTitle(), gui, dialogs, driveSettings, controllerSettings);
-        settingsDialog.setVisible(true);
+        settingsDialog.show(() -> new SettingsDialog(
+                parent, getTitle(), gui, dialogs, driveSettings, controllerSettings));
     }
 
     static String driveName(int index) {
@@ -140,9 +137,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
-        settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
+        settingsDialog.close();
         StatusDialog window = status;
         status = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);
