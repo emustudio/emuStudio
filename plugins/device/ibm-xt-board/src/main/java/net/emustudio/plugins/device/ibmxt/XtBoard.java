@@ -193,6 +193,12 @@ final class XtBoard implements Context8086.Bus {
     }
 
     @Override
+    public int ioWaitStates() {
+        // The 5160 wait-state logic makes each I/O transfer five CPU clocks.
+        return 1;
+    }
+
+    @Override
     public int readPort(int port) {
         if (port < 0x10) return dma.readData(port);
         if (port >= 0x20 && port <= 0x21) return pic.readData(port - 0x20);

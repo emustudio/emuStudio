@@ -22,6 +22,10 @@ final class Instruction {
     boolean lock;
 
     void read(IntUnaryOperator source) {
+        read(source, null);
+    }
+
+    void read(IntUnaryOperator source, Runnable beforeImmediate) {
         length = 0;
         segment = -1;
         repeat = 0;
@@ -56,6 +60,8 @@ final class Instruction {
         }
         int size = encoding & 7;
         if (op >= 0xf6 && op <= 0xf7 && reg < 2) size = 1 + (op & 1);
+        if (length + size > bytes.length) throw new IllegalArgumentException("Too many instruction prefixes");
+        if (size != 0 && beforeImmediate != null) beforeImmediate.run();
         switch (size) {
             case 4: immediate = word(source); second = word(source); break;
             case 2: immediate = word(source); break;

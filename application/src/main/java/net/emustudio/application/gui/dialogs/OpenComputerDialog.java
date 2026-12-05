@@ -21,7 +21,6 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -112,7 +111,6 @@ public class OpenComputerDialog extends DialogBase {
             }
         });
         lstConfig.addListSelectionListener(this::lstConfigValueChanged);
-        lstConfig.registerKeyboardAction(openComputerAction, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         JScrollPane configScrollPane = gui.scrollPane(lstConfig);
         configScrollPane.setBorder(BorderFactory.createTitledBorder("Virtual computers"));
@@ -159,14 +157,13 @@ public class OpenComputerDialog extends DialogBase {
         headerPanel.add(lblLogo);
         headerPanel.add(textPanel, "grow");
 
-        Font buttonFont = UIManager.getLookAndFeelDefaults().getFont("Button.font");
-        JButton btnOpen = gui.button("Open computer");
-        btnOpen.setFont(buttonFont);
+        JButton btnOpen = gui.button("Open");
+        // Switch text color where both choices meet 4.5:1 against the theme's default fill.
+        btnOpen.putClientProperty("FlatLaf.style", "default.foreground: contrast($Button.default.background, #000, #fff, 18%)");
         btnOpen.addActionListener(openComputerAction);
-        gui.buttonMakePrimary(btnOpen);
+        getRootPane().setDefaultButton(btnOpen);
 
         JButton btnClose = gui.button("Exit");
-        btnClose.setFont(buttonFont);
         btnClose.addActionListener(this::btnCloseActionPerformed);
 
         addWindowListener(new WindowAdapter() {

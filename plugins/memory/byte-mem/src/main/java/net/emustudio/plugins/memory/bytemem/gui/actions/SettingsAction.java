@@ -26,6 +26,7 @@ public class SettingsAction extends AbstractAction {
     private final MemoryTable table;
     private final PluginSettings settings;
     private final GUI gui;
+    private SettingsDialog settingsDialog;
 
     public SettingsAction(Dialogs dialogs, JDialog parent, MemoryImpl memory, MemoryContextImpl context,
                           MemoryTable table, PluginSettings settings, GUI gui) {
@@ -41,6 +42,11 @@ public class SettingsAction extends AbstractAction {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        new SettingsDialog(parent, memory, context, table, settings, dialogs, gui).setVisible(true);
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
+        }
+        settingsDialog = new SettingsDialog(parent, memory, context, table, settings, dialogs, gui);
+        settingsDialog.setVisible(true);
     }
 }

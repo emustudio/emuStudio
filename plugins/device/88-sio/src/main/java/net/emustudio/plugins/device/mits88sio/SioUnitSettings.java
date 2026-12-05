@@ -26,12 +26,14 @@ public class SioUnitSettings {
     private final static String KEY_INPUT_TO_UPPER_CASE = "inputToUpperCase";
     private final static String KEY_MAP_DELETE_CHAR = "mapDeleteChar";
     private final static String KEY_MAP_BACKSPACE_CHAR = "mapBackspaceChar";
+    private final static String KEY_USE_2SIO_CONTROL_REGISTER = "use2SioControlRegister";
     private final static String KEY_INTERRUPTS_SUPPORTED = "interruptsSupported";
     private final static String KEY_INPUT_INTERRUPT_VECTOR = "inputInterruptVector";
     private final static String KEY_OUTPUT_INTERRUPT_VECTOR = "outputInterruptVector";
 
     private final PluginSettings settings;
     private final List<SettingsObserver> observers = new CopyOnWriteArrayList<>();
+    private final boolean use2SioControlRegister;
 
     // for performance
     private volatile boolean isClearInputBit8;
@@ -47,6 +49,7 @@ public class SioUnitSettings {
 
     public SioUnitSettings(PluginSettings settings) {
         this.settings = Objects.requireNonNull(settings);
+        this.use2SioControlRegister = settings.getBoolean(KEY_USE_2SIO_CONTROL_REGISTER).orElse(false);
         this.isClearInputBit8 = settings.getBoolean(KEY_CLEAR_INPUT_BIT8).orElse(false);
         this.isClearOutputBit8 = settings.getBoolean(KEY_CLEAR_OUTPUT_BIT8).orElse(false);
         this.inputToUpperCase = settings.getBoolean(KEY_INPUT_TO_UPPER_CASE).orElse(false);
@@ -162,6 +165,10 @@ public class SioUnitSettings {
                 .reduce((s, s2) -> s + "," + s2)
                 .orElse(""));
         notifySettingsChanged();
+    }
+
+    boolean uses2SioControlRegister() {
+        return use2SioControlRegister;
     }
 
     public boolean getInterruptsSupported() {

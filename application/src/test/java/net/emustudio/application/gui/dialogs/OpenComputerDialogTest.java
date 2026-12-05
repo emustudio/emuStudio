@@ -53,7 +53,9 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
 
         JList<?> computerList = findComponent(dialog, JList.class, list -> true);
         runOnEdt(computerList::clearSelection);
-        triggerButton(findButton(dialog, "Open computer"));
+        JButton openButton = findButton(dialog, "Open");
+        assertSame(openButton, onEdt(() -> dialog.getRootPane().getDefaultButton()));
+        triggerButton(openButton);
 
         verify(dialogs).showError("A computer has to be selected!", "Open computer");
         verifyNoInteractions(selectComputer);

@@ -108,7 +108,8 @@ clearOutputBit8 = false
 inputToUpperCase = false
 mapDeleteChar = "UNCHANGED"
 mapBackspaceChar = "UNCHANGED"
-interruptsSupported = false
+use2SioControlRegister = true
+interruptsSupported = true
 inputInterruptVector = 7
 outputInterruptVector = 7
 
@@ -168,9 +169,6 @@ path = "altair8800-frontpanel.jar"
 name = "altair8800-frontpanel"
 id = "f8c460a5-75a1-4633-98be-28dc161b3d60"
 type = "DEVICE"
-
-[DEVICE.settings]
-theme = "original" # "original" or "stylized"
 
 [[connections]]
 bidirectional = true

@@ -45,8 +45,7 @@ public interface Context8086 extends CPUContext {
      */
     interface Bus {
         /**
-         * Read one I/O byte at the end of a bus transfer. Clocks for the transfer, including wait
-         * states, are already reported through {@link #advance(int)}.
+         * Sample one I/O byte at the end of T3 or the last READY wait state, before T4.
          * <p>
          * A word {@code IN} reads {@code port} (low byte) and then {@code (port + 1) & 0xffff}
          * (high byte).
@@ -56,7 +55,7 @@ public interface Context8086 extends CPUContext {
         default int readPort(int port) { return 0xff; }
 
         /**
-         * Write one I/O byte at the end of a bus transfer.
+         * Write one I/O byte at the end of T3 or the last READY wait state, before T4.
          * <p>
          * A word {@code OUT} writes the low byte to {@code port} and then the high byte to
          * {@code (port + 1) & 0xffff}.
@@ -64,6 +63,13 @@ public interface Context8086 extends CPUContext {
          * @param value unsigned byte
          */
         default void writePort(int port, int value) { }
+
+        /**
+         * Fixed wait states inserted before sampling READY for each I/O bus transfer.
+         * A word I/O instruction on the 8088 performs two transfers.
+         * @return nonnegative number of CPU clocks
+         */
+        default int ioWaitStates() { return 0; }
 
         /**
          * Run the interrupt acknowledge cycle for one pending maskable interrupt (INTR/INTA).

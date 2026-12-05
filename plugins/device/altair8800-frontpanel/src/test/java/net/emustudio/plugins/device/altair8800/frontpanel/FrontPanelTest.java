@@ -46,7 +46,7 @@ public class FrontPanelTest {
 
         JPanel[] panel = new JPanel[1];
         SwingUtilities.invokeAndWait(() -> {
-            panel[0] = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.ORIGINAL).component();
+            panel[0] = new FrontPanel(gui, control, bus, device).component();
             button(panel[0], "15").doClick(0);
             button(panel[0], "8").doClick(0);
             button(panel[0], "0").doClick(0);
@@ -59,13 +59,14 @@ public class FrontPanelTest {
     }
 
     @Test
-    public void originalAndStylizedThemesExposeTheirLampLabels() throws Exception {
+    public void panelShowsOriginalNameplateAndLampLabels() throws Exception {
         replay(control, bus);
         SwingUtilities.invokeAndWait(() -> {
-            JPanel original = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.ORIGINAL).component();
-            JPanel stylized = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.STYLIZED).component();
-            assertEquals(36, lampCount(original));
-            assertEquals(38, lampCount(stylized));
+            JPanel panel = new FrontPanel(gui, control, bus, device).component();
+            assertEquals(36, lampCount(panel));
+            assertTrue(components(panel).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> label.getIcon() != null
+                            && "MITS Altair 8800 Computer".equals(label.getAccessibleContext().getAccessibleName())));
         });
     }
 

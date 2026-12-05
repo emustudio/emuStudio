@@ -18,6 +18,7 @@ public class SioUnitTest {
         SioUnitSettings s = mock(SioUnitSettings.class);
         expect(s.getStatusPorts()).andReturn(statusPorts).anyTimes();
         expect(s.getDataPorts()).andReturn(dataPorts).anyTimes();
+        expect(s.uses2SioControlRegister()).andReturn(false).anyTimes();
         expect(s.getInterruptsSupported()).andReturn(true).anyTimes();
         expect(s.getInputInterruptVector()).andReturn(7).anyTimes();
         expect(s.getOutputInterruptVector()).andReturn(7).anyTimes();

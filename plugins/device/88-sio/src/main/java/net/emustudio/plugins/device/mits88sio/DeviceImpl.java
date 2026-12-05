@@ -37,6 +37,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private UART uart;
     private SioGui gui;
 
+    private SettingsDialog settingsDialog;
+
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
 
@@ -92,6 +94,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         sioSettings.clearObservers();
         if (sioUnit != null) {
             sioUnit.close();
@@ -107,9 +112,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new SettingsDialog(parent, sioSettings, applicationApi.getDialogs(), applicationApi.getGUI()).setVisible(true);
+        if (!guiSupported) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new SettingsDialog(parent, sioSettings, applicationApi.getDialogs(), applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override

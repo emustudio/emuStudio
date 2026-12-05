@@ -34,7 +34,7 @@ public class SettingsDialog extends DialogBase {
     private final JSpinner spnOutputInterrupt = new JSpinner(new SpinnerNumberModel(0, 0, 7, 1));
 
     public SettingsDialog(JFrame parent, SioUnitSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "88-SIO Settings", true);
+        super(parent, "88-SIO Settings", false);
         this.gui = gui;
 
         this.settings = Objects.requireNonNull(settings);

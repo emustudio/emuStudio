@@ -156,6 +156,97 @@ distTar {
   archiveVersion = ''
 }
 
+def registerNativePackage = { String platform, File icon ->
+  def windows = platform == 'Windows'
+  def macOS = platform == 'MacOS'
+  def appName = application.applicationName
+  def packageDir = layout.buildDirectory.dir("native/${platform.toLowerCase(Locale.ROOT)}")
+  def imageName = macOS ? "${appName}.app" : appName
+  def image = packageDir.map { it.dir(imageName) }
+  def appDirectory = 'lib/app'
+  def launcherPath = "bin/${appName}"
+  if (windows) {
+    appDirectory = 'app'
+    launcherPath = "${appName}.exe"
+  } else if (macOS) {
+    appDirectory = 'Contents/app'
+    launcherPath = "Contents/MacOS/${appName}"
+  }
+
+  def packageTask = tasks.register("package${platform}", Exec) {
+    group = 'distribution'
+    description = "Builds a portable ${platform} application image with a native launcher and bundled Java."
+    dependsOn installDist
+
+    def distribution = installDist.destinationDir
+    def packagingJdk = javaToolchains.compilerFor {
+      languageVersion = JavaLanguageVersion.of(21)
+    }
+    def jpackage = packagingJdk.map { it.metadata.installationPath.file(windows ? 'bin/jpackage.exe' : 'bin/jpackage') }
+
+    inputs.dir(distribution).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(icon).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
+    inputs.property('packagingJdkVersion', packagingJdk.map { it.metadata.javaRuntimeVersion })
+    inputs.property('mainClass', application.mainClass)
+    inputs.property('jvmArgs', application.applicationDefaultJvmArgs)
+    outputs.dir(image)
+
+    doFirst {
+      if (!System.getProperty('os.name').startsWith(macOS ? 'Mac' : platform)) {
+        throw new GradleException("package${platform} must run on ${platform}.")
+      }
+      project.delete(image)
+
+      // jpackage adds every input JAR to the classpath. Keep plugin JARs out of it.
+      def appInput = new File(temporaryDir, 'input')
+      project.sync {
+        from(new File(distribution, 'lib')) { into 'lib' }
+        into appInput
+      }
+
+      // Include the remaining files before jpackage signs the macOS bundle.
+      def appContent = new File(temporaryDir, 'app')
+      project.sync {
+        from distribution
+        into appContent
+        exclude 'lib/**', appName, "${appName}.bat"
+      }
+
+      executable jpackage.get().asFile
+      args '--type', 'app-image', '--name', appName,
+              '--dest', packageDir.get().asFile, '--input', appInput,
+              '--app-content', appContent,
+              '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
+              '--icon', icon,
+              '--java-options', '-Demustudio.home=$APPDIR',
+              '--java-options', '-Dlogback.configurationFile=$APPDIR/logback.xml'
+      application.applicationDefaultJvmArgs.each { args '--java-options', it }
+      if (windows) {
+        args '--win-console'
+      }
+    }
+  }
+
+  tasks.register("test${platform}Package", Test) {
+    group = 'verification'
+    description = "Checks headless automation through the native ${platform} launcher."
+    dependsOn packageTask
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    filter {
+      includeTestsMatching(platform == 'Linux' ? '*PackagedAutomationTest' : '*PackagedAutomationTest.launchesFromCallerDirectory')
+    }
+    inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'emustudio.test.installation', image.get().dir(appDirectory).asFile.absolutePath
+    systemProperty 'emustudio.test.launcher', image.get().file(launcherPath).asFile.absolutePath
+  }
+}
+
+registerNativePackage('Linux', file('src/main/resources/net/emustudio/application/gui/icons/favicon@2x.png'))
+registerNativePackage('Windows', file('src/main/launchers/emuStudio.ico'))
+registerNativePackage('MacOS', file('src/main/launchers/emuStudio.icns'))
+
 tasks.register('checkNoSnapshots') {
   group = 'verification'
   description = 'Fails release packaging when resolved dependencies still use SNAPSHOT versions.'
