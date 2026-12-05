@@ -170,21 +170,8 @@ class MovingMode extends AbstractMode {
         // resize mouse pointers
         if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_NOTHING) {
             drawingModel.tmpElem1 = schema.getElementByBorderPoint(mousePoint);
-            if (drawingModel.tmpElem1 != null) {
-                if (drawingModel.tmpElem1.crossesBottomBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.S_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesLeftBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.W_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesRightBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
-                } else if (drawingModel.tmpElem1.crossesTopBorder(mousePoint)) {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));
-                } else {
-                    panel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-                }
-            } else {
-                panel.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
-            }
+            Element.Border border = drawingModel.tmpElem1 == null ? null : drawingModel.tmpElem1.borderAt(mousePoint);
+            panel.setCursor(border == null ? Cursor.getDefaultCursor() : border.resizeCursor());
         }
 
         // highlight line points

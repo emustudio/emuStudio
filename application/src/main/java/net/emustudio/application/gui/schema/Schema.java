@@ -174,8 +174,7 @@ public class Schema {
     public Element getElementByBorderPoint(Point borderPoint) {
         List<Element> allElements = getAllElements();
         for (Element element : allElements) {
-            if (element.crossesBottomBorder(borderPoint) || (element.crossesLeftBorder(borderPoint))
-                    || element.crossesRightBorder(borderPoint) || element.crossesTopBorder(borderPoint)) {
+            if (element.borderAt(borderPoint) != null) {
                 return element;
             }
         }

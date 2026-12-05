@@ -18,6 +18,21 @@ import java.util.Optional;
  * An element that represents a plugin in the computer schema.
  */
 public abstract class Element {
+    public enum Border {
+        BOTTOM(Cursor.S_RESIZE_CURSOR), LEFT(Cursor.W_RESIZE_CURSOR),
+        RIGHT(Cursor.E_RESIZE_CURSOR), TOP(Cursor.N_RESIZE_CURSOR);
+
+        private final int cursor;
+
+        Border(int cursor) {
+            this.cursor = cursor;
+        }
+
+        public Cursor resizeCursor() {
+            return Cursor.getPredefinedCursor(cursor);
+        }
+    }
+
     final static int MOUSE_TOLERANCE = 5;
     private final static int MIN_WIDTH = 138;
     private final static int MIN_HEIGHT = 54;
@@ -49,12 +64,17 @@ public abstract class Element {
 
     private int width;
     private int height;
+    private int minimumWidth = MIN_WIDTH;
+    private int minimumHeight = MIN_HEIGHT;
+    private int customWidth;
+    private int customHeight;
 
     private int leftX;
     private int topY;
 
-    private int textY;
-    private int detailsY;
+    private int contentHeight;
+    private int nameBaseline;
+    private int detailsBaseline;
 
     public Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
                    String pluginFileName, Config pluginSettings) {
@@ -64,6 +84,8 @@ public abstract class Element {
     protected Element(PluginConfig config) {
         this(P.of(config.getSchemaPoint()), config.getPluginId(), config.getPluginType(), config.getPluginName(),
                 config.getPluginFile(), config.getPluginSettings(), config.getSchemaLabel());
+        customWidth = config.getSchemaWidth();
+        customHeight = config.getSchemaHeight();
     }
 
     private Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
@@ -91,12 +113,13 @@ public abstract class Element {
         g.setStroke(BORDER);
         g.setColor(selected && !preview ? palette.selection : cpu ? palette.cpuFill : palette.nodeBorder);
         g.drawRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
+        int contentTop = topY + (height - contentHeight) / 2;
         g.setFont(PLUGIN_NAME_FONT);
         g.setColor(cpu ? Color.WHITE : palette.label);
-        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, textY);
+        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, contentTop + nameBaseline);
         g.setFont(PLUGIN_ID_FONT);
         g.setColor(cpu ? palette.cpuDetail : palette.detail);
-        g.drawString(pluginIdentifier, leftX + PADDING, detailsY);
+        g.drawString(pluginIdentifier, leftX + PADDING, contentTop + detailsBaseline);
     }
 
     public void move(P newLocation) {
@@ -109,16 +132,13 @@ public abstract class Element {
             // do not break internal state of the element
             leftX += diffX;
             topY += diffY;
-
-            textY += diffY;
-            detailsY += diffY;
         }
     }
 
     public void setSize(int width, int height) {
-        wasMeasured = false;
-        this.width = Math.max(width, MIN_WIDTH);
-        this.height = Math.max(height, MIN_HEIGHT);
+        customWidth = Math.max(width, minimumWidth);
+        customHeight = Math.max(height, minimumHeight);
+        updateBounds();
     }
 
     /**
@@ -130,15 +150,21 @@ public abstract class Element {
     public void measure(Graphics g) {
         FontMetrics name = g.getFontMetrics(PLUGIN_NAME_FONT);
         FontMetrics details = g.getFontMetrics(PLUGIN_ID_FONT);
-        int contentHeight = name.getHeight() + details.getHeight();
+        contentHeight = name.getHeight() + details.getHeight();
+        nameBaseline = name.getAscent();
+        detailsBaseline = name.getHeight() + details.getAscent();
         int contentWidth = Math.max(name.stringWidth(schemaLabel.orElse(pluginName)), details.stringWidth(pluginIdentifier));
-        width = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
-        height = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        minimumWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
+        minimumHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        updateBounds();
+        wasMeasured = true;
+    }
+
+    private void updateBounds() {
+        width = Math.max(minimumWidth, customWidth);
+        height = Math.max(minimumHeight, customHeight);
         leftX = getX() - width / 2;
         topY = getY() - height / 2;
-        textY = topY + (height - contentHeight) / 2 + name.getAscent();
-        detailsY = textY + name.getDescent() + name.getLeading() + details.getAscent();
-        wasMeasured = true;
     }
 
     public int getWidth() {
@@ -200,74 +226,23 @@ public abstract class Element {
                 && (selectionStart.y <= yB) && (selectionEnd.y >= topY);
     }
 
-    /**
-     * Determine if a point crosses north (top) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a top border of this element, false otherwise.
-     */
-    public boolean crossesTopBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
-        }
-        int xR = getRightX();
-        int yB = topY + MOUSE_TOLERANCE;
-        return ((borderPoint.x >= leftX) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY - MOUSE_TOLERANCE));
+    /** Returns the border within mouse tolerance, or null. Corners prefer bottom, left, right, then top. */
+    public Border borderAt(Point point) {
+        if (!wasMeasured || point == null) return null;
+
+        int right = getRightX();
+        int bottom = getBottomY();
+        boolean withinWidth = point.x >= leftX && point.x <= right;
+        boolean withinHeight = point.y >= topY && point.y <= bottom;
+        if (withinWidth && nearBorder(point.y, bottom)) return Border.BOTTOM;
+        if (withinHeight && nearBorder(point.x, leftX)) return Border.LEFT;
+        if (withinHeight && nearBorder(point.x, right)) return Border.RIGHT;
+        if (withinWidth && nearBorder(point.y, topY)) return Border.TOP;
+        return null;
     }
 
-    /**
-     * Determine if a point crosses south (bottom) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a bottom border of this element, false otherwise.
-     */
-    public boolean crossesBottomBorder(Point borderPoint) {
-        if (!wasMeasured || (borderPoint == null)) {
-            return false;
-        }
-        int xR = getRightX();
-        int yT = getBottomY() - MOUSE_TOLERANCE;
-        int yB = getBottomY() + MOUSE_TOLERANCE;
-        return ((borderPoint.x >= leftX) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= yT));
-    }
-
-    /**
-     * Determine if a point crosses west (left) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a left border of this element; false otherwise.
-     */
-    public boolean crossesLeftBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
-        }
-        int xR = leftX + MOUSE_TOLERANCE;
-        int yB = getBottomY();
-        return ((borderPoint.x >= leftX - MOUSE_TOLERANCE) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY));
-    }
-
-    /**
-     * Determine if a point crosses east (right) border of this element.
-     * <p>
-     * Used for resizing. It uses a tolerance.
-     *
-     * @param borderPoint the point for the testing
-     * @return true if mouse is crossing a right border of this element; false otherwise.
-     */
-    public boolean crossesRightBorder(Point borderPoint) {
-        if ((!wasMeasured) || (borderPoint == null)) {
-            return false;
-        }
-        int xL = getRightX() - MOUSE_TOLERANCE;
-        int xR = getRightX() + MOUSE_TOLERANCE;
-        int yB = getBottomY();
-        return ((borderPoint.x >= xL) && (borderPoint.x <= xR) && (borderPoint.y <= yB) && (borderPoint.y >= topY));
+    private static boolean nearBorder(int position, int edge) {
+        return position >= edge - MOUSE_TOLERANCE && position <= edge + MOUSE_TOLERANCE;
     }
 
     public Rectangle getRectangle() {
@@ -282,6 +257,9 @@ public abstract class Element {
         PluginConfig config = PluginConfig.create(
                 pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
         schemaLabel.ifPresent(config::setSchemaLabel);
+        if (customWidth > 0 && customHeight > 0) {
+            config.setSchemaSize(customWidth, customHeight);
+        }
         return config;
     }
 

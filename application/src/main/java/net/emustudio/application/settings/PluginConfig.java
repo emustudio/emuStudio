@@ -73,6 +73,19 @@ public class PluginConfig {
         config.set("schemaPoint", point.toString());
     }
 
+    public int getSchemaWidth() {
+        return config.getIntOrElse("schemaWidth", 0);
+    }
+
+    public int getSchemaHeight() {
+        return config.getIntOrElse("schemaHeight", 0);
+    }
+
+    public void setSchemaSize(int width, int height) {
+        config.set("schemaWidth", width);
+        config.set("schemaHeight", height);
+    }
+
     public Config getPluginSettings() {
         if (!config.contains("settings")) {
             config.set("settings", config.createSubConfig());
