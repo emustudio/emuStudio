@@ -1,0 +1,93 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.device.ibmxt;
+
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.ui.components.DialogBase;
+
+import javax.swing.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.ParseException;
+import java.util.List;
+
+final class SettingsDialog extends DialogBase {
+    private final GUI gui;
+    private final Dialogs dialogs;
+    private final PluginSettings settings;
+
+    SettingsDialog(JFrame parent, GUI gui, Dialogs dialogs, PluginSettings settings) {
+        super(parent, "IBM PC/XT motherboard settings", true);
+        this.gui = gui;
+        this.dialogs = dialogs;
+        this.settings = settings;
+        buildContent();
+    }
+
+    @Override protected JComponent initializeComponents() {
+        JTextField bios = gui.textField(settings.getString("firmwareFileName").orElse("xt-bios.bin"), 48);
+        JTextField keys = gui.textField(settings.getString("keyboardFileName").orElse(""), 48);
+        JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt("keyboardDelayMillis").orElse(2500).intValue(),
+                0, Integer.MAX_VALUE, 100));
+        JPanel panel = gui.panel("insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
+        JPanel systemBios = gui.section("System BIOS", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
+        systemBios.add(label("BIOS ROM", bios));
+        systemBios.add(bios);
+        systemBios.add(browse("Select a BIOS ROM", bios, new FileType("ROM images", "bin", "rom")));
+        panel.add(systemBios, "span, growx, wrap");
+
+        JPanel input = gui.section("Redirect input", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
+        input.add(label("Input file name:", keys));
+        input.add(keys);
+        input.add(browse("Select input file", keys, new FileType("Scan-code files", "bin", "raw")));
+        input.add(label("Input delay:", delay));
+        input.add(delay, "span 2, split 2, w 90!, gapright 6");
+        input.add(gui.label("ms"), "wrap");
+        keys.setToolTipText("Optional file containing raw XT keyboard scan codes");
+        delay.setToolTipText("Time after reset before replaying keyboard input from the file");
+        panel.add(input, "span, growx, wrap");
+
+        JButton cancel = gui.button("Cancel");
+        cancel.addActionListener(event -> dispose());
+        JButton save = gui.buttonMakePrimary(gui.button("Save"));
+        save.addActionListener(event -> {
+            try {
+                delay.commitEdit();
+                DeviceImpl.firmware(Path.of(bios.getText().trim()));
+                String keyPath = keys.getText().trim();
+                if (!keyPath.isEmpty() && !Files.isRegularFile(Path.of(keyPath))) throw new IOException("Input file is missing");
+                settings.set("firmwareFileName", bios.getText().trim());
+                settings.set("keyboardFileName", keyPath);
+                settings.set("keyboardDelayMillis", (Integer) delay.getValue());
+                dispose();
+            } catch (ParseException error) {
+                dialogs.showError("Enter a nonnegative input delay in milliseconds.", getTitle());
+                delay.requestFocusInWindow();
+            } catch (IOException | RuntimeException error) {
+                dialogs.showError(error.getMessage(), getTitle());
+            }
+        });
+        getRootPane().setDefaultButton(save);
+        panel.add(cancel, "span, split 2, align right, gaptop 8");
+        panel.add(save);
+        return panel;
+    }
+
+    private JButton browse(String title, JTextField field, FileType type) {
+        JButton browse = gui.button("Browse…");
+        browse.getAccessibleContext().setAccessibleName(title);
+        browse.addActionListener(event -> dialogs.chooseFile(title, "Select", null, false, List.of(type))
+                .ifPresent(path -> field.setText(path.toString())));
+        return browse;
+    }
+
+    private JLabel label(String text, JComponent field) {
+        JLabel label = gui.label(text);
+        label.setLabelFor(field);
+        return label;
+    }
+}
