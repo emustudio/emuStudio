@@ -19,7 +19,7 @@ public class SioUnitSettingsTest {
 
     @Before
     public void setup() {
-        pluginSettings = createNiceMock(PluginSettings.class);
+        pluginSettings = mockPluginSettings();
         expect(pluginSettings.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(pluginSettings.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(pluginSettings.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -30,6 +30,12 @@ public class SioUnitSettingsTest {
         expect(pluginSettings.getInt("outputInterruptVector")).andReturn(Optional.of(7)).anyTimes();
         expect(pluginSettings.getString("statusPorts")).andReturn(Optional.of("")).anyTimes();
         expect(pluginSettings.getString("dataPorts")).andReturn(Optional.of("")).anyTimes();
+    }
+
+    private static PluginSettings mockPluginSettings() {
+        PluginSettings settings = createNiceMock(PluginSettings.class);
+        expect(settings.getBoolean("use2SioControlRegister")).andStubReturn(Optional.empty());
+        return settings;
     }
 
     private SioUnitSettings createSettings() {
@@ -65,6 +71,17 @@ public class SioUnitSettingsTest {
     @Test
     public void testDefaultInterruptsSupportedIsTrue() {
         assertTrue(createSettings().getInterruptsSupported());
+    }
+
+    @Test
+    public void test2SioControlRegisterIsOptIn() {
+        assertFalse(createSettings().uses2SioControlRegister());
+    }
+
+    @Test
+    public void test2SioControlRegisterCanBeSelected() {
+        expect(pluginSettings.getBoolean("use2SioControlRegister")).andReturn(Optional.of(true));
+        assertTrue(createSettings().uses2SioControlRegister());
     }
 
     @Test
@@ -334,7 +351,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testPortsAreParsedFromSettings() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -368,7 +385,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testSettingsFromConfigWithMapChars() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -390,7 +407,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testInvalidInputInterruptVectorInConstructorDefaultsTo7() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -409,7 +426,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testInvalidOutputInterruptVectorInConstructorDefaultsTo7() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -428,7 +445,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testNegativeInputInterruptVectorInConstructorDefaultsTo7() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(false)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(false)).anyTimes();
@@ -479,7 +496,7 @@ public class SioUnitSettingsTest {
 
     @Test
     public void testConstructorWithBooleanSettings() {
-        PluginSettings bs = createNiceMock(PluginSettings.class);
+        PluginSettings bs = mockPluginSettings();
         expect(bs.getBoolean("clearInputBit8")).andReturn(Optional.of(true)).anyTimes();
         expect(bs.getBoolean("clearOutputBit8")).andReturn(Optional.of(true)).anyTimes();
         expect(bs.getBoolean("inputToUpperCase")).andReturn(Optional.of(true)).anyTimes();
