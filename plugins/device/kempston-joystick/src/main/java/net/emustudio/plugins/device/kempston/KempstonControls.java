@@ -5,8 +5,9 @@ package net.emustudio.plugins.device.kempston;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.kempston.KempstonJoystick.Control;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumDisplay;
+import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumInputAccessory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +21,7 @@ import java.awt.event.WindowEvent;
 import java.util.EnumMap;
 import java.util.Map;
 
-final class KempstonControls implements SpectrumDisplay.InputAccessory {
+final class KempstonControls implements SpectrumInputAccessory, DeviceContext<Integer, Integer> {
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonControls.class);
 
     private final KempstonJoystick joystick;
@@ -32,6 +33,12 @@ final class KempstonControls implements SpectrumDisplay.InputAccessory {
         this.dialogs = dialogs;
         this.gui = gui;
     }
+
+    @Override public Integer readData(int portAddress) { return joystick.readData(portAddress); }
+    @Override public void writeData(int portAddress, Integer data) { joystick.writeData(portAddress, data); }
+    @Override public Class<Integer> getReadType() { return joystick.getReadType(); }
+    @Override public Class<Integer> getWriteType() { return joystick.getWriteType(); }
+    @Override public String getName() { return joystick.getName(); }
 
     @Override
     public void addControls(Window display, JToolBar toolbar, Runnable releaseKeyboard) {

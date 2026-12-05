@@ -144,9 +144,3 @@ name = "ZX Spectrum 48K + AY"
 	from = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
 	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
 	points = ["720,160", "300,160"]
-
-[[connections]]
-	bidirectional = false
-	from = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
-	to = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
-	points = []

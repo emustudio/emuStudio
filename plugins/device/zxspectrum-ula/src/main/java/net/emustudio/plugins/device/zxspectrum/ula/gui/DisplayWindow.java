@@ -10,7 +10,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumDisplay.InputAccessory;
+import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumInputAccessory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,12 +44,12 @@ public class DisplayWindow extends DialogBase {
     private final GUI gui;
     private final KeyboardCanvas keyboardCanvas;
     private final KeyboardDispatcher keyboardDispatcher;
-    private final InputAccessory inputAccessory;
+    private final SpectrumInputAccessory inputAccessory;
     private RecordingControls recordingControls;
 
     private volatile RecordingSession recordingSession;
 
-    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui, InputAccessory inputAccessory) {
+    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui, SpectrumInputAccessory inputAccessory) {
         super(parent, "ZX Spectrum", false);
         this.gui = gui;
         this.ula = Objects.requireNonNull(ula);

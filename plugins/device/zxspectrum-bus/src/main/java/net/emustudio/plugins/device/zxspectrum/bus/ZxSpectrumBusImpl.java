@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Connects the ZX Spectrum CPU, memory, and devices.
@@ -152,6 +153,16 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         PortAttachment attachment = new PortAttachment(device, reads, writes);
         decodedAttachments.computeIfAbsent(port & 0xFF, key -> new ArrayList<>()).add(attachment);
         return true;
+    }
+
+    @Override
+    public <T> Optional<T> findAttachedDevice(Class<T> deviceType) {
+        return Stream.of(attachedDevices.stream(), deferredAttachments.values().stream(),
+                        decodedAttachments.values().stream().flatMap(List::stream).map(attachment -> attachment.device))
+                .flatMap(devices -> devices)
+                .filter(deviceType::isInstance)
+                .map(deviceType::cast)
+                .findFirst();
     }
 
     @Override

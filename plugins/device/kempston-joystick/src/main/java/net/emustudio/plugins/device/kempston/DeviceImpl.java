@@ -9,8 +9,8 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumDisplay;
 
 import javax.swing.JFrame;
 
@@ -24,6 +24,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final KempstonJoystick joystick;
     private ZxSpectrumBus bus;
     private KempstonControls controls;
+    private DeviceContext<Integer, Integer> portDevice;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -33,23 +34,21 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        var contexts = applicationApi.getContextPool();
-        bus = contexts.get(pluginID, ZxSpectrumBus.class);
-        SpectrumDisplay display = guiSupported ? contexts.get(pluginID, SpectrumDisplay.class) : null;
-        if (!bus.attachDevice(KempstonJoystick.PORT, joystick, address -> true, address -> false)) {
-            throw new PluginInitializationException("Cannot attach Kempston joystick to port 0x1F");
-        }
-        if (display != null) {
+        bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
+        if (guiSupported) {
             controls = new KempstonControls(joystick, applicationApi.getDialogs(), applicationApi.getGUI());
-            display.setInputAccessory(controls);
+        }
+        portDevice = controls == null ? joystick : controls;
+        if (!bus.attachDevice(KempstonJoystick.PORT, portDevice, address -> true, address -> false)) {
+            throw new PluginInitializationException("Cannot attach Kempston joystick to port 0x1F");
         }
     }
 
     @Override
     public void destroy() {
         joystick.setActive(false);
-        if (bus != null) {
-            bus.detachDevice(KempstonJoystick.PORT, joystick);
+        if (portDevice != null) {
+            bus.detachDevice(KempstonJoystick.PORT, portDevice);
         }
     }
 

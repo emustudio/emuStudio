@@ -7,6 +7,8 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 
+import java.util.Optional;
+
 /**
  * ZX Spectrum bus.
  * <p>
@@ -15,6 +17,9 @@ import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
  */
 public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
+
+    /** Finds a port device that implements the requested type. */
+    <T> Optional<T> findAttachedDevice(Class<T> deviceType);
 
     /**
      * Releases the tape EAR input so it reads idle low.
