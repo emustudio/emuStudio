@@ -7,6 +7,7 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileFilter;
@@ -72,6 +73,32 @@ public class DialogsGui implements Dialogs {
                 return Answer.NO;
         }
         return Answer.CANCEL;
+    }
+
+    @Override
+    public Optional<JDialog> createConfirmation(Component owner, String title, Object content, int messageType,
+                                                Runnable onConfirm) {
+        Component anchor = owner == null ? parent : owner;
+        Window window = anchor == null || anchor instanceof Window
+                ? (Window) anchor : SwingUtilities.getWindowAncestor(anchor);
+        JOptionPane options = new JOptionPane(content, messageType, JOptionPane.OK_CANCEL_OPTION);
+        DialogBase dialog = new DialogBase(window, title, false) {
+            {
+                buildContent();
+            }
+
+            @Override
+            protected JComponent initializeComponents() {
+                return options;
+            }
+        };
+        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+            Object value = event.getNewValue();
+            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+            dialog.dispose();
+            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) onConfirm.run();
+        });
+        return Optional.of(dialog);
     }
 
     @Override

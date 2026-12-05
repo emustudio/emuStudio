@@ -62,6 +62,17 @@ public class DialogsGuiTest extends AbstractSwingTest {
     }
 
     @Test
+    public void modelessConfirmationUsesTheSharedOwnerWhenNoParentIsSet() {
+        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+        JDialog dialog = showDialog(onEdt(() -> dialogs.createConfirmation(null, "Confirm", "Proceed?",
+                JOptionPane.PLAIN_MESSAGE, () -> { }).orElseThrow()));
+
+        assertSame(onEdt(JOptionPane::getRootFrame), onEdt(dialog::getOwner));
+        assertFalse(onEdt(dialog::isModal));
+        assertFalse(onEdt(dialog::isVisible));
+    }
+
+    @Test
     public void inputAndChooserDialogsReturnParsedValuesAndSelections() throws Exception {
         DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
         Path baseDirectory = temporaryFolder.newFolder("chooser").toPath();

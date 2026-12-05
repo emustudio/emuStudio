@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.*;
@@ -24,14 +25,16 @@ final class EditorCommands {
     private static final String TOGGLE_COMMENT = "Toggle comment";
 
     private final TextEditorPane pane;
+    private final Dialogs dialogs;
     private final Compiler compiler;
     private final MultipleSelection selections;
     private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
     private final Map<String, JDialog> settingsDialogs = new HashMap<>();
 
-    EditorCommands(TextEditorPane pane, Compiler compiler) {
+    EditorCommands(TextEditorPane pane, Compiler compiler, Dialogs dialogs) {
         this.pane = pane;
+        this.dialogs = dialogs;
         this.compiler = compiler;
         selections = new MultipleSelection(pane);
         int shortcut = RTextArea.getDefaultModifier();
@@ -245,8 +248,8 @@ final class EditorCommands {
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
         JDialog dialog = settingsDialogs.compute(title, (ignored, open) -> open != null && open.isDisplayable()
-                ? open : DialogBase.createConfirmation(pane, title, content, messageType, apply));
-        dialog.setVisible(true);
+                ? open : dialogs.createConfirmation(pane, title, content, messageType, apply).orElse(null));
+        if (dialog != null) dialog.setVisible(true);
     }
 
     void closeSettings() {

@@ -7,6 +7,8 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.swing.JDialog;
+import java.awt.Component;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +34,12 @@ public class DialogsNoGui implements Dialogs {
     public Answer ask(String message, String title) {
         LOGGER.warn("Cannot ask without GUI, assuming cancel: {}", formatMessage(title, message));
         return Answer.CANCEL;
+    }
+
+    @Override
+    public Optional<JDialog> createConfirmation(Component owner, String title, Object content, int messageType,
+                                                Runnable onConfirm) {
+        return Optional.empty();
     }
 
     @Override

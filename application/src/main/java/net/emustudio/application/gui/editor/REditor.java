@@ -133,7 +133,7 @@ public class REditor implements Editor {
             fileTypes = Collections.emptyList();
         }
         textPane.setDirty(false);
-        commands = new EditorCommands(textPane, compiler);
+        commands = new EditorCommands(textPane, compiler, dialogs);
         applyTheme();
     }
 

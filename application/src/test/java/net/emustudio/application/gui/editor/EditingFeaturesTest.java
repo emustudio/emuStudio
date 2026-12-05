@@ -4,9 +4,12 @@ package net.emustudio.application.gui.editor;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.AbstractSwingTest;
+import net.emustudio.application.gui.framework.DialogsGui;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
@@ -41,8 +44,11 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         Files.writeString(settingsFile, "tokenColorReserved = " + Color.BLACK.getRGB()
                 + "\ntokenColorComment = " + originalCommentColor.getRGB() + "\n");
         AppSettings settings = AppSettings.fromFile(settingsFile, false);
-        REditor editor = editor("NOP");
-        runOnEdt(() -> editor.configure(new EditorState(settings)));
+        REditor editor = onEdt(() -> new REditor(new DialogsGui(new EmuStudioGui())));
+        runOnEdt(() -> {
+            editor.textPane().setText("NOP");
+            editor.configure(new EditorState(settings));
+        });
         JFrame frame = showInFrame(editor.getView());
         runOnEdt(() -> frame.setVisible(true));
 
@@ -96,8 +102,9 @@ public class EditingFeaturesTest extends AbstractSwingTest {
 
     private JDialog openTokenColors(REditor editor) {
         SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
-        JDialog dialog = waitForWindow(JDialog.class, window -> "Token colors".equals(window.getTitle()));
+        DialogBase dialog = waitForWindow(DialogBase.class, window -> "Token colors".equals(window.getTitle()));
         assertFalse(onEdt(dialog::isModal));
+        assertSame(findButton(dialog, "OK"), onEdt(() -> dialog.getRootPane().getDefaultButton()));
         return dialog;
     }
 

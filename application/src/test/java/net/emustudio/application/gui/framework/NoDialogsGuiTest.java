@@ -5,6 +5,7 @@ package net.emustudio.application.gui.framework;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Test;
 
+import javax.swing.JOptionPane;
 import java.nio.file.Path;
 import java.util.Collections;
 
@@ -32,5 +33,7 @@ public class NoDialogsGuiTest {
         assertFalse(dialogs.readString("value", "Title", "initial").isPresent());
         assertFalse(dialogs.readDouble("value", "Title", 1.5).isPresent());
         assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title"));
+        assertFalse(dialogs.createConfirmation(null, "Title", "confirm", JOptionPane.PLAIN_MESSAGE,
+                () -> { throw new AssertionError("Confirmed in headless mode"); }).isPresent());
     }
 }

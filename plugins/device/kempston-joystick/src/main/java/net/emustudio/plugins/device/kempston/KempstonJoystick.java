@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
     static final int PORT = 0x1F;
@@ -181,12 +182,12 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
 
     void showBindings(Component parent) {
         if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
-            bindingsDialog = createBindingsDialog(parent);
+            bindingsDialog = createBindingsDialog(parent).orElse(null);
         }
-        bindingsDialog.setVisible(true);
+        if (bindingsDialog != null) bindingsDialog.setVisible(true);
     }
 
-    private JDialog createBindingsDialog(Component parent) {
+    private Optional<JDialog> createBindingsDialog(Component parent) {
         JPanel panel = gui.panel("insets 0", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
@@ -211,7 +212,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        return DialogBase.createConfirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
+        return dialogs.createConfirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
             try {
                 setKeys(bindings);
             } catch (CannotUpdateSettingException e) {
