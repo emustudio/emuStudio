@@ -22,6 +22,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
 import static javax.swing.Action.SMALL_ICON;
@@ -149,15 +150,13 @@ public class DisplayWindow extends DialogBase {
         return canvas;
     }
 
-    public JToolBar getToolbar() {
-        return toolbar;
-    }
-
-    public void setKeyInterceptor(KeyboardDispatcher.OnKeyListener interceptor) {
+    public void addInputControls(KeyboardDispatcher.OnKeyListener interceptor,
+                                 BiConsumer<JToolBar, Runnable> addControls) {
         keyboardDispatcher.setKeyInterceptor(interceptor);
+        addControls.accept(toolbar, this::releaseKeyboard);
     }
 
-    public void releaseKeyboard() {
+    private void releaseKeyboard() {
         keyboardCanvas.releaseMouseKeys(ula);
         ula.resetKeyboard();
     }

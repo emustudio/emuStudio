@@ -2,16 +2,33 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston;
 
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.device.kempston.KempstonJoystick.Control;
+import net.emustudio.plugins.device.zxspectrum.bus.ZxSpectrumBusImpl;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
+import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
+import org.easymock.Capture;
 import org.junit.Test;
 
+import javax.swing.AbstractButton;
+import javax.swing.JToolBar;
+import javax.swing.SwingUtilities;
 import java.awt.Canvas;
+import java.awt.Window;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowFocusListener;
+import java.awt.event.WindowListener;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 import static java.awt.event.KeyEvent.*;
 import static net.emustudio.plugins.device.kempston.KempstonJoystick.Control.*;
@@ -20,6 +37,46 @@ import static org.junit.Assert.*;
 
 public class KempstonJoystickTest {
     private static final Canvas SOURCE = new Canvas();
+
+    @Test
+    public void exposesJoystickControlsThroughTheBus() throws Exception {
+        long pluginId = 1L;
+        ZxSpectrumBus bus = new ZxSpectrumBusImpl();
+        ContextPool contexts = mock(ContextPool.class);
+        ApplicationApi application = mock(ApplicationApi.class);
+        expect(application.getDialogs()).andReturn(null);
+        expect(application.getGUI()).andReturn(null);
+        expect(application.getContextPool()).andReturn(contexts);
+        expect(contexts.get(pluginId, ZxSpectrumBus.class)).andReturn(bus);
+        replay(application, contexts);
+
+        DeviceImpl plugin = new DeviceImpl(pluginId, application, PluginSettings.UNAVAILABLE);
+        try {
+            plugin.initialize();
+            WindowListener listener = bus.findAttachedDevice(WindowListener.class).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> {
+                DisplayWindow display = mock(DisplayWindow.class);
+                Capture<BiConsumer<JToolBar, Runnable>> addControls = newCapture();
+                display.addWindowFocusListener(anyObject(WindowFocusListener.class));
+                display.addInputControls(anyObject(), capture(addControls));
+                replay(display);
+                listener.windowOpened(new WindowEvent(mock(Window.class), WindowEvent.WINDOW_OPENED));
+                listener.windowOpened(new WindowEvent(display, WindowEvent.WINDOW_OPENED));
+
+                JToolBar toolbar = new JToolBar();
+                addControls.getValue().accept(toolbar, () -> {});
+                assertEquals(List.of("Kempston", "Bind keys…"), Arrays.stream(toolbar.getComponents())
+                        .filter(AbstractButton.class::isInstance)
+                        .map(AbstractButton.class::cast)
+                        .map(AbstractButton::getText)
+                        .collect(Collectors.toList()));
+                verify(display);
+            });
+        } finally {
+            plugin.destroy();
+        }
+        verify(application, contexts);
+    }
 
     @Test
     public void defaultKeysReportKempstonBitsAndComposeWhileHeld() {

@@ -122,10 +122,6 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
         return mask != 0;
     }
 
-    void releaseInput() {
-        setActive(false);
-    }
-
     @Override
     public Integer readData(int portAddress) {
         LinuxGamepad pad = gamepad;
@@ -147,15 +143,9 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             return;
         }
         DisplayWindow display = (DisplayWindow) windowEvent.getWindow();
-        display.setKeyInterceptor(this::onKeyEvent);
-        JToolBar toolbar = display.getToolbar();
         JToggleButton mode = new JToggleButton("Kempston");
         mode.setToolTipText("Toggle between Kempston joystick and Spectrum keyboard input");
         mode.setFocusable(false);
-        mode.addActionListener(event -> {
-            display.releaseKeyboard();
-            setActive(mode.isSelected() && display.isFocused());
-        });
         display.addWindowFocusListener(new WindowAdapter() {
             @Override
             public void windowGainedFocus(WindowEvent event) {
@@ -164,21 +154,27 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
 
             @Override
             public void windowLostFocus(WindowEvent event) {
-                releaseInput();
+                setActive(false);
             }
         });
         JButton bindKeys = new JButton("Bind keys…");
         bindKeys.setToolTipText("Change Kempston joystick keys");
         bindKeys.setFocusable(false);
         bindKeys.addActionListener(event -> showBindings(display));
-        toolbar.addSeparator();
-        toolbar.add(mode);
-        toolbar.add(bindKeys);
+        display.addInputControls(this::onKeyEvent, (toolbar, releaseKeyboard) -> {
+            mode.addActionListener(event -> {
+                releaseKeyboard.run();
+                setActive(mode.isSelected() && display.isFocused());
+            });
+            toolbar.addSeparator();
+            toolbar.add(mode);
+            toolbar.add(bindKeys);
+        });
     }
 
     @Override
     public void windowClosed(WindowEvent event) {
-        releaseInput();
+        setActive(false);
     }
 
     void showBindings(Component parent) {
