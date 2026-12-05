@@ -33,15 +33,14 @@ final class EmulatorEngine {
     private final MemoryContext<Byte> memory;
     private final Context8086.Bus bus;
     private final PrefetchQueue prefetch;
+    private final InstructionTiming timing;
     private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
     private final IntUnaryOperator fetchByte = this::fetch;
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
-    private int repeatExit, firstInstructionByte, lastInstructionByte, modRmFetchClock, wideReadPrefetchMargin, opcodeTiming;
-    private int immediateDestination, immediateReadEnd, immediateStoreClock, immediateCompareClock;
-    private boolean interrupted, trapPending, redirected, repeating, busLocked, stalledOnOperandFetch, readingOpcode;
-    private boolean lastByteStalled, modRmFetchStalled, delayedDirectBranch, wideDisplacementAtFetchEnd, loopOpcodeStalled;
-    private boolean lastByteAtFetchEnd, previousByteAtFetchEnd, lastByteOpenedQueue;
+    private int repeatExit;
+    private int immediateDestination, immediateDeadline;
+    private boolean interrupted, trapPending, redirected, repeating, busLocked;
     CpuDebugging debugger;
 
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
@@ -49,6 +48,7 @@ final class EmulatorEngine {
         this.memory = memory;
         this.bus = bus;
         prefetch = new PrefetchQueue(narrowBus, memory, this::advanceCycles, bus::isReady, this::grantBusCycle);
+        timing = new InstructionTiming(instruction, prefetch, narrowBus);
     }
 
     void reset() {
@@ -107,7 +107,7 @@ final class EmulatorEngine {
         prefetch.reset(segments[CS], ip, contents);
     }
 
-    int firstInstructionByteClock() { return firstInstructionByte; }
+    int firstInstructionByteClock() { return timing.firstByteClock; }
 
     int clocksUntilNextInstructionByte() {
         int before = cycles;
@@ -133,11 +133,10 @@ final class EmulatorEngine {
             int opcode = instruction.opcode;
             busLocked = instruction.lock || (opcode & 0xfe) == 0x86 && instruction.mode != 3;
             DispatchTables.OPCODES[opcode].run(this, (opcode & 1) != 0, start);
-            if (redirected && isShortBranch(opcode)) {
+            if (redirected && InstructionTiming.isShortBranch(opcode)) {
                 finishShortBranch();
-            } else if ((opcodeTiming & EXPLICIT_TIMING) == 0
-                    && !hasTimedMemoryRead() && !hasTimedRegisterMultiplyOrDivide()) {
-                finishTiming(instructionClocks());
+            } else if (timing.usesCompletionBudget()) {
+                finishTiming(timing.completionBudget() + addressingClocks + extraClocks);
             }
         } finally {
             busLocked = false;
@@ -147,7 +146,7 @@ final class EmulatorEngine {
 
     private void beginTiming() {
         cycles = executionClocks = addressingClocks = extraClocks = 0;
-        redirected = stalledOnOperandFetch = false;
+        redirected = false;
     }
 
     private void advanceCycles(int amount) {
@@ -214,33 +213,17 @@ final class EmulatorEngine {
         int restart;
         if (narrowBus) {
             int conditionalPrefixClocks = instruction.opcode == 0xeb ? 0 : 4 * instruction.prefixes;
-            restart = stalledOnOperandFetch ? lastInstructionByte + 10 : firstInstructionByte + 13 + conditionalPrefixClocks;
-        } else if (instruction.opcode != 0xeb && !delayedDirectBranch) {
+            restart = timing.stalledOnOperandFetch ? timing.lastByteClock + 10 : timing.firstByteClock + 13 + conditionalPrefixClocks;
+        } else if (instruction.opcode != 0xeb && !timing.delayedDirectBranch) {
             // The conditional decision leaves enough time to start another sequential fetch.
-            workUntil(lastInstructionByte + 3);
-            restart = lastInstructionByte + (prefetch.isFetching() ? 12 : 8);
+            workUntil(timing.lastByteClock + 3);
+            restart = timing.lastByteClock + (prefetch.isFetching() ? 12 : 8);
         } else {
-            restart = lastInstructionByte + (delayedDirectBranch ? 10 : 8);
+            restart = timing.lastByteClock + (timing.delayedDirectBranch ? 10 : 8);
         }
         prefetch.suspend();
         finishRedirect(Math.max(0, restart - cycles) + 4);
         if (!narrowBus) work(1);
-    }
-
-    private static boolean isShortBranch(int opcode) {
-        return opcode == 0xeb || (opcode & 0xe0) == 0x60;
-    }
-
-    private int instructionClocks() {
-        int op = instruction.opcode;
-        boolean memoryOperand = instruction.mode != 3;
-        int budget = memoryOperand ? EmulatorTables.MEMORY_CLOCKS[op] : EmulatorTables.REGISTER_CLOCKS[op];
-        int prefixClocks = 2 * instruction.prefixes;
-        if ((opcodeTiming & PREFIXED_WORD_ALU) != 0 && narrowBus && prefixClocks != 0) prefixClocks++;
-        if ((opcodeTiming & MULTIPLY_DIVIDE_GROUP) != 0) {
-            budget = (op == 0xf6 ? UNARY_BYTE_CLOCKS : UNARY_WORD_CLOCKS)[instruction.reg];
-        }
-        return budget + prefixClocks + addressingClocks + extraClocks;
     }
 
     void I_PUSH_SEG(boolean word, int start) {
@@ -270,43 +253,41 @@ final class EmulatorEngine {
 
     void I_ALU_RM_IMM(boolean word, int start) {
         int op = instruction.opcode;
-        Instruction in = instruction;
-        boolean memoryOperand = in.mode != 3;
-        int rhs = op == 0x83 ? (byte) in.immediate & 0xffff : in.immediate;
-        int value = alu(in.reg, memoryOperand ? immediateDestination : operand(word), rhs, word);
-        if (!memoryOperand) {
-            if (op == 0x81) {
-                work(narrowBus ? 3 + (in.prefixes != 0 && !modRmFetchStalled ? 1 : 0)
-                        : prefetch.canStartFetch() ? 1 : 0);
-            } else {
-                work(narrowBus && in.prefixes != 0 && !stalledOnOperandFetch ? 2 : 1);
-            }
-            if (in.reg != 7) operand(word, value);
-        } else if (in.reg == 7) {
-            if (op == 0x81 && narrowBus) workUntil(immediateCompareClock);
-            else work(op == 0x81 ? 1 : 2);
+        boolean registerOperand = instruction.mode == 3;
+        int immediate = op == 0x83 ? (byte) instruction.immediate & 0xffff : instruction.immediate;
+        int value = alu(instruction.reg, registerOperand ? operand(word) : immediateDestination, immediate, word);
+        boolean wordImmediate = op == 0x81;
+        if (registerOperand) {
+            work(timing.registerAluImmediateClocks(wordImmediate));
+            if (instruction.reg != 7) operand(word, value);
+        } else if (instruction.reg == 7) {
+            finishMemoryImmediateCompare(wordImmediate);
         } else {
-            waitForImmediateWrite(op == 0x81);
-            write(effectiveSegment, effectiveOffset, word, value, true);
-            prefetch.resume();
+            waitForImmediateWrite(wordImmediate);
+            writeTimedOperand(word, value);
         }
+    }
+
+    private void finishMemoryImmediateCompare(boolean wordImmediate) {
+        if (wordImmediate && narrowBus) workUntil(immediateDeadline);
+        else work(wordImmediate ? 1 : 2);
     }
 
     private void waitForImmediateWrite(boolean wordImmediate) {
         if (!wordImmediate) {
-            waitForDataRequest(lastInstructionByte + 6, narrowBus ? 3 : 2, false);
+            waitForDataRequest(timing.lastByteClock + 6, narrowBus ? 3 : 2, false);
         } else if (narrowBus) {
-            waitForDataRequest(immediateReadEnd + (lateNarrowWordImmediate() ? 10 : 8), 4, false);
+            waitForDataRequest(immediateDeadline, 4, false);
         } else {
-            boolean displacementHandoff = instruction.mode != 0 && lastByteAtFetchEnd;
+            boolean displacementHandoff = instruction.mode != 0 && timing.lastByteAtFetchEnd;
             int clocks = !displacementHandoff && prefetch.canStartFetch() ? 5 : 6;
-            waitForWideDataRequest(lastInstructionByte + clocks, false);
+            waitForWideDataRequest(timing.lastByteClock + clocks, false);
         }
     }
 
     void I_TEST_RM_REG(boolean word, int start) {
         Instruction in = instruction;
-        boolean timed = hasTimedMemoryRead();
+        boolean timed = timing.hasTimedMemoryRead();
         int value = readOperand(word, timed);
         alu(4, value, getReg(in.reg, word), word);
         if (timed) work(3);
@@ -323,8 +304,7 @@ final class EmulatorEngine {
         } else {
             value = readTimedOperand(word);
             waitForDataRequest(cycles + 8, narrowBus ? 3 : 2, false);
-            write(effectiveSegment, effectiveOffset, word, registerValue, true);
-            prefetch.resume();
+            writeTimedOperand(word, registerValue);
         }
         putReg(in.reg, word, value);
     }
@@ -336,17 +316,16 @@ final class EmulatorEngine {
             operand(word, value);
         } else {
             int writeSetupClocks = 4;
-            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3) && in.prefixes == 0 && !modRmFetchStalled) {
+            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3) && in.prefixes == 0 && !timing.modRmFetchStalled) {
                 writeSetupClocks--;
             }
             prepareOperandTransfer(writeSetupClocks, false);
-            write(effectiveSegment, effectiveOffset, word, value, true);
-            prefetch.resume();
+            writeTimedOperand(word, value);
         }
     }
 
     void I_MOV_REG_RM(boolean word, int start) {
-        boolean timed = hasTimedMemoryRead();
+        boolean timed = timing.hasTimedMemoryRead();
         putReg(instruction.reg, word, readOperand(word, timed));
         if (timed) work(narrowBus ? 1 : 2);
     }
@@ -357,16 +336,24 @@ final class EmulatorEngine {
 
     private int readTimedOperand(boolean word, boolean directHandoffClock) {
         prepareOperandTransfer(0, directHandoffClock);
+        return readPreparedOperand(word);
+    }
+
+    private int readPreparedOperand(boolean word) {
         int value = operand(word);
         prefetch.resume();
         return value;
     }
 
+    private void writeTimedOperand(boolean word, int value) {
+        write(effectiveSegment, effectiveOffset, word, value, true);
+        prefetch.resume();
+    }
+
     private void prepareOperandTransfer(int writeSetupClocks, boolean directHandoffClock) {
         locateAddress();
         if (narrowBus) {
-            int busClock = memoryLoadBusClock();
-            if ((opcodeTiming & ALU_MEMORY_READ) != 0) busClock--;
+            int busClock = timing.narrowLoadClock();
             waitForDataRequest(busClock + writeSetupClocks, writeSetupClocks == 0 ? 3 : 4, false);
         } else {
             waitForWideOperandTransfer(writeSetupClocks, directHandoffClock);
@@ -394,48 +381,14 @@ final class EmulatorEngine {
         workUntil(dataClock);
     }
 
-    private boolean hasTimedMemoryRead() {
-        return instruction.mode != 3 && usesTimedMemoryRead();
-    }
-
-    private boolean usesTimedMemoryRead() {
-        return (opcodeTiming & (MEMORY_READ_TIMING | MULTIPLY_DIVIDE_GROUP)) != 0;
-    }
-
-    private boolean hasTimedRegisterMultiplyOrDivide() {
-        return (opcodeTiming & MULTIPLY_DIVIDE_GROUP) != 0 && instruction.mode == 3
-                && instruction.reg >= (narrowBus ? 5 : 4);
-    }
-
-    private int memoryLoadBusClock() {
-        int mode = instruction.mode;
-        int rm = instruction.rm;
-        int addressClock = modRmFetchClock + (rm < 4 ? 10 : 8);
-        if (mode == 0) {
-            if (rm != 6) return addressClock;
-            int afterDisplacement = lastByteStalled || instruction.prefixes != 0 ? 6 : 5;
-            // A prefetched ModR/M can reach the address calculation before the high displacement
-            // has arrived. A prefixed instruction then waits one more clock to use that byte.
-            if (instruction.prefixes != 0 && !modRmFetchStalled && lastByteStalled) afterDisplacement++;
-            return Math.max(addressClock, lastInstructionByte + afterDisplacement);
-        }
-        int afterDisplacement = mode == 2 ? 6 : rm == 1 || rm == 2 ? 7 : 8;
-        return Math.max(addressClock + 4, lastInstructionByte + afterDisplacement);
-    }
-
     private void waitForWideOperandTransfer(int writeSetupClocks, boolean directHandoffClock) {
         int mode = instruction.mode;
-        int rm = instruction.rm;
-        if (mode == 0 && rm != 6) {
-            waitForWideDataRequest(modRmFetchClock + EFFECTIVE_CLOCKS[rm] + 1 + writeSetupClocks, true);
-            return;
-        }
-        int operandClocks = mode == 0 ? 4 : mode == 1 ? 6 : 5;
-        int dataClock = lastInstructionByte + operandClocks + writeSetupClocks;
-        if (mode == 2 && rm >= 4 && wideDisplacementAtFetchEnd) {
+        int dataClock = timing.addressReadyClock() + writeSetupClocks;
+        if (mode == 2 && timing.wideDisplacementAtFetchEnd) {
             workUntil(dataClock + 1);
         } else {
-            waitForDataRequest(dataClock, mode == 2 ? wideReadPrefetchMargin : 2, mode == 0 && directHandoffClock);
+            boolean handoff = mode == 0 && (instruction.rm != 6 || directHandoffClock);
+            waitForDataRequest(dataClock, mode == 2 ? timing.wideReadPrefetchMargin : 2, handoff);
         }
     }
 
@@ -446,8 +399,7 @@ final class EmulatorEngine {
             operand(true, value);
         } else {
             prepareSegmentStoreOrPop();
-            write(effectiveSegment, effectiveOffset, true, value, true);
-            prefetch.resume();
+            writeTimedOperand(true, value);
         }
     }
 
@@ -456,38 +408,21 @@ final class EmulatorEngine {
         int mode = instruction.mode;
         int rm = instruction.rm;
         if (narrowBus) {
-            waitForDataRequest(narrowStoreClock(), 3, false);
+            waitForDataRequest(timing.narrowStoreClock(), 3, false);
         } else {
-            int setupClocks = mode == 2 && wideDisplacementAtFetchEnd ? 2 : 3;
-            if (rm == 6 && (mode == 1 && lastByteAtFetchEnd || mode == 2 && wideReadPrefetchMargin == 3)) {
+            int setupClocks = mode == 2 && timing.wideDisplacementAtFetchEnd ? 2 : 3;
+            if (rm == 6 && (mode == 1 && timing.lastByteAtFetchEnd || mode == 2 && timing.wideReadPrefetchMargin == 3)) {
                 setupClocks++;
             }
             waitForWideOperandTransfer(setupClocks, false);
         }
     }
 
-    private int narrowStoreClock() {
-        int mode = instruction.mode;
-        int rm = instruction.rm;
-        boolean delayed = modRmFetchStalled || instruction.prefixes != 0;
-        boolean pairedAddress = rm == 1 || rm == 2;
-        if (mode == 0) {
-            if (rm == 6) return lastInstructionByte + (delayed ? 7 : 8);
-            return modRmFetchClock + EFFECTIVE_CLOCKS[rm] + 4 + (pairedAddress && delayed ? 1 : 0);
-        }
-        int clock = lastInstructionByte + (mode == 1 ? 9 : 8);
-        if (mode == 1 ? pairedAddress && delayed : pairedAddress || modRmFetchStalled) clock++;
-        return clock;
-    }
-
     void I_LEA(boolean word, int start) {
         Instruction in = instruction;
         requireMemory();
         locateAddress();
-        int clocks;
-        if (in.mode == 0) clocks = in.rm == 6 ? 4 : EFFECTIVE_CLOCKS[in.rm] + 1;
-        else clocks = in.mode == 1 ? 6 : 5;
-        workUntil(lastInstructionByte + clocks);
+        workUntil(timing.addressReadyClock());
         general[in.reg] = effectiveOffset;
     }
 
@@ -500,7 +435,7 @@ final class EmulatorEngine {
 
     void I_POP_RM(boolean word, int start) {
         if (instruction.mode == 3) {
-            waitForDataRequest(lastInstructionByte + 4, narrowBus ? 3 : 2, !narrowBus);
+            waitForDataRequest(timing.lastByteClock + 4, narrowBus ? 3 : 2, !narrowBus);
             operand(true, pop());
             prefetch.resume();
             work(1);
@@ -508,10 +443,9 @@ final class EmulatorEngine {
             prepareSegmentStoreOrPop();
             int value = pop();
             prefetch.resume();
-            if (narrowBus) work(allowOneSequentialFetch() ? 5 : 4);
+            if (narrowBus) waitWithSequentialFetch(5, 1);
             else waitForWideDataRequest(cycles + 5, false);
-            write(effectiveSegment, effectiveOffset, true, value, true);
-            prefetch.resume();
+            writeTimedOperand(true, value);
         }
     }
 
@@ -529,8 +463,8 @@ final class EmulatorEngine {
 
     void I_CALL_FAR_IMM(boolean word, int start) {
         Instruction in = instruction;
-        int saveSegment = !narrowBus && !delayedDirectBranch ? 10 : 8;
-        workUntil(farOperandClock() + saveSegment);
+        int saveSegment = !narrowBus && !timing.delayedDirectBranch ? 10 : 8;
+        workUntil(timing.farImmediateClock() + saveSegment);
         callFarTimed(in.second, in.immediate);
     }
 
@@ -561,8 +495,8 @@ final class EmulatorEngine {
     }
 
     void I_MOV_ACC_MEM(boolean word, int start) {
-        if (narrowBus) workUntil(lastInstructionByte + 4);
-        else waitForWideDataRequest(lastInstructionByte + 3, false);
+        if (narrowBus) workUntil(timing.lastByteClock + 4);
+        else waitForWideDataRequest(timing.lastByteClock + 3, false);
         int value = read(segment(DS), instruction.immediate, word, narrowBus);
         prefetch.resume();
         putReg(AX, word, value);
@@ -571,7 +505,7 @@ final class EmulatorEngine {
     void I_MOV_MEM_ACC(boolean word, int start) {
         Instruction in = instruction;
         if (narrowBus) work(3);
-        else waitForWideDataRequest(lastInstructionByte + 5, false);
+        else waitForWideDataRequest(timing.lastByteClock + 5, false);
         write(segment(DS), in.immediate, word, getReg(AX, word), !narrowBus);
         prefetch.resume();
     }
@@ -604,33 +538,27 @@ final class EmulatorEngine {
     }
 
     void I_MOV_RM_IMM(boolean word, int start) {
-        Instruction in = instruction;
-        if (in.mode == 3) {
-            if (narrowBus) work((word ? 3 : 1) + (in.prefixes != 0 && !modRmFetchStalled ? 1 : 0));
-            else work(word ? lastByteAtFetchEnd ? 1 : 0 : 1);
-            operand(word, in.immediate);
-        } else {
-            if (narrowBus) {
-                waitForDataRequest(immediateStoreClock, 4, false);
-            } else {
-                int clocks = word ? 4 : 5;
-                if (word && previousByteAtFetchEnd && lastByteOpenedQueue
-                        && (in.mode != 2 || wideReadPrefetchMargin == 2)) clocks++;
-                int margin = in.mode == 2 || word && lastByteOpenedQueue ? clocks - 1 : 2;
-                waitForDataRequest(lastInstructionByte + clocks, margin, false);
-            }
-            write(effectiveSegment, effectiveOffset, word, in.immediate, true);
-            prefetch.resume();
+        if (instruction.mode == 3) {
+            work(timing.registerMoveImmediateClocks(word));
+            operand(word, instruction.immediate);
+            return;
         }
+        if (narrowBus) {
+            waitForDataRequest(immediateDeadline, 4, false);
+        } else {
+            int clocks = timing.wideMoveImmediateClocks(word);
+            waitForDataRequest(timing.lastByteClock + clocks, timing.wideMoveImmediatePrefetchMargin(word, clocks), false);
+        }
+        writeTimedOperand(word, instruction.immediate);
     }
 
     void I_INT3(boolean word, int start) {
-        softwareInterrupt(3, narrowBus && !lastByteStalled ? 10 : 11);
+        softwareInterrupt(3, narrowBus && !timing.lastByteStalled ? 10 : 11);
     }
 
     void I_INT(boolean word, int start) {
         int firstReadClocks = narrowBus ? 6 : 9;
-        if (narrowBus && lastByteStalled) firstReadClocks++;
+        if (narrowBus && timing.lastByteStalled) firstReadClocks++;
         softwareInterrupt(instruction.immediate, firstReadClocks);
     }
 
@@ -640,7 +568,7 @@ final class EmulatorEngine {
     }
 
     private void softwareInterrupt(int vector, int firstReadClocks) {
-        waitForDataRequest(lastInstructionByte + firstReadClocks);
+        waitForDataRequest(timing.lastByteClock + firstReadClocks);
         enterTimedInterrupt(vector, narrowBus);
     }
 
@@ -677,14 +605,14 @@ final class EmulatorEngine {
     }
 
     private void startReturnRead(boolean far, boolean immediate) {
-        int stalledOpcode = narrowBus && lastByteStalled ? 1 : 0;
+        int stalledOpcode = narrowBus && timing.lastByteStalled ? 1 : 0;
         if (far && !immediate) {
             // Far returns leave room for a sequential fetch before requesting the stack bus cycle.
-            workUntil(lastInstructionByte + 3 + stalledOpcode);
+            workUntil(timing.lastByteClock + 3 + stalledOpcode);
         }
         prefetch.suspend();
         int stackClock = immediate ? 5 : (far ? 6 : 4) + stalledOpcode;
-        workUntil(lastInstructionByte + stackClock);
+        workUntil(timing.lastByteClock + stackClock);
     }
 
     private int popReturnSegment() {
@@ -697,12 +625,12 @@ final class EmulatorEngine {
         Instruction in = instruction;
         if (in.immediate == 0) {
             resultFlags(0, false);
-            waitForDataRequest(lastInstructionByte + (narrowBus && !lastByteStalled ? 14 : 15));
+            waitForDataRequest(timing.lastByteClock + (narrowBus && !timing.lastByteStalled ? 14 : 15));
             enterTimedInterrupt(0, false);
         } else {
             int al = getReg(AX, false);
             int quotient = al / in.immediate;
-            workUntil(lastInstructionByte + 75 + divisionLoopClocks(al, in.immediate, quotient, 8));
+            workUntil(timing.lastByteClock + 75 + divisionLoopClocks(al, in.immediate, quotient, 8));
             general[AX] = (quotient << 8) | (al % in.immediate);
             resultFlags(general[AX] & 0xff, false);
         }
@@ -710,7 +638,7 @@ final class EmulatorEngine {
 
     void I_AAD(boolean word, int start) {
         Instruction in = instruction;
-        workUntil(lastInstructionByte + 57 + Integer.bitCount(in.immediate));
+        workUntil(timing.lastByteClock + 57 + Integer.bitCount(in.immediate));
         general[AX] = ((general[AX] >>> 8) * in.immediate + general[AX]) & 0xff;
         resultFlags(general[AX], false);
     }
@@ -723,9 +651,9 @@ final class EmulatorEngine {
     void I_XLAT(boolean word, int start) {
         int address = (general[BX] + getReg(AX, false)) & 0xffff;
         if (narrowBus) {
-            waitForDataRequest(lastInstructionByte + (lastByteStalled ? 7 : 8));
+            waitForDataRequest(timing.lastByteClock + (timing.lastByteStalled ? 7 : 8));
         } else {
-            waitForWideDataRequest(lastInstructionByte + 7, true);
+            waitForWideDataRequest(timing.lastByteClock + 7, true);
         }
         putReg(AX, false, read(segment(DS), address, false));
         prefetch.resume();
@@ -757,7 +685,7 @@ final class EmulatorEngine {
             return;
         }
         int clocks = LOOP_TAKEN_CLOCKS[kind];
-        if (narrowBus && loopOpcodeStalled) {
+        if (narrowBus && timing.loopOpcodeStalled) {
             clocks = 14;
         } else {
             // LOOPcc and JCXZ can start one more sequential fetch while resolving the condition.
@@ -766,7 +694,7 @@ final class EmulatorEngine {
         }
         prefetch.suspend();
         branch((byte) instruction.immediate);
-        redirectAfterOperand(lastInstructionByte, clocks);
+        redirectAfterOperand(timing.lastByteClock, clocks);
     }
 
     void I_IN(boolean word, int start) {
@@ -780,13 +708,13 @@ final class EmulatorEngine {
     void I_OUT(boolean word, int start) {
         int op = instruction.opcode;
         Instruction in = instruction;
-        if (narrowBus && lastByteStalled) {
+        if (narrowBus && timing.lastByteStalled) {
             prefetch.suspend();
             work(4);
         } else if (!narrowBus && op >= 0xec) {
-            waitForWideDataRequest(lastInstructionByte + 5, false);
+            waitForWideDataRequest(timing.lastByteClock + 5, false);
         } else {
-            waitForDataRequest(lastInstructionByte + 6);
+            waitForDataRequest(timing.lastByteClock + 6);
         }
         output(op < 0xe8 ? in.immediate : general[DX], word, general[AX]);
         prefetch.resume();
@@ -794,7 +722,7 @@ final class EmulatorEngine {
 
     void I_CALL(boolean word, int start) {
         int target = (ip + (short) instruction.immediate) & 0xffff;
-        callNearTimed(target, lastInstructionByte, delayedDirectBranch ? 13 : 11);
+        callNearTimed(target, timing.lastByteClock, timing.delayedDirectBranch ? 13 : 11);
     }
 
     private void callNearTimed(int target, int operandClock, int clocks) {
@@ -808,18 +736,13 @@ final class EmulatorEngine {
     void I_JMP_NEAR(boolean word, int start) {
         Instruction in = instruction;
         branch((short) in.immediate);
-        redirectAfterOperand(lastInstructionByte, delayedDirectBranch ? 14 : 12);
+        redirectAfterOperand(timing.lastByteClock, timing.delayedDirectBranch ? 14 : 12);
     }
 
     void I_JMP_FAR(boolean word, int start) {
         Instruction in = instruction;
         jump(in.second, in.immediate);
-        redirectAfterOperand(farOperandClock(), narrowBus || delayedDirectBranch ? 12 : 10);
-    }
-
-    private int farOperandClock() {
-        // A stall while draining a primed 8088 queue adds a decode clock on the far operand.
-        return lastInstructionByte + (narrowBus && firstInstructionByte == 0 && stalledOnOperandFetch ? 1 : 0);
+        redirectAfterOperand(timing.farImmediateClock(), narrowBus || timing.delayedDirectBranch ? 12 : 10);
     }
 
     private void redirectAfterOperand(int operandClock, int clocks) {
@@ -843,9 +766,8 @@ final class EmulatorEngine {
         if (instruction.reg < 2) {
             boolean memoryOperand = instruction.mode != 3;
             alu(4, memoryOperand ? immediateDestination : operand(word), instruction.immediate, word);
-            if (word && memoryOperand && narrowBus) workUntil(immediateCompareClock);
-            else if (word && narrowBus) work(2 + (instruction.prefixes != 0 && !modRmFetchStalled ? 2 : 0));
-            else work(word ? (memoryOperand ? 1 : 0) : memoryOperand ? 2 : 1);
+            if (memoryOperand) finishMemoryImmediateCompare(word);
+            else work(timing.registerTestImmediateClocks(word));
             return;
         }
         if (instruction.reg < 4) {
@@ -853,14 +775,14 @@ final class EmulatorEngine {
             writeBackUnary(word, instruction.reg == 2 ? ~value : alu(5, 0, value, word));
             return;
         }
-        boolean memoryOperand = hasTimedMemoryRead();
-        if (!memoryOperand && !hasTimedRegisterMultiplyOrDivide()) {
+        boolean memoryOperand = timing.hasTimedMemoryRead();
+        if (!memoryOperand && !timing.hasTimedRegisterMultiplyOrDivide()) {
             multiply(operand(word), word, instruction.reg == 5);
             return;
         }
         int kind = instruction.reg;
         int value = memoryOperand ? readTimedOperand(word, kind >= 6) : operand(word);
-        int operandClock = memoryOperand ? cycles : lastInstructionByte;
+        int operandClock = memoryOperand ? cycles : timing.lastByteClock;
         if (kind >= 6) {
             divide(value, word, kind == 7, operandClock);
             return;
@@ -932,7 +854,7 @@ final class EmulatorEngine {
         boolean wordOperand = (instruction.opcode & 8) != 0;
         // A prefetched word immediate on the 8088 takes another clock after a prefix.
         int copyClocks = wordOperand ? 1 : 2;
-        if (narrowBus && wordOperand && instruction.prefixes != 0 && !stalledOnOperandFetch) copyClocks++;
+        if (narrowBus && wordOperand && instruction.prefixes != 0 && !timing.stalledOnOperandFetch) copyClocks++;
         work(copyClocks);
         putReg(instruction.opcode & 7, wordOperand, instruction.immediate);
     }
@@ -945,7 +867,7 @@ final class EmulatorEngine {
 
     void I_ALU_REG_RM(boolean word, int start) {
         int kind = instruction.opcode >>> 3;
-        boolean timed = hasTimedMemoryRead();
+        boolean timed = timing.hasTimedMemoryRead();
         boolean toRegister = (instruction.opcode & 2) != 0;
         int registerValue = getReg(instruction.reg, word);
         int operandValue = readOperand(word, timed);
@@ -996,8 +918,7 @@ final class EmulatorEngine {
             operand(word, value);
         } else {
             waitForDataRequest(cycles + 6, narrowBus ? 3 : 2, false);
-            write(effectiveSegment, effectiveOffset, word, value, true);
-            prefetch.resume();
+            writeTimedOperand(word, value);
         }
     }
 
@@ -1007,21 +928,8 @@ final class EmulatorEngine {
         int restartClocks;
         if (instruction.mode == 3) {
             target = operand(true);
-            operandClock = lastInstructionByte;
-            restartClocks = narrowBus ? 6 : 5;
-            if (!narrowBus) {
-                if (lastByteAtFetchEnd) {
-                    restartClocks += 3;
-                    work(1);
-                } else if (prefetch.isFetching()) {
-                    restartClocks++;
-                }
-            } else if (!lastByteStalled) {
-                boolean fetching = prefetch.isFetching();
-                boolean finishesNextClock = prefetch.isFinishingFetch();
-                work(2);
-                if (prefetch.fetchExtendsPastNextClock() && (!fetching || finishesNextClock)) restartClocks += 2;
-            }
+            operandClock = timing.lastByteClock;
+            restartClocks = registerJumpClocks();
             prefetch.suspend();
         } else {
             target = readTimedOperand(true);
@@ -1033,10 +941,19 @@ final class EmulatorEngine {
         work(1);
     }
 
+    private int registerJumpClocks() {
+        if (narrowBus) return registerTransferFetchDelay() == 3 ? 8 : 6;
+        if (timing.lastByteAtFetchEnd) {
+            work(1);
+            return 8;
+        }
+        return prefetch.isFetching() ? 6 : 5;
+    }
+
     void I_JMP_FAR_RM(boolean word, int start) {
         requireMemory();
         int target = readTimedOperand(true, true);
-        work(allowOneSequentialFetch() ? 6 : 5);
+        waitWithSequentialFetch(6, 1);
         int segment = read(effectiveSegment, effectiveOffset + 2, true);
         jump(segment, target);
         finishRedirect(6);
@@ -1046,25 +963,16 @@ final class EmulatorEngine {
     void I_PUSH_RM(boolean word, int start) {
         boolean register = instruction.mode == 3;
         int value = register ? operand(true) : readTimedOperand(true);
-        waitForDataRequest((register ? lastInstructionByte : cycles) + 7, register && narrowBus ? 3 : 2, false);
+        waitForDataRequest((register ? timing.lastByteClock : cycles) + 7, register && narrowBus ? 3 : 2, false);
         push(register && instruction.rm == SP ? value - 2 : value, true);
         prefetch.resume();
     }
 
     void I_CALL_RM(boolean word, int start) {
         if (instruction.mode == 3) {
-            int clocks = 12;
-            if (lastByteStalled) {
-                clocks = 13;
-            } else {
-                boolean fetching = prefetch.isFetching();
-                boolean finishesNextClock = prefetch.isFinishingFetch();
-                work(2);
-                if (prefetch.fetchExtendsPastNextClock() && (!fetching || finishesNextClock)) clocks = 15;
-                else if (fetching) clocks = 13;
-            }
+            int clocks = 12 + registerTransferFetchDelay();
             prefetch.suspend();
-            callNearTimed(getReg(instruction.rm, true), lastInstructionByte, clocks);
+            callNearTimed(getReg(instruction.rm, true), timing.lastByteClock, clocks);
             return;
         }
         int target = readTimedOperand(true);
@@ -1072,13 +980,22 @@ final class EmulatorEngine {
         callNearTimed(target, operandClock, allowOneSequentialFetch() ? 14 : 12);
     }
 
+    private int registerTransferFetchDelay() {
+        if (timing.lastByteStalled) return 1;
+        boolean fetching = prefetch.isFetching();
+        boolean finishesNextClock = prefetch.isFinishingFetch();
+        work(2);
+        if (prefetch.fetchExtendsPastNextClock() && (!fetching || finishesNextClock)) return 3;
+        return fetching ? 1 : 0;
+    }
+
     void I_CALL_FAR_RM(boolean word, int start) {
         requireMemory();
         int target = readTimedOperand(true);
-        work(allowOneSequentialFetch() ? 5 : 4);
+        waitWithSequentialFetch(5, 1);
         int segment = read(effectiveSegment, effectiveOffset + 2, true);
         prefetch.resume();
-        work(allowOneSequentialFetch() ? 8 : 5);
+        waitWithSequentialFetch(6, 3);
         callFarTimed(segment, target);
     }
 
@@ -1086,6 +1003,10 @@ final class EmulatorEngine {
         work(1);
         prefetch.suspend();
         return prefetch.isFetching();
+    }
+
+    private void waitWithSequentialFetch(int clocks, int fetchDelay) {
+        work(clocks - 1 + (allowOneSequentialFetch() ? fetchDelay : 0));
     }
 
     private void multiply(int value, boolean word, boolean signed) {
@@ -1193,7 +1114,7 @@ final class EmulatorEngine {
                 int value = read(source, general[SI], word);
                 prefetch.resume();
                 boolean move = opcode == 0xa4;
-                boolean extraClock = narrowBus && !repeating && (lastByteStalled
+                boolean extraClock = narrowBus && !repeating && (timing.lastByteStalled
                         || repeat == 0 && instruction.prefixes != 0);
                 waitForDataRequest(cycles + (move && !extraClock ? 3 : 4));
                 if (move) write(destination, general[DI], word, value);
@@ -1234,12 +1155,12 @@ final class EmulatorEngine {
         int clocks = repeat ? EmulatorTables.REPEAT_FIRST_TRANSFER[operation] : EmulatorTables.STRING_FIRST_TRANSFER[operation];
         if (narrowBus) {
             boolean comparesMemoryPair = operation == 1;
-            boolean extraClock = repeat ? lastByteStalled && !comparesMemoryPair
-                    : lastByteStalled == comparesMemoryPair;
+            boolean extraClock = repeat ? timing.lastByteStalled && !comparesMemoryPair
+                    : timing.lastByteStalled == comparesMemoryPair;
             if (extraClock) clocks++;
-            waitForDataRequest(lastInstructionByte + clocks);
+            waitForDataRequest(timing.lastByteClock + clocks);
         } else {
-            waitForWideDataRequest(lastInstructionByte + clocks, !repeat && operation != 1);
+            waitForWideDataRequest(timing.lastByteClock + clocks, !repeat && operation != 1);
         }
     }
 
@@ -1252,12 +1173,11 @@ final class EmulatorEngine {
         if (memoryOperand) {
             int writeClock = cycles + (variable ? 11 : 6) + loopClocks;
             if (narrowBus && count == 0 && (instruction.mode == 0 && instruction.rm == 6
-                    || instruction.mode == 2 && modRmFetchStalled)) {
+                    || instruction.mode == 2 && timing.modRmFetchStalled)) {
                 writeClock++;
             }
             waitForDataRequest(writeClock, narrowBus ? 3 : 2, false);
-            write(effectiveSegment, effectiveOffset, word, shift(value, word, count), true);
-            prefetch.resume();
+            writeTimedOperand(word, shift(value, word, count));
         } else {
             work(variable ? 6 + loopClocks : 0);
             operand(word, shift(value, word, count));
@@ -1453,160 +1373,52 @@ final class EmulatorEngine {
         int before = cycles;
         boolean queueWasFull = prefetch.isFull();
         int value = prefetch.take();
-        lastByteOpenedQueue = queueWasFull && !prefetch.isFull();
-        previousByteAtFetchEnd = lastByteAtFetchEnd;
-        lastByteAtFetchEnd = prefetch.isFinishingFetch();
-        lastByteStalled = cycles != before;
-        if (index == 0) {
-            firstInstructionByte = cycles;
-            readingOpcode = true;
-        } else {
-            stalledOnOperandFetch |= lastByteStalled;
-        }
-        lastInstructionByte = cycles;
         ip = (ip + 1) & 0xffff;
-        work(readingOpcode ? opcodeDecodeClocks(value) : operandDecodeClocks(index - instruction.prefixes, value));
+        work(timing.decodeByte(index, value, cycles, cycles != before, queueWasFull));
         return value;
     }
 
     private void prepareImmediateOperand() {
         int opcode = instruction.opcode;
+        int operation = instruction.reg;
+        boolean test = (opcode & 0xfe) == 0xf6 && operation < 2;
+        if (instruction.mode == 3) {
+            if (test) work(1);
+            return;
+        }
+        boolean word = (opcode & 1) != 0;
         if ((opcode & 0xfe) == 0xc6) {
-            if (instruction.mode != 3) {
-                locateAddress();
-                int mode = instruction.mode;
-                int rm = instruction.rm;
-                int addressClocks = mode == 0 ? rm == 6 ? 4 : EFFECTIVE_CLOCKS[rm] + 1
-                        : mode == 1 ? 6 : 5;
-                if (narrowBus) {
-                    immediateStoreClock = narrowImmediateStoreClock((opcode & 1) != 0);
-                }
-                workUntil(lastInstructionByte + addressClocks);
-            }
+            locateAddress();
+            if (narrowBus) immediateDeadline = timing.narrowImmediateStoreClock(word);
+            workUntil(timing.addressReadyClock());
             return;
         }
-        if ((opcode & 0xfe) == 0xf6 && instruction.reg < 2) {
-            if (instruction.mode == 3) work(1);
-            else {
-                busLocked = instruction.lock;
-                immediateDestination = opcode == 0xf7 && narrowBus
-                        ? readNarrowWordCompareOperand() : readTimedOperand((opcode & 1) != 0);
-                work(2);
-            }
-            return;
-        }
-        if ((opcode & 0xfc) != 0x80 || instruction.mode == 3) return;
+        if (!test && (opcode & 0xfc) != 0x80) return;
+
         // The EU reads the memory destination before it consumes the immediate byte.
         busLocked = instruction.lock;
-        int operation = instruction.reg;
-        immediateDestination = opcode == 0x81 && narrowBus && operation == 7
-                ? readNarrowWordCompareOperand()
-                : readTimedOperand((opcode & 1) != 0, operation == 2 || operation == 3);
-        immediateReadEnd = cycles;
+        if (narrowBus && (test && word || opcode == 0x81 && operation == 7)) {
+            immediateDestination = readNarrowWordCompareOperand();
+        } else {
+            immediateDestination = readTimedOperand(word, operation == 2 || operation == 3);
+            if (narrowBus && opcode == 0x81) {
+                immediateDeadline = cycles + (timing.lateNarrowWordImmediate() ? 10 : 8);
+            }
+        }
         work(2);
     }
 
     private int readNarrowWordCompareOperand() {
-        boolean lateImmediate = lateNarrowWordImmediate();
-        int readClock = memoryLoadBusClock() - 1;
+        boolean lateImmediate = timing.lateNarrowWordImmediate();
+        int readClock = timing.narrowLoadClock();
         locateAddress();
         // The narrow BIU can fetch both immediate bytes before servicing the data read.
-        if (modRmFetchStalled && !lateImmediate) prefetch.awaitBytes(2);
+        if (timing.modRmFetchStalled && !lateImmediate) prefetch.awaitBytes(2);
         waitForDataRequest(readClock);
         int handoff = cycles - readClock;
-        int value = operand(true);
-        prefetch.resume();
-        immediateCompareClock = cycles + (lateImmediate ? 9 : Math.max(4, 5 - handoff));
+        int value = readPreparedOperand(true);
+        immediateDeadline = cycles + (lateImmediate ? 9 : Math.max(4, 5 - handoff));
         return value;
-    }
-
-    private boolean lateNarrowWordImmediate() {
-        int mode = instruction.mode;
-        return mode == 0 && instruction.rm == 6 || mode == 2 && modRmFetchStalled;
-    }
-
-    private int narrowImmediateStoreClock(boolean word) {
-        int mode = instruction.mode;
-        int rm = instruction.rm;
-        boolean prefixed = instruction.prefixes != 0;
-        boolean cold = modRmFetchStalled;
-        int clock = narrowStoreClock() + 2;
-        if (!word) {
-            if ((mode == 0 || mode == 1) && (rm == 0 || rm == 3) && !cold && !prefixed) clock++;
-        } else if (mode == 0 && rm == 6) {
-            clock += cold || prefixed ? 4 : 2;
-        } else if (cold && (mode == 2 || rm >= 4) || mode == 2 && prefixed && rm >= 4) {
-            clock += 2;
-        }
-        return clock;
-    }
-
-    private int opcodeDecodeClocks(int opcode) {
-        readingOpcode = Instruction.isPrefix(opcode);
-        if (readingOpcode) return 2;
-
-        opcodeTiming = OPCODE_TIMING[opcode];
-        if ((opcodeTiming & SUSPEND_ON_DECODE) != 0
-                || (opcodeTiming & SUSPEND_ON_STALLED_8088_OPCODE) != 0 && narrowBus && lastByteStalled
-                || (opcodeTiming & SUSPEND_ON_UNPREFIXED_QUEUED_OPCODE) != 0 && !lastByteStalled && instruction.prefixes == 0) {
-            prefetch.suspend();
-        }
-        if ((opcodeTiming & LOOP_TIMING) != 0) {
-            loopOpcodeStalled = lastByteStalled;
-            return 4;
-        }
-        if (!narrowBus && isShortBranch(opcode)) return 2;
-        return (opcodeTiming & TWO_CLOCK_DECODE) != 0 || (opcode & 0xfc) == 0xa0 ? 2 : 1;
-    }
-
-    private int operandDecodeClocks(int index, int value) {
-        if ((opcodeTiming & LOOP_TIMING) != 0) return 0;
-        if (!narrowBus && isShortBranch(instruction.opcode)) {
-            // A new sequential fetch starting with the displacement delays the redirect.
-            delayedDirectBranch = prefetch.canStartFetch();
-        }
-        if ((opcodeTiming & DIRECT_TRANSFER) != 0) {
-            if (index == (ENCODING[instruction.opcode] & 7)) {
-                delayedDirectBranch = lastByteStalled || prefetch.fetchExtendsPastNextClock();
-                prefetch.suspend();
-            }
-            return 1;
-        }
-        if (narrowBus && (instruction.opcode & 0xfc) == 0xa0 && index == 2) prefetch.suspendAfterQueueFill();
-
-        boolean controlGroup = (opcodeTiming & CONTROL_GROUP) != 0;
-        boolean indirectTransfer = controlGroup && instruction.reg >= 2 && instruction.reg <= 5;
-        if (index == 1) {
-            int extension = (value >>> 3) & 7;
-            if ((opcodeTiming & MULTIPLY_DIVIDE_GROUP) != 0 && extension < 4) {
-                opcodeTiming |= EXPLICIT_TIMING | ALU_MEMORY_READ;
-            }
-            modRmFetchClock = cycles;
-            modRmFetchStalled = lastByteStalled;
-            if (value >= 0xc0) return controlGroup && (extension == 2 || extension == 3) ? 0 : 1;
-            if (!usesTimedMemoryRead()) return 1;
-            int rm = value & 7;
-            int mode = value >>> 6;
-            if (mode != 0) return DISPLACEMENT_DECODE_CLOCKS[rm];
-            return rm == 6 ? 2 : 1;
-        }
-        if (!hasTimedMemoryRead()) return 1;
-        if (narrowBus) {
-            return instruction.mode == 0 && instruction.rm == 6 && instruction.prefixes != 0 && index == 2 ? 2 : 1;
-        }
-
-        if (instruction.mode == 1 && indirectTransfer && prefetch.isFinishingFetch()) {
-            prefetch.suspend();
-        } else if (instruction.mode == 2 && index == 2) {
-            // A fetch finishing during the low byte shortens the window for another fetch.
-            wideReadPrefetchMargin = prefetch.isFinishingFetch() ? 3 : 2;
-        } else if (instruction.mode == 2 && index == 3) {
-            wideDisplacementAtFetchEnd = instruction.rm >= 4 && prefetch.isFinishingFetch();
-            if (wideDisplacementAtFetchEnd || indirectTransfer && wideReadPrefetchMargin == 3 && !prefetch.isFetching()) {
-                prefetch.suspend();
-            }
-        }
-        return 1;
     }
 
     private static int physical(int segment, int offset) { return ((segment << 4) + (offset & 0xffff)) & ADDRESS_MASK; }
@@ -1616,18 +1428,7 @@ final class EmulatorEngine {
     }
 
     private int read(int segment, int offset, boolean word, boolean overlapT4) {
-        int address = physical(segment, offset);
-        boolean split = word && splitWord(address);
-        beginDataTransfer();
-        int value = readByte(address);
-        if (word && !split) value |= readByte(physical(segment, offset + 1)) << 8;
-        finishDataTransfer(false, overlapT4 && !split);
-        if (split) {
-            beginDataTransfer();
-            value |= readByte(physical(segment, offset + 1)) << 8;
-            finishDataTransfer(true, overlapT4);
-        }
-        return value;
+        return readData(physical(segment, offset), physical(segment, offset + 1), word, false, overlapT4);
     }
 
     private void write(int segment, int offset, boolean word, int value) {
@@ -1635,17 +1436,7 @@ final class EmulatorEngine {
     }
 
     private void write(int segment, int offset, boolean word, int value, boolean overlapT4) {
-        int address = physical(segment, offset);
-        boolean split = word && splitWord(address);
-        beginDataTransfer();
-        writeByte(address, value);
-        if (word && !split) writeByte(physical(segment, offset + 1), value >>> 8);
-        finishDataTransfer(false, overlapT4 && !split);
-        if (split) {
-            beginDataTransfer();
-            writeByte(physical(segment, offset + 1), value >>> 8);
-            finishDataTransfer(true, overlapT4);
-        }
+        writeData(physical(segment, offset), physical(segment, offset + 1), word, value, false, overlapT4);
     }
 
     private int readByte(int address) {
@@ -1666,34 +1457,46 @@ final class EmulatorEngine {
     }
 
     private int input(int port, boolean word) {
-        boolean split = word && splitWord(port);
-        int nextPort = (port + 1) & 0xffff;
-        int waitStates = bus.ioWaitStates();
-        beginDataTransfer(waitStates);
-        int value = bus.readPort(port) & 0xff;
-        if (word && !split) value |= (bus.readPort(nextPort) & 0xff) << 8;
-        finishDataTransfer(false, false);
-        if (split) {
-            beginDataTransfer(waitStates);
-            value |= (bus.readPort(nextPort) & 0xff) << 8;
-            finishDataTransfer(true, false);
-        }
-        return value;
+        return readData(port, (port + 1) & 0xffff, word, true, false);
     }
 
     private void output(int port, boolean word, int value) {
-        boolean split = word && splitWord(port);
-        int nextPort = (port + 1) & 0xffff;
-        int waitStates = bus.ioWaitStates();
+        writeData(port, (port + 1) & 0xffff, word, value, true, true);
+    }
+
+    private int readData(int lowAddress, int highAddress, boolean word, boolean io, boolean overlapT4) {
+        boolean split = word && splitWord(lowAddress);
+        int waitStates = io ? bus.ioWaitStates() : 0;
         beginDataTransfer(waitStates);
-        bus.writePort(port, value & 0xff);
-        if (word && !split) bus.writePort(nextPort, value >>> 8 & 0xff);
-        finishDataTransfer(false, !split);
-        if (split) {
-            beginDataTransfer(waitStates);
-            bus.writePort(nextPort, value >>> 8 & 0xff);
-            finishDataTransfer(true, true);
-        }
+        int value = sampleByte(lowAddress, io);
+        if (split) beginSecondDataTransfer(waitStates);
+        if (word) value |= sampleByte(highAddress, io) << 8;
+        finishDataTransfer(split, overlapT4);
+        return value;
+    }
+
+    private void writeData(int lowAddress, int highAddress, boolean word, int value, boolean io, boolean overlapT4) {
+        boolean split = word && splitWord(lowAddress);
+        int waitStates = io ? bus.ioWaitStates() : 0;
+        beginDataTransfer(waitStates);
+        driveByte(lowAddress, value, io);
+        if (split) beginSecondDataTransfer(waitStates);
+        if (word) driveByte(highAddress, value >>> 8, io);
+        finishDataTransfer(split, overlapT4);
+    }
+
+    private void beginSecondDataTransfer(int waitStates) {
+        finishDataTransfer(false, false);
+        beginDataTransfer(waitStates);
+    }
+
+    private int sampleByte(int address, boolean io) {
+        return io ? bus.readPort(address) & 0xff : readByte(address);
+    }
+
+    private void driveByte(int address, int value, boolean io) {
+        if (io) bus.writePort(address, value & 0xff);
+        else writeByte(address, value);
     }
 
     private void push(int value) {
@@ -1706,14 +1509,14 @@ final class EmulatorEngine {
     }
 
     private void pushInstruction(int value) {
-        if (narrowBus && lastByteStalled) {
+        if (narrowBus && timing.lastByteStalled) {
             // After a stalled opcode the BIU has time for one sequential fetch before the write.
             work(2);
             prefetch.resume();
             work(1);
         }
-        int stackClock = narrowBus && !lastByteStalled ? 8 : 7;
-        waitForDataRequest(lastInstructionByte + stackClock);
+        int stackClock = narrowBus && !timing.lastByteStalled ? 8 : 7;
+        waitForDataRequest(timing.lastByteClock + stackClock);
         push(value, true);
         prefetch.resume();
     }
@@ -1733,7 +1536,7 @@ final class EmulatorEngine {
 
     private void waitForInputOrPop() {
         prefetch.suspend();
-        work(narrowBus && lastByteStalled ? 4 : 3);
+        work(narrowBus && timing.lastByteStalled ? 4 : 3);
     }
 
     private void branch(int delta) { jump(segments[CS], (ip + delta) & 0xffff); }

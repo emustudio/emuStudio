@@ -29,7 +29,7 @@ import java.util.zip.GZIPInputStream;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.Assert.*;
 
-/** Replays the upstream 16-bit MOO instruction corpora, including clocks for verified instruction schedules. */
+/** Replays the upstream 8086 and 8088 MOO instruction corpora and checks instruction-boundary clocks. */
 @RunWith(Parameterized.class)
 public class SingleStepTest {
     private static final String[] REGISTERS = {"AX", "BX", "CX", "DX", "CS", "SS", "DS", "ES",
@@ -38,27 +38,7 @@ public class SingleStepTest {
     private static final int ALL_FLAGS = 0xffff;
     private static final int CAPTURE_CLOCK_BYTES = 15;
     private static final Set<String> DIVIDE = Set.of("D4", "F6.6", "F6.7", "F7.6", "F7.7");
-    private static final Set<String> TIMED_CONTROL_TRANSFERS = Set.of(
-            "9A", "C0", "C1", "C2", "C3", "C8", "C9", "CA", "CB", "CC", "CD", "CE", "CF",
-            "E0", "E1", "E2", "E3", "E8", "E9", "EA", "EB", "FF.2", "FF.3");
-    private static final Set<String> TIMED_ALU = Set.of(
-            "00", "01", "02", "03", "04", "05", "08", "09", "0A", "0B", "0C", "0D",
-            "10", "11", "12", "13", "14", "15", "18", "19", "1A", "1B", "1C", "1D",
-            "20", "21", "22", "23", "24", "25", "28", "29", "2A", "2B", "2C", "2D",
-            "30", "31", "32", "33", "34", "35", "38", "39", "3A", "3B", "3C", "3D",
-            "84", "85", "A8", "A9");
-    private static final Set<String> TIMED_STACK = Set.of("06", "07", "0E", "16", "17", "1E", "1F", "9C", "9D");
-    private static final Set<String> TIMED_PORT_IO = Set.of("E4", "E5", "E6", "E7", "EC", "ED", "EE", "EF");
-    private static final Set<String> TIMED_STRINGS = Set.of("A4", "A5", "A6", "A7", "AA", "AB", "AC", "AD", "AE", "AF");
-    private static final Set<String> TIMED_REGISTER_OPERATIONS = Set.of("37", "3F", "99", "9F");
-    private static final Set<String> TIMED_MEMORY_OPERATIONS = Set.of("86", "87", "88", "89", "8D", "D7");
     private static final Set<String> TRACED_DATA_TRANSFERS = Set.of("86", "87", "88", "89", "CC", "CD", "CE", "D7");
-    private static final Set<String> TIMED_MULTIPLY_DIVIDE = Set.of(
-            "D4", "D5", "F6.4", "F6.5", "F6.6", "F6.7", "F7.4", "F7.5", "F7.6", "F7.7");
-    private static final Set<String> TIMED_8086 = Set.of("27", "48", "90");
-    private static final Set<String> TIMED_8088 = Set.of("27", "40", "48", "8A", "8B", "90", "A0", "A1", "A2", "A3");
-
-    private enum ClockCheck { ALL, MEMORY_ONLY, NONE }
 
     private final String model;
     private final String opcode;
@@ -95,7 +75,6 @@ public class SingleStepTest {
     @Test
     public void replayHardwareCaptures() throws IOException {
         boolean narrowBus = model.equals("8088");
-        ClockCheck clockCheck = clockCheck(narrowBus);
         int[] fileMasks = new int[REGISTERS.length];
         Arrays.fill(fileMasks, ALL_FLAGS);
         if (narrowBus) {
@@ -124,7 +103,7 @@ public class SingleStepTest {
                         Map<String, ByteBuffer> parts = chunks(payload);
                         if (!narrowBus && revocations.contains(hex(parts.get("HASH")))) break;
                         try {
-                            replayCase(parts, fileMasks, narrowBus, opcode, clockCheck);
+                            replayCase(parts, fileMasks, narrowBus, opcode);
                         } catch (AssertionError | RuntimeException mismatch) {
                             if (firstFailure == null) {
                                 String name = ascii(parts.get("NAME"), parts.get("NAME").getInt());
@@ -142,22 +121,7 @@ public class SingleStepTest {
         if (firstFailure != null) fail(firstFailure);
     }
 
-    private ClockCheck clockCheck(boolean narrowBus) {
-        if (Boolean.getBoolean("singleStep.strictTiming") || TIMED_REGISTER_OPERATIONS.contains(opcode)
-                || TIMED_MEMORY_OPERATIONS.contains(opcode)
-                || opcode.charAt(0) == 'B' || opcode.matches("(?:8[023]|D[0-3])\\.[0-7]")
-                || TIMED_MULTIPLY_DIVIDE.contains(opcode) || TIMED_ALU.contains(opcode) || TIMED_CONTROL_TRANSFERS.contains(opcode)
-                || TIMED_STACK.contains(opcode) || TIMED_PORT_IO.contains(opcode) || TIMED_STRINGS.contains(opcode)
-                || opcode.charAt(0) == '5' || opcode.charAt(0) == '6' || opcode.charAt(0) == '7' || (narrowBus
-                ? TIMED_8088.contains(opcode)
-                : TIMED_8086.contains(opcode))) {
-            return ClockCheck.ALL;
-        }
-        return opcode.equals("8A") || opcode.equals("8B") ? ClockCheck.MEMORY_ONLY : ClockCheck.NONE;
-    }
-
-    private static void replayCase(Map<String, ByteBuffer> parts, int[] fileMasks, boolean narrowBus, String opcode,
-                                   ClockCheck clockCheck) {
+    private static void replayCase(Map<String, ByteBuffer> parts, int[] fileMasks, boolean narrowBus, String opcode) {
         Map<String, ByteBuffer> initial = chunks(parts.get("INIT"));
         Map<String, ByteBuffer> result = chunks(parts.get("FINA"));
         int[] start = new int[REGISTERS.length];
@@ -198,13 +162,11 @@ public class SingleStepTest {
         cpu.flags = start[FLAGS];
         cpu.goTo(physical(start[CS], start[IP]));
 
-        if (clockCheck != ClockCheck.NONE) {
-            ByteBuffer queue = initial.get("QUEU");
-            if (queue != null) {
-                byte[] prefetched = new byte[queue.getInt()];
-                queue.get(prefetched);
-                cpu.restorePrefetch(prefetched);
-            }
+        ByteBuffer queue = initial.get("QUEU");
+        if (queue != null) {
+            byte[] prefetched = new byte[queue.getInt()];
+            queue.get(prefetched);
+            cpu.restorePrefetch(prefetched);
         }
 
         // Some captures run multiple instructions. A REP instruction counts once, even though dispatch yields per iteration.
@@ -231,12 +193,10 @@ public class SingleStepTest {
             checkDataTransfers(parts.get("CYCL"), narrowBus, memory.accesses, startClock);
             memory.trace = null;
         }
-        if (clockCheck == ClockCheck.ALL || clockCheck == ClockCheck.MEMORY_ONLY && cpu.instruction.mode != 3) {
-            // Hardware captures run from consuming the first instruction byte to the start of the next instruction.
-            int clocks = elapsed + cpu.clocksUntilNextInstructionByte() - startClock;
-            ByteBuffer capture = parts.get("CYCL");
-            assertEquals("Clocks between instruction boundaries", capture.getInt(0) - firstCapturedOpcode(capture), clocks);
-        }
+        // Hardware captures run from consuming the first instruction byte to the start of the next instruction.
+        int clocks = elapsed + cpu.clocksUntilNextInstructionByte() - startClock;
+        ByteBuffer capture = parts.get("CYCL");
+        assertEquals("Clocks between instruction boundaries", capture.getInt(0) - firstCapturedOpcode(capture), clocks);
 
         int[] actual = {cpu.general[0], cpu.general[3], cpu.general[1], cpu.general[2],
                 cpu.segments[1], cpu.segments[2], cpu.segments[3], cpu.segments[0],

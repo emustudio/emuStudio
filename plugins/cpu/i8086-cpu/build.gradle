@@ -97,7 +97,6 @@ static void downloadFixture(URL url, File file, long size) {
 tasks.named('test', Test) {
   dependsOn prepareSingleStepFixtures
   inputs.files(prepareSingleStepFixtures)
-  systemProperty 'singleStep.strictTiming', providers.gradleProperty('singleStep.strictTiming').orElse('false').get()
   corpusDirs.each { model, dir ->
     systemProperty "singleStep.${model}.dir", dir.absolutePath
   }
