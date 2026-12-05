@@ -139,7 +139,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        DialogBase.disposeOnEdt(settingsDialog);
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         StatusDialog window = status;
         status = null;

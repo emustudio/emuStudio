@@ -117,7 +117,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         StatusDialog window = status;
         status = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);
-        DialogBase.disposeOnEdt(settingsDialog);
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         for (DiskDrive drive : drives) drive.close();
     }

@@ -271,7 +271,7 @@ final class EditorCommands {
     }
 
     void closeSettings() {
-        settingsDialogs.values().forEach(DialogBase::disposeOnEdt);
+        settingsDialogs.values().forEach(DialogBase::dispose);
         settingsDialogs.clear();
     }
 

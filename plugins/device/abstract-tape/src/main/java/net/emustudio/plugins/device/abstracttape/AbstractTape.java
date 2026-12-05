@@ -91,7 +91,7 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        DialogBase.disposeOnEdt(settingsDialog);
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         context.stopLoggingSymbols();
         if (gui != null) {

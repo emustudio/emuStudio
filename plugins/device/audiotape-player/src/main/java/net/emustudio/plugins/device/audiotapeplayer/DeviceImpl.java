@@ -107,7 +107,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        DialogBase.disposeOnEdt(settingsDialog);
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         try {
             if (automationController != null) {

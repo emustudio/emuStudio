@@ -241,7 +241,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void closeBindings() {
-        DialogBase.disposeOnEdt(bindingsDialog);
+        if (bindingsDialog != null) bindingsDialog.dispose();
         bindingsDialog = null;
     }
 }

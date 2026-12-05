@@ -174,8 +174,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
-        DialogBase.disposeOnEdt(volumeDialog);
-        DialogBase.disposeOnEdt(settingsDialog);
+        if (volumeDialog != null) volumeDialog.dispose();
+        if (settingsDialog != null) settingsDialog.dispose();
         volumeDialog = null;
         settingsDialog = null;
         AudioSink closing = sink;
