@@ -162,6 +162,16 @@ controllerType = "MITS"
 # image0 = "disk.dsk"
 # readOnly0 = false
 
+[[DEVICE]]
+schemaPoint = "640,240"
+path = "altair8800-frontpanel.jar"
+name = "altair8800-frontpanel"
+id = "f8c460a5-75a1-4633-98be-28dc161b3d60"
+type = "DEVICE"
+
+[DEVICE.settings]
+theme = "original" # "original" or "stylized"
+
 [[connections]]
 bidirectional = true
 from = "14a9121e-348e-48d9-90ae-05a61b6ed8a8"
@@ -209,3 +219,9 @@ bidirectional = true
 from = "f4cd9b5d-6c99-4f60-a92f-0727a9d1b266"
 to = "7e7f84b5-d958-41d6-968b-d50f93600369"
 points = []
+
+[[connections]]
+bidirectional = true
+from = "f8c460a5-75a1-4633-98be-28dc161b3d60"
+to = "0c7bc110-554b-433d-b6e2-29885379fac6"
+points = ["540,315", "320,315"]

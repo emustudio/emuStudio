@@ -70,6 +70,13 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void opensBundledAltairSchemaWithFrontPanel() throws Exception {
+        try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/MITSAltair8800.toml"))) {
+            new Schema(config, new AppSettings(Config.inMemory(), false));
+        }
+    }
+
+    @Test
     public void bundledComputers() throws Exception {
         Map<String, Scenario> cases = Map.of(
                 BRAIN_DUCK, this::brainDuck,
@@ -129,7 +136,7 @@ public class PackagedAutomationTest {
                 ? "in a,(11h)\nout (11h),a\nin a,(13h)\nout (13h),a\n"
                 + "xor a\nout (8h),a\nld a,4\nout (9h),a\nin a,(0ah)\nout (11h),a\n"
                 + "ld a,80h\nout (9h),a\nld a,5ah\nout (0ah),a\nhalt\n"
-                : "in 11h\nout 11h\nin 13h\nout 13h\n"
+                : "in 0ffh\nout 11h\nin 11h\nout 11h\nin 13h\nout 13h\n"
                 + "xra a\nout 8h\nmvi a,4\nout 9h\nin 0ah\nout 11h\n"
                 + "mvi a,80h\nout 9h\nmvi a,5ah\nout 0ah\nhlt\n";
         writeSource("altair.asm", program);
@@ -143,7 +150,8 @@ public class PackagedAutomationTest {
                 "--set", file("device:88-ptr-ptp.readerFileName", "reader.tape"),
                 "--set", file("device:88-ptr-ptp.punchFileName", "punch.tape"),
                 "--set", file("device:88-dcdd.image0", "floppy.dsk"));
-        assertArrayEquals(new byte[]{(byte) 0xc3, 0x66}, read("console.out"));
+        byte[] expected = z80 ? new byte[]{(byte) 0xc3, 0x66} : new byte[]{0, (byte) 0xc3, 0x66};
+        assertArrayEquals(expected, read("console.out"));
         assertArrayEquals(new byte[]{(byte) 0xf2}, read("punch.tape"));
         disk[0] = 0x5a;
         assertArrayEquals(disk, read("floppy.dsk"));

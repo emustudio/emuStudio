@@ -3,12 +3,13 @@
 package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
+import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 @ThreadSafe
-public class Context8080Impl extends AbstractCpuPortContext {
+public class Context8080Impl extends AbstractCpuPortContext implements Bus8080 {
 
     final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
 
@@ -33,6 +34,33 @@ public class Context8080Impl extends AbstractCpuPortContext {
 
     public void setCpu(EmulatorEngine cpu) {
         this.cpu = cpu;
+    }
+
+    @Override
+    public Sample sample() {
+        return cpu.sampleBus();
+    }
+
+    @Override
+    public void setBusCaptureEnabled(boolean enabled) {
+        cpu.setBusCaptureEnabled(enabled);
+    }
+
+    @Override
+    public void examine(int address) {
+        cpu.examine(address);
+        fireStateChanged(getRunState(), cpu.PC, getCpuFrequencyKhz());
+    }
+
+    @Override
+    public void deposit(int address, int data) {
+        cpu.deposit(address, data);
+        fireStateChanged(getRunState(), cpu.PC, getCpuFrequencyKhz());
+    }
+
+    @Override
+    public void setWriteProtected(boolean protectedMemory) {
+        cpu.setWriteProtected(protectedMemory);
     }
 
     @Override
