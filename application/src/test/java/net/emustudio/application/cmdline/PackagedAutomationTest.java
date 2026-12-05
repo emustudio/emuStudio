@@ -379,6 +379,22 @@ public class PackagedAutomationTest {
         assertArrayEquals(read("video.hex"), read("standalone.hex"));
     }
 
+    @Test
+    public void ibmXtDetectsAndExercisesTheOptional8087() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-8087.asm")) {
+            Files.copy(source, runDir.resolve("diagnostic.asm"));
+        }
+        for (boolean enabled : new boolean[]{true, false}) {
+            String screen = "8087-" + enabled + ".txt";
+            normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
+                    "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                    "--set", "device:i8087.enabled=" + enabled,
+                    "--set", file("device:pc-video.screenTextFileName", screen));
+            assertTrue(console(), Files.readString(runDir.resolve(screen)).startsWith(enabled ? "P" : "A"));
+        }
+    }
+
     private void checkFloppyBoot(String display, String imageKey) throws Exception {
         String output = display + "-" + imageKey;
         normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),

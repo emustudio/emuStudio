@@ -2,7 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.intel8255a.Ppi8255A;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -34,6 +36,9 @@ final class XtBoard implements Context8086.Bus {
     private final PcDiskContext fixedDisk;
     private final SpeakerContext speaker;
     private final XtNmi nmi;
+    private Coprocessor8087 coprocessor;
+    private MemoryContext<Byte> coprocessorMemory;
+    private boolean coprocessorOwnsBus;
     final VideoContext video;
     final XtKeyboard keyboard;
     private final boolean monochrome;
@@ -113,9 +118,15 @@ final class XtBoard implements Context8086.Bus {
     void reset() {
         keyboard.reset();
         nmi.reset();
+        coprocessorOwnsBus = false;
         ppi.reset();
         ppi.write(CONTROL, PPI_RESET_CONTROL);
         pitPhase = 0;
+    }
+
+    void connectCoprocessor(Coprocessor8087 coprocessor, MemoryContext<Byte> memory) {
+        this.coprocessor = coprocessor;
+        coprocessorMemory = memory;
     }
 
     void setConventionalRamKiB(int ramKiB) {
@@ -132,7 +143,8 @@ final class XtBoard implements Context8086.Bus {
         int planarRamKiB = planarRamKiB(ramKiB);
         int ramSwitches = planarRamKiB < 256 ? planarRamKiB / 64 - 1
                 : planarRamKiB == 256 ? 0 : (planarRamKiB - 512) / 64 + 1;
-        return ((FloppyContext.DRIVE_COUNT - 1) << 6) | (monochrome ? 0x30 : 0x20) | (ramSwitches << 2) | 1;
+        return ((FloppyContext.DRIVE_COUNT - 1) << 6) | (monochrome ? 0x30 : 0x20)
+                | (ramSwitches << 2) | (coprocessor == null ? 0 : 2) | 1;
     }
 
     Status snapshot() {
@@ -230,13 +242,33 @@ final class XtBoard implements Context8086.Bus {
 
     @Override
     public boolean isBusRequested() {
-        return dma.isBusRequested();
+        return dma.isBusRequested() || (coprocessor != null && coprocessor.isBusRequested());
     }
 
     @Override
     public void grantBusCycle() {
-        dma.grantBusCycle();
+        if (coprocessorOwnsBus || (coprocessor != null && !dma.isBusRequested())) {
+            dma.releaseBus();
+            coprocessorOwnsBus = coprocessor.grantBusCycle(coprocessorMemory, false);
+        } else {
+            dma.grantBusCycle();
+        }
         advanceDevices(1);
+    }
+
+    @Override
+    public void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
+        if (coprocessor == null) return;
+        coprocessor.escape(opcode, modRm, instructionAddress, operandAddress, firstWord);
+        nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+    }
+
+    @Override
+    public boolean isTestActive() {
+        if (coprocessor == null) return false;
+        boolean busy = coprocessor.testWhileWaiting();
+        nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+        return busy;
     }
 
     @Override
@@ -246,6 +278,10 @@ final class XtBoard implements Context8086.Bus {
     }
 
     private void advanceDevices(int cycles) {
+        if (coprocessor != null) {
+            coprocessor.advance(cycles);
+            nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+        }
         int elapsed = pitPhase + cycles;
         int ticks = elapsed >>> 2;
         if (ticks > 0) {
