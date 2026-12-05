@@ -81,6 +81,11 @@ final class PrefetchQueue {
         return remaining != 0;
     }
 
+    boolean canStartFetch() {
+        return remaining == 0 && !dataTail && restartDelay == 0
+                && (!suspended || finishQueueFill && count == 0) && queue.length - count >= nextWidth();
+    }
+
     void suspendAfterQueueFill() {
         suspended = true;
         finishQueueFill = true;
@@ -115,13 +120,13 @@ final class PrefetchQueue {
                 continue;
             }
             if (remaining == 0) {
-                transferWidth = nextWidth();
-                if (suspended && (!finishQueueFill || count != 0) || queue.length - count < transferWidth) {
+                if (!canStartFetch()) {
                     if (!suspended) full = true;
                     clock.accept(1);
                     clocks--;
                     continue;
                 }
+                transferWidth = nextWidth();
                 remaining = 4;
             }
             if (remaining == 1 && !ready.getAsBoolean()) {
@@ -129,17 +134,20 @@ final class PrefetchQueue {
                 clocks--;
                 continue;
             }
+            if (remaining == 1) {
+                // The bus supplies the bytes before T4. Make them visible to the EU after T4.
+                for (int i = 0; i < transferWidth; i++) {
+                    int address = ((segment << 4) + offset) & EmulatorEngine.ADDRESS_MASK;
+                    queue[(head + count + i) % queue.length] = memory.read(address) & 0xff;
+                    offset = (offset + 1) & 0xffff;
+                }
+            }
             int amount = remaining == 1 ? 1 : Math.min(remaining - 1, clocks);
             clock.accept(amount);
             remaining -= amount;
             clocks -= amount;
             if (remaining != 0) continue;
-            for (int i = 0; i < transferWidth; i++) {
-                int address = ((segment << 4) + offset) & EmulatorEngine.ADDRESS_MASK;
-                queue[(head + count) % queue.length] = memory.read(address) & 0xff;
-                count++;
-                offset = (offset + 1) & 0xffff;
-            }
+            count += transferWidth;
             full = queue.length - count < nextWidth();
         }
     }

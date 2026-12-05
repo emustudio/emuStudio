@@ -285,8 +285,37 @@ public class EmulatorEngineTest {
 
         cpu.dispatch();
 
-        assertEquals("T4 follows three READY wait states", List.of(7L), fetchTimes);
+        assertEquals("Data is sampled after three READY wait states, before T4", List.of(6L), fetchTimes);
         assertTrue(cpu.stopped());
+    }
+
+    @Test
+    public void wordInputSamplesEachTransferAfterReadyAndBeforeT4() {
+        for (boolean eightBitBus : new boolean[]{true, false}) {
+            for (int port : new int[]{0x80, 0x81}) {
+                List<Long> sampleClocks = new ArrayList<>();
+                Clock clock = new Clock() {
+                    @Override public boolean isReady() { return elapsed >= 9; }
+                    @Override public int readPort(int address) {
+                        sampleClocks.add(elapsed);
+                        return address == port ? 0x34 : 0x12;
+                    }
+                };
+                EmulatorEngine cpu = new EmulatorEngine(eightBitBus, new TestMemory(), clock);
+                cpu.reset();
+                byte[] queue = new byte[eightBitBus ? 4 : 6];
+                queue[0] = (byte) 0xed; // IN AX, DX
+                cpu.restorePrefetch(queue);
+                cpu.general[2] = port;
+
+                cpu.dispatch();
+
+                boolean split = eightBitBus || (port & 1) != 0;
+                assertEquals(split ? List.of(9L, 13L) : List.of(9L, 9L), sampleClocks);
+                assertEquals(split ? 14 : 10, clock.elapsed);
+                assertEquals(0x1234, cpu.general[0]);
+            }
+        }
     }
 
     @Test
