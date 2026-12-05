@@ -175,6 +175,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         }
         @Override public int readPort(int port) { return bus.readPort(port); }
         @Override public void writePort(int port, int value) { bus.writePort(port, value); }
+        @Override public int ioWaitStates() { return bus.ioWaitStates(); }
         @Override public int acknowledgeInterrupt() { return bus.acknowledgeInterrupt(); }
         @Override public boolean isReady() { return bus.isReady(); }
         @Override public boolean isBusRequested() { return bus.isBusRequested(); }
