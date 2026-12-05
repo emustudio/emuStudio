@@ -202,7 +202,7 @@ def main():
         masks[code] = rows
     assert set(masks) == set(range(32, 127))
 
-    source = DIRECTORY / 'adm-3a.sfd'
+    source = DIRECTORY.parents[6] / 'resources/fonts/adm3a-terminal/adm-3a.sfd'
     font = fontforge.open(str(source))
     font.layers[1].is_quadratic = False
     font.em = ASCENT
