@@ -48,3 +48,31 @@ jobs:
         run: >-
           .\gradlew.bat :application:testWindowsPackage
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
+
+  macos-launcher:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            arch: ARM64
+          - runner: macos-15-intel
+            arch: X64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test native launcher
+        run: >-
+          ./gradlew :application:testMacOSPackage
+          -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
+      - name: Verify application bundle signature
+        run: codesign --verify --deep --strict application/build/native/macos/emuStudio.app

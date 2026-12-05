@@ -32,11 +32,10 @@ Bundled configuration files live in [`application/src/main/files/config`](applic
 
 ## Getting started
 
-[Download a stable release](https://www.emustudio.net/download/) or [build a development distribution](#building-and-contributing).
+[Download a stable release](https://www.emustudio.net/download/) or [build a native application image](#building-and-contributing).
 
-Prerequisite is to have:
-- Java 11 or newer
-- Linux or Windows
+The stable release archives for Linux and Windows require Java 11 or newer. The native application
+images for Linux, Windows, and macOS include Java.
 
 After unpacking the release package, start emuStudio with:
 
@@ -101,8 +100,18 @@ Double-click `emuStudio.exe` to open the GUI alongside a console window. Run the
 a terminal with arguments such as `--help` or `automation --no-gui`. Keep the image directory together
 when moving or sharing it so the launcher can find the bundled Java runtime.
 
-The `:application:testLinuxPackage` and `:application:testWindowsPackage` tasks check headless automation
-through the native launchers on their respective platforms.
+On macOS, build on an Apple Silicon or Intel Mac to match the target architecture:
+
+```bash
+./gradlew :application:packageMacOS
+open application/build/native/macos/emuStudio.app
+```
+
+Open `emuStudio.app` in Finder for the GUI. For terminal commands, run
+`application/build/native/macos/emuStudio.app/Contents/MacOS/emuStudio` with the usual arguments.
+
+The `:application:testLinuxPackage`, `:application:testWindowsPackage`, and `:application:testMacOSPackage`
+tasks check headless automation through the native launchers.
 
 ### Related projects
 

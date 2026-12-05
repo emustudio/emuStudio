@@ -158,11 +158,20 @@ distTar {
 
 def registerNativePackage = { String platform, File icon ->
   def windows = platform == 'Windows'
+  def macOS = platform == 'MacOS'
   def appName = application.applicationName
   def packageDir = layout.buildDirectory.dir("native/${platform.toLowerCase(Locale.ROOT)}")
-  def image = packageDir.map { it.dir(appName) }
-  def appDirectory = windows ? 'app' : 'lib/app'
-  def launcherPath = windows ? "${appName}.exe" : "bin/${appName}"
+  def imageName = macOS ? "${appName}.app" : appName
+  def image = packageDir.map { it.dir(imageName) }
+  def appDirectory = 'lib/app'
+  def launcherPath = "bin/${appName}"
+  if (windows) {
+    appDirectory = 'app'
+    launcherPath = "${appName}.exe"
+  } else if (macOS) {
+    appDirectory = 'Contents/app'
+    launcherPath = "Contents/MacOS/${appName}"
+  }
 
   def packageTask = tasks.register("package${platform}", Exec) {
     group = 'distribution'
@@ -184,7 +193,7 @@ def registerNativePackage = { String platform, File icon ->
     outputs.dir(image)
 
     doFirst {
-      if (!System.getProperty('os.name').startsWith(platform)) {
+      if (!System.getProperty('os.name').startsWith(macOS ? 'Mac' : platform)) {
         throw new GradleException("package${platform} must run on ${platform}.")
       }
       project.delete(image)
@@ -196,9 +205,18 @@ def registerNativePackage = { String platform, File icon ->
         into appInput
       }
 
+      // Include the remaining files before jpackage signs the macOS bundle.
+      def appContent = new File(temporaryDir, 'app')
+      project.sync {
+        from distribution
+        into appContent
+        exclude 'lib/**', appName, "${appName}.bat"
+      }
+
       executable jpackage.get().asFile
       args '--type', 'app-image', '--name', appName,
               '--dest', packageDir.get().asFile, '--input', appInput,
+              '--app-content', appContent,
               '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
               '--icon', icon,
               '--java-options', '-Demustudio.home=$APPDIR',
@@ -206,14 +224,6 @@ def registerNativePackage = { String platform, File icon ->
       application.applicationDefaultJvmArgs.each { args '--java-options', it }
       if (windows) {
         args '--win-console'
-      }
-    }
-
-    doLast {
-      project.copy {
-        from distribution
-        into image.get().dir(appDirectory)
-        exclude 'lib/**', appName, "${appName}.bat"
       }
     }
   }
@@ -225,7 +235,7 @@ def registerNativePackage = { String platform, File icon ->
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     filter {
-      includeTestsMatching(windows ? '*PackagedAutomationTest.launchesFromCallerDirectory' : '*PackagedAutomationTest')
+      includeTestsMatching(platform == 'Linux' ? '*PackagedAutomationTest' : '*PackagedAutomationTest.launchesFromCallerDirectory')
     }
     inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'emustudio.test.installation', image.get().dir(appDirectory).asFile.absolutePath
@@ -235,6 +245,7 @@ def registerNativePackage = { String platform, File icon ->
 
 registerNativePackage('Linux', file('src/main/resources/net/emustudio/application/gui/icons/favicon@2x.png'))
 registerNativePackage('Windows', file('src/main/launchers/emuStudio.ico'))
+registerNativePackage('MacOS', file('src/main/launchers/emuStudio.icns'))
 
 tasks.register('checkNoSnapshots') {
   group = 'verification'
