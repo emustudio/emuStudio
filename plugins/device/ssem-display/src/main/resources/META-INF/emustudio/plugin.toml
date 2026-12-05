@@ -1,0 +1,15 @@
+pluginClass = "net.emustudio.plugins.device.ssem.display.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "SSEM CRT display"
+description = "Displays the Manchester Baby's store as rows of lit and unlit bits on a simulated CRT. Use it alongside the memory window to see how each of the 32 store words is represented and how those patterns change as the CPU runs."
+documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-display"
+category = "peripheral"
+tags = ["display","output"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"

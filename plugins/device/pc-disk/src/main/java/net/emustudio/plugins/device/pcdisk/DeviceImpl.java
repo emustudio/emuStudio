@@ -6,8 +6,6 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.pcdisk.gui.SettingsDialog;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -22,7 +20,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "PC Hard Disk", description = "8-bit ISA fixed-disk adapter with two raw disk image drives.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String OPTION_ROM = "firmwareFileName";
     private static final int DEFAULT_IRQ = 5;

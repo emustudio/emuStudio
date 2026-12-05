@@ -6,8 +6,6 @@ package net.emustudio.plugins.cpu.ram;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -26,13 +24,6 @@ import javax.swing.*;
 import java.io.IOException;
 import java.util.List;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Random Access Machine (RAM)",
-        description = "Runs programs for the abstract Random Access Machine (RAM). "
-                + "It reads instructions from the program tape and uses separate input, output, and register tapes. The status panel shows where execution is in the program.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ram/ram-cpu"
-)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private static final Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);

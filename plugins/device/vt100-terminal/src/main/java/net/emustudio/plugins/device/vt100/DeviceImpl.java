@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.vt100;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -26,13 +24,6 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "VT100 Terminal",
-        description = "Emulates a DEC VT100 text terminal with ANSI cursor and screen controls. "
-                + "Use it to type into guest programs and view their output. The terminal also supports file-based input and output.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/terminal"
-)
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);

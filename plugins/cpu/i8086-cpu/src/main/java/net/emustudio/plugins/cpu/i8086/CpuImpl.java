@@ -5,8 +5,6 @@ package net.emustudio.plugins.cpu.i8086;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.*;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -17,8 +15,6 @@ import javax.swing.*;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
-@PluginRoot(type = PLUGIN_TYPE.CPU, title = "Intel 8088 / 8086",
-        description = "Intel 8088 and 8086 real-mode CPU with a 20-bit address space.")
 public final class CpuImpl extends AbstractCPU implements Debugging {
     private static final Context8086.Bus OPEN_BUS = new Context8086.Bus() {};
     private final Context context = new Context();

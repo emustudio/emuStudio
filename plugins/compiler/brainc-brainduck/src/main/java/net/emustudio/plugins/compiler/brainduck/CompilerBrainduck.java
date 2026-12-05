@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.brainduck;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -30,13 +28,6 @@ import java.util.Optional;
 
 import static net.emustudio.emulib.Numbers.formatHex;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "BrainDuck Compiler",
-        description = "Translates brainfuck source into instructions for the BrainDuck CPU. "
-                + "Provides syntax highlighting in the source editor and can produce a binary from the command line.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/compiler"
-)
 @SuppressWarnings("unused")
 public class CompilerBrainduck extends AbstractCompiler {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompilerBrainduck.class);

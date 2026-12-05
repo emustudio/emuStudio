@@ -49,6 +49,8 @@ public abstract class Element {
     private final String pluginFileName;
     private final String pluginIdentifier;
     private final Config pluginSettings;
+    private String descriptorTitle;
+    private boolean unavailable;
 
     protected boolean selected = false;
 
@@ -83,7 +85,8 @@ public abstract class Element {
 
     protected Element(PluginConfig config) {
         this(P.of(config.getSchemaPoint()), config.getPluginId(), config.getPluginType(), config.getPluginName(),
-                config.getPluginFile(), config.getPluginSettings(), config.getSchemaLabel());
+                config.getPluginFile(), config.getConfig().<Config>getOptional("settings").orElseGet(Config::inMemory),
+                config.getSchemaLabel());
         customWidth = config.getSchemaWidth();
         customHeight = config.getSchemaHeight();
     }
@@ -100,7 +103,7 @@ public abstract class Element {
         this.pluginIdentifier = fileName.endsWith(".jar")
                 ? fileName.substring(0, fileName.length() - ".jar".length())
                 : fileName;
-        this.pluginSettings = Objects.requireNonNull(pluginSettings);
+        this.pluginSettings = Config.copy(Objects.requireNonNull(pluginSettings));
     }
 
     public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
@@ -116,10 +119,10 @@ public abstract class Element {
         int contentTop = topY + (height - contentHeight) / 2;
         g.setFont(PLUGIN_NAME_FONT);
         g.setColor(cpu ? Color.WHITE : palette.label);
-        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, contentTop + nameBaseline);
+        g.drawString(fitTitle(g.getFontMetrics()), leftX + PADDING, contentTop + nameBaseline);
         g.setFont(PLUGIN_ID_FONT);
         g.setColor(cpu ? palette.cpuDetail : palette.detail);
-        g.drawString(pluginIdentifier, leftX + PADDING, contentTop + detailsBaseline);
+        g.drawString(displayIdentifier(), leftX + PADDING, contentTop + detailsBaseline);
     }
 
     public void move(P newLocation) {
@@ -153,7 +156,9 @@ public abstract class Element {
         contentHeight = name.getHeight() + details.getHeight();
         nameBaseline = name.getAscent();
         detailsBaseline = name.getHeight() + details.getAscent();
-        int contentWidth = Math.max(name.stringWidth(schemaLabel.orElse(pluginName)), details.stringWidth(pluginIdentifier));
+        // Keep the configured layout when the descriptor has a longer title.
+        String layoutLabel = unavailable ? "Plugin unavailable" : schemaLabel.orElse(pluginName);
+        int contentWidth = Math.max(name.stringWidth(layoutLabel), details.stringWidth(displayIdentifier()));
         minimumWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
         minimumHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
         updateBounds();
@@ -253,9 +258,51 @@ public abstract class Element {
         return pluginId;
     }
 
+    public PLUGIN_TYPE getPluginType() {
+        return pluginType;
+    }
+
+    public String getPluginFileName() {
+        return pluginFileName;
+    }
+
+    public Config getPluginSettings() {
+        return pluginSettings;
+    }
+
+    public void setDescriptorTitle(String title, boolean unavailable) {
+        this.descriptorTitle = title;
+        this.unavailable = unavailable;
+    }
+
+    public String displayTitle() {
+        return unavailable ? "Plugin unavailable" : schemaLabel.orElse(descriptorTitle == null ? pluginName : descriptorTitle);
+    }
+
+    private String fitTitle(FontMetrics metrics) {
+        String title = displayTitle();
+        int available = width - 2 * PADDING;
+        if (metrics.stringWidth(title) <= available) {
+            return title;
+        }
+        int end = title.length();
+        while (end > 0 && metrics.stringWidth(title.substring(0, end) + "…") > available) {
+            end = title.offsetByCodePoints(end, -1);
+        }
+        return title.substring(0, end).stripTrailing() + "…";
+    }
+
+    public boolean isUnavailable() {
+        return unavailable;
+    }
+
+    private String displayIdentifier() {
+        return unavailable ? Path.of(pluginFileName).getFileName().toString() : pluginIdentifier;
+    }
+
     public PluginConfig save() {
         PluginConfig config = PluginConfig.create(
-                pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
+                pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), Config.copy(pluginSettings));
         schemaLabel.ifPresent(config::setSchemaLabel);
         if (customWidth > 0 && customHeight > 0) {
             config.setSchemaSize(customWidth, customHeight);

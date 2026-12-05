@@ -3,31 +3,36 @@
 package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.application.settings.ConfigFiles;
-import net.emustudio.emulib.Unchecked;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.PluginContext;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.*;
 import java.util.jar.Attributes;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.jar.JarInputStream;
 import java.util.jar.Manifest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import static net.emustudio.application.internal.Reflection.doesImplement;
 
 /**
  * Loads plugin classes and their dependencies from plugin JARs.
@@ -37,6 +42,12 @@ public class PluginLoader {
     private final static Logger LOGGER = LoggerFactory.getLogger(PluginLoader.class);
     private static final String PLUGIN_DEPENDENCIES = "Plugin-Dependencies";
     private static final Pattern PLUGIN_DEPENDENCY = Pattern.compile("([a-z]+):([\\w][\\w.-]*)");
+    private static final Map<PLUGIN_TYPE, Class<? extends Plugin>> INTERFACES = Map.of(
+            PLUGIN_TYPE.COMPILER, Compiler.class,
+            PLUGIN_TYPE.CPU, CPU.class,
+            PLUGIN_TYPE.MEMORY, Memory.class,
+            PLUGIN_TYPE.DEVICE, Device.class
+    );
 
     /**
      * Check if provided class meets plugin requirements.
@@ -47,9 +58,16 @@ public class PluginLoader {
     static boolean isLoadablePlugin(Class<?> pluginClass) {
         Objects.requireNonNull(pluginClass);
 
-        return !pluginClass.isInterface() &&
-                pluginClass.isAnnotationPresent(PluginRoot.class) &&
-                doesImplement(pluginClass, Plugin.class);
+        return !Modifier.isAbstract(pluginClass.getModifiers()) && Plugin.class.isAssignableFrom(pluginClass);
+    }
+
+    static Class<? extends Plugin> pluginInterface(PLUGIN_TYPE type) {
+        return INTERFACES.get(type);
+    }
+
+    static Constructor<? extends Plugin> pluginConstructor(Class<? extends Plugin> pluginClass)
+            throws NoSuchMethodException {
+        return pluginClass.getConstructor(long.class, ApplicationApi.class, PluginSettings.class);
     }
 
     /**
@@ -81,23 +99,26 @@ public class PluginLoader {
         URLClassLoader pluginsClassLoader = new URLClassLoader(urls.toArray(new URL[0]));
 
         try {
-            Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
-            for (File pluginFile : pluginFiles) {
-                pluginClasses.put(pluginFile, findMainClass(pluginsClassLoader, findClassesInJAR(pluginFile)));
+            Map<File, LoadedPlugin> plugins = new LinkedHashMap<>();
+            for (File pluginFile : new LinkedHashSet<>(pluginFiles)) {
+                try (JarFile jar = new JarFile(pluginFile)) {
+                    PluginDescriptor descriptor = PluginDescriptor.read(jar);
+                    var root = findMainClass(pluginsClassLoader, jar, descriptor);
+                    validateContexts(pluginsClassLoader, jar, descriptor);
+                    plugins.put(pluginFile, new LoadedPlugin(root, descriptor));
+                } catch (IOException invalidDescriptor) {
+                    throw new InvalidPluginException(pluginFile.getName() + ": " + invalidDescriptor.getMessage(),
+                            invalidDescriptor);
+                }
             }
-            return new LoadResult(pluginsClassLoader, pluginClasses);
-        } catch (Exception e) {
+            return new LoadResult(pluginsClassLoader, plugins);
+        } catch (InvalidPluginException | RuntimeException | Error failure) {
             try {
                 pluginsClassLoader.close();
             } catch (IOException closeError) {
-                e.addSuppressed(closeError);
+                failure.addSuppressed(closeError);
             }
-            // Those can be "sneaky" thrown
-            //noinspection ConstantValue
-            if ((e instanceof InvalidPluginException) || (e instanceof IOException)) {
-                throw e;
-            }
-            throw new IOException(e);
+            throw failure;
         }
     }
 
@@ -146,82 +167,93 @@ public class PluginLoader {
         return ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
     }
 
-    private List<String> findClassesInJAR(File file) {
-        List<String> classes = new ArrayList<>();
-
-        try (JarInputStream jis = new JarInputStream(new FileInputStream(file))) {
-            JarEntry jarEntry;
-            while ((jarEntry = jis.getNextJarEntry()) != null) {
-                if (jarEntry.isDirectory()) {
-                    continue;
-                }
-                String jarEntryName = jarEntry.getName();
-                if (!jarEntryName.toLowerCase().endsWith(".class")) {
-                    continue;
-                }
-                String className = getValidClassName(jarEntryName);
-                classes.add(className);
-            }
-        } catch (IOException e) {
-            Unchecked.sneakyThrow(e);
+    private Class<? extends Plugin> findMainClass(URLClassLoader classLoader, JarFile jar, PluginDescriptor descriptor)
+            throws InvalidPluginException, IOException {
+        String className = descriptor.pluginClass();
+        if (jar.getJarEntry(className.replace('.', '/') + ".class") == null) {
+            throw new InvalidPluginException(jar.getName() + " does not contain its declared root class " + className);
         }
-
-        return classes;
+        try {
+            Class<?> pluginClass = classLoader.loadClass(className);
+            URL expectedJar = Path.of(jar.getName()).toAbsolutePath().normalize().toUri().toURL();
+            CodeSource source = pluginClass.getProtectionDomain().getCodeSource();
+            if (source == null || (!expectedJar.equals(source.getLocation()) && !isExplodedClassPath(source.getLocation()))) {
+                throw new InvalidPluginException(jar.getName() + ": " + className + " is shadowed by another JAR");
+            }
+            Class<? extends Plugin> expected = pluginInterface(descriptor.type());
+            if (!Modifier.isPublic(pluginClass.getModifiers()) || !isLoadablePlugin(pluginClass)
+                    || !expected.isAssignableFrom(pluginClass)) {
+                throw new InvalidPluginException(jar.getName() + ": " + className
+                        + " must be a public, concrete implementation of " + expected.getName());
+            }
+            var root = pluginClass.asSubclass(Plugin.class);
+            pluginConstructor(root);
+            return root;
+        } catch (NoSuchMethodException failure) {
+            throw new InvalidPluginException(jar.getName() + ": " + className
+                    + " needs a public constructor (long, ApplicationApi, PluginSettings)", failure);
+        } catch (ClassNotFoundException | LinkageError failure) {
+            throw new InvalidPluginException(jar.getName() + ": Could not load " + className, failure);
+        }
     }
 
-    @SuppressWarnings("unchecked")
-    private Class<Plugin> findMainClass(ClassLoader classLoader, List<String> classes) {
-        for (String className : classes) {
+    private static void validateContexts(ClassLoader loader, JarFile jar, PluginDescriptor descriptor)
+            throws InvalidPluginException {
+        List<PluginContext> contexts = new ArrayList<>(descriptor.provides().orElse(List.of()));
+        contexts.addAll(descriptor.requires().orElse(List.of()));
+        for (PluginContext context : contexts) {
             try {
-                Class<?> definedClass = classLoader.loadClass(className);
-
-                if (definedClass != null && isLoadablePlugin(definedClass)) {
-                    return (Class<Plugin>) definedClass;
+                Class<?> type = loader.loadClass(context.interfaceName());
+                if (!type.isInterface() || !Context.class.isAssignableFrom(type)) {
+                    throw new InvalidPluginException(jar.getName() + ": " + context.interfaceName()
+                            + " is not a context interface");
                 }
-            } catch (ClassNotFoundException | NoClassDefFoundError e) {
-                Unchecked.sneakyThrow(new InvalidPluginException("Could not find loaded class: " + className, e));
+                for (String dataType : List.of(context.cellType(), context.readType(), context.writeType())) {
+                    if (!dataType.isEmpty()) {
+                        loader.loadClass(dataType);
+                    }
+                }
+            } catch (ClassNotFoundException | LinkageError failure) {
+                throw new InvalidPluginException(jar.getName() + ": Cannot resolve a type in the declaration for "
+                        + context.interfaceName() + " (" + failure.getMessage() + ")", failure);
             }
         }
-        Unchecked.sneakyThrow(new InvalidPluginException("Could not find plugin main class"));
-        return null; // never goes here
     }
 
-    /**
-     * Transform a relative file name into valid Java class name.
-     * <p>
-     * For example, if the class file name is "somepackage/nextpackage/SomeClass.class", the method
-     * will transform it to the format "somepackage.nextpackage.SomeClass".
-     * <p>
-     * It doesnt't work for absolute file names.
-     * <p>
-     * It doesn't hurt if the class name is already in valid Java format.
-     *
-     * @param classFileName File name defining class
-     * @return valid Java class name
-     */
-    private String getValidClassName(String classFileName) {
-        if (classFileName.toLowerCase().endsWith(".class")) {
-            classFileName = classFileName.substring(0, classFileName.length() - 6);
+    private static boolean isExplodedClassPath(URL location) {
+        // Gradle development and tests can supply the plugin's whole package on the parent classpath.
+        try {
+            return "file".equals(location.getProtocol()) && Files.isDirectory(Path.of(location.toURI()));
+        } catch (java.net.URISyntaxException invalid) {
+            return false;
         }
-        classFileName = classFileName.replace("\\\\", "/").replace('/', '.');
-        return classFileName.replace(File.separatorChar, '.');
     }
 
     public static final class LoadResult {
         private final URLClassLoader classLoader;
-        private final Map<File, Class<Plugin>> pluginClasses;
+        private final Map<File, LoadedPlugin> plugins;
 
-        private LoadResult(URLClassLoader classLoader, Map<File, Class<Plugin>> pluginClasses) {
-            this.classLoader = Objects.requireNonNull(classLoader);
-            this.pluginClasses = Collections.unmodifiableMap(new LinkedHashMap<>(pluginClasses));
+        private LoadResult(URLClassLoader classLoader, Map<File, LoadedPlugin> plugins) {
+            this.classLoader = classLoader;
+            this.plugins = Collections.unmodifiableMap(plugins);
         }
 
         public URLClassLoader getClassLoader() {
             return classLoader;
         }
 
-        public Map<File, Class<Plugin>> getPluginClasses() {
-            return pluginClasses;
+        public Map<File, LoadedPlugin> getPlugins() {
+            return plugins;
+        }
+    }
+
+    public static final class LoadedPlugin {
+        public final Class<? extends Plugin> rootClass;
+        public final PluginDescriptor descriptor;
+
+        LoadedPlugin(Class<? extends Plugin> rootClass, PluginDescriptor descriptor) {
+            this.rootClass = rootClass;
+            this.descriptor = descriptor;
         }
     }
 }

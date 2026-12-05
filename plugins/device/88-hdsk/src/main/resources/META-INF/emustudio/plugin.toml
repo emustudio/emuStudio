@@ -1,0 +1,32 @@
+pluginClass = "net.emustudio.plugins.device.mits88hdsk.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Altair HDSK / MITS MHDSK"
+description = "Operates Altair disk images over CPU port FDh in SIMH mode or through the 88-4PIO board in MITS mode."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-hdsk"
+category = "controller"
+tags = ["storage","block","s-100"]
+provides = []
+
+[[contextNotes]]
+interface = "net.emustudio.plugins.device.mits88pio.api.PioContext"
+direction = "requires"
+mode = "MITS"
+index = 0
+purpose = "Connects the disk controller to the 88-4PIO command interface at index 0."
+
+[[contextNotes]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+direction = "requires"
+mode = "SIMH"
+purpose = "Attaches the disk controller to Altair CPU port FDh."
+
+[[contextNotes]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+direction = "requires"
+mode = "SIMH"
+purpose = "Transfers disk sectors to and from byte memory."
+
+[settings]
+controllerType = { label = "Controller", type = "string", default = "SIMH", choices = ["SIMH","MITS"] }

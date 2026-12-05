@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.zxspectrum.ula;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -29,13 +27,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.LongSupplier;
 
 @SuppressWarnings("unused")
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "ZX Spectrum ULA",
-        description = "Emulates the ZX Spectrum's Uncommitted Logic Array (ULA). "
-                + "It draws the screen and border, reads the keyboard matrix, and handles beeper and cassette I/O. Open its window to use the Spectrum display and keyboard.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-ula"
-)
 public class DeviceImpl extends AbstractPlugin implements Device {
 
     private final boolean guiSupported;

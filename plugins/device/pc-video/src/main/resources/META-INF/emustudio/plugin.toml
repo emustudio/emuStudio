@@ -1,0 +1,22 @@
+pluginClass = "net.emustudio.plugins.device.pcvideo.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "PC Display"
+description = "IBM-compatible RGBI color graphics or monochrome text adapter."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-video"
+category = "peripheral"
+tags = ["display","output","cga","mda"]
+
+[[provides]]
+interface = "net.emustudio.plugins.device.pcvideo.api.VideoContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[settings]
+display = { label = "Display adapter", type = "string", default = "CGA", choices = ["CGA","MDA"] }
+screenTextFileName = { label = "Screen text output file", type = "string", default = "" }

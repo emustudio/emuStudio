@@ -6,8 +6,6 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.pcfloppy.gui.ControllerChannels;
 import net.emustudio.plugins.device.pcfloppy.gui.SettingsDialog;
@@ -21,8 +19,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "PC Floppy Disk",
-        description = "uPD765 diskette controller for four PC floppy drives with DMA and IRQ support.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private static final int DEFAULT_IRQ = 6;
     private static final int DEFAULT_DMA_CHANNEL = 2;

@@ -1,0 +1,48 @@
+pluginClass = "net.emustudio.plugins.device.zxspectrum.bus.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "ZX Spectrum Bus"
+description = "Routes memory and port requests among the Z80, RAM, ROM, ULA, and other ZX Spectrum devices."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus"
+category = "interconnect"
+tags = ["bus","zx-spectrum"]
+
+[[provides]]
+interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
+index = 0
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = 0
+cellType = "java.lang.Byte"
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = 0
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"
+
+[[provides]]
+interface = "net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80"
+index = 0
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
+index = 0
+
+[[provides]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80"
+index = -1
+
+[settings]
+model = { label = "Spectrum model", type = "string", default = "ZX_SPECTRUM_48K", choices = ["ZX_SPECTRUM_48K"] }

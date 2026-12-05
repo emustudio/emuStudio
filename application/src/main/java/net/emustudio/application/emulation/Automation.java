@@ -8,6 +8,7 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Unchecked.RunnableWhichCanThrow;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
@@ -225,14 +226,16 @@ public class Automation implements Runnable {
         LOGGER.info("Starting emulation automation...");
         LOGGER.info("Emulating computer: {}", computer.getComputerConfig().getName());
 
-        computer.getCompiler().ifPresent(
-                compiler -> LOGGER.info("Compiler: {}, version {}", compiler.getTitle(), compiler.getVersion())
-        );
-        computer.getCPU().ifPresent(cpu -> LOGGER.info("CPU: {}, version {}", cpu.getTitle(), cpu.getVersion()));
-        computer.getMemory().ifPresent(memory -> LOGGER.info("Memory: {}, version {}", memory.getTitle(), memory.getVersion()));
-        computer.getDevices().forEach(
-                device -> LOGGER.info("Device: {}, version {}", device.getTitle(), device.getVersion())
-        );
+        computer.getCompiler().ifPresent(compiler -> logPlugin("Compiler", compiler));
+        computer.getCPU().ifPresent(cpu -> logPlugin("CPU", cpu));
+        computer.getMemory().ifPresent(memory -> logPlugin("Memory", memory));
+        computer.getDevices().forEach(device -> logPlugin("Device", device));
+    }
+
+    private void logPlugin(String type, Plugin plugin) {
+        var descriptor = computer.getPluginDescriptor(plugin);
+        LOGGER.info("{}: {}, version {}", type, descriptor.map(PluginDescriptor::title).orElseGet(plugin::getTitle),
+                descriptor.map(PluginDescriptor::version).orElseGet(plugin::getVersion));
     }
 
     private void prepareCpu(EmulationController execution, Compiler compiler) {

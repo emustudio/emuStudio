@@ -5,8 +5,6 @@ package net.emustudio.plugins.memory.ssem;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -20,13 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.MEMORY,
-        title = "SSEM memory (Williams–Kilburn Tube)",
-        description = "Emulates the Manchester Baby's 32-word Williams–Kilburn store. "
-                + "The CPU uses this store for both instructions and data. Use the memory window to inspect and edit words.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-mem"
-)
 @SuppressWarnings("unused")
 public class MemoryImpl extends AbstractPlugin implements Memory {
     private final MemoryContextImpl context;

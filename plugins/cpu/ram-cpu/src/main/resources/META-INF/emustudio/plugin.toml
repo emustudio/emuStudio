@@ -1,0 +1,30 @@
+pluginClass = "net.emustudio.plugins.cpu.ram.CpuImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "cpu"
+title = "Random Access Machine (RAM)"
+description = "Runs programs for the abstract Random Access Machine (RAM). It reads instructions from the program tape and uses separate input, output, and register tapes. The status panel shows where execution is in the program."
+documentationUrl = "https://www.emustudio.net/documentation/user/ram/ram-cpu"
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.plugins.memory.ram.api.RamMemoryContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext"
+index = 0
+label = "Storage tape"
+
+[[requires]]
+interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext"
+index = 1
+label = "Input tape"
+
+[[requires]]
+interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext"
+index = 2
+label = "Output tape"

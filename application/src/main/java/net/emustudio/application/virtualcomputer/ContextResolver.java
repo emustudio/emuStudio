@@ -1,0 +1,143 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.application.virtualcomputer;
+
+import net.emustudio.emulib.plugin.PluginContext;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+
+/** Evaluates descriptor lookups using the context pool's registration and access rules. */
+public final class ContextResolver {
+    public enum Status {
+        MATCH("Context match"),
+        MISSING("Missing connection"),
+        MISMATCH("Context mismatch"),
+        UNVERIFIED("Unverified");
+
+        private final String label;
+
+        Status(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
+    public static final class Node {
+        public final String id;
+        public final String title;
+        public final Optional<List<PluginContext>> provides;
+
+        public Node(String id, String title, Optional<PluginDescriptor> descriptor) {
+            this.id = id;
+            this.title = title;
+            this.provides = descriptor.flatMap(PluginDescriptor::provides);
+        }
+    }
+
+    public static final class Result {
+        public final Status status;
+        public final Node provider;
+        public final String reason;
+
+        public Result(Status status, Node provider, String reason) {
+            this.status = status;
+            this.provider = provider;
+            this.reason = reason;
+        }
+    }
+
+    private final List<Node> registrationOrder;
+    private final BiPredicate<String, String> canAccess;
+
+    public ContextResolver(List<Node> registrationOrder, BiPredicate<String, String> canAccess) {
+        this.registrationOrder = List.copyOf(registrationOrder);
+        this.canAccess = canAccess;
+    }
+
+    public Result lookup(String consumer, PluginContext requirement) {
+        return lookup(consumer, requirement, canAccess);
+    }
+
+    /** Evaluates a candidate if a wire from the consumer made it accessible. */
+    public Result candidate(String consumer, PluginContext requirement, Node candidate) {
+        if (candidate.provides.isEmpty()) {
+            return unverified(candidate, "Context registrations depend on runtime behavior or are unavailable.");
+        }
+        if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry))) {
+            return new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
+                    + requirement.interfaceName() + ".");
+        }
+        Result result = lookup(consumer, requirement,
+                (from, to) -> canAccess.test(from, to) || (from.equals(consumer) && to.equals(candidate.id)));
+        if (result.status == Status.UNVERIFIED || result.provider == candidate) {
+            return result;
+        }
+        String reason = result.provider == null ? result.reason
+                : "This lookup selects " + result.provider.title + ".";
+        return new Result(Status.MISMATCH, candidate, reason);
+    }
+
+    private Result lookup(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
+        int wantedIndex = requirement.index();
+        boolean firstAccessible = wantedIndex == -1;
+        int index = 0;
+        for (Node node : registrationOrder) {
+            boolean accessible = access.test(consumer, node.id);
+            if (node.provides.isEmpty()) {
+                if (wantedIndex >= 0 || accessible) {
+                    return unverified(node, "Registration order or availability depends on " + node.title + ".");
+                }
+                continue;
+            }
+            for (PluginContext candidate : node.provides.get()) {
+                if (!sameInterface(requirement, candidate)) {
+                    continue;
+                }
+                int registeredIndex = index++;
+                if (firstAccessible ? !accessible : registeredIndex != wantedIndex) {
+                    continue;
+                }
+                return accessible ? checkTypes(requirement, candidate, node)
+                        : new Result(Status.MISSING, node, "Wire the requester to " + node.title
+                                + ", which holds registration " + registeredIndex + ".");
+            }
+        }
+        return new Result(Status.MISSING, null, firstAccessible
+                ? "No connected plugin registers this context."
+                : "No plugin declares this context at index " + wantedIndex + ".");
+    }
+
+    private static boolean sameInterface(PluginContext lookup, PluginContext registration) {
+        return lookup.interfaceName().equals(registration.interfaceName());
+    }
+
+    private static Result checkTypes(PluginContext required, PluginContext provided, Node node) {
+        List<String> expected = List.of(required.cellType(), required.readType(), required.writeType());
+        List<String> actual = List.of(provided.cellType(), provided.readType(), provided.writeType());
+        List<String> use = List.of("cell", "read", "write");
+        boolean incomplete = false;
+        for (int i = 0; i < expected.size(); i++) {
+            if (expected.get(i).isEmpty()) {
+                continue;
+            }
+            if (actual.get(i).isEmpty()) {
+                incomplete = true;
+            } else if (!expected.get(i).equals(actual.get(i))) {
+                return new Result(Status.MISMATCH, node, node.title + " supplies " + actual.get(i)
+                        + " as the " + use.get(i) + " type. The lookup needs " + expected.get(i) + ".");
+            }
+        }
+        return incomplete ? unverified(node, node.title + " does not declare every requested data type.")
+                : new Result(Status.MATCH, node, "Resolves to " + node.title + ".");
+    }
+
+    private static Result unverified(Node node, String reason) {
+        return new Result(Status.UNVERIFIED, node, reason);
+    }
+}

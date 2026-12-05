@@ -8,6 +8,7 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.application.gui.framework.EmuStudioGui;
@@ -55,7 +56,8 @@ public class ViewComputerDialog extends DialogBase {
         setMinimumSize(new Dimension(600, 450));
         setSize(new Dimension(800, 600));
         lblComputerName.setText(computer.getComputerConfig().getName());
-        devices.forEach(device -> cmbDevice.addItem(device.getTitle()));
+        devices.forEach(device -> cmbDevice.addItem(
+                computer.getPluginDescriptor(device).map(PluginDescriptor::title).orElseGet(device::getTitle)));
 
         // Select default info (CPU)
         lblSelectDevice.setVisible(false);
@@ -69,19 +71,20 @@ public class ViewComputerDialog extends DialogBase {
 
     private void showPluginInfo(Plugin plugin, PluginConfig config) {
         boolean available = plugin != null && config != null;
+        Optional<PluginDescriptor> descriptor = available ? computer.getPluginDescriptor(plugin) : Optional.empty();
         descriptionPanel.setVisible(available);
         metadataPanel.setVisible(available);
-        txtDescription.setText(available ? plugin.getDescription() : "");
+        txtDescription.setText(available ? descriptor.map(PluginDescriptor::description).orElseGet(plugin::getDescription) : "");
         txtDescription.setCaretPosition(0);
-        String url = available ? plugin.getDocumentationUrl() : "";
+        String url = available ? descriptor.map(PluginDescriptor::documentationUrl).orElseGet(plugin::getDocumentationUrl) : "";
         documentationUrl = url == null || url.isBlank() ? null : url;
         btnDocumentation.setToolTipText(documentationUrl);
         btnDocumentation.setVisible(documentationUrl != null);
         if (available) {
-            lblName.setText(plugin.getTitle());
-            lblVersion.setText(plugin.getVersion());
+            lblName.setText(descriptor.map(PluginDescriptor::title).orElseGet(plugin::getTitle));
+            lblVersion.setText(descriptor.map(PluginDescriptor::version).orElseGet(plugin::getVersion));
             lblFileName.setText(config.getPluginFile());
-            lblCopyright.setText(plugin.getCopyright());
+            lblCopyright.setText(descriptor.map(PluginDescriptor::copyright).orElseGet(plugin::getCopyright));
             lblCopyright.setVisible(true);
             lblVersion.setVisible(true);
             lblFileName.setVisible(true);

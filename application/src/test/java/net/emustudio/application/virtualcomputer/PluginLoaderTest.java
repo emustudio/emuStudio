@@ -37,6 +37,7 @@ import static org.mockito.Mockito.mock;
 
 public class PluginLoaderTest {
     private static final String PLUGIN_CLASS = "dependencies/APluginDependsOnB.class";
+    private static final String DESCRIPTOR = "pluginClass = \"dependencies.APluginDependsOnB\"\ntitle = \"A\"\n";
 
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -66,10 +67,33 @@ public class PluginLoaderTest {
         return (Class<Plugin>) Class.forName("dependencies.APluginDependsOnB");
     }
 
-    @Test(expected = InvalidPluginException.class)
-    public void testLoadNotAPlugin() throws Exception {
-        File jar = createJar("device/not-a-plugin.jar", "dependencies/hidden/C.class");
-        pluginLoader.loadPlugins(List.of(jar));
+    @Test
+    public void rejectsJarWithoutDescriptorEvenIfItContainsAPluginClass() throws Exception {
+        File jar = createJar("device/not-a-plugin.jar", PLUGIN_CLASS, null);
+        var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
+        assertTrue(failure.getMessage().contains("Missing META-INF/emustudio/plugin.toml"));
+    }
+
+    @Test
+    public void rejectsRootClassThatDoesNotImplementTheDeclaredType() throws Exception {
+        File jar = createJar("compiler/wrong-type.jar", PLUGIN_CLASS, DESCRIPTOR + "type = \"compiler\"");
+        var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
+        assertTrue(failure.getMessage().contains("must be a public, concrete implementation"));
+    }
+
+    @Test
+    public void rejectsDeclaredRootClassMissingFromItsJar() throws Exception {
+        File jar = createJar("device/wrong-root.jar", "dependencies/hidden/C.class", DESCRIPTOR + "type = \"device\"");
+        var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
+        assertTrue(failure.getMessage().contains("does not contain its declared root class"));
+    }
+
+    @Test
+    public void rejectsDeclarationsThatNameClassesInsteadOfContextInterfaces() throws Exception {
+        File jar = createJar("device/wrong-context.jar", PLUGIN_CLASS, DESCRIPTOR + "type = \"device\"\n"
+                + "[[provides]]\ninterface = \"java.lang.String\"\nindex = 0");
+        var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
+        assertTrue(failure.getMessage().contains("java.lang.String is not a context interface"));
     }
 
     @Test
@@ -95,7 +119,7 @@ public class PluginLoaderTest {
     }
 
     @Test
-    public void testLoadablePluginOnPluginClassWithoutAnnotation() {
+    public void testLoadablePluginOnAbstractClassReturnsFalse() {
         assertFalse(PluginLoader.isLoadablePlugin(AbstractCPU.class));
     }
 
@@ -117,7 +141,7 @@ public class PluginLoaderTest {
         Path dependency = pluginsRoot.resolve("device/legacy.jar");
         Files.createDirectories(dependency.getParent());
         Files.copy(toFile("plugin-invalid.jar").toPath(), dependency);
-        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:legacy");
+        File plugin = createPluginJar("device/a.jar", "device:legacy");
 
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
                 () -> pluginLoader.loadPlugins(List.of(plugin)));
@@ -139,28 +163,30 @@ public class PluginLoaderTest {
 
     @Test
     public void testResolvesTransitiveDependenciesOnce() throws Exception {
-        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:b", "device:b");
-        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", "memory:c");
-        File c = createJar("memory/c.jar", "dependencies/hidden/C.class", "device:b");
-        createJar("device/unselected.jar", PLUGIN_CLASS);
+        File plugin = createPluginJar("device/a.jar", "device:b", "device:b");
+        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", null, "memory:c");
+        File c = createJar("memory/c.jar", "dependencies/hidden/C.class", null, "device:b");
+        createPluginJar("device/unselected.jar");
 
         PluginLoader.LoadResult result = pluginLoader.loadPlugins(List.of(plugin));
         try (URLClassLoader loader = result.getClassLoader()) {
             assertArrayEquals(new URL[]{plugin.toURI().toURL(), b.toURI().toURL(), c.toURI().toURL()},
                     loader.getURLs());
-            assertEquals(Set.of(plugin), result.getPluginClasses().keySet());
-            Class<Plugin> pluginClass = result.getPluginClasses().get(plugin);
+            assertEquals(Set.of(plugin), result.getPlugins().keySet());
+            var loaded = result.getPlugins().get(plugin);
+            var pluginClass = loaded.rootClass;
             Plugin instance = pluginClass
                     .getDeclaredConstructor(long.class, ApplicationApi.class, PluginSettings.class)
                     .newInstance(0L, mock(ApplicationApi.class), mock(PluginSettings.class));
+            assertEquals("A", loaded.descriptor.title());
             pluginClass.getDeclaredMethod("hi").invoke(instance);
         }
     }
 
     @Test
     public void testReportsMissingTransitiveArtifactAndRequester() throws Exception {
-        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:b");
-        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", "memory:c");
+        File plugin = createPluginJar("device/a.jar", "device:b");
+        File b = createJar("device/b.jar", "dependencies/hidden/BdependsOnC.class", null, "memory:c");
 
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
                 () -> pluginLoader.loadPlugins(List.of(plugin)));
@@ -169,16 +195,21 @@ public class PluginLoaderTest {
 
     @Test
     public void testRejectsPathInDependencyDeclaration() throws Exception {
-        File plugin = createJar("compiler/a.jar", PLUGIN_CLASS, "device:../memory/c");
+        File plugin = createPluginJar("device/a.jar", "device:../memory/c");
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
                 () -> pluginLoader.loadPlugins(List.of(plugin)));
         assertTrue(failure.getMessage().contains("invalid dependency: device:../memory/c"));
     }
 
-    private File createJar(String path, String classEntry, String... dependencies) throws IOException, URISyntaxException {
+    private File createPluginJar(String path, String... dependencies) throws IOException, URISyntaxException {
+        return createJar(path, PLUGIN_CLASS, DESCRIPTOR + "type = \"device\"", dependencies);
+    }
+
+    private File createJar(String path, String classEntry, String descriptor, String... dependencies)
+            throws IOException, URISyntaxException {
         Path jar = pluginsRoot.resolve(path);
         Files.createDirectories(jar.getParent());
-        new JarCreator().createJar(jar.toFile(), classEntry, toFile(classEntry), dependencies);
+        new JarCreator().createJar(jar.toFile(), classEntry, toFile(classEntry), descriptor, dependencies);
         return jar.toFile();
     }
 }

@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.compiler.as8080.Assembler8080"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "compiler"
+title = "Intel 8080 Assembler"
+description = "Assembles Intel 8080 source for the Altair and other 8080 computers. Supports labels, expressions, macros, and include files. Use it to load code into emulated memory or assemble from the command line."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-8080"
+provides = []
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+optional = true

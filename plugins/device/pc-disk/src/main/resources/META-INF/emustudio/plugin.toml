@@ -1,0 +1,35 @@
+pluginClass = "net.emustudio.plugins.device.pcdisk.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "PC Hard Disk"
+description = "8-bit ISA fixed-disk adapter with two raw disk image drives."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-disk"
+category = "controller"
+tags = ["storage","block","ibm-pc"]
+
+[[provides]]
+interface = "net.emustudio.plugins.device.pcdisk.api.PcDiskContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[settings]
+firmwareFileName = { label = "Option ROM image", type = "string", default = "" }
+imageFileName = { label = "Disk image file", type = "string", default = "" }
+imageFileName1 = { label = "Disk image file 1", type = "string", default = "" }
+readOnly = { label = "Read only", type = "boolean", default = false }
+readOnly1 = { label = "Read only 1", type = "boolean", default = false }
+sectors = { label = "Disk size (sectors)", type = "integer", default = 20808, choices = [10404, 20808, 31212, 51000] }
+sectors1 = { label = "Disk size (sectors) 1", type = "integer", default = 20808, choices = [10404, 20808, 31212, 51000] }

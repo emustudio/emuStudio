@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.pcdma;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -17,8 +15,6 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.Component;
 import java.awt.Font;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Intel 8237A DMA",
-        description = "Four-channel 8-bit DMA controller with external page registers.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final Dma8237 controller = new Dma8237();
 

@@ -1,0 +1,17 @@
+pluginClass = "net.emustudio.plugins.device.i8087.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Intel 8087"
+description = "Numeric coprocessor for Intel 8086 and 8088 systems."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/i8086-cpu"
+category = "other"
+tags = ["coprocessor","x87"]
+requires = []
+
+[[provides]]
+interface = "net.emustudio.plugins.device.i8087.api.Coprocessor8087"
+index = 0
+
+[settings]
+enabled = { label = "Enabled", type = "boolean", default = true }

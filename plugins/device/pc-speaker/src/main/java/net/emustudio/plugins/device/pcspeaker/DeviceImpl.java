@@ -5,8 +5,6 @@ package net.emustudio.plugins.device.pcspeaker;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
@@ -15,8 +13,6 @@ import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.*;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = DeviceImpl.NAME,
-        description = "Renders the PC speaker input as PCM audio.")
 public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerContext {
     static final String NAME = "PC Speaker";
 

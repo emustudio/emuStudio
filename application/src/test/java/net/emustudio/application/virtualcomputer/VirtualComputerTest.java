@@ -15,6 +15,7 @@ import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.emulation.debugger.UserAnnotations;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.application.virtualcomputer.VirtualComputer.PluginMeta;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
@@ -324,7 +325,6 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructPluginsCreatesTypedPluginInstancesWithPluginSettings() throws Exception {
         TestCompilerPlugin.lastPluginId = -1;
         TestCompilerPlugin.lastApplicationApi = null;
@@ -333,8 +333,8 @@ public class VirtualComputerTest {
         ApplicationApi applicationApi = mock(ApplicationApi.class);
 
         Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                pluginClassesByFile(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                        List.of((Class<Plugin>) (Class<?>) TestCompilerPlugin.class)),
+                loadedPlugins(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
+                        List.of(TestCompilerPlugin.class)),
                 List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
                 applicationApi,
                 new AppSettings(Config.inMemory(), true),
@@ -349,11 +349,10 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructPluginsRejectsPluginThatDoesNotImplementExpectedInterface() {
         assertThrows(InvalidPluginException.class, () -> VirtualComputer.constructPlugins(
-                pluginClassesByFile(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                        List.of((Class<Plugin>) (Class<?>) NotACompilerPlugin.class)),
+                loadedPlugins(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
+                        List.of(NotACompilerPlugin.class)),
                 List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
@@ -362,17 +361,16 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructPluginsPairsClassesByConfiguredPluginPath() throws Exception {
         PluginConfig compilerConfig = pluginConfig("compiler", PLUGIN_TYPE.COMPILER);
         PluginConfig memoryConfig = pluginConfig("memory", PLUGIN_TYPE.MEMORY);
 
-        Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
-        pluginClasses.put(memoryConfig.getPluginPath().toFile(), (Class<Plugin>) (Class<?>) TestMemoryPlugin.class);
-        pluginClasses.put(compilerConfig.getPluginPath().toFile(), (Class<Plugin>) (Class<?>) TestCompilerPlugin.class);
+        Map<File, LoadedPlugin> loadedPlugins = new LinkedHashMap<>();
+        loadedPlugins.put(memoryConfig.getPluginPath().toFile(), new LoadedPlugin(TestMemoryPlugin.class, null));
+        loadedPlugins.put(compilerConfig.getPluginPath().toFile(), new LoadedPlugin(TestCompilerPlugin.class, null));
 
         Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                pluginClasses,
+                loadedPlugins,
                 List.of(compilerConfig, memoryConfig),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
@@ -384,15 +382,14 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructPluginsCreatesInstancePerConfigurationOfSamePluginFile() throws Exception {
         PluginConfig first = pluginConfig("plugin", PLUGIN_TYPE.MEMORY);
         PluginConfig second = pluginConfig("plugin", PLUGIN_TYPE.MEMORY);
-        Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
-        pluginClasses.put(first.getPluginPath().toFile(), (Class<Plugin>) (Class<?>) TestMemoryPlugin.class);
+        Map<File, LoadedPlugin> loadedPlugins = new LinkedHashMap<>();
+        loadedPlugins.put(first.getPluginPath().toFile(), new LoadedPlugin(TestMemoryPlugin.class, null));
 
         Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                pluginClasses,
+                loadedPlugins,
                 List.of(first, second),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
@@ -404,15 +401,14 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructPluginsRejectsMismatchedPluginCounts() {
         PluginConfig compilerConfig = pluginConfig("compiler", PLUGIN_TYPE.COMPILER);
-        Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
-        pluginClasses.put(compilerConfig.getPluginPath().toFile(), (Class<Plugin>) (Class<?>) TestCompilerPlugin.class);
-        pluginClasses.put(new File("/tmp/extra.jar"), (Class<Plugin>) (Class<?>) TestCompilerPlugin.class);
+        Map<File, LoadedPlugin> loadedPlugins = new LinkedHashMap<>();
+        loadedPlugins.put(compilerConfig.getPluginPath().toFile(), new LoadedPlugin(TestCompilerPlugin.class, null));
+        loadedPlugins.put(new File("/tmp/extra.jar"), new LoadedPlugin(TestCompilerPlugin.class, null));
 
         assertThrows(InvalidPluginException.class, () -> VirtualComputer.constructPlugins(
-                pluginClasses,
+                loadedPlugins,
                 List.of(compilerConfig),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
@@ -421,16 +417,15 @@ public class VirtualComputerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     public void constructionFailureDestroysAlreadyConstructedPluginsInReverseOrder() {
         TestCompilerPlugin.destroyedIds.clear();
         List<PluginConfig> configs = List.of(pluginConfig("first", PLUGIN_TYPE.COMPILER),
                 pluginConfig("second", PLUGIN_TYPE.COMPILER), pluginConfig("broken", PLUGIN_TYPE.COMPILER));
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
-                () -> VirtualComputer.constructPlugins(pluginClassesByFile(configs, List.of(
-                        (Class<Plugin>) (Class<?>) TestCompilerPlugin.class,
-                        (Class<Plugin>) (Class<?>) TestCompilerPlugin.class,
-                        (Class<Plugin>) (Class<?>) BrokenCompilerPlugin.class)), configs,
+                () -> VirtualComputer.constructPlugins(loadedPlugins(configs, List.of(
+                        TestCompilerPlugin.class,
+                        TestCompilerPlugin.class,
+                        BrokenCompilerPlugin.class)), configs,
                         mock(ApplicationApi.class), new AppSettings(Config.inMemory(), true), () -> {}));
         assertEquals("Plug-in main class does not have proper constructor", failure.getMessage());
         assertEquals(List.of(2L, 1L), TestCompilerPlugin.destroyedIds);
@@ -556,10 +551,10 @@ public class VirtualComputerTest {
         return PluginConfig.create(id, pluginType, id, "/tmp/" + id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
     }
 
-    private static Map<File, Class<Plugin>> pluginClassesByFile(List<PluginConfig> pluginConfigs, List<Class<Plugin>> pluginClasses) {
-        Map<File, Class<Plugin>> result = new LinkedHashMap<>();
+    private static Map<File, LoadedPlugin> loadedPlugins(List<PluginConfig> pluginConfigs, List<Class<? extends Plugin>> pluginClasses) {
+        Map<File, LoadedPlugin> result = new LinkedHashMap<>();
         for (int i = 0; i < pluginConfigs.size() && i < pluginClasses.size(); i++) {
-            result.put(pluginConfigs.get(i).getPluginPath().toFile(), pluginClasses.get(i));
+            result.put(pluginConfigs.get(i).getPluginPath().toFile(), new LoadedPlugin(pluginClasses.get(i), null));
         }
         return result;
     }

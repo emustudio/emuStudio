@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.device.altair8800.frontpanel.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Altair 8800 Front Panel"
+description = "Enter programs with the address and data switches, control the CPU, and watch the bus lamps."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/"
+category = "peripheral"
+tags = ["input","display","s-100"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Bus8080"
+index = -1

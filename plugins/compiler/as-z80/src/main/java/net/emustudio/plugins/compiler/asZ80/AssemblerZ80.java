@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -30,13 +28,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "Zilog Z80 Assembler",
-        description = "Assembles Zilog Z80 source for computers such as the Altair and ZX Spectrum. "
-                + "Supports labels, expressions, macros, and include files. Use it from the source editor or the command line.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-z80"
-)
 @SuppressWarnings("unused")
 public class AssemblerZ80 extends AbstractCompiler {
     @Override

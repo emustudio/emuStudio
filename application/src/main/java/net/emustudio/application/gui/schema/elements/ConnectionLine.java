@@ -30,7 +30,7 @@ public class ConnectionLine {
     private final static BasicStroke thickLine = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
     private final List<P> points;
-    private final boolean bidirectional;
+    private boolean bidirectional;
     private Element elementFrom;
     private Element elementTo;
     private boolean selected = false;
@@ -218,6 +218,23 @@ public class ConnectionLine {
             }
         } finally {
             sketch.dispose();
+        }
+    }
+
+    public static void drawPreview(Graphics2D graphics, Element from, Element to, Color color) {
+        Route route = route(from.getRectangle(), to.getRectangle(), List.of());
+        Graphics2D preview = (Graphics2D) graphics.create();
+        try {
+            preview.setColor(color);
+            preview.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                    1, new float[]{6, 5}, 0));
+            preview.draw(route.path());
+            int last = route.vertices.size() - 1;
+            if (last > 0) {
+                drawArrow(preview, route.vertices.get(last), route.vertices.get(last - 1));
+            }
+        } finally {
+            preview.dispose();
         }
     }
 
@@ -563,6 +580,27 @@ public class ConnectionLine {
      */
     public boolean containsElement(Element e) {
         return elementFrom == e || elementTo == e;
+    }
+
+    public Element from() {
+        return elementFrom;
+    }
+
+    public Element to() {
+        return elementTo;
+    }
+
+    public boolean isBidirectional() {
+        return bidirectional;
+    }
+
+    public void setBidirectional(boolean bidirectional) {
+        this.bidirectional = bidirectional;
+    }
+
+    public boolean allowsLookup(String requester, String provider) {
+        return PluginConnection.allowsLookup(elementFrom.getPluginId(), elementTo.getPluginId(),
+                bidirectional, requester, provider);
     }
 
     /**

@@ -5,16 +5,12 @@ package net.emustudio.plugins.device.i8087;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Intel 8087",
-        description = "Numeric coprocessor for Intel 8086 and 8088 systems.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String ENABLED = "enabled";
 

@@ -1,0 +1,39 @@
+pluginClass = "net.emustudio.plugins.device.mits88sio.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "MITS 88-SIO"
+description = "Emulates the MITS 88-SIO serial board between the Altair CPU and a serial terminal. Configure CPU port aliases, character conversions, and interrupt settings to match the guest software."
+documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-sio"
+category = "controller"
+tags = ["serial","s-100"]
+
+[[provides]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = 0
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"
+
+[[requires]]
+interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = -1
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"
+optional = true
+
+[settings]
+clearInputBit8 = { label = "Clear input bit 8", type = "boolean", default = false }
+clearOutputBit8 = { label = "Clear output bit 8", type = "boolean", default = false }
+dataPorts = { label = "Data ports", type = "string", default = "" }
+inputInterruptVector = { label = "Input interrupt vector", type = "integer", default = 7 }
+inputToUpperCase = { label = "Uppercase input", type = "boolean", default = false }
+interruptsSupported = { label = "Enable interrupts", type = "boolean", default = true }
+mapBackspaceChar = { label = "Map Backspace", type = "string", default = "UNCHANGED", choices = ["BACKSPACE","DELETE","UNDERSCORE","UNCHANGED"] }
+mapDeleteChar = { label = "Map Delete", type = "string", default = "UNCHANGED", choices = ["BACKSPACE","DELETE","UNDERSCORE","UNCHANGED"] }
+outputInterruptVector = { label = "Output interrupt vector", type = "integer", default = 7 }
+statusPorts = { label = "Status ports", type = "string", default = "" }
+use2SioControlRegister = { label = "Use 2-SIO control register", type = "boolean", default = false }

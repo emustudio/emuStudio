@@ -1,0 +1,21 @@
+pluginClass = "net.emustudio.plugins.device.kempston.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Kempston Joystick"
+description = "Connects host keyboard and gamepad input to the ZX Spectrum Kempston joystick port."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
+category = "peripheral"
+tags = ["joystick","input","zx-spectrum"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
+index = -1
+
+[settings]
+downKey = { label = "Down key (Java key code)", type = "integer", default = 40 }
+fireKey = { label = "Fire key (Java key code)", type = "integer", default = 32 }
+leftKey = { label = "Left key (Java key code)", type = "integer", default = 37 }
+rightKey = { label = "Right key (Java key code)", type = "integer", default = 39 }
+upKey = { label = "Up key (Java key code)", type = "integer", default = 38 }

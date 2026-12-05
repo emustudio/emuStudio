@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toList;
 
@@ -117,13 +118,7 @@ public class ComputerConfig implements Closeable {
     }
 
     public void setCompiler(PluginConfig compiler) {
-        if (compiler == null) {
-            config.remove(PLUGIN_TYPE.COMPILER.name());
-        } else {
-            Config sub = config.createSubConfig(); // to inherit autosave
-            sub.addAll(compiler.getConfig());
-            config.set(PLUGIN_TYPE.COMPILER.name(), sub);
-        }
+        setPlugin(config, PLUGIN_TYPE.COMPILER, compiler);
     }
 
     public Optional<PluginConfig> getCPU() {
@@ -132,13 +127,7 @@ public class ComputerConfig implements Closeable {
     }
 
     public void setCPU(PluginConfig cpu) {
-        if (cpu == null) {
-            config.remove(PLUGIN_TYPE.CPU.name());
-        } else {
-            Config sub = config.createSubConfig();
-            sub.addAll(cpu.getConfig());
-            config.set(PLUGIN_TYPE.CPU.name(), sub);
-        }
+        setPlugin(config, PLUGIN_TYPE.CPU, cpu);
     }
 
     public Optional<PluginConfig> getMemory() {
@@ -147,12 +136,14 @@ public class ComputerConfig implements Closeable {
     }
 
     public void setMemory(PluginConfig memory) {
-        if (memory == null) {
-            config.remove(PLUGIN_TYPE.MEMORY.name());
+        setPlugin(config, PLUGIN_TYPE.MEMORY, memory);
+    }
+
+    private static void setPlugin(Config root, PLUGIN_TYPE type, PluginConfig plugin) {
+        if (plugin == null) {
+            root.remove(type.name());
         } else {
-            Config sub = config.createSubConfig();
-            sub.addAll(memory.getConfig());
-            config.set(PLUGIN_TYPE.MEMORY.name(), sub);
+            root.set(type.name(), copySubConfig(root, plugin.getConfig()));
         }
     }
 
@@ -164,12 +155,11 @@ public class ComputerConfig implements Closeable {
     }
 
     public void setDevices(List<PluginConfig> devices) {
-        List<Config> devicesConfig = devices.stream().map(d -> {
-            Config sub = config.createSubConfig();
-            sub.addAll(d.getConfig());
-            return sub;
-        }).collect(toList());
-        config.set(PLUGIN_TYPE.DEVICE.name(), devicesConfig);
+        setDevices(config, devices);
+    }
+
+    private static void setDevices(Config root, List<PluginConfig> devices) {
+        setConfigList(root, PLUGIN_TYPE.DEVICE.name(), devices.stream().map(PluginConfig::getConfig));
     }
 
     public List<PluginConnection> getConnections() {
@@ -181,12 +171,46 @@ public class ComputerConfig implements Closeable {
     }
 
     public void setConnections(List<PluginConnection> connections) {
-        List<Config> configs = connections.stream().map(c -> {
-            Config sub = config.createSubConfig();
-            sub.addAll(c.getConfig());
-            return sub;
-        }).collect(toList());
-        config.set("connections", configs);
+        setConnections(config, connections);
+    }
+
+    private static void setConnections(Config root, List<PluginConnection> connections) {
+        setConfigList(root, "connections", connections.stream().map(PluginConnection::getConfig));
+    }
+
+    private static void setConfigList(Config root, String key, Stream<Config> configs) {
+        root.set(key, configs.map(config -> copySubConfig(root, config)).collect(toList()));
+    }
+
+    private static Config copySubConfig(Config root, Config config) {
+        Config sub = root.createSubConfig();
+        sub.addAll(config);
+        return sub;
+    }
+
+    /** Applies all staged schema fields in a single autosave. */
+    public void setSchema(PluginConfig compiler, PluginConfig cpu, PluginConfig memory,
+                          List<PluginConfig> devices, List<PluginConnection> connections) {
+        try {
+            config.bulkUpdate(root -> {
+                setPlugin(root, PLUGIN_TYPE.COMPILER, compiler);
+                setPlugin(root, PLUGIN_TYPE.CPU, cpu);
+                setPlugin(root, PLUGIN_TYPE.MEMORY, memory);
+                setDevices(root, devices);
+                setConnections(root, connections);
+                // Night Config's Function overload triggers the autosave after the transaction.
+                return null;
+            });
+        } catch (RuntimeException failure) {
+            if (persistent) {
+                try {
+                    config.load();
+                } catch (RuntimeException reloadError) {
+                    failure.addSuppressed(reloadError);
+                }
+            }
+            throw failure;
+        }
     }
 
     @Override

@@ -3,8 +3,6 @@
 package net.emustudio.plugins.device.abstracttape;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -21,13 +19,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Abstract tape",
-        description = "Provides a tape for abstract machines such as RAM and RASP. "
-                + "Depending on its connection, the tape supplies program input, collects output, or represents storage registers. Open its window to inspect symbols and the current tape position.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ram/abstract-tape"
-)
 @SuppressWarnings("unused")
 public class AbstractTape extends AbstractPlugin implements Device {
     private final AbstractTapeContextImpl context;

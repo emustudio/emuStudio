@@ -7,8 +7,6 @@ import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.IntelHEX;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -28,11 +26,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "Intel 8086 Assembler",
-        description = "Assembles flat 8086 and 8088 programs using Turbo Assembler's MASM syntax."
-)
 @SuppressWarnings("unused")
 public class Assembler8086 extends AbstractCompiler {
     private MemoryContext<Byte> memory;

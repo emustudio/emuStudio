@@ -1,0 +1,14 @@
+pluginClass = "net.emustudio.plugins.device.pcpit.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Intel 8253 PIT"
+description = "Three-channel programmable interval timer."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-pit"
+category = "controller"
+tags = ["timer","ibm-pc"]
+requires = []
+
+[[provides]]
+interface = "net.emustudio.plugins.device.pcpit.api.PitContext"
+index = 0

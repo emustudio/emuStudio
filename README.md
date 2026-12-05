@@ -69,8 +69,8 @@ With an installed JDK 11, run:
 
 Gradle uses the Java 11 toolchain for compilation and tests. The Swing tests use Cacio.
 
-CI builds with published dependencies. The normal build resolves emuLib
-(`net.emustudio:emulib:12.1.0`), Edigen, and CPU test helpers from Maven Central.
+CI builds with published dependencies. The normal build uses the emuLib, Edigen,
+and CPU test helper versions declared in Gradle.
 When changing a sibling project, substitute the local sources you need. Including emuLib source requires
 JDK 17 or later to run Gradle. Keep JDK 11 available for compilation and tests. For example, with Gradle running on JDK 21:
 

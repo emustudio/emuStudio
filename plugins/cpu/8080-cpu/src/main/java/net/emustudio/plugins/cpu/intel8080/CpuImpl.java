@@ -6,8 +6,6 @@ package net.emustudio.plugins.cpu.intel8080;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -18,13 +16,6 @@ import net.emustudio.plugins.cpu.intel8080.gui.StatusPanel;
 
 import javax.swing.*;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Intel 8080 CPU",
-        description = "Emulates the Intel 8080, the 8-bit processor used in the Altair 8800. "
-                + "It executes 8080 instructions, handles interrupts and port I/O, and lets you inspect registers and flags, step through code, or adjust the clock speed.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/8080-cpu"
-)
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final Context8080Impl context = new Context8080Impl();

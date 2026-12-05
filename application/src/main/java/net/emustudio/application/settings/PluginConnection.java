@@ -38,6 +38,11 @@ public class PluginConnection {
         return config.get("bidirectional");
     }
 
+    public static boolean allowsLookup(String from, String to, boolean bidirectional, String requester, String provider) {
+        return (from.equals(requester) && to.equals(provider))
+                || (bidirectional && from.equals(provider) && to.equals(requester));
+    }
+
     public List<SchemaPoint> getSchemaPoints() {
         List<String> points = config.get("points");
         return points.stream().map(SchemaPoint::parse).collect(Collectors.toList());

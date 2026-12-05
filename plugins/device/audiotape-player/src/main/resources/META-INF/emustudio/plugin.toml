@@ -1,0 +1,20 @@
+pluginClass = "net.emustudio.plugins.device.audiotapeplayer.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Audio Tape Player"
+description = "Emulates a cassette deck for the ZX Spectrum. Load TAP or TZX images and play them while the Spectrum's tape loader is running. The Events tab shows tape blocks and playback activity."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/audiotape-player"
+category = "peripheral"
+tags = ["audio","storage","input"]
+provides = []
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.device.DeviceContext"
+index = -1
+writeType = "java.lang.Byte"
+readType = "java.lang.Byte"

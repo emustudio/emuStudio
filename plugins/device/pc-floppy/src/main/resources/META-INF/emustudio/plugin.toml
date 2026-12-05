@@ -1,0 +1,40 @@
+pluginClass = "net.emustudio.plugins.device.pcfloppy.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "PC Floppy Disk"
+description = "uPD765 diskette controller for four PC floppy drives with DMA and IRQ support."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-floppy"
+category = "controller"
+tags = ["storage","floppy","ibm-pc"]
+
+[[provides]]
+interface = "net.emustudio.plugins.device.pcfloppy.api.FloppyContext"
+index = 0
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
+index = -1
+cellType = "java.lang.Byte"
+
+[settings]
+imageFileName = { label = "Disk image file", type = "string", default = "" }
+imageFileNameB = { label = "Disk image file B", type = "string", default = "" }
+imageFileNameC = { label = "Disk image file C", type = "string", default = "" }
+imageFileNameD = { label = "Disk image file D", type = "string", default = "" }
+readOnly = { label = "Read only", type = "boolean", default = true }
+readOnlyB = { label = "Read only B", type = "boolean", default = true }
+readOnlyC = { label = "Read only C", type = "boolean", default = true }
+readOnlyD = { label = "Read only D", type = "boolean", default = true }
+sectors = { label = "Disk size (sectors)", type = "integer", default = 720, choices = [320, 360, 640, 720] }
+sectorsB = { label = "Disk size (sectors) B", type = "integer", default = 720, choices = [320, 360, 640, 720] }
+sectorsC = { label = "Disk size (sectors) C", type = "integer", default = 720, choices = [320, 360, 640, 720] }
+sectorsD = { label = "Disk size (sectors) D", type = "integer", default = 720, choices = [320, 360, 640, 720] }

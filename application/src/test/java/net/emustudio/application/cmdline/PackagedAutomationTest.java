@@ -8,6 +8,11 @@ import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.virtualcomputer.PluginLoader;
+import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -29,9 +34,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.jar.JarFile;
+import java.util.jar.Attributes;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
@@ -86,6 +95,108 @@ public class PackagedAutomationTest {
     public void opensBundledAltairSchemaWithFrontPanel() throws Exception {
         try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/MITSAltair8800.toml"))) {
             new Schema(config, new AppSettings(Config.inMemory(), false));
+        }
+    }
+
+    @Test
+    public void altairFloppyUsesContext8080OnBothPackagedCpus() throws Exception {
+        String context = "net.emustudio.plugins.cpu.intel8080.api.Context8080";
+        try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {
+            var descriptor = PluginDescriptor.read(jar);
+            assertEquals("MITS 88-DCDD", descriptor.title());
+            var requirement = descriptor.requires().orElseThrow().get(0);
+            assertEquals(context, requirement.interfaceName());
+            assertEquals(-1, requirement.index());
+            assertEquals("cpu:8080-cpu", jar.getManifest().getMainAttributes().getValue("Plugin-Dependencies"));
+        }
+        for (String cpu : List.of("8080-cpu", "z80-cpu")) {
+            try (JarFile jar = new JarFile(installation.resolve("cpu/" + cpu + ".jar").toFile())) {
+                var descriptor = PluginDescriptor.read(jar);
+                assertTrue(descriptor.provides().orElseThrow().stream().anyMatch(
+                        entry -> context.equals(entry.interfaceName()) && entry.index() == 0));
+            }
+        }
+        altair(false);
+        runDir = temp.newFolder().toPath();
+        log = runDir.resolve("console.log");
+        altair(true);
+    }
+
+    @Test
+    public void altairPortConflictStillFailsAfterTheContextLookupSucceeds() throws Exception {
+        writeSource("port-conflict.asm", "hlt\n");
+        fails("MITS 88-DCDD (port 2) can not be attached to default CPU port 8",
+                "--computer-name", ALTAIR, "--input-file", "port-conflict.asm",
+                "--set", "device:88-dcdd.port2CPU=8");
+    }
+
+    @Test
+    public void bundledDescriptorsCoverSelectablePluginsAndStoredSettings() throws Exception {
+        Map<String, PluginDescriptor> descriptors = new HashMap<>();
+        ConfigFiles.setBasePaths(installation, installation);
+        try {
+            for (PLUGIN_TYPE type : PLUGIN_TYPE.values()) {
+                try (var jars = Files.list(installation.resolve(type.name().toLowerCase(Locale.ROOT)))) {
+                    for (Path path : jars.filter(file -> file.toString().endsWith(".jar")).collect(Collectors.toList())) {
+                        String name = path.getFileName().toString();
+                        if ("intel-8255a.jar".equals(name)) {
+                            try (JarFile jar = new JarFile(path.toFile())) {
+                                assertNull(jar.getJarEntry(PluginDescriptor.RESOURCE));
+                            }
+                            continue;
+                        }
+                        var result = new PluginLoader().loadPlugins(List.of(path.toFile()));
+                        try (var loader = result.getClassLoader()) {
+                            var plugin = result.getPlugins().get(path.toFile());
+                            PluginDescriptor descriptor = plugin.descriptor;
+                            assertEquals(path.toString(), type, descriptor.type());
+                            assertEquals(descriptor.pluginClass(), plugin.rootClass.getName());
+                            assertFalse(path.toString(), descriptor.description().isBlank());
+                            try (JarFile jar = new JarFile(path.toFile())) {
+                                assertEquals(path.toString(), jar.getManifest().getMainAttributes()
+                                        .getValue(Attributes.Name.IMPLEMENTATION_VERSION), descriptor.version());
+                                assertNotEquals(path.toString(), "(unknown)", descriptor.copyright());
+                                assertTrue(path.toString(), jar.stream().noneMatch(entry ->
+                                        entry.getName().endsWith("/version.properties")));
+                            }
+                            var contracts = new ArrayList<>(descriptor.provides().orElse(List.of()));
+                            contracts.addAll(descriptor.requires().orElse(List.of()));
+                            for (var contract : contracts) {
+                                Class<?> context = loader.loadClass(contract.interfaceName());
+                                assertTrue(context.getName(), context.isInterface() && Context.class.isAssignableFrom(context));
+                            }
+                            descriptors.put(type.name() + "/" + name, descriptor);
+                        }
+                    }
+                }
+            }
+        } finally {
+            Path currentDirectory = Path.of(System.getProperty("user.dir"));
+            ConfigFiles.setBasePaths(currentDirectory, currentDirectory);
+        }
+        try (var configs = Files.list(installation.resolve("config"))) {
+            for (Path path : configs.filter(file -> file.toString().endsWith(".toml")).collect(Collectors.toList())) {
+                Config computer = new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR);
+                for (PLUGIN_TYPE type : PLUGIN_TYPE.values()) {
+                    Object section = computer.get(type.name());
+                    List<?> plugins = section == null ? List.of() : type == PLUGIN_TYPE.DEVICE
+                            ? (List<?>) section : List.of(section);
+                    for (Object value : plugins) {
+                        Config plugin = (Config) value;
+                        String artifact = type.name() + "/" + plugin.get("path");
+                        PluginDescriptor descriptor = descriptors.get(artifact);
+                        assertNotNull(path + " uses " + artifact, descriptor);
+                        Config settings = plugin.get("settings");
+                        if (settings != null) {
+                            settings.valueMap().forEach((key, stored) -> {
+                                var setting = descriptor.settings().get(key);
+                                assertNotNull(path + " " + artifact + " is missing settings." + key, setting);
+                                setting.edit(stored, null);
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -179,12 +290,22 @@ public class PackagedAutomationTest {
                 "--set", file("device:88-ptr-ptp.readerFileName", "reader.tape"),
                 "--set", file("device:88-ptr-ptp.punchFileName", "punch.tape"),
                 "--set", file("device:88-dcdd.image0", "floppy.dsk"));
+        assertLoggedDescriptor("CPU", "cpu/" + (z80 ? "z80-cpu.jar" : "8080-cpu.jar"));
+        assertLoggedDescriptor("Device", "device/88-dcdd.jar");
+        assertLoggedDescriptor("Device", "device/adm3A-terminal.jar");
         byte[] expected = z80 ? new byte[]{(byte) 0xc3, 0x66} : new byte[]{0, (byte) 0xc3, 0x66};
         assertArrayEquals(expected, read("console.out"));
         assertArrayEquals(new byte[]{(byte) 0xf2}, read("punch.tape"));
         disk[0] = 0x5a;
         assertArrayEquals(disk, read("floppy.dsk"));
         if (z80) checkBankedMemory();
+    }
+
+    private void assertLoggedDescriptor(String role, String artifact) throws Exception {
+        try (JarFile jar = new JarFile(installation.resolve(artifact).toFile())) {
+            var descriptor = PluginDescriptor.read(jar);
+            assertTrue(console(), console().contains(role + ": " + descriptor.title() + ", version " + descriptor.version()));
+        }
     }
 
     private void checkBankedMemory() throws Exception {

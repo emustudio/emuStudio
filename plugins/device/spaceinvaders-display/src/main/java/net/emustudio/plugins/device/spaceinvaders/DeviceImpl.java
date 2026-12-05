@@ -4,8 +4,6 @@ package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -24,13 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "Space Invaders display",
-        description = "Emulates the Space Invaders arcade computer's video, controls, hardware shift register, and sound. "
-                + "It draws the framebuffer from byte memory, sends raster interrupts to the 8080 CPU, and maps keyboard input to the cabinet controls.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/#open-and-use-the-device"
-)
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device, SoundOutput {
     static final int SOUND_SAMPLE_RATE = 48_000;

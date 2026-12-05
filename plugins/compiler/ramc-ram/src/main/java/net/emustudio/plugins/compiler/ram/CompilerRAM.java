@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram;
 
-import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
@@ -26,13 +24,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "RAM Machine Assembler",
-        description = "Assembles programs for the abstract Random Access Machine (RAM). "
-                + "Programs can read and write tapes, address registers directly or indirectly, and jump conditionally. The assembler can save a compiled program image.",
-        documentationUrl = "https://www.emustudio.net/documentation/user/ram/ramc-ram"
-)
 @SuppressWarnings("unused")
 public class CompilerRAM extends AbstractCompiler {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompilerRAM.class);
