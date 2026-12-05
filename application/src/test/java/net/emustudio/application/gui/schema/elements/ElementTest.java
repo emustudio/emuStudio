@@ -30,10 +30,10 @@ public class ElementTest {
         assertTrue(element.getWidth() >= 80);
         assertTrue(element.getHeight() >= 50);
         assertTrue(element.crossesArea(new Point(rect.x, rect.y), new Point(rect.x + rect.width, rect.y + rect.height)));
-        assertTrue(element.crossesTopBorder(new Point(element.getX(), rect.y)));
-        assertTrue(element.crossesBottomBorder(new Point(element.getX(), rect.y + rect.height)));
-        assertTrue(element.crossesLeftBorder(new Point(rect.x, element.getY())));
-        assertTrue(element.crossesRightBorder(new Point(rect.x + rect.width, element.getY())));
+        assertEquals(Element.Border.TOP, element.borderAt(new Point(element.getX(), rect.y)));
+        assertEquals(Element.Border.BOTTOM, element.borderAt(new Point(element.getX(), rect.y + rect.height)));
+        assertEquals(Element.Border.LEFT, element.borderAt(new Point(rect.x, element.getY())));
+        assertEquals(Element.Border.RIGHT, element.borderAt(new Point(rect.x + rect.width, element.getY())));
 
         element.move(P.of(130, 140));
 

@@ -29,7 +29,7 @@ public class DialogsNoGui implements Dialogs {
     }
 
     @Override
-    public Answer ask(String message, String title) {
+    public Answer ask(String message, String title, Answer... buttons) {
         LOGGER.warn("Cannot ask without GUI, assuming cancel: {}", formatMessage(title, message));
         return Answer.CANCEL;
     }

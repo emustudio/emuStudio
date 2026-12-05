@@ -2,7 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
+import net.emustudio.plugins.device.intel8255a.Ppi8255A;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -11,12 +14,21 @@ import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.CONTROL;
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_A;
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_B;
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_C;
+
 /**
  * I/O decoding and wiring of the 5160 motherboard and its expansion slots.
  */
 final class XtBoard implements Context8086.Bus {
     private static final int[] DMA_PAGES = {-1, 2, 3, 1, -1, -1, -1, 0};
+    private static final int PPI_BASE = 0x60;
+    private static final int PPI_RESET_CONTROL = 0x99; // A input, B output, C input
+    private static final int PPI_HANDSHAKE_MODES = 0x64;
 
+    private final Ppi8255A ppi = new Ppi8255A();
     private final PicContext pic;
     private final PitContext pit;
     private final DmaContext dma;
@@ -24,14 +36,17 @@ final class XtBoard implements Context8086.Bus {
     private final PcDiskContext fixedDisk;
     private final SpeakerContext speaker;
     private final XtNmi nmi;
+    private Coprocessor8087 coprocessor;
+    private MemoryContext<Byte> coprocessorMemory;
+    private boolean coprocessorOwnsBus;
     final VideoContext video;
     final XtKeyboard keyboard;
     private final boolean monochrome;
     /**
      * Configuration DIP switch block SW1 as read by the BIOS (1 = switch off/open).
      * <p>
-     * Read through port 62h (low nibble when {@code ppiB} bit 3 = 0, high nibble when 1),
-     * or whole through port 60h when {@code ppiB} bit 7 = 1.
+     * Read through port 62h (low nibble when port B bit 3 = 0, high nibble when 1),
+     * or whole through port 60h when port B bit 7 = 1.
      * <table>
      *   <caption>SW1 bits</caption>
      *   <tr><th>Bits</th><th>Switch</th><th>Meaning</th></tr>
@@ -55,55 +70,6 @@ final class XtBoard implements Context8086.Bus {
      */
     private final boolean adapterInstalled;
     /**
-     * 8255 PPI port A output latch (last value written to port 60h).
-     * <p>
-     * Read back only when port A is programmed as output ({@code ppiMode} bit 4 = 0);
-     * otherwise port 60h reads keyboard scan code or the SW1 switches.
-     * <table>
-     *   <caption>Port 60h read source</caption>
-     *   <tr><th>{@code ppiMode} bit 4</th><th>{@code ppiB} bit 7</th><th>Value read</th></tr>
-     *   <tr><td>0</td><td>any</td><td>{@code ppiA}</td></tr>
-     *   <tr><td>1</td><td>0</td><td>keyboard scan code</td></tr>
-     *   <tr><td>1</td><td>1</td><td>SW1 switches</td></tr>
-     * </table>
-     */
-    private volatile int ppiA;
-    /**
-     * 8255 PPI port B (port 61h), system control output.
-     * <table>
-     *   <caption>Port B bits</caption>
-     *   <tr><th>Bit</th><th>Meaning</th></tr>
-     *   <tr><td>0</td><td>PIT channel 2 gate (1 = counting)</td></tr>
-     *   <tr><td>1</td><td>speaker data (1 = PIT channel 2 output drives speaker)</td></tr>
-     *   <tr><td>2</td><td>unused</td></tr>
-     *   <tr><td>3</td><td>port 62h switch nibble: 0 = SW1-1..4, 1 = SW1-5..8</td></tr>
-     *   <tr><td>4</td><td>RAM parity check: 0 = enabled, 1 = inhibited and cleared</td></tr>
-     *   <tr><td>5</td><td>I/O channel check: 0 = enabled, 1 = inhibited and cleared</td></tr>
-     *   <tr><td>6</td><td>keyboard clock: 0 = held low, 1 = released (low-to-high after long hold resets keyboard)</td></tr>
-     *   <tr><td>7</td><td>1 = clear keyboard latch and read SW1 at port 60h, 0 = read keyboard</td></tr>
-     * </table>
-     * Port 62h (port C) reads switch nibble in bits 0-3; bit 4 or bit 5 reflects PIT channel 2 output
-     * (bit 5 when speaker data bit 1 is set, bit 4 otherwise). Bits 6 and 7 report channel and parity errors.
-     */
-    private volatile int ppiB;
-    /**
-     * 8255 PPI mode control word (last mode-set write to port 63h with bit 7 = 1). Reset value 99h
-     * (A in, B out, C in).
-     * <table>
-     *   <caption>Mode control word bits</caption>
-     *   <tr><th>Bits</th><th>Meaning</th></tr>
-     *   <tr><td>7</td><td>1 = mode set (writes with 0 are bit set/reset and ignored)</td></tr>
-     *   <tr><td>6-5</td><td>group A mode: 00 = mode 0, 01 = mode 1, 1x = mode 2</td></tr>
-     *   <tr><td>4</td><td>port A: 0 = output, 1 = input</td></tr>
-     *   <tr><td>3</td><td>port C upper: 0 = output, 1 = input</td></tr>
-     *   <tr><td>2</td><td>group B mode: 0 = mode 0, 1 = mode 1</td></tr>
-     *   <tr><td>1</td><td>port B: 0 = output, 1 = input</td></tr>
-     *   <tr><td>0</td><td>port C lower: 0 = output, 1 = input</td></tr>
-     * </table>
-     * Only bit 4 is used by emulation.
-     */
-    private volatile int ppiMode;
-    /**
      * CPU cycles not yet converted to PIT ticks. PIT clock is CPU clock / 4, so value stays in 0-3.
      * <table>
      *   <caption>Values</caption>
@@ -116,21 +82,19 @@ final class XtBoard implements Context8086.Bus {
 
     static final class Status {
         final boolean monochrome, adapterInstalled, pitOutput;
-        final int conventionalRamKiB, switches, portA, portALatch, portB, portC, mode, pitPhase;
+        final int conventionalRamKiB, switches, portB, pitPhase;
+        final Ppi8255A.Snapshot ppi;
 
         private Status(boolean monochrome, boolean adapterInstalled, boolean pitOutput, int conventionalRamKiB, int switches,
-                       int portA, int portALatch, int portB, int portC, int mode, int pitPhase) {
+                       int portB, int pitPhase, Ppi8255A.Snapshot ppi) {
             this.monochrome = monochrome;
             this.adapterInstalled = adapterInstalled;
             this.pitOutput = pitOutput;
             this.conventionalRamKiB = conventionalRamKiB;
             this.switches = switches;
-            this.portA = portA;
-            this.portALatch = portALatch;
             this.portB = portB;
-            this.portC = portC;
-            this.mode = mode;
             this.pitPhase = pitPhase;
+            this.ppi = ppi;
         }
     }
 
@@ -154,8 +118,15 @@ final class XtBoard implements Context8086.Bus {
     void reset() {
         keyboard.reset();
         nmi.reset();
-        ppiA = ppiB = pitPhase = 0;
-        ppiMode = 0x99;
+        coprocessorOwnsBus = false;
+        ppi.reset();
+        ppi.write(CONTROL, PPI_RESET_CONTROL);
+        pitPhase = 0;
+    }
+
+    void connectCoprocessor(Coprocessor8087 coprocessor, MemoryContext<Byte> memory) {
+        this.coprocessor = coprocessor;
+        coprocessorMemory = memory;
     }
 
     void setConventionalRamKiB(int ramKiB) {
@@ -172,19 +143,21 @@ final class XtBoard implements Context8086.Bus {
         int planarRamKiB = planarRamKiB(ramKiB);
         int ramSwitches = planarRamKiB < 256 ? planarRamKiB / 64 - 1
                 : planarRamKiB == 256 ? 0 : (planarRamKiB - 512) / 64 + 1;
-        return ((FloppyContext.DRIVE_COUNT - 1) << 6) | (monochrome ? 0x30 : 0x20) | (ramSwitches << 2) | 1;
+        return ((FloppyContext.DRIVE_COUNT - 1) << 6) | (monochrome ? 0x30 : 0x20)
+                | (ramSwitches << 2) | (coprocessor == null ? 0 : 2) | 1;
     }
 
     Status snapshot() {
         int phase = pitPhase;
         boolean pitOutput = pit.output(2);
-        int mode = ppiMode;
-        int portB = ppiB;
-        int latch = ppiA;
         int ramKiB = conventionalRamKiB;
         int switches = switches(ramKiB);
-        return new Status(monochrome, adapterInstalled, pitOutput, ramKiB, switches,
-                readPortA(mode, portB, latch, switches), latch, portB, readPortC(portB, pitOutput, switches), mode, phase);
+        synchronized (ppi) {
+            int portB = ppi.outputPins(PORT_B);
+            Ppi8255A.Snapshot registers = ppi.snapshot(portAInput(portB, switches), 0xff,
+                    portCInput(portB, pitOutput, switches));
+            return new Status(monochrome, adapterInstalled, pitOutput, ramKiB, switches, portB, phase, registers);
+        }
     }
 
     @Override
@@ -206,24 +179,28 @@ final class XtBoard implements Context8086.Bus {
         if (video.accepts(port)) return video.readData(port);
         if (port >= 0x3f0 && port <= 0x3f7) return floppy.readData(port);
         if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.readData(port);
-        switch (port) {
-            case 0x60:
-                return readPortA(ppiMode, ppiB, ppiA, switches(conventionalRamKiB));
-            case 0x61:
-                return ppiB;
-            case 0x62:
-                return readPortC(ppiB, pit.output(2), switches(conventionalRamKiB));
-            default:
-                return 0xff;
-        }
+        if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) return readPpi(port - PPI_BASE);
+        return 0xff;
     }
 
-    private int readPortA(int mode, int portB, int latch, int switches) {
-        if ((mode & 0x10) == 0) return latch;
+    private int readPpi(int register) {
+        if (register == PORT_A) {
+            ppi.setInputPins(PORT_A, portAInput(ppi.outputPins(PORT_B), switches(conventionalRamKiB)));
+        } else if (register == PORT_C) {
+            ppi.setInputPins(PORT_C, portCInput(ppi.outputPins(PORT_B), pit.output(2), switches(conventionalRamKiB)));
+        }
+        return ppi.read(register);
+    }
+
+    private int portAInput(int portB, int switches) {
         return (portB & 0x80) != 0 ? switches : keyboard.read();
     }
 
-    private int readPortC(int portB, boolean pitOutput, int switches) {
+    /**
+     * Port C reads the selected switch nibble in bits 0–3. Port B bit 1 selects
+     * which bit (4 or 5) reflects PIT channel 2. Bits 6 and 7 report channel and parity errors.
+     */
+    private int portCInput(int portB, boolean pitOutput, int switches) {
         int bank = ((portB & 8) == 0 ? switches : switches >>> 4) & 15;
         int timerBit = (portB & 2) != 0 ? 0x20 : 0x10;
         return bank | (pitOutput ? timerBit : 0) | nmi.portC();
@@ -241,24 +218,57 @@ final class XtBoard implements Context8086.Bus {
         else if (video.accepts(port)) video.writeData(port, value);
         else if (port >= 0x3f0 && port <= 0x3f7) floppy.writeData(port, value);
         else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.writeData(port, value);
-        else if (port == 0x60) ppiA = value;
-        else if (port == 0x61) {
-            ppiB = value;
-            nmi.setPortB(value);
-            keyboard.control(value);
-            pit.gate(2, (value & 1) != 0);
-        } else if (port == 0x63 && (value & 0x80) != 0) ppiMode = value;
+        else if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) writePpi(port - PPI_BASE, value);
+    }
+
+    private void writePpi(int register, int value) {
+        int previousPortB = ppi.outputPins(PORT_B);
+        ppi.write(register, value);
+        int portB = ppi.outputPins(PORT_B);
+        if ((register == PORT_B && ppi.outputMask(PORT_B) != 0) || portB != previousPortB) {
+            applyPortB(portB);
+        }
+    }
+
+    /**
+     * Port B controls the PIT channel 2 gate (bit 0), speaker (bit 1), switch nibble (bit 3),
+     * parity and channel checks (bits 4–5), and keyboard clock and latch (bits 6–7).
+     */
+    private void applyPortB(int value) {
+        nmi.setPortB(value);
+        keyboard.control(value);
+        pit.gate(2, (value & 1) != 0);
     }
 
     @Override
     public boolean isBusRequested() {
-        return dma.isBusRequested();
+        return dma.isBusRequested() || (coprocessor != null && coprocessor.isBusRequested());
     }
 
     @Override
     public void grantBusCycle() {
-        dma.grantBusCycle();
+        if (coprocessorOwnsBus || (coprocessor != null && !dma.isBusRequested())) {
+            dma.releaseBus();
+            coprocessorOwnsBus = coprocessor.grantBusCycle(coprocessorMemory, false);
+        } else {
+            dma.grantBusCycle();
+        }
         advanceDevices(1);
+    }
+
+    @Override
+    public void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
+        if (coprocessor == null) return;
+        coprocessor.escape(opcode, modRm, instructionAddress, operandAddress, firstWord);
+        nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+    }
+
+    @Override
+    public boolean isTestActive() {
+        if (coprocessor == null) return false;
+        boolean busy = coprocessor.testWhileWaiting();
+        nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+        return busy;
     }
 
     @Override
@@ -268,6 +278,10 @@ final class XtBoard implements Context8086.Bus {
     }
 
     private void advanceDevices(int cycles) {
+        if (coprocessor != null) {
+            coprocessor.advance(cycles);
+            nmi.setCoprocessorInterrupt(coprocessor.interruptRequested());
+        }
         int elapsed = pitPhase + cycles;
         int ticks = elapsed >>> 2;
         if (ticks > 0) {
@@ -279,6 +293,13 @@ final class XtBoard implements Context8086.Bus {
         keyboard.advance(cycles);
         if (adapterInstalled) fixedDisk.advance();
         video.advance(cycles);
-        speaker.advance(cycles, (ppiB & 2) != 0, pit.output(2));
+        int portB = ppi.outputPins(PORT_B);
+        boolean timerOutput = pit.output(2);
+        speaker.advance(cycles, (portB & 2) != 0, timerOutput);
+        if ((ppi.controlWord() & PPI_HANDSHAKE_MODES) != 0) {
+            int switches = switches(conventionalRamKiB);
+            ppi.setInputPins(PORT_A, portAInput(portB, switches));
+            ppi.setInputPins(PORT_C, portCInput(portB, timerOutput, switches));
+        }
     }
 }

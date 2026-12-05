@@ -7,12 +7,13 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.Component;
+import java.awt.Window;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -56,7 +57,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
-    private JDialog bindingsDialog;
+    private DialogBase bindingsDialog;
 
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
@@ -178,12 +179,15 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
         setActive(false);
     }
 
-    void showBindings(Component parent) {
-        if (bindingsDialog != null && bindingsDialog.isDisplayable()) {
-            bindingsDialog.toFront();
-            return;
+    void showBindings(Window parent) {
+        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
+            bindingsDialog = createBindingsDialog(parent);
         }
-        JPanel panel = gui.panel("insets 0", "[][grow]", "");
+        bindingsDialog.setVisible(true);
+    }
+
+    private DialogBase createBindingsDialog(Window parent) {
+        JPanel panel = gui.panel("insets dialog", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
         for (Control control : Control.values()) {
@@ -207,29 +211,37 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        JOptionPane options = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
-        JDialog dialog = options.createDialog(parent, title);
-        dialog.setModal(false);
-        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
-            Object value = event.getNewValue();
-            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
-            dialog.dispose();
-            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) {
-                try {
-                    setKeys(bindings);
-                } catch (CannotUpdateSettingException e) {
-                    LOGGER.error("Could not save Kempston key bindings", e);
-                    dialogs.showError("Could not save Kempston key bindings.", title);
-                }
+        return new DialogBase(parent, title, false) {
+            {
+                buildContent();
             }
-        });
-        bindingsDialog = dialog;
-        dialog.setVisible(true);
+
+            @Override
+            protected JComponent initializeComponents() {
+                JButton ok = gui.buttonMakePrimary(gui.button(UIManager.getString("OptionPane.okButtonText")));
+                JButton cancel = gui.button(UIManager.getString("OptionPane.cancelButtonText"));
+                ok.addActionListener(event -> {
+                    dispose();
+                    try {
+                        setKeys(bindings);
+                    } catch (CannotUpdateSettingException e) {
+                        LOGGER.error("Could not save Kempston key bindings", e);
+                        dialogs.showError("Could not save Kempston key bindings.", title);
+                    }
+                });
+                cancel.addActionListener(event -> dispose());
+                getRootPane().setDefaultButton(ok);
+                JPanel buttons = gui.panel("insets 0", "[]rel[]", "");
+                buttons.add(ok);
+                buttons.add(cancel);
+                panel.add(buttons, "span 2, align right, gaptop 8");
+                return panel;
+            }
+        };
     }
 
     void closeBindings() {
-        JDialog dialog = bindingsDialog;
+        if (bindingsDialog != null) bindingsDialog.dispose();
         bindingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
     }
 }

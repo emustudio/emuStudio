@@ -16,7 +16,6 @@ import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 
 @PluginRoot(
         type = PLUGIN_TYPE.DEVICE,
@@ -97,9 +96,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         detachPorts();
         attachedDevice = null;
         if (gui != null) {
@@ -139,11 +137,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
         }
-        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
         settingsDialog.setVisible(true);
     }
 

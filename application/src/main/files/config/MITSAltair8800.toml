@@ -210,7 +210,7 @@ points = []
 bidirectional = true
 from = "d5f4104a-a803-47ba-b867-603408ef04ae"
 to = "0c7bc110-554b-433d-b6e2-29885379fac6"
-points = ["380,400", "380,260"]
+points = ["370,400", "370,345", "310,345"]
 
 [[connections]]
 bidirectional = true
@@ -222,4 +222,4 @@ points = []
 bidirectional = true
 from = "f8c460a5-75a1-4633-98be-28dc161b3d60"
 to = "0c7bc110-554b-433d-b6e2-29885379fac6"
-points = ["540,315", "320,315"]
+points = ["640,315", "325,315"]

@@ -121,16 +121,14 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
         var gui = applicationApi.getGUI();
         var dialogs = applicationApi.getDialogs();
         var controllerSettings = new XebecSettings(gui, dialogs, settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
         var driveSettings = new LinkedHashMap<String, DiskDrive>();
         for (int i = 0; i < drives.length; i++) driveSettings.put(driveName(i), drives[i]);
-        settingsDialog = new SettingsDialog(parent, getTitle(), gui, dialogs, driveSettings, controllerSettings);
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, getTitle(), gui, dialogs, driveSettings, controllerSettings);
+        }
         settingsDialog.setVisible(true);
     }
 
@@ -140,9 +138,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         StatusDialog window = status;
         status = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);

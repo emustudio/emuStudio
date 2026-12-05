@@ -153,14 +153,17 @@ public class XtBoardTest {
     }
 
     @Test
-    public void switchesPortABetweenKeyboardInputAndOutputLatchAndResetsPpiState() {
+    public void switchesPortABetweenKeyboardInputAndOutputAndClearsLatchesOnModeSet() {
         pit.gate(2, false);
+        expectLastCall().times(2);
         XtBoard board = start(false, false);
 
         board.writePort(0x60, 0x5a);
         board.writePort(0x63, 0x09);
         assertEquals(0, board.readPort(0x60));
         board.writePort(0x63, 0x89);
+        assertEquals(0, board.readPort(0x60));
+        board.writePort(0x60, 0x5a);
         assertEquals(0x5a, board.readPort(0x60));
         board.writePort(0x63, 0x19);
         assertEquals(0x5a, board.readPort(0x60));
@@ -168,7 +171,9 @@ public class XtBoardTest {
         assertEquals(0, board.readPort(0x60));
 
         board.writePort(0x61, 0x80);
+        assertEquals(0xed, board.readPort(0x60));
         board.writePort(0x63, 0x89);
+        assertEquals(0, board.readPort(0x61));
         board.reset();
         assertEquals(0, board.readPort(0x61));
         assertEquals(0, board.readPort(0x60));
@@ -217,6 +222,7 @@ public class XtBoardTest {
     @Test
     public void snapshotsBoardRegistersAndTimingWithoutReadingExpansionDevices() {
         pit.gate(2, true);
+        pit.gate(2, false);
         dma.releaseBus();
         disk.advance();
         video.advance(3);
@@ -224,7 +230,6 @@ public class XtBoardTest {
         speaker.advance(3, true, true);
         XtBoard board = start(true, true);
 
-        board.writePort(0x60, 0x5a);
         board.writePort(0x61, 0xcb);
         board.advance(3);
         XtBoard.Status status = board.snapshot();
@@ -232,17 +237,19 @@ public class XtBoardTest {
         assertTrue(status.monochrome);
         assertTrue(status.adapterInstalled);
         assertEquals(0xfd, status.switches);
-        assertEquals(0xfd, status.portA);
-        assertEquals(0x5a, status.portALatch);
+        assertEquals(0xfd, status.ppi.portA);
+        assertEquals(0, status.ppi.portALatch);
         assertEquals(0xcb, status.portB);
-        assertEquals(0x2f, status.portC);
-        assertEquals(0x99, status.mode);
+        assertEquals(0xcb, status.ppi.portB);
+        assertEquals(0x2f, status.ppi.portC);
+        assertEquals(0x99, status.ppi.controlWord);
         assertEquals(3, status.pitPhase);
         assertTrue(status.pitOutput);
 
         board.writePort(0x63, 0x89);
-        assertEquals(0x5a, board.snapshot().portA);
-        assertEquals(0xfd, status.portA);
+        board.writePort(0x60, 0x5a);
+        assertEquals(0x5a, board.snapshot().ppi.portA);
+        assertEquals(0xfd, status.ppi.portA);
     }
 
     @Test

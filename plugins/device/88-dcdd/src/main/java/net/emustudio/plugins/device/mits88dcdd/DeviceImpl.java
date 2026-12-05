@@ -89,9 +89,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         diskSettings.clearObservers();
         if (gui != null) {
             gui.dispose();
@@ -105,11 +104,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, diskSettings, drives, applicationApi.getDialogs(),
+                    applicationApi.getGUI());
         }
-        settingsDialog = new SettingsDialog(parent, diskSettings, drives, applicationApi.getDialogs(), applicationApi.getGUI());
         settingsDialog.setVisible(true);
     }
 

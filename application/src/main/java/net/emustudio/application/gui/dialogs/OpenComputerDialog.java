@@ -158,8 +158,11 @@ public class OpenComputerDialog extends DialogBase {
         headerPanel.add(textPanel, "grow");
 
         JButton btnOpen = gui.button("Open");
-        // Switch text color where both choices meet 4.5:1 against the theme's default fill.
-        btnOpen.putClientProperty("FlatLaf.style", "default.foreground: contrast($Button.default.background, #000, #fff, 18%)");
+        // Pick the text color against each button state's fill to maintain 4.5:1 contrast.
+        btnOpen.putClientProperty("FlatLaf.style", String.join("; ",
+                "default.foreground: contrast($Button.default.background, #000, #fff, 18%)",
+                "default.hoverForeground: contrast($Button.default.hoverBackground, #000, #fff, 18%)",
+                "default.pressedForeground: contrast($Button.default.pressedBackground, #000, #fff, 18%)"));
         btnOpen.addActionListener(openComputerAction);
         getRootPane().setDefaultButton(btnOpen);
 

@@ -17,7 +17,6 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -176,9 +175,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         if (frameClock != null) {
             frameClock.close();
             frameClock = null;
@@ -228,12 +226,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(),
+                    applicationApi.getGUI(), this::applySettings);
         }
-        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI(),
-                this::applySettings);
         settingsDialog.setVisible(true);
     }
 

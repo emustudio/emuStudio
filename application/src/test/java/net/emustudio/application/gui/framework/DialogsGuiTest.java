@@ -15,11 +15,13 @@ import java.awt.Robot;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
@@ -49,16 +51,31 @@ public class DialogsGuiTest extends AbstractSwingTest {
         infoTask.get(5, TimeUnit.SECONDS);
 
         FutureTask<Dialogs.Answer> yesTask = startDialogCall(() -> dialogs.ask("Proceed?", "Confirm"));
-        answerOptionPane(waitForWindow(JDialog.class, dialog -> "Confirm".equals(dialog.getTitle())), JOptionPane.YES_OPTION);
+        triggerButton(findButton(waitForWindow(JDialog.class, dialog -> "Confirm".equals(dialog.getTitle())), "Yes"));
         assertEquals(Dialogs.Answer.YES, yesTask.get(5, TimeUnit.SECONDS));
 
         FutureTask<Dialogs.Answer> noTask = startDialogCall(() -> dialogs.ask("Proceed?", "Confirmation"));
-        answerOptionPane(waitForWindow(JDialog.class, dialog -> "Confirmation".equals(dialog.getTitle())), JOptionPane.NO_OPTION);
+        JDialog question = waitForWindow(JDialog.class, dialog -> "Confirmation".equals(dialog.getTitle()));
+        triggerButton(findButton(question, "No"));
         assertEquals(Dialogs.Answer.NO, noTask.get(5, TimeUnit.SECONDS));
 
         FutureTask<Dialogs.Answer> cancelTask = startDialogCall(() -> dialogs.ask("Proceed?", "Cancel"));
-        answerOptionPane(waitForWindow(JDialog.class, dialog -> "Cancel".equals(dialog.getTitle())), JOptionPane.CANCEL_OPTION);
+        triggerButton(findButton(waitForWindow(JDialog.class, dialog -> "Cancel".equals(dialog.getTitle())), "Cancel"));
         assertEquals(Dialogs.Answer.CANCEL, cancelTask.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void questionUsesOnlyTheRequestedButtonsInOrder() throws Exception {
+        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+        FutureTask<Dialogs.Answer> answer = startDialogCall(() -> dialogs.ask("Proceed?", "Custom buttons",
+                Dialogs.Answer.NO, Dialogs.Answer.YES));
+        JDialog dialog = waitForWindow(JDialog.class, window -> "Custom buttons".equals(window.getTitle()));
+        JOptionPane options = findComponent(dialog, JOptionPane.class, pane -> true);
+
+        String[] labels = onEdt(() -> Arrays.stream(options.getOptions()).map(Object::toString).toArray(String[]::new));
+        assertArrayEquals(new String[]{"No", "Yes"}, labels);
+        triggerButton(findButton(dialog, "Yes"));
+        assertEquals(Dialogs.Answer.YES, answer.get(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -191,13 +208,6 @@ public class DialogsGuiTest extends AbstractSwingTest {
         runOnEdt(dialog::dispose);
     }
 
-    private void answerOptionPane(JDialog dialog, Object value) {
-        JOptionPane optionPane = findComponent(dialog, JOptionPane.class, pane -> true);
-        runOnEdt(() -> {
-            optionPane.setValue(value);
-            dialog.dispose();
-        });
-    }
 
     private void approveFileChooser(JDialog dialog, Path file) {
         JFileChooser chooser = findComponent(dialog, JFileChooser.class, component -> true);

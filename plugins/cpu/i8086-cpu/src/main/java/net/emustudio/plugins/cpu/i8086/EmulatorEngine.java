@@ -39,6 +39,8 @@ final class EmulatorEngine {
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
+    private int waitExit;
+    private boolean waiting;
     private int immediateDestination, immediateDeadline;
     private boolean interrupted, trapPending, redirected, repeating, busLocked;
     CpuDebugging debugger;
@@ -59,7 +61,7 @@ final class EmulatorEngine {
         flags = FLAGS_FIXED;
         shadow = 0;
         pendingNonMaskableInterrupt.set(false);
-        halted = trapPending = repeating = busLocked = false;
+        halted = trapPending = repeating = waiting = busLocked = false;
         prefetch.reset(segments[CS], ip);
     }
 
@@ -69,13 +71,15 @@ final class EmulatorEngine {
         if (((address - (segments[CS] << 4)) & ADDRESS_MASK) > 0xffff) segments[CS] = address >>> 4;
         ip = (address - (segments[CS] << 4)) & 0xffff;
         halted = false;
-        repeating = false;
+        repeating = waiting = false;
         prefetch.reset(segments[CS], ip);
     }
 
     boolean stopped() { return halted && !flag(IF) && !trapPending && !pendingNonMaskableInterrupt.get(); }
 
     boolean isRepeating() { return repeating; }
+
+    boolean isWaiting() { return waiting; }
 
     void requestNonMaskableInterrupt() { pendingNonMaskableInterrupt.set(true); }
 
@@ -84,6 +88,7 @@ final class EmulatorEngine {
         if (shadow == STACK_SEGMENT_SHADOW) return false;
         boolean nonMaskable = pendingNonMaskableInterrupt.get() && pendingNonMaskableInterrupt.getAndSet(false);
         if (nonMaskable || trapPending) {
+            waiting = false;
             interrupt(nonMaskable ? 2 : 1);
             finishTiming(50);
             return true;
@@ -96,6 +101,7 @@ final class EmulatorEngine {
         finishDataTransfer(false, false);
         beginDataTransfer();
         finishDataTransfer(false, false);
+        waiting = false;
         interrupt(vector);
         finishTiming(61);
         return true;
@@ -117,6 +123,15 @@ final class EmulatorEngine {
 
     void dispatch() {
         beginTiming();
+        if (waiting) {
+            work(5);
+            waiting = bus.isTestActive();
+            if (!waiting) {
+                ip = waitExit;
+                trapPending = flag(TF);
+            }
+            return;
+        }
         if (halted) {
             for (int i = 0; i < 16; i++) {
                 if (!grantBusCycle()) advanceCycles(1);
@@ -141,7 +156,7 @@ final class EmulatorEngine {
         } finally {
             busLocked = false;
         }
-        trapPending = !interrupted && trace;
+        trapPending = !waiting && !interrupted && trace;
     }
 
     private void beginTiming() {
@@ -213,7 +228,8 @@ final class EmulatorEngine {
         int restart;
         if (narrowBus) {
             int conditionalPrefixClocks = instruction.opcode == 0xeb ? 0 : 4 * instruction.prefixes;
-            restart = timing.stalledOnOperandFetch ? timing.lastByteClock + 10 : timing.firstByteClock + 13 + conditionalPrefixClocks;
+            restart = timing.stalledOnOperandFetch ? timing.lastByteClock + 10
+                    : timing.firstByteClock + 13 + conditionalPrefixClocks;
         } else if (instruction.opcode != 0xeb && !timing.delayedDirectBranch) {
             // The conditional decision leaves enough time to start another sequential fetch.
             workUntil(timing.lastByteClock + 3);
@@ -316,7 +332,8 @@ final class EmulatorEngine {
             operand(word, value);
         } else {
             int writeSetupClocks = 4;
-            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3) && in.prefixes == 0 && !timing.modRmFetchStalled) {
+            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3)
+                    && in.prefixes == 0 && !timing.modRmFetchStalled) {
                 writeSetupClocks--;
             }
             prepareOperandTransfer(writeSetupClocks, false);
@@ -411,7 +428,8 @@ final class EmulatorEngine {
             waitForDataRequest(timing.narrowStoreClock(), 3, false);
         } else {
             int setupClocks = mode == 2 && timing.wideDisplacementAtFetchEnd ? 2 : 3;
-            if (rm == 6 && (mode == 1 && timing.lastByteAtFetchEnd || mode == 2 && timing.wideReadPrefetchMargin == 3)) {
+            if (rm == 6 && (mode == 1 && timing.lastByteAtFetchEnd
+                    || mode == 2 && timing.wideReadPrefetchMargin == 3)) {
                 setupClocks++;
             }
             waitForWideOperandTransfer(setupClocks, false);
@@ -547,7 +565,8 @@ final class EmulatorEngine {
             waitForDataRequest(immediateDeadline, 4, false);
         } else {
             int clocks = timing.wideMoveImmediateClocks(word);
-            waitForDataRequest(timing.lastByteClock + clocks, timing.wideMoveImmediatePrefetchMargin(word, clocks), false);
+            waitForDataRequest(timing.lastByteClock + clocks,
+                    timing.wideMoveImmediatePrefetchMargin(word, clocks), false);
         }
         writeTimedOperand(word, instruction.immediate);
     }
@@ -661,9 +680,23 @@ final class EmulatorEngine {
 
     void I_ESC(boolean word, int start) {
         Instruction in = instruction;
+        int operandAddress = -1;
+        int firstWord = 0;
         if (in.mode != 3) {
-            readTimedOperand(true); // No 8087 installed.
+            firstWord = readTimedOperand(true);
+            operandAddress = physical(effectiveSegment, effectiveOffset);
             work(2);
+        }
+        int modRm = in.mode << 6 | in.reg << 3 | in.rm;
+        bus.escape(in.opcode, modRm, physical(segments[CS], start + in.prefixes), operandAddress, firstWord);
+    }
+
+    void I_WAIT(boolean word, int start) {
+        finishTiming(3 + 2 * instruction.prefixes);
+        waiting = bus.isTestActive();
+        if (waiting) {
+            waitExit = ip;
+            ip = start;
         }
     }
 
@@ -1068,7 +1101,8 @@ final class EmulatorEngine {
         int variableClocks = earlyFault ? 0 : divisionLoopClocks(numerator, denominator, Math.abs(quotient), width);
         if (fault) {
             int beforeInterrupt = !signed ? 17 : (earlyFault ? 27 : word ? 162 : 98) + signClocks;
-            int firstVectorRead = operandClock + beforeInterrupt + variableClocks + (!narrowBus || instruction.mode == 3 ? 1 : 0);
+            int firstVectorRead = operandClock + beforeInterrupt + variableClocks
+                    + (!narrowBus || instruction.mode == 3 ? 1 : 0);
             waitForDataRequest(firstVectorRead);
             if (narrowBus) {
                 interrupt(0);

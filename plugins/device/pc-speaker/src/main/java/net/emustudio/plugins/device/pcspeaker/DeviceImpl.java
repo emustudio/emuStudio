@@ -71,12 +71,15 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
-        if (volumeDialog != null && volumeDialog.isDisplayable()) {
-            volumeDialog.toFront();
-            return;
+        if (volumeDialog == null || !volumeDialog.isDisplayable()) {
+            volumeDialog = createVolumeDialog(parent);
         }
+        volumeDialog.setVisible(true);
+    }
+
+    private DialogBase createVolumeDialog(JFrame parent) {
         var gui = applicationApi.getGUI();
-        volumeDialog = new DialogBase(parent, NAME, false) {
+        return new DialogBase(parent, NAME, false) {
             {
                 buildContent();
             }
@@ -106,18 +109,20 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 return panel;
             }
         };
-        volumeDialog.setVisible(true);
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = createSettingsDialog(parent);
         }
+        settingsDialog.setVisible(true);
+    }
+
+    private DialogBase createSettingsDialog(JFrame parent) {
         var gui = applicationApi.getGUI();
-        settingsDialog = new DialogBase(parent, NAME + " settings", false) {
+        return new DialogBase(parent, NAME + " settings", false) {
             {
                 buildContent();
             }
@@ -137,7 +142,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 return panel;
             }
         };
-        settingsDialog.setVisible(true);
     }
 
     @Override
@@ -170,12 +174,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
-        DialogBase volume = volumeDialog;
-        DialogBase dialog = settingsDialog;
+        if (volumeDialog != null) volumeDialog.dispose();
+        if (settingsDialog != null) settingsDialog.dispose();
         volumeDialog = null;
         settingsDialog = null;
-        if (volume != null) SwingUtilities.invokeLater(volume::dispose);
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         AudioSink closing = sink;
         sink = AudioSink.NULL;
         closing.close();

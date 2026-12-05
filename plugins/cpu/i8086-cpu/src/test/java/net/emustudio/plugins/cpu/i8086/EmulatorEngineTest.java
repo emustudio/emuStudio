@@ -468,6 +468,63 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void waitAdvancesTheBusAndIsRestartedAfterNmi() {
+        TestMemory memory = new TestMemory();
+        memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);
+        memory.load(0x100, 0x9b, 0x40); // WAIT; INC AX
+        memory.load(0x200, 0xcf); // IRET
+        class BusyBus implements Context8086.Bus {
+            boolean busy = true;
+            int elapsed;
+            @Override public boolean isTestActive() { return busy; }
+            @Override public void advance(int clocks) { elapsed += clocks; }
+        }
+        BusyBus bus = new BusyBus();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, bus);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.dispatch();
+        assertEquals(0x100, cpu.address());
+        int before = bus.elapsed;
+        cpu.dispatch();
+        assertEquals(5, bus.elapsed - before);
+        assertEquals(0, cpu.general[0]);
+
+        cpu.requestNonMaskableInterrupt();
+        assertTrue(cpu.doInterrupt(() -> -1));
+        assertEquals(0x200, cpu.address());
+        bus.busy = false;
+        cpu.dispatch(); // IRET
+        assertEquals(0x100, cpu.address());
+        cpu.dispatch(); // WAIT
+        assertEquals(0x101, cpu.address());
+        cpu.dispatch(); // INC AX
+        assertEquals(1, cpu.general[0]);
+    }
+
+    @Test
+    public void escapeSendsRegisterEncodingAndSegmentOverriddenMemoryOperand() {
+        TestMemory memory = new TestMemory();
+        memory.load(0x100, 0xd9, 0xe8, 0x26, 0xdd, 0x46, 0x04); // FLD1; FLD ES:[BP+4]
+        memory.load(0x234, 0x78, 0x56);
+        List<List<Integer>> escapes = new ArrayList<>();
+        Context8086.Bus bus = new Context8086.Bus() {
+            @Override public void escape(int opcode, int modRm, int ip, int operand, int word) {
+                escapes.add(List.of(opcode, modRm, ip, operand, word));
+            }
+        };
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, bus);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.segments[0] = 0x20;
+        cpu.general[5] = 0x30;
+        cpu.dispatch();
+        cpu.dispatch();
+        assertEquals(List.of(List.of(0xd9, 0xe8, 0x100, -1, 0),
+                List.of(0xdd, 0x46, 0x103, 0x234, 0x5678)), escapes);
+    }
+
+    @Test
     public void stackSegmentLoadBlocksNmiUntilTheNextInstructionSetsTheStackPointer() {
         TestMemory memory = new TestMemory();
         memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);

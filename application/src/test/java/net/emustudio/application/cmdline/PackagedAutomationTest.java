@@ -90,6 +90,22 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void altairPresetsInterruptWhenTheTransmitterIsEnabledWhileReady() throws Exception {
+        writeSource("tx-ready-8080.asm", "lxi sp,0ff00h\nmvi a,31h\nei\nout 10h\nhlt\n"
+                + "org 38h\nxra a\nout 10h\nmvi a,'T'\nout 11h\nhlt\n");
+        writeSource("tx-ready-z80.asm", "ld sp,0ff00h\nld a,31h\nim 1\nei\nout (10h),a\nhalt\n"
+                + "org 38h\nxor a\nout (10h),a\nld a,'T'\nout (11h),a\nhalt\n");
+        Files.write(runDir.resolve("adm3A-terminal.in"), new byte[0]);
+
+        normal("--computer-name", ALTAIR, "--input-file", "tx-ready-8080.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "tx-ready-8080.out"));
+        assertArrayEquals(new byte[]{'T'}, read("tx-ready-8080.out"));
+        normal("--computer-name", ALTAIR_Z80, "--input-file", "tx-ready-z80.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "tx-ready-z80.out"));
+        assertArrayEquals(new byte[]{'T'}, read("tx-ready-z80.out"));
+    }
+
+    @Test
     public void bundledComputers() throws Exception {
         Map<String, Scenario> cases = Map.of(
                 BRAIN_DUCK, this::brainDuck,
@@ -361,6 +377,22 @@ public class PackagedAutomationTest {
         int exitCode = await(launcher);
         assertEquals(console(), 0, exitCode);
         assertArrayEquals(read("video.hex"), read("standalone.hex"));
+    }
+
+    @Test
+    public void ibmXtDetectsAndExercisesTheOptional8087() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-8087.asm")) {
+            Files.copy(source, runDir.resolve("diagnostic.asm"));
+        }
+        for (boolean enabled : new boolean[]{true, false}) {
+            String screen = "8087-" + enabled + ".txt";
+            normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
+                    "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                    "--set", "device:i8087.enabled=" + enabled,
+                    "--set", file("device:pc-video.screenTextFileName", screen));
+            assertTrue(console(), Files.readString(runDir.resolve(screen)).startsWith(enabled ? "P" : "A"));
+        }
     }
 
     private void checkFloppyBoot(String display, String imageKey) throws Exception {

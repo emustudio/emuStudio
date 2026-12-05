@@ -124,9 +124,13 @@ public class UART {
         DeviceContext<Byte, Byte> tmpDevice = device;
         if (tmpDevice != null) {
             tmpDevice.writeData(0, data);
-            if (interruptsSupported && outputInterruptEnabled && cpu.isInterruptSupported()) {
-                cpu.signalInterrupt(outputRstInterrupt);
-            }
+            signalOutputInterrupt();
+        }
+    }
+
+    private void signalOutputInterrupt() {
+        if (interruptsSupported && outputInterruptEnabled && cpu.isInterruptSupported()) {
+            cpu.signalInterrupt(outputRstInterrupt);
         }
     }
 
@@ -162,7 +166,11 @@ public class UART {
             // On the 88-2SIO, bits 1 and 0 select the clock divider or master reset.
             boolean masterReset = (status & 0x03) == 0x03;
             inputInterruptEnabled = !masterReset && (status & 0x80) != 0;
+            boolean wasOutputEnabled = outputInterruptEnabled;
             outputInterruptEnabled = !masterReset && (status & 0x60) == 0x20;
+            if (!wasOutputEnabled && (getStatus() & XMITTER_BUFFER_EMPTY) != 0) {
+                signalOutputInterrupt();
+            }
         } else {
             inputInterruptEnabled = (status & 1) == 1;
             outputInterruptEnabled = (status & 2) == 2;

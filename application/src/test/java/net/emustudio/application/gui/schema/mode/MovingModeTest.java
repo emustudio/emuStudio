@@ -296,7 +296,7 @@ public class MovingModeTest {
         ConnectionLine line = mock(ConnectionLine.class);
         P point = P.of(40, 50);
         when(schema.getElementByBorderPoint(any(Point.class))).thenReturn(borderElement, (Element) null);
-        when(borderElement.crossesBottomBorder(any(Point.class))).thenReturn(true);
+        when(borderElement.borderAt(any(Point.class))).thenReturn(Element.Border.BOTTOM);
         when(schema.getConnectionLines()).thenReturn(Collections.singletonList(line), Collections.emptyList());
         when(line.getPoints()).thenReturn(Collections.singletonList(point));
         when(line.findPoint(any(Point.class))).thenReturn(point);

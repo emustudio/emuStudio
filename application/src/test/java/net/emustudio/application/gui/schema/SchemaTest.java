@@ -20,14 +20,53 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.awt.*;
+import java.awt.event.MouseEvent;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
+import static net.emustudio.application.gui.schema.SchemaTestSupport.mouseEvent;
 import static org.junit.Assert.*;
 
 public class SchemaTest {
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void resizingAComponentSurvivesRepaintAndReopening() throws Exception {
+        AppSettings settings = SchemaTestSupport.createAppSettings(false, 10);
+        Rectangle resized;
+        Path path = temporaryFolder.getRoot().toPath().resolve("schema-resize.toml");
+        Graphics2D graphics = SchemaTestSupport.createGraphics();
+        try {
+            try (ComputerConfig config = ComputerConfig.create("Schema resize", path)) {
+                Schema schema = new Schema(config, settings);
+                schema.addDeviceElement(new Point(200, 200), "ibm-xt-board.jar");
+                DrawingPanel panel = new DrawingPanel(schema);
+                Element device = schema.getAllElements().get(0);
+                panel.paintComponent(graphics);
+
+                Rectangle original = device.getRectangle();
+                int right = original.x + original.width;
+                int middle = device.getY();
+                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, right - 2, middle));
+                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, right + 38, middle));
+                panel.paintComponent(graphics);
+                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, right + 38, middle));
+
+                resized = new Rectangle(original.x, original.y, original.width + 40, original.height);
+                assertEquals(resized, device.getRectangle());
+                schema.save();
+            }
+            try (ComputerConfig config = ComputerConfig.load(path)) {
+                Schema reopened = new Schema(config, settings);
+                reopened.measure(graphics);
+                assertEquals(resized, reopened.getAllElements().get(0).getRectangle());
+            }
+        } finally {
+            graphics.dispose();
+        }
+    }
 
     @Test
     public void savePersistsElementsConnectionsAndGridSnapping() throws Exception {
