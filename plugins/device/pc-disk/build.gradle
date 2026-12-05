@@ -1,0 +1,20 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+dependencies {
+  deviceLib project(':plugins:device:pc-pic')
+  deviceLib project(':plugins:device:pc-dma')
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+
+processResources {
+  from("$rootDir/resources/icons/memory") {
+    include 'disk-empty.png', 'disk-empty@2x.png', 'disk-mounted.png', 'disk-mounted@2x.png'
+    into 'net/emustudio/plugins/device/pcdisk/gui/icons'
+  }
+  from("$rootDir/resources/icons/status") {
+    include 'red-indicator.png', 'red-indicator@2x.png', 'green-indicator.png', 'green-indicator@2x.png'
+    into 'net/emustudio/plugins/device/pcdisk/gui/icons'
+  }
+}
