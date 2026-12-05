@@ -87,8 +87,6 @@ On Linux, build and launch it with:
 application/build/native/linux/emuStudio/bin/emuStudio
 ```
 
-On Sway with XWayland, set `_JAVA_AWT_WM_NONREPARENTING=1` in the environment before launching the GUI.
-
 On Windows, run:
 
 ```powershell

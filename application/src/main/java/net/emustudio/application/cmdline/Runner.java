@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
@@ -85,10 +86,29 @@ public class Runner implements Callable<Integer> {
             @Override
             protected List<Object> handle(CommandLine.ParseResult result) {
                 runner.validateOptions(result);
+                CommandLine.ParseResult selected = result.hasSubcommand() ? result.subcommand() : result;
+                if (runner.opensGui(selected)) {
+                    CommandLine command = selected.commandSpec().commandLine();
+                    try {
+                        OptionalInt exitCode = SwayGuiLauncher.relaunchIfNeeded(result.originalArgs());
+                        if (exitCode.isPresent()) {
+                            command.setExecutionResult(exitCode.getAsInt());
+                            return List.of(exitCode.getAsInt());
+                        }
+                    } catch (IOException e) {
+                        throw new CommandLine.ExecutionException(command, "Could not start emuStudio on Sway", e);
+                    }
+                }
                 return super.handle(result);
             }
         });
         return cmdline;
+    }
+
+    private boolean opensGui(CommandLine.ParseResult selected) {
+        Object command = selected.commandSpec().userObject();
+        return command == this ? !listConfigs
+                : command instanceof AutomationCommand && ((AutomationCommand) command).opensGui();
     }
 
     private void validateOptions(CommandLine.ParseResult result) {
