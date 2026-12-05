@@ -93,15 +93,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
-        }
         Map<String, DiskDrive> namedDrives = new LinkedHashMap<>();
         for (int i = 0; i < drives.length; i++) namedDrives.put(driveName(i), drives[i]);
         var channels = new ControllerChannels(settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
-        settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(), applicationApi.getDialogs(),
-                namedDrives, channels);
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
+                    applicationApi.getDialogs(), namedDrives, channels);
+        }
         settingsDialog.setVisible(true);
     }
 
@@ -118,9 +116,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         StatusDialog window = status;
         status = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);
-        SettingsDialog settingsWindow = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (settingsWindow != null) SwingUtilities.invokeLater(settingsWindow::dispose);
         for (DiskDrive drive : drives) drive.close();
     }
 }

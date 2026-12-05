@@ -42,11 +42,9 @@ public class SettingsAction extends AbstractAction {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, memory, context, table, settings, dialogs, gui);
         }
-        settingsDialog = new SettingsDialog(parent, memory, context, table, settings, dialogs, gui);
         settingsDialog.setVisible(true);
     }
 }

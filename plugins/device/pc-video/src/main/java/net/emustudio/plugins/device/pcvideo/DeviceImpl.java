@@ -82,19 +82,16 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
         }
-        settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
         settingsDialog.setVisible(true);
     }
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         DisplayWindow window = display;
         display = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);

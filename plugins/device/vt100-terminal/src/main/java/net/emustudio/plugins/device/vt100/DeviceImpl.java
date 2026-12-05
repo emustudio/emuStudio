@@ -91,9 +91,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        SettingsDialog dialog = settingsDialog;
+        if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         terminalSettings.destroy();
         keyboard.close();
         if (terminalGUI != null) {
@@ -105,11 +104,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        if (settingsDialog != null && settingsDialog.isDisplayable()) {
-            settingsDialog.toFront();
-            return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, terminalSettings, applicationApi.getDialogs(),
+                    applicationApi.getGUI());
         }
-        settingsDialog = new SettingsDialog(parent, terminalSettings, applicationApi.getDialogs(), applicationApi.getGUI());
         settingsDialog.setVisible(true);
     }
 
