@@ -45,6 +45,15 @@ public interface Context8086 extends CPUContext {
      */
     interface Bus {
         /**
+         * Deliver an ESC instruction and the CPU's dummy word read, if any.
+         * An operand address of -1 indicates a register form.
+         */
+        default void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) { }
+
+        /** Sample TEST during a CPU WAIT. True means the CPU must keep waiting. */
+        default boolean isTestActive() { return false; }
+
+        /**
          * Sample one I/O byte at the end of T3 or the last READY wait state, before T4.
          * <p>
          * A word {@code IN} reads {@code port} (low byte) and then {@code (port + 1) & 0xffff}

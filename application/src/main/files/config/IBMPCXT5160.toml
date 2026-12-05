@@ -121,6 +121,22 @@ name = "IBM PC/XT (5160)"
     [DEVICE.settings]
         firmwareFileName = "xt-bios.bin"
 
+[[DEVICE]]
+    schemaPoint = "720,80"
+    path = "i8087.jar"
+    name = "i8087"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        enabled = false
+
+[[connections]]
+    bidirectional = false
+    from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
+    points = ["310,170", "720,170"]
+
 [[connections]]
     bidirectional = false
     from = "550e350c-37da-4c94-98ae-f39c70eedb6f"

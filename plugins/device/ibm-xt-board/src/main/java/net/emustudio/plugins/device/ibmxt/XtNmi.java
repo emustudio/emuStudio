@@ -4,13 +4,14 @@ package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 
-/** The two PPI error latches and the global NMI enable at port A0h. */
+/** The PPI error latches, 8087 interrupt input, and NMI enable at port A0h. */
 final class XtNmi implements XtCheckContext {
     private static final int RAM_PARITY = 0x80;
     private static final int IO_CHANNEL_CHECK = 0x40;
 
     private final Runnable signalCpu;
     private boolean enabled;
+    private boolean coprocessorInterrupt;
     private int inhibitedChecks;
     private int latchedChecks;
 
@@ -21,14 +22,20 @@ final class XtNmi implements XtCheckContext {
     @Override public String getName() { return "IBM PC/XT parity and channel checks"; }
 
     synchronized void reset() {
-        enabled = false;
+        enabled = coprocessorInterrupt = false;
         inhibitedChecks = latchedChecks = 0;
     }
 
     synchronized void setEnabled(boolean enabled) {
-        boolean risingEdge = enabled && !this.enabled && latchedChecks != 0;
+        boolean previous = lineActive();
         this.enabled = enabled;
-        if (risingEdge) signalCpu.run();
+        signalRisingEdge(previous);
+    }
+
+    synchronized void setCoprocessorInterrupt(boolean asserted) {
+        boolean previous = lineActive();
+        coprocessorInterrupt = asserted;
+        signalRisingEdge(previous);
     }
 
     synchronized void setPortB(int portB) {
@@ -44,8 +51,16 @@ final class XtNmi implements XtCheckContext {
     @Override public void signalIoChannelCheck() { latch(IO_CHANNEL_CHECK); }
 
     private synchronized void latch(int check) {
-        boolean risingEdge = enabled && latchedChecks == 0;
+        boolean previous = lineActive();
         latchedChecks |= check & ~inhibitedChecks;
-        if (risingEdge && latchedChecks != 0) signalCpu.run();
+        signalRisingEdge(previous);
+    }
+
+    private boolean lineActive() {
+        return enabled && (latchedChecks != 0 || coprocessorInterrupt);
+    }
+
+    private void signalRisingEdge(boolean previous) {
+        if (!previous && lineActive()) signalCpu.run();
     }
 }

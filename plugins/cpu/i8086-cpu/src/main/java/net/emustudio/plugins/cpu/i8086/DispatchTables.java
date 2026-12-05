@@ -42,7 +42,7 @@ final class DispatchTables {
         handlers[0x90] = EmulatorEngine::I_NOP;
         fill(handlers, 0x91, 0x98, EmulatorEngine::I_XCHG);
         set(handlers, 0x98, EmulatorEngine::I_CBW, EmulatorEngine::I_CWD, EmulatorEngine::I_CALL_FAR_IMM,
-                EmulatorEngine::I_NOP, EmulatorEngine::I_PUSHF, EmulatorEngine::I_POPF,
+                EmulatorEngine::I_WAIT, EmulatorEngine::I_PUSHF, EmulatorEngine::I_POPF,
                 EmulatorEngine::I_SAHF, EmulatorEngine::I_LAHF);
         fill(handlers, 0xa0, 0xa2, EmulatorEngine::I_MOV_ACC_MEM);
         fill(handlers, 0xa2, 0xa4, EmulatorEngine::I_MOV_MEM_ACC);

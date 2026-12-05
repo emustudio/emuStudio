@@ -29,6 +29,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     private MemoryContext<Byte> memory;
     private volatile Context8086.Bus bus = OPEN_BUS;
     private CpuDebugging debugger;
+    private boolean observingWait;
     private Decoder decoder;
     private JPanel statusPanel;
     private volatile int frequencyKhz;
@@ -78,6 +79,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
 
     @Override
     protected void resetInternal(int location) {
+        finishObservedWait(false);
         processor.reset();
         interruptVector.set(-1);
         if (location > 0) processor.goTo(location & EmulatorEngine.ADDRESS_MASK);
@@ -86,6 +88,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     @Override
     protected boolean setInstructionLocationInternal(int location) {
         if (location < 0 || location > EmulatorEngine.ADDRESS_MASK) return false;
+        finishObservedWait(false);
         processor.goTo(location);
         return true;
     }
@@ -109,13 +112,15 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     private RunState cycle(boolean running) {
         if (processor.stopped()) return RunState.STATE_STOPPED_NORMAL;
         if (processor.doInterrupt(() -> interruptVector.getAndSet(-1))) {
+            finishObservedWait(false);
             elapsed(running);
             return RunState.STATE_RUNNING;
         }
-        if (processor.halted) {
+        if (processor.halted || processor.isWaiting()) {
             processor.dispatch();
             elapsed(running);
-            return RunState.STATE_RUNNING;
+            return !processor.isWaiting() && finishObservedWait(true)
+                    ? RunState.STATE_STOPPED_BREAK : RunState.STATE_RUNNING;
         }
         boolean observing = debugger.active();
         if (observing && !debugger.begin()) return RunState.STATE_STOPPED_BREAK;
@@ -124,12 +129,19 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         try {
             processor.dispatch();
             elapsed(running);
+            observingWait = observing && processor.isWaiting();
             completed = true;
         } finally {
-            stop = observing && debugger.end(completed);
+            stop = observing && !observingWait && debugger.end(completed);
         }
         if (processor.stopped()) return RunState.STATE_STOPPED_NORMAL;
         return stop ? RunState.STATE_STOPPED_BREAK : RunState.STATE_RUNNING;
+    }
+
+    private boolean finishObservedWait(boolean completed) {
+        if (!observingWait) return false;
+        observingWait = false;
+        return debugger.end(completed);
     }
 
     private void elapsed(boolean running) {
@@ -174,6 +186,10 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
             if (bus == previous) bus = OPEN_BUS;
         }
         @Override public int readPort(int port) { return bus.readPort(port); }
+        @Override public void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
+            bus.escape(opcode, modRm, instructionAddress, operandAddress, firstWord);
+        }
+        @Override public boolean isTestActive() { return bus.isTestActive(); }
         @Override public void writePort(int port, int value) { bus.writePort(port, value); }
         @Override public int ioWaitStates() { return bus.ioWaitStates(); }
         @Override public int acknowledgeInterrupt() { return bus.acknowledgeInterrupt(); }

@@ -4,12 +4,14 @@ package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -410,6 +412,7 @@ public class DeviceImplTest {
         expect(pool.get(PLUGIN_ID, DmaContext.class)).andReturn(dma);
         expect(pool.get(PLUGIN_ID, FloppyContext.class)).andReturn(floppy);
         expect(pool.get(PLUGIN_ID, SpeakerContext.class)).andReturn(speaker);
+        expect(pool.get(PLUGIN_ID, Coprocessor8087.class)).andThrow(new ContextNotFoundException("No 8087 installed"));
         expect(disk.optionRom()).andReturn(optionRom);
         expect(video.memoryAddress()).andReturn(0xb8000);
         expect(video.memorySize()).andReturn(0x4000);

@@ -30,6 +30,15 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 
 Bundled computer config files live in [`application/src/main/files/config`](application/src/main/files/config).
 
+The IBM PC/XT (5160) includes an optional Intel 8087 device, disabled by default.
+Select **Install Intel 8087** in the device settings and reopen the virtual computer.
+You can also set `enabled = true` in the `i8087` section of `IBMPCXT5160.toml` or pass
+`--set device:i8087.enabled=true` to automation. Open the device window to inspect
+the stack, control and status words, and exceptions.
+
+The 8087 uses guest clocks for BUSY and memory transfers. Instruction timings and
+transcendental results are approximations of the original chip.
+
 ## Getting started
 
 [Download a stable release](https://www.emustudio.net/download/) or [build a native application image](#building-and-contributing).

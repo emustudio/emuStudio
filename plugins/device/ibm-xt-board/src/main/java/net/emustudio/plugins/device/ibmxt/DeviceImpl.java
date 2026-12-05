@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
@@ -11,6 +13,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -61,6 +64,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             VideoContext video = pool.get(pluginID, VideoContext.class);
             memory.attach(backing, video, firmware, optionRom);
             board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0, nmi);
+            board.connectCoprocessor(findCoprocessor(pool), memory);
             configureRam(ramKiB);
             if (isGuiSupported()) {
                 XtKeyboardInput input = new XtKeyboardInput(board.keyboard);
@@ -72,6 +76,15 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         } catch (IOException | RuntimeException error) {
             destroy();
             throw new PluginInitializationException("IBM PC/XT: " + error.getMessage(), error);
+        }
+    }
+
+    private Coprocessor8087 findCoprocessor(ContextPool pool) {
+        try {
+            Coprocessor8087 coprocessor = pool.get(pluginID, Coprocessor8087.class);
+            return coprocessor.isInstalled() ? coprocessor : null;
+        } catch (ContextNotFoundException absent) {
+            return null;
         }
     }
 
