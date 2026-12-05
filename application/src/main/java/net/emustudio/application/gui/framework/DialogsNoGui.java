@@ -12,6 +12,7 @@ import java.awt.Component;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 public class DialogsNoGui implements Dialogs {
     private final static Logger LOGGER = LoggerFactory.getLogger(DialogsNoGui.class);
@@ -31,14 +32,15 @@ public class DialogsNoGui implements Dialogs {
     }
 
     @Override
-    public Answer ask(String message, String title) {
+    public Answer ask(String message, String title, Answer... buttons) {
         LOGGER.warn("Cannot ask without GUI, assuming cancel: {}", formatMessage(title, message));
         return Answer.CANCEL;
     }
 
     @Override
-    public Optional<JDialog> createConfirmation(Component owner, String title, Object content, int messageType,
-                                                Runnable onConfirm) {
+    public Optional<JDialog> ask(Component owner, Object message, String title, int messageType,
+                                 Consumer<Answer> onAnswer, Answer... buttons) {
+        onAnswer.accept(Answer.CANCEL);
         return Optional.empty();
     }
 

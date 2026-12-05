@@ -181,13 +181,14 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void showBindings(Component parent) {
-        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
-            bindingsDialog = createBindingsDialog(parent).orElse(null);
+        if (bindingsDialog != null && bindingsDialog.isDisplayable()) {
+            bindingsDialog.setVisible(true);
+            return;
         }
-        if (bindingsDialog != null) bindingsDialog.setVisible(true);
+        bindingsDialog = askForBindings(parent).orElse(null);
     }
 
-    private Optional<JDialog> createBindingsDialog(Component parent) {
+    private Optional<JDialog> askForBindings(Component parent) {
         JPanel panel = gui.panel("insets 0", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
@@ -212,14 +213,15 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        return dialogs.createConfirmation(parent, title, panel, JOptionPane.PLAIN_MESSAGE, () -> {
+        return dialogs.ask(parent, panel, title, JOptionPane.PLAIN_MESSAGE, answer -> {
+            if (answer != Dialogs.Answer.OK) return;
             try {
                 setKeys(bindings);
             } catch (CannotUpdateSettingException e) {
                 LOGGER.error("Could not save Kempston key bindings", e);
                 dialogs.showError("Could not save Kempston key bindings.", title);
             }
-        });
+        }, Dialogs.Answer.OK, Dialogs.Answer.CANCEL);
     }
 
     void closeBindings() {

@@ -8,6 +8,7 @@ import org.junit.Test;
 import javax.swing.JOptionPane;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -33,7 +34,10 @@ public class NoDialogsGuiTest {
         assertFalse(dialogs.readString("value", "Title", "initial").isPresent());
         assertFalse(dialogs.readDouble("value", "Title", 1.5).isPresent());
         assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title"));
-        assertFalse(dialogs.createConfirmation(null, "Title", "confirm", JOptionPane.PLAIN_MESSAGE,
-                () -> { throw new AssertionError("Confirmed in headless mode"); }).isPresent());
+        assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title", Dialogs.Answer.OK));
+        AtomicReference<Dialogs.Answer> answer = new AtomicReference<>();
+        assertFalse(dialogs.ask(null, "confirm", "Title", JOptionPane.PLAIN_MESSAGE, answer::set,
+                Dialogs.Answer.OK).isPresent());
+        assertEquals(Dialogs.Answer.CANCEL, answer.get());
     }
 }
