@@ -46,7 +46,7 @@ ext.libs = [
 ]
 
 allprojects {
-  version = '0.50'
+  version = '0.52-SNAPSHOT'
 
   configurations {
     compilerLib
