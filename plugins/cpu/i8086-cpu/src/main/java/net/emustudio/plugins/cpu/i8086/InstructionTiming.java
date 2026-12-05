@@ -9,6 +9,7 @@ final class InstructionTiming {
     private final Instruction instruction;
     private final PrefetchQueue prefetch;
     private final boolean narrowBus;
+    private final int twoClockDecodeMask;
     int firstByteClock, lastByteClock;
     boolean stalledOnOperandFetch, lastByteStalled, modRmFetchStalled, delayedDirectBranch, loopOpcodeStalled;
     boolean lastByteAtFetchEnd, wideDisplacementAtFetchEnd;
@@ -20,6 +21,7 @@ final class InstructionTiming {
         this.instruction = instruction;
         this.prefetch = prefetch;
         this.narrowBus = narrowBus;
+        twoClockDecodeMask = narrowBus ? TWO_CLOCK_DECODE : TWO_CLOCK_DECODE | SHORT_BRANCH;
     }
 
     int decodeByte(int index, int value, int clock, boolean stalled, boolean queueWasFull) {
@@ -66,8 +68,8 @@ final class InstructionTiming {
         return (opcodeTiming & ALU_MEMORY_READ) == 0 ? clock : clock - 1;
     }
 
-    static boolean isShortBranch(int opcode) {
-        return opcode == 0xeb || (opcode & 0xe0) == 0x60;
+    boolean isShortBranch() {
+        return (opcodeTiming & SHORT_BRANCH) != 0;
     }
 
     int farImmediateClock() {
@@ -184,13 +186,12 @@ final class InstructionTiming {
             loopOpcodeStalled = lastByteStalled;
             return 4;
         }
-        if (!narrowBus && isShortBranch(opcode)) return 2;
-        return (opcodeTiming & TWO_CLOCK_DECODE) != 0 || (opcode & 0xfc) == 0xa0 ? 2 : 1;
+        return (opcodeTiming & twoClockDecodeMask) != 0 ? 2 : 1;
     }
 
     private int operandDecodeClocks(int index, int value) {
         if ((opcodeTiming & LOOP_TIMING) != 0) return 0;
-        if (!narrowBus && isShortBranch(instruction.opcode)) {
+        if (!narrowBus && isShortBranch()) {
             // A new sequential fetch starting with the displacement delays the redirect.
             delayedDirectBranch = prefetch.canStartFetch();
         }

@@ -27,6 +27,7 @@ final class EmulatorTables {
     static final int DIRECT_TRANSFER = 0x200;
     static final int LOOP_TIMING = 0x400;
     static final int CONTROL_GROUP = 0x800;
+    static final int SHORT_BRANCH = 0x1000;
 
     /** Timing flags indexed by the decoded opcode. */
     static final short[] OPCODE_TIMING = {
@@ -136,6 +137,12 @@ final class EmulatorTables {
         /* E0 */  1,  1,  1,  1,  1,  1,  1,  1,  2,  2,  4,  1,  0,  0,  0,  0,
         /* F0 */  0,  0,  0,  0,  0,  0,  8,  8,  0,  0,  0,  0,  0,  0,  8,  8,
     };
+
+    static {
+        for (int opcode = 0x60; opcode < 0x80; opcode++) OPCODE_TIMING[opcode] |= SHORT_BRANCH;
+        OPCODE_TIMING[0xeb] |= SHORT_BRANCH;
+        for (int opcode = 0xa0; opcode <= 0xa3; opcode++) OPCODE_TIMING[opcode] |= TWO_CLOCK_DECODE;
+    }
 
     private EmulatorTables() { }
 }

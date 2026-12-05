@@ -133,7 +133,7 @@ final class EmulatorEngine {
             int opcode = instruction.opcode;
             busLocked = instruction.lock || (opcode & 0xfe) == 0x86 && instruction.mode != 3;
             DispatchTables.OPCODES[opcode].run(this, (opcode & 1) != 0, start);
-            if (redirected && InstructionTiming.isShortBranch(opcode)) {
+            if (redirected && timing.isShortBranch()) {
                 finishShortBranch();
             } else if (timing.usesCompletionBudget()) {
                 finishTiming(timing.completionBudget() + addressingClocks + extraClocks);
