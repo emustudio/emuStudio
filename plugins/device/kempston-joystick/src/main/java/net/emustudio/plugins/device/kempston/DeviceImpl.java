@@ -10,7 +10,6 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumDisplay;
 
 import javax.swing.JFrame;
 
@@ -23,25 +22,18 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
     private final KempstonJoystick joystick;
     private ZxSpectrumBus bus;
-    private KempstonControls controls;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        joystick = new KempstonJoystick(settings);
+        joystick = new KempstonJoystick(settings, applicationApi.getDialogs(), applicationApi.getGUI());
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        var contexts = applicationApi.getContextPool();
-        bus = contexts.get(pluginID, ZxSpectrumBus.class);
-        SpectrumDisplay display = guiSupported ? contexts.get(pluginID, SpectrumDisplay.class) : null;
+        bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
         if (!bus.attachDevice(KempstonJoystick.PORT, joystick, address -> true, address -> false)) {
             throw new PluginInitializationException("Cannot attach Kempston joystick to port 0x1F");
-        }
-        if (display != null) {
-            controls = new KempstonControls(joystick, applicationApi.getDialogs(), applicationApi.getGUI());
-            display.setInputAccessory(controls);
         }
     }
 
@@ -55,12 +47,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public boolean isShowSettingsSupported() {
-        return controls != null;
+        return guiSupported && bus != null;
     }
 
     @Override
     public void showSettings(JFrame parent) {
-        controls.showBindings(parent);
+        joystick.showBindings(parent);
     }
 
     @Override

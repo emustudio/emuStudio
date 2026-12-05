@@ -10,7 +10,6 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumDisplay.InputAccessory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +22,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
 import static javax.swing.Action.SMALL_ICON;
@@ -44,20 +44,20 @@ public class DisplayWindow extends DialogBase {
     private final GUI gui;
     private final KeyboardCanvas keyboardCanvas;
     private final KeyboardDispatcher keyboardDispatcher;
-    private final InputAccessory inputAccessory;
+    private final JToolBar toolbar;
     private RecordingControls recordingControls;
 
     private volatile RecordingSession recordingSession;
 
-    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui, InputAccessory inputAccessory) {
+    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui) {
         super(parent, "ZX Spectrum", false);
         this.gui = gui;
         this.ula = Objects.requireNonNull(ula);
         this.profile = Objects.requireNonNull(profile);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.inputAccessory = inputAccessory;
         this.keyboardCanvas = new KeyboardCanvas(profile, 0);
         this.canvas = new DisplayCanvas(ula, profile, keyboardCanvas);
+        this.toolbar = gui.toolBar();
 
         buildContent();
         addWindowListener(new WindowAdapter() {
@@ -75,9 +75,6 @@ public class DisplayWindow extends DialogBase {
 
         keyboardDispatcher.addOnKeyListener(keyboardCanvas);
         keyboardDispatcher.addOnKeyListener(ula);
-        if (inputAccessory != null) {
-            keyboardDispatcher.setKeyInterceptor(inputAccessory::onKeyEvent);
-        }
     }
 
     @Override
@@ -96,9 +93,6 @@ public class DisplayWindow extends DialogBase {
         canvas.close();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboardDispatcher);
         keyboardDispatcher.close();
-        if (inputAccessory != null) {
-            inputAccessory.releaseInput();
-        }
     }
 
     @Override
@@ -138,16 +132,9 @@ public class DisplayWindow extends DialogBase {
         });
         recordingControls = new RecordingControls(dialogs, btnRecord, RECORD_ICON, STOP_RECORDING_ICON);
 
-        JToolBar toolbar = gui.toolBar();
         toolbar.add(btnKeyboard);
         toolbar.add(btnVolume);
         toolbar.add(btnRecord);
-        if (inputAccessory != null) {
-            inputAccessory.addControls(this, toolbar, () -> {
-                keyboardCanvas.releaseMouseKeys(ula);
-                ula.resetKeyboard();
-            });
-        }
 
         JPanel bottomBar = gui.panel("insets 0", "[pref!]push", "[]");
         bottomBar.setBorder(new BevelBorder(BevelBorder.LOWERED));
@@ -161,6 +148,17 @@ public class DisplayWindow extends DialogBase {
 
     public DisplayCanvas getCanvas() {
         return canvas;
+    }
+
+    public void addInputControls(KeyboardDispatcher.OnKeyListener interceptor,
+                                 BiConsumer<JToolBar, Runnable> addControls) {
+        keyboardDispatcher.setKeyInterceptor(interceptor);
+        addControls.accept(toolbar, this::releaseKeyboard);
+    }
+
+    private void releaseKeyboard() {
+        keyboardCanvas.releaseMouseKeys(ula);
+        ula.resetKeyboard();
     }
 
     private void startRecording() {

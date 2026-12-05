@@ -2,17 +2,29 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston;
 
+import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import javax.swing.*;
+import java.awt.Component;
+import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
-final class KempstonJoystick implements DeviceContext<Integer, Integer> {
+final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
     static final int PORT = 0x1F;
+    private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
 
     enum Control {
         RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
@@ -38,18 +50,26 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer> {
 
     private final PluginSettings settings;
     private final Path gamepadDirectory;
+    private final Dialogs dialogs;
+    private final GUI gui;
     private final Map<Control, Integer> keys = new EnumMap<>(Control.class);
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
 
-    KempstonJoystick(PluginSettings settings) {
-        this(settings, LinuxGamepad.defaultDirectory());
+    KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
+        this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
     }
 
     KempstonJoystick(PluginSettings settings, Path gamepadDirectory) {
+        this(settings, gamepadDirectory, null, null);
+    }
+
+    private KempstonJoystick(PluginSettings settings, Path gamepadDirectory, Dialogs dialogs, GUI gui) {
         this.settings = settings;
         this.gamepadDirectory = gamepadDirectory;
+        this.dialogs = dialogs;
+        this.gui = gui;
         for (Control control : Control.values()) {
             keys.put(control, settings.getInt(control.setting()).orElse(control.defaultKey));
         }
@@ -116,4 +136,79 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer> {
     @Override public Class<Integer> getReadType() { return Integer.class; }
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "Kempston joystick"; }
+
+    @Override
+    public void windowOpened(WindowEvent windowEvent) {
+        if (!(windowEvent.getWindow() instanceof DisplayWindow)) {
+            return;
+        }
+        DisplayWindow display = (DisplayWindow) windowEvent.getWindow();
+        JToggleButton mode = new JToggleButton("Kempston");
+        mode.setToolTipText("Toggle between Kempston joystick and Spectrum keyboard input");
+        mode.setFocusable(false);
+        display.addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowGainedFocus(WindowEvent event) {
+                setActive(mode.isSelected());
+            }
+
+            @Override
+            public void windowLostFocus(WindowEvent event) {
+                setActive(false);
+            }
+        });
+        JButton bindKeys = new JButton("Bind keys…");
+        bindKeys.setToolTipText("Change Kempston joystick keys");
+        bindKeys.setFocusable(false);
+        bindKeys.addActionListener(event -> showBindings(display));
+        display.addInputControls(this::onKeyEvent, (toolbar, releaseKeyboard) -> {
+            mode.addActionListener(event -> {
+                releaseKeyboard.run();
+                setActive(mode.isSelected() && display.isFocused());
+            });
+            toolbar.addSeparator();
+            toolbar.add(mode);
+            toolbar.add(bindKeys);
+        });
+    }
+
+    @Override
+    public void windowClosed(WindowEvent event) {
+        setActive(false);
+    }
+
+    void showBindings(Component parent) {
+        JPanel panel = gui.panel("insets 0", "[][grow]", "");
+        panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
+        Map<Control, Integer> bindings = new EnumMap<>(Control.class);
+        for (Control control : Control.values()) {
+            int currentKey = getKey(control);
+            bindings.put(control, currentKey);
+            JTextField field = new JTextField(KeyEvent.getKeyText(currentKey), 12);
+            field.setEditable(false);
+            field.addKeyListener(new KeyAdapter() {
+                @Override
+                public void keyPressed(KeyEvent event) {
+                    if (event.getKeyCode() != KeyEvent.VK_UNDEFINED) {
+                        bindings.put(control, event.getKeyCode());
+                        field.setText(KeyEvent.getKeyText(event.getKeyCode()));
+                        event.consume();
+                    }
+                }
+            });
+            JLabel label = new JLabel(control.label);
+            label.setLabelFor(field);
+            panel.add(label);
+            panel.add(field, "growx, wrap");
+        }
+        if (JOptionPane.showConfirmDialog(parent, panel, "Kempston keys", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                setKeys(bindings);
+            } catch (CannotUpdateSettingException e) {
+                LOGGER.error("Could not save Kempston key bindings", e);
+                dialogs.showError("Could not save Kempston key bindings.", "Kempston keys");
+            }
+        }
+    }
 }
