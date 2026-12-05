@@ -22,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
     private final List<OnKeyListener> onKeyListeners = new CopyOnWriteArrayList<>();
     private final FocusCheck focusCheck;
+    private volatile OnKeyListener keyInterceptor;
 
     public interface OnKeyListener {
 
@@ -49,7 +50,8 @@ public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
                 return true;
             }
             // Also check if the focused window is a child of the target window (e.g. popup menus)
-            return focusedWindow != null && SwingUtilities.isDescendingFrom(focusedWindow, targetWindow);
+            return focusedWindow != null && !(focusedWindow instanceof Dialog)
+                    && SwingUtilities.isDescendingFrom(focusedWindow, targetWindow);
         };
     }
 
@@ -73,6 +75,12 @@ public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
             return false;
         }
 
+        OnKeyListener interceptor = keyInterceptor;
+        if (interceptor != null && interceptor.onKeyEvent(e)) {
+            e.consume();
+            return true;
+        }
+
         boolean consumed = false;
         for (OnKeyListener listener : onKeyListeners) {
             consumed |= listener.onKeyEvent(e);
@@ -85,7 +93,12 @@ public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
 
     @Override
     public void close() {
+        keyInterceptor = null;
         onKeyListeners.clear();
+    }
+
+    void setKeyInterceptor(OnKeyListener interceptor) {
+        keyInterceptor = Objects.requireNonNull(interceptor);
     }
 
     public void addOnKeyListener(OnKeyListener onKeyListener) {

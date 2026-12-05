@@ -257,6 +257,7 @@ public class PackagedAutomationTest {
                 0x3e, 0xff, 0xdb, 0xfe, 0xe6, 0x40,   // Read EAR bit again
                 0xba, 0x28, 0xf7,                     // Loop until the tape changes EAR
                 0x3e, 0x81, 0x32, 0, 0x40,           // Write screen bitmap
+                0xdb, 0x1f, 0x3c, 0x32, 1, 0x40,     // Store idle Kempston input plus one
                 0x3e, 0x47, 0x32, 0, 0x58,           // Write attribute
                 0x3e, 0x10, 0xd3, 0xfe,              // Set beeper level
                 0x06, 0xff, 0x10, 0xfe, 0x76          // Delay for audio, then HALT
@@ -272,6 +273,7 @@ public class PackagedAutomationTest {
                 "--set", file("device:audio-ay3_8910-chip.audioFileName", "probe.pcm"));
         byte[] screen = new byte[6912];
         screen[0] = (byte) 0x81;
+        screen[1] = 1;
         screen[6144] = 0x47;
         assertArrayEquals(screen, read("probe.scr"));
         assertPcmSignal("probe.pcm");

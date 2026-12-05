@@ -82,6 +82,7 @@ include ':plugins:device:pc-video'
 include ':plugins:device:pc-speaker'
 include ':plugins:device:zxspectrum-bus'
 include ':plugins:device:zxspectrum-ula'
+include ':plugins:device:kempston-joystick'
 include ':plugins:device:audiotape-player'
 include ':plugins:device:audio-ay3_8910-chip'
 

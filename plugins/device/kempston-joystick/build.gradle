@@ -1,0 +1,9 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+dependencies {
+  deviceLib project(":plugins:device:zxspectrum-bus")
+  deviceLib project(":plugins:device:zxspectrum-ula")
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

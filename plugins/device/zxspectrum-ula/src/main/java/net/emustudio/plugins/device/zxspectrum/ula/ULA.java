@@ -383,7 +383,7 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         return true;
     }
 
-    private void resetKeyboard() {
+    public void resetKeyboard() {
         keymapLock.lockWrite(() -> Arrays.fill(keymap, profile.ulaIdleReadData()));
     }
 
