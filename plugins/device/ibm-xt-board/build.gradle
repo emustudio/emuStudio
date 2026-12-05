@@ -3,6 +3,7 @@
 
 dependencies {
   cpuLib project(':plugins:cpu:i8086-cpu')
+  deviceLib project(':plugins:device:intel-8255a')
   deviceLib project(':plugins:device:pc-pic')
   deviceLib project(':plugins:device:pc-pit')
   deviceLib project(':plugins:device:pc-dma')
