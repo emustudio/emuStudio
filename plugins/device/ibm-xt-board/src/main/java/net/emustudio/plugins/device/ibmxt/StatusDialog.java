@@ -4,6 +4,7 @@ package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.plugins.device.intel8255a.gui.PpiStatusDialog;
 
 import javax.swing.*;
 import java.awt.Font;
@@ -33,7 +34,6 @@ final class StatusDialog extends DialogBase {
         panel.add(hardware(), "span, growx");
         panel.add(switches(), "grow, gaptop 6");
         panel.add(portBFlags(), "grow, gaptop 6");
-        panel.add(ppiPorts(), "span, growx, gaptop 6");
 
         JPanel timing = gui.section("PIT timing", "fillx", "[]8[]24[]8[grow]", "");
         timing.add(gui.label("Phase"));
@@ -45,8 +45,11 @@ final class StatusDialog extends DialogBase {
         JButton close = gui.button("Close");
         close.addActionListener(event -> dispose());
         getRootPane().setDefaultButton(close);
+        JButton ppi = gui.button("8255A registers…");
+        ppi.addActionListener(event -> new PpiStatusDialog(this, gui, status.ppi).setVisible(true));
         panel.add(gui.label("Snapshot taken when opened"), "gaptop 8");
-        panel.add(close, "alignx right, gaptop 8");
+        panel.add(ppi, "split 2, alignx right, gaptop 8");
+        panel.add(close);
         return panel;
     }
 
@@ -65,7 +68,7 @@ final class StatusDialog extends DialogBase {
         hardwareRow(panel, "8237A DMA controller", "00h–0Fh, 81h–83h, 87h", "Connected");
         hardwareRow(panel, "8259A interrupt controller", "20h–21h", "Connected");
         hardwareRow(panel, "8253 timer", "40h–43h", "CPU clock ÷ 4");
-        hardwareRow(panel, "8255 peripheral interface", "60h–63h", "Connected");
+        hardwareRow(panel, "8255A peripheral interface", "60h–63h", "Connected");
         hardwareRow(panel, "XT keyboard", "60h–61h", "IRQ 1");
         hardwareRow(panel, "PC speaker", "61h", bit(status.portB, 1) ? "Enabled" : "Muted");
         hardwareRow(panel, "Display adapter", status.monochrome ? "3B0h–3BFh" : "3D0h–3DFh",
@@ -136,36 +139,6 @@ final class StatusDialog extends DialogBase {
 
     private String checkFlag(int bit) {
         return bit(status.portB, bit) ? "Disabled" : "Enabled";
-    }
-
-    private JPanel ppiPorts() {
-        JPanel panel = gui.section("8255 PPI registers", "fillx, wrap 4, gapy 2lp", "[]12[]12[]16[grow]", "");
-        panel.add(gui.labelBold("Port"));
-        panel.add(gui.labelBold("Register"));
-        panel.add(gui.labelBold("Value"));
-        panel.add(gui.labelBold("Programmed mode / source"));
-        String portA = bit(status.mode, 4)
-                ? (bit(status.portB, 7) ? "Input · SW1" : "Input · keyboard scan code")
-                : "Output · latch";
-        port(panel, "60h", "A", status.portA, portA + " (latch " + hex(status.portALatch) + ")");
-        port(panel, "61h", "B", status.portB, "System control · " + direction(1));
-        port(panel, "62h", "C", status.portC, "Upper " + direction(3) + " / lower " + direction(0)
-                + " · SW1, PIT and error latches");
-        int groupAMode = Math.min(2, (status.mode >>> 5) & 3);
-        int groupBMode = (status.mode >>> 2) & 1;
-        port(panel, "63h", "Control", status.mode, "Group A mode " + groupAMode + " · Group B mode " + groupBMode);
-        return panel;
-    }
-
-    private void port(JPanel panel, String address, String register, int value, String detail) {
-        panel.add(data(address));
-        panel.add(gui.label(register));
-        panel.add(data(hex(value)));
-        panel.add(gui.label(detail));
-    }
-
-    private String direction(int bit) {
-        return bit(status.mode, bit) ? "input" : "output";
     }
 
     private JLabel data(String value) {
