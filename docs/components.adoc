@@ -22,12 +22,12 @@ Person(user, "User")
 
 System_Boundary(app, "emuStudio application") {
 
-    Component(runner, "Runner", "picocli command", "Entry point: parses args, chooses GUI vs. automation, selects a configuration")
-    Component(automationCmd, "AutomationCommand", "picocli subcommand", "Headless run of a configuration for a given input file")
+    Component(runner, "Runner", "picocli command", "Entry point: parses args, chooses GUI vs. automation, selects a virtual computer")
+    Component(automationCmd, "AutomationCommand", "picocli subcommand", "Headless run of a virtual computer for a given input file")
 
     Component(configFiles, "ConfigFiles / Settings", "TOML (night-config)", "Reads/writes ComputerConfig, PluginConfig, connections and AppSettings")
 
-    Component(virtualComputer, "VirtualComputer", "Java", "Holds the plugins of one machine by type; enforces connections; exposes compiler/CPU/memory/devices; initializes & resets them")
+    Component(virtualComputer, "VirtualComputer", "Java", "Holds the plugins of one virtual computer by type; enforces connections; exposes compiler/CPU/memory/devices; initializes & resets them")
     Component(pluginLoader, "PluginLoader", "Java, URLClassLoader", "Finds each plugin's @PluginRoot main class in its JAR and its declared dependencies")
     Component(contextPool, "ContextPool", "Java", "Registry of plugin contexts; hands out contexts only between connected plugins")
     Component(appApi, "ApplicationApi", "Java", "Facade given to every plugin: context pool, dialogs, GUI, program location")
@@ -49,7 +49,7 @@ System_Ext(fs, "Host File System", "Config, source, output")
 Rel(user, runner, "Starts", "CLI")
 Rel(user, guiMain, "Uses", "GUI")
 
-Rel(runner, configFiles, "Lists & loads configurations")
+Rel(runner, configFiles, "Lists & loads computer config files")
 Rel(runner, automationCmd, "Delegates automation to")
 Rel(runner, guiMain, "Builds & shows (interactive mode)")
 Rel(automationCmd, automation, "Runs")
@@ -59,7 +59,7 @@ Rel(virtualComputer, pluginLoader, "Loads plugin main classes with")
 Rel(virtualComputer, configFiles, "Reads plugin list, settings & connections from")
 Rel(pluginLoader, plugins, "Reads JARs & resolves classes")
 Rel(virtualComputer, plugins, "Instantiates (pluginId, ApplicationApi, PluginSettings)")
-Rel(virtualComputer, emuController, "Owns one for the machine, including CPU-less configurations")
+Rel(virtualComputer, emuController, "Owns one for the virtual computer, including configurations without a CPU")
 
 Rel(virtualComputer, appApi, "Passes to each plugin")
 Rel(appApi, contextPool, "Exposes")
@@ -84,7 +84,7 @@ Rel(plugins, emulib, "Implement API")
 
 == Components
 
-Runner:: The picocli command that boots the platform. It lists configurations,
+Runner:: The picocli command that boots the platform. It lists virtual computers,
 resolves the selected virtual computer (by name/index/file or via a GUI
 chooser), builds the `ContextPool`, loads the `VirtualComputer` and either shows
 the main window or hands off to automation.
@@ -92,23 +92,23 @@ the main window or hands off to automation.
 AutomationCommand / Automation:: The headless path. `AutomationCommand` is the
 `automation` subcommand; `Automation` performs the unattended sequence — compile
 the input file, reset the CPU (optionally at a start address), execute, wait for
-completion and log the resulting CPU run state. It uses the machine-owned
+completion and log the resulting CPU run state. It uses the virtual computer's
 `EmulationController`, as do GUI commands and debug scripts.
 
-ConfigFiles / Settings:: Reads and writes the TOML configuration and settings
-model — `ComputerConfig` (a machine and its `PluginConfig` entries plus
-`connections`) and `AppSettings` (global options). Backed by the night-config
-TOML library.
+ConfigFiles / Settings:: Reads and writes computer config files and application
+settings. `ComputerConfig` represents the computer configuration, including its
+`PluginConfig` entries and connections. `AppSettings` represents application
+settings. Both use the night-config TOML library.
 
-VirtualComputer:: The heart of Level 3. It groups a machine's plugins by type
+VirtualComputer:: The heart of Level 3. It groups the virtual computer's plugins by type
 (`COMPILER`, `MEMORY`, `CPU`, `DEVICE`), constructs them, initializes them in a
-fixed order and owns their execution controller and disposal. CPU-less machines
+fixed order and owns their execution controller and disposal. Virtual computers without a CPU
 use that controller for memory and compiler mutations too. The debugger uses the configured CPU's own
 `CPUContext` and follows that CPU's memory connection, which can run through a bus. If there is no CPU memory
 connection, it looks for the configured memory plugin's own `MemoryContext`.
 `PluginConnections#isConnected` lets the context pool enforce the configured connections.
 
-PluginLoader:: Uses one `URLClassLoader` per machine. Its parent supplies the
+PluginLoader:: Uses one `URLClassLoader` per virtual computer. Its parent supplies the
 application's bundled libraries. The loader resolves declared
 `Plugin-Dependencies` transitively from the configured plugin root, using
 Gradle-generated entries such as `cpu:8080-cpu`. Plugin JARs with a manifest
@@ -119,7 +119,7 @@ constructs the configured plugins and closes the class loader during shutdown.
 ContextPool:: The mediator through which plugins communicate. Plugins *register*
 the contexts they provide and *request* the contexts they need; the pool matches
 them by exact Java interface identity and only shares a context between plugins that are
-connected in the current configuration (emuStudio itself is always allowed).
+connected in the current computer configuration (emuStudio itself is always allowed).
 Subinterfaces and separately declared interfaces must be registered explicitly, even when
 their methods are identical; a compatible method shape does not establish Java type identity.
 
@@ -128,7 +128,7 @@ exposes the `ContextPool`, the `Dialogs` and `GUI` services
 and the current program location — the plugin's whole view of the host.
 
 EmulationController:: Owns lifecycle state and explicit command completion for one
-machine. Its command scheduler stays available while a separate machine worker
+virtual computer. Its command scheduler stays available while a separate worker
 runs synchronous CPU execution, stepping, resets, compilation, and paused edits.
 CPU plugins and `AbstractCPU` create no execution pools. The scheduler also samples
 CPU frequency, avoiding a separate sampling pool.
@@ -157,7 +157,7 @@ messages.
   devices*; during initialization plugins publish and look up contexts in the
   `ContextPool`.
 . The GUI, automation, and debug scripts drive emulation through the same
-  machine-owned `EmulationController`, with the context pool
+  virtual computer's `EmulationController`, with the context pool
   enforcing the configured connections throughout.
 
 Continue to xref:code.adoc[Level 4 — Code].

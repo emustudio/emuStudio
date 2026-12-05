@@ -27,7 +27,7 @@ public enum ModelProfile {
             new int[]{6, 5, 4, 3, 2, 1, 0, 0}
     );
 
-    /** Model used when the bus configuration omits its model setting. */
+    /** Model used when the bus plugin settings omit the model. */
     public static final ModelProfile DEFAULT = ZX_SPECTRUM_48K;
 
     /** Model name used in device descriptions. */

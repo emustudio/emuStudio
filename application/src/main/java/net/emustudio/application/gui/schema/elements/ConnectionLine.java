@@ -18,7 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The connection line within the abstract schemas.
+ * A line representing a plugin connection in the computer schema.
  * <p>
  * The line can connect two and only two different elements.
  */

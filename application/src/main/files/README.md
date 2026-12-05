@@ -1,7 +1,7 @@
 # Welcome to emuStudio
 
 [emuStudio](https://www.emustudio.net/) is a desktop application used for computers emulation and writing programs
-for emulated computers. It extensible; it encourages developers to write their own computer emulators.
+for virtual computers. It extensible; it encourages developers to write their own computer emulators.
 
 The main goal of emuStudio is to support learning about older but important computers, or abstract machines, while
 having fun. Nowadays, the ability to write programs for old computers is probably not quite interesting for the market,

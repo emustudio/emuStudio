@@ -3,10 +3,9 @@
 package net.emustudio.application.virtualcomputer;
 
 /**
- * Abstraction over a "connection" of computer components - i.e. plugins.
+ * Represents connections between plugins in a virtual computer.
  * <p>
- * A connection can be one-directional or bi-directional. Connections are determined solely from abstract schema
- * of the emulated computer.
+ * The computer configuration defines each connection as one-directional or bi-directional.
  */
 @FunctionalInterface
 public interface PluginConnections {

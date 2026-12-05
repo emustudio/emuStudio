@@ -17,13 +17,13 @@ who use it and the external systems it depends on.
 
 title System Context — emuStudio
 
-Person(student, "Student / Learner", "Writes, compiles, loads and debugs programs for emulated computers; explores how historic machines work")
+Person(student, "Student / Learner", "Writes, compiles, loads and debugs programs for virtual computers; explores how historic machines work")
 Person(educator, "Educator", "Uses emuStudio as a teaching tool for computer architecture and assembly programming")
 Person(developer, "Emulator / Plugin Developer", "Builds new compilers, CPUs, memories and devices, or whole virtual computers, using the SDK")
 
 System(emustudio, "emuStudio", "Modular desktop platform for emulating historic and teaching computers (compile, load, emulate)")
 
-System_Ext(filesystem, "Host File System", "Source files, virtual-computer configurations (TOML), application settings, output files and plugin JARs")
+System_Ext(filesystem, "Host File System", "Source files, computer config files, application settings, output files and plugin JARs")
 System_Ext(hostio, "Host I/O (Screen, Keyboard, Audio)", "Terminal and graphical output, user input, and sound output for audio devices")
 System_Ext(emulib, "emuLib SDK", "Shared plugin API, runtime services and UI helpers (sibling library)")
 
@@ -57,7 +57,7 @@ automated test/verification.
 == External systems
 
 Host File System:: Holds everything emuStudio reads and writes: user source
-code, per–virtual-computer configuration files (TOML), global application
+code, computer config files, application
 settings, plugin JARs (`compiler/`, `cpu/`, `memory/`, `device/`) and device
 output files.
 
@@ -75,9 +75,9 @@ plugin.
 
 * A user selects a virtual computer, edits source, and drives the
   *compile → load → emulate* workflow through the GUI or the CLI.
-* emuStudio loads the plugins referenced by the chosen configuration, wires
+* emuStudio loads the plugins referenced by the chosen computer configuration, wires
   them together and runs the emulation.
 * Developers plug new capabilities in by dropping additional plugin JARs and a
-  matching configuration into the distribution.
+  matching computer config file into the distribution.
 
 Continue to xref:containers.adoc[Level 2 — Containers].

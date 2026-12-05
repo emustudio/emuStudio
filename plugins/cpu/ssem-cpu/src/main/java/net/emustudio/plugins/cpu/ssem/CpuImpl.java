@@ -79,7 +79,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     protected void destroyInternal() {
         if (automationListener != null) context.removeCPUListener(automationListener);
         if (snapshotPending) {
-            // Machine teardown reaches the CPU after the devices stop and before memory is released.
+            // Closing the virtual computer stops the devices before the CPU and releases memory afterward.
             try {
                 writeAutomationSnapshot(snapshotPath);
             } catch (IOException failure) {

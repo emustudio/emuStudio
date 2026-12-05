@@ -46,7 +46,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             PLUGIN_TYPE.MEMORY, Memory.class,
             PLUGIN_TYPE.DEVICE, Device.class
     );
-    // The first parameter of constructor is plug-in ID
+    // The first parameter of the constructor is the plugin ID.
     private static final Class<?>[] PLUGIN_CONSTRUCTOR_PARAMS = {
             long.class, ApplicationApi.class, PluginSettings.class
     };
@@ -240,7 +240,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                     // Follow the CPU's configured memory connection, including any intervening bus.
                     inspectionMemory = contextPool.get(cpuId, MemoryContext.class);
                 } catch (ContextNotFoundException ignored) {
-                    // A machine can still expose its configured memory without a CPU memory connection.
+                    // A virtual computer can still expose its configured memory without a CPU memory connection.
                 }
             }
             if (inspectionMemory == null && memory != null) {
@@ -336,7 +336,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
     }
 
-    /** Closes the machine and returns the failures encountered while releasing its resources. */
+    /** Closes the virtual computer and returns any failures encountered while releasing its resources. */
     public List<Throwable> closeAndReportFailures() {
         if (destroyed) {
             return List.of();

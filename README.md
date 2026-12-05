@@ -6,7 +6,7 @@
 
 [emuStudio](https://www.emustudio.net/) is a modular desktop application for emulating historic and teaching-oriented computers and for writing, loading, and debugging programs for them ("compile, load, emulate" workflow). It is built around a plugin model, so compilers, CPUs, memories, and devices can be combined into complete virtual computers.
 
-emuStudio is used both as a learning tool, but also as a base for emulator development, providing well-documented and rich SDK. Emulated computers are called "virtual computers". Often they are full system, feature-rich and cycle-accurate emulators, capable of running original games or software.
+emuStudio is used both as a learning tool, but also as a base for emulator development, providing well-documented and rich SDK. Many virtual computers emulate a complete system with cycle accuracy and can run original games or software.
 
 emuStudio is very appropriate for use at schools as teaching tool. For example, emuStudio is used at the [Technical University of Košice](http://www.fei.tuke.sk/en) since 2007.
 
@@ -15,7 +15,7 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 - Desktop application with computer schema editor, source code editor and emulation debugger
 - CLI entry point for launching configured virtual computers and running automation
 - Official compiler, CPU, memory, and device plugins
-- Bundled computer configurations and example files shipped with the distribution
+- Bundled computer config files and example files shipped with the distribution
 
 ### Bundled virtual computers
 
@@ -23,12 +23,12 @@ emuStudio is very appropriate for use at schools as teaching tool. For example, 
 - [Manchester SSEM](https://www.emustudio.net/documentation/user/ssem/)
 - [Random Access Machine (RAM)](https://www.emustudio.net/documentation/user/ram/)
 - [Random Access Stored Program (RASP)](https://www.emustudio.net/documentation/user/rasp/)
-- [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a Brainfuck-oriented teaching machine
+- [BrainDuck](https://www.emustudio.net/documentation/user/brainduck/), a teaching virtual computer for Brainfuck
 - [ZX Spectrum 48K + AY](https://www.emustudio.net/documentation/user/zxspectrum48k/)
 - [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/)
 - [IBM PC/XT (5160)](docs/ibm-pc-xt.md) (8088, CGA or MDA, PC DOS boot)
 
-Bundled configuration files live in [`application/src/main/files/config`](application/src/main/files/config).
+Bundled computer config files live in [`application/src/main/files/config`](application/src/main/files/config).
 
 ## Getting started
 

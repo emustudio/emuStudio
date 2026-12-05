@@ -32,7 +32,7 @@ on the intended virtual computer, and inspect its behavior.
 
 emuStudio combines a computer schema editor, source editor, and emulation debugger
 with a plugin model. A virtual computer is assembled from compiler, CPU, memory,
-and device plugins rather than being limited to one fixed emulated machine.
+and device plugins, so users can build different virtual computers.
 
 ## Operating Context
 
@@ -40,7 +40,7 @@ and device plugins rather than being limited to one fixed emulated machine.
   load it, then run or step through execution and inspect memory and devices.
 - The desktop GUI supports interactive work; the CLI supports configured launches
   and headless automation where plugins support it.
-- Work uses local source files, TOML configurations, plugin JARs, example programs,
+- Work uses local source files, computer config files, plugin JARs, example programs,
   and device media. Devices may use the host screen, keyboard, filesystem, and audio.
 - The application runs on Java on Linux, Windows, and macOS. macOS support is
   official, as confirmed by the user. The application build targets Java 11.
@@ -56,7 +56,7 @@ and device plugins rather than being limited to one fixed emulated machine.
 - Prefer small changes, explicit design, and ports-and-adapters at UI, filesystem,
   audio, and plugin-loading boundaries. New frameworks and major dependencies
   require discussion.
-- Use the term **virtual computer** for a configured emulated computer.
+- Use the terms in the [emuStudio glossary](GLOSSARY.md).
 - Emulation fidelity and supported features depend on the chosen plugins; do not
   imply every virtual computer has the same capabilities or timing accuracy.
 - No product-specific accessibility standard or additional user needs were
@@ -69,12 +69,12 @@ Preserve the name **emuStudio**. Existing logo and icon assets are available in
 
 ## Evidence on Hand
 
-- `README.md`: product overview, bundled computers, launch/build instructions,
+- `README.md`: product overview, bundled virtual computers, launch/build instructions,
   and related repositories.
 - `docs/context.adoc`: users, external systems, and the core workflow. Its
   student-first wording predates the equal-priority audience decision above.
 - `AGENTS.md`: architecture, repository responsibilities, and change policies.
-- `application/src/main/files/config/`: bundled virtual computer configurations.
+- `application/src/main/files/config/`: bundled computer config files.
 - `application/src/main/files/examples/`: runnable example source material.
 - `resources/logo/` and `resources/icons/`:
   existing identity assets; icon attribution lives alongside them.

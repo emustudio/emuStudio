@@ -15,9 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Element used by abstract schema of virtual computer.
- * <p>
- * It is a graphical object representing a plug-in.
+ * An element that represents a plugin in the computer schema.
  */
 public abstract class Element {
     final static int MOUSE_TOLERANCE = 5;

@@ -166,7 +166,7 @@ public class ContextPoolImpl implements ContextPool {
     }
 
     /**
-     * Set a computer, represented as plugin connections, loaded by emuStudio.
+     * Set the plugin connections for the loaded virtual computer.
      * <p>
      * This method should be called only by the emuStudio.
      *
