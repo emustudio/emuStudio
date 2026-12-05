@@ -11,6 +11,7 @@ import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -27,14 +28,18 @@ import java.nio.file.Path;
 
 @PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "IBM PC/XT motherboard", description = "IBM 5160 memory map, PPI, XT keyboard, and expansion bus.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
+    static final String CONVENTIONAL_RAM_KIB = "conventionalRamKiB";
+
     private final XtMemory memory = new XtMemory();
     private Context8086 cpu;
+    private final XtNmi nmi = new XtNmi(() -> cpu.signalNonMaskableInterrupt());
     private XtBoard board;
     private volatile Path loadedFirmware;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         api.getContextPool().register(id, memory, MemoryContext.class);
+        api.getContextPool().register(id, nmi, XtCheckContext.class);
     }
 
     @Override
@@ -47,11 +52,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             int frequencyKhz = cpu.getCPUFrequency();
             loadedFirmware = path("firmwareFileName", "xt-bios.bin");
             byte[] firmware = initialFirmware(loadedFirmware);
+            int ramKiB = conventionalRamKiB();
             PcDiskContext fixed = pool.get(pluginID, PcDiskContext.class);
             byte[] optionRom = fixed.optionRom();
             VideoContext video = pool.get(pluginID, VideoContext.class);
             memory.attach(backing, video, firmware, optionRom);
-            board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0);
+            board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0, nmi);
+            configureRam(ramKiB);
             if (isGuiSupported()) {
                 XtKeyboardInput input = new XtKeyboardInput(board.keyboard);
                 video.setKeyboard(input, input);
@@ -70,6 +77,19 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         int delay = settings.getInt("keyboardDelayMillis").orElse(2500);
         if (delay < 0) throw new IOException("keyboardDelayMillis must be nonnegative");
         board.keyboard.setScript(keyboardPath == null ? new byte[0] : Files.readAllBytes(keyboardPath), (long) delay * frequencyKhz);
+    }
+
+    private int conventionalRamKiB() throws IOException {
+        int ramKiB = settings.getInt(CONVENTIONAL_RAM_KIB).orElse(XtMemory.DEFAULT_RAM_KIB);
+        if (ramKiB < XtMemory.RAM_BANK_KIB || ramKiB > XtMemory.DEFAULT_RAM_KIB || ramKiB % XtMemory.RAM_BANK_KIB != 0) {
+            throw new IOException(CONVENTIONAL_RAM_KIB + " must be 64–640 KiB in 64 KiB steps");
+        }
+        return ramKiB;
+    }
+
+    private void configureRam(int ramKiB) {
+        memory.setConventionalRamKiB(ramKiB);
+        board.setConventionalRamKiB(ramKiB);
     }
 
     private byte[] initialFirmware(Path path) throws IOException {
@@ -102,6 +122,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void reset() {
         try {
+            int ramKiB = conventionalRamKiB();
             Path selected = path("firmwareFileName", "xt-bios.bin");
             if (!java.util.Objects.equals(selected, loadedFirmware)) {
                 if (selected != null && Files.exists(selected)) {
@@ -110,6 +131,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                 }
             }
             loadKeyboard(cpu.getCPUFrequency());
+            configureRam(ramKiB);
             board.reset();
         } catch (IOException failure) {
             throw new IllegalStateException("IBM PC/XT: " + failure.getMessage(), failure);

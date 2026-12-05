@@ -61,7 +61,7 @@ final class StatusDialog extends DialogBase {
         if (firmware != null) bios.setToolTipText(firmware.toString());
         panel.add(bios, "wmax 240lp");
         hardwareRow(panel, "CPU bus", "—", String.format(Locale.ROOT, "%.3f MHz", clockKhz / 1000.0));
-        hardwareRow(panel, "Conventional memory", "—", "640 KiB");
+        hardwareRow(panel, "Conventional memory", "—", status.conventionalRamKiB + " KiB");
         hardwareRow(panel, "8237A DMA controller", "00h–0Fh, 81h–83h, 87h", "Connected");
         hardwareRow(panel, "8259A interrupt controller", "20h–21h", "Connected");
         hardwareRow(panel, "8253 timer", "40h–43h", "CPU clock ÷ 4");
@@ -87,7 +87,7 @@ final class StatusDialog extends DialogBase {
         panel.add(data(hex(status.switches)), "span, wrap");
         switchRow(panel, 0, "Boot", bit(status.switches, 0) ? "Normal boot" : "Loop POST");
         switchRow(panel, 1, "8087", bit(status.switches, 1) ? "Installed" : "Absent");
-        switchPair(panel, 2, "Planar RAM", (1 + ((status.switches >>> 2) & 3)) * 64 + " KiB");
+        switchPair(panel, 2, "Planar RAM", XtBoard.planarRamKiB(status.conventionalRamKiB) + " KiB");
         switchPair(panel, 4, "Display", SW1_DISPLAYS[(status.switches >>> 4) & 3]);
         switchPair(panel, 6, "Floppy", Integer.toString(floppySlots()));
         return panel;
@@ -135,7 +135,7 @@ final class StatusDialog extends DialogBase {
     }
 
     private String checkFlag(int bit) {
-        return bit(status.portB, bit) ? "Disabled (unemulated)" : "Enabled (unemulated)";
+        return bit(status.portB, bit) ? "Disabled" : "Enabled";
     }
 
     private JPanel ppiPorts() {
@@ -150,7 +150,7 @@ final class StatusDialog extends DialogBase {
         port(panel, "60h", "A", status.portA, portA + " (latch " + hex(status.portALatch) + ")");
         port(panel, "61h", "B", status.portB, "System control · " + direction(1));
         port(panel, "62h", "C", status.portC, "Upper " + direction(3) + " / lower " + direction(0)
-                + " · SW1 and PIT output");
+                + " · SW1, PIT and error latches");
         int groupAMode = Math.min(2, (status.mode >>> 5) & 3);
         int groupBMode = (status.mode >>> 2) & 1;
         port(panel, "63h", "Control", status.mode, "Group A mode " + groupAMode + " · Group B mode " + groupBMode);

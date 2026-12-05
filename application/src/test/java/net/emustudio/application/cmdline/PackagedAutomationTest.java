@@ -317,16 +317,19 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
         writeSource("video.asm", "org 100h\n"
                 + "videoWord dw 1f41h\n"
-                + "start: mov dx, 3d8h\n"
+                + "start: mov ax, 2000h\nmov es, ax\n"
+                + "xor al, al\nmov es:[0], al\nmov al, es:[0]\ncmp al, 0ffh\njne finish\n"
+                + "mov dx, 3d8h\n"
                 + "mov al, 9\nout dx, al\n"
                 + "mov ax, 0b800h\n"
                 + "mov es, ax\n"
                 + "mov ax, videoWord\n"
                 + "mov es:[0], ax\n"
-                + "cli\nhlt\nend start\n");
+                + "finish: cli\nhlt\nend start\n");
 
         normal("--computer-name", IBM_XT, "--input-file", "video.asm",
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", "device:ibm-xt-board.conventionalRamKiB=128",
                 "--set", file("device:pc-video.screenTextFileName", "screen.txt"));
         assertTrue(console(), Files.readString(runDir.resolve("screen.txt")).startsWith("A"));
         assertTrue(Files.isRegularFile(runDir.resolve("video.hex")));
