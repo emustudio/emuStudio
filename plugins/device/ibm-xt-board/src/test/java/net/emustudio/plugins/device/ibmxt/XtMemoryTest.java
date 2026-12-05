@@ -54,6 +54,20 @@ public class XtMemoryTest {
     }
 
     @Test
+    public void writesOnlyThroughTheConfiguredRamBoundary() {
+        int ramEnd = 512 * 1024;
+        memory.setConventionalRamKiB(512);
+        backing.write(ramEnd - 1, (byte) 0x17);
+        backing.write(VIDEO_START, (byte) 0x31);
+        replay(backing);
+
+        memory.write(ramEnd - 1, new Byte[]{0x17, 0x18}, 2);
+        memory.write(VIDEO_START, (byte) 0x31);
+
+        verify(backing);
+    }
+
+    @Test
     public void mapsOptionRomAndBiosWithOpenBusOnEitherSideOfTheOptionRom() {
         replay(backing);
 

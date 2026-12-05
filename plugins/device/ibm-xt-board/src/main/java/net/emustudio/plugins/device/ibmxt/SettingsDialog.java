@@ -33,11 +33,20 @@ final class SettingsDialog extends DialogBase {
         JTextField keys = gui.textField(settings.getString("keyboardFileName").orElse(""), 48);
         JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt("keyboardDelayMillis").orElse(2500).intValue(),
                 0, Integer.MAX_VALUE, 100));
+        JComboBox<Integer> ram = new JComboBox<>();
+        for (int size = XtMemory.RAM_BANK_KIB; size <= XtMemory.DEFAULT_RAM_KIB; size += XtMemory.RAM_BANK_KIB) {
+            ram.addItem(size);
+        }
+        ram.setSelectedItem(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB).orElse(XtMemory.DEFAULT_RAM_KIB));
+        ram.setToolTipText("Applies at the next reset");
         JPanel panel = gui.panel("insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
-        JPanel systemBios = gui.section("System BIOS", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
+        JPanel systemBios = gui.section("System", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
         systemBios.add(label("BIOS ROM", bios));
         systemBios.add(bios);
         systemBios.add(browse("Select a BIOS ROM", bios, new FileType("ROM images", "bin", "rom")));
+        systemBios.add(label("Conventional RAM", ram));
+        systemBios.add(ram, "split 2, growx 0");
+        systemBios.add(gui.label("KiB"));
         panel.add(systemBios, "span, growx, wrap");
 
         JPanel input = gui.section("Redirect input", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
@@ -61,6 +70,7 @@ final class SettingsDialog extends DialogBase {
                 String keyPath = keys.getText().trim();
                 if (!keyPath.isEmpty() && !Files.isRegularFile(Path.of(keyPath))) throw new IOException("Input file is missing");
                 settings.set("firmwareFileName", bios.getText().trim());
+                settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, (Integer) ram.getSelectedItem());
                 settings.set("keyboardFileName", keyPath);
                 settings.set("keyboardDelayMillis", (Integer) delay.getValue());
                 dispose();

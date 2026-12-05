@@ -272,7 +272,8 @@ public class XtBoardTest {
         video.setClockKhz(CLOCK_KHZ);
         speaker.setClockKhz(CLOCK_KHZ);
         replay(devices);
-        XtBoard board = new XtBoard(CLOCK_KHZ, pic, pit, dma, floppy, disk, video, speaker, adapterInstalled);
+        XtBoard board = new XtBoard(CLOCK_KHZ, pic, pit, dma, floppy, disk, video, speaker, adapterInstalled,
+                new XtNmi(() -> fail("Unexpected NMI")));
         board.reset();
         return board;
     }

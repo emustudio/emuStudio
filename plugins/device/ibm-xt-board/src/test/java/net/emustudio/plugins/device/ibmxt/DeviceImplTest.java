@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -55,11 +56,13 @@ public class DeviceImplTest {
     private final SpeakerContext speaker = mock(SpeakerContext.class);
     private final Object[] collaborators = {api, pool, settings, backing, cpu, disk, video, pic, pit, dma, floppy, speaker};
     private final Capture<Context> registered = newCapture();
+    private final Capture<Context> checks = newCapture();
     private final Capture<Context8086.Bus> attached = newCapture();
     private final Capture<Context8086.Bus> detached = newCapture();
     private String biosSetting;
     private String keyboardSetting;
     private Integer keyboardDelay;
+    private Integer ramKiB;
 
     @Test
     public void initializesHeadlessMemoryAndDiskMappingsAndDetachesTheSameBus() throws Exception {
@@ -122,6 +125,89 @@ public class DeviceImplTest {
 
         device.destroy();
         assertSame(attached.getValue(), detached.getValue());
+        verify(collaborators);
+    }
+
+    @Test
+    public void changesConventionalRamLimitAndSwitchesOnReset() throws Exception {
+        biosSetting = createBios("system.rom", 8192, 0x31).toString();
+        ramKiB = 128;
+        expectHardware(new byte[0]);
+        expect(backing.read(0x1ffff)).andReturn((byte) 0x35);
+        expect(backing.read(0x20000)).andReturn((byte) 0x42);
+        expect(backing.read(0xb8000)).andReturn((byte) 0x24);
+        expect(pit.output(2)).andReturn(false).times(2);
+        cpu.attachBus(capture(attached));
+        DeviceImpl device = start(null);
+        device.initialize();
+
+        assertEquals(0x35, read(0x1ffff));
+        assertEquals(0xff, read(0x20000));
+        assertEquals(0x24, read(0xb8000));
+        assertEquals(0x05, attached.getValue().readPort(0x62));
+
+        ramKiB = 576;
+        device.reset();
+
+        assertEquals(0x42, read(0x20000));
+        assertEquals(0x09, attached.getValue().readPort(0x62));
+        verify(collaborators);
+    }
+
+    @Test
+    public void rejectsUnsupportedConventionalRamBeforeAttachingBus() throws Exception {
+        biosSetting = createBios("system.rom", 8192, 0x31).toString();
+        ramKiB = 127;
+        expectMemoryAndCpu();
+        DeviceImpl device = start(null);
+
+        PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
+
+        assertTrue(failure.getMessage().contains("conventionalRamKiB"));
+        verify(collaborators);
+    }
+
+    @Test
+    public void routesCheckInputsToCpuNmiAndPreservesLatchesDuringDebuggerReads() throws Exception {
+        biosSetting = createBios("system.rom", 8192, 0x31).toString();
+        expectHardware(new byte[]{0x55});
+        expect(backing.read(0xb8000)).andReturn((byte) 0x24);
+        expect(pit.output(2)).andStubReturn(false);
+        pit.gate(2, false);
+        expectLastCall().times(3);
+        cpu.attachBus(capture(attached));
+        cpu.signalNonMaskableInterrupt();
+        expectLastCall().times(2);
+        DeviceImpl device = start(null);
+        device.initialize();
+        Context8086.Bus bus = attached.getValue();
+        XtCheckContext inputs = (XtCheckContext) checks.getValue();
+
+        inputs.signalRamParityError();
+        assertEquals(0x8d, bus.readPort(0x62));
+        bus.writePort(0xa0, 0x80);
+        inputs.signalIoChannelCheck();
+        assertEquals(0xcd, bus.readPort(0x62));
+
+        // Inspect the same mapped memory context used by the CPU debugger.
+        assertEquals(0xf4, read(0xffff0));
+        assertEquals(0x55, read(0xc8000));
+        assertEquals(0x24, read(0xb8000));
+        assertEquals(0xcd, bus.readPort(0x62));
+
+        bus.writePort(0x61, 0x30);
+        inputs.signalRamParityError();
+        inputs.signalIoChannelCheck();
+        assertEquals(0x0d, bus.readPort(0x62));
+        bus.writePort(0x61, 0x10);
+        inputs.signalIoChannelCheck();
+        assertEquals(0x4d, bus.readPort(0x62));
+
+        device.reset();
+        assertEquals(0x0d, bus.readPort(0x62));
+        bus.writePort(0x61, 0);
+        inputs.signalIoChannelCheck();
+        assertEquals(0x4d, bus.readPort(0x62));
         verify(collaborators);
     }
 
@@ -299,9 +385,11 @@ public class DeviceImplTest {
         expect(api.getContextPool()).andStubReturn(pool);
         expect(api.getGUI()).andStubReturn(gui);
         pool.register(eq(PLUGIN_ID), capture(registered), eq(MemoryContext.class));
+        pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
         expect(settings.getString("firmwareFileName")).andStubAnswer(() -> Optional.ofNullable(biosSetting));
         expect(settings.getString("keyboardFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
         expect(settings.getInt("keyboardDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));
+        expect(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB)).andStubAnswer(() -> Optional.ofNullable(ramKiB));
         replay(collaborators);
         return new DeviceImpl(PLUGIN_ID, api, settings);
     }

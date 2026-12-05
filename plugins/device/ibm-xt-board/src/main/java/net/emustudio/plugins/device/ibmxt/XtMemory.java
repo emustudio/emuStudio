@@ -7,7 +7,7 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
 import java.util.Objects;
 
-/** 640 KiB conventional RAM plus display RAM, U18/U19 and the C8000 option ROM. */
+/** Conventional RAM plus display RAM, U18/U19 and the C8000 option ROM. */
 final class XtMemory implements MemoryContext<Byte> {
     @Override
     public String getName() {
@@ -16,7 +16,9 @@ final class XtMemory implements MemoryContext<Byte> {
 
     static final int SIZE = 1 << 20;
     static final int FIXED_ROM = 0xc8000;
-    private static final int RAM_END = 0xa0000;
+    static final int DEFAULT_RAM_KIB = 640;
+    static final int RAM_BANK_KIB = 64;
+    private volatile int ramEnd = DEFAULT_RAM_KIB * 1024;
     private MemoryContext<Byte> backing;
     private int videoStart, videoSize;
     private byte[] firmware = new byte[0], fixedRom = new byte[0];
@@ -31,9 +33,11 @@ final class XtMemory implements MemoryContext<Byte> {
 
     void setFirmware(byte[] image) { firmware = image; }
 
+    void setConventionalRamKiB(int ramKiB) { ramEnd = ramKiB * 1024; }
+
     @Override public Byte read(int address) {
         Objects.checkIndex(address, SIZE);
-        if (address < RAM_END) return backing.read(address);
+        if (address < ramEnd) return backing.read(address);
         if (address >= videoStart && address < videoStart + videoSize) return backing.read(address);
         if (address >= SIZE - firmware.length) return firmware[address - (SIZE - firmware.length)];
         if (address >= FIXED_ROM && address < FIXED_ROM + fixedRom.length) return fixedRom[address - FIXED_ROM];
@@ -49,7 +53,7 @@ final class XtMemory implements MemoryContext<Byte> {
 
     @Override public void write(int address, Byte value) {
         Objects.checkIndex(address, SIZE);
-        if (address < RAM_END || address >= videoStart && address < videoStart + videoSize) backing.write(address, value);
+        if (address < ramEnd || address >= videoStart && address < videoStart + videoSize) backing.write(address, value);
     }
 
     @Override public void write(int address, Byte[] values, int count) {
