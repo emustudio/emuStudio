@@ -9,6 +9,9 @@ import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 
 import static org.easymock.EasyMock.*;
@@ -57,10 +60,65 @@ public class MonitorPanelTest {
         assertNotEquals(guestColor.getRGB(), halfSizePanel.getRGB(533, 412));
     }
 
+    @Test
+    public void cgaPowerKnobSwitchesTheRasterAndIndicatorOffAndOn() throws Exception {
+        Color guestColor = new Color(0x21a4d7);
+        VideoContext video = videoContext(false, solidFrame(640, 400, guestColor));
+        BufferedImage canvas = new BufferedImage(1669, 1015, BufferedImage.TYPE_INT_RGB);
+
+        SwingUtilities.invokeAndWait(() -> {
+            MonitorPanel monitor = new MonitorPanel(video);
+            paintMonitor(monitor, canvas);
+            int indicatorOn = canvas.getRGB(1406, 498);
+            assertEquals(guestColor.getRGB(), canvas.getRGB(500, 300));
+
+            monitor.dispatchEvent(new MouseEvent(monitor, MouseEvent.MOUSE_CLICKED, 0,
+                    0, 1410, 579, 1, false, MouseEvent.BUTTON1));
+            paintMonitor(monitor, canvas);
+            assertTrue(new Color(canvas.getRGB(500, 300)).getGreen() < 10);
+            assertTrue(new Color(canvas.getRGB(1406, 498)).getGreen() < new Color(indicatorOn).getGreen());
+
+            monitor.dispatchEvent(new MouseEvent(monitor, MouseEvent.MOUSE_CLICKED, 0,
+                    0, 1410, 579, 1, false, MouseEvent.BUTTON1));
+            paintMonitor(monitor, canvas);
+            assertEquals(guestColor.getRGB(), canvas.getRGB(500, 300));
+            assertEquals(indicatorOn, canvas.getRGB(1406, 498));
+        });
+    }
+
+    @Test
+    public void mdaKnobsAdjustContrastAndBrightnessOnTheScaledDisplay() throws Exception {
+        Color guestColor = new Color(0x306030);
+        BufferedImage guestFrame = new BufferedImage(720, 350, BufferedImage.TYPE_INT_RGB);
+        guestFrame.getRaster().setRect(solidFrame(360, 350, guestColor).getRaster());
+        VideoContext video = videoContext(true, guestFrame);
+        BufferedImage canvas = new BufferedImage(731, 607, BufferedImage.TYPE_INT_RGB);
+
+        SwingUtilities.invokeAndWait(() -> {
+            MonitorPanel monitor = new MonitorPanel(video);
+            paintMonitor(monitor, canvas);
+            assertEquals(guestColor.getRGB(), canvas.getRGB(150, 200));
+
+            monitor.dispatchEvent(new MouseWheelEvent(monitor, MouseEvent.MOUSE_WHEEL, 0, 0,
+                    633, 370, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -3));
+            paintMonitor(monitor, canvas);
+            assertTrue(new Color(canvas.getRGB(150, 200)).getGreen() > guestColor.getGreen());
+            assertEquals(Color.BLACK.getRGB(), canvas.getRGB(480, 200));
+
+            monitor.dispatchEvent(new MouseEvent(monitor, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON1_DOWN_MASK,
+                    633, 428, 1, false, MouseEvent.BUTTON1));
+            monitor.dispatchEvent(new MouseEvent(monitor, MouseEvent.MOUSE_DRAGGED, 0, InputEvent.BUTTON1_DOWN_MASK,
+                    633, 404, 0, false, MouseEvent.NOBUTTON));
+            paintMonitor(monitor, canvas);
+            assertTrue(new Color(canvas.getRGB(480, 200)).getGreen() > 0);
+            assertEquals(guestColor.getRGB(), guestFrame.getRGB(0, 0));
+        });
+    }
+
     private static VideoContext videoContext(boolean monochrome, BufferedImage guestFrame) {
         VideoContext video = mock(VideoContext.class);
         expect(video.isMonochrome()).andReturn(monochrome);
-        expect(video.image()).andReturn(guestFrame);
+        expect(video.image()).andReturn(guestFrame).anyTimes();
         replay(video);
         return video;
     }
@@ -78,15 +136,16 @@ public class MonitorPanelTest {
     }
 
     private static void paintMonitor(VideoContext video, BufferedImage canvas) throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            MonitorPanel monitor = new MonitorPanel(video);
-            monitor.setSize(canvas.getWidth(), canvas.getHeight());
-            Graphics2D graphics = canvas.createGraphics();
-            try {
-                monitor.paint(graphics);
-            } finally {
-                graphics.dispose();
-            }
-        });
+        SwingUtilities.invokeAndWait(() -> paintMonitor(new MonitorPanel(video), canvas));
+    }
+
+    private static void paintMonitor(MonitorPanel monitor, BufferedImage canvas) {
+        monitor.setSize(canvas.getWidth(), canvas.getHeight());
+        Graphics2D graphics = canvas.createGraphics();
+        try {
+            monitor.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
     }
 }
