@@ -80,6 +80,30 @@ Create a development installation and archives:
 On Windows, use `gradlew.bat`. Launch from `application/build/install/emuStudio/` or unpack an archive from
 `application/build/distributions/`.
 
+Build a portable application image on the target operating system with JDK 21 available to Gradle.
+On Linux, build and launch it with:
+
+```bash
+./gradlew :application:packageLinux
+application/build/native/linux/emuStudio/bin/emuStudio
+```
+
+On Sway with XWayland, set `_JAVA_AWT_WM_NONREPARENTING=1` in the environment before launching the GUI.
+
+On Windows, run:
+
+```powershell
+.\gradlew.bat :application:packageWindows
+.\application\build\native\windows\emuStudio\emuStudio.exe
+```
+
+Double-click `emuStudio.exe` to open the GUI. Use `emuStudio-cli.exe` in the same directory for commands
+such as `automation --no-gui`. Keep the image directory together when moving or sharing it so the
+launchers can find the bundled Java runtime.
+
+The `:application:testLinuxPackage` and `:application:testWindowsPackage` tasks check headless automation
+through the native launchers on their respective platforms.
+
 ### Related projects
 
 There are several related projects used by emuStudio that contributors should be familiar with:

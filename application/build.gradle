@@ -156,6 +156,90 @@ distTar {
   archiveVersion = ''
 }
 
+def registerNativePackage = { String platform, File icon ->
+  def windows = platform == 'Windows'
+  def appName = application.applicationName
+  def packageDir = layout.buildDirectory.dir("native/${platform.toLowerCase(Locale.ROOT)}")
+  def image = packageDir.map { it.dir(appName) }
+  def appDirectory = windows ? 'app' : 'lib/app'
+  def consoleLauncher = windows ? "${appName}-cli.exe" : "bin/${appName}"
+  def consoleOptions = file('src/main/launchers/windows-console.properties')
+
+  def packageTask = tasks.register("package${platform}", Exec) {
+    group = 'distribution'
+    description = "Builds a portable ${platform} application image with native launchers and bundled Java."
+    dependsOn installDist
+
+    def distribution = installDist.destinationDir
+    def packagingJdk = javaToolchains.compilerFor {
+      languageVersion = JavaLanguageVersion.of(21)
+    }
+    def jpackage = packagingJdk.map { it.metadata.installationPath.file(windows ? 'bin/jpackage.exe' : 'bin/jpackage') }
+
+    inputs.dir(distribution).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(icon).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
+    if (windows) {
+      inputs.file(consoleOptions).withPathSensitivity(PathSensitivity.NONE)
+    }
+    inputs.property('packagingJdkVersion', packagingJdk.map { it.metadata.javaRuntimeVersion })
+    inputs.property('mainClass', application.mainClass)
+    inputs.property('jvmArgs', application.applicationDefaultJvmArgs)
+    outputs.dir(image)
+
+    doFirst {
+      if (!System.getProperty('os.name').startsWith(platform)) {
+        throw new GradleException("package${platform} must run on ${platform}.")
+      }
+      project.delete(image)
+
+      // jpackage adds every input JAR to the classpath. Keep plugin JARs out of it.
+      def appInput = new File(temporaryDir, 'input')
+      project.sync {
+        from(new File(distribution, 'lib')) { into 'lib' }
+        into appInput
+      }
+
+      executable jpackage.get().asFile
+      args '--type', 'app-image', '--name', appName,
+              '--dest', packageDir.get().asFile, '--input', appInput,
+              '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
+              '--icon', icon,
+              '--java-options', '-Demustudio.home=$APPDIR',
+              '--java-options', '-Dlogback.configurationFile=$APPDIR/logback.xml'
+      application.applicationDefaultJvmArgs.each { args '--java-options', it }
+      if (windows) {
+        args '--add-launcher', "${appName}-cli=${consoleOptions}"
+      }
+    }
+
+    doLast {
+      project.copy {
+        from distribution
+        into image.get().dir(appDirectory)
+        exclude 'lib/**', appName, "${appName}.bat"
+      }
+    }
+  }
+
+  tasks.register("test${platform}Package", Test) {
+    group = 'verification'
+    description = "Checks headless automation through the native ${platform} launcher."
+    dependsOn packageTask
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    filter {
+      includeTestsMatching(windows ? '*PackagedAutomationTest.launchesFromCallerDirectory' : '*PackagedAutomationTest')
+    }
+    inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'emustudio.test.installation', image.get().dir(appDirectory).asFile.absolutePath
+    systemProperty 'emustudio.test.launcher', image.get().file(consoleLauncher).asFile.absolutePath
+  }
+}
+
+registerNativePackage('Linux', file('src/main/resources/net/emustudio/application/gui/icons/favicon@2x.png'))
+registerNativePackage('Windows', file('src/main/launchers/emuStudio.ico'))
+
 tasks.register('checkNoSnapshots') {
   group = 'verification'
   description = 'Fails release packaging when resolved dependencies still use SNAPSHOT versions.'

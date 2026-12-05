@@ -178,7 +178,7 @@ public class Runner implements Callable<Integer> {
         if (environmentValue != null && !environmentValue.isBlank()) {
             return Path.of(environmentValue);
         }
-        return Path.of(System.getProperty("user.dir"));
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }
 
     boolean hasComputerSelection() {
