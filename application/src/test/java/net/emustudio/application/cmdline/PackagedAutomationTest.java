@@ -22,6 +22,7 @@ import javax.sound.sampled.AudioSystem;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -300,6 +301,18 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void ibmXtStepsFromResetAndStopsAtPhysicalBreakpointsOnBothCpuModels() throws Exception {
+        Path rom = Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        Path floppy = Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path probeClasses = Path.of(PackagedIbmXtDebuggerProbe.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        String classpath = probeClasses + File.pathSeparator + installation.resolve("lib/*");
+        int exitCode = await(start(List.of(java, "-Djava.awt.headless=true", "-ea", "-cp", classpath,
+                PackagedIbmXtDebuggerProbe.class.getName(), installation.toString(), rom.toString(), floppy.toString())));
+        assertEquals(console(), 0, exitCode);
+    }
+
+    @Test
     public void ibmXtAssemblesAndRuns8086Source() throws Exception {
         Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
         writeSource("video.asm", "org 100h\n"
@@ -501,6 +514,10 @@ public class PackagedAutomationTest {
         List<String> command = new ArrayList<>(List.of(installation.resolve("emuStudio").toString(),
                 "automation", "--no-gui"));
         command.addAll(Arrays.asList(options));
+        return start(command);
+    }
+
+    private Process start(List<String> command) throws Exception {
         ProcessBuilder process = new ProcessBuilder(command).directory(runDir.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
         process.environment().keySet().removeAll(List.of("DISPLAY", "WAYLAND_DISPLAY", "EMUSTUDIO_CONFIG_DIR",
