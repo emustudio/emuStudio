@@ -97,9 +97,9 @@ On Windows, run:
 .\application\build\native\windows\emuStudio\emuStudio.exe
 ```
 
-Double-click `emuStudio.exe` to open the GUI. Use `emuStudio-cli.exe` in the same directory for commands
-such as `automation --no-gui`. Keep the image directory together when moving or sharing it so the
-launchers can find the bundled Java runtime.
+Double-click `emuStudio.exe` to open the GUI alongside a console window. Run the same executable from
+a terminal with arguments such as `--help` or `automation --no-gui`. Keep the image directory together
+when moving or sharing it so the launcher can find the bundled Java runtime.
 
 The `:application:testLinuxPackage` and `:application:testWindowsPackage` tasks check headless automation
 through the native launchers on their respective platforms.
