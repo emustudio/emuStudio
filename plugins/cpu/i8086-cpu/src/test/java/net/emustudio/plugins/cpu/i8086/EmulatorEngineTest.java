@@ -135,6 +135,27 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void prefetched8088ModRmLoadWithDirectAddressMatchesTheTrace() {
+        Memory memory = new Memory();
+        memory.load(0x100, 0xd5, 0, 0x26, 0x8a, 0x06, 0, 4, 0xa2, 0, 5);
+        memory.load(0x400, 0x31);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+        // AAD fills the queue with the prefix, opcode, ModR/M and low displacement byte.
+        cpu.dispatch();
+
+        long start = clock.elapsed;
+        cpu.dispatch();
+        long loadCycles = clock.elapsed - start;
+        cpu.dispatch();
+
+        assertEquals("MOV AL,ES:[0400h] via ModR/M timing from SingleStepTests 8A", 18, loadCycles);
+        assertEquals(0x31, memory.read(0x500) & 0xff);
+    }
+
+    @Test
     public void prefetched8088MultiplyMatchesTheHardwareTrace() {
         Memory memory = new Memory();
         // AAD fills the prefetch queue and leaves AL at 21h for MUL BL.
@@ -155,6 +176,29 @@ public class EmulatorEngineTest {
         assertEquals("MUL BL timing from SingleStepTests 8088 v2, F6.4 case 412", 71, multiplyCycles);
         assertEquals("Low byte of the product", 0x17, memory.read(0x400) & 0xff);
         assertEquals("High byte of the product", 0x07, memory.read(0x401) & 0xff);
+    }
+
+    @Test
+    public void prefetched8088MultiplyWithMemoryOperandMatchesTheTrace() {
+        Memory memory = new Memory();
+        memory.load(0x100, 0xb0, 0x21, 0xd5, 0, 0xf6, 0x26, 0, 4, 0xa3, 0, 5);
+        memory.load(0x400, 0x37);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.dispatch();
+        // AAD fills the queue with MUL byte [0400h] and leaves the first operand in AL.
+        cpu.dispatch();
+
+        long start = clock.elapsed;
+        cpu.dispatch();
+        long multiplyCycles = clock.elapsed - start;
+        cpu.dispatch();
+
+        assertEquals("Direct memory MUL timing from SingleStepTests 8088 v2, F6.4", 82, multiplyCycles);
+        assertEquals("Low byte of the product", 0x17, memory.read(0x500) & 0xff);
+        assertEquals("High byte of the product", 0x07, memory.read(0x501) & 0xff);
     }
 
     @Test

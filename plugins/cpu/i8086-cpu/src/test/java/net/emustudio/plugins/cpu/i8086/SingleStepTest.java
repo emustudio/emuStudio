@@ -29,7 +29,7 @@ import java.util.zip.GZIPInputStream;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.Assert.*;
 
-/** Replays architectural state from the upstream 16-bit MOO instruction corpora. */
+/** Replays the upstream 16-bit MOO instruction corpora, including clocks for verified instruction schedules. */
 @RunWith(Parameterized.class)
 public class SingleStepTest {
     private static final String[] REGISTERS = {"AX", "BX", "CX", "DX", "CS", "SS", "DS", "ES",
@@ -37,6 +37,10 @@ public class SingleStepTest {
     private static final int CS = 4, SS = 5, SP = 8, IP = 12, FLAGS = 13;
     private static final int ALL_FLAGS = 0xffff;
     private static final Set<String> DIVIDE = Set.of("D4", "F6.6", "F6.7", "F7.6", "F7.7");
+    private static final Set<String> TIMED_8086 = Set.of("27", "48", "90");
+    private static final Set<String> TIMED_8088 = Set.of(
+            "04", "27", "40", "48", "8A", "8B", "90", "A0", "A1", "A2", "A3", "EB",
+            "F6.4", "F6.5", "F6.6", "F6.7", "F7.4", "F7.5", "F7.6", "F7.7");
 
     private final String model;
     private final String opcode;
@@ -156,18 +160,40 @@ public class SingleStepTest {
         cpu.flags = start[FLAGS];
         cpu.goTo(physical(start[CS], start[IP]));
 
+        boolean checkClocks = narrowBus
+                ? TIMED_8088.contains(opcode) || opcode.charAt(0) == '6' || opcode.charAt(0) == '7'
+                : TIMED_8086.contains(opcode);
+        if (checkClocks) {
+            ByteBuffer queue = initial.get("QUEU");
+            byte[] prefetched = new byte[queue.getInt()];
+            queue.get(prefetched);
+            cpu.restorePrefetch(prefetched);
+        }
+
         // Some captures run multiple instructions. A REP instruction counts once, even though dispatch yields per iteration.
         ByteBuffer bytes = parts.get("BYTS");
         int length = bytes.getInt();
         assertTrue("Empty instruction encoding", length > 0);
         assertEquals("Instruction encoding size", length, bytes.remaining());
+        int elapsed = 0;
+        int startClock = 0;
         for (int executed = 0; executed < length; executed += cpu.instruction.length) {
             assertFalse("CPU halted before the end of the capture", cpu.halted);
             cpu.dispatch();
-            while (cpu.isRepeating()) cpu.dispatch();
+            if (executed == 0) startClock = cpu.firstInstructionByteClock();
+            elapsed += cpu.elapsed();
+            while (cpu.isRepeating()) {
+                cpu.dispatch();
+                elapsed += cpu.elapsed();
+            }
             if (executed + cpu.instruction.length > length) {
                 fail("Instruction length " + (executed + cpu.instruction.length) + " exceeds capture length " + length);
             }
+        }
+        if (checkClocks) {
+            // Hardware captures run from consuming the first instruction byte to the start of the next instruction.
+            int clocks = elapsed + cpu.clocksUntilNextInstructionByte() - startClock;
+            assertEquals("Clocks between instruction boundaries", parts.get("CYCL").getInt(), clocks);
         }
 
         int[] actual = {cpu.general[0], cpu.general[3], cpu.general[1], cpu.general[2],

@@ -35,8 +35,19 @@ final class PrefetchQueue {
         offset = instructionPointer;
     }
 
-    int take() {
+    void reset(int codeSegment, int instructionPointer, byte[] contents) {
+        if (contents.length > queue.length) throw new IllegalArgumentException("Invalid prefetch queue length");
+        reset(codeSegment, (instructionPointer + contents.length) & 0xffff);
+        for (byte value : contents) queue[count++] = value & 0xff;
+        full = queue.length - count < nextWidth();
+    }
+
+    void awaitByte() {
         while (count == 0) advance(remaining == 0 ? 4 : remaining);
+    }
+
+    int take() {
+        awaitByte();
         int value = queue[head];
         head = (head + 1) % queue.length;
         count--;

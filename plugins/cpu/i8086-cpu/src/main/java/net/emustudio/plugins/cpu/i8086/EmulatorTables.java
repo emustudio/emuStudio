@@ -67,11 +67,14 @@ final class EmulatorTables {
     static final int[] EFFECTIVE_CLOCKS = {7, 8, 8, 7, 5, 5, 5, 5};
     static final int[] EFFECTIVE_BASE = {3, 3, 5, 5, 6, 7, 5, 3};
     static final int[] EFFECTIVE_INDEX = {6, 7, 6, 7, -1, -1, -1, -1};
+    static final int[] MOV_DISPLACEMENT_CLOCKS = {6, 7, 7, 6, 4, 4, 4, 4};
 
     static final int[] CONTROL_REGISTER_CLOCKS = {3, 3, 16, 0, 11, 0, 11, 0};
     static final int[] CONTROL_MEMORY_CLOCKS = {15, 15, 21, 37, 18, 24, 16, 0};
     static final int[] UNARY_BYTE_CLOCKS = {5, 5, 3, 3, 70, 80, 80, 101};
     static final int[] UNARY_WORD_CLOCKS = {5, 5, 3, 3, 118, 128, 144, 165};
+    // Indexed by the accumulator and source signs for the 8088 IMUL microcode.
+    static final int[] SIGNED_MULTIPLY_CLOCKS = {0, 11, 14, 1};
     static final int[] REPEAT_CLOCKS = {17, 22, 0, 10, 13, 15};
     static final int[] LOOP_TAKEN_CLOCKS = {19, 18, 17, 18};
 
