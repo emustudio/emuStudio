@@ -168,6 +168,35 @@ public class EmulationControllerTest {
     }
 
     @Test(timeout = 5000)
+    public void cpuOnlyResetWaitsForExecutionExitAndPreservesMemoryAndIo() throws Exception {
+        CPU cpu = mockCpu();
+        Memory memory = mock(Memory.class);
+        Device device = mock(Device.class);
+        RunGate gate = new RunGate(STATE_RUNNING);
+        when(cpu.execute()).thenAnswer(call -> gate.run());
+        try (EmulationController controller = new EmulationController(
+                cpu, net.emustudio.application.TestCpu.context(cpu), memory, List.of(device))) {
+            try {
+                await(controller.start());
+                gate.awaitEntered();
+                CompletableFuture<CPU.RunState> reset = controller.resetCpuOnly(0x1234);
+                gate.awaitInterrupted();
+                assertPending(reset);
+                verify(cpu, never()).reset(anyInt());
+                gate.release.countDown();
+                assertEquals(STATE_STOPPED_BREAK, await(reset));
+                verify(cpu).reset(0x1234);
+                verifyNoInteractions(memory, device);
+                await(controller.clearDevices());
+                verify(device).reset();
+                verifyNoInteractions(memory);
+            } finally {
+                gate.release.countDown();
+            }
+        }
+    }
+
+    @Test(timeout = 5000)
     public void naturalHaltWinsRaceWithPause() throws Exception {
         assertTerminalResultWins(STATE_STOPPED_NORMAL, false);
     }

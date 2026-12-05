@@ -253,6 +253,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                                 : applicationApi.getAnnotations());
                 execution.attachDebugger(debugger);
             }
+            if (applicationApi != null) applicationApi.setMachineControl(execution);
             LOGGER.info("{} plugin connections{}  {}", computerConfig.getName(), System.lineSeparator(), connections);
         } catch (PluginInitializationException | RuntimeException | Error failure) {
             closeAfterFailure(this, failure);
@@ -347,6 +348,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         List<PluginMeta> devices = new ArrayList<>(pluginsByType.getOrDefault(PLUGIN_TYPE.DEVICE, Collections.emptyList()));
         Collections.reverse(devices);
         devices.forEach(meta -> closeResource(failures, meta.pluginInstance::destroy));
+        if (applicationApi != null) applicationApi.setMachineControl(null);
         getCPU().ifPresent(cpu -> closeResource(failures, cpu::destroy));
         getMemory().ifPresent(memory -> closeResource(failures, memory::destroy));
         getCompiler().ifPresent(compiler -> closeResource(failures, compiler::destroy));

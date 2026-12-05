@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.api.MachineControl;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -19,7 +20,7 @@ import java.util.function.Consumer;
 /**
  * Two host-owned threads: commands publish lifecycle state; the worker executes machine operations.
  */
-public final class EmulationController implements Closeable {
+public final class EmulationController implements Closeable, MachineControl {
     private final ScheduledThreadPoolExecutor commands = new ScheduledThreadPoolExecutor(1, task -> new Thread(task, "machine-commands"));
     private volatile Thread workerThread;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
@@ -89,15 +90,13 @@ public final class EmulationController implements Closeable {
 
     private static final class Pending {
         final CPU.RunState targetState;
-        final boolean reset;
-        final Integer location;
+        final Runnable reset;
         final boolean executing;
         final CompletableFuture<CPU.RunState> result;
 
-        Pending(CPU.RunState targetState, boolean reset, Integer location, CompletableFuture<CPU.RunState> result, boolean executing) {
+        Pending(CPU.RunState targetState, Runnable reset, CompletableFuture<CPU.RunState> result, boolean executing) {
             this.targetState = targetState;
             this.reset = reset;
-            this.location = location;
             this.result = result;
             this.executing = executing;
         }
@@ -291,11 +290,11 @@ public final class EmulationController implements Closeable {
     }
 
     public CompletableFuture<CPU.RunState> pause() {
-        return stop(CPU.RunState.STATE_STOPPED_BREAK, false, null);
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, null);
     }
 
     public CompletableFuture<CPU.RunState> stop() {
-        return stop(CPU.RunState.STATE_STOPPED_NORMAL, false, null);
+        return stop(CPU.RunState.STATE_STOPPED_NORMAL, null);
     }
 
     /** Stops the active run without changing an already published stop state. */
@@ -304,28 +303,42 @@ public final class EmulationController implements Closeable {
             if (active == null || active.operation != Operation.CONTINUOUS) {
                 result.complete(state);
             } else {
-                requestStop(CPU.RunState.STATE_STOPPED_NORMAL, false, null, result);
+                requestStop(CPU.RunState.STATE_STOPPED_NORMAL, null, result);
             }
         });
     }
 
     public CompletableFuture<CPU.RunState> reset() {
-        return stop(CPU.RunState.STATE_STOPPED_BREAK, true, null);
+        return resetMachineAt(null);
     }
 
     public CompletableFuture<CPU.RunState> reset(int location) {
-        return stop(CPU.RunState.STATE_STOPPED_BREAK, true, location);
+        return resetMachineAt(location);
     }
 
-    private CompletableFuture<CPU.RunState> stop(CPU.RunState targetState, boolean reset, Integer location) {
-        return command(result -> requestStop(targetState, reset, location, result));
+    private CompletableFuture<CPU.RunState> resetMachineAt(Integer location) {
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetMachine(location));
     }
 
-    private void requestStop(CPU.RunState targetState, boolean reset, Integer location, CompletableFuture<CPU.RunState> result) {
+    @Override
+    public CompletableFuture<CPU.RunState> resetCpuOnly(int location) {
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpu(location));
+    }
+
+    @Override
+    public CompletableFuture<Void> clearDevices() {
+        return mutate(this::resetDevices);
+    }
+
+    private CompletableFuture<CPU.RunState> stop(CPU.RunState targetState, Runnable reset) {
+        return command(result -> requestStop(targetState, reset, result));
+    }
+
+    private void requestStop(CPU.RunState targetState, Runnable reset, CompletableFuture<CPU.RunState> result) {
         if (pending != null || (active != null && active.operation.isMutation()))
             throw new IllegalStateException("Machine command is pending");
         cancelTimer();
-        pending = new Pending(targetState, reset, location, result, active != null);
+        pending = new Pending(targetState, reset, result, active != null);
         publish(state);
         if (active != null) active.requestStop();
         else finishPending();
@@ -337,8 +350,11 @@ public final class EmulationController implements Closeable {
             finishClose();
             return;
         }
-        if (operation.reset) {
-            launch(Operation.MUTATION, operation.result, () -> resetMachine(operation.location));
+        if (operation.reset != null) {
+            launch(Operation.MUTATION, operation.result, () -> {
+                operation.reset.run();
+                return operation.targetState;
+            });
         } else {
             CPU.RunState nextState = state;
             if (!operation.executing && state == CPU.RunState.STATE_STOPPED_BREAK)
@@ -350,12 +366,15 @@ public final class EmulationController implements Closeable {
         }
     }
 
-    private CPU.RunState resetMachine(Integer location) {
+    private void resetMachine(Integer location) {
         if (compiler != null) compiler.reset();
         if (memory != null) memory.reset();
-        for (Device device : devices) device.reset();
+        resetDevices();
         resetCpu(location);
-        return CPU.RunState.STATE_STOPPED_BREAK;
+    }
+
+    private void resetDevices() {
+        devices.forEach(Device::reset);
     }
 
     public CompletableFuture<Void> mutate(Runnable mutation) {
