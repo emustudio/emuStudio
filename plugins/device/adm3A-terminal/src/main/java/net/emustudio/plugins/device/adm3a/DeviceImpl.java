@@ -131,9 +131,11 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog( parent, terminalSettings, terminalGUI, applicationApi.getDialogs(),
-                        applicationApi.getGUI()));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, terminalSettings, terminalGUI,
+                    applicationApi.getDialogs(), applicationApi.getGUI());
+        }
+        settingsDialog.setVisible(true);
     }
 
     @Override

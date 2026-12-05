@@ -180,7 +180,10 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void showBindings(Component parent) {
-        bindingsDialog = DialogBase.showModeless(bindingsDialog, () -> createBindingsDialog(parent));
+        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
+            bindingsDialog = createBindingsDialog(parent);
+        }
+        bindingsDialog.setVisible(true);
     }
 
     private JDialog createBindingsDialog(Component parent) {

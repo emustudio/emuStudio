@@ -43,7 +43,9 @@ public class SettingsAction extends AbstractAction {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog(parent, memory, context, table, settings, dialogs, gui));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, memory, context, table, settings, dialogs, gui);
+        }
+        settingsDialog.setVisible(true);
     }
 }

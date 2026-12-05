@@ -244,8 +244,9 @@ final class EditorCommands {
     }
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
-        settingsDialogs.compute(title, (ignored, open) -> DialogBase.showModeless(open,
-                () -> DialogBase.createConfirmation(pane, title, content, messageType, apply)));
+        JDialog dialog = settingsDialogs.compute(title, (ignored, open) -> open != null && open.isDisplayable()
+                ? open : DialogBase.createConfirmation(pane, title, content, messageType, apply));
+        dialog.setVisible(true);
     }
 
     void closeSettings() {

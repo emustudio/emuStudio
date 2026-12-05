@@ -71,8 +71,15 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
+        if (volumeDialog == null || !volumeDialog.isDisplayable()) {
+            volumeDialog = createVolumeDialog(parent);
+        }
+        volumeDialog.setVisible(true);
+    }
+
+    private DialogBase createVolumeDialog(JFrame parent) {
         var gui = applicationApi.getGUI();
-        volumeDialog = DialogBase.showModeless(volumeDialog, () -> new DialogBase(parent, NAME, false) {
+        return new DialogBase(parent, NAME, false) {
             {
                 buildContent();
             }
@@ -101,15 +108,21 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(close, "span, align right, gaptop 8");
                 return panel;
             }
-        });
+        };
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = createSettingsDialog(parent);
+        }
+        settingsDialog.setVisible(true);
+    }
+
+    private DialogBase createSettingsDialog(JFrame parent) {
         var gui = applicationApi.getGUI();
-        String title = NAME + " settings";
-        settingsDialog = DialogBase.showModeless(settingsDialog, () -> new DialogBase(parent, title, false) {
+        return new DialogBase(parent, NAME + " settings", false) {
             {
                 buildContent();
             }
@@ -128,7 +141,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(save, "align right, gaptop 8");
                 return panel;
             }
-        });
+        };
     }
 
     @Override

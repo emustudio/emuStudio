@@ -134,9 +134,11 @@ public class AbstractTape extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog( parent, settings, applicationApi.getDialogs(), gui, guiTitle,
-                        applicationApi.getGUI()));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), gui,
+                    guiTitle, applicationApi.getGUI());
+        }
+        settingsDialog.setVisible(true);
     }
 
     @Override

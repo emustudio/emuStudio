@@ -97,9 +97,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         Map<String, DiskDrive> namedDrives = new LinkedHashMap<>();
         for (int i = 0; i < drives.length; i++) namedDrives.put(driveName(i), drives[i]);
         var channels = new ControllerChannels(settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
-                        applicationApi.getDialogs(), namedDrives, channels));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
+                    applicationApi.getDialogs(), namedDrives, channels);
+        }
+        settingsDialog.setVisible(true);
     }
 
     static String driveName(int index) {

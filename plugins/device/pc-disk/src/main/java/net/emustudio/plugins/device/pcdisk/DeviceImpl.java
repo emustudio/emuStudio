@@ -127,8 +127,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         var controllerSettings = new XebecSettings(gui, dialogs, settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
         var driveSettings = new LinkedHashMap<String, DiskDrive>();
         for (int i = 0; i < drives.length; i++) driveSettings.put(driveName(i), drives[i]);
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog( parent, getTitle(), gui, dialogs, driveSettings, controllerSettings));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, getTitle(), gui, dialogs, driveSettings, controllerSettings);
+        }
+        settingsDialog.setVisible(true);
     }
 
     static String driveName(int index) {

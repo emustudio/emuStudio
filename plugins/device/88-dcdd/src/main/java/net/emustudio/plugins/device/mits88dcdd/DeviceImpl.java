@@ -105,9 +105,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!guiSupported) return;
-        settingsDialog = DialogBase.showModeless(settingsDialog,
-                () -> new SettingsDialog( parent, diskSettings, drives, applicationApi.getDialogs(),
-                        applicationApi.getGUI()));
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, diskSettings, drives, applicationApi.getDialogs(),
+                    applicationApi.getGUI());
+        }
+        settingsDialog.setVisible(true);
     }
 
     @Override
