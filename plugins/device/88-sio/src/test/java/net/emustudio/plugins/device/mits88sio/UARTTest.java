@@ -151,11 +151,26 @@ public class UARTTest {
     }
 
     @Test
-    public void test2SioTransmitInterruptUsesControlBits5And6() {
+    public void test2SioEnablingTransmitInterruptSignalsAnAlreadyEmptyTransmitter() {
         Context8080 cpu = mock(Context8080.class);
         expect(cpu.isInterruptSupported()).andReturn(true).once();
         cpu.signalInterrupt(new byte[]{(byte) 0xFF});
         expectLastCall().once();
+        replay(cpu);
+        UART uart = new UART(cpu, settings(true, true));
+
+        uart.setStatus((byte) 0x31);
+        uart.setStatus((byte) 0x31);
+
+        verify(cpu);
+    }
+
+    @Test
+    public void test2SioTransmitInterruptUsesControlBits5And6() {
+        Context8080 cpu = mock(Context8080.class);
+        expect(cpu.isInterruptSupported()).andReturn(true).times(2);
+        cpu.signalInterrupt(new byte[]{(byte) 0xFF});
+        expectLastCall().times(2);
         DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
         replay(cpu, device);
         UART uart = new UART(cpu, settings(true, true));

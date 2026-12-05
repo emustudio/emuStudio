@@ -90,6 +90,22 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void altairPresetsInterruptWhenTheTransmitterIsEnabledWhileReady() throws Exception {
+        writeSource("tx-ready-8080.asm", "lxi sp,0ff00h\nmvi a,31h\nei\nout 10h\nhlt\n"
+                + "org 38h\nxra a\nout 10h\nmvi a,'T'\nout 11h\nhlt\n");
+        writeSource("tx-ready-z80.asm", "ld sp,0ff00h\nld a,31h\nim 1\nei\nout (10h),a\nhalt\n"
+                + "org 38h\nxor a\nout (10h),a\nld a,'T'\nout (11h),a\nhalt\n");
+        Files.write(runDir.resolve("adm3A-terminal.in"), new byte[0]);
+
+        normal("--computer-name", ALTAIR, "--input-file", "tx-ready-8080.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "tx-ready-8080.out"));
+        assertArrayEquals(new byte[]{'T'}, read("tx-ready-8080.out"));
+        normal("--computer-name", ALTAIR_Z80, "--input-file", "tx-ready-z80.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "tx-ready-z80.out"));
+        assertArrayEquals(new byte[]{'T'}, read("tx-ready-z80.out"));
+    }
+
+    @Test
     public void bundledComputers() throws Exception {
         Map<String, Scenario> cases = Map.of(
                 BRAIN_DUCK, this::brainDuck,
