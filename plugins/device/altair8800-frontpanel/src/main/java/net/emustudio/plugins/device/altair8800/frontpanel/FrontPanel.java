@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
 import net.emustudio.application.api.MachineControl;
+import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal;
@@ -18,16 +19,22 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-final class FrontPanel extends JPanel {
+final class FrontPanel {
+    private final GUI gui;
+    private final JPanel component;
     private final MachineControl control;
     private final Bus8080 bus;
     private final DeviceImpl device;
     private final Theme theme;
-    private final Lamp[] address = new Lamp[16];
-    private final Lamp[] data = new Lamp[8];
-    private final EnumMap<Signal, Lamp> status = new EnumMap<>(Signal.class);
+    private final JLabel[] address = new JLabel[16];
+    private final JLabel[] data = new JLabel[8];
+    private final EnumMap<Signal, JLabel> status = new EnumMap<>(Signal.class);
+    private final Icon litLamp;
+    private final Icon unlitLamp;
+    private final Icon switchDown = new ToggleIcon(false);
+    private final Icon switchUp = new ToggleIcon(true);
     private final List<AbstractButton> pausedControls = new ArrayList<>();
-    private final JLabel message = new JLabel(" ");
+    private final JLabel message;
     private final JButton run;
     private final JButton stop;
     private final JButton step;
@@ -35,18 +42,24 @@ final class FrontPanel extends JPanel {
     private final JButton deposit;
     private final JButton depositNext;
     private final JToggleButton power;
-    private Lamp waitLamp;
-    private Lamp resetLamp;
+    private final JLabel waitLamp;
+    private final JLabel resetLamp;
     private boolean powered = true;
     private boolean commandPending;
     private long resetUntil = System.nanoTime();
 
-    FrontPanel(MachineControl control, Bus8080 bus, DeviceImpl device, Theme theme) {
-        super(new BorderLayout());
+    FrontPanel(GUI gui, MachineControl control, Bus8080 bus, DeviceImpl device, Theme theme) {
+        this.gui = gui;
         this.control = control;
         this.bus = bus;
         this.device = device;
         this.theme = theme;
+        litLamp = new LampIcon(true);
+        unlitLamp = new LampIcon(false);
+        waitLamp = lamp();
+        resetLamp = theme == Theme.STYLIZED ? lamp() : null;
+        message = gui.label(" ");
+        message.setForeground(theme.lettering);
 
         power = new JToggleButton("Power", true);
         power.addActionListener(event -> {
@@ -61,45 +74,35 @@ final class FrontPanel extends JPanel {
         deposit = button("Deposit", () -> deposit(0));
         depositNext = button("Deposit next", () -> deposit(1));
 
-        setBackground(theme.caseColor);
-        setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
-        JPanel face = new JPanel(new GridBagLayout());
+        component = gui.panel("insets 15, fill", "[grow,fill]", "[grow,fill]");
+        component.setBackground(theme.caseColor);
+        JPanel face = gui.panel("insets 17 14 13 14, gap 0 6, wrap 1", "[grow,fill]", "");
         face.setBackground(theme.face);
-        face.setBorder(BorderFactory.createEmptyBorder(14, 14, 10, 14));
-        add(face, BorderLayout.CENTER);
+        component.add(face);
+        if (theme == Theme.STYLIZED) face.add(title());
 
-        GridBagConstraints row = new GridBagConstraints();
-        row.gridx = 0;
-        row.gridy = GridBagConstraints.RELATIVE;
-        row.weightx = 1;
-        row.fill = GridBagConstraints.HORIZONTAL;
-        row.insets = new Insets(3, 0, 3, 0);
-        if (theme == Theme.STYLIZED) face.add(title(), row);
         JPanel topLamps = grid(2);
         topLamps.add(statusLamps());
         topLamps.add(bitLamps("Data", "D", data));
-        face.add(topLamps, row);
-        JPanel addressLamps = new JPanel(new BorderLayout(8, 0));
+        face.add(topLamps);
+
+        JPanel addressLamps = gui.panel("insets 0, gap 8 0", "[][grow,fill]", "");
         addressLamps.setOpaque(false);
-        JPanel controlColumn = new JPanel(new BorderLayout());
-        controlColumn.setOpaque(false);
-        controlColumn.add(controlLamps(), BorderLayout.NORTH);
-        addressLamps.add(controlColumn, BorderLayout.WEST);
-        JPanel addressColumn = new JPanel(new BorderLayout(0, 5));
+        addressLamps.add(controlLamps(), "aligny top");
+        JPanel addressColumn = gui.panel("insets 0, gap 0 5, wrap 1", "[grow,fill]", "");
         addressColumn.setOpaque(false);
-        addressColumn.add(bitLamps("Address", "A", address), BorderLayout.NORTH);
-        addressColumn.add(bitSwitches(), BorderLayout.CENTER);
-        addressLamps.add(addressColumn, BorderLayout.CENTER);
-        face.add(addressLamps, row);
-        face.add(commandSwitches(), row);
-        message.setForeground(theme.lettering);
-        face.add(message, row);
-        if (theme == Theme.ORIGINAL) face.add(title(), row);
+        addressColumn.add(bitLamps("Address", "A", address));
+        addressColumn.add(bitSwitches());
+        addressLamps.add(addressColumn);
+        face.add(addressLamps);
+        face.add(commandSwitches());
+        face.add(message);
+        if (theme == Theme.ORIGINAL) face.add(title());
 
         Timer timer = new Timer(32, event -> refresh());
-        addHierarchyListener(event -> {
+        component.addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
-                if (isShowing()) {
+                if (component.isShowing()) {
                     refresh();
                     timer.start();
                 } else {
@@ -110,10 +113,14 @@ final class FrontPanel extends JPanel {
         refresh();
     }
 
+    JPanel component() {
+        return component;
+    }
+
     private JLabel title() {
-        JLabel title = label("MITS  ALTAIR 8800");
-        title.setHorizontalAlignment(SwingConstants.LEADING);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        JLabel title = gui.labelBold("MITS  ALTAIR 8800");
+        title.setForeground(theme.lettering);
+        title.setFont(title.getFont().deriveFont(22f));
         if (theme == Theme.ORIGINAL) {
             title.setOpaque(true);
             title.setForeground(theme.face);
@@ -126,7 +133,7 @@ final class FrontPanel extends JPanel {
     private JPanel statusLamps() {
         JPanel lamps = grid(Signal.values().length);
         for (Signal signal : Signal.values()) {
-            Lamp lamp = new Lamp();
+            JLabel lamp = lamp();
             status.put(signal, lamp);
             lamps.add(group(signal.name(), lamp));
         }
@@ -134,22 +141,20 @@ final class FrontPanel extends JPanel {
     }
 
     private JPanel controlLamps() {
-        JPanel lamps = grid(theme == Theme.ORIGINAL ? 2 : 4);
-        waitLamp = new Lamp();
+        JPanel lamps = grid(resetLamp == null ? 2 : 4);
         lamps.add(group("WAIT", waitLamp));
-        lamps.add(group("HLDA", new Lamp()));
-        if (theme == Theme.STYLIZED) {
-            resetLamp = new Lamp();
+        lamps.add(group("HLDA", lamp()));
+        if (resetLamp != null) {
             lamps.add(group("RESET", resetLamp));
-            lamps.add(group("HOLD", new Lamp()));
+            lamps.add(group("HOLD", lamp()));
         }
         return group("Control", lamps);
     }
 
-    private JPanel bitLamps(String name, String prefix, Lamp[] bits) {
+    private JPanel bitLamps(String name, String prefix, JLabel[] bits) {
         JPanel lamps = grid(bits.length);
         for (int bit = bits.length - 1; bit >= 0; bit--) {
-            bits[bit] = new Lamp();
+            bits[bit] = lamp();
             lamps.add(group(prefix + bit, bits[bit]));
         }
         return group(name, lamps);
@@ -170,8 +175,8 @@ final class FrontPanel extends JPanel {
             JToggleButton toggle = new JToggleButton(Integer.toString(bit), (switches & (1 << bit)) != 0);
             toggle.setMargin(new Insets(4, 2, 4, 2));
             toggle.getAccessibleContext().setAccessibleName("Address switch " + bit);
-            toggle.setIcon(new ToggleIcon(false));
-            toggle.setSelectedIcon(new ToggleIcon(true));
+            toggle.setIcon(switchDown);
+            toggle.setSelectedIcon(switchUp);
             toggle.setHorizontalTextPosition(SwingConstants.CENTER);
             toggle.setVerticalTextPosition(SwingConstants.BOTTOM);
             toggle.addActionListener(event -> device.setAddressBit(position, toggle.isSelected()));
@@ -202,7 +207,7 @@ final class FrontPanel extends JPanel {
     }
 
     private JButton auxiliary(String name) {
-        JButton button = new JButton(name);
+        JButton button = gui.button(name);
         button.setEnabled(false);
         button.setToolTipText("No peripheral is connected to this switch");
         return button;
@@ -219,7 +224,7 @@ final class FrontPanel extends JPanel {
     }
 
     private JButton button(String name, Supplier<CompletableFuture<?>> command) {
-        JButton button = new JButton(name);
+        JButton button = gui.button(name);
         button.addActionListener(event -> submit(command, () -> { }));
         return button;
     }
@@ -255,9 +260,9 @@ final class FrontPanel extends JPanel {
         boolean canExecute = paused && state == RunState.STATE_STOPPED_BREAK;
         renderBits(address, sample.address);
         renderBits(data, sample.data);
-        status.forEach((signal, lamp) -> lamp.setLit(powered && sample.isAsserted(signal)));
-        waitLamp.setLit(powered && !running);
-        if (resetLamp != null) resetLamp.setLit(powered && System.nanoTime() - resetUntil < 0);
+        status.forEach((signal, lamp) -> setLit(lamp, sample.isAsserted(signal)));
+        setLit(waitLamp, !running);
+        if (resetLamp != null) setLit(resetLamp, System.nanoTime() - resetUntil < 0);
         power.setSelected(powered);
         power.setEnabled(ready);
         run.setEnabled(canExecute);
@@ -270,42 +275,51 @@ final class FrontPanel extends JPanel {
         depositNext.setEnabled(canDeposit);
     }
 
-    private void renderBits(Lamp[] lamps, int bits) {
+    private void renderBits(JLabel[] lamps, int bits) {
         for (int bit = 0; bit < lamps.length; bit++) {
-            lamps[bit].setLit(powered && (bits & (1 << bit)) != 0);
+            setLit(lamps[bit], (bits & (1 << bit)) != 0);
         }
     }
 
+    private JLabel lamp() {
+        JLabel lamp = gui.label("");
+        lamp.setIcon(unlitLamp);
+        lamp.setHorizontalAlignment(SwingConstants.CENTER);
+        lamp.setPreferredSize(new Dimension(24, 21));
+        return lamp;
+    }
+
+    private void setLit(JLabel lamp, boolean lit) {
+        lamp.setIcon(powered && lit ? litLamp : unlitLamp);
+    }
+
     private JPanel group(String name, JComponent content) {
-        JPanel group = new JPanel(new BorderLayout());
+        JPanel group = gui.panel("insets 0, gap 0, wrap 1", "[grow,fill]", "[top][grow,fill]");
         group.setOpaque(false);
-        JLabel caption = label(name);
-        if (content instanceof Lamp) caption.setLabelFor(content);
-        group.add(caption, BorderLayout.NORTH);
-        group.add(content, BorderLayout.CENTER);
+        JLabel caption = gui.label(name);
+        caption.setForeground(theme.lettering);
+        caption.setHorizontalAlignment(SwingConstants.CENTER);
+        if (content instanceof JLabel) caption.setLabelFor(content);
+        group.add(caption);
+        group.add(content);
         return group;
     }
 
-    private static JPanel grid(int columns) {
-        JPanel panel = new JPanel(new GridLayout(1, columns, 4, 0));
+    private JPanel grid(int columns) {
+        JPanel panel = gui.panel("insets 0, gap 4 0", "[grow,fill,sg cell]".repeat(columns), "[grow,fill]");
         panel.setOpaque(false);
         return panel;
     }
 
-    private static JPanel switchGroup(AbstractButton... buttons) {
-        JPanel panel = new JPanel(new GridLayout(buttons.length, 1, 0, 3));
+    private JPanel switchGroup(AbstractButton... buttons) {
+        JPanel panel = gui.panel("insets 0, gap 0 3, wrap 1",
+                "[grow,fill]", "[grow,fill,sg switch]".repeat(buttons.length));
         panel.setOpaque(false);
         for (AbstractButton button : buttons) {
             button.setMargin(new Insets(4, 4, 4, 4));
             panel.add(button);
         }
         return panel;
-    }
-
-    private JLabel label(String text) {
-        JLabel label = new JLabel(text, SwingConstants.CENTER);
-        label.setForeground(theme.lettering);
-        return label;
     }
 
     enum Theme {
@@ -331,34 +345,28 @@ final class FrontPanel extends JPanel {
         }
     }
 
-    private final class Lamp extends JComponent {
-        private boolean lit;
+    private final class LampIcon implements Icon {
+        private final boolean lit;
 
-        Lamp() {
-            setPreferredSize(new Dimension(24, 21));
+        LampIcon(boolean lit) {
+            this.lit = lit;
         }
 
-        void setLit(boolean lit) {
-            if (this.lit != lit) {
-                this.lit = lit;
-                repaint();
-            }
-        }
+        @Override public int getIconWidth() { return 16; }
+        @Override public int getIconHeight() { return 16; }
 
         @Override
-        protected void paintComponent(Graphics graphics) {
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                int x = (getWidth() - 12) / 2;
-                int y = (getHeight() - 12) / 2;
                 g.setColor(theme.caseColor.darker());
-                g.fillOval(x - 2, y - 2, 16, 16);
+                g.fillOval(x, y, 16, 16);
                 g.setColor(lit ? theme.lit.brighter() : theme.unlit);
-                g.fillOval(x, y, 12, 12);
+                g.fillOval(x + 2, y + 2, 12, 12);
                 if (lit) {
                     g.setColor(theme.lit.brighter().brighter());
-                    g.fillOval(x + 2, y + 2, 5, 5);
+                    g.fillOval(x + 4, y + 4, 5, 5);
                 }
             } finally {
                 g.dispose();

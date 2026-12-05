@@ -3,8 +3,10 @@
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
 import net.emustudio.application.api.MachineControl;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 import org.junit.Before;
 import org.junit.Test;
@@ -21,6 +23,7 @@ import static org.junit.Assert.*;
 
 public class FrontPanelTest {
     private final DeviceImpl device = new DeviceImpl(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+    private final GUI gui = new EmuStudioGui();
     private final MachineControl control = createNiceMock(MachineControl.class);
     private final Bus8080 bus = createMock(Bus8080.class);
 
@@ -41,9 +44,9 @@ public class FrontPanelTest {
         bus.deposit(0x8102, 1);
         replay(control, bus);
 
-        FrontPanel[] panel = new FrontPanel[1];
+        JPanel[] panel = new JPanel[1];
         SwingUtilities.invokeAndWait(() -> {
-            panel[0] = new FrontPanel(control, bus, device, FrontPanel.Theme.ORIGINAL);
+            panel[0] = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.ORIGINAL).component();
             button(panel[0], "15").doClick(0);
             button(panel[0], "8").doClick(0);
             button(panel[0], "0").doClick(0);
@@ -59,19 +62,19 @@ public class FrontPanelTest {
     public void originalAndStylizedThemesExposeTheirLampLabels() throws Exception {
         replay(control, bus);
         SwingUtilities.invokeAndWait(() -> {
-            FrontPanel original = new FrontPanel(control, bus, device, FrontPanel.Theme.ORIGINAL);
-            FrontPanel stylized = new FrontPanel(control, bus, device, FrontPanel.Theme.STYLIZED);
+            JPanel original = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.ORIGINAL).component();
+            JPanel stylized = new FrontPanel(gui, control, bus, device, FrontPanel.Theme.STYLIZED).component();
             assertEquals(36, lampCount(original));
             assertEquals(38, lampCount(stylized));
         });
     }
 
-    private static long lampCount(FrontPanel panel) {
+    private static long lampCount(JPanel panel) {
         return components(panel).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                 .filter(label -> label.getLabelFor() != null).count();
     }
 
-    private static AbstractButton button(FrontPanel panel, String text) {
+    private static AbstractButton button(JPanel panel, String text) {
         return components(panel).filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
                 .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
     }

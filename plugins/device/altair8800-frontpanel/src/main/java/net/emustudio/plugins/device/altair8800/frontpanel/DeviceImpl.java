@@ -11,6 +11,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 
 import javax.swing.*;
@@ -23,7 +24,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
     private volatile int addressSwitches;
     private Bus8080 bus;
     // Swing objects are owned by the event dispatch thread.
-    private JDialog window;
+    private DialogBase window;
     private volatile boolean destroyed;
 
     public DeviceImpl(long pluginId, ApplicationApi api, PluginSettings settings) {
@@ -59,13 +60,19 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
         }
         if (window == null) {
             MachineControl control = ((MachineControl.Provider) applicationApi).getMachineControl();
-            FrontPanel panel = new FrontPanel(control, bus, this, theme);
-            window = new JDialog(parent, getTitle(), false);
-            window.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
-            window.setContentPane(panel);
-            window.pack();
+            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), control, bus, this, theme);
+            window = new DialogBase(parent, getTitle(), false) {
+                {
+                    setDefaultCloseOperation(HIDE_ON_CLOSE);
+                    buildContent();
+                }
+
+                @Override
+                protected JComponent initializeComponents() {
+                    return panel.component();
+                }
+            };
             window.setMinimumSize(window.getSize());
-            window.setLocationRelativeTo(parent);
         }
         window.setVisible(true);
         window.toFront();
