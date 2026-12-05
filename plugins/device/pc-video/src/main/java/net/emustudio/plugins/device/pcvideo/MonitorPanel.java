@@ -175,7 +175,8 @@ final class MonitorPanel extends JPanel {
 
         @Override
         public void mouseMoved(MouseEvent event) {
-            setCursor(controlAt(event) == null ? Cursor.getDefaultCursor() : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setCursor(controlAt(event) == null ? Cursor.getDefaultCursor()
+                    : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
 
         @Override
