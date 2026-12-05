@@ -35,13 +35,22 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override public void showGUI(JFrame parent) {
         if (parent != null && isGuiSupported()) {
             var gui = applicationApi.getGUI();
-            new DialogBase(parent, "8237A DMA status", true) {
+            new DialogBase(parent, "8237A DMA status", false) {
+                private final Timer refreshTimer = new Timer(100, event -> refresh());
+                private final DefaultTableModel model = new DefaultTableModel(
+                        new String[]{"Channel", "Page:offset", "Count register", "Masked", "Terminal count"}, 0) {
+                    @Override
+                    public boolean isCellEditable(int row, int column) {
+                        return false;
+                    }
+                };
+
                 { buildContent(); }
 
                 @Override protected JComponent initializeComponents() {
-                    JPanel panel = gui.panel("insets dialog, fillx, wrap 2", "[grow][]", "");
-                    panel.add(gui.scrollPane(createStatusTable(controller.snapshot())), "span, growx");
-                    panel.add(gui.label("Snapshot taken when opened"));
+                    refresh();
+                    JPanel panel = gui.panel("insets dialog, fillx, wrap", "[grow]", "");
+                    panel.add(gui.scrollPane(createStatusTable(model)), "growx");
 
                     JButton close = gui.button("Close");
                     close.addActionListener(event -> dispose());
@@ -49,26 +58,45 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                     panel.add(close, "align right");
                     return panel;
                 }
+
+                @Override public void setVisible(boolean visible) {
+                    if (visible) {
+                        refresh();
+                        refreshTimer.start();
+                    } else {
+                        refreshTimer.stop();
+                    }
+                    super.setVisible(visible);
+                }
+
+                @Override public void dispose() {
+                    refreshTimer.stop();
+                    super.dispose();
+                }
+
+                private void refresh() {
+                    var channels = controller.snapshot();
+                    model.setRowCount(channels.length);
+                    for (int channel = 0; channel < channels.length; channel++) {
+                        var status = channels[channel];
+                        Object[] values = {
+                                channel, String.format("%X:%04X", status.page, status.address),
+                                String.format("%04Xh", status.count), status.masked ? "Yes" : "No",
+                                status.terminalCount ? "Set" : "Clear"
+                        };
+                        for (int column = 0; column < values.length; column++) {
+                            if (!values[column].equals(model.getValueAt(channel, column))) {
+                                model.setValueAt(values[column], channel, column);
+                            }
+                        }
+                    }
+                }
             }.setVisible(true);
         }
     }
 
-    private static JTable createStatusTable(Dma8237.ChannelStatus[] channels) {
-        String[] columns = {"Channel", "Page:offset", "Count register", "Masked", "Terminal count"};
-        Object[][] rows = new Object[channels.length][];
-        for (int channel = 0; channel < channels.length; channel++) {
-            Dma8237.ChannelStatus status = channels[channel];
-            rows[channel] = new Object[]{
-                    channel, String.format("%X:%04X", status.page, status.address), String.format("%04Xh", status.count),
-                    status.masked ? "Yes" : "No", status.terminalCount ? "Set" : "Clear"
-            };
-        }
-        JTable table = new JTable(new DefaultTableModel(rows, columns) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        });
+    private static JTable createStatusTable(DefaultTableModel model) {
+        JTable table = new JTable(model);
         table.getAccessibleContext().setAccessibleName("DMA channel registers");
         table.getTableHeader().setReorderingAllowed(false);
         table.setCellSelectionEnabled(true);
@@ -89,8 +117,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
         var header = table.getTableHeader();
         var headerMetrics = header.getFontMetrics(header.getFont());
-        for (int column = 0; column < columns.length; column++) {
-            table.getColumnModel().getColumn(column).setPreferredWidth(headerMetrics.stringWidth(columns[column]) + 24);
+        for (int column = 0; column < model.getColumnCount(); column++) {
+            int width = headerMetrics.stringWidth(model.getColumnName(column)) + 24;
+            table.getColumnModel().getColumn(column).setPreferredWidth(width);
         }
         table.setPreferredScrollableViewportSize(table.getPreferredSize());
         return table;

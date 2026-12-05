@@ -16,7 +16,8 @@ final class Dma8237 implements DmaContext {
         return "Intel 8237A DMA";
     }
 
-    ChannelStatus[] snapshot() {
+    // Sample the registers on the Swing thread without acknowledging terminal count or changing the byte pointer.
+    synchronized ChannelStatus[] snapshot() {
         int maskBits = mask;
         int terminalBits = terminal;
         ChannelStatus[] channels = new ChannelStatus[page.length];
@@ -35,7 +36,7 @@ final class Dma8237 implements DmaContext {
     private int command, mask, terminal, request, deviceRequests, priority, clocks;
     private int activeChannel = -1;
 
-    void reset() {
+    synchronized void reset() {
         Arrays.fill(current, 0);
         Arrays.fill(initial, 0);
         Arrays.fill(page, 0);
@@ -52,7 +53,7 @@ final class Dma8237 implements DmaContext {
         activeChannel = -1;
     }
 
-    @Override public Integer readData(int port) {
+    @Override public synchronized Integer readData(int port) {
         if (port < 8) {
             int value = (current[port] >>> (high ? 8 : 0)) & 0xff;
             high = !high;
@@ -66,7 +67,7 @@ final class Dma8237 implements DmaContext {
         return 0xff;
     }
 
-    @Override public void writeData(int port, Integer value) {
+    @Override public synchronized void writeData(int port, Integer value) {
         if (port < 8) {
             int shift = high ? 8 : 0;
             initial[port] = (initial[port] & ~(0xff << shift)) | (value << shift);
@@ -88,7 +89,7 @@ final class Dma8237 implements DmaContext {
         }
     }
 
-    @Override public void setPage(int channel, int value) { page[channel] = value & 15; }
+    @Override public synchronized void setPage(int channel, int value) { page[channel] = value & 15; }
 
     @Override public boolean isEnabled(int channel) { return (command & 4) == 0 && (mask & (1 << channel)) == 0; }
 
@@ -168,7 +169,7 @@ final class Dma8237 implements DmaContext {
         transfer.position++;
     }
 
-    private void advance(int ch) {
+    private synchronized void advance(int ch) {
         int address = 2 * ch, count = address + 1;
         current[address] = (current[address] + ((mode[ch] & 0x20) == 0 ? 1 : -1)) & 0xffff;
         current[count] = (current[count] - 1) & 0xffff;
