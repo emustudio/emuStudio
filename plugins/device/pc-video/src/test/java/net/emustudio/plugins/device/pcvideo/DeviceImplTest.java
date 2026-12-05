@@ -15,8 +15,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -32,15 +30,12 @@ public class DeviceImplTest {
     public final TemporaryFolder output = new TemporaryFolder();
 
     @Test
-    public void automationExportsTheDefaultCgaDisplayAsPngAndText() throws Exception {
-        Path screenshot = output.getRoot().toPath().resolve("screen.png");
+    public void automationExportsTheDefaultCgaDisplayText() throws Exception {
         Path textDump = output.getRoot().toPath().resolve("screen.txt");
         byte[] vram = new byte[16_384];
         vram[0] = 'A';
         vram[1] = 0x0f;
-        vram[2] = ' ';
-        vram[3] = 0x10; // Blue background in the second cell.
-        DeviceFixture fixture = new DeviceFixture(null, screenshot, textDump, videoMemory(0xb8000, vram));
+        DeviceFixture fixture = new DeviceFixture(null, textDump, videoMemory(0xb8000, vram));
 
         // The guest enables text through the registered adapter before automation stops.
         fixture.device.initialize();
@@ -48,19 +43,14 @@ public class DeviceImplTest {
         fixture.device.stopAutomation().join();
 
         assertEquals("A\n" + "\n".repeat(24), Files.readString(textDump));
-        BufferedImage image = ImageIO.read(screenshot.toFile());
-        assertNotNull("Readable PNG", image);
-        assertEquals(640, image.getWidth());
-        assertEquals(400, image.getHeight());
-        assertEquals(0xff0000aa, image.getRGB(16, 0));
     }
 
     @Test
-    public void automationCanExportMdaTextWithoutAScreenshotPath() throws Exception {
+    public void automationExportsMdaText() throws Exception {
         Path textDump = output.getRoot().toPath().resolve("screen.txt");
         byte[] vram = new byte[4_096];
         vram[158] = 'Z';
-        DeviceFixture fixture = new DeviceFixture("MDA", null, textDump, videoMemory(0xb0000, vram));
+        DeviceFixture fixture = new DeviceFixture("MDA", textDump, videoMemory(0xb0000, vram));
         fixture.device.initialize();
         fixture.video.writeData(0x3b8, 0x08);
 
@@ -73,7 +63,7 @@ public class DeviceImplTest {
     public void automationReportsTextWriteFailureThroughTheFuture() throws Exception {
         Path textDump = output.getRoot().toPath().resolve("missing/screen.txt");
         byte[] vram = new byte[16_384];
-        DeviceFixture fixture = new DeviceFixture("CGA", null, textDump, videoMemory(0xb8000, vram));
+        DeviceFixture fixture = new DeviceFixture("CGA", textDump, videoMemory(0xb8000, vram));
         fixture.device.initialize();
         fixture.video.writeData(0x3d8, 0x08);
 
@@ -86,7 +76,7 @@ public class DeviceImplTest {
 
     @Test
     public void initializationRejectsAnUnrecognizedAdapter() throws Exception {
-        DeviceFixture fixture = new DeviceFixture("VGA", null, null, null);
+        DeviceFixture fixture = new DeviceFixture("VGA", null, null);
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class,
                 fixture.device::initialize);
@@ -98,7 +88,7 @@ public class DeviceImplTest {
         private final DeviceImpl device;
         private final VideoContext video;
 
-        private DeviceFixture(String adapter, Path screenshot, Path textDump, MemoryContext<Byte> memory)
+        private DeviceFixture(String adapter, Path textDump, MemoryContext<Byte> memory)
                 throws ContextNotFoundException {
             long pluginId = 42;
             Capture<Context> registered = newCapture();
@@ -111,7 +101,6 @@ public class DeviceImplTest {
             expect(api.getContextPool()).andReturn(contexts).anyTimes();
             PluginSettings settings = mock(PluginSettings.class);
             expect(settings.getString("display")).andReturn(Optional.ofNullable(adapter));
-            expect(settings.getString("screenFileName")).andStubReturn(Optional.ofNullable(screenshot).map(Path::toString));
             expect(settings.getString("screenTextFileName")).andStubReturn(Optional.ofNullable(textDump).map(Path::toString));
             replay(contexts, api, settings);
 
