@@ -52,7 +52,7 @@ public class UART {
     private final Lock bufferAndStatusLock = new ReentrantLock();
     private final Context8080 cpu;
     private final List<Observer> observers = new ArrayList<>();
-    private volatile DeviceContext<Byte> device;
+    private volatile DeviceContext<Byte, Byte> device;
     private byte statusRegister = XMITTER_BUFFER_EMPTY;
     private volatile boolean interruptsSupported;
     private volatile boolean inputInterruptEnabled;
@@ -73,18 +73,17 @@ public class UART {
         });
     }
 
-    public void setDevice(DeviceContext<Byte> device) {
+    public void setDevice(DeviceContext<Byte, Byte> device) {
         this.device = device;
         if (device == null) {
             LOGGER.info("[88-SIO] Device disconnected");
         } else {
-            LOGGER.info("[88-SIO, device={}] Device was attached", getDeviceId());
+            LOGGER.info("[88-SIO, device={}] Device was attached", device.getName());
         }
     }
 
-    public String getDeviceId() {
-        DeviceContext<Byte> tmpDevice = device;
-        return (tmpDevice == null) ? "unknown" : tmpDevice.toString();
+    public DeviceContext<Byte, Byte> getDevice() {
+        return device;
     }
 
     void reset(boolean guiSupported) {
@@ -120,9 +119,9 @@ public class UART {
     }
 
     public void sendToDevice(byte data) {
-        DeviceContext<Byte> tmpDevice = device;
+        DeviceContext<Byte, Byte> tmpDevice = device;
         if (tmpDevice != null) {
-            tmpDevice.writeData(data);
+            tmpDevice.writeData(0, data);
             if (interruptsSupported && outputInterruptEnabled && cpu.isInterruptSupported()) {
                 cpu.signalInterrupt(outputRstInterrupt);
             }
@@ -136,7 +135,7 @@ public class UART {
         try {
             bufferData = bufferFromDevice.poll();
             if (bufferData == null) {
-                return 0;
+                return (byte) 0;
             }
             if (bufferFromDevice.isEmpty()) {
                 statusRegister = XMITTER_BUFFER_EMPTY;
@@ -185,7 +184,7 @@ public class UART {
         void noData();
     }
 
-    public static class DeviceChannel implements DeviceContext<Byte> {
+    public static class DeviceChannel implements DeviceContext<Byte, Byte> {
         private UART uart;
 
         public void setUART(UART uart) {
@@ -193,20 +192,23 @@ public class UART {
         }
 
         @Override
-        public Byte readData() {
-            return 0; // Attached device cannot read back what it already wrote
+        public Byte readData(int address) {
+            return (byte) 0; // Attached device cannot read back what it already wrote
         }
 
         @Override
-        public void writeData(Byte data) {
+        public void writeData(int address, Byte data) {
             if (uart != null) {
                 uart.receiveFromDevice(data);
             }
         }
 
+        @Override public Class<Byte> getReadType() { return Byte.class; }
+        @Override public Class<Byte> getWriteType() { return Byte.class; }
+
         @Override
-        public Class<Byte> getDataType() {
-            return Byte.class;
+        public String getName() {
+            return "88-SIO Serial Port";
         }
     }
 }

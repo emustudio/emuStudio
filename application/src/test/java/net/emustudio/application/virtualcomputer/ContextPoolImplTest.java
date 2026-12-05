@@ -11,6 +11,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,8 +24,8 @@ public class ContextPoolImplTest {
     private MemoryContext<Short> shortMemoryContextMockAnother;
     private OtherContext compilerContextMock;
     private OtherContext compilerContextMockAnother;
-    private DeviceContext<Short> shortDeviceContextMock;
-    private DeviceContext<Short> shortDeviceContextMockAnother;
+    private DeviceContext<Short, Short> shortDeviceContextMock;
+    private DeviceContext<Short, Short> shortDeviceContextMockAnother;
     private ContextPoolImpl contextPool;
 
     @SuppressWarnings("unchecked")
@@ -53,6 +54,8 @@ public class ContextPoolImplTest {
 
     @Test
     public void startupReportIncludesOnlyResolvedPluginLookups() throws Exception {
+        when(cpuContextMock.getName()).thenReturn("CPU endpoint");
+        when(shortMemoryContextMock.getName()).thenReturn("Memory endpoint");
         when(shortMemoryContextMock.getCellTypeClass()).thenReturn(Short.class);
         contextPool.register(0, cpuContextMock, CPUContext.class);
         contextPool.register(2, shortMemoryContextMock, MemoryContext.class);
@@ -62,12 +65,54 @@ public class ContextPoolImplTest {
             contextPool.get(1, CPUContext.class);
             contextPool.get(emuStudioId, MemoryContext.class);
             assertThrows(ContextNotFoundException.class, () -> contextPool.getMemory(1, Byte.class));
-            assertEquals("plugin 1 -> plugin 0 (CPUContext)", report.describe());
+            assertEquals("plugin 1 -> plugin 0 (CPUContext: CPU endpoint)", report.describe());
             contextPool.getMemory(1, Short.class);
         }
         contextPool.get(2, CPUContext.class);
-        assertEquals("plugin 1 -> plugin 0 (CPUContext)" + System.lineSeparator() + "  plugin 1 -> plugin 2 (MemoryContext)",
+        assertEquals("plugin 1 -> plugin 0 (CPUContext: CPU endpoint)" + System.lineSeparator() + "  plugin 1 -> plugin 2 (MemoryContext: Memory endpoint)",
                 report.describe());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void byteDeviceLookupRespectsConnectionPermissions() throws Exception {
+        DeviceContext<Byte, Byte> byteDevice = mock(DeviceContext.class);
+        doReturn(Byte.class).when(byteDevice).getReadType();
+        doReturn(Byte.class).when(byteDevice).getWriteType();
+        contextPool.register(0, byteDevice, DeviceContext.class);
+
+        assertSame(byteDevice, contextPool.getDevice(1, Byte.class, Byte.class));
+        contextPool.setComputer(connectedComputer(false));
+        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Byte.class, Byte.class));
+    }
+
+    @Test
+    public void typedDeviceLookupChecksBothTypesAndKeepsRegistrationOrder() throws Exception {
+        doReturn(Short.class).when(shortDeviceContextMock).getReadType();
+        doReturn(Short.class).when(shortDeviceContextMock).getWriteType();
+        doReturn(Short.class).when(shortDeviceContextMockAnother).getReadType();
+        doReturn(Short.class).when(shortDeviceContextMockAnother).getWriteType();
+        contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
+        contextPool.register(0, shortDeviceContextMockAnother, DeviceContext.class);
+
+        assertSame(shortDeviceContextMockAnother, contextPool.getDevice(1, Short.class, Short.class, 1));
+        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Integer.class, Short.class));
+        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Integer.class));
+
+        assertTrue(contextPool.unregister(0, DeviceContext.class));
+        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Short.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void typedDeviceLookupUsesVoidForUnsupportedDirection() throws Exception {
+        DeviceContext<Void, Short> writeOnlyDevice = mock(DeviceContext.class);
+        doReturn(Void.class).when(writeOnlyDevice).getReadType();
+        doReturn(Short.class).when(writeOnlyDevice).getWriteType();
+        contextPool.register(0, writeOnlyDevice, DeviceContext.class);
+
+        assertSame(writeOnlyDevice, contextPool.getDevice(1, Void.class, Short.class));
+        assertThrows(ContextNotFoundException.class, () -> contextPool.getDevice(1, Short.class, Short.class));
     }
 
     @SuppressWarnings("unchecked")
@@ -308,8 +353,10 @@ public class ContextPoolImplTest {
 
     @Test
     public void sameShapeInterfacesHaveIndependentRegistrationAndRemoval() throws Exception {
-        FirstContext first = () -> 1;
-        SecondContext second = () -> 2;
+        FirstContext first = mock(FirstContext.class);
+        SecondContext second = mock(SecondContext.class);
+        when(first.value()).thenReturn(1);
+        when(second.value()).thenReturn(2);
         contextPool.register(0, first, FirstContext.class);
         assertThrows(ContextNotFoundException.class,
                 () -> contextPool.get(emuStudioId, SecondContext.class, -1));
@@ -478,7 +525,7 @@ public class ContextPoolImplTest {
         void testMemoryMethod();
     }
 
-    interface TestDeviceContext extends DeviceContext<Short> {
+    interface TestDeviceContext extends DeviceContext<Short, Short> {
         void testDeviceMethod();
     }
 
@@ -492,5 +539,6 @@ public class ContextPoolImplTest {
     }
 
     static class ContextClass implements Context {
+        @Override public String getName() { return "Test context"; }
     }
 }

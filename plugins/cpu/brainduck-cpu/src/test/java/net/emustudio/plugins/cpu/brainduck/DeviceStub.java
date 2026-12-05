@@ -9,7 +9,10 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public class DeviceStub implements DeviceContext<Byte> {
+public class DeviceStub implements DeviceContext<Byte, Byte> {
+    @Override public Class<Byte> getReadType() { return Byte.class; }
+    @Override public Class<Byte> getWriteType() { return Byte.class; }
+
     private final List<Byte> output = new CopyOnWriteArrayList<>();
     private final Queue<Byte> input = new ConcurrentLinkedQueue<>();
 
@@ -20,18 +23,18 @@ public class DeviceStub implements DeviceContext<Byte> {
     }
 
     @Override
-    public Byte readData() {
+    public Byte readData(int address) {
         return input.poll();
     }
 
     @Override
-    public void writeData(Byte data) {
+    public void writeData(int address, Byte data) {
         output.add(data);
     }
 
     @Override
-    public Class<Byte> getDataType() {
-        return Byte.class;
+    public String getName() {
+        return "BrainDuck test device";
     }
 
     public boolean wasInputRead() {

@@ -68,7 +68,7 @@ public class DeviceImplTest {
         expectHardware(new byte[]{0x55, (byte) 0xaa});
         expect(backing.read(0x00123)).andReturn((byte) 0x13);
         expect(backing.read(0xb8000)).andReturn((byte) 0x24);
-        expect(disk.read(0x320)).andReturn(0x91);
+        expect(disk.readData(0x320)).andReturn(0x91);
         cpu.attachBus(capture(attached));
         cpu.detachBus(capture(detached));
         DeviceImpl device = start(null);

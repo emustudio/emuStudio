@@ -27,6 +27,7 @@ public class StatusPanelTest {
     private StatusPanel panel;
     private final TestContext context = new TestContext();
     private static final class TestContext extends AbstractCPUContext {
+        @Override public String getName() { return "Test CPU"; }
         @Override public boolean isPassedCyclesSupported() { return false; }
         void publish(CPU.RunState state, int address) { fireStateChanged(state, address, Float.NaN); }
     }

@@ -22,6 +22,11 @@ public class MemoryTableTest {
     private MemoryTableModel tableModel;
     private final MemoryAnnotations metadata = new MemoryAnnotations();
     private final CPUContext execution = new AbstractCPUContext() {
+        @Override
+        public String getName() {
+            return "Test CPU";
+        }
+
         @Override public boolean isPassedCyclesSupported() { return false; }
         @Override public int getInstructionLocation() { return 3; }
     };

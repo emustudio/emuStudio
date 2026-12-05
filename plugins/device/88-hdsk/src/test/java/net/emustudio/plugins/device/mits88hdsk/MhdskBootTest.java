@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.Context8080Impl;
 import net.emustudio.plugins.cpu.intel8080.EmulatorEngine;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.PioBoard;
 import org.junit.Rule;
 import org.junit.Test;
@@ -60,9 +60,12 @@ public class MhdskBootTest {
         Context8080Impl cpu = new Context8080Impl();
         PioBoard pio = new PioBoard(0xA0, 2);
         for (int port = 0xA0; port <= 0xA7; port++) { assertTrue(cpu.attachDevice(port, pio)); }
-        Context8080.CpuPortDevice switchesAndConsole = new Context8080.CpuPortDevice() {
-            @Override public byte read(int port) { return (byte) ((port & 255) == 0x10 ? 2 : 0); }
-            @Override public void write(int port, byte data) { }
+        DeviceContext<Integer, Integer> switchesAndConsole = new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
+            @Override public Integer readData(int port) { return (port & 255) == 0x10 ? 2 : 0; }
+            @Override public void writeData(int port, Integer data) { }
             @Override public String getName() { return "Boot console and switches"; }
         };
         cpu.attachDevice(0x10, switchesAndConsole);

@@ -88,7 +88,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         if (storage == null) {
             return TapeSymbol.EMPTY;
         }
-        return storage.getSymbolAt(0).orElse(TapeSymbol.EMPTY);
+        return storage.readData(0).orElse(TapeSymbol.EMPTY);
     }
 
     @Override

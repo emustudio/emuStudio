@@ -56,7 +56,7 @@ public class EmulatorEngineTest {
     @Test
     public void testReadInstruction() throws IOException {
         reset(inputTape, outputTape);
-        expect(inputTape.readData()).andReturn(new TapeSymbol(42)).once();
+        expect(inputTape.readHead()).andReturn(new TapeSymbol(42)).once();
         inputTape.moveRight();
         expectLastCall().once();
         replay(inputTape, outputTape);
@@ -73,7 +73,7 @@ public class EmulatorEngineTest {
     @Test
     public void testWriteConstantInstruction() throws IOException {
         reset(inputTape, outputTape);
-        outputTape.writeData(eq(new TapeSymbol(99)));
+        outputTape.writeHead(eq(new TapeSymbol(99)));
         expectLastCall().once();
         outputTape.moveRight();
         expectLastCall().once();
@@ -90,7 +90,7 @@ public class EmulatorEngineTest {
     @Test
     public void testWriteRegisterInstruction() throws IOException {
         reset(inputTape, outputTape);
-        outputTape.writeData(eq(new TapeSymbol(77)));
+        outputTape.writeHead(eq(new TapeSymbol(77)));
         expectLastCall().once();
         outputTape.moveRight();
         expectLastCall().once();
@@ -379,11 +379,11 @@ public class EmulatorEngineTest {
         reset(inputTape, outputTape);
         inputTape.clear();
         expectLastCall().once();
-        inputTape.setSymbolAt(eq(0), eq(new TapeSymbol(10)));
+        inputTape.writeData(eq(0), eq(new TapeSymbol(10)));
         expectLastCall().once();
-        inputTape.setSymbolAt(eq(1), eq(new TapeSymbol(20)));
+        inputTape.writeData(eq(1), eq(new TapeSymbol(20)));
         expectLastCall().once();
-        inputTape.setSymbolAt(eq(2), eq(new TapeSymbol(30)));
+        inputTape.writeData(eq(2), eq(new TapeSymbol(30)));
         expectLastCall().once();
         outputTape.clear();
         expectLastCall().once();
@@ -475,8 +475,8 @@ public class EmulatorEngineTest {
     @Test
     public void testReadMultiple() throws IOException {
         reset(inputTape, outputTape);
-        expect(inputTape.readData()).andReturn(new TapeSymbol(10)).once();
-        expect(inputTape.readData()).andReturn(new TapeSymbol(20)).once();
+        expect(inputTape.readHead()).andReturn(new TapeSymbol(10)).once();
+        expect(inputTape.readHead()).andReturn(new TapeSymbol(20)).once();
         inputTape.moveRight();
         expectLastCall().times(2);
         replay(inputTape, outputTape);

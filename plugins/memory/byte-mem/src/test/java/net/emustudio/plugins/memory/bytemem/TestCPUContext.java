@@ -10,5 +10,6 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 public final class TestCPUContext extends AbstractCPUContext {
     private TestCPUContext() { }
     public static CPUContext create() { return new TestCPUContext(); }
+    @Override public String getName() { return "Test CPU"; }
     @Override public boolean isPassedCyclesSupported() { return false; }
 }

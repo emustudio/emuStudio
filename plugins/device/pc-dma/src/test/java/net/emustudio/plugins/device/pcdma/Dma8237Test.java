@@ -18,13 +18,13 @@ public class Dma8237Test {
     public void singleTransfersUseFiveGrantedClocksPerByteAndReturnTheBus() {
         Dma8237 dma = new Dma8237();
         dma.reset();
-        dma.write(4, 0x00);
-        dma.write(4, 0x7c);
-        dma.write(5, 1);
-        dma.write(5, 0);
+        dma.writeData(4, 0x00);
+        dma.writeData(4, 0x7c);
+        dma.writeData(5, 1);
+        dma.writeData(5, 0);
         dma.setPage(2, 1);
-        dma.write(11, 0x46); // Single, device to memory, channel 2
-        dma.write(10, 2);
+        dma.writeData(11, 0x46); // Single, device to memory, channel 2
+        dma.writeData(10, 2);
         MemoryContext<Byte> memory = createMock(MemoryContext.class);
         Capture<Byte> first = newCapture();
         Capture<Byte> second = newCapture();
@@ -52,7 +52,7 @@ public class Dma8237Test {
 
         assertEquals(Byte.valueOf((byte) 0x34), second.getValue());
         assertEquals(List.of(2), completion);
-        assertEquals("Channel 2 terminal count", 4, dma.read(8));
+        assertEquals("Channel 2 terminal count", 4, dma.readData(8).intValue());
         verify(memory);
     }
 
@@ -60,20 +60,20 @@ public class Dma8237Test {
     public void refreshReachesTerminalCountAfterFourGrantedClocks() {
         Dma8237 dma = new Dma8237();
         dma.reset();
-        dma.write(1, 0); // One transfer before terminal count on channel 0.
-        dma.write(1, 0);
-        dma.write(11, 0x58); // Single, read, auto-initialize, channel 0
-        dma.write(10, 0);
+        dma.writeData(1, 0); // One transfer before terminal count on channel 0.
+        dma.writeData(1, 0);
+        dma.writeData(11, 0x58); // Single, read, auto-initialize, channel 0
+        dma.writeData(10, 0);
 
         dma.refresh(1);
         for (int i = 0; i < 3; i++) dma.grantBusCycle();
 
-        assertEquals("Only the refresh request is visible before the fourth clock", 0x10, dma.read(8));
+        assertEquals("Only the refresh request is visible before the fourth clock", 0x10, dma.readData(8).intValue());
         assertTrue(dma.isBusRequested());
 
         dma.grantBusCycle();
 
-        assertEquals("Channel 0 terminal count", 1, dma.read(8));
+        assertEquals("Channel 0 terminal count", 1, dma.readData(8).intValue());
         assertFalse(dma.isBusRequested());
     }
 }

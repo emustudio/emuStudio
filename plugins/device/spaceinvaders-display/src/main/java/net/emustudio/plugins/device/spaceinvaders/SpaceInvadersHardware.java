@@ -2,11 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.spaceinvaders;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-final class SpaceInvadersHardware implements Context8080.CpuPortDevice {
+final class SpaceInvadersHardware implements DeviceContext<Integer, Integer> {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     static final int INPUT_1_PORT = 1;
     static final int INPUT_2_PORT = 2;
     static final int SHIFT_RESULT_PORT = 3;
@@ -40,21 +43,21 @@ final class SpaceInvadersHardware implements Context8080.CpuPortDevice {
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         switch (portAddress & 0xFF) {
             case INPUT_1_PORT:
-                return (byte) input1.get();
+                return input1.get();
             case INPUT_2_PORT:
-                return (byte) input2.get();
+                return input2.get();
             case SHIFT_RESULT_PORT:
-                return (byte) ((shiftRegister >>> (8 - shiftAmount)) & 0xFF);
+                return (shiftRegister >>> (8 - shiftAmount)) & 0xFF;
             default:
                 return 0;
         }
     }
 
     @Override
-    public synchronized void write(int portAddress, byte value) {
+    public synchronized void writeData(int portAddress, Integer value) {
         switch (portAddress & 0xFF) {
             case INPUT_2_PORT:
                 shiftAmount = value & 0x07;

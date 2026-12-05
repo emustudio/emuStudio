@@ -8,7 +8,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.ay38910.gui.Ay38910Gui;

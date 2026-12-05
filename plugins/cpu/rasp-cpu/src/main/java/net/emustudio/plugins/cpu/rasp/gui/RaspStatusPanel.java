@@ -80,8 +80,8 @@ public class RaspStatusPanel extends JPanel {
             int outputPos = Math.max(0, output.getHeadPosition() - 1);
             int accumulator = cpu.getACC();
             int instruction = cpuContext.getInstructionLocation();
-            String nextInput = input.getSymbolAt(input.getHeadPosition()).map(TapeSymbol::toString).orElse("<empty>");
-            String lastOutput = output.getSymbolAt(outputPos).map(TapeSymbol::toString).orElse("<empty>");
+            String nextInput = input.readData(input.getHeadPosition()).map(TapeSymbol::toString).orElse("<empty>");
+            String lastOutput = output.readData(outputPos).map(TapeSymbol::toString).orElse("<empty>");
             SwingUtilities.invokeLater(() -> {
                 txtR0.setText(String.valueOf(accumulator));
                 txtIP.setText(String.format("%04d", instruction));

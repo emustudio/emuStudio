@@ -161,6 +161,11 @@ public final class MachineDebugging implements Debugging {
     public static <T> MemoryContext<T> inspectionMemory(MemoryContext<T> memory) {
         return new AbstractMemoryContext<T>() {
             @Override
+            public String getName() {
+                return memory.getName();
+            }
+
+            @Override
             public T read(int at) {
                 return memory.peek(at & 0xFFFF);
             }
@@ -206,6 +211,11 @@ public final class MachineDebugging implements Debugging {
     public MemoryContext<Byte> instrumentedMemory() {
         MemoryContext<Byte> source = (MemoryContext<Byte>) memory;
         return new MemoryContext<Byte>() {
+            @Override
+            public String getName() {
+                return source.getName();
+            }
+
             @Override
             public Byte read(int at) {
                 Byte value = source.read(at);

@@ -16,6 +16,11 @@ import java.util.function.IntConsumer;
 
 /** IBM 5160 Xebec fixed-disk adapter, DMA channel 3 / IRQ 5. */
 final class FixedDiskController implements PcDiskContext {
+    @Override
+    public String getName() {
+        return "IBM Xebec fixed-disk adapter";
+    }
+
     static final int DRIVE_COUNT = 2;
     private static final System.Logger LOG = System.getLogger(FixedDiskController.class.getName());
     private static final int REQUEST = 1, INPUT = 2, COMMAND = 4, BUSY = 8, IRQ = 0x20;
@@ -92,7 +97,7 @@ final class FixedDiskController implements PcDiskContext {
         Arrays.fill(sectorBuffer, (byte) 0);
     }
 
-    @Override public synchronized int read(int port) {
+    @Override public synchronized Integer readData(int port) {
         switch (port) {
             case 0x320:
                 status &= ~IRQ;
@@ -111,7 +116,7 @@ final class FixedDiskController implements PcDiskContext {
         }
     }
 
-    @Override public synchronized void write(int port, int value) {
+    @Override public synchronized void writeData(int port, Integer value) {
         switch (port) {
             case 0x320:
                 if ((status & (COMMAND | INPUT)) != COMMAND) break;

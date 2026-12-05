@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.ay38910;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.plugins.device.ay38910.audio.RecordingAudioSink;
 import org.junit.Test;
 
@@ -56,12 +56,12 @@ public class Ay38910ChipTest {
     @Test
     public void testSinclairReadsTheMaskedRegisterThroughTheSelectPortOnly() {
         Ay38910Chip chip = silentChip();
-        chip.write(SPECTRUM_SELECT, (byte) 1);
+        chip.writeData(SPECTRUM_SELECT, 1);
 
-        chip.write(SPECTRUM_DATA, (byte) 0xFF);
+        chip.writeData(SPECTRUM_DATA, 0xFF);
 
-        assertEquals(0x0F, chip.read(SPECTRUM_SELECT) & 0xFF);
-        assertEquals(0xFF, chip.read(SPECTRUM_DATA) & 0xFF);
+        assertEquals(0x0F, chip.readData(SPECTRUM_SELECT).intValue() & 0xFF);
+        assertEquals(0xFF, chip.readData(SPECTRUM_DATA).intValue() & 0xFF);
     }
 
     @Test
@@ -73,17 +73,17 @@ public class Ay38910ChipTest {
         for (int i = 0; i < selectPorts.length; i++) {
             int coarseTonePeriod = i + 1;
             // Start on register 0 so every select alias must actually switch registers.
-            chip.write(SPECTRUM_SELECT, (byte) 0);
+            chip.writeData(SPECTRUM_SELECT, 0);
 
-            chip.write(selectPorts[i], (byte) 1);
-            chip.write(dataPorts[i], (byte) (0xF0 | coarseTonePeriod));
-            chip.write(SPECTRUM_SELECT, (byte) 1);
+            chip.writeData(selectPorts[i], 1);
+            chip.writeData(dataPorts[i], ((0xF0 | coarseTonePeriod)) & 0xFF);
+            chip.writeData(SPECTRUM_SELECT, 1);
 
             for (int selectPort : selectPorts) {
                 assertEquals(String.format("Read via 0x%04X after write via 0x%04X", selectPort, dataPorts[i]),
-                        coarseTonePeriod, chip.read(selectPort) & 0xFF);
+                        coarseTonePeriod, chip.readData(selectPort).intValue() & 0xFF);
             }
-            assertEquals(0xFF, chip.read(dataPorts[i]) & 0xFF);
+            assertEquals(0xFF, chip.readData(dataPorts[i]).intValue() & 0xFF);
         }
     }
 
@@ -104,8 +104,8 @@ public class Ay38910ChipTest {
 
         writeRegister(chip, 0, 0x72);
 
-        assertEquals(0x72, chip.read(0xC001) & 0xFF);
-        assertEquals(0x72, chip.read(0x8001) & 0xFF);
+        assertEquals(0x72, chip.readData(0xC001).intValue() & 0xFF);
+        assertEquals(0x72, chip.readData(0x8001).intValue() & 0xFF);
     }
 
     @Test
@@ -113,11 +113,11 @@ public class Ay38910ChipTest {
         Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
                 () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.TIMEX.wiring);
 
-        chip.write(0xABF5, (byte) 1);
-        chip.write(0xCDF6, (byte) 0x73);
+        chip.writeData(0xABF5, 1);
+        chip.writeData(0xCDF6, 0x73);
 
-        assertEquals(0x03, chip.read(0xFFF6) & 0xFF);
-        assertEquals(0xFF, chip.read(0xFFF5) & 0xFF);
+        assertEquals(0x03, chip.readData(0xFFF6).intValue() & 0xFF);
+        assertEquals(0xFF, chip.readData(0xFFF5).intValue() & 0xFF);
         assertFalse(AyPortWiring.Preset.TIMEX.wiring.readsRegister(0xFFF5));
     }
 
@@ -127,14 +127,14 @@ public class Ay38910ChipTest {
         writeRegister(chip, 1, 3);
         writeRegister(chip, 0, 0x12);
         for (int port : new int[]{0x7FFD, 0x3FFD, 0xFFFE, 0xBFFE, 0xFFFF, 0xBFFF}) {
-            chip.write(port, (byte) 1);
-            chip.write(port, (byte) 0x56);
+            chip.writeData(port, 1);
+            chip.writeData(port, 0x56);
 
-            assertEquals(0x12, chip.read(SPECTRUM_SELECT) & 0xFF);
-            assertEquals(0xFF, chip.read(port) & 0xFF);
+            assertEquals(0x12, chip.readData(SPECTRUM_SELECT).intValue() & 0xFF);
+            assertEquals(0xFF, chip.readData(port).intValue() & 0xFF);
         }
-        chip.write(SPECTRUM_SELECT, (byte) 1);
-        assertEquals(3, chip.read(SPECTRUM_SELECT) & 0xFF);
+        chip.writeData(SPECTRUM_SELECT, 1);
+        assertEquals(3, chip.readData(SPECTRUM_SELECT).intValue() & 0xFF);
     }
 
     @Test
@@ -235,8 +235,8 @@ public class Ay38910ChipTest {
     }
 
     private static void writeRegister(Ay38910Chip chip, int dataPort, int register, int value) {
-        chip.write(SPECTRUM_SELECT, (byte) register);
-        chip.write(dataPort, (byte) value);
+        chip.writeData(SPECTRUM_SELECT, (register) & 0xFF);
+        chip.writeData(dataPort, (value) & 0xFF);
     }
 
     private static Ay38910Chip silentChip() {

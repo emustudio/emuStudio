@@ -2,16 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.awt.image.BufferedImage;
 import java.awt.event.FocusListener;
 import java.awt.event.KeyListener;
 
 /**
- * CGA or MDA video adapter connected to a PC address space.
+ * CGA or MDA video adapter connected to a PC address space. Use absolute I/O port addresses.
  */
-public interface VideoContext extends Context {
+public interface VideoContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
+
     /**
      * Get the adapter's display memory base.
      *
@@ -40,22 +43,6 @@ public interface VideoContext extends Context {
      * @return true if the port is in the adapter's register range
      */
     boolean accepts(int port);
-
-    /**
-     * Read a display controller register.
-     *
-     * @param port absolute I/O port
-     * @return unsigned byte
-     */
-    int read(int port);
-
-    /**
-     * Write a display controller register.
-     *
-     * @param port  absolute I/O port
-     * @param value unsigned byte
-     */
-    void write(int port, int value);
 
     /**
      * Set the motherboard's clock frequency before advancing the adapter.

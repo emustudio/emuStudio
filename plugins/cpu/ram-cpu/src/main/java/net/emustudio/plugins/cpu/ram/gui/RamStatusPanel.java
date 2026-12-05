@@ -84,8 +84,8 @@ public class RamStatusPanel extends JPanel {
             int outputPos = Math.max(0, output.getHeadPosition() - 1);
             String finalR0 = r0;
             int instruction = cpuContext.getInstructionLocation();
-            String nextInput = input.getSymbolAt(input.getHeadPosition()).map(TapeSymbol::toString).orElse("<empty>");
-            String lastOutput = output.getSymbolAt(outputPos).map(TapeSymbol::toString).orElse("<empty>");
+            String nextInput = input.readData(input.getHeadPosition()).map(TapeSymbol::toString).orElse("<empty>");
+            String lastOutput = output.readData(outputPos).map(TapeSymbol::toString).orElse("<empty>");
             SwingUtilities.invokeLater(() -> {
                 txtR0.setText(finalR0);
                 txtIP.setText(String.format("%04d", instruction));

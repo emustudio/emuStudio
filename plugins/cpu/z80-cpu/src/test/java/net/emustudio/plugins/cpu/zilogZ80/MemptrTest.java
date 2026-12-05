@@ -23,9 +23,9 @@ public class MemptrTest {
         context.addPassedCyclesListener(memory);
         context.attachDevice(0x7F, new FakeByteDevice() {
             @Override
-            public byte read(int portAddress) {
+            public Integer readData(int portAddress) {
                 readPort = portAddress;
-                return (byte) 0xFF;
+                return 0xFF;
             }
         });
         engine = new EmulatorEngine(memory, context);

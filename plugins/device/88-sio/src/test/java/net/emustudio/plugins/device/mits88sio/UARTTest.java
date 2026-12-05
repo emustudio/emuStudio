@@ -27,13 +27,13 @@ public class UARTTest {
     }
 
     @Test
-    public void testGetDeviceIdReturnsUnknownIfDeviceIsNotAttached() {
-        assertEquals("unknown", new UART(context, settings).getDeviceId());
+    public void testGetNoDeviceWhenDisconnected() {
+        assertNull(new UART(context, settings).getDevice());
     }
 
     @Test
-    public void testGetDeviceIdReturnsNotNullIfDeviceIsNotAttached() {
-        assertNotNull(new UART(context, settings).getDeviceId());
+    public void testGetInitiallyDisconnected() {
+        assertNull(new UART(context, settings).getDevice());
     }
 
     @Test
@@ -98,8 +98,9 @@ public class UARTTest {
         context.signalInterrupt(new byte[]{(byte) 0xFF});
         expectLastCall().once();
 
-        DeviceContext<Byte> device = mock(DeviceContext.class);
-        device.writeData((byte) 1);
+        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
+        expect(device.getName()).andStubReturn("Test serial device");
+        device.writeData(0, (byte) 1);
         expectLastCall().once();
 
         replay(context, device);
@@ -224,8 +225,9 @@ public class UARTTest {
 
     @Test
     public void testSendToDeviceCallsWriteData() {
-        DeviceContext<Byte> device = mock(DeviceContext.class);
-        device.writeData(eq((byte) 42));
+        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
+        expect(device.getName()).andStubReturn("Test serial device");
+        device.writeData(eq(0), eq((byte) 42));
         expectLastCall().once();
         replay(device);
 
@@ -260,8 +262,9 @@ public class UARTTest {
         context.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
         expectLastCall().once();
 
-        DeviceContext<Byte> device = mock(DeviceContext.class);
-        device.writeData((byte) 1);
+        DeviceContext<Byte, Byte> device = mock(DeviceContext.class);
+        expect(device.getName()).andStubReturn("Test serial device");
+        device.writeData(0, (byte) 1);
         expectLastCall().once();
 
         replay(context, device);
@@ -293,7 +296,7 @@ public class UARTTest {
         Context8080 context = niceMock(Context8080.class);
         replay(context);
 
-        DeviceContext<Byte> device = niceMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
         replay(device);
 
         UART uart = new UART(context, settings);
@@ -324,7 +327,7 @@ public class UARTTest {
         expect(context.isInterruptSupported()).andReturn(false).anyTimes();
         replay(context);
 
-        DeviceContext<Byte> device = niceMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
         replay(device);
 
         UART uart = new UART(context, settings);
@@ -388,15 +391,14 @@ public class UARTTest {
     }
 
     @Test
-    public void testGetDeviceIdWithDevice() {
-        DeviceContext<Byte> device = niceMock(DeviceContext.class);
+    public void testGetAttachedDevice() {
+        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
         replay(device);
 
         UART uart = new UART(context, settings);
         uart.setDevice(device);
 
-        // Device ID is the device toString()
-        assertNotNull(uart.getDeviceId());
+        assertSame(device, uart.getDevice());
     }
 
     @Test
@@ -433,7 +435,7 @@ public class UARTTest {
         Context8080 context = niceMock(Context8080.class);
         replay(context);
 
-        DeviceContext<Byte> device = niceMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> device = niceMock(DeviceContext.class);
         replay(device);
 
         UART uart = new UART(context, noInterruptSettings);

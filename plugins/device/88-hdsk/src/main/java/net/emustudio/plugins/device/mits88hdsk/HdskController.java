@@ -2,15 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
 
-final class HdskController implements Context8080.CpuPortDevice, AutoCloseable {
+final class HdskController implements DeviceContext<Integer, Integer>, AutoCloseable {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     static final int PORT = 0xFD;
     static final int DRIVE_COUNT = 16;
     static final int RESET = 1;
@@ -75,24 +78,24 @@ final class HdskController implements Context8080.CpuPortDevice, AutoCloseable {
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         if ((lastCommand == READ || lastCommand == WRITE) && commandPosition == command.length) {
             int result = executeTransfer();
             resetCommand();
-            return (byte) result;
+            return result;
         }
         if (lastCommand == PARAM && parameterPosition < parameters.length) {
             byte result = parameters[parameterPosition++];
             if (parameterPosition == parameters.length) {
                 resetCommand();
             }
-            return result;
+            return result & 0xFF;
         }
         return OK;
     }
 
     @Override
-    public synchronized void write(int portAddress, byte value) {
+    public synchronized void writeData(int portAddress, Integer value) {
         int unsigned = value & 0xFF;
         if (lastCommand == PARAM) {
             parameters = parameterBlock(unsigned < DRIVE_COUNT ? unsigned : 0);

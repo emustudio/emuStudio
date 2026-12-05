@@ -16,6 +16,11 @@ import java.util.Deque;
  * PC/XT uPD765 controller for drives A through D.
  */
 final class FloppyController implements FloppyContext {
+    @Override
+    public String getName() {
+        return "PC floppy controller";
+    }
+
     private static final System.Logger LOG = System.getLogger(FloppyController.class.getName());
     private static final int[] COMMAND_SIZE = {0, 0, 9, 3, 2, 9, 9, 2, 1, 9, 2, 0, 9, 6, 0, 3,
             1, 9, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0};
@@ -100,7 +105,7 @@ final class FloppyController implements FloppyContext {
     }
 
     @Override
-    public synchronized int read(int port) {
+    public synchronized Integer readData(int port) {
         if (port == 0x3f4) return mainStatus();
         if (port != 0x3f5 || dmaActive) return 0xff;
         if (transfer != null && !writing) {
@@ -112,7 +117,7 @@ final class FloppyController implements FloppyContext {
     }
 
     @Override
-    public synchronized void write(int port, int value) {
+    public synchronized void writeData(int port, Integer value) {
         if (port == 0x3f2) {
             boolean released = (control & 4) == 0 && (value & 4) != 0;
             if ((value & 4) == 0) reset();
@@ -124,7 +129,7 @@ final class FloppyController implements FloppyContext {
         } else if (port == 0x3f5 && (control & 4) != 0 && result.isEmpty() && !dmaActive) {
             if (transfer != null) {
                 if (writing) {
-                    transfer[position++] = (byte) value;
+                    transfer[position++] = value.byteValue();
                     if (position == transfer.length) endTransfer(position);
                 }
                 return;

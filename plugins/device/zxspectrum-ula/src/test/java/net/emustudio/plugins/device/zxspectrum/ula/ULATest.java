@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula;
 
-import net.emustudio.emulib.audio.AudioSink;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
@@ -28,16 +28,16 @@ public class ULATest {
         RecordingBeeper beeper = new RecordingBeeper();
         ULA ula = new ULA(bus.bus(), beeper);
 
-        ula.write(0xFE, (byte) 0x18);
+        ula.writeData(0xFE, 0x18);
         ula.passedCycles(10);
 
-        ula.write(0xFE, (byte) 0x10);
+        ula.writeData(0xFE, 0x10);
         ula.passedCycles(10);
 
-        ula.write(0xFE, (byte) 0x08);
+        ula.writeData(0xFE, 0x08);
         ula.passedCycles(10);
 
-        ula.write(0xFE, (byte) 0x00);
+        ula.writeData(0xFE, 0x00);
         ula.passedCycles(10);
         ula.close();
 
@@ -52,10 +52,10 @@ public class ULATest {
         ULA ula = new ULA(bus.bus());
 
         ula.onKeyEvent(keyPressed(KeyEvent.VK_A, 0));
-        assertEquals(0xFE, ula.read(0xFDFE) & 0xFF);
+        assertEquals(0xFE, ula.readData(0xFDFE).intValue());
 
         ula.onKeyEvent(keyReleased(KeyEvent.VK_A, 0));
-        assertEquals(0xFF, ula.read(0xFDFE) & 0xFF);
+        assertEquals(0xFF, ula.readData(0xFDFE).intValue());
     }
 
     @Test
@@ -66,7 +66,7 @@ public class ULATest {
         ula.onKeyEvent(keyPressed(KeyEvent.VK_A, 0));
         ula.onKeyEvent(keyPressed(KeyEvent.VK_W, 0));
 
-        assertEquals(0xBC, ula.read(0xF9FE) & 0xFF);
+        assertEquals(0xBC, ula.readData(0xF9FE).intValue());
     }
 
     @Test
@@ -75,7 +75,7 @@ public class ULATest {
         ULA ula = new ULA(bus.bus());
 
         ula.onKeyEvent(keyPressed(KeyEvent.VK_Z, KeyEvent.SHIFT_DOWN_MASK));
-        assertEquals(0xBC, ula.read(0xFEFE) & 0xFF);
+        assertEquals(0xBC, ula.readData(0xFEFE).intValue());
     }
 
     @Test
@@ -86,16 +86,16 @@ public class ULATest {
         // Press SHIFT via direct API (overlay click) and Z via host keyboard WITH shift held
         ula.pressKey((byte) 0, (byte) 1);
         ula.onKeyEvent(keyPressed(KeyEvent.VK_Z, KeyEvent.SHIFT_DOWN_MASK));
-        assertEquals(0xBC, ula.read(0xFEFE) & 0xFF); // SHIFT + Z
+        assertEquals(0xBC, ula.readData(0xFEFE).intValue()); // SHIFT + Z
 
         // Release Z (shift still held on host)
         ula.onKeyEvent(keyReleased(KeyEvent.VK_Z, KeyEvent.SHIFT_DOWN_MASK));
-        assertEquals(0xBE, ula.read(0xFEFE) & 0xFF); // only SHIFT
+        assertEquals(0xBE, ula.readData(0xFEFE).intValue()); // only SHIFT
         assertTrue(ula.isKeyPressed((byte) 0, (byte) 1));
 
         // Release SHIFT from direct API (overlay) — releases regardless of source
         ula.releaseKey((byte) 0, (byte) 1);
-        assertEquals(0xBF, ula.read(0xFEFE) & 0xFF);
+        assertEquals(0xBF, ula.readData(0xFEFE).intValue());
         assertFalse(ula.isKeyPressed((byte) 0, (byte) 1));
     }
 
@@ -104,14 +104,14 @@ public class ULATest {
         MockBus bus = new MockBus();
         ULA ula = new ULA(bus.bus());
 
-        ula.write(0xFE, (byte) 0x02);
+        ula.writeData(0xFE, 0x02);
         ula.onKeyEvent(keyPressed(KeyEvent.VK_A, 0));
         ula.pressKey((byte) 0, (byte) 1);
 
         ula.reset();
 
         assertEquals(7, ula.getBorderColor());
-        assertEquals(0xBF, ula.read(0xFDFE) & 0xFF);
+        assertEquals(0xBF, ula.readData(0xFDFE).intValue());
         assertFalse(ula.isKeyPressed((byte) 0, (byte) 1));
     }
 
@@ -180,13 +180,13 @@ public class ULATest {
         MockBus bus = new MockBus();
         ULA ula = new ULA(bus.bus());
 
-        ula.write(0xFE, (byte) 0x05); // border = 5
+        ula.writeData(0xFE, 0x05); // border = 5
         assertEquals(5, ula.getBorderColor());
 
-        ula.write(0xFE, (byte) 0xFF); // border = 7 (lowest 3 bits)
+        ula.writeData(0xFE, 0xFF); // border = 7 (lowest 3 bits)
         assertEquals(7, ula.getBorderColor());
 
-        ula.write(0xFE, (byte) 0xF8); // border = 0
+        ula.writeData(0xFE, 0xF8); // border = 0
         assertEquals(0, ula.getBorderColor());
     }
 
@@ -215,14 +215,6 @@ public class ULATest {
         ULA ula = new ULA(bus.bus());
 
         assertEquals("ZX Spectrum 48K ULA", ula.getName());
-    }
-
-    @Test
-    public void testToStringReturnsULAIdentifier() {
-        MockBus bus = new MockBus();
-        ULA ula = new ULA(bus.bus());
-
-        assertEquals("ZX Spectrum 48K ULA", ula.toString());
     }
 
     @Test
@@ -356,7 +348,7 @@ public class ULATest {
 
         // Port 0xFF (odd, bit 0 = 1) — not port 0xFE, so no keyboard line should be read
         // Result should still include EAR input but no keyboard bits should be cleared
-        int result = ula.read(0xFEFF) & 0xFF;
+        int result = ula.readData(0xFEFF).intValue();
         // When no lines are selected (none of bits 0-7 are low), result = 0xBF | (lineIn << 6)
         assertEquals(0xBF, result);
     }
@@ -435,10 +427,10 @@ public class ULATest {
         ULA ula = new ULA(bus.bus());
 
         bus.setLineIn(0);
-        assertEquals(0xBF, ula.read(0xFEFE) & 0xFF); // bit 6 = 0
+        assertEquals(0xBF, ula.readData(0xFEFE).intValue()); // bit 6 = 0
 
         bus.setLineIn(1);
-        assertEquals(0xFF, ula.read(0xFEFE) & 0xFF); // bit 6 = 1
+        assertEquals(0xFF, ula.readData(0xFEFE).intValue()); // bit 6 = 1
     }
 
     private static KeyEvent keyPressed(int keyCode, int modifiersEx) {
@@ -480,7 +472,7 @@ public class ULATest {
 
         private MockBus() {
             expect(bus.getProfile()).andStubReturn(PROFILE);
-            expect(bus.readData()).andStubAnswer(() -> lineIn);
+            expect(bus.readData(0)).andStubAnswer(() -> lineIn);
             expect(bus.readMemoryNotContended(anyInt())).andStubAnswer(() -> {
                 int address = (int) getCurrentArguments()[0];
                 return memory[address & 0xFFFF];

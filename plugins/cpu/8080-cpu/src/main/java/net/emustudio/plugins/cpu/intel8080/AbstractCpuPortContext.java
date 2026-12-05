@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.slf4j.Logger;
@@ -19,7 +20,7 @@ import java.util.function.Function;
 public abstract class AbstractCpuPortContext extends AbstractCPUContext implements Context8080 {
     private static final byte NO_DATA = (byte) 0xFF;
 
-    private final ConcurrentMap<Integer, CpuPortDevice> devices = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> devices = new ConcurrentHashMap<>();
     private final String cpuName;
     private final Logger logger;
     private boolean startupLogged;
@@ -30,8 +31,13 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
     }
 
     @Override
-    public boolean attachDevice(int port, CpuPortDevice device) {
-        CpuPortDevice owner = devices.putIfAbsent(port, device);
+    public String getName() {
+        return cpuName;
+    }
+
+    @Override
+    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
+        DeviceContext<Integer, Integer> owner = devices.putIfAbsent(port, device);
         if (owner != null) {
             logger.warn(portConflictMessage(cpuName, port, device, owner));
             return false;
@@ -41,7 +47,7 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
     }
 
     @Override
-    public void detachDevice(int port, CpuPortDevice device) {
+    public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
         devices.computeIfPresent(port, (key, current) -> current == device ? null : current);
     }
 
@@ -49,20 +55,20 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
         return devices.remove(port) != null;
     }
 
-    private CpuPortDevice deviceAt(int portAddress) {
+    private DeviceContext<Integer, Integer> deviceAt(int portAddress) {
         return devices.get(portAddress & 0xFF);
     }
 
     public void writeIO(int portAddress, byte data) {
-        CpuPortDevice device = deviceAt(portAddress);
+        DeviceContext<Integer, Integer> device = deviceAt(portAddress);
         if (device != null) {
-            device.write(portAddress, data);
+            device.writeData(portAddress, data & 0xFF);
         }
     }
 
     public byte readIO(int portAddress) {
-        CpuPortDevice device = deviceAt(portAddress);
-        return device == null ? NO_DATA : device.read(portAddress);
+        DeviceContext<Integer, Integer> device = deviceAt(portAddress);
+        return device == null ? NO_DATA : device.readData(portAddress).byteValue();
     }
 
     public void clearDevices() {
@@ -73,11 +79,11 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
         if (!startupLogged) {
             startupLogged = true;
             logger.info("{} I/O ports{}  {}", cpuName, System.lineSeparator(),
-                    describePortAssignments(devices, CpuPortDevice::getName));
+                    describePortAssignments(devices, DeviceContext::getName));
         }
     }
 
-    public static String portConflictMessage(String portSpace, int port, CpuPortDevice requester, CpuPortDevice owner) {
+    public static String portConflictMessage(String portSpace, int port, DeviceContext<Integer, Integer> requester, DeviceContext<Integer, Integer> owner) {
         return portSpace + " I/O port " + hexPort(port) + " rejected " + requester.getName()
                 + ". Current owner is " + owner.getName() + ".";
     }

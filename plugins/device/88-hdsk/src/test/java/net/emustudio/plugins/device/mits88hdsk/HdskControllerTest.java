@@ -55,7 +55,7 @@ public class HdskControllerTest {
         replay(memory);
 
         command(HdskController.READ, 0, 0, 0, 0x100);
-        assertEquals(HdskController.OK, controller.read(HdskController.PORT));
+        assertEquals(HdskController.OK, controller.readData(HdskController.PORT).byteValue());
         verify(memory);
     }
 
@@ -68,7 +68,7 @@ public class HdskControllerTest {
         replay(memory);
 
         command(HdskController.WRITE, 0, 0, 0, 0x200);
-        assertEquals(HdskController.OK, controller.read(HdskController.PORT));
+        assertEquals(HdskController.OK, controller.readData(HdskController.PORT).byteValue());
 
         byte[] expected = new byte[128];
         for (int i = 0; i < expected.length; i++) {
@@ -81,12 +81,12 @@ public class HdskControllerTest {
     @Test
     public void returnsSimhParameterBlock() {
         replay(memory);
-        controller.write(HdskController.PORT, (byte) HdskController.PARAM);
-        controller.write(HdskController.PORT, (byte) 0);
+        controller.writeData(HdskController.PORT, (HdskController.PARAM) & 0xFF);
+        controller.writeData(HdskController.PORT, 0);
 
         byte[] actual = new byte[19];
         for (int i = 0; i < actual.length; i++) {
-            actual[i] = controller.read(HdskController.PORT);
+            actual[i] = controller.readData(HdskController.PORT).byteValue();
         }
 
         assertArrayEquals(new byte[]{32, 0, 5, 31, 1, (byte) 0xF9, 7, (byte) 0xFF, 3,
@@ -97,16 +97,16 @@ public class HdskControllerTest {
     public void returnsErrorForUnattachedDrive() {
         replay(memory);
         command(HdskController.READ, 1, 0, 0, 0);
-        assertEquals(HdskController.ERROR, controller.read(HdskController.PORT));
+        assertEquals(HdskController.ERROR, controller.readData(HdskController.PORT).byteValue());
     }
 
     private void command(int operation, int drive, int sector, int track, int dma) {
-        controller.write(HdskController.PORT, (byte) operation);
-        controller.write(HdskController.PORT, (byte) drive);
-        controller.write(HdskController.PORT, (byte) sector);
-        controller.write(HdskController.PORT, (byte) track);
-        controller.write(HdskController.PORT, (byte) (track >>> 8));
-        controller.write(HdskController.PORT, (byte) dma);
-        controller.write(HdskController.PORT, (byte) (dma >>> 8));
+        controller.writeData(HdskController.PORT, (operation) & 0xFF);
+        controller.writeData(HdskController.PORT, (drive) & 0xFF);
+        controller.writeData(HdskController.PORT, (sector) & 0xFF);
+        controller.writeData(HdskController.PORT, (track) & 0xFF);
+        controller.writeData(HdskController.PORT, ((track >>> 8)) & 0xFF);
+        controller.writeData(HdskController.PORT, (dma) & 0xFF);
+        controller.writeData(HdskController.PORT, ((dma >>> 8)) & 0xFF);
     }
 }

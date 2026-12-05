@@ -23,8 +23,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.READ, RamInstruction.Direction.DIRECT, 5));
 
         TapeSymbol symbol = new TapeSymbol("hello");
-        expect(input.readData()).andReturn(symbol).once();
-        storage.setSymbolAt(eq(5), eq(symbol));
+        expect(input.readHead()).andReturn(symbol).once();
+        storage.writeData(eq(5), eq(symbol));
         expectLastCall().once();
         replay(input, storage);
 
@@ -38,9 +38,9 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.READ, RamInstruction.Direction.INDIRECT, 3));
 
         TapeSymbol symbol = new TapeSymbol("hello");
-        expect(input.readData()).andReturn(symbol).once();
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
-        storage.setSymbolAt(eq(5), eq(symbol));
+        expect(input.readHead()).andReturn(symbol).once();
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        storage.writeData(eq(5), eq(symbol));
         expectLastCall().once();
         replay(input, storage);
 
@@ -52,7 +52,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testWRITE_CONSTANT() {
         setProgram(instr(RamInstruction.Opcode.WRITE, RamInstruction.Direction.CONSTANT, "yoohoo"));
-        output.writeData(eq(new TapeSymbol("yoohoo")));
+        output.writeHead(eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(output);
 
@@ -65,8 +65,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testWRITE_DIRECT() {
         setProgram(instr(RamInstruction.Opcode.WRITE, RamInstruction.Direction.DIRECT, 3));
 
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
-        output.writeData(eq(new TapeSymbol("yoohoo")));
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
+        output.writeHead(eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(storage, output);
 
@@ -79,9 +79,9 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testWRITE_INDIRECT() {
         setProgram(instr(RamInstruction.Opcode.WRITE, RamInstruction.Direction.INDIRECT, 3));
 
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
-        expect(storage.getSymbolAt(5)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
-        output.writeData(eq(new TapeSymbol("yoohoo")));
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        expect(storage.readData(5)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
+        output.writeHead(eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(storage, output);
 
@@ -93,7 +93,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testLOAD_CONSTANT() {
         setProgram(instr(RamInstruction.Opcode.LOAD, RamInstruction.Direction.CONSTANT, "yoohoo"));
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol("yoohoo")));
+        storage.writeData(eq(0), eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(storage);
 
@@ -105,8 +105,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testLOAD_DIRECT() {
         setProgram(instr(RamInstruction.Opcode.LOAD, RamInstruction.Direction.DIRECT, 3));
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol("yoohoo")));
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
+        storage.writeData(eq(0), eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(storage);
 
@@ -118,9 +118,9 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testLOAD_INDIRECT() {
         setProgram(instr(RamInstruction.Opcode.LOAD, RamInstruction.Direction.INDIRECT, 5));
-        expect(storage.getSymbolAt(5)).andReturn(Optional.of(new TapeSymbol(3))).once();
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol("yoohoo")));
+        expect(storage.readData(5)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol("yoohoo"))).once();
+        storage.writeData(eq(0), eq(new TapeSymbol("yoohoo")));
         expectLastCall().once();
         replay(storage);
 
@@ -134,8 +134,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.STORE, RamInstruction.Direction.DIRECT, 5));
 
         TapeSymbol symbol = new TapeSymbol("yoohoo");
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(symbol)).once();
-        storage.setSymbolAt(eq(5), eq(symbol));
+        expect(storage.readData(0)).andReturn(Optional.of(symbol)).once();
+        storage.writeData(eq(5), eq(symbol));
         expectLastCall().once();
         replay(storage);
 
@@ -149,9 +149,9 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.STORE, RamInstruction.Direction.INDIRECT, 3));
 
         TapeSymbol symbol = new TapeSymbol("yoohoo");
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(symbol)).once();
-        storage.setSymbolAt(eq(5), eq(symbol));
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(symbol)).once();
+        storage.writeData(eq(5), eq(symbol));
         expectLastCall().once();
         replay(storage);
 
@@ -168,18 +168,18 @@ public class EmulatorEngineTest extends AbstractEngineTest {
                 instr(RamInstruction.Opcode.MUL, RamInstruction.Direction.CONSTANT, 2),
                 instr(RamInstruction.Opcode.DIV, RamInstruction.Direction.CONSTANT, 3)
         );
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
 
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(3)));
+        storage.writeData(eq(0), eq(new TapeSymbol(3)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(6)));
+        storage.writeData(eq(0), eq(new TapeSymbol(6)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
 
         replay(storage);
@@ -200,23 +200,23 @@ public class EmulatorEngineTest extends AbstractEngineTest {
                 instr(RamInstruction.Opcode.MUL, RamInstruction.Direction.DIRECT, 5),
                 instr(RamInstruction.Opcode.DIV, RamInstruction.Direction.DIRECT, 6)
         );
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
-        expect(storage.getSymbolAt(4)).andReturn(Optional.of(new TapeSymbol(-1))).once();
-        expect(storage.getSymbolAt(5)).andReturn(Optional.of(new TapeSymbol(2))).once();
-        expect(storage.getSymbolAt(6)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        expect(storage.readData(4)).andReturn(Optional.of(new TapeSymbol(-1))).once();
+        expect(storage.readData(5)).andReturn(Optional.of(new TapeSymbol(2))).once();
+        expect(storage.readData(6)).andReturn(Optional.of(new TapeSymbol(3))).once();
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
 
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(3)));
+        storage.writeData(eq(0), eq(new TapeSymbol(3)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(6)));
+        storage.writeData(eq(0), eq(new TapeSymbol(6)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
         replay(storage);
 
@@ -237,28 +237,28 @@ public class EmulatorEngineTest extends AbstractEngineTest {
                 instr(RamInstruction.Opcode.DIV, RamInstruction.Direction.INDIRECT, 6)
         );
 
-        expect(storage.getSymbolAt(3)).andReturn(Optional.of(new TapeSymbol(8))).once();
-        expect(storage.getSymbolAt(4)).andReturn(Optional.of(new TapeSymbol(9))).once();
-        expect(storage.getSymbolAt(5)).andReturn(Optional.of(new TapeSymbol(10))).once();
-        expect(storage.getSymbolAt(6)).andReturn(Optional.of(new TapeSymbol(11))).once();
+        expect(storage.readData(3)).andReturn(Optional.of(new TapeSymbol(8))).once();
+        expect(storage.readData(4)).andReturn(Optional.of(new TapeSymbol(9))).once();
+        expect(storage.readData(5)).andReturn(Optional.of(new TapeSymbol(10))).once();
+        expect(storage.readData(6)).andReturn(Optional.of(new TapeSymbol(11))).once();
 
-        expect(storage.getSymbolAt(8)).andReturn(Optional.of(new TapeSymbol(5))).once();
-        expect(storage.getSymbolAt(9)).andReturn(Optional.of(new TapeSymbol(-1))).once();
-        expect(storage.getSymbolAt(10)).andReturn(Optional.of(new TapeSymbol(2))).once();
-        expect(storage.getSymbolAt(11)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(8)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        expect(storage.readData(9)).andReturn(Optional.of(new TapeSymbol(-1))).once();
+        expect(storage.readData(10)).andReturn(Optional.of(new TapeSymbol(2))).once();
+        expect(storage.readData(11)).andReturn(Optional.of(new TapeSymbol(3))).once();
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(2))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(6))).once();
 
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(3)));
+        storage.writeData(eq(0), eq(new TapeSymbol(3)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(6)));
+        storage.writeData(eq(0), eq(new TapeSymbol(6)));
         expectLastCall().once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(2)));
+        storage.writeData(eq(0), eq(new TapeSymbol(2)));
         expectLastCall().once();
         replay(storage);
 
@@ -273,7 +273,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testADD_NON_NUMERIC_OPERAND() {
         setProgram(instr(RamInstruction.Opcode.ADD, RamInstruction.Direction.CONSTANT, "not allowed"));
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(-3))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -284,7 +284,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testADD_NON_NUMERIC_R0() {
         setProgram(instr(RamInstruction.Opcode.ADD, RamInstruction.Direction.CONSTANT, 5));
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol("haha"))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol("haha"))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -295,8 +295,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testADD_EMPTY_R0() {
         setProgram(instr(RamInstruction.Opcode.ADD, RamInstruction.Direction.CONSTANT, 5));
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(TapeSymbol.EMPTY)).once();
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(5)));
+        expect(storage.readData(0)).andReturn(Optional.of(TapeSymbol.EMPTY)).once();
+        storage.writeData(eq(0), eq(new TapeSymbol(5)));
         expectLastCall().once();
         replay(storage);
 
@@ -316,7 +316,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJZ() {
         setProgram(instr(RamInstruction.Opcode.JZ, label(0, "here")));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.empty()).times(2);
+        expect(storage.readData(0)).andReturn(Optional.empty()).times(2);
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -329,7 +329,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJNZ() {
         setProgram(instr(RamInstruction.Opcode.JZ, RamInstruction.Direction.DIRECT, 0));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(TapeSymbol.guess("2"))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(TapeSymbol.guess("2"))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -341,7 +341,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJGTZ() {
         setProgram(instr(RamInstruction.Opcode.JGTZ, label(0, "here")));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(TapeSymbol.guess("2"))).times(2);
+        expect(storage.readData(0)).andReturn(Optional.of(TapeSymbol.guess("2"))).times(2);
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -354,7 +354,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testNotJGTZ() {
         setProgram(instr(RamInstruction.Opcode.JGTZ, RamInstruction.Direction.DIRECT, 0));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(TapeSymbol.EMPTY)).once();
+        expect(storage.readData(0)).andReturn(Optional.of(TapeSymbol.EMPTY)).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -396,7 +396,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testLOAD_CONSTANT_INT() {
         setProgram(instr(RamInstruction.Opcode.LOAD, RamInstruction.Direction.CONSTANT, 42));
-        storage.setSymbolAt(eq(0), eq(new TapeSymbol(42)));
+        storage.writeData(eq(0), eq(new TapeSymbol(42)));
         expectLastCall().once();
         replay(storage);
 
@@ -407,7 +407,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     @Test
     public void testWRITE_CONSTANT_INT() {
         setProgram(instr(RamInstruction.Opcode.WRITE, RamInstruction.Direction.CONSTANT, 99));
-        output.writeData(eq(new TapeSymbol(99)));
+        output.writeHead(eq(new TapeSymbol(99)));
         expectLastCall().once();
         replay(output);
 
@@ -441,9 +441,9 @@ public class EmulatorEngineTest extends AbstractEngineTest {
 
         input.clear();
         expectLastCall().once();
-        input.setSymbolAt(eq(0), eq(new TapeSymbol(42)));
+        input.writeData(eq(0), eq(new TapeSymbol(42)));
         expectLastCall().once();
-        input.setSymbolAt(eq(1), eq(new TapeSymbol("hello")));
+        input.writeData(eq(1), eq(new TapeSymbol("hello")));
         expectLastCall().once();
         replay(input);
 
@@ -463,7 +463,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJZ_withEmptyString() {
         setProgram(instr(RamInstruction.Opcode.JZ, label(10, "loop")));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(""))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(""))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -475,7 +475,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJZ_withNonEmptyString() {
         setProgram(instr(RamInstruction.Opcode.JZ, RamInstruction.Direction.DIRECT, 0));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol("notempty"))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol("notempty"))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -488,7 +488,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.JZ, label(10, "loop")));
 
         TapeSymbol symbolWithNullString = new TapeSymbol((String) null);
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(symbolWithNullString)).once();
+        expect(storage.readData(0)).andReturn(Optional.of(symbolWithNullString)).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -500,7 +500,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJZ_withZeroNumber() {
         setProgram(instr(RamInstruction.Opcode.JZ, label(10, "loop")));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(0))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(0))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -512,7 +512,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJZ_withNonZeroNumber() {
         setProgram(instr(RamInstruction.Opcode.JZ, RamInstruction.Direction.DIRECT, 0));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(5))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(5))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -524,7 +524,7 @@ public class EmulatorEngineTest extends AbstractEngineTest {
     public void testJGTZ_negative() {
         setProgram(instr(RamInstruction.Opcode.JGTZ, RamInstruction.Direction.DIRECT, 0));
 
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(new TapeSymbol(-5))).once();
+        expect(storage.readData(0)).andReturn(Optional.of(new TapeSymbol(-5))).once();
         replay(storage);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
@@ -538,8 +538,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.READ, RamInstruction.Direction.CONSTANT, 7));
 
         TapeSymbol symbol = new TapeSymbol("data");
-        expect(input.readData()).andReturn(symbol).once();
-        storage.setSymbolAt(eq(7), eq(symbol));
+        expect(input.readHead()).andReturn(symbol).once();
+        storage.writeData(eq(7), eq(symbol));
         expectLastCall().once();
         replay(input, storage);
 
@@ -552,8 +552,8 @@ public class EmulatorEngineTest extends AbstractEngineTest {
         setProgram(instr(RamInstruction.Opcode.STORE, RamInstruction.Direction.CONSTANT, 5));
 
         TapeSymbol symbol = new TapeSymbol("value");
-        expect(storage.getSymbolAt(0)).andReturn(Optional.of(symbol)).once();
-        storage.setSymbolAt(eq(5), eq(symbol));
+        expect(storage.readData(0)).andReturn(Optional.of(symbol)).once();
+        storage.writeData(eq(5), eq(symbol));
         expectLastCall().once();
         replay(storage);
 

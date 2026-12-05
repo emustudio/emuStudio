@@ -2,14 +2,41 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import org.junit.Test;
 
 import java.util.Map;
 import java.util.function.Function;
 
-import static org.junit.Assert.assertEquals;
+import static org.easymock.EasyMock.*;
+import static org.junit.Assert.*;
 
 public class AbstractCpuPortContextTest {
+    @Test
+    @SuppressWarnings("unchecked")
+    public void preservesFullAddressesUnsignedBytesAndPortOwnership() {
+        Context8080Impl cpu = new Context8080Impl();
+        DeviceContext<Integer, Integer> owner = mock(DeviceContext.class);
+        DeviceContext<Integer, Integer> contender = mock(DeviceContext.class);
+        expect(owner.getName()).andStubReturn("first device");
+        expect(contender.getName()).andStubReturn("second device");
+        expect(owner.readData(0xAB80)).andReturn(0xFE);
+        owner.writeData(0xCD80, 0xFF);
+        replay(owner, contender);
+
+        assertTrue(cpu.attachDevice(0x80, owner));
+        assertFalse(cpu.attachDevice(0x80, contender));
+        assertEquals("8080 I/O port 0x80 rejected second device. Current owner is first device.",
+                AbstractCpuPortContext.portConflictMessage("8080", 0x80, contender, owner));
+        cpu.detachDevice(0x80, contender);
+        assertEquals((byte) 0xFE, cpu.readIO(0xAB80));
+        cpu.writeIO(0xCD80, (byte) 0xFF);
+        cpu.detachDevice(0x80, owner);
+        assertEquals((byte) 0xFF, cpu.readIO(0xAB80));
+        cpu.writeIO(0xCD80, (byte) 0xFF);
+        verify(owner, contender);
+    }
+
     @Test
     public void describesAliasedPortsWithAnExactMask() {
         assertEquals("(port & 0x7E) == 0x00 -> device",

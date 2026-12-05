@@ -30,19 +30,14 @@ public class PseudoContextTest {
 
     @Test
     public void testGetName() {
-        assertNotNull(context.getName());
-    }
-
-    @Test
-    public void testToString() {
-        assertEquals("SIMH-pseudo context", context.toString());
+        assertEquals("SIMH-pseudo context", context.getName());
     }
 
     @Test
     public void testUnknownCommandIsIgnored() {
         replay(cpu, memory);
         // Write an unknown command (e.g., 255)
-        context.write(0xFE, (byte) 0xFF);
+        context.writeData(0xFE, 0xFF);
         // Should not throw, just ignore
     }
 
@@ -53,12 +48,12 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Send getSimhVersion command (ordinal = 6)
-        context.write(0xFE, (byte) Commands.getSIMHVersionCmd.ordinal());
+        context.writeData(0xFE, (Commands.getSIMHVersionCmd.ordinal()) & 0xFF);
 
         // Read version string
         StringBuilder version = new StringBuilder();
         byte b;
-        while ((b = context.read(0xFE)) != 0) {
+        while ((b = context.readData(0xFE).byteValue()) != 0) {
             version.append((char) b);
         }
         assertEquals("SIMH004", version.toString());
@@ -70,9 +65,9 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Send getBankSelect command (ordinal = 11)
-        context.write(0xFE, (byte) Commands.getBankSelectCmd.ordinal());
+        context.writeData(0xFE, (Commands.getBankSelectCmd.ordinal()) & 0xFF);
 
-        byte result = context.read(0xFE);
+        byte result = context.readData(0xFE).byteValue();
         assertEquals(2, result);
 
         verify(memory);
@@ -85,9 +80,9 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Send setBankSelect command (ordinal = 12)
-        context.write(0xFE, (byte) Commands.setBankSelectCmd.ordinal());
+        context.writeData(0xFE, (Commands.setBankSelectCmd.ordinal()) & 0xFF);
         // Write the bank number
-        context.write(0xFE, (byte) 3);
+        context.writeData(0xFE, 3);
 
         verify(memory);
     }
@@ -97,9 +92,9 @@ public class PseudoContextTest {
         expect(memory.getBanksCount()).andReturn(4);
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.hasBankedMemoryCmd.ordinal());
+        context.writeData(0xFE, (Commands.hasBankedMemoryCmd.ordinal()) & 0xFF);
 
-        byte result = context.read(0xFE);
+        byte result = context.readData(0xFE).byteValue();
         assertEquals(4, result);
 
         verify(memory);
@@ -111,10 +106,10 @@ public class PseudoContextTest {
         expect(memory.getCommonBoundary()).andReturn(boundary).anyTimes();
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.getCommonCmd.ordinal());
+        context.writeData(0xFE, (Commands.getCommonCmd.ordinal()) & 0xFF);
 
-        byte low = context.read(0xFE);
-        byte high = context.read(0xFE);
+        byte low = context.readData(0xFE).byteValue();
+        byte high = context.readData(0xFE).byteValue();
 
         int result = (low & 0xFF) | ((high & 0xFF) << 8);
         assertEquals(boundary, result);
@@ -128,12 +123,12 @@ public class PseudoContextTest {
         expect(cpu.getCPUFrequency()).andReturn(frequency).anyTimes();
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.getCPUClockFrequency.ordinal());
+        context.writeData(0xFE, (Commands.getCPUClockFrequency.ordinal()) & 0xFF);
 
-        byte b0 = context.read(0xFE);
-        byte b1 = context.read(0xFE);
-        byte b2 = context.read(0xFE);
-        byte b3 = context.read(0xFE);
+        byte b0 = context.readData(0xFE).byteValue();
+        byte b1 = context.readData(0xFE).byteValue();
+        byte b2 = context.readData(0xFE).byteValue();
+        byte b3 = context.readData(0xFE).byteValue();
 
         int result = (b0 & 0xFF) | ((b1 & 0xFF) << 8) | ((b2 & 0xFF) << 16) | ((b3 & 0xFF) << 24);
         assertEquals(frequency, result);
@@ -149,11 +144,11 @@ public class PseudoContextTest {
         expectLastCall();
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.setCPUClockFrequency.ordinal());
-        context.write(0xFE, (byte) (frequency & 0xFF));
-        context.write(0xFE, (byte) ((frequency >> 8) & 0xFF));
-        context.write(0xFE, (byte) ((frequency >> 16) & 0xFF));
-        context.write(0xFE, (byte) ((frequency >> 24) & 0xFF));
+        context.writeData(0xFE, (Commands.setCPUClockFrequency.ordinal()) & 0xFF);
+        context.writeData(0xFE, ((frequency & 0xFF)) & 0xFF);
+        context.writeData(0xFE, (((frequency >> 8) & 0xFF)) & 0xFF);
+        context.writeData(0xFE, (((frequency >> 16) & 0xFF)) & 0xFF);
+        context.writeData(0xFE, (((frequency >> 24) & 0xFF)) & 0xFF);
 
         verify(cpu);
     }
@@ -162,9 +157,9 @@ public class PseudoContextTest {
     public void testGetHostOSPathSeparatorCommand() {
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.getHostOSPathSeparatorCmd.ordinal());
+        context.writeData(0xFE, (Commands.getHostOSPathSeparatorCmd.ordinal()) & 0xFF);
 
-        byte result = context.read(0xFE);
+        byte result = context.readData(0xFE).byteValue();
         assertEquals((byte) File.separatorChar, result);
     }
 
@@ -173,14 +168,14 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Should not throw
-        context.write(0xFE, (byte) Commands.printTimeCmd.ordinal());
+        context.writeData(0xFE, (Commands.printTimeCmd.ordinal()) & 0xFF);
     }
 
     @Test
     public void testResetSIMHInterfaceCommand() {
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.resetSIMHInterfaceCmd.ordinal());
+        context.writeData(0xFE, (Commands.resetSIMHInterfaceCmd.ordinal()) & 0xFF);
         // Should not throw
     }
 
@@ -189,15 +184,15 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Send a command that requires parameters
-        context.write(0xFE, (byte) Commands.setTimerDeltaCmd.ordinal());
+        context.writeData(0xFE, (Commands.setTimerDeltaCmd.ordinal()) & 0xFF);
         // Don't send all parameters, then reset
-        context.write(0xFE, (byte) 0x10); // first byte of timerDelta only
+        context.writeData(0xFE, 0x10); // first byte of timerDelta only
 
         context.reset();
 
         // After reset, should accept new commands normally
         // Send printTime (simple command)
-        context.write(0xFE, (byte) Commands.printTimeCmd.ordinal());
+        context.writeData(0xFE, (Commands.printTimeCmd.ordinal()) & 0xFF);
         // Should not throw
     }
 
@@ -209,9 +204,9 @@ public class PseudoContextTest {
         expectLastCall();
         replay(cpu, memory);
 
-        context.write(0xFE, (byte) Commands.genInterruptCmd.ordinal());
-        context.write(0xFE, (byte) 0); // interrupt vector
-        context.write(0xFE, interruptData); // data bus value
+        context.writeData(0xFE, (Commands.genInterruptCmd.ordinal()) & 0xFF);
+        context.writeData(0xFE, 0); // interrupt vector
+        context.writeData(0xFE, (interruptData) & 0xFF); // data bus value
 
         verify(cpu);
     }
@@ -221,7 +216,7 @@ public class PseudoContextTest {
         replay(cpu, memory);
 
         // Read without writing a valid command
-        byte result = context.read(0xFE);
+        byte result = context.readData(0xFE).byteValue();
         assertEquals(0, result);
     }
 }

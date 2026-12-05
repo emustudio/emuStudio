@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class MemoryStub implements ByteMemoryContext {
+    @Override public String getName() { return "Test memory"; }
     protected Byte[][] memory = new Byte[1][1000];
     private int afterProgram;
 

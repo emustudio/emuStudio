@@ -44,7 +44,7 @@ public class DeviceImplTest {
 
         // The guest enables text through the registered adapter before automation stops.
         fixture.device.initialize();
-        fixture.video.write(0x3d8, 0x08);
+        fixture.video.writeData(0x3d8, 0x08);
         fixture.device.stopAutomation().join();
 
         assertEquals("A\n" + "\n".repeat(24), Files.readString(textDump));
@@ -62,7 +62,7 @@ public class DeviceImplTest {
         vram[158] = 'Z';
         DeviceFixture fixture = new DeviceFixture("MDA", null, textDump, videoMemory(0xb0000, vram));
         fixture.device.initialize();
-        fixture.video.write(0x3b8, 0x08);
+        fixture.video.writeData(0x3b8, 0x08);
 
         fixture.device.stopAutomation().join();
 
@@ -75,7 +75,7 @@ public class DeviceImplTest {
         byte[] vram = new byte[16_384];
         DeviceFixture fixture = new DeviceFixture("CGA", null, textDump, videoMemory(0xb8000, vram));
         fixture.device.initialize();
-        fixture.video.write(0x3d8, 0x08);
+        fixture.video.writeData(0x3d8, 0x08);
 
         CompletionException failure = assertThrows(CompletionException.class,
                 () -> fixture.device.stopAutomation().join());

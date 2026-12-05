@@ -2,11 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
 /** 88-4PIO address wiring places control at even and DDR/data at odd addresses. */
-public final class PioBoard implements Context8080.CpuPortDevice, PioContext {
+public final class PioBoard implements PioContext {
     private final int basePort;
     private final Pia6820[] pias;
     private Peripheral peripheral;
@@ -37,16 +36,16 @@ public final class PioBoard implements Context8080.CpuPortDevice, PioContext {
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         int offset = (portAddress & 255) - basePort;
-        if (offset < 0 || offset >= getPortCount()) { return (byte) 255; }
+        if (offset < 0 || offset >= getPortCount()) { return 255; }
         Pia6820 pia = pias[offset / 4];
         int side = (offset / 2) & 1;
-        return (byte) ((offset & 1) == 0 ? pia.readControl(side) : pia.readData(side));
+        return (offset & 1) == 0 ? pia.readControl(side) : pia.readData(side);
     }
 
     @Override
-    public synchronized void write(int portAddress, byte data) {
+    public synchronized void writeData(int portAddress, Integer data) {
         int offset = (portAddress & 255) - basePort;
         if (offset < 0 || offset >= getPortCount()) { return; }
         Pia6820 pia = pias[offset / 4];

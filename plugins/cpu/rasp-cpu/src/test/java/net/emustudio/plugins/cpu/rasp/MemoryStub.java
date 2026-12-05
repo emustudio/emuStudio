@@ -9,6 +9,11 @@ import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import java.util.*;
 
 public class MemoryStub extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
+    @Override
+    public String getName() {
+        return "Test memory";
+    }
+
     private final Integer[] memory = new Integer[1000];
     private final Map<Integer, RaspLabel> labels = new HashMap<>();
     private final List<Integer> inputs = new ArrayList<>();

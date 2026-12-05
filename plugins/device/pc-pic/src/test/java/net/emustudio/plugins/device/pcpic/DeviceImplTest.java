@@ -34,9 +34,9 @@ public class DeviceImplTest {
         assertEquals(0x0a, initialVector);
 
         // The guest reprograms the PIC and leaves an interrupt masked at reset.
-        pic.write(0, 0x12); // Single controller without ICW4.
-        pic.write(1, 0x30); // Remap the vector base to 30h.
-        pic.write(1, 0x04); // Mask IRQ2.
+        pic.writeData(0, 0x12); // Single controller without ICW4.
+        pic.writeData(1, 0x30); // Remap the vector base to 30h.
+        pic.writeData(1, 0x04); // Mask IRQ2.
         pic.raise(2);
 
         device.reset();

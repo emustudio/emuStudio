@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.adm3a;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -71,17 +71,9 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     public void initialize() throws PluginInitializationException {
         try {
             // get serial I/O board
-            DeviceContext<?> device = applicationApi.getContextPool().get(
-                    pluginID, DeviceContext.class, terminalSettings.getDeviceIndex()
-            );
-            if (device.getDataType() != Byte.class) {
-                throw new PluginInitializationException(
-                        "Unexpected device data type. Expected Byte but was: " + device.getDataType()
-                );
-            }
-            @SuppressWarnings("unchecked")
-            DeviceContext<Byte> byteDevice = (DeviceContext<Byte>) device;
-            context.setExternalDevice(byteDevice);
+            context.setExternalDevice(applicationApi.getContextPool().getDevice(
+                    pluginID, Byte.class, Byte.class, terminalSettings.getDeviceIndex()
+            ));
             context.setDisplay(display);
         } catch (ContextNotFoundException e) {
             LOGGER.warn("The terminal is not connected to any I/O device.", e);

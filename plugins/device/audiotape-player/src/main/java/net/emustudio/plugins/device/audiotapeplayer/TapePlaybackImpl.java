@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.audiotapeplayer;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.device.audiotapeplayer.gui.TapePlayerGui;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
@@ -40,7 +40,7 @@ public class TapePlaybackImpl implements TapePlayback, CPUContext.PassedCyclesLi
     private final static int DATA_PULSE_ONE_TSTATES = 1710;
     private final static int DATA_PULSE_ZERO_TSTATES = 855;
 
-    private final DeviceContext<Byte> lineIn;
+    private final DeviceContext<Byte, Byte> lineIn;
     private final IntSupplier cpuFrequencyKHzSupplier;
     private final AtomicReference<TapePlayerGui> gui = new AtomicReference<>();
 
@@ -67,7 +67,7 @@ public class TapePlaybackImpl implements TapePlayback, CPUContext.PassedCyclesLi
      *                                are NOT scaled — tape file formats specify edges in T-states
      *                                directly and the ROM loader counts T-states regardless of clock.
      */
-    public TapePlaybackImpl(DeviceContext<Byte> lineIn, IntSupplier cpuFrequencyKHzSupplier) {
+    public TapePlaybackImpl(DeviceContext<Byte, Byte> lineIn, IntSupplier cpuFrequencyKHzSupplier) {
         this.lineIn = Objects.requireNonNull(lineIn);
         this.cpuFrequencyKHzSupplier = Objects.requireNonNull(cpuFrequencyKHzSupplier);
     }
@@ -346,7 +346,7 @@ public class TapePlaybackImpl implements TapePlayback, CPUContext.PassedCyclesLi
 
     private void writeLineValue(byte value) {
         lastLineValue = value;
-        lineIn.writeData(value);
+        lineIn.writeData(0, value);
     }
 
     private void releaseEarLine() {

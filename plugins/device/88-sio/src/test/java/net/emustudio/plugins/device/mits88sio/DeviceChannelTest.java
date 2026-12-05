@@ -11,7 +11,7 @@ public class DeviceChannelTest {
 
     @Test
     public void testReadReturnsZero() {
-        assertEquals(0, (byte) new UART.DeviceChannel().readData());
+        assertEquals(0, new UART.DeviceChannel().readData(0).byteValue());
     }
 
     @Test
@@ -23,7 +23,7 @@ public class DeviceChannelTest {
 
         UART.DeviceChannel channel = new UART.DeviceChannel();
         channel.setUART(uart);
-        channel.writeData((byte) 10);
+        channel.writeData(0, (byte) 10);
 
         verify(uart);
     }
@@ -31,12 +31,12 @@ public class DeviceChannelTest {
     @Test
     public void testWriteWithNullUartDoesNotThrow() {
         UART.DeviceChannel channel = new UART.DeviceChannel();
-        channel.writeData((byte) 10); // should not throw
+        channel.writeData(0, (byte) 10); // should not throw
     }
 
     @Test
-    public void testGetDataTypeReturnsByteClass() {
-        assertEquals(Byte.class, new UART.DeviceChannel().getDataType());
+    public void testGetNameReturnsByteClass() {
+        assertEquals("88-SIO Serial Port", new UART.DeviceChannel().getName());
     }
 
     @Test
@@ -46,8 +46,8 @@ public class DeviceChannelTest {
 
         UART.DeviceChannel channel = new UART.DeviceChannel();
         channel.setUART(uart);
-        channel.writeData((byte) 42);
-        assertEquals(0, (byte) channel.readData());
+        channel.writeData(0, (byte) 42);
+        assertEquals(0, channel.readData(0).byteValue());
     }
 
     @Test
@@ -59,11 +59,11 @@ public class DeviceChannelTest {
 
         UART.DeviceChannel channel = new UART.DeviceChannel();
         channel.setUART(uart);
-        channel.writeData((byte) 10);
+        channel.writeData(0, (byte) 10);
 
         // set to null - should not throw on further writes
         channel.setUART(null);
-        channel.writeData((byte) 20);
+        channel.writeData(0, (byte) 20);
 
         verify(uart);
     }

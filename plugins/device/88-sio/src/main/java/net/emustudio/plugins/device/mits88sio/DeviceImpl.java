@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -65,7 +65,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         // get a device attached to this board
         try {
-            uart.setDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class));
+            uart.setDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
         } catch (ContextNotFoundException e) {
             LOGGER.warn("No device is connected into the 88-SIO.");
         }

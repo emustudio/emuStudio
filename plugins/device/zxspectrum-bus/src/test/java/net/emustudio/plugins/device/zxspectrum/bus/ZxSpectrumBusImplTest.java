@@ -2,13 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
@@ -43,14 +43,17 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
-        Context8080.CpuPortDevice ula = new Context8080.CpuPortDevice() {
+        DeviceContext<Integer, Integer> ula = new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
-                return (byte) 0x5A;
+            public Integer readData(int portAddress) {
+                return 0x5A;
             }
 
             @Override
-            public void write(int portAddress, byte data) {
+            public void writeData(int portAddress, Integer data) {
                 // no-op
             }
 
@@ -63,9 +66,9 @@ public class ZxSpectrumBusImplTest {
         bus.initialize(env.cpu, env.memory);
 
         assertEquals(256, env.cpuPortDispatchers.size());
-        Context8080.CpuPortDevice portDispatcher = env.cpuPortDispatchers.get(0xFE);
+        DeviceContext<Integer, Integer> portDispatcher = env.cpuPortDispatchers.get(0xFE);
         assertNotNull(portDispatcher);
-        assertEquals((byte) 0x5A, portDispatcher.read(0x7FFE));
+        assertEquals((byte) 0x5A, portDispatcher.readData(0x7FFE).byteValue());
 
         verify(env.cpu, env.memory);
     }
@@ -74,21 +77,21 @@ public class ZxSpectrumBusImplTest {
     public void testSharedReadsCombineBothDevicesOnlyAtTheMatchingAddress() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
-        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
-        expect(ula.read(sharedPort)).andReturn((byte) 0xBF);
-        expect(ula.read(ulaOnlyPort)).andReturn((byte) 0xBE);
-        expect(ay.read(sharedPort)).andReturn((byte) 0xE5);
+        expect(ula.readData(sharedPort)).andReturn(0xBF);
+        expect(ula.readData(ulaOnlyPort)).andReturn(0xBE);
+        expect(ay.readData(sharedPort)).andReturn(0xE5);
         replay(ula, ay);
         bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
-        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+        DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
 
-        byte sharedRead = dispatcher.read(sharedPort);
-        byte ulaOnlyRead = dispatcher.read(ulaOnlyPort);
+        byte sharedRead = dispatcher.readData(sharedPort).byteValue();
+        byte ulaOnlyRead = dispatcher.readData(ulaOnlyPort).byteValue();
 
         assertEquals((byte) 0xA5, sharedRead);
         assertEquals((byte) 0xBE, ulaOnlyRead);
@@ -99,23 +102,23 @@ public class ZxSpectrumBusImplTest {
     public void testSharedWritesReachBothDevicesOnlyAtTheMatchingAddress() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
-        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
-        byte sharedValue = (byte) 0xF5;
-        byte ulaOnlyValue = (byte) 0x31;
-        ula.write(sharedPort, sharedValue);
-        ay.write(sharedPort, sharedValue);
-        ula.write(ulaOnlyPort, ulaOnlyValue);
+        int sharedValue = 0xF5;
+        int ulaOnlyValue = 0x31;
+        ula.writeData(sharedPort, sharedValue);
+        ay.writeData(sharedPort, sharedValue);
+        ula.writeData(ulaOnlyPort, ulaOnlyValue);
         replay(ula, ay);
         bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
-        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+        DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
 
-        dispatcher.write(sharedPort, sharedValue);
-        dispatcher.write(ulaOnlyPort, ulaOnlyValue);
+        dispatcher.writeData(sharedPort, sharedValue);
+        dispatcher.writeData(ulaOnlyPort, ulaOnlyValue);
 
         verify(ula, ay, env.cpu, env.memory);
     }
@@ -124,19 +127,19 @@ public class ZxSpectrumBusImplTest {
     public void testDetachingTheAyTwiceLeavesTheUlaAttached() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        Context8080.CpuPortDevice ula = createMock(Context8080.CpuPortDevice.class);
-        Context8080.CpuPortDevice ay = createMock(Context8080.CpuPortDevice.class);
+        DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
-        expect(ula.read(sharedPort)).andReturn((byte) 0xBF);
+        expect(ula.readData(sharedPort)).andReturn(0xBF);
         replay(ula, ay);
         bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
-        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0);
+        DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
 
         bus.detachDevice(0, ay);
         bus.detachDevice(0, ay);
-        byte remainingRead = dispatcher.read(sharedPort);
+        byte remainingRead = dispatcher.readData(sharedPort).byteValue();
 
         assertEquals((byte) 0xBF, remainingRead);
         verify(ula, ay, env.cpu, env.memory);
@@ -150,7 +153,7 @@ public class ZxSpectrumBusImplTest {
 
         env.memoryValues.put(0x4000, (byte) 0x12);
         bus.passedCycles(FIRST_CONTENDED);
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x40FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x40FF).byteValue();
 
         assertEquals((byte) 0xFF, value);
         assertEquals(12L, env.addedCycles.get());
@@ -168,7 +171,7 @@ public class ZxSpectrumBusImplTest {
         // FIRST_CONTENDED + 12 + 3 + 12 and see the later driven byte at 0x4006.
         env.memoryValues.put(0x4006, (byte) 0x66);
         bus.passedCycles(FIRST_CONTENDED);
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x40FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x40FF).byteValue();
 
         assertEquals((byte) 0xFF, value);
         assertEquals(12L, env.addedCycles.get());
@@ -188,24 +191,24 @@ public class ZxSpectrumBusImplTest {
         env.memoryValues.put(0x5801, (byte) 0x78);
         env.memoryValues.put(0x4100, (byte) 0x9A);
 
-        Context8080.CpuPortDevice portDispatcher = env.cpuPortDispatchers.get(0xFF);
+        DeviceContext<Integer, Integer> portDispatcher = env.cpuPortDispatchers.get(0xFF);
         // Port reads sample floating bus after three non-contented I/O T-states.
         bus.passedCycles(FIRST_FLOATING_BUS - 3);
-        assertEquals((byte) 0x12, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x12, portDispatcher.readData(0x00FF).byteValue());
         bus.passedCycles(1);
-        assertEquals((byte) 0x34, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x34, portDispatcher.readData(0x00FF).byteValue());
         bus.passedCycles(1);
-        assertEquals((byte) 0x56, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x56, portDispatcher.readData(0x00FF).byteValue());
         bus.passedCycles(1);
-        assertEquals((byte) 0x78, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x78, portDispatcher.readData(0x00FF).byteValue());
         bus.passedCycles(1);
-        assertEquals((byte) 0xFF, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0xFF, portDispatcher.readData(0x00FF).byteValue());
 
         // On the next raster line, the attribute byte is the same for the first eight pixel lines.
         bus.passedCycles(DISPLAY_LINE_TSTATES - 4);
-        assertEquals((byte) 0x9A, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x9A, portDispatcher.readData(0x00FF).byteValue());
         bus.passedCycles(1);
-        assertEquals((byte) 0x34, portDispatcher.read(0x00FF));
+        assertEquals((byte) 0x34, portDispatcher.readData(0x00FF).byteValue());
 
         verify(env.cpu, env.memory);
     }
@@ -217,9 +220,9 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andAnswer(() -> {
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andAnswer(() -> {
             Object[] args = getCurrentArguments();
-            env.cpuPortDispatchers.put((Integer) args[0], (Context8080.CpuPortDevice) args[1]);
+            env.cpuPortDispatchers.put((Integer) args[0], (DeviceContext<Integer, Integer>) args[1]);
             return true;
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
@@ -495,26 +498,26 @@ public class ZxSpectrumBusImplTest {
     public void testReadWriteBusData() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
-        bus.writeData((byte) 0x42);
-        assertEquals((byte) 0x42, (byte) bus.readData());
+        bus.writeData(0, (byte) 0x42);
+        assertEquals((byte) 0x42, bus.readData(0).byteValue());
 
-        bus.writeData((byte) 0x00);
-        assertEquals((byte) 0x00, (byte) bus.readData());
+        bus.writeData(0, (byte) 0x00);
+        assertEquals((byte) 0x00, bus.readData(0).byteValue());
 
-        bus.writeData((byte) 0xFF);
-        assertEquals((byte) 0xFF, (byte) bus.readData());
+        bus.writeData(0, (byte) 0xFF);
+        assertEquals((byte) 0xFF, bus.readData(0).byteValue());
     }
 
     @Test
     public void testReleaseTapeEarLineMakesBusReadIdleLow() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
-        bus.writeData((byte) 0x01);
-        assertEquals((byte) 0x01, (byte) bus.readData());
+        bus.writeData(0, (byte) 0x01);
+        assertEquals((byte) 0x01, bus.readData(0).byteValue());
 
         bus.releaseTapeEarLine();
 
-        assertEquals((byte) 0x00, (byte) bus.readData());
+        assertEquals((byte) 0x00, bus.readData(0).byteValue());
     }
 
     @Test
@@ -522,7 +525,7 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).times(256);
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
         cpu.signalNonMaskableInterrupt();
@@ -544,7 +547,7 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).times(256);
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
         cpu.signalInterrupt(aryEq(interruptData));
@@ -565,7 +568,7 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).times(256);
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
         cpu.clearInterrupt();
@@ -592,7 +595,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Port 0x40FE: high byte 0x40 (contended), low bit 0 (even)
-        env.cpuPortDispatchers.get(0xFE).read(0x40FE);
+        env.cpuPortDispatchers.get(0xFE).readData(0x40FE);
 
         // C:1 at FIRST_CONTENDED = 6, then three base I/O T-states resume at 14342 without more delay.
         assertEquals(6L, env.addedCycles.get());
@@ -608,7 +611,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Port 0x40FF: high byte 0x40 (contended), low bit 1 (odd)
-        env.cpuPortDispatchers.get(0xFF).read(0x40FF);
+        env.cpuPortDispatchers.get(0xFF).readData(0x40FF);
 
         // Wait states advance the frame clock, so the four C:1 samples land at 14335, 14342, 14343, 14350.
         assertEquals(12L, env.addedCycles.get());
@@ -624,7 +627,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Port 0x00FE: high byte 0x00 (non-contended), low bit 0 (even)
-        env.cpuPortDispatchers.get(0xFE).read(0x00FE);
+        env.cpuPortDispatchers.get(0xFE).readData(0x00FE);
 
         // N:1 (no contention), then C:3 at FIRST_CONTENDED+1 = 5 => total 5
         assertEquals(5L, env.addedCycles.get());
@@ -640,7 +643,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Port 0x00FF: high byte 0x00 (non-contended), low bit 1 (odd)
-        env.cpuPortDispatchers.get(0xFF).read(0x00FF);
+        env.cpuPortDispatchers.get(0xFF).readData(0x00FF);
 
         // No contention cycles added (just floating bus read, but no contention)
         assertEquals(0L, env.addedCycles.get());
@@ -655,16 +658,19 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
         AtomicBoolean written = new AtomicBoolean(false);
-        Context8080.CpuPortDevice device = new Context8080.CpuPortDevice() {
+        DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
+            public Integer readData(int portAddress) {
                 return 0;
             }
 
             @Override
-            public void write(int portAddress, byte data) {
+            public void writeData(int portAddress, Integer data) {
                 assertEquals(0x00FE, portAddress);
-                assertEquals((byte) 0x18, data);
+                assertEquals(0x18, data.intValue());
                 written.set(true);
             }
 
@@ -676,7 +682,7 @@ public class ZxSpectrumBusImplTest {
         bus.attachDevice(0xFE, device);
         bus.initialize(env.cpu, env.memory);
 
-        env.cpuPortDispatchers.get(0xFE).write(0x00FE, (byte) 0x18);
+        env.cpuPortDispatchers.get(0xFE).writeData(0x00FE, 0x18);
 
         assertTrue("Device write should have been called", written.get());
         verify(env.cpu, env.memory);
@@ -689,7 +695,7 @@ public class ZxSpectrumBusImplTest {
         bus.initialize(env.cpu, env.memory);
 
         // Write to port 0xAB which has no device - should not throw
-        env.cpuPortDispatchers.get(0xAB).write(0x00AB, (byte) 0x42);
+        env.cpuPortDispatchers.get(0xAB).writeData(0x00AB, 0x42);
 
         verify(env.cpu, env.memory);
     }
@@ -701,7 +707,7 @@ public class ZxSpectrumBusImplTest {
         bus.initialize(env.cpu, env.memory);
 
         // At cycle 0 (in top border), floating bus should return 0xFF
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x00FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x00FF).byteValue();
 
         assertEquals((byte) 0xFF, value);
         verify(env.cpu, env.memory);
@@ -718,8 +724,8 @@ public class ZxSpectrumBusImplTest {
     @Test(expected = RuntimeException.class)
     public void testDuplicateDeferredAttachmentThrows() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        Context8080.CpuPortDevice device1 = createDevice("Device1");
-        Context8080.CpuPortDevice device2 = createDevice("Device2");
+        DeviceContext<Integer, Integer> device1 = createDevice("Device1");
+        DeviceContext<Integer, Integer> device2 = createDevice("Device2");
 
         bus.attachDevice(0xFE, device1);
         bus.attachDevice(0xFE, device2); // Should throw
@@ -731,8 +737,8 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
 
-        Context8080.CpuPortDevice device1 = createDevice("Device1");
-        Context8080.CpuPortDevice device2 = createDevice("Device2");
+        DeviceContext<Integer, Integer> device1 = createDevice("Device1");
+        DeviceContext<Integer, Integer> device2 = createDevice("Device2");
 
         bus.attachDevice(0xFE, device1);
         bus.attachDevice(0xFE, device2); // Should throw
@@ -744,14 +750,17 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
 
-        Context8080.CpuPortDevice device = new Context8080.CpuPortDevice() {
+        DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
-                return (byte) 0xBE;
+            public Integer readData(int portAddress) {
+                return 0xBE;
             }
 
             @Override
-            public void write(int portAddress, byte data) {
+            public void writeData(int portAddress, Integer data) {
             }
 
             @Override
@@ -761,7 +770,7 @@ public class ZxSpectrumBusImplTest {
         };
         bus.attachDevice(0xAA, device);
 
-        assertEquals((byte) 0xBE, env.cpuPortDispatchers.get(0xAA).read(0x00AA));
+        assertEquals((byte) 0xBE, env.cpuPortDispatchers.get(0xAA).readData(0x00AA).byteValue());
         verify(env.cpu, env.memory);
     }
 
@@ -770,14 +779,17 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
-        Context8080.CpuPortDevice device = new Context8080.CpuPortDevice() {
+        DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
-                return (byte) 0x77;
+            public Integer readData(int portAddress) {
+                return 0x77;
             }
 
             @Override
-            public void write(int portAddress, byte data) {
+            public void writeData(int portAddress, Integer data) {
             }
 
             @Override
@@ -789,7 +801,7 @@ public class ZxSpectrumBusImplTest {
         bus.attachDevice(0x1FE, device);
         bus.initialize(env.cpu, env.memory);
 
-        assertEquals((byte) 0x77, env.cpuPortDispatchers.get(0xFE).read(0x00FE));
+        assertEquals((byte) 0x77, env.cpuPortDispatchers.get(0xFE).readData(0x00FE).byteValue());
         verify(env.cpu, env.memory);
     }
 
@@ -828,7 +840,7 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).times(256);
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once(); // bus itself
         cpu.addPassedCyclesListener(listener);
@@ -851,7 +863,7 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).times(256);
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
         cpu.removePassedCyclesListener(listener);
@@ -876,15 +888,15 @@ public class ZxSpectrumBusImplTest {
     }
 
     @Test
-    public void testGetDataTypeReturnsByte() {
+    public void testGetNameReturnsByte() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        assertEquals(Byte.class, bus.getDataType());
+        assertEquals("ZX-Spectrum Bus", bus.getName());
     }
 
     @Test
     public void testClearDelegatesToMemory() {
         ContextZ80 cpu = createNiceMock(ContextZ80.class);
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).anyTimes();
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).anyTimes();
 
         MemoryContext<Byte> memory = createStrictMock(MemoryContext.class);
         memory.clear();
@@ -901,7 +913,7 @@ public class ZxSpectrumBusImplTest {
     @Test
     public void testGetSizeDelegatesToMemory() {
         ContextZ80 cpu = createNiceMock(ContextZ80.class);
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andReturn(true).anyTimes();
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).anyTimes();
 
         MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
         expect(memory.getSize()).andReturn(65536).once();
@@ -933,7 +945,7 @@ public class ZxSpectrumBusImplTest {
         device.reset();
         env.addedCycles.set(0);
         bus.passedCycles(FIRST_CONTENDED);
-        env.cpuPortDispatchers.get(0xFF).read(0x40FF);
+        env.cpuPortDispatchers.get(0xFF).readData(0x40FF);
         assertEquals(12L, env.addedCycles.get());
         verify(env.cpu, env.memory);
     }
@@ -950,7 +962,7 @@ public class ZxSpectrumBusImplTest {
         bus.passedCycles(60_140);
         device.reset();
         bus.passedCycles(FIRST_FLOATING_BUS - 3);
-        assertEquals((byte) 0x42, env.cpuPortDispatchers.get(0xFF).read(0x00FF));
+        assertEquals((byte) 0x42, env.cpuPortDispatchers.get(0xFF).readData(0x00FF).byteValue());
         verify(env.cpu, env.memory);
     }
 
@@ -995,7 +1007,7 @@ public class ZxSpectrumBusImplTest {
 
         // Position before FIRST_FLOATING_BUS (in top border)
         bus.passedCycles(100);
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x00FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x00FF).byteValue();
         assertEquals((byte) 0xFF, value);
 
         verify(env.cpu, env.memory);
@@ -1010,7 +1022,7 @@ public class ZxSpectrumBusImplTest {
         // Position after all 192 screen lines
         long afterScreen = FIRST_FLOATING_BUS + (long) SCREEN_HEIGHT_PIXELS * DISPLAY_LINE_TSTATES;
         bus.passedCycles(afterScreen - 3); // offset by IO_READ_SAMPLE_OFFSET
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x00FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x00FF).byteValue();
         assertEquals((byte) 0xFF, value);
 
         verify(env.cpu, env.memory);
@@ -1026,7 +1038,7 @@ public class ZxSpectrumBusImplTest {
         // SCREEN_FETCH_CYCLES = 128, so at offset 128 within a line, floating bus returns 0xFF
         long retracePos = FIRST_FLOATING_BUS + 128; // past fetch cycles in first line
         bus.passedCycles(retracePos - 3); // offset by IO_READ_SAMPLE_OFFSET
-        byte value = env.cpuPortDispatchers.get(0xFF).read(0x00FF);
+        byte value = env.cpuPortDispatchers.get(0xFF).readData(0x00FF).byteValue();
         assertEquals((byte) 0xFF, value);
 
         verify(env.cpu, env.memory);
@@ -1040,7 +1052,7 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
 
-        Context8080.CpuPortDevice dispatcher = env.cpuPortDispatchers.get(0x00);
+        DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0x00);
         assertNotNull(dispatcher.getName());
         assertFalse(dispatcher.getName().isEmpty());
 
@@ -1057,7 +1069,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Contended port write: high byte 0x40 (contended), low bit 0 (even) -> C:1, C:3
-        env.cpuPortDispatchers.get(0xFE).write(0x40FE, (byte) 0x00);
+        env.cpuPortDispatchers.get(0xFE).writeData(0x40FE, 0x00);
 
         assertEquals(6L, env.addedCycles.get());
         verify(env.cpu, env.memory);
@@ -1071,7 +1083,7 @@ public class ZxSpectrumBusImplTest {
 
         bus.passedCycles(FIRST_CONTENDED);
         // Non-contended port, odd low bit: N:4 - no contention
-        env.cpuPortDispatchers.get(0xFF).write(0x00FF, (byte) 0x00);
+        env.cpuPortDispatchers.get(0xFF).writeData(0x00FF, 0x00);
 
         assertEquals(0L, env.addedCycles.get());
         verify(env.cpu, env.memory);
@@ -1092,15 +1104,18 @@ public class ZxSpectrumBusImplTest {
         return memory;
     }
 
-    private Context8080.CpuPortDevice createDevice(String name) {
-        return new Context8080.CpuPortDevice() {
+    private DeviceContext<Integer, Integer> createDevice(String name) {
+        return new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
+            public Integer readData(int portAddress) {
                 return 0;
             }
 
             @Override
-            public void write(int portAddress, byte data) {
+            public void writeData(int portAddress, Integer data) {
             }
 
             @Override
@@ -1116,9 +1131,9 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andAnswer(() -> {
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andAnswer(() -> {
             Object[] args = getCurrentArguments();
-            env.cpuPortDispatchers.put((Integer) args[0], (Context8080.CpuPortDevice) args[1]);
+            env.cpuPortDispatchers.put((Integer) args[0], (DeviceContext<Integer, Integer>) args[1]);
             return true;
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
@@ -1170,9 +1185,9 @@ public class ZxSpectrumBusImplTest {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
         expectLastCall().once();
-        expect(cpu.attachDevice(anyInt(), anyObject(Context8080.CpuPortDevice.class))).andAnswer(() -> {
+        expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andAnswer(() -> {
             Object[] args = getCurrentArguments();
-            env.cpuPortDispatchers.put((Integer) args[0], (Context8080.CpuPortDevice) args[1]);
+            env.cpuPortDispatchers.put((Integer) args[0], (DeviceContext<Integer, Integer>) args[1]);
             return true;
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
@@ -1205,7 +1220,7 @@ public class ZxSpectrumBusImplTest {
     }
 
     private static class TestEnvironment {
-        private final Map<Integer, Context8080.CpuPortDevice> cpuPortDispatchers = new HashMap<>();
+        private final Map<Integer, DeviceContext<Integer, Integer>> cpuPortDispatchers = new HashMap<>();
         private final Map<Integer, Byte> memoryValues = new HashMap<>();
         private final Set<CPUContext.PassedCyclesListener> passedCyclesListeners = new LinkedHashSet<>();
         private final AtomicLong addedCycles = new AtomicLong();

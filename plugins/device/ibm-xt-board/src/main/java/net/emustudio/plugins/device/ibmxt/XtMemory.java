@@ -9,6 +9,11 @@ import java.util.Objects;
 
 /** 640 KiB conventional RAM plus display RAM, U18/U19 and the C8000 option ROM. */
 final class XtMemory implements MemoryContext<Byte> {
+    @Override
+    public String getName() {
+        return "IBM PC/XT memory";
+    }
+
     static final int SIZE = 1 << 20;
     static final int FIXED_ROM = 0xc8000;
     private static final int RAM_END = 0xa0000;

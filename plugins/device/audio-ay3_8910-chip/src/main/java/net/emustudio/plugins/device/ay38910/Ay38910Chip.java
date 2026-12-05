@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.audio.AudioSink;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.io.audio.AudioSink;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -19,7 +19,10 @@ import java.util.function.IntSupplier;
  * generator, and the 16 visible PSG registers. Register writes are timed from CPU T-states via
  * {@link CPUContext.PassedCyclesListener}, then resampled into host PCM audio at a fixed rate.
  */
-public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.PassedCyclesListener, AutoCloseable {
+public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener, AutoCloseable {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
     public static final int BYTES_PER_SAMPLE = 2;
@@ -91,15 +94,15 @@ public class Ay38910Chip implements Context8080.CpuPortDevice, CPUContext.Passed
     }
 
     @Override
-    public synchronized byte read(int portAddress) {
+    public synchronized Integer readData(int portAddress) {
         if (portWiring.readsRegister(portAddress)) {
-            return (byte) registers[selectedRegister];
+            return registers[selectedRegister];
         }
-        return (byte) 0xFF;
+        return 0xFF;
     }
 
     @Override
-    public synchronized void write(int portAddress, byte data) {
+    public synchronized void writeData(int portAddress, Integer data) {
         if (portWiring.selectsRegister(portAddress)) {
             selectedRegister = data & 0x0F;
             return;

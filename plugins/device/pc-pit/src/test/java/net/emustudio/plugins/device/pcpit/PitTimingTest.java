@@ -21,13 +21,13 @@ public class PitTimingTest {
 
     @Test
     public void nonPositiveClockBatchesLeaveTheCurrentCountAlone() {
-        timer.write(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
-        timer.write(0, 3);
+        timer.writeData(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
+        timer.writeData(0, 3);
         timer.advance(0, 1);
 
         int zeroClockEvents = timer.advance(0, 0);
         int negativeClockEvents = timer.advance(0, -4);
-        int remaining = timer.read(0);
+        int remaining = timer.readData(0);
 
         assertEquals(0, zeroClockEvents);
         assertEquals(0, negativeClockEvents);
@@ -38,9 +38,9 @@ public class PitTimingTest {
     public void periodicAndStrobeModesIdleHighBeforeLoadingACount() {
         timer.gate(2, true); // Keep every gate high so the outputs reflect the configured modes.
 
-        timer.write(CONTROL, 0x14); // Channel 0, mode 2.
-        timer.write(CONTROL, 0x56); // Channel 1, mode 3.
-        timer.write(CONTROL, 0x98); // Channel 2, mode 4.
+        timer.writeData(CONTROL, 0x14); // Channel 0, mode 2.
+        timer.writeData(CONTROL, 0x56); // Channel 1, mode 3.
+        timer.writeData(CONTROL, 0x98); // Channel 2, mode 4.
         boolean rateGeneratorOutput = timer.output(0);
         boolean squareWaveOutput = timer.output(1);
         boolean strobeOutput = timer.output(2);
@@ -52,8 +52,8 @@ public class PitTimingTest {
 
     @Test
     public void mode0RaisesOutputOnceAtTerminalCount() {
-        timer.write(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
-        timer.write(0, 3);
+        timer.writeData(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
+        timer.writeData(0, 3);
 
         // The output stays low through the clock before terminal count.
         int earlyEvents = timer.advance(0, 2);
@@ -76,13 +76,13 @@ public class PitTimingTest {
 
     @Test
     public void mode0ResumesFromThePausedCountWhenGateRises() {
-        timer.write(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
-        timer.write(0, 4);
+        timer.writeData(CONTROL, 0x10); // Channel 0, mode 0, low byte only.
+        timer.writeData(0, 4);
         timer.advance(0, 3);
 
         timer.gate(0, false);
         int eventsWhilePaused = timer.advance(0, 20);
-        int pausedCount = timer.read(0);
+        int pausedCount = timer.readData(0);
         timer.gate(0, true);
         int eventsAfterResume = timer.advance(0, 1);
 
@@ -93,8 +93,8 @@ public class PitTimingTest {
 
     @Test
     public void mode1WaitsForARisingGateThenFinishesWithGateLow() {
-        timer.write(CONTROL, 0x12); // Channel 0, mode 1, low byte only.
-        timer.write(0, 3);
+        timer.writeData(CONTROL, 0x12); // Channel 0, mode 1, low byte only.
+        timer.writeData(0, 3);
 
         // Writing high again to a gate already high cannot trigger the one-shot.
         timer.gate(0, true);
@@ -121,8 +121,8 @@ public class PitTimingTest {
 
     @Test
     public void mode1RisingGateRestartsAnActiveOneShot() {
-        timer.write(CONTROL, 0x92); // Channel 2, mode 1, low byte only.
-        timer.write(2, 4);
+        timer.writeData(CONTROL, 0x92); // Channel 2, mode 1, low byte only.
+        timer.writeData(2, 4);
         timer.gate(2, true);
         timer.advance(2, 3); // The first trigger has one clock left.
 
@@ -139,8 +139,8 @@ public class PitTimingTest {
 
     @Test
     public void mode2PulsesLowDuringTheLastClockOfEachPeriod() {
-        timer.write(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
-        timer.write(0, 4);
+        timer.writeData(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
+        timer.writeData(0, 4);
 
         // The last count is the low pulse. The next clock reloads the counter.
         int eventsBeforePulse = timer.advance(0, 2);
@@ -149,7 +149,7 @@ public class PitTimingTest {
         boolean outputAtPulse = timer.output(0);
         int eventsAtReload = timer.advance(0, 1);
         boolean outputAtReload = timer.output(0);
-        int reloadedCount = timer.read(0);
+        int reloadedCount = timer.readData(0);
 
         assertEquals(0, eventsBeforePulse);
         assertTrue(outputBeforePulse);
@@ -162,12 +162,12 @@ public class PitTimingTest {
 
     @Test
     public void mode2BatchedClocksCountEveryPeriodAndPreserveTheRemainder() {
-        timer.write(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
-        timer.write(0, 5);
+        timer.writeData(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
+        timer.writeData(0, 5);
         timer.advance(0, 2); // Begin the batch three clocks before the next reload.
 
         int batchedEvents = timer.advance(0, 14);
-        int remaining = timer.read(0);
+        int remaining = timer.readData(0);
         int eventsAtNextReload = timer.advance(0, 4);
 
         assertEquals(3, batchedEvents);
@@ -177,8 +177,8 @@ public class PitTimingTest {
 
     @Test
     public void mode2LowGateEndsThePulseAndRisingGateRestartsThePeriod() {
-        timer.write(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
-        timer.write(0, 4);
+        timer.writeData(CONTROL, 0x14); // Channel 0, mode 2, low byte only.
+        timer.writeData(0, 4);
         timer.advance(0, 3); // The output is pulsing low with one count left.
 
         timer.gate(0, false);
@@ -198,16 +198,16 @@ public class PitTimingTest {
 
     @Test
     public void mode3EvenCountSplitsHighAndLowPhasesEqually() {
-        timer.write(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
-        timer.write(0, 6);
+        timer.writeData(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
+        timer.writeData(0, 6);
 
         // At the last high clock, the visible count is two. The low phase starts at six.
         int highPhaseEvents = timer.advance(0, 2);
         boolean highPhaseOutput = timer.output(0);
-        int countBeforeHalfPeriod = timer.read(0);
+        int countBeforeHalfPeriod = timer.readData(0);
         int halfPeriodEvents = timer.advance(0, 1);
         boolean outputAtHalfPeriod = timer.output(0);
-        int countAtHalfPeriod = timer.read(0);
+        int countAtHalfPeriod = timer.readData(0);
 
         assertEquals(0, highPhaseEvents);
         assertTrue(highPhaseOutput);
@@ -230,8 +230,8 @@ public class PitTimingTest {
 
     @Test
     public void mode3OddCountKeepsOutputHighForOneExtraClock() {
-        timer.write(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
-        timer.write(0, 5);
+        timer.writeData(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
+        timer.writeData(0, 5);
 
         timer.advance(0, 2);
         boolean outputAfterTwoClocks = timer.output(0);
@@ -251,8 +251,8 @@ public class PitTimingTest {
 
     @Test
     public void mode3RisingGateRestartsTheHighPhase() {
-        timer.write(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
-        timer.write(0, 6);
+        timer.writeData(CONTROL, 0x16); // Channel 0, mode 3, low byte only.
+        timer.writeData(0, 6);
         timer.advance(0, 4); // Begin in the low phase.
 
         timer.gate(0, false);
@@ -273,8 +273,8 @@ public class PitTimingTest {
 
     @Test
     public void mode4SoftwareLoadProducesAOneClockLowStrobe() {
-        timer.write(CONTROL, 0x18); // Channel 0, mode 4, low byte only.
-        timer.write(0, 3);
+        timer.writeData(CONTROL, 0x18); // Channel 0, mode 4, low byte only.
+        timer.writeData(0, 3);
 
         int earlyEvents = timer.advance(0, 2);
         boolean outputBeforeStrobe = timer.output(0);
@@ -293,8 +293,8 @@ public class PitTimingTest {
 
     @Test
     public void mode4GatePausesTheCountdownWithoutReloadingIt() {
-        timer.write(CONTROL, 0x18); // Channel 0, mode 4, low byte only.
-        timer.write(0, 3);
+        timer.writeData(CONTROL, 0x18); // Channel 0, mode 4, low byte only.
+        timer.writeData(0, 3);
         timer.advance(0, 2); // One clock remains before the strobe.
 
         timer.gate(0, false);
@@ -312,8 +312,8 @@ public class PitTimingTest {
 
     @Test
     public void mode5ProducesAOneClockLowStrobeAfterARisingGate() {
-        timer.write(CONTROL, 0x9a); // Channel 2, mode 5, low byte only.
-        timer.write(2, 3);
+        timer.writeData(CONTROL, 0x9a); // Channel 2, mode 5, low byte only.
+        timer.writeData(2, 3);
 
         int untriggeredEvents = timer.advance(2, 10);
         boolean idleOutput = timer.output(2);
@@ -341,10 +341,10 @@ public class PitTimingTest {
 
     @Test
     public void mode6And7SelectTheRateGeneratorAndSquareWaveRespectively() {
-        timer.write(CONTROL, 0x1c); // Channel 0, mode 6 aliases mode 2.
-        timer.write(0, 4);
-        timer.write(CONTROL, 0x5e); // Channel 1, mode 7 aliases mode 3.
-        timer.write(1, 4);
+        timer.writeData(CONTROL, 0x1c); // Channel 0, mode 6 aliases mode 2.
+        timer.writeData(0, 4);
+        timer.writeData(CONTROL, 0x5e); // Channel 1, mode 7 aliases mode 3.
+        timer.writeData(1, 4);
 
         // Halfway through a four-clock period, only the square wave has gone low.
         timer.advance(0, 2);

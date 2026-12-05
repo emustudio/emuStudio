@@ -2,11 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.util.Objects;
 
-public class DataChannel implements Context8080.CpuPortDevice {
+public class DataChannel implements DeviceContext<Integer, Integer> {
+    @Override public Class<Integer> getReadType() { return Integer.class; }
+    @Override public Class<Integer> getWriteType() { return Integer.class; }
+
     private final static byte DELETE_CHAR = 0x7F;
     private final static byte BACKSPACE_CHAR = 0x08;
 
@@ -19,22 +22,22 @@ public class DataChannel implements Context8080.CpuPortDevice {
     }
 
     @Override
-    public byte read(int portAddress) {
+    public Integer readData(int portAddress) {
         byte data = uart.readBuffer();
         data = settings.isInputToUpperCase() ? (byte) Character.toUpperCase((char) (data & 0xFF)) : data;
         data = settings.isClearInputBit8() ? (byte) (data & 0x7F) : data;
-        return mapCharacter(data);
+        return mapCharacter(data) & 0xFF;
     }
 
     @Override
-    public void write(int portAddress, byte data) {
-        data = settings.isClearOutputBit8() ? (byte) (data & 0x7F) : data;
-        uart.sendToDevice(mapCharacter(data));
+    public void writeData(int portAddress, Integer data) {
+        byte output = settings.isClearOutputBit8() ? (byte) (data & 0x7F) : data.byteValue();
+        uart.sendToDevice(mapCharacter(output));
     }
 
     @Override
     public String getName() {
-        return toString();
+        return "88-SIO Data Channel";
     }
 
     private byte mapCharacter(byte data) {
@@ -45,10 +48,5 @@ public class DataChannel implements Context8080.CpuPortDevice {
             data = settings.getMapBackspaceChar() == SioUnitSettings.MAP_CHAR.DELETE ? DELETE_CHAR : BACKSPACE_CHAR;
         }
         return data;
-    }
-
-    @Override
-    public String toString() {
-        return "88-SIO Data Channel";
     }
 }

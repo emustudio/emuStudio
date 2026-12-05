@@ -4,7 +4,6 @@ package net.emustudio.plugins.device.vt100.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.jcip.annotations.ThreadSafe;
-
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -17,10 +16,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * available by reading.
  */
 @ThreadSafe
-public class ContextVt100 implements DeviceContext<Byte> {
+public class ContextVt100 implements DeviceContext<Byte, Byte> {
     private final Keyboard keyboard;
     private final BlockingQueue<Byte> inputBuffer = new LinkedBlockingDeque<>();
-    private final AtomicReference<DeviceContext<Byte>> externalDevice = new AtomicReference<>();
+    private final AtomicReference<DeviceContext<Byte, Byte>> externalDevice = new AtomicReference<>();
     private volatile Display display = Display.DUMMY;
 
     public ContextVt100(Keyboard keyboard) {
@@ -32,7 +31,7 @@ public class ContextVt100 implements DeviceContext<Byte> {
         this.display = Objects.requireNonNull(display);
     }
 
-    public void setExternalDevice(DeviceContext<Byte> device) {
+    public void setExternalDevice(DeviceContext<Byte, Byte> device) {
         this.externalDevice.set(device);
     }
 
@@ -41,7 +40,7 @@ public class ContextVt100 implements DeviceContext<Byte> {
     }
 
     @Override
-    public Byte readData() {
+    public Byte readData(int address) {
         try {
             if (inputBuffer.isEmpty()) {
                 keyboard.inputRequested(true);
@@ -49,28 +48,31 @@ public class ContextVt100 implements DeviceContext<Byte> {
             return inputBuffer.take();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return 0;
+            return (byte) 0;
         } finally {
             keyboard.inputRequested(false);
         }
     }
 
     @Override
-    public void writeData(Byte data) {
+    public void writeData(int address, Byte data) {
         display.write(data);
     }
 
+    @Override public Class<Byte> getReadType() { return Byte.class; }
+    @Override public Class<Byte> getWriteType() { return Byte.class; }
+
     @Override
-    public Class<Byte> getDataType() {
-        return Byte.class;
+    public String getName() {
+        return "VT100 terminal";
     }
 
     private void onKeyFromKeyboard(byte key) {
-        DeviceContext<Byte> device = externalDevice.get();
+        DeviceContext<Byte, Byte> device = externalDevice.get();
         if (device == null) {
             inputBuffer.add(key);
         } else {
-            device.writeData(key);
+            device.writeData(0, key);
         }
     }
 }

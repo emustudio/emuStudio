@@ -34,7 +34,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        channel.write(0, (byte) 0xFF);
+        channel.writeData(0, 0xFF);
 
         verify(uart);
     }
@@ -55,7 +55,7 @@ public class DataChannelTest {
 
         DataChannel channel = new DataChannel(settings, uart);
 
-        assertEquals(0x7F, channel.read(0) & 0xFF);
+        assertEquals(0x7F, channel.readData(0).intValue());
         verify(uart);
     }
 
@@ -74,7 +74,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals('A', channel.read(0) & 0xFF);
+        assertEquals('A', channel.readData(0).intValue());
 
         verify(uart);
     }
@@ -94,7 +94,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        channel.write(0, (byte) '\b');
+        channel.writeData(0, (int) '\b');
 
         verify(uart);
     }
@@ -114,7 +114,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        channel.write(0, (byte) 0x7F);
+        channel.writeData(0, 0x7F);
 
         verify(uart);
     }
@@ -134,7 +134,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals('\b', channel.read(0) & 0xFF);
+        assertEquals('\b', channel.readData(0).intValue());
 
         verify(uart);
     }
@@ -154,7 +154,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals(0x7F, channel.read(0) & 0xFF);
+        assertEquals(0x7F, channel.readData(0).intValue());
 
         verify(uart);
     }
@@ -169,7 +169,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals(0x42, channel.read(0) & 0xFF);
+        assertEquals(0x42, channel.readData(0).intValue());
 
         verify(uart);
     }
@@ -185,7 +185,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        channel.write(0, (byte) 0x42);
+        channel.writeData(0, 0x42);
 
         verify(uart);
     }
@@ -200,7 +200,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals(0x42, channel.read(0xFF) & 0xFF);
+        assertEquals(0x42, channel.readData(0xFF).intValue());
     }
 
     @Test
@@ -214,13 +214,13 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        channel.write(0xFF, (byte) 0x42);
+        channel.writeData(0xFF, 0x42);
 
         verify(uart);
     }
 
     @Test
-    public void testToStringContainsSIO() {
+    public void testGetName() {
         SioUnitSettings settings = defaultSettings();
         replay(settings);
 
@@ -228,19 +228,7 @@ public class DataChannelTest {
         replay(uart);
 
         DataChannel channel = new DataChannel(settings, uart);
-        assertEquals("88-SIO Data Channel", channel.toString());
-    }
-
-    @Test
-    public void testGetNameReturnsToString() {
-        SioUnitSettings settings = defaultSettings();
-        replay(settings);
-
-        UART uart = niceMock(UART.class);
-        replay(uart);
-
-        DataChannel channel = new DataChannel(settings, uart);
-        assertEquals(channel.toString(), channel.getName());
+        assertEquals("88-SIO Data Channel", channel.getName());
     }
 
     @Test(expected = NullPointerException.class)
@@ -276,6 +264,6 @@ public class DataChannelTest {
         // First toUpperCase is applied, then clearBit8
         // toUpperCase((char)(0xE1 & 0xFF)) = toUpperCase(0xE1) - this is 'á' -> 'Á' = 0xC1
         // then clearBit8: 0xC1 & 0x7F = 0x41 = 'A'
-        assertEquals('A', channel.read(0) & 0xFF);
+        assertEquals('A', channel.readData(0).intValue());
     }
 }

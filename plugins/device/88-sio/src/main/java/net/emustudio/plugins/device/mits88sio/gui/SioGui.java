@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio.gui;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88sio.UART;
@@ -32,7 +33,8 @@ public class SioGui extends DialogBase {
 
         setStatus(uart.getStatus());
 
-        txtAttachedDevice.setText(uart.getDeviceId());
+        DeviceContext<Byte, Byte> connected = uart.getDevice();
+        txtAttachedDevice.setText(connected == null ? "unknown" : connected.getName());
         uart.addObserver(new UART.Observer() {
             @Override
             public void statusChanged(int status) {

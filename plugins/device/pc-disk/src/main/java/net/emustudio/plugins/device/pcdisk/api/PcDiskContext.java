@@ -2,24 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdisk.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
-/** Port and ROM interface of the IBM Xebec ISA fixed-disk adapter. */
-public interface PcDiskContext extends Context {
+/**
+ * Port and ROM interface of the IBM Xebec ISA fixed-disk adapter. Use absolute I/O port addresses.
+ * A status read can advance the handshake.
+ */
+public interface PcDiskContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
 
-    /**
-     * Read an adapter register. Status reads can advance the handshake.
-     * @param port absolute I/O port
-     * @return unsigned byte
-     */
-    int read(int port);
-
-    /**
-     * Write an adapter register or command byte.
-     * @param port absolute I/O port
-     * @param value unsigned byte
-     */
-    void write(int port, int value);
     /**
      * Offer a pending transfer to DMA after a change in bus state.
      */

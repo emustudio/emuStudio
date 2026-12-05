@@ -13,6 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
+    @Override
+    public String getName() {
+        return "RASP program memory";
+    }
+
     private final Map<Integer, Integer> memory = new HashMap<>();
     private final Map<Integer, RaspLabel> labels = new HashMap<>();
     private final List<Integer> inputs = new ArrayList<>();

@@ -461,6 +461,11 @@ public class EmulationControllerTest {
     private static final class FailingStepCpu extends AbstractCPU {
         private final Exception failure;
         private final AbstractCPUContext context = new AbstractCPUContext() {
+        @Override
+        public String getName() {
+            return "Test CPU";
+        }
+
             @Override public boolean isPassedCyclesSupported() { return false; }
         };
 

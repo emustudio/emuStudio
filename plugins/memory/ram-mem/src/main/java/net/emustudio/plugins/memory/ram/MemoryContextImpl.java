@@ -14,6 +14,11 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> implements RamMemoryContext {
+    @Override
+    public String getName() {
+        return "RAM program memory";
+    }
+
     private final Map<Integer, RamInstruction> memory = new HashMap<>();
     private final Map<Integer, RamLabel> labels = new HashMap<>();
     private final List<RamValue> inputs = new ArrayList<>();

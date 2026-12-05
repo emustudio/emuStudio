@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88mds;
 
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -22,15 +22,15 @@ final class MdsController implements AutoCloseable {
         Arrays.setAll(drives, ignored -> new MdsDrive());
     }
 
-    Context8080.CpuPortDevice statusPort() {
+    DeviceContext<Integer, Integer> statusPort() {
         return port("status/select", this::readStatus, this::select);
     }
 
-    Context8080.CpuPortDevice controlPort() {
+    DeviceContext<Integer, Integer> controlPort() {
         return port("sector/control", this::readSectorPosition, this::control);
     }
 
-    Context8080.CpuPortDevice dataPort() {
+    DeviceContext<Integer, Integer> dataPort() {
         return port("data", this::readData, this::writeData);
     }
 
@@ -116,19 +116,22 @@ final class MdsController implements AutoCloseable {
         return drives[index];
     }
 
-    private Context8080.CpuPortDevice port(String name, IoRead read, IoWrite write) {
-        return new Context8080.CpuPortDevice() {
+    private DeviceContext<Integer, Integer> port(String name, IoRead read, IoWrite write) {
+        return new DeviceContext<Integer, Integer>() {
+            @Override public Class<Integer> getReadType() { return Integer.class; }
+            @Override public Class<Integer> getWriteType() { return Integer.class; }
+
             @Override
-            public byte read(int portAddress) {
+            public Integer readData(int portAddress) {
                 try {
-                    return (byte) read.run();
+                    return read.run() & 0xFF;
                 } catch (IOException e) {
                     throw new IllegalStateException("88-MDS " + name + " read failed", e);
                 }
             }
 
             @Override
-            public void write(int portAddress, byte value) {
+            public void writeData(int portAddress, Integer value) {
                 try {
                     write.run(value & 0xFF);
                 } catch (IOException e) {

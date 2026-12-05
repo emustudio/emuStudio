@@ -2,13 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.audiotapeplayer;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -50,7 +50,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         // a cassette player needs a device to which it will write at its own pace
         cpu = contextPool.get(pluginID, CPUContext.class);
-        DeviceContext<Byte> lineIn = contextPool.getDevice(pluginID, Byte.class);
+        DeviceContext<Byte, Byte> lineIn = contextPool.getDevice(pluginID, Byte.class, Byte.class);
         this.cassetteListener = new TapePlaybackImpl(lineIn, cpu::getCPUFrequency);
         cpu.addPassedCyclesListener(this.cassetteListener);
         this.controller = new TapePlaybackController(cassetteListener);

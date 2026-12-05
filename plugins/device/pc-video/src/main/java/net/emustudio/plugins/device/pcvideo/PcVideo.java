@@ -16,6 +16,11 @@ import java.util.Arrays;
  * IBM CGA or MDA adapter and its 6845 address, cursor and status registers.
  */
 final class PcVideo implements VideoContext {
+    @Override
+    public String getName() {
+        return isMonochrome() ? "IBM MDA" : "IBM CGA";
+    }
+
     private static final Color[] RGBI = {
             new Color(0x000000), new Color(0x0000aa), new Color(0x00aa00), new Color(0x00aaaa),
             new Color(0xaa0000), new Color(0xaa00aa), new Color(0xaa5500), new Color(0xaaaaaa),
@@ -98,7 +103,7 @@ final class PcVideo implements VideoContext {
     }
 
     @Override
-    public synchronized int read(int port) {
+    public synchronized Integer readData(int port) {
         switch (port & 0xf) {
             case 1:
             case 3:
@@ -116,7 +121,7 @@ final class PcVideo implements VideoContext {
     }
 
     @Override
-    public synchronized void write(int port, int value) {
+    public synchronized void writeData(int port, Integer value) {
         switch (port & 0xf) {
             case 0:
             case 2:

@@ -11,6 +11,11 @@ import java.util.function.IntConsumer;
 
 /** XT DMA controller, with external four-bit page registers. */
 final class Dma8237 implements DmaContext {
+    @Override
+    public String getName() {
+        return "Intel 8237A DMA";
+    }
+
     ChannelStatus[] snapshot() {
         int maskBits = mask;
         int terminalBits = terminal;
@@ -47,7 +52,7 @@ final class Dma8237 implements DmaContext {
         activeChannel = -1;
     }
 
-    @Override public int read(int port) {
+    @Override public Integer readData(int port) {
         if (port < 8) {
             int value = (current[port] >>> (high ? 8 : 0)) & 0xff;
             high = !high;
@@ -61,7 +66,7 @@ final class Dma8237 implements DmaContext {
         return 0xff;
     }
 
-    @Override public void write(int port, int value) {
+    @Override public void writeData(int port, Integer value) {
         if (port < 8) {
             int shift = high ? 8 : 0;
             initial[port] = (initial[port] & ~(0xff << shift)) | (value << shift);

@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88mds;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
@@ -49,7 +50,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         }
     }
 
-    private void attachPort(int port, Context8080.CpuPortDevice device) throws PluginInitializationException {
+    private void attachPort(int port, DeviceContext<Integer, Integer> device) throws PluginInitializationException {
         if (!cpu.attachDevice(port, device)) {
             throw new PluginInitializationException(String.format("88-MDS cannot attach to CPU port %02Xh", port));
         }

@@ -2,14 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap.api;
 
-import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** File-control port published by the Altair paper tape device. */
-public interface PaperTapeContext extends Context {
+/** Media controls and absolute I/O ports of the Altair paper tape device. */
+public interface PaperTapeContext extends DeviceContext<Integer, Integer> {
+    @Override default Class<Integer> getReadType() { return Integer.class; }
+    @Override default Class<Integer> getWriteType() { return Integer.class; }
+
     void attachReader(Path path) throws IOException;
 
     void detachReader();

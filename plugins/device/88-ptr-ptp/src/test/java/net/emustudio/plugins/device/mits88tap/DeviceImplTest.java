@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -48,7 +49,7 @@ public class DeviceImplTest {
             expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         }
         Context8080 cpu = createStrictMock(Context8080.class);
-        Capture<Context8080.CpuPortDevice> tape = newCapture();
+        Capture<DeviceContext<Integer, Integer>> tape = newCapture();
         expect(cpu.attachDevice(eq(status), capture(tape))).andReturn(true);
         expect(cpu.attachDevice(eq(data), anyObject())).andAnswer(() -> {
             assertSame(tape.getValue(), getCurrentArgument(1));
@@ -67,10 +68,10 @@ public class DeviceImplTest {
         DeviceImpl device = new DeviceImpl(0, api, settings);
         if (dataAvailable) {
             device.initialize();
-            assertEquals(2, tape.getValue().read(status));
-            assertEquals(0, tape.getValue().read(data));
+            assertEquals(2, tape.getValue().readData(status).intValue());
+            assertEquals(0, tape.getValue().readData(data).intValue());
             if (status != 0x13 && data != 0x13) {
-                assertEquals(0xFF, tape.getValue().read(0x13) & 0xFF);
+                assertEquals(0xFF, tape.getValue().readData(0x13).intValue() & 0xFF);
             }
         } else {
             PluginInitializationException error = assertThrows(PluginInitializationException.class, device::initialize);

@@ -162,7 +162,7 @@ public class TapePlaybackControllerTest {
     public void playbackIsReadyBeforeGuestCyclesAndShutsDownWithoutThem() throws Exception {
         Path tape = folder.newFile("test.tap").toPath();
         Files.write(tape, new byte[]{2, 0, (byte) 0xff, (byte) 0xff});
-        DeviceContext<Byte> lineIn = niceMock(DeviceContext.class);
+        DeviceContext<Byte, Byte> lineIn = niceMock(DeviceContext.class);
         replay(lineIn);
         TapePlaybackImpl playback = new TapePlaybackImpl(lineIn, () -> 3500);
         try (TapePlaybackController cassette = new TapePlaybackController(playback)) {
@@ -187,8 +187,8 @@ public class TapePlaybackControllerTest {
         ZxSpectrumBus bus = strictMock(ZxSpectrumBus.class);
         bus.releaseTapeEarLine();
         expectLastCall().times(2); // Load and file start.
-        bus.writeData((byte) 0); // File start pause.
-        bus.writeData((byte) 1); // First pilot pulse.
+        bus.writeData(0, (byte) 0); // File start pause.
+        bus.writeData(0, (byte) 1); // First pilot pulse.
         bus.releaseTapeEarLine(); // Stop.
         replay(bus);
 

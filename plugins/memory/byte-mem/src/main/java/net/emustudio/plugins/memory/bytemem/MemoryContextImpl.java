@@ -10,6 +10,11 @@ import java.util.List;
 import java.util.Objects;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements ByteMemoryContext {
+    @Override
+    public String getName() {
+        return "Byte memory";
+    }
+
     final static int DEFAULT_MEM_SIZE = 65536;
 
     private final RangeTree romRanges = new RangeTree();

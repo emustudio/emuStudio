@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -195,33 +196,33 @@ public class PioGuiTest {
 
     @Test public void originalStatusDoesNotAcknowledgeInputOrOutput() throws Exception {
         PioUnit pio = new PioUnit(4);
-        pio.writeData((byte) 42);
-        pio.write(5, (byte) 99);
+        pio.strobeInput(42);
+        pio.writeData(5, 99);
         pio.setOutputReady(true);
         SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, pio, null, 4, gui, () -> "unknown");
+            status = new PioGui(null, pio, null, 4, gui, () -> null);
             for (int i = 0; i < 3; i++) { status.refresh(); }
             assertTrue(labels(status).contains("R D"));
             assertTrue(labels(status).contains("0x2A"));
             assertTrue(labels(status).contains("0x63"));
         });
-        assertEquals(3, pio.read(4));
+        assertEquals(3, pio.readData(4).intValue());
         assertEquals(42, pio.getInputLatch());
         assertEquals(99, pio.getOutputLatch());
     }
 
     @Test public void attachedDeviceFieldShowsOnlyTheLiveIdentityInBothBoardModes() throws Exception {
-        AtomicReference<String> name = new AtomicReference<>("MITS 88-HDSK");
+        AtomicReference<Context> connected = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             for (boolean original : new boolean[]{true, false}) {
-                name.set("MITS 88-HDSK");
+                connected.set(() -> "MITS 88-HDSK");
                 status = new PioGui(null, original ? new PioUnit(4) : null,
-                        original ? null : new PioBoard(0xA0, 2), original ? 4 : 0xA0, gui, name::get);
+                        original ? null : new PioBoard(0xA0, 2), original ? 4 : 0xA0, gui, connected::get);
                 JTextField field = components(status, JTextField.class).stream()
                         .filter(text -> !(text instanceof JFormattedTextField)).findFirst().orElseThrow();
                 assertEquals("MITS 88-HDSK", field.getText());
                 assertFalse(field.isEditable());
-                name.set("unknown");
+                connected.set(null);
                 status.refresh();
                 assertEquals("unknown", field.getText());
                 status.dispose();
@@ -231,13 +232,13 @@ public class PioGuiTest {
 
     @Test public void fourPioStatusSwitchesAllChannelsWithoutClearingIrqFlags() throws Exception {
         PioBoard board = new PioBoard(0xF0, 4);
-        board.write(0xFF, (byte) 0xF0); // PIA4-B DDR.
-        board.write(0xFE, (byte) 5); // Data selected; C1 falling-edge IRQ enabled.
-        board.write(0xFF, (byte) 0xA0);
+        board.writeData(0xFF, 0xF0); // PIA4-B DDR.
+        board.writeData(0xFE, 5); // Data selected; C1 falling-edge IRQ enabled.
+        board.writeData(0xFF, 0xA0);
         board.setInputPins(7, 0x5A);
         board.setControlLine1(7, false);
         SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, null, board, 0xF0, gui, () -> "unknown");
+            status = new PioGui(null, null, board, 0xF0, gui, () -> null);
             JComboBox<?> channels = components(status, JComboBox.class).get(0);
             assertEquals(8, channels.getItemCount());
             channels.setSelectedIndex(7);
@@ -257,14 +258,14 @@ public class PioGuiTest {
     @Test public void originalManualInputStrobesAndReadyReflectsLiveState() throws Exception {
         PioUnit pio = new PioUnit(4);
         SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, pio, null, 4, gui, () -> "unknown");
+            status = new PioGui(null, pio, null, 4, gui, () -> null);
             JSpinner input = components(status, JSpinner.class).get(0);
             ((JSpinner.DefaultEditor) input.getEditor()).getTextField().setText("127");
             button(status, "Strobe input").doClick();
             button(status, "Output device ready").doClick();
             assertEquals(127, pio.getInputLatch());
-            assertEquals(3, pio.read(4));
-            pio.write(5, (byte) 99);
+            assertEquals(3, pio.readData(4).intValue());
+            pio.writeData(5, 99);
             status.refresh();
             assertFalse(button(status, "Output device ready").isSelected());
         });
@@ -273,7 +274,7 @@ public class PioGuiTest {
     @Test public void fourPioStatusHasNoManualPeripheralControls() throws Exception {
         PioBoard board = new PioBoard(0xA0, 2);
         SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, null, board, 0xA0, gui, () -> "unknown");
+            status = new PioGui(null, null, board, 0xA0, gui, () -> null);
             assertTrue(components(status, JSpinner.class).isEmpty());
             assertTrue(components(status, JCheckBox.class).isEmpty());
             assertFalse(components(status, JButton.class).stream().anyMatch(button -> "Set input pins".equals(button.getText())));
@@ -282,7 +283,7 @@ public class PioGuiTest {
 
     @Test public void statusPollingStopsOnEscapeAndRestartsOnReopen() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            status = new PioGui(null, new PioUnit(4), null, 4, gui, () -> "unknown");
+            status = new PioGui(null, new PioUnit(4), null, 4, gui, () -> null);
             Timer timer = timer();
             assertFalse(timer.isRunning());
             status.setVisible(true);

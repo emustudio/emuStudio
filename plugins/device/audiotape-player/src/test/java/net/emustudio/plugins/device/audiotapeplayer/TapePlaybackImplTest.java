@@ -20,19 +20,18 @@ public class TapePlaybackImplTest {
     private static final int ROM_ONE_BIT_TSTATES = 1710;
 
     private TapePlaybackImpl playback;
-    private DeviceContext<Byte> lineIn;
+    private DeviceContext<Byte, Byte> lineIn;
     private List<Byte> writtenData;
 
     @Before
     public void setUp() {
         writtenData = new ArrayList<>();
         lineIn = mock(DeviceContext.class);
-        lineIn.writeData(anyByte());
+        lineIn.writeData(eq(0), anyByte());
         expectLastCall().andAnswer(() -> {
-            writtenData.add((Byte) getCurrentArguments()[0]);
+            writtenData.add((Byte) getCurrentArguments()[1]);
             return null;
         }).anyTimes();
-        expect(lineIn.getDataType()).andReturn(Byte.class).anyTimes();
         replay(lineIn);
 
         playback = new TapePlaybackImpl(lineIn, () -> TEST_CPU_FREQUENCY_KHZ);
@@ -512,10 +511,10 @@ public class TapePlaybackImplTest {
     public void testSpectrumBusReleasesEarLineOnStoppedState() throws InterruptedException {
         ZxSpectrumBus spectrumBus = strictMock(ZxSpectrumBus.class);
         spectrumBus.releaseTapeEarLine(); // File start.
-        spectrumBus.writeData((byte) 0);
-        spectrumBus.writeData((byte) 1);
-        spectrumBus.writeData((byte) 0);
-        spectrumBus.writeData((byte) 1); // Final closing edge.
+        spectrumBus.writeData(0, (byte) 0);
+        spectrumBus.writeData(0, (byte) 1);
+        spectrumBus.writeData(0, (byte) 0);
+        spectrumBus.writeData(0, (byte) 1); // Final closing edge.
         replay(spectrumBus);
 
         playback = new TapePlaybackImpl(spectrumBus, () -> 1);
