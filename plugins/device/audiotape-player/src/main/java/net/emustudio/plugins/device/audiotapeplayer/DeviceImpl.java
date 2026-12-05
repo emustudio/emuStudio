@@ -38,6 +38,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private AutomationController automationController;
     private CPUContext cpu;
 
+    private SettingsDialog settingsDialog;
+
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
 
@@ -104,6 +106,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         try {
             if (automationController != null) {
                 stopAutomation().handle((ignored, failure) -> null).join();
@@ -124,10 +129,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame jFrame) {
-        if (guiSupported) {
-            new SettingsDialog(jFrame, settings, applicationApi.getDialogs(), applicationApi.getGUI())
-                    .setVisible(true);
+        if (!guiSupported) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new SettingsDialog(jFrame, settings, applicationApi.getDialogs(), applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override

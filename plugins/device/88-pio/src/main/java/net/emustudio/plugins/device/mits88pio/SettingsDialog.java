@@ -28,7 +28,7 @@ final class SettingsDialog extends DialogBase {
     private int selectedBoard;
 
     SettingsDialog(JFrame parent, PluginSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "88-PIO Settings", true);
+        super(parent, "88-PIO Settings", false);
         this.settings = settings;
         this.dialogs = dialogs;
         this.gui = gui;

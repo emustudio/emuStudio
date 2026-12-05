@@ -36,6 +36,8 @@ public class AbstractTape extends AbstractPlugin implements Device {
     private String guiTitle = Device.super.getTitle();
     private TapeGui gui;
 
+    private SettingsDialog settingsDialog;
+
     public AbstractTape(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
 
@@ -88,6 +90,9 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         context.stopLoggingSymbols();
         if (gui != null) {
             gui.dispose();
@@ -128,9 +133,13 @@ public class AbstractTape extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new SettingsDialog(parent, settings, applicationApi.getDialogs(), gui, guiTitle, applicationApi.getGUI()).setVisible(true);
+        if (!guiSupported) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), gui, guiTitle, applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override

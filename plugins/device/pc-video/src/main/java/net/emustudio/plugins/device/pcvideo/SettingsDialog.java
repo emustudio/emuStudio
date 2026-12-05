@@ -16,7 +16,7 @@ final class SettingsDialog extends DialogBase {
     private final PluginSettings settings;
 
     SettingsDialog(JFrame parent, GUI gui, Dialogs dialogs, PluginSettings settings) {
-        super(parent, "PC Display settings", true);
+        super(parent, "PC Display settings", false);
         this.gui = gui;
         this.dialogs = dialogs;
         this.settings = settings;

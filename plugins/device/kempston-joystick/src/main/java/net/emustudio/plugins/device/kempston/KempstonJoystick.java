@@ -56,6 +56,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
+    private JDialog bindingsDialog;
 
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
@@ -178,6 +179,10 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     }
 
     void showBindings(Component parent) {
+        if (bindingsDialog != null && bindingsDialog.isDisplayable()) {
+            bindingsDialog.toFront();
+            return;
+        }
         JPanel panel = gui.panel("insets 0", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
@@ -201,14 +206,30 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(label);
             panel.add(field, "growx, wrap");
         }
-        if (JOptionPane.showConfirmDialog(parent, panel, "Kempston keys", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                setKeys(bindings);
-            } catch (CannotUpdateSettingException e) {
-                LOGGER.error("Could not save Kempston key bindings", e);
-                dialogs.showError("Could not save Kempston key bindings.", "Kempston keys");
+        String title = "Kempston keys";
+        JOptionPane options = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+        JDialog dialog = options.createDialog(parent, title);
+        dialog.setModal(false);
+        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+            Object value = event.getNewValue();
+            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+            dialog.dispose();
+            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) {
+                try {
+                    setKeys(bindings);
+                } catch (CannotUpdateSettingException e) {
+                    LOGGER.error("Could not save Kempston key bindings", e);
+                    dialogs.showError("Could not save Kempston key bindings.", title);
+                }
             }
-        }
+        });
+        bindingsDialog = dialog;
+        dialog.setVisible(true);
+    }
+
+    void closeBindings() {
+        JDialog dialog = bindingsDialog;
+        bindingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
     }
 }

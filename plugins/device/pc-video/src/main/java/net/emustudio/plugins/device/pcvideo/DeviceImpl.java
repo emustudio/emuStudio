@@ -26,6 +26,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private Path textFile;
     private DisplayWindow display;
 
+    private SettingsDialog settingsDialog;
+
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         adapter = settings.getString("display").orElse("CGA");
@@ -80,11 +82,19 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings).setVisible(true);
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
+        }
+        settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
+        settingsDialog.setVisible(true);
     }
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         DisplayWindow window = display;
         display = null;
         if (window != null) SwingUtilities.invokeLater(window::dispose);

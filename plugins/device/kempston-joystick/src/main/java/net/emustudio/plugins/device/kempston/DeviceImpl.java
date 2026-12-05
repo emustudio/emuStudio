@@ -39,6 +39,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        joystick.closeBindings();
         joystick.setActive(false);
         if (bus != null) {
             bus.detachDevice(KempstonJoystick.PORT, joystick);

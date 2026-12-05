@@ -48,7 +48,7 @@ final class SettingsDialog extends DialogBase {
     SettingsDialog(JFrame parent, PluginSettings settings, boolean runningMits,
                    HdskController controller, MhdskController mitsController,
                    Dialogs dialogs, GUI gui, Runnable onSave) {
-        super(parent, "88-HDSK Settings", true);
+        super(parent, "88-HDSK Settings", false);
         this.settings = settings;
         this.dialogs = dialogs;
         this.gui = gui;

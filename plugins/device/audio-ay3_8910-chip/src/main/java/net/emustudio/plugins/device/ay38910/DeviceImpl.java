@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -46,6 +47,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private Ay38910Chip chip;
     private Ay38910Gui gui;
     private Context8080 cpu;
+
+    private AyPortSettingsDialog settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -129,6 +132,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        AyPortSettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         if (gui != null) {
             gui.destroy();
             gui = null;
@@ -148,10 +154,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new AyPortSettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI())
-                    .setVisible(true);
+        if (!guiSupported) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new AyPortSettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override
