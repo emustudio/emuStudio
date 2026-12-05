@@ -15,7 +15,7 @@ package net.emustudio.plugins.device.mits88dcdd.cpmfs.entry;
 //1 byte password decode byte: To decode the password, xor this byte with the password bytes in reverse order.
 // To encode a password, add its characters to get the decode byte.
 
-import net.jcip.annotations.Immutable;
+import javax.annotation.concurrent.Immutable;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;

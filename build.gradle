@@ -22,7 +22,7 @@ ext.libs = [
         flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
         flatLafExtras    : "com.formdev:flatlaf-extras:${versions.flatlaf}",
 
-        jcipAnnotations  : "net.jcip:jcip-annotations:1.0",
+        jsr305           : "com.google.code.findbugs:jsr305:3.0.2",
         antlr            : "org.antlr:antlr4:4.13.2",
         antlrRuntime     : "org.antlr:antlr4-runtime:4.13.2",
 
@@ -118,7 +118,7 @@ configure(bundledPlugins) {
   dependencies {
     implementation libs.emuLib
     implementation libs.slf4JApi
-    implementation libs.jcipAnnotations
+    compileOnly libs.jsr305
 
     testImplementation libs.junit
     testImplementation libs.easyMock

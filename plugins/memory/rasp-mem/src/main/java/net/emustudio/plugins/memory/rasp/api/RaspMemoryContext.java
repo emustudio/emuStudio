@@ -4,7 +4,7 @@ package net.emustudio.plugins.memory.rasp.api;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.rasp.gui.Disassembler;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import java.io.*;
 import java.nio.file.Path;

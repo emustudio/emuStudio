@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.audiotapeplayer.gui;
 
 import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.application.ui.GUI;
-import net.jcip.annotations.NotThreadSafe;
+import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

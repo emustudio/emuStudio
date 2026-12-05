@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.*;
-import net.jcip.annotations.NotThreadSafe;
+import javax.annotation.concurrent.NotThreadSafe;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

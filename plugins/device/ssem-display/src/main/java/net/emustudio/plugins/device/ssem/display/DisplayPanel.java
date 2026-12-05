@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.ssem.display;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.Numbers;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import javax.swing.*;
 import java.awt.*;

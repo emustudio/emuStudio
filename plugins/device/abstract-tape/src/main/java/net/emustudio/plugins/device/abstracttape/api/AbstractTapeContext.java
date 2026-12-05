@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.abstracttape.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import java.util.Map;
 import java.util.Optional;
