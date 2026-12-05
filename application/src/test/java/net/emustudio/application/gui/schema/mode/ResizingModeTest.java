@@ -11,10 +11,9 @@ import net.emustudio.application.gui.schema.elements.CompilerElement;
 import org.junit.Test;
 
 import java.awt.*;
-import java.lang.reflect.Field;
+import java.awt.event.MouseEvent;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -48,7 +47,6 @@ public class ResizingModeTest {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
         DrawingModel model = new DrawingModel();
         ResizingMode mode = new ResizingMode(panel, model);
-        setResizeMode(mode, 0);
 
         assertEquals(ModeSelector.SelectMode.RESIZING, mode.mouseDragged(
                 SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, 20, 30)
@@ -66,7 +64,7 @@ public class ResizingModeTest {
         Rectangle rect = element.getRectangle();
         ResizingMode mode = new ResizingMode(panel, model);
 
-        setResizeMode(mode, 3);
+        press(mode, panel, rect.x + rect.width, element.getY());
         assertEquals(ModeSelector.SelectMode.RESIZING, mode.mouseDragged(
                 SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, rect.x + rect.width + 20, element.getY())
         ));
@@ -77,62 +75,56 @@ public class ResizingModeTest {
     }
 
     @Test
-    public void draggingFromTopBottomAndLeftBordersComputesResizeMode() {
+    public void draggingFromTopBottomAndLeftBordersKeepsOppositeEdgeInPlace() {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
         CompilerElement topElement = measuredElement();
         DrawingModel topModel = new DrawingModel();
         topModel.tmpElem1 = topElement;
         ResizingMode topMode = new ResizingMode(panel, topModel);
-        setResizeMode(topMode, -1);
-
-        int originalTopHeight = topElement.getHeight();
         Rectangle topRect = topElement.getRectangle();
+        press(topMode, panel, topElement.getX(), topRect.y);
         assertEquals(ModeSelector.SelectMode.RESIZING, topMode.mouseDragged(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, topElement.getX(), topRect.y - 4)
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, topElement.getX(), topRect.y - 15)
         ));
-        assertNotEquals(originalTopHeight, topElement.getHeight());
+        assertEquals(new Rectangle(topRect.x, topRect.y - 15, topRect.width, topRect.height + 15), topElement.getRectangle());
 
         CompilerElement bottomElement = measuredElement();
         DrawingModel bottomModel = new DrawingModel();
         bottomModel.tmpElem1 = bottomElement;
         ResizingMode bottomMode = new ResizingMode(panel, bottomModel);
-        setResizeMode(bottomMode, -1);
-
-        int originalBottomHeight = bottomElement.getHeight();
         Rectangle bottomRect = bottomElement.getRectangle();
+        press(bottomMode, panel, bottomElement.getX(), bottomRect.y + bottomRect.height);
         assertEquals(ModeSelector.SelectMode.RESIZING, bottomMode.mouseDragged(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, bottomElement.getX(), bottomRect.y + bottomRect.height + 4)
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, bottomElement.getX(), bottomRect.y + bottomRect.height + 15)
         ));
-        assertNotEquals(originalBottomHeight, bottomElement.getHeight());
+        assertEquals(new Rectangle(bottomRect.x, bottomRect.y, bottomRect.width, bottomRect.height + 15), bottomElement.getRectangle());
 
         CompilerElement leftElement = measuredElement();
         DrawingModel leftModel = new DrawingModel();
         leftModel.tmpElem1 = leftElement;
         ResizingMode leftMode = new ResizingMode(panel, leftModel);
-        setResizeMode(leftMode, -1);
-
-        int originalLeftWidth = leftElement.getWidth();
         Rectangle leftRect = leftElement.getRectangle();
+        press(leftMode, panel, leftRect.x, leftElement.getY());
         assertEquals(ModeSelector.SelectMode.RESIZING, leftMode.mouseDragged(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, leftRect.x - 4, leftElement.getY())
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, leftRect.x - 15, leftElement.getY())
         ));
-        assertNotEquals(originalLeftWidth, leftElement.getWidth());
+        assertEquals(new Rectangle(leftRect.x - 15, leftRect.y, leftRect.width + 15, leftRect.height), leftElement.getRectangle());
     }
 
     @Test
-    public void draggingAwayFromBordersLeavesElementSizeUntouched() {
+    public void pressingAwayFromBordersLeavesElementSizeUntouched() {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
         DrawingModel model = new DrawingModel();
         CompilerElement element = measuredElement();
         model.tmpElem1 = element;
         ResizingMode mode = new ResizingMode(panel, model);
-        setResizeMode(mode, -1);
+        press(mode, panel, element.getX(), element.getY());
 
         int width = element.getWidth();
         int height = element.getHeight();
 
         assertEquals(ModeSelector.SelectMode.RESIZING, mode.mouseDragged(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, element.getX(), element.getY())
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, element.getX() + width / 2, element.getY())
         ));
         assertEquals(width, element.getWidth());
         assertEquals(height, element.getHeight());
@@ -149,13 +141,7 @@ public class ResizingModeTest {
         return element;
     }
 
-    private void setResizeMode(ResizingMode mode, int value) {
-        try {
-            Field field = ResizingMode.class.getDeclaredField("resizeMode");
-            field.setAccessible(true);
-            field.setInt(mode, value);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+    private void press(ResizingMode mode, DrawingPanel panel, int x, int y) {
+        mode.mousePressed(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
     }
 }

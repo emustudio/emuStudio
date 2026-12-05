@@ -49,12 +49,17 @@ public abstract class Element {
 
     private int width;
     private int height;
+    private int minimumWidth = MIN_WIDTH;
+    private int minimumHeight = MIN_HEIGHT;
+    private int customWidth;
+    private int customHeight;
 
     private int leftX;
     private int topY;
 
-    private int textY;
-    private int detailsY;
+    private int contentHeight;
+    private int nameBaseline;
+    private int detailsBaseline;
 
     public Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
                    String pluginFileName, Config pluginSettings) {
@@ -64,6 +69,8 @@ public abstract class Element {
     protected Element(PluginConfig config) {
         this(P.of(config.getSchemaPoint()), config.getPluginId(), config.getPluginType(), config.getPluginName(),
                 config.getPluginFile(), config.getPluginSettings(), config.getSchemaLabel());
+        customWidth = config.getSchemaWidth();
+        customHeight = config.getSchemaHeight();
     }
 
     private Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
@@ -91,12 +98,13 @@ public abstract class Element {
         g.setStroke(BORDER);
         g.setColor(selected && !preview ? palette.selection : cpu ? palette.cpuFill : palette.nodeBorder);
         g.drawRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
+        int contentTop = topY + (height - contentHeight) / 2;
         g.setFont(PLUGIN_NAME_FONT);
         g.setColor(cpu ? Color.WHITE : palette.label);
-        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, textY);
+        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, contentTop + nameBaseline);
         g.setFont(PLUGIN_ID_FONT);
         g.setColor(cpu ? palette.cpuDetail : palette.detail);
-        g.drawString(pluginIdentifier, leftX + PADDING, detailsY);
+        g.drawString(pluginIdentifier, leftX + PADDING, contentTop + detailsBaseline);
     }
 
     public void move(P newLocation) {
@@ -109,16 +117,13 @@ public abstract class Element {
             // do not break internal state of the element
             leftX += diffX;
             topY += diffY;
-
-            textY += diffY;
-            detailsY += diffY;
         }
     }
 
     public void setSize(int width, int height) {
-        wasMeasured = false;
-        this.width = Math.max(width, MIN_WIDTH);
-        this.height = Math.max(height, MIN_HEIGHT);
+        customWidth = Math.max(width, minimumWidth);
+        customHeight = Math.max(height, minimumHeight);
+        updateBounds();
     }
 
     /**
@@ -130,15 +135,21 @@ public abstract class Element {
     public void measure(Graphics g) {
         FontMetrics name = g.getFontMetrics(PLUGIN_NAME_FONT);
         FontMetrics details = g.getFontMetrics(PLUGIN_ID_FONT);
-        int contentHeight = name.getHeight() + details.getHeight();
+        contentHeight = name.getHeight() + details.getHeight();
+        nameBaseline = name.getAscent();
+        detailsBaseline = name.getHeight() + details.getAscent();
         int contentWidth = Math.max(name.stringWidth(schemaLabel.orElse(pluginName)), details.stringWidth(pluginIdentifier));
-        width = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
-        height = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        minimumWidth = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
+        minimumHeight = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        updateBounds();
+        wasMeasured = true;
+    }
+
+    private void updateBounds() {
+        width = Math.max(minimumWidth, customWidth);
+        height = Math.max(minimumHeight, customHeight);
         leftX = getX() - width / 2;
         topY = getY() - height / 2;
-        textY = topY + (height - contentHeight) / 2 + name.getAscent();
-        detailsY = textY + name.getDescent() + name.getLeading() + details.getAscent();
-        wasMeasured = true;
     }
 
     public int getWidth() {
@@ -282,6 +293,9 @@ public abstract class Element {
         PluginConfig config = PluginConfig.create(
                 pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
         schemaLabel.ifPresent(config::setSchemaLabel);
+        if (customWidth > 0 && customHeight > 0) {
+            config.setSchemaSize(customWidth, customHeight);
+        }
         return config;
     }
 

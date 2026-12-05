@@ -2,20 +2,21 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema.mode;
 
+import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
+import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.gui.schema.mode.ModeSelector.SelectMode;
 
 import java.awt.*;
 import java.awt.event.MouseEvent;
 
 class ResizingMode extends AbstractMode {
-    private final static int RESIZE_TOP = 0;
-    private final static int RESIZE_LEFT = 1;
-    private final static int RESIZE_BOTTOM = 2;
-    private final static int RESIZE_RIGHT = 3;
+    private enum Edge { TOP, LEFT, BOTTOM, RIGHT }
 
-    private int resizeMode;
+    private Edge edge;
+    private Point start;
+    private Rectangle original;
 
     ResizingMode(DrawingPanel panel, DrawingModel drawingModel) {
         super(panel, drawingModel);
@@ -32,54 +33,65 @@ class ResizingMode extends AbstractMode {
 
     @Override
     public SelectMode mousePressed(MouseEvent e) {
+        Element element = drawingModel.tmpElem1;
+        if (element != null && e.getButton() == MouseEvent.BUTTON1) {
+            start = e.getPoint();
+            original = element.getRectangle();
+            edge = findEdge(element, start);
+        }
         return SelectMode.RESIZING;
     }
 
     @Override
     public SelectMode mouseReleased(MouseEvent e) {
-        resizeMode = -1;
+        edge = null;
+        drawingModel.tmpElem1 = null;
         return SelectMode.MOVING;
     }
 
-    private void computeResizeMode(Point point) {
-        if (drawingModel.tmpElem1.crossesBottomBorder(point)) {
-            resizeMode = RESIZE_BOTTOM;
-        } else if (drawingModel.tmpElem1.crossesLeftBorder(point)) {
-            resizeMode = RESIZE_LEFT;
-        } else if (drawingModel.tmpElem1.crossesRightBorder(point)) {
-            resizeMode = RESIZE_RIGHT;
-        } else if (drawingModel.tmpElem1.crossesTopBorder(point)) {
-            resizeMode = RESIZE_TOP;
-        } else {
-            resizeMode = -1; // TODO - corners
+    private Edge findEdge(Element element, Point point) {
+        if (element.crossesBottomBorder(point)) {
+            return Edge.BOTTOM;
+        } else if (element.crossesLeftBorder(point)) {
+            return Edge.LEFT;
+        } else if (element.crossesRightBorder(point)) {
+            return Edge.RIGHT;
+        } else if (element.crossesTopBorder(point)) {
+            return Edge.TOP;
         }
+        return null;
     }
 
     @Override
     public SelectMode mouseDragged(MouseEvent e) {
-        Point clickPoint = e.getPoint();
-
-        if (resizeMode == -1) {
-            computeResizeMode(clickPoint);
-        }
-        if (drawingModel.tmpElem1 == null) {
+        Element element = drawingModel.tmpElem1;
+        if (edge == null || element == null) {
             return SelectMode.RESIZING;
         }
-        switch (resizeMode) {
-            case RESIZE_TOP:
-                drawingModel.tmpElem1.setSize(drawingModel.tmpElem1.getWidth(), (drawingModel.tmpElem1.getY() - clickPoint.y) * 2);
+
+        int dx = e.getX() - start.x;
+        int dy = e.getY() - start.y;
+        int width = original.width;
+        int height = original.height;
+        switch (edge) {
+            case TOP:
+                height -= Math.max(dy, -Math.max(0, original.y));
                 break;
-            case RESIZE_BOTTOM:
-                drawingModel.tmpElem1.setSize(drawingModel.tmpElem1.getWidth(), (clickPoint.y - drawingModel.tmpElem1.getY()) * 2);
+            case BOTTOM:
+                height += dy;
                 break;
-            case RESIZE_LEFT:
-                drawingModel.tmpElem1.setSize((drawingModel.tmpElem1.getX() - clickPoint.x) * 2, drawingModel.tmpElem1.getHeight());
+            case LEFT:
+                width -= Math.max(dx, -Math.max(0, original.x));
                 break;
-            case RESIZE_RIGHT:
-                drawingModel.tmpElem1.setSize((clickPoint.x - drawingModel.tmpElem1.getX()) * 2, drawingModel.tmpElem1.getHeight());
+            case RIGHT:
+                width += dx;
                 break;
         }
-        panel.repaint();
+
+        element.setSize(width, height);
+        int left = edge == Edge.LEFT ? original.x + original.width - element.getWidth() : original.x;
+        int top = edge == Edge.TOP ? original.y + original.height - element.getHeight() : original.y;
+        element.move(P.of(left + element.getWidth() / 2, top + element.getHeight() / 2));
         return SelectMode.RESIZING;
     }
 

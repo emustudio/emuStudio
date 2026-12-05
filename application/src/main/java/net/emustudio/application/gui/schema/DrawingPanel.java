@@ -142,7 +142,12 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     @Override
     public void mousePressed(MouseEvent e) {
-        mode.select(mode.get().mousePressed(e));
+        var currentMode = mode.get();
+        ModeSelector.SelectMode nextMode = currentMode.mousePressed(e);
+        mode.select(nextMode);
+        if (nextMode == ModeSelector.SelectMode.RESIZING && mode.get() != currentMode) {
+            mode.get().mousePressed(e);
+        }
     }
 
     @Override
