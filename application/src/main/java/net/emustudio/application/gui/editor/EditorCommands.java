@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.*;
@@ -25,16 +24,14 @@ final class EditorCommands {
     private static final String TOGGLE_COMMENT = "Toggle comment";
 
     private final TextEditorPane pane;
-    private final Dialogs dialogs;
     private final Compiler compiler;
     private final MultipleSelection selections;
     private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
-    private final Map<String, JDialog> settingsDialogs = new HashMap<>();
+    private final Map<String, DialogBase> settingsDialogs = new HashMap<>();
 
-    EditorCommands(TextEditorPane pane, Compiler compiler, Dialogs dialogs) {
+    EditorCommands(TextEditorPane pane, Compiler compiler) {
         this.pane = pane;
-        this.dialogs = dialogs;
         this.compiler = compiler;
         selections = new MultipleSelection(pane);
         int shortcut = RTextArea.getDefaultModifier();
@@ -247,14 +244,30 @@ final class EditorCommands {
     }
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
-        JDialog open = settingsDialogs.get(title);
+        DialogBase open = settingsDialogs.get(title);
         if (open != null && open.isDisplayable()) {
             open.setVisible(true);
             return;
         }
-        dialogs.ask(pane, content, title, messageType, answer -> {
-            if (answer == Dialogs.Answer.OK) apply.run();
-        }, Dialogs.Answer.OK, Dialogs.Answer.CANCEL).ifPresent(dialog -> settingsDialogs.put(title, dialog));
+        JOptionPane options = new JOptionPane(content, messageType, JOptionPane.OK_CANCEL_OPTION);
+        DialogBase dialog = new DialogBase(SwingUtilities.getWindowAncestor(pane), title, false) {
+            {
+                options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+                    Object value = event.getNewValue();
+                    if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+                    dispose();
+                    if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
+                });
+                buildContent();
+            }
+
+            @Override
+            protected JComponent initializeComponents() {
+                return options;
+            }
+        };
+        settingsDialogs.put(title, dialog);
+        dialog.setVisible(true);
     }
 
     void closeSettings() {

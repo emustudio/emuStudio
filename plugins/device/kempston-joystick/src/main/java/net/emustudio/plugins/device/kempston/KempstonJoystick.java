@@ -13,7 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.Component;
+import java.awt.Window;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -22,7 +22,6 @@ import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 
 final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
     static final int PORT = 0x1F;
@@ -58,7 +57,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
-    private JDialog bindingsDialog;
+    private DialogBase bindingsDialog;
 
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
@@ -180,16 +179,15 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
         setActive(false);
     }
 
-    void showBindings(Component parent) {
-        if (bindingsDialog != null && bindingsDialog.isDisplayable()) {
-            bindingsDialog.setVisible(true);
-            return;
+    void showBindings(Window parent) {
+        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
+            bindingsDialog = createBindingsDialog(parent);
         }
-        bindingsDialog = askForBindings(parent).orElse(null);
+        bindingsDialog.setVisible(true);
     }
 
-    private Optional<JDialog> askForBindings(Component parent) {
-        JPanel panel = gui.panel("insets 0", "[][grow]", "");
+    private DialogBase createBindingsDialog(Window parent) {
+        JPanel panel = gui.panel("insets dialog", "[][grow]", "");
         panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
         Map<Control, Integer> bindings = new EnumMap<>(Control.class);
         for (Control control : Control.values()) {
@@ -213,15 +211,33 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(field, "growx, wrap");
         }
         String title = "Kempston keys";
-        return dialogs.ask(parent, panel, title, JOptionPane.PLAIN_MESSAGE, answer -> {
-            if (answer != Dialogs.Answer.OK) return;
-            try {
-                setKeys(bindings);
-            } catch (CannotUpdateSettingException e) {
-                LOGGER.error("Could not save Kempston key bindings", e);
-                dialogs.showError("Could not save Kempston key bindings.", title);
+        return new DialogBase(parent, title, false) {
+            {
+                buildContent();
             }
-        }, Dialogs.Answer.OK, Dialogs.Answer.CANCEL);
+
+            @Override
+            protected JComponent initializeComponents() {
+                JButton ok = gui.buttonMakePrimary(gui.button(UIManager.getString("OptionPane.okButtonText")));
+                JButton cancel = gui.button(UIManager.getString("OptionPane.cancelButtonText"));
+                ok.addActionListener(event -> {
+                    dispose();
+                    try {
+                        setKeys(bindings);
+                    } catch (CannotUpdateSettingException e) {
+                        LOGGER.error("Could not save Kempston key bindings", e);
+                        dialogs.showError("Could not save Kempston key bindings.", title);
+                    }
+                });
+                cancel.addActionListener(event -> dispose());
+                getRootPane().setDefaultButton(ok);
+                JPanel buttons = gui.panel("insets 0", "[]rel[]", "");
+                buttons.add(ok);
+                buttons.add(cancel);
+                panel.add(buttons, "span 2, align right, gaptop 8");
+                return panel;
+            }
+        };
     }
 
     void closeBindings() {

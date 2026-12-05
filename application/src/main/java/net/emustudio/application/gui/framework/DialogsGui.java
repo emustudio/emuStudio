@@ -7,14 +7,11 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,7 +19,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -71,39 +67,6 @@ public class DialogsGui implements Dialogs {
         int selected = JOptionPane.showOptionDialog(parent, message, title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
         return selected < 0 ? Answer.CANCEL : choices[selected].answer;
-    }
-
-    @Override
-    public Optional<JDialog> ask(Component owner, Object message, String title, int messageType,
-                                 Consumer<Answer> onAnswer, Answer... buttons) {
-        Component anchor = owner == null ? parent : owner;
-        Window window = anchor == null || anchor instanceof Window
-                ? (Window) anchor : SwingUtilities.getWindowAncestor(anchor);
-        AnswerOption[] choices = answerOptions(buttons);
-        JOptionPane options = new JOptionPane(message, messageType, JOptionPane.DEFAULT_OPTION,
-                null, choices, choices[0]);
-        DialogBase dialog = new DialogBase(window, title, false) {
-            {
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                return options;
-            }
-        };
-        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
-            if (event.getNewValue() != JOptionPane.UNINITIALIZED_VALUE) dialog.dispose();
-        });
-        dialog.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosed(WindowEvent event) {
-                Object selected = options.getValue();
-                onAnswer.accept(selected instanceof AnswerOption ? ((AnswerOption) selected).answer : Answer.CANCEL);
-            }
-        });
-        dialog.setVisible(true);
-        return Optional.of(dialog);
     }
 
     private static AnswerOption[] answerOptions(Answer[] buttons) {

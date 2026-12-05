@@ -4,8 +4,6 @@ package net.emustudio.application.gui.editor;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.framework.DialogsGui;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -44,11 +42,8 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         Files.writeString(settingsFile, "tokenColorReserved = " + Color.BLACK.getRGB()
                 + "\ntokenColorComment = " + originalCommentColor.getRGB() + "\n");
         AppSettings settings = AppSettings.fromFile(settingsFile, false);
-        REditor editor = onEdt(() -> new REditor(new DialogsGui(new EmuStudioGui())));
-        runOnEdt(() -> {
-            editor.textPane().setText("NOP");
-            editor.configure(new EditorState(settings));
-        });
+        REditor editor = editor("NOP");
+        runOnEdt(() -> editor.configure(new EditorState(settings)));
         JFrame frame = showInFrame(editor.getView());
         runOnEdt(() -> frame.setVisible(true));
 

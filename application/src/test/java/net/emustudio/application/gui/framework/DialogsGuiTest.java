@@ -18,7 +18,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -77,20 +76,6 @@ public class DialogsGuiTest extends AbstractSwingTest {
         assertArrayEquals(new String[]{"No", "Yes"}, labels);
         triggerButton(findButton(dialog, "Yes"));
         assertEquals(Dialogs.Answer.YES, answer.get(5, TimeUnit.SECONDS));
-    }
-
-    @Test
-    public void modelessQuestionUsesTheSharedOwnerAndReportsCancellation() throws Exception {
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
-        CompletableFuture<Dialogs.Answer> answer = new CompletableFuture<>();
-        JDialog dialog = showDialog(onEdt(() -> dialogs.ask(null, "Proceed?", "Confirm", JOptionPane.PLAIN_MESSAGE,
-                answer::complete, Dialogs.Answer.OK, Dialogs.Answer.CANCEL).orElseThrow()));
-
-        assertSame(onEdt(JOptionPane::getRootFrame), onEdt(dialog::getOwner));
-        assertFalse(onEdt(dialog::isModal));
-        assertTrue(onEdt(dialog::isVisible));
-        closeDialog(dialog);
-        assertEquals(Dialogs.Answer.CANCEL, answer.get(5, TimeUnit.SECONDS));
     }
 
     @Test
