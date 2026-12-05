@@ -179,7 +179,8 @@ final class InstructionTiming {
         opcodeTiming = OPCODE_TIMING[opcode];
         if ((opcodeTiming & SUSPEND_ON_DECODE) != 0
                 || (opcodeTiming & SUSPEND_ON_STALLED_8088_OPCODE) != 0 && narrowBus && lastByteStalled
-                || (opcodeTiming & SUSPEND_ON_UNPREFIXED_QUEUED_OPCODE) != 0 && !lastByteStalled && instruction.prefixes == 0) {
+                || (opcodeTiming & SUSPEND_ON_UNPREFIXED_QUEUED_OPCODE) != 0
+                && !lastByteStalled && instruction.prefixes == 0) {
             prefetch.suspend();
         }
         if ((opcodeTiming & LOOP_TIMING) != 0) {
@@ -232,7 +233,8 @@ final class InstructionTiming {
             wideReadPrefetchMargin = prefetch.isFinishingFetch() ? 3 : 2;
         } else if (instruction.mode == 2 && index == 3) {
             wideDisplacementAtFetchEnd = instruction.rm >= 4 && prefetch.isFinishingFetch();
-            if (wideDisplacementAtFetchEnd || indirectTransfer && wideReadPrefetchMargin == 3 && !prefetch.isFetching()) {
+            if (wideDisplacementAtFetchEnd
+                    || indirectTransfer && wideReadPrefetchMargin == 3 && !prefetch.isFetching()) {
                 prefetch.suspend();
             }
         }

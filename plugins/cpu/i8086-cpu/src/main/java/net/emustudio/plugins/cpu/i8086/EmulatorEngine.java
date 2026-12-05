@@ -213,7 +213,8 @@ final class EmulatorEngine {
         int restart;
         if (narrowBus) {
             int conditionalPrefixClocks = instruction.opcode == 0xeb ? 0 : 4 * instruction.prefixes;
-            restart = timing.stalledOnOperandFetch ? timing.lastByteClock + 10 : timing.firstByteClock + 13 + conditionalPrefixClocks;
+            restart = timing.stalledOnOperandFetch ? timing.lastByteClock + 10
+                    : timing.firstByteClock + 13 + conditionalPrefixClocks;
         } else if (instruction.opcode != 0xeb && !timing.delayedDirectBranch) {
             // The conditional decision leaves enough time to start another sequential fetch.
             workUntil(timing.lastByteClock + 3);
@@ -316,7 +317,8 @@ final class EmulatorEngine {
             operand(word, value);
         } else {
             int writeSetupClocks = 4;
-            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3) && in.prefixes == 0 && !timing.modRmFetchStalled) {
+            if (narrowBus && in.mode < 2 && (in.rm == 0 || in.rm == 3)
+                    && in.prefixes == 0 && !timing.modRmFetchStalled) {
                 writeSetupClocks--;
             }
             prepareOperandTransfer(writeSetupClocks, false);
@@ -411,7 +413,8 @@ final class EmulatorEngine {
             waitForDataRequest(timing.narrowStoreClock(), 3, false);
         } else {
             int setupClocks = mode == 2 && timing.wideDisplacementAtFetchEnd ? 2 : 3;
-            if (rm == 6 && (mode == 1 && timing.lastByteAtFetchEnd || mode == 2 && timing.wideReadPrefetchMargin == 3)) {
+            if (rm == 6 && (mode == 1 && timing.lastByteAtFetchEnd
+                    || mode == 2 && timing.wideReadPrefetchMargin == 3)) {
                 setupClocks++;
             }
             waitForWideOperandTransfer(setupClocks, false);
@@ -547,7 +550,8 @@ final class EmulatorEngine {
             waitForDataRequest(immediateDeadline, 4, false);
         } else {
             int clocks = timing.wideMoveImmediateClocks(word);
-            waitForDataRequest(timing.lastByteClock + clocks, timing.wideMoveImmediatePrefetchMargin(word, clocks), false);
+            waitForDataRequest(timing.lastByteClock + clocks,
+                    timing.wideMoveImmediatePrefetchMargin(word, clocks), false);
         }
         writeTimedOperand(word, instruction.immediate);
     }
@@ -1068,7 +1072,8 @@ final class EmulatorEngine {
         int variableClocks = earlyFault ? 0 : divisionLoopClocks(numerator, denominator, Math.abs(quotient), width);
         if (fault) {
             int beforeInterrupt = !signed ? 17 : (earlyFault ? 27 : word ? 162 : 98) + signClocks;
-            int firstVectorRead = operandClock + beforeInterrupt + variableClocks + (!narrowBus || instruction.mode == 3 ? 1 : 0);
+            int firstVectorRead = operandClock + beforeInterrupt + variableClocks
+                    + (!narrowBus || instruction.mode == 3 ? 1 : 0);
             waitForDataRequest(firstVectorRead);
             if (narrowBus) {
                 interrupt(0);
