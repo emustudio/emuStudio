@@ -43,7 +43,7 @@ public class SettingsDialog extends DialogBase {
 
     public SettingsDialog(JDialog parent, MemoryImpl memory, MemoryContextImpl context, MemoryTable tblMem,
                           PluginSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "Memory Settings", true);
+        super(parent, "Memory Settings", false);
         this.gui = gui;
 
         this.memory = Objects.requireNonNull(memory);

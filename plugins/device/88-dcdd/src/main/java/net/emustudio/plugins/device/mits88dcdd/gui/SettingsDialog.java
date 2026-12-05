@@ -53,7 +53,7 @@ public class SettingsDialog extends DialogBase {
     private int currentDriveIndex = 0;
 
     public SettingsDialog(JFrame parent, DiskSettings settings, DriveCollection drives, Dialogs dialogs, GUI gui) {
-        super(parent, "88-DCDD Settings", true);
+        super(parent, "88-DCDD Settings", false);
         this.gui = gui;
 
         this.settings = Objects.requireNonNull(settings);

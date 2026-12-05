@@ -13,6 +13,7 @@ import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +33,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
     private Context8080 cpu;
     private PaperTapeGui gui;
+
+    private SettingsDialog settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
@@ -82,6 +85,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         if (cpu != null) {
             cpu.detachDevice(ports.status, tape);
             cpu.detachDevice(ports.data, tape);
@@ -111,9 +117,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI()).setVisible(true);
+        if (!guiSupported) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new SettingsDialog(parent, settings, applicationApi.getDialogs(), applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override

@@ -27,6 +27,7 @@ final class EditorCommands {
     private final MultipleSelection selections;
     private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
+    private final Map<String, JDialog> settingsDialogs = new HashMap<>();
 
     EditorCommands(TextEditorPane pane, Compiler compiler) {
         this.pane = pane;
@@ -173,13 +174,12 @@ final class EditorCommands {
     private void indentationSettings() {
         JSpinner size = new JSpinner(new SpinnerNumberModel(pane.getTabSize(), 1, 16, 1));
         JCheckBox spaces = new JCheckBox("Insert spaces", pane.getTabsEmulated());
-        if (JOptionPane.showConfirmDialog(pane, new Object[]{"Tab size", size, spaces},
-                "Indentation", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
-            return;
-        pane.setTabSize((Integer) size.getValue());
-        pane.setTabsEmulated(spaces.isSelected());
-        state.setNumber("TabSize", pane.getTabSize());
-        state.setFlag("Spaces", spaces.isSelected());
+        showSettings("Indentation", new Object[]{"Tab size", size, spaces}, JOptionPane.QUESTION_MESSAGE, () -> {
+            pane.setTabSize((Integer) size.getValue());
+            pane.setTabsEmulated(spaces.isSelected());
+            state.setNumber("TabSize", pane.getTabSize());
+            state.setFlag("Spaces", spaces.isSelected());
+        });
     }
 
     private enum TokenColor {
@@ -234,14 +234,42 @@ final class EditorCommands {
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, true, new JScrollPane(categories), chooser);
         split.setBorder(null);
-        int result = JOptionPane.showConfirmDialog(pane, split, "Token colors", JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION) return;
+        showSettings("Token colors", split, JOptionPane.PLAIN_MESSAGE, () -> {
+            for (int i = 0; i < options.length; i++) {
+                if (!colors[i].equals(original[i])) state.setTokenColor(options[i].keySuffix, colors[i].getRGB());
+            }
+            applyColors();
+        });
+    }
 
-        for (int i = 0; i < options.length; i++) {
-            if (!colors[i].equals(original[i])) state.setTokenColor(options[i].keySuffix, colors[i].getRGB());
+    private void showSettings(String title, Object content, int messageType, Runnable apply) {
+        JDialog open = settingsDialogs.get(title);
+        if (open != null && open.isDisplayable()) {
+            open.toFront();
+            return;
         }
-        applyColors();
+        JOptionPane options = new JOptionPane(content, messageType, JOptionPane.OK_CANCEL_OPTION);
+        JDialog dialog = options.createDialog(pane, title);
+        dialog.setModal(false);
+        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+            Object value = event.getNewValue();
+            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+            dialog.dispose();
+            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
+        });
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                settingsDialogs.remove(title, dialog);
+            }
+        });
+        settingsDialogs.put(title, dialog);
+        dialog.setVisible(true);
+    }
+
+    void closeSettings() {
+        settingsDialogs.values().forEach(Window::dispose);
+        settingsDialogs.clear();
     }
 
     void applyColors() {

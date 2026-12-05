@@ -27,7 +27,7 @@ public class SettingsDialog extends DialogBase {
     private final JCheckBox chkShowGuiAtStartup = new JCheckBox("Show GUI at startup");
 
     public SettingsDialog(JFrame parent, PluginSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "Audio Tape Player Settings", true);
+        super(parent, "Audio Tape Player Settings", false);
         this.settings = Objects.requireNonNull(settings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
