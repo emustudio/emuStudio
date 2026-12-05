@@ -65,6 +65,13 @@ public interface Context8086 extends CPUContext {
         default void writePort(int port, int value) { }
 
         /**
+         * Fixed wait states inserted before sampling READY for each I/O bus transfer.
+         * A word I/O instruction on the 8088 performs two transfers.
+         * @return nonnegative number of CPU clocks
+         */
+        default int ioWaitStates() { return 0; }
+
+        /**
          * Run the interrupt acknowledge cycle for one pending maskable interrupt (INTR/INTA).
          * <p>
          * Called at an instruction boundary only when IF is set, the boundary is not in an interrupt

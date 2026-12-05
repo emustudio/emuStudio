@@ -358,6 +358,32 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void fixedIoWaitStateDelaysEachByteOfAn8088WordTransfer() {
+        TestMemory memory = new TestMemory();
+        memory.load(0x100, 0xe7, 0x40, 0xe5, 0x40); // OUT 40h,AX; IN AX,40h
+        List<Long> writes = new ArrayList<>();
+        List<Long> reads = new ArrayList<>();
+        Clock clock = new Clock() {
+            @Override public int ioWaitStates() { return 1; }
+            @Override public void writePort(int port, int value) { writes.add(elapsed); }
+            @Override public int readPort(int port) {
+                reads.add(elapsed);
+                return 0xff;
+            }
+        };
+        EmulatorEngine cpu = start8088(memory, clock, 0x100);
+
+        cpu.dispatch();
+        cpu.dispatch();
+
+        assertEquals(2, writes.size());
+        assertEquals(2, reads.size());
+        // Both bytes are sampled before their respective T4, one transfer apart.
+        assertEquals(5, writes.get(1) - writes.get(0));
+        assertEquals(5, reads.get(1) - reads.get(0));
+    }
+
+    @Test
     public void resetRomReadsIoAndServicesAnExternalInterruptOnBothModels() {
         for (boolean eightBitBus : new boolean[]{true, false}) {
             String model = eightBitBus ? "8088" : "8086";

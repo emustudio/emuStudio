@@ -171,11 +171,15 @@ final class EmulatorEngine {
     }
 
     private void beginDataTransfer() {
+        beginDataTransfer(0);
+    }
+
+    private void beginDataTransfer(int waitStates) {
         prefetch.finishTransfer();
         while (grantBusCycle()) {
             // External bus activity consumes clocks before this transfer can start.
         }
-        advanceCycles(3);
+        advanceCycles(3 + waitStates);
         while (!bus.isReady()) advanceCycles(1);
     }
 
@@ -1473,12 +1477,13 @@ final class EmulatorEngine {
     private int input(int port, boolean word) {
         boolean split = word && splitWord(port);
         int nextPort = (port + 1) & 0xffff;
-        beginDataTransfer();
+        int waitStates = bus.ioWaitStates();
+        beginDataTransfer(waitStates);
         int value = bus.readPort(port) & 0xff;
         if (word && !split) value |= (bus.readPort(nextPort) & 0xff) << 8;
         finishDataTransfer(false, false);
         if (split) {
-            beginDataTransfer();
+            beginDataTransfer(waitStates);
             value |= (bus.readPort(nextPort) & 0xff) << 8;
             finishDataTransfer(true, false);
         }
@@ -1488,12 +1493,13 @@ final class EmulatorEngine {
     private void output(int port, boolean word, int value) {
         boolean split = word && splitWord(port);
         int nextPort = (port + 1) & 0xffff;
-        beginDataTransfer();
+        int waitStates = bus.ioWaitStates();
+        beginDataTransfer(waitStates);
         bus.writePort(port, value & 0xff);
         if (word && !split) bus.writePort(nextPort, value >>> 8 & 0xff);
         finishDataTransfer(false, !split);
         if (split) {
-            beginDataTransfer();
+            beginDataTransfer(waitStates);
             bus.writePort(nextPort, value >>> 8 & 0xff);
             finishDataTransfer(true, true);
         }
