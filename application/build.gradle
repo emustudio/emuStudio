@@ -235,7 +235,8 @@ def registerNativePackage = { String platform, File icon ->
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     filter {
-      includeTestsMatching(platform == 'Linux' ? '*PackagedAutomationTest' : '*PackagedAutomationTest.launchesFromCallerDirectory')
+      includeTestsMatching(platform == 'Linux'
+              ? '*PackagedAutomationTest' : '*PackagedAutomationTest.launchesFromCallerDirectory')
     }
     inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'emustudio.test.installation', image.get().dir(appDirectory).asFile.absolutePath
