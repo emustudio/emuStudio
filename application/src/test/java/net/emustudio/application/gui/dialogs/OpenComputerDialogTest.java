@@ -3,6 +3,11 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.electronwill.nightconfig.core.Config;
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.ui.FlatStylingSupport;
+import com.formdev.flatlaf.ui.FlatUIUtils;
+import com.formdev.flatlaf.util.ColorFunctions;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
@@ -13,6 +18,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
@@ -59,6 +65,45 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
 
         verify(dialogs).showError("A computer has to be selected!", "Open computer");
         verifyNoInteractions(selectComputer);
+    }
+
+    @Test
+    public void openButtonLabelMeetsContrastInEachButtonState() {
+        onEdt(() -> {
+            EmuStudioGui gui = new EmuStudioGui();
+            LookAndFeel previous = UIManager.getLookAndFeel();
+            try {
+                for (LookAndFeel theme : List.of(new FlatLightLaf(), new FlatDarkLaf())) {
+                    UIManager.setLookAndFeel(theme);
+                    AppSettings settings = new AppSettings(Config.inMemory(), false);
+                    OpenComputerDialog dialog = new OpenComputerDialog(settings, mock(Dialogs.class),
+                            mock(Consumer.class), gui);
+                    try {
+                        JButton button = dialog.getRootPane().getDefaultButton();
+                        var style = (FlatStylingSupport.StyleableUI) button.getUI();
+                        Color normal = UIManager.getColor("Button.default.background");
+                        for (String state : List.of("", "hover", "pressed")) {
+                            String backgroundKey = "Button.default."
+                                    + (state.isEmpty() ? "background" : state + "Background");
+                            String foregroundKey = "default." + (state.isEmpty() ? "foreground" : state + "Foreground");
+                            Color background = FlatUIUtils.deriveColor(UIManager.getColor(backgroundKey), normal);
+                            Color foreground = (Color) style.getStyleableValue(button, foregroundKey);
+                            assertNotNull(foregroundKey, foreground);
+                            double text = ColorFunctions.luma(foreground);
+                            double fill = ColorFunctions.luma(background);
+                            double contrast = (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05);
+                            assertTrue(theme.getName() + " " + foregroundKey + " contrast was " + contrast,
+                                    contrast >= 4.5);
+                        }
+                    } finally {
+                        dialog.dispose();
+                    }
+                }
+            } finally {
+                UIManager.setLookAndFeel(previous);
+            }
+            return null;
+        });
     }
 
     @Test
