@@ -7,13 +7,12 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumInputAccessory;
+import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.Component;
-import java.awt.Window;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -23,7 +22,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
-final class KempstonJoystick implements DeviceContext<Integer, Integer>, SpectrumInputAccessory {
+final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
     static final int PORT = 0x1F;
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
 
@@ -108,8 +107,7 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Spectru
         }
     }
 
-    @Override
-    public synchronized boolean onKeyEvent(KeyEvent event) {
+    synchronized boolean onKeyEvent(KeyEvent event) {
         boolean pressed = event.getID() == KeyEvent.KEY_PRESSED;
         if (!active || (!pressed && event.getID() != KeyEvent.KEY_RELEASED)) {
             return false;
@@ -124,8 +122,7 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Spectru
         return mask != 0;
     }
 
-    @Override
-    public void releaseInput() {
+    void releaseInput() {
         setActive(false);
     }
 
@@ -145,12 +142,18 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Spectru
     @Override public String getName() { return "Kempston joystick"; }
 
     @Override
-    public void addControls(Window display, JToolBar toolbar, Runnable releaseKeyboard) {
+    public void windowOpened(WindowEvent windowEvent) {
+        if (!(windowEvent.getWindow() instanceof DisplayWindow)) {
+            return;
+        }
+        DisplayWindow display = (DisplayWindow) windowEvent.getWindow();
+        display.setKeyInterceptor(this::onKeyEvent);
+        JToolBar toolbar = display.getToolbar();
         JToggleButton mode = new JToggleButton("Kempston");
         mode.setToolTipText("Toggle between Kempston joystick and Spectrum keyboard input");
         mode.setFocusable(false);
         mode.addActionListener(event -> {
-            releaseKeyboard.run();
+            display.releaseKeyboard();
             setActive(mode.isSelected() && display.isFocused());
         });
         display.addWindowFocusListener(new WindowAdapter() {
@@ -171,6 +174,11 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Spectru
         toolbar.addSeparator();
         toolbar.add(mode);
         toolbar.add(bindKeys);
+    }
+
+    @Override
+    public void windowClosed(WindowEvent event) {
+        releaseInput();
     }
 
     void showBindings(Component parent) {

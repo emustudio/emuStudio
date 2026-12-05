@@ -12,13 +12,13 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import net.emustudio.plugins.device.zxspectrum.ula.api.SpectrumInputAccessory;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
 
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -142,8 +142,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (guiSupported) {
             if (!guiIOset) {
-                var inputAccessory = bus.findAttachedDevice(SpectrumInputAccessory.class).orElse(null);
-                this.gui = new DisplayWindow(parent, ula, profile, applicationApi.getDialogs(), applicationApi.getGUI(), inputAccessory);
+                this.gui = new DisplayWindow(parent, ula, profile, applicationApi.getDialogs(), applicationApi.getGUI());
+                bus.findAttachedDevice(WindowListener.class).ifPresent(gui::addWindowListener);
                 this.gui.addWindowListener(new WindowAdapter() {
                     @Override
                     public void windowClosed(WindowEvent e) {
