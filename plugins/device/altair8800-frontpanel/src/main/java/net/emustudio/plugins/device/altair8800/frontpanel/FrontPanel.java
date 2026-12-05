@@ -79,7 +79,7 @@ final class FrontPanel {
         JPanel face = gui.panel("insets 17 14 13 14, gap 0 6, wrap 1", "[grow,fill]", "");
         face.setBackground(theme.face);
         component.add(face);
-        if (theme == Theme.STYLIZED) face.add(title());
+        if (theme == Theme.STYLIZED) face.add(stylizedTitle());
 
         JPanel topLamps = grid(2);
         topLamps.add(statusLamps());
@@ -97,7 +97,7 @@ final class FrontPanel {
         face.add(addressLamps);
         face.add(commandSwitches());
         face.add(message);
-        if (theme == Theme.ORIGINAL) face.add(title());
+        if (theme == Theme.ORIGINAL) face.add(originalNameplate());
 
         Timer timer = new Timer(32, event -> refresh());
         component.addHierarchyListener(event -> {
@@ -117,17 +117,19 @@ final class FrontPanel {
         return component;
     }
 
-    private JLabel title() {
+    private JLabel stylizedTitle() {
         JLabel title = gui.labelBold("MITS  ALTAIR 8800");
         title.setForeground(theme.lettering);
         title.setFont(title.getFont().deriveFont(22f));
-        if (theme == Theme.ORIGINAL) {
-            title.setOpaque(true);
-            title.setForeground(theme.face);
-            title.setBackground(theme.lettering);
-            title.setBorder(BorderFactory.createEmptyBorder(3, 10, 4, 10));
-        }
         return title;
+    }
+
+    private JLabel originalNameplate() {
+        JLabel nameplate = new JLabel(GUI.loadIcon("altair-8800-nameplate.png", FrontPanel.class));
+        nameplate.getAccessibleContext().setAccessibleName("MITS Altair 8800 Computer");
+        nameplate.setOpaque(true);
+        nameplate.setBackground(new Color(0xE8E8DD));
+        return nameplate;
     }
 
     private JPanel statusLamps() {
