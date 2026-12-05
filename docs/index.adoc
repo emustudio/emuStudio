@@ -36,20 +36,19 @@ software system at four increasing levels of detail:
 
 == What emuStudio is
 
-emuStudio is a Java desktop application with a command-line launcher. Emulated
-machines are called *virtual computers* and are assembled from four kinds of
-*plugins*:
+emuStudio is a Java desktop application with a command-line launcher. Each
+virtual computer is assembled from four kinds of *plugins*:
 
 * *Compiler* — translates source code into machine code / memory image.
 * *CPU* — executes instructions (often cycle-accurate).
 * *Memory* — stores the program and data.
 * *Device* — peripherals such as terminals, tapes, disks and sound chips.
 
-Plugins are packaged as JAR files, discovered and loaded dynamically at
-runtime, and are wired together according to a *virtual computer configuration*
-(a TOML file). Plugins never call each other directly; they communicate through
+emuStudio loads plugin JARs at runtime and connects the plugins according to the
+*computer configuration* stored in the computer config file.
+Plugins never call each other directly; they communicate through
 *contexts* published in a shared *context pool*, and only along connections
-declared in the configuration.
+declared in the computer configuration.
 
 The plugin API, shared runtime services and UI helpers live in a separate
 library, *emuLib*, which every plugin and the application depend on.
@@ -68,7 +67,7 @@ The generated site is written to `docs/output/` (open `docs/output/index.html`).
 == Scope
 
 This documentation covers the `emuStudio` repository: the desktop application,
-the CLI launcher, the bundled official plugins and the virtual-computer
-configurations shipped with the distribution. Sibling repositories
+the CLI launcher, the bundled official plugins and the computer config
+files shipped with the distribution. Sibling repositories
 (`emuLib`, `edigen`, `cpu-testsuite`, `edigen-gradle-plugin`) are shown as
 external dependencies where relevant.

@@ -23,12 +23,12 @@ title Containers — emuStudio
 Person(user, "User", "Student, educator or developer")
 
 System_Boundary(emustudio, "emuStudio") {
-    Container(cli, "CLI Launcher", "Java, picocli", "Parses command-line arguments; lists computers; starts the GUI or headless automation")
+    Container(cli, "CLI Launcher", "Java, picocli", "Parses command-line arguments; lists virtual computers; starts the GUI or headless automation")
     Container(gui, "Desktop Application (GUI)", "Java, Swing, FlatLaf, MigLayout", "Schema editor, source-code editor and emulation debugger")
     Container(runtime, "Virtual Computer Runtime", "Java", "Loads plugin JARs, constructs & initializes plugins, mediates plugin communication via the context pool")
     Container(engine, "Emulation Engine", "Java, command scheduler + machine worker", "Owns execution state, synchronous CPU work and machine edits for GUI, automation and scripts")
-    Container(plugins, "Plugins", "Java JARs (Compiler / CPU / Memory / Device)", "The building blocks of a virtual computer; loaded dynamically at runtime")
-    ContainerDb(config, "Configuration & Settings", "TOML files", "Per-virtual-computer configuration, connections and global application settings")
+    Container(plugins, "Plugins", "Plugin JARs (Compiler / CPU / Memory / Device)", "The building blocks of a virtual computer; loaded dynamically at runtime")
+    ContainerDb(config, "Configuration & Settings", "TOML files", "Computer config files and application settings")
 }
 
 System_Ext(emulib, "emuLib", "Java library", "Plugin API, ApplicationApi, ContextPool, UI helpers")
@@ -40,7 +40,7 @@ Rel(user, gui, "Interacts with", "keyboard/mouse")
 
 Rel(cli, gui, "Launches (interactive mode)")
 Rel(cli, engine, "Launches (automation mode)")
-Rel(cli, config, "Lists & loads configurations")
+Rel(cli, config, "Lists & loads computer config files")
 
 Rel(gui, runtime, "Loads the selected virtual computer via")
 Rel(gui, engine, "Controls emulation via")
@@ -60,7 +60,7 @@ Rel(engine, fs, "Reads source, writes output (automation)")
 
 CLI Launcher (`net.emustudio.application.cmdline.Runner`)::
 The application entry point, built with *picocli*. It parses arguments, can list
-the available virtual computers, and selects a configuration by name, index or
+the available virtual computers, and selects one by name, index or
 file. Without a subcommand it starts the interactive GUI; with the `automation`
 subcommand it runs a headless (or minimal-GUI) emulation.
 
@@ -72,14 +72,14 @@ the *source-code editor* (RSyntaxTextArea), and the *emulation debugger*
 `GUI` and `Dialogs` services offered to plugins.
 
 Virtual Computer Runtime::
-Turns a configuration into a live machine. It resolves the plugin JARs, loads
+Creates a virtual computer from its computer configuration. It resolves the plugin JARs, loads
 them in a dedicated class loader, constructs each plugin via reflection, and
 provides the `ApplicationApi` and `ContextPool` through which plugins publish
 and consume *contexts*. It also enforces which plugins may talk to each other,
 based on the declared connections.
 
 Emulation Engine::
-Owns the emulation lifecycle through one `EmulationController` per machine.
+Owns the emulation lifecycle through one `EmulationController` per virtual computer.
 One command scheduler owns run-state transitions, cancellation, timed stepping,
 and frequency sampling; one machine worker invokes synchronous CPU operations,
 compilation, and machine edits. GUI, automation, and scripts use this same
@@ -92,16 +92,16 @@ asynchronously so Swing stays responsive. `Automation` performs the unattended
 *compile → reset → execute → report* flow through the same controller.
 
 Plugins::
-The interchangeable parts of a virtual computer, shipped as JARs in the
+The interchangeable parts of a virtual computer, shipped as plugin JARs in the
 `compiler/`, `cpu/`, `memory/` and `device/` folders of the distribution. Each
 plugin implements one of the emuLib plugin interfaces and is annotated so the
 runtime can discover its root class. The distribution bundles the official
-compilers, CPUs, memories and devices for all supported machines.
+compilers, CPUs, memories and devices for all supported virtual computers.
 
 Configuration & Settings::
-*TOML* files. Each virtual computer has a configuration file describing its
-plugins (type, JAR path, per-plugin settings, schema coordinates) and the
-*connections* between them. A separate file holds global application settings.
+Computer config files use TOML. Each file specifies the plugins (type, plugin JAR
+path, plugin settings, schema coordinates) and the *connections* between them.
+A separate file holds application settings.
 
 == External dependencies
 
@@ -109,7 +109,7 @@ plugins (type, JAR path, per-plugin settings, schema coordinates) and the
 * *JSR-305* — the application and bundled plugins use `javax.annotation.concurrent`
   to document threading contracts. The application declares JSR-305 directly and
   includes its JAR in the distribution's `lib/` directory.
-* *Host File System* — source, configuration, settings and output files.
+* *Host File System* — source files, computer config files, application settings and output files.
 * *Host I/O* — screen, keyboard and audio driven by device plugins.
 
 == Notable design points
@@ -118,7 +118,7 @@ plugins (type, JAR path, per-plugin settings, schema coordinates) and the
   compile-time dependencies of the application, which keeps the platform open
   and extensible.
 * *Indirect communication*: plugins interact only through contexts in the
-  context pool, gated by the configuration's connections — never by direct
+  context pool, gated by the computer configuration's connections — never by direct
   references.
 * *Two run modes*: the same runtime backs both the interactive GUI and the
   headless automation used for testing and batch runs.

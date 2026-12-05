@@ -10,9 +10,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import java.util.UUID;
 
 /**
- * This class represents a compiler element. It is used in the abstract schema
- * editor. It corresponds to a compiler object that will be used in the emulated
- * computer.
+ * The element that represents a compiler plugin in the computer schema.
  */
 public class CompilerElement extends Element {
     public CompilerElement(P schemaPoint, String pluginName, String pluginFileName) {

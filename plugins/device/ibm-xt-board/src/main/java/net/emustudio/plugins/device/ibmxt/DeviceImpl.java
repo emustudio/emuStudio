@@ -77,7 +77,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             return firmware(path);
         } catch (NoSuchFileException absent) {
             if (!isGuiSupported()) throw absent;
-            // Leave a machine without its ROM idle so its settings remain accessible.
+            // Leave a virtual computer without its ROM idle so its settings remain accessible.
             loadedFirmware = null;
             byte[] idle = new byte[8192];
             idle[0x1ff0] = (byte) 0xf4;

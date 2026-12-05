@@ -19,7 +19,7 @@ import static net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.CpmFile.RAW_BL
  * between the physical disk geometry (tracks, sectors, sector size) and the logical CP/M filesystem
  * structure (blocks, extents, directory entries).
  * <p>
- * Instances are typically constructed from a TOML configuration file via {@link #fromConfig(Config)}.
+ * Instances are typically constructed from a disk format file via {@link #fromConfig(Config)}.
  *
  * @see <a href="https://manpages.debian.org/testing/cpmtools/cpm.5.en.html">cpm(5) man page</a>
  * @see <a href="https://www.seasip.info/Cpm/format22.html">CP/M 2.2 directory format</a>
@@ -241,14 +241,14 @@ public class CpmFormat {
     }
 
     /**
-     * Parses a list of CP/M format definitions from a TOML configuration.
+     * Parses CP/M format definitions from a disk format file.
      * <p>
      * Expects a top-level {@code [[format]]} array of tables, each containing keys such as
      * {@code id}, {@code sectorSize}, {@code sectorSkew}, {@code sectorSkewTable},
      * {@code bcInterpretsAsUnused}, {@code dateFormat}, {@code sectorOps}, and a nested
      * {@code [format.dpb]} table for the Disk Parameter Block.
      *
-     * @param config the parsed TOML configuration
+     * @param config the parsed contents of the disk format file
      * @return list of parsed CpmFormat instances (empty if no formats are defined)
      */
     public static List<CpmFormat> fromConfig(Config config) {

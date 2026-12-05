@@ -24,7 +24,7 @@ import static java.awt.event.KeyEvent.*;
 /**
  * Emulates the ZX Spectrum ULA.
  *
- * <p>In emuStudio, this class owns the parts of the machine normally exposed through port
+ * <p>In emuStudio, this class owns the parts of the virtual computer normally exposed through port
  * {@code 0xFE} plus the ULA-driven video and frame side effects. It:
  * <ul>
  * <li>maps host keyboard events onto the 8-line Spectrum keyboard matrix</li>

@@ -470,7 +470,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
 
     @Override
     public void close() {
-        // The machine owner stops execution before releasing debugger resources.
+        // The virtual computer's owner stops execution before releasing debugger resources.
         synchronized (this) {
             if (closed) return;
             if (running || compiling || activeMutations != 0)

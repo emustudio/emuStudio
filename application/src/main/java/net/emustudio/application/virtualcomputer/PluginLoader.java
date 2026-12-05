@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 import static net.emustudio.application.internal.Reflection.doesImplement;
 
 /**
- * This class provides methods for dynamic loading of emuStudio plugins (which in turn are JAR files.)
+ * Loads plugin classes and their dependencies from plugin JARs.
  */
 @NotThreadSafe
 public class PluginLoader {
@@ -53,14 +53,10 @@ public class PluginLoader {
     }
 
     /**
-     * Loads emuStudio plugins.
-     * <p>
-     * This method is called by emuStudio.
-     * <p>
-     * The plugins are loaded into separate class loader.
+     * Loads plugin classes from the selected plugin JARs in a dedicated class loader.
      *
-     * @param pluginFiles plugin files.
-     * @return loaded plugins with shared class loader ownership
+     * @param pluginFiles plugin JARs
+     * @return loaded plugin classes with shared class loader ownership
      * @throws IOException if a plugin JAR cannot be read
      * @throws InvalidPluginException if a plugin or its dependencies cannot be loaded
      */

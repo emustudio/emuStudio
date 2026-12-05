@@ -105,7 +105,7 @@ additionally checks that the class implements the interface matching its declare
 == Loading and initializing a virtual computer
 
 The following sequence traces the code path from the launcher to a running
-machine.
+virtual computer.
 
 [plantuml,c4-code-load-sequence,svg]
 ----
@@ -118,7 +118,7 @@ participant "PluginLoader" as PL
 participant "Plugin\n(root class)" as Plugin
 participant "ContextPoolImpl" as CP
 
-User -> Runner : select configuration
+User -> Runner : select a virtual computer
 Runner -> VC : create(config, applicationApi, appSettings)
 VC -> PL : loadPlugins(jarFiles)
 PL -> PL : findMainClass() + isLoadablePlugin()
@@ -151,7 +151,7 @@ end
   plugins may not have published their contexts yet.
 * Before the `ContextPool` hands one plugin a context owned by another, it calls
   `VirtualComputer.isConnected(a, b)`, which consults the *connections* declared
-  in the TOML configuration. This is what makes wiring explicit and prevents
+  in the computer configuration. This is what makes wiring explicit and prevents
   accidental coupling between plugins.
 
 == Emulation control at the code level

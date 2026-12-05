@@ -23,7 +23,7 @@ public class DeviceImplTest {
         expect(applicationApi.getContextPool()).andReturn(contextPool);
         replay(contextPool, applicationApi);
 
-        // The machine obtains the controller from the context pool.
+        // The virtual computer obtains the controller from the context pool.
         DeviceImpl device = new DeviceImpl(deviceId, applicationApi, PluginSettings.UNAVAILABLE);
         device.initialize();
         PicContext pic = registeredPic.getValue();

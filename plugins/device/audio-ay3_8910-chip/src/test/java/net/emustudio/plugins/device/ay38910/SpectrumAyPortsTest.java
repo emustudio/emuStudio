@@ -90,7 +90,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         Path config = copyStockMachine();
         ContextPoolImpl initialContexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
         try (VirtualComputer machine = open(config, initialContexts)) {
-            // A fresh machine opens with the Sinclair default.
+            // The virtual computer opens with the Sinclair default.
             JDialog dialog = openAySettings(machine);
             JComboBox<?> presets = findComponent(dialog, JComboBox.class, box -> true);
             assertEquals(AyPortWiring.Preset.SINCLAIR, onEdt(presets::getSelectedItem));
@@ -192,7 +192,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         Path copy = folder.getRoot().toPath().resolve("Spectrum.toml");
         Files.copy(Path.of("config", "ZxSpectrum48K.toml"), copy);
         try (ComputerConfig config = ComputerConfig.load(copy)) {
-            // The stock machine expects a user-supplied ROM. This test runs its own program from RAM.
+            // The bundled virtual computer expects a user-supplied ROM. This test runs its own program from RAM.
             config.getMemory().orElseThrow().getPluginSettings().remove("imageName0");
             config.getConfig().save();
         }

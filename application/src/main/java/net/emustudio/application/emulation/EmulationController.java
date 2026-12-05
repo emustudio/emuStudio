@@ -119,7 +119,7 @@ public final class EmulationController implements Closeable {
         commands.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
     }
 
-    /** Attaches the machine's debugger once while execution is paused. */
+    /** Attaches the virtual computer's debugger once while execution is paused. */
     public void attachDebugger(DebuggerSession session) {
         Objects.requireNonNull(session);
         this.<Void>command(result -> {

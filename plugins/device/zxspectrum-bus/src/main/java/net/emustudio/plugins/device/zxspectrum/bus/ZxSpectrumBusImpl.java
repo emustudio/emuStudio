@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  *
  * <p>The active {@link ModelProfile} supplies memory and I/O contention, floating-bus
  * sampling, and interrupt timing. This memory context proxies CPU accesses to the backing
- * byte memory while keeping cycle counters and device attachments local to the machine.
+ * byte memory while keeping cycle counters and device attachments local to the virtual computer.
  */
 @NotThreadSafe
 public class ZxSpectrumBusImpl implements ZxSpectrumBus {
@@ -107,7 +107,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     public void reset() {
-        // The ULA frame/interrupt clock also restarts at zero when the computer is reset.
+        // The ULA frame/interrupt clock also restarts at zero when the virtual computer is reset.
         frameCycles = 0;
         if (cpu != null && !startupPortsLogged) {
             startupPortsLogged = true;
