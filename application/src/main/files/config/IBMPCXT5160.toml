@@ -1,7 +1,7 @@
 name = "IBM PC/XT (5160)"
 
 [COMPILER]
-    schemaPoint = "100,560"
+    schemaPoint = "100,80"
     path = "as-8086.jar"
     name = "as-8086"
     id = "550e350c-37da-4c94-98ae-f39c70eedb6f"
@@ -9,7 +9,7 @@ name = "IBM PC/XT (5160)"
     settings = {}
 
 [MEMORY]
-    schemaPoint = "100,240"
+    schemaPoint = "100,220"
     path = "byte-mem.jar"
     name = "byte-mem"
     id = "b328217a-a415-4967-853b-57adf1bfab9b"
@@ -19,7 +19,7 @@ name = "IBM PC/XT (5160)"
         size = "1M"
 
 [CPU]
-    schemaPoint = "520,240"
+    schemaPoint = "280,80"
     path = "i8086-cpu.jar"
     name = "i8086-cpu"
     id = "78a66dc6-6073-4827-b332-0ef765f82316"
@@ -30,7 +30,7 @@ name = "IBM PC/XT (5160)"
         frequency_khz = 4773
 
 [[DEVICE]]
-    schemaPoint = "100,80"
+    schemaPoint = "140,500"
     path = "pc-pic.jar"
     name = "pc-pic"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
@@ -38,7 +38,7 @@ name = "IBM PC/XT (5160)"
     settings = {}
 
 [[DEVICE]]
-    schemaPoint = "100,400"
+    schemaPoint = "440,80"
     path = "pc-pit.jar"
     name = "pc-pit"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
@@ -46,7 +46,7 @@ name = "IBM PC/XT (5160)"
     settings = {}
 
 [[DEVICE]]
-    schemaPoint = "310,80"
+    schemaPoint = "610,380"
     path = "pc-dma.jar"
     name = "pc-dma"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
@@ -54,7 +54,7 @@ name = "IBM PC/XT (5160)"
     settings = {}
 
 [[DEVICE]]
-    schemaPoint = "520,80"
+    schemaPoint = "740,500"
     path = "pc-floppy.jar"
     name = "pc-floppy"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
@@ -76,7 +76,7 @@ name = "IBM PC/XT (5160)"
         readOnlyD = true
 
 [[DEVICE]]
-    schemaPoint = "520,400"
+    schemaPoint = "270,380"
     path = "pc-disk.jar"
     name = "pc-disk"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
@@ -92,7 +92,7 @@ name = "IBM PC/XT (5160)"
         readOnly1 = false
 
 [[DEVICE]]
-    schemaPoint = "720,240"
+    schemaPoint = "740,220"
     path = "pc-video.jar"
     name = "pc-video"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
@@ -102,7 +102,7 @@ name = "IBM PC/XT (5160)"
         display = "CGA"
 
 [[DEVICE]]
-    schemaPoint = "310,400"
+    schemaPoint = "610,80"
     path = "pc-speaker.jar"
     name = "pc-speaker"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
@@ -112,7 +112,7 @@ name = "IBM PC/XT (5160)"
         enabled = true
 
 [[DEVICE]]
-    schemaPoint = "310,240"
+    schemaPoint = "440,220"
     path = "ibm-xt-board.jar"
     name = "ibm-xt-board"
     id = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
@@ -125,7 +125,7 @@ name = "IBM PC/XT (5160)"
     bidirectional = false
     from = "550e350c-37da-4c94-98ae-f39c70eedb6f"
     to = "b328217a-a415-4967-853b-57adf1bfab9b"
-    points = ["50,560", "50,240"]
+    points = []
 
 [[connections]]
     bidirectional = true
@@ -137,13 +137,13 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "78a66dc6-6073-4827-b332-0ef765f82316"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["280,150", "400,150"]
 
 [[connections]]
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["40,500", "40,280", "390,280"]
 
 [[connections]]
     bidirectional = true
@@ -155,19 +155,19 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["610,310", "460,310"]
 
 [[connections]]
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["840,500", "840,280", "490,280"]
 
 [[connections]]
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["270,310", "420,310"]
 
 [[connections]]
     bidirectional = true
@@ -179,7 +179,7 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["610,150", "480,150"]
 
 [[connections]]
     bidirectional = true
@@ -191,13 +191,13 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-    points = []
+    points = ["610,440", "740,440"]
 
 [[connections]]
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    points = []
+    points = ["140,440", "270,440"]
 
 [[connections]]
     bidirectional = true
