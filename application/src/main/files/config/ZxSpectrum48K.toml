@@ -53,7 +53,7 @@ name = "ZX Spectrum 48K + AY"
 # Uncomment the following for specific settings (and remove settings = {} above)
 #    [CPU.settings]
 [[DEVICE]]
-	schemaPoint = "500,80"
+	schemaPoint = "300,80"
 	path = "zxspectrum-ula.jar"
 	settings = {}
 	name = "zxspectrum-ula"
@@ -119,7 +119,7 @@ name = "ZX Spectrum 48K + AY"
 	bidirectional = true
 	from = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
 	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = ["300,80"]
+	points = []
 
 [[connections]]
 	bidirectional = true
@@ -143,4 +143,4 @@ name = "ZX Spectrum 48K + AY"
 	bidirectional = false
 	from = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
 	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = ["720,160", "300,160"]
+	points = ["720,160", "335,160"]
