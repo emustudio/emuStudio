@@ -93,20 +93,11 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         super.paintComponent(g);
         Graphics2D graphics = (Graphics2D) g;
 
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-
         SchemaPalette palette = SchemaPalette.current();
         paintGrid(graphics, palette);
-        for (Element elem : schema.getAllElements()) {
-            elem.measure(graphics);
-        }
-        for (ConnectionLine line : schema.getConnectionLines()) {
-            line.draw(graphics, false, palette);
-        }
-        for (Element elem : schema.getAllElements()) {
-            elem.draw(graphics, palette);
-        }
+        schema.measure(graphics);
+        schema.draw(graphics, false, palette);
+        correctPanelSize();
         mode.get().drawTemporaryGraphics(graphics);
     }
 
@@ -219,6 +210,10 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         }
 
         if (convexHull.width != 0 && convexHull.height != 0) {
+            convexHull.width += Schema.MIN_LEFT_MARGIN;
+            convexHull.height += Schema.MIN_TOP_MARGIN;
+        }
+        if (!convexHull.equals(getPreferredSize())) {
             this.setPreferredSize(convexHull);
             this.revalidate();
         }

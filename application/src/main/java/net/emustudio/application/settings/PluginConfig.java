@@ -7,6 +7,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 import static net.emustudio.application.settings.ConfigFiles.getAbsolutePluginPath;
 
@@ -41,6 +42,14 @@ public class PluginConfig {
 
     public String getPluginName() {
         return config.get("name");
+    }
+
+    public Optional<String> getSchemaLabel() {
+        return config.getOptional("schemaLabel");
+    }
+
+    public void setSchemaLabel(String label) {
+        config.set("schemaLabel", label);
     }
 
     public String getPluginFile() {

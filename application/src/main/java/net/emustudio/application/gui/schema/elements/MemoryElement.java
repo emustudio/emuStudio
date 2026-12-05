@@ -7,24 +7,17 @@ import net.emustudio.application.gui.components.P;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
-import java.awt.*;
 import java.util.UUID;
-import java.util.function.Function;
 
 public class MemoryElement extends Element {
-    private final static Color BACK_COLOR = new Color(0xeeeeee);
-
     public MemoryElement(P schemaPoint, String pluginName, String pluginFileName) {
         super(
-                BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PLUGIN_TYPE.MEMORY, pluginName, pluginFileName,
+                schemaPoint, UUID.randomUUID().toString(), PLUGIN_TYPE.MEMORY, pluginName, pluginFileName,
                 Config.inMemory()
         );
     }
 
-    public MemoryElement(PluginConfig config, Function<P, P> searchGridPoint) {
-        super(
-                BACK_COLOR, searchGridPoint.apply(P.of(config.getSchemaPoint())), config.getPluginId(), PLUGIN_TYPE.MEMORY,
-                config.getPluginName(), config.getPluginFile(), config.getPluginSettings()
-        );
+    public MemoryElement(PluginConfig config) {
+        super(config);
     }
 }

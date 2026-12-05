@@ -7,6 +7,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Rule;
 import org.junit.Test;
@@ -16,12 +17,15 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -33,7 +37,78 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    public void previewColorsFollowThemeAndPngUsesLightPalette() throws Exception {
+    public void packagedAltairLayoutSurvivesReopeningAndMatchesPreviewAndExport() throws Exception {
+        Path installation = Path.of(System.getProperty("emustudio.test.installation"));
+        Path copy = temporaryFolder.getRoot().toPath().resolve("altair-z80.toml");
+        Files.copy(installation.resolve("config/MITSAltair8800Z80.toml"), copy);
+        Path output = temporaryFolder.getRoot().toPath().resolve("altair-z80.png");
+        Dialogs dialogs = mock(Dialogs.class);
+        when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
+                .thenReturn(Optional.of(output));
+
+        List<Map<String, Object>> savedConnections;
+        List<Point> savedPositions;
+        try (ComputerConfig config = ComputerConfig.load(copy)) {
+            savedConnections = connectionValues(config);
+            savedPositions = positions(new Schema(config, SchemaTestSupport.createAppSettings(false, 10)));
+            assertEquals(11, savedConnections.size());
+            assertEquals(3, config.getConnections().stream().filter(line -> !line.getSchemaPoints().isEmpty()).count());
+            new Schema(config, SchemaTestSupport.createAppSettings(true, 23)).save();
+        }
+
+        try (ComputerConfig config = ComputerConfig.load(copy)) {
+            assertEquals(savedConnections, connectionValues(config));
+            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
+            assertEquals(savedPositions, positions(schema));
+            BufferedImage preview = onEdt(() -> {
+                DrawingPanel editor = new DrawingPanel(schema);
+                editor.setSize(600, 400);
+                BufferedImage drawing = new BufferedImage(editor.getWidth(), editor.getHeight(), BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = drawing.createGraphics();
+                try {
+                    editor.paintComponent(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+
+                SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, dialogs);
+                panel.setSize(editor.getSize());
+                paint(panel);
+                panel.setSize(panel.getPreferredSize());
+                BufferedImage nativePreview = paint(panel);
+                int left = schema.getAllElements().stream().mapToInt(node -> node.getRectangle().x).min().getAsInt();
+                int top = schema.getAllElements().stream().mapToInt(node -> node.getRectangle().y).min().getAsInt();
+                assertArrayEquals(pixels(nativePreview), pixels(drawing.getSubimage(
+                        left - Schema.MIN_LEFT_MARGIN, top - Schema.MIN_TOP_MARGIN,
+                        nativePreview.getWidth(), nativePreview.getHeight())));
+                panel.saveSchemaImage();
+                return nativePreview;
+            });
+
+            BufferedImage exported = waitForImage(output);
+            assertNotNull("Schema image export did not finish", exported);
+            assertEquals(preview.getWidth(), exported.getWidth());
+            assertEquals(preview.getHeight(), exported.getHeight());
+            assertArrayEquals(pixels(preview), pixels(exported));
+        }
+    }
+
+    private List<Map<String, Object>> connectionValues(ComputerConfig config) {
+        return config.getConnections().stream().map(PluginConnection::getConfig)
+                .map(connection -> Map.copyOf(connection.valueMap())).collect(Collectors.toList());
+    }
+
+    private List<Point> positions(Schema schema) {
+        return schema.getAllElements().stream().map(node -> new Point(node.getX(), node.getY()))
+                .collect(Collectors.toList());
+    }
+
+    private int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    @Test
+    public void previewAndPngColorsFollowTheme() throws Exception {
         Dialogs dialogs = mock(Dialogs.class);
         Path output = temporaryFolder.newFile("schema.png").toPath();
         when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
@@ -71,7 +146,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
             BufferedImage saved = waitForImage(output);
             assertNotNull("Schema image export did not finish", saved);
             assertEquals(exportSize, new Dimension(saved.getWidth(), saved.getHeight()));
-            assertColors(saved, SchemaPalette.LIGHT);
+            assertColors(saved, SchemaPalette.DARK);
         }
     }
 
@@ -89,8 +164,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
     private void assertColors(BufferedImage image, SchemaPalette palette) {
         assertEquals(palette.background.getRGB(), image.getRGB(0, 0));
         assertEquals(palette.connection.getRGB(), image.getRGB(image.getWidth() / 2, image.getHeight() / 2));
-        int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-        assertTrue(Arrays.stream(pixels).anyMatch(pixel -> pixel == palette.label.getRGB()));
+        assertTrue(Arrays.stream(pixels(image)).anyMatch(pixel -> pixel == palette.label.getRGB()));
     }
 
     @Test
@@ -120,7 +194,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
     private boolean hasDrawing(BufferedImage image, int from, int to) {
         for (int x = from; x < to; x++)
             for (int y = 0; y < image.getHeight(); y++)
-                if (image.getRGB(x, y) != Color.WHITE.getRGB()) return true;
+                if (image.getRGB(x, y) != image.getRGB(0, 0)) return true;
         return false;
     }
 

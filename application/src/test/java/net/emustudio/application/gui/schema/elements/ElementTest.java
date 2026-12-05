@@ -47,37 +47,23 @@ public class ElementTest {
         DeviceElement direct = new DeviceElement(P.of(40, 50), "device", "device.jar");
         PluginConfig saved = direct.save();
         PluginConfig config = SchemaTestSupport.pluginConfig("cpu-id", PLUGIN_TYPE.CPU, "cpu.jar", 13, 17);
-        CpuElement fromConfig = new CpuElement(config, new java.util.function.Function<P, P>() {
-            @Override
-            public P apply(P p) {
-                return P.of(20, 30);
-            }
-        });
+        config.setSchemaLabel("Processor");
+        CpuElement fromConfig = new CpuElement(config);
         MemoryElement memory = new MemoryElement(
-                SchemaTestSupport.pluginConfig("mem-id", PLUGIN_TYPE.MEMORY, "memory.jar", 1, 2),
-                new java.util.function.Function<P, P>() {
-                    @Override
-                    public P apply(P p) {
-                        return p;
-                    }
-                }
+                SchemaTestSupport.pluginConfig("mem-id", PLUGIN_TYPE.MEMORY, "memory.jar", 1, 2)
         );
         CompilerElement compiler = new CompilerElement(
-                SchemaTestSupport.pluginConfig("comp-id", PLUGIN_TYPE.COMPILER, "compiler.jar", 3, 4),
-                new java.util.function.Function<P, P>() {
-                    @Override
-                    public P apply(P p) {
-                        return p;
-                    }
-                }
+                SchemaTestSupport.pluginConfig("comp-id", PLUGIN_TYPE.COMPILER, "compiler.jar", 3, 4)
         );
 
         assertEquals("device", saved.getPluginName());
         assertEquals("device.jar", saved.getPluginFile());
         assertEquals(SchemaPoint.of(40, 50), saved.getSchemaPoint());
         assertEquals("cpu-id", fromConfig.save().getPluginId());
-        assertEquals(20, fromConfig.getX());
-        assertEquals(30, fromConfig.getY());
+        assertEquals("cpu-id", fromConfig.save().getPluginName());
+        assertEquals("Processor", fromConfig.save().getSchemaLabel().orElseThrow());
+        assertEquals(13, fromConfig.getX());
+        assertEquals(17, fromConfig.getY());
         assertEquals(1, memory.getX());
         assertEquals(2, memory.getY());
         assertEquals(3, compiler.getX());

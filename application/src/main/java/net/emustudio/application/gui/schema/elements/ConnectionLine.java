@@ -9,7 +9,8 @@ import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
 
 import java.awt.*;
-import java.awt.geom.Point2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -22,31 +23,16 @@ import java.util.stream.Collectors;
  * The line can connect two and only two different elements.
  */
 public class ConnectionLine {
-    private final static int ARROW_ARM_LENGTH = 10;
+    private final static int ARROW_LENGTH = 9;
+    private final static int CORNER_RADIUS = 7;
     private final static int SELECTION_TOLERANCE = 5;
 
-    private final static BasicStroke thickLine = new BasicStroke(2);
+    private final static BasicStroke thickLine = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
     private final List<P> points;
     private final boolean bidirectional;
-    private final int[] xx1 = new int[4];
-    private final int[] yy1 = new int[4];
-    private final int[] xx2 = new int[4];
-    private final int[] yy2 = new int[4];
     private Element elementFrom;
     private Element elementTo;
-    /**
-     * Starting arrow point for elementFrom. The x and y values are relative to the element middle-point.
-     */
-    private P arrow1;
-    private P arrow1LeftEnd;
-    private P arrow1RightEnd;
-    /**
-     * Starting arrow point for elementTo. The x and y values are relative to the element middle-point.
-     */
-    private P arrow2;
-    private P arrow2LeftEnd;
-    private P arrow2RightEnd;
     private boolean selected = false;
 
 
@@ -207,47 +193,32 @@ public class ConnectionLine {
         return checkValidIntersection(pselectionStart, v1, pselectionEnd, v3, plineStart, plineEnd, intersection);
     }
 
-    /**
-     * This method draws a "sketch" line - in the process when user tries
-     * to draw a connection line. It is based on fixed first element ee1, where
-     * the line begins, and it continues through the points defined in the
-     * ppoints list. The last point is defined by the point ee2.
-     *
-     * @param g       graphics object, where to draw the sketch line.
-     * @param ee1     first element
-     * @param ee2     last point
-     * @param ppoints list of middle-points
-     */
-    public static void drawSketch(Graphics2D g, Element ee1, Point ee2, List<P> ppoints) {
-        Stroke ss = g.getStroke();
-        g.setStroke(thickLine);
-        g.setColor(SchemaPalette.current().connectionSketch);
-        int x1 = ee1.getX();
-        int y1 = ee1.getY();
-        int x2, y2;
-
-        for (P p : ppoints) {
-            x2 = p.ix();
-            y2 = p.iy();
-
-            if (x2 < Schema.MIN_LEFT_MARGIN) {
-                x2 = Schema.MIN_LEFT_MARGIN;
-            }
-            if (y2 < Schema.MIN_TOP_MARGIN) {
-                y2 = Schema.MIN_TOP_MARGIN;
-            }
-
-            g.drawLine(x1, y1, x2, y2);
-            g.fillOval(x2 - 3, y2 - 3, 6, 6);
-            x1 = x2;
-            y1 = y2;
+    public static void drawSketch(Graphics2D g, Element from, Element to, P cursor, List<P> waypoints) {
+        if (to == null && cursor == null && waypoints.isEmpty()) {
+            return;
         }
-        if (ee2 != null) {
-            x2 = (int) ee2.getX();
-            y2 = (int) ee2.getY();
-            g.drawLine(x1, y1, x2, y2);
+
+        Rectangle target;
+        if (to == null) {
+            P end = cursor == null ? waypoints.get(waypoints.size() - 1) : cursor;
+            Point point = visiblePoint(end);
+            target = new Rectangle(point.x, point.y, 0, 0);
+        } else {
+            target = to.getRectangle();
         }
-        g.setStroke(ss);
+        SchemaPalette palette = SchemaPalette.current();
+        Graphics2D sketch = (Graphics2D) g.create();
+        try {
+            sketch.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            sketch.setStroke(thickLine);
+            sketch.setColor(palette.connectionSketch);
+            sketch.draw(route(from.getRectangle(), target, waypoints).path());
+            for (P waypoint : waypoints) {
+                drawHandle(sketch, visiblePoint(waypoint));
+            }
+        } finally {
+            sketch.dispose();
+        }
     }
 
     /**
@@ -268,188 +239,165 @@ public class ConnectionLine {
 
     }
 
-    private void computeArrows() {
-        computeElementArrow(elementTo, elementFrom);
-        computeElementArrow(elementFrom, elementTo);
-        if (!bidirectional) {
-            arrow1LeftEnd = null;
-            arrow1RightEnd = null;
+    private static Point visiblePoint(P point) {
+        return new Point(Math.max(Schema.MIN_LEFT_MARGIN, point.ix()), Math.max(Schema.MIN_TOP_MARGIN, point.iy()));
+    }
+
+    private Route route() {
+        return route(elementFrom.getRectangle(), elementTo.getRectangle(), points);
+    }
+
+    private static Route route(Rectangle from, Rectangle to, List<P> waypoints) {
+        int first = 0;
+        int last = waypoints.size() - 1;
+        // A moved or resized block may cover waypoints. Keep them in the config.
+        while (first <= last && from.contains(visiblePoint(waypoints.get(first)))) {
+            first++;
+        }
+        while (last >= first && to.contains(visiblePoint(waypoints.get(last)))) {
+            last--;
+        }
+        if (first > last) {
+            return directRoute(from, to, first);
+        }
+
+        Point firstPoint = visiblePoint(waypoints.get(first));
+        Point lastPoint = visiblePoint(waypoints.get(last));
+        Anchor start = Anchor.toward(from, firstPoint);
+        Anchor end = Anchor.toward(to, lastPoint);
+        Route route = new Route(start.point);
+        route.connect(firstPoint, start.horizontal, first);
+        for (int i = first + 1; i <= last; i++) {
+            route.connect(visiblePoint(waypoints.get(i)), true, i);
+        }
+        route.connect(end.point, !end.horizontal, last + 1);
+        return route;
+    }
+
+    private static Route directRoute(Rectangle from, Rectangle to, int insertionIndex) {
+        Point start = new Point((int) from.getCenterX(), (int) from.getCenterY());
+        Point end = new Point((int) to.getCenterX(), (int) to.getCenterY());
+        int gapX = Math.max(to.x - (from.x + from.width), from.x - (to.x + to.width));
+        int gapY = Math.max(to.y - (from.y + from.height), from.y - (to.y + to.height));
+        if (gapX <= 0 && gapY <= 0) {
+            return new Route(start);
+        }
+
+        boolean horizontal = gapX >= gapY;
+        if (horizontal) {
+            start.x = end.x > start.x ? from.x + from.width : from.x;
+            end.x = start.x > end.x ? to.x + to.width : to.x;
+        } else {
+            start.y = end.y > start.y ? from.y + from.height : from.y;
+            end.y = start.y > end.y ? to.y + to.height : to.y;
+        }
+
+        Route route = new Route(start);
+        if (horizontal && start.y != end.y) {
+            int middle = (start.x + end.x) / 2;
+            route.lineTo(new Point(middle, start.y), insertionIndex);
+            route.lineTo(new Point(middle, end.y), insertionIndex);
+        } else if (!horizontal && start.x != end.x) {
+            int middle = (start.y + end.y) / 2;
+            route.lineTo(new Point(start.x, middle), insertionIndex);
+            route.lineTo(new Point(end.x, middle), insertionIndex);
+        }
+        route.lineTo(end, insertionIndex);
+        return route;
+    }
+
+    private static final class Anchor {
+        final Point point;
+        final boolean horizontal;
+
+        Anchor(Point point, boolean horizontal) {
+            this.point = point;
+            this.horizontal = horizontal;
+        }
+
+        static Anchor toward(Rectangle bounds, Point target) {
+            int centerX = (int) bounds.getCenterX();
+            int centerY = (int) bounds.getCenterY();
+            int gapX = Math.abs(target.x - centerX) - bounds.width / 2;
+            int gapY = Math.abs(target.y - centerY) - bounds.height / 2;
+            if (gapX >= gapY) {
+                int x = target.x >= centerX ? bounds.x + bounds.width : bounds.x;
+                return new Anchor(new Point(x, inset(target.y, bounds.y, bounds.height)), true);
+            }
+            int y = target.y >= centerY ? bounds.y + bounds.height : bounds.y;
+            return new Anchor(new Point(inset(target.x, bounds.x, bounds.width), y), false);
+        }
+
+        private static int inset(int coordinate, int edge, int size) {
+            int padding = Math.min(12, size / 2);
+            return Math.max(edge + padding, Math.min(edge + size - padding, coordinate));
         }
     }
 
-    /**
-     * This method computes relative start points of "arrows" on line end.
-     * <p>
-     * The direction is meant to be firstE -> secondE.
-     *
-     * @param firstE  first (starting) element
-     * @param secondE second (ending) element
-     */
-    private void computeElementArrow(Element firstE, Element secondE) {
-        P p, arrow;
-        double x_left, x_right, y_bottom, y_top;
+    private static final class Route {
+        final List<Point> vertices = new ArrayList<>();
+        final List<Integer> insertionIndices = new ArrayList<>();
 
-        P lineStart = P.of(firstE.getX(), firstE.getY());
-        P lineEnd;
-
-        int widthHalf = firstE.getWidth() / 2;
-        int heightHalf = firstE.getHeight() / 2;
-
-        x_left = lineStart.x - widthHalf;
-        x_right = lineStart.x + widthHalf;
-        y_bottom = lineStart.y + heightHalf;
-        y_top = lineStart.y - heightHalf;
-
-        if (points.isEmpty()) {
-            lineEnd = P.of(secondE.getX(), secondE.getY());
-        } else {
-            lineEnd = (firstE == elementFrom) ? points.get(0) : points.get(points.size() - 1);
-            double x2 = lineEnd.x;
-            double y2 = lineEnd.y;
-
-            if (x2 < Schema.MIN_LEFT_MARGIN) {
-                x2 = Schema.MIN_LEFT_MARGIN;
-            }
-            if (y2 < Schema.MIN_TOP_MARGIN) {
-                y2 = Schema.MIN_TOP_MARGIN;
-            }
-
-            lineEnd = P.of(x2, y2);
-            // if the line end is near element, modify line start
-            if (lineEnd.x >= x_left && (lineEnd.x <= x_right)) {
-                lineStart.x = lineEnd.x;
-            }
-            if (lineEnd.y >= y_top && (lineEnd.y <= y_bottom)) {
-                lineStart.y = lineEnd.y;
-            }
-            x_left = lineStart.x - widthHalf;
-            x_right = lineStart.x + widthHalf;
-            y_bottom = lineStart.y + heightHalf;
-            y_top = lineStart.y - heightHalf;
+        Route(Point start) {
+            vertices.add(start);
         }
 
-        // test: bottom line of element1
-        p = intersection(P.of(x_left, y_bottom), P.of(x_right, y_bottom), lineStart, lineEnd);
-        arrow = null;
-        if ((p != null) && (lineEnd.y > p.y) && (p.y == y_bottom) && (p.x >= x_left) && (p.x <= x_right)) {
-            arrow = p.copy();
-        }
-
-        if (arrow == null) {
-            // test: top line of element1
-            p = intersection(P.of(x_left, y_top), P.of(x_right, y_top), lineStart, lineEnd);
-            if ((p != null) && (lineEnd.y < p.y) && (p.y == y_top) && (p.x >= x_left) && (p.x <= x_right)) {
-                arrow = p.copy();
+        void lineTo(Point end, int insertionIndex) {
+            if (!vertices.get(vertices.size() - 1).equals(end)) {
+                vertices.add(end);
+                insertionIndices.add(insertionIndex);
             }
         }
-        if (arrow == null) {
-            // test: left line of element1
-            p = intersection(P.of(x_left, y_bottom), P.of(x_left, y_top), lineStart, lineEnd);
-            if ((p != null) && (lineEnd.x < p.x) && (p.x == x_left) && (p.y >= y_top) && (p.y <= y_bottom)) {
-                arrow = p.copy();
+
+        void connect(Point end, boolean horizontalFirst, int insertionIndex) {
+            Point start = vertices.get(vertices.size() - 1);
+            Point bend = horizontalFirst ? new Point(end.x, start.y) : new Point(start.x, end.y);
+            lineTo(bend, insertionIndex);
+            lineTo(end, insertionIndex);
+        }
+
+        Path2D path() {
+            Path2D path = new Path2D.Double();
+            Point start = vertices.get(0);
+            path.moveTo(start.x, start.y);
+            for (int i = 1; i < vertices.size() - 1; i++) {
+                Point before = vertices.get(i - 1);
+                Point bend = vertices.get(i);
+                Point after = vertices.get(i + 1);
+                if ((before.x == bend.x) == (bend.x == after.x)) {
+                    path.lineTo(bend.x, bend.y);
+                    continue;
+                }
+
+                double incoming = before.distance(bend);
+                double outgoing = bend.distance(after);
+                double radius = Math.min(CORNER_RADIUS, Math.min(incoming, outgoing) / 2);
+                path.lineTo(bend.x + (before.x - bend.x) * radius / incoming,
+                        bend.y + (before.y - bend.y) * radius / incoming);
+                path.quadTo(bend.x, bend.y,
+                        bend.x + (after.x - bend.x) * radius / outgoing,
+                        bend.y + (after.y - bend.y) * radius / outgoing);
             }
+            Point end = vertices.get(vertices.size() - 1);
+            path.lineTo(end.x, end.y);
+            return path;
         }
-        if (arrow == null) {
-            // test: right line of element1
-            p = intersection(P.of(x_right, y_bottom), P.of(x_right, y_top), lineStart, lineEnd);
-            if ((p != null) && (lineEnd.x > p.x) && (p.x == x_right) && (p.y >= y_top) && (p.y <= y_bottom)) {
-                arrow = p.copy();
-            }
-        }
-        if (firstE == elementFrom) {
-            arrow1 = arrow;
-        } else {
-            arrow2 = arrow;
-        }
-        computeArrowEnds(lineStart, lineEnd, firstE);
-    }
 
-    /**
-     * This method computes the positions of the arrows end lines.
-     * <p>
-     * The direction is meant to be firstE -> secondE.
-     *
-     * @param lineStart start point of this line
-     * @param lineEnd   end point of this line
-     * @param firstE    first (starting) element
-     */
-    private void computeArrowEnds(P lineStart, P lineEnd, Element firstE) {
-
-        double delta = Math.atan2(lineEnd.x - lineStart.x, lineEnd.y - lineStart.y);
-
-        /*
-           |*
-           | *
-         h |de*
-           |   *
-           |----*
-             w
-
-           tg(de) =  w/h;
-           de = tg-1(w/h)
-        */
-        // line formula: y - y1 = m * (x - x1)
-
-        // circle: x = r * sin(phi)
-        //         y = r * cos(phi)
-
-        double radians = Math.toRadians(30) + delta;
-        double mRadians = Math.toRadians(-30) + delta;
-
-        P a_left = P.of(ARROW_ARM_LENGTH * Math.sin(radians), ARROW_ARM_LENGTH * Math.cos(radians));
-        P a_right = P.of(ARROW_ARM_LENGTH * Math.sin(mRadians), ARROW_ARM_LENGTH * Math.cos(mRadians));
-
-        if (firstE == elementFrom) {
-            arrow1LeftEnd = a_left;
-            arrow1RightEnd = a_right;
-        } else {
-            arrow2LeftEnd = a_left;
-            arrow2RightEnd = a_right;
+        double distanceTo(Point point, int segment) {
+            Point start = vertices.get(segment);
+            Point end = vertices.get(segment + 1);
+            return Line2D.ptSegDist(start.x, start.y, end.x, end.y, point.x, point.y);
         }
     }
 
-    /**
-     * Determines whether a selection area crosses or overlays this line.
-     * <p>
-     * If at least one intersection is found, then true is returned.
-     * <p>
-     * The algorithm is based on:
-     * <a href="http://stackoverflow.com/questions/4497841/optimal-algorithm-if-line-intersects-convex-polygon">this algorithm</a>
-     *
-     * @param selectionStart the selection start point
-     * @param selectionEnd   the selection end point
-     * @return true if the line is crossing the selection area
-     */
     public boolean isAreaCrossing(Point selectionStart, Point selectionEnd) {
-        P v1 = P.of(selectionEnd.x, selectionStart.y);
-        P v3 = P.of(selectionStart.x, selectionEnd.y);
-
-        if ((arrow1 == null) || (arrow2 == null)) {
-            computeArrows();
-        }
-        if ((arrow1 == null) || (arrow2 == null)) {
-            return false;
-        }
-        P lineStart = arrow1.copy();
-        P lineEnd;
-        P intersection;
-
-        P pselectionStart = P.of(selectionStart);
-        P pselectionEnd = P.of(selectionEnd);
-
-        for (P p : points) {
-            lineEnd = p;
-
-            intersection = intersection(pselectionStart, pselectionEnd, lineStart, lineEnd);
-            if (checkValidIntersection(pselectionStart, v1, pselectionEnd, v3, lineStart, lineEnd, intersection)) {
+        Route route = route();
+        for (int i = 1; i < route.vertices.size(); i++) {
+            if (isAreaCrossing(route.vertices.get(i - 1), route.vertices.get(i), selectionStart, selectionEnd)) {
                 return true;
             }
-            lineStart = lineEnd;
         }
-        lineEnd = arrow2.copy();
-
-        intersection = intersection(pselectionStart, pselectionEnd, lineStart, lineEnd);
-        return checkValidIntersection(pselectionStart, v1, pselectionEnd, v3, lineStart, lineEnd, intersection);
+        return false;
     }
 
     /**
@@ -494,98 +442,42 @@ public class ConnectionLine {
      * @param palette colors to use for this render
      */
     public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
-        Color lineColor = selected ? palette.selection : palette.connection;
-        g.setColor(lineColor);
-        int x1 = elementFrom.getX();
-        int y1 = elementFrom.getY();
-        int x2, y2;
-
-        int widthHalf1 = elementFrom.getWidth() / 2;
-        int heightHalf1 = elementFrom.getHeight() / 2;
-
-        Stroke ss = g.getStroke();
+        Route route = route();
+        List<Point> vertices = route.vertices;
+        Color lineColor = selected && !preview ? palette.selection : palette.connection;
+        Stroke stroke = g.getStroke();
         g.setStroke(thickLine);
-        int j = points.size() - 1;
-        for (int i = 0; i <= j; i++) {
-            P p = points.get(i);
-            x2 = p.ix();
-            y2 = p.iy();
+        g.setColor(lineColor);
+        g.draw(route.path());
 
-            if (x2 < Schema.MIN_LEFT_MARGIN) {
-                x2 = Schema.MIN_LEFT_MARGIN;
+        int last = vertices.size() - 1;
+        if (last > 0) {
+            if (bidirectional) {
+                drawArrow(g, vertices.get(0), vertices.get(1));
             }
-            if (y2 < Schema.MIN_TOP_MARGIN) {
-                y2 = Schema.MIN_TOP_MARGIN;
-            }
-
-            // if the line end is near element, modify line start in a wish
-            // that the line was straight
-            if (i == 0) {
-                if (x2 >= (x1 - widthHalf1) && (x2 <= (x1 + widthHalf1))) {
-                    x1 = x2;
-                }
-                if (y2 >= (y1 - heightHalf1) && (y2 <= (y1 + heightHalf1))) {
-                    y1 = y2;
-                }
-            }
-
-            if (!preview) {
-                if (!selected) {
-                    g.setColor(palette.connectionHandle);
-                }
-                g.fill3DRect(x2 - 1, y2 - 5, 2, 10, false); // .fillOval(x2 - 4, y2 - 4, 8, 8);
-                g.fill3DRect(x2 - 5, y2 - 1, 10, 2, false);
-                if (!selected) {
-                    g.setColor(lineColor);
-                }
-            }
-            g.drawLine(x1, y1, x2, y2);
-            x1 = x2;
-            y1 = y2;
+            drawArrow(g, vertices.get(last), vertices.get(last - 1));
         }
-        x2 = elementTo.getX();
-        y2 = elementTo.getY();
-
-        int widthHalf2 = elementTo.getWidth() / 2;
-        int heightHalf2 = elementTo.getHeight() / 2;
-
-        if (j >= 0) { // only if line contains points, modify the line end in a
-            // wish that the line was straight
-            if (x1 >= (x2 - widthHalf2) && (x1 <= (x2 + widthHalf2))) {
-                x2 = x1;
-            }
-            if (y1 >= (y2 - heightHalf2) && (y1 <= (y2 + heightHalf2))) {
-                y2 = y1;
-            }
+        if (!preview && selected) {
+            g.setColor(palette.connectionHandle);
+            points.forEach(point -> drawHandle(g, visiblePoint(point)));
         }
-        g.drawLine(x1, y1, x2, y2);
+        g.setStroke(stroke);
+    }
 
-        // sipky - princip dedenia v UML <---> princip toku udajov => tok!!
-        computeArrows();
-        if ((arrow1 != null) && (arrow1LeftEnd != null) && (arrow1RightEnd != null)) {
-            // nice arrow ends, filled triangles
-            xx1[0] = arrow1.ix();
-            xx1[1] = arrow1.ix() + arrow1LeftEnd.ix();
-            xx1[2] = arrow1.ix() + arrow1RightEnd.ix();
-            xx1[3] = arrow1.ix();
-            yy1[0] = arrow1.iy();
-            yy1[1] = arrow1.iy() + arrow1LeftEnd.iy();
-            yy1[2] = arrow1.iy() + arrow1RightEnd.iy();
-            yy1[3] = arrow1.iy();
-            g.fillPolygon(xx1, yy1, 4);
-        }
-        if ((arrow2 != null) && (arrow2LeftEnd != null) && (arrow2RightEnd != null)) {
-            xx2[0] = arrow2.ix();
-            xx2[1] = arrow2.ix() + arrow2LeftEnd.ix();
-            xx2[2] = arrow2.ix() + arrow2RightEnd.ix();
-            xx2[3] = arrow2.ix();
-            yy2[0] = arrow2.iy();
-            yy2[1] = arrow2.iy() + arrow2LeftEnd.iy();
-            yy2[2] = arrow2.iy() + arrow2RightEnd.iy();
-            yy2[3] = arrow2.iy();
-            g.fillPolygon(xx2, yy2, 4);
-        }
-        g.setStroke(ss);
+    private static void drawArrow(Graphics2D g, Point tip, Point next) {
+        int length = Math.min(ARROW_LENGTH, (int) tip.distance(next));
+        int halfWidth = Math.min(4, length / 2);
+        int dx = Integer.compare(next.x, tip.x);
+        int dy = Integer.compare(next.y, tip.y);
+        int baseX = tip.x + length * dx;
+        int baseY = tip.y + length * dy;
+        g.fillPolygon(
+                new int[]{tip.x, baseX - halfWidth * dy, baseX + halfWidth * dy},
+                new int[]{tip.y, baseY + halfWidth * dx, baseY - halfWidth * dx}, 3);
+    }
+
+    private static void drawHandle(Graphics2D g, Point point) {
+        g.fillOval(point.x - 3, point.y - 3, 6, 6);
     }
 
     /**
@@ -625,8 +517,8 @@ public class ConnectionLine {
      */
     public P findPoint(Point clickPoint) {
         for (P point : points) {
-            if ((point.x >= (clickPoint.x - SELECTION_TOLERANCE)) && (point.x <= (clickPoint.x + SELECTION_TOLERANCE))
-                    && (point.y >= (clickPoint.y - SELECTION_TOLERANCE)) && (point.y <= (clickPoint.y + SELECTION_TOLERANCE))) {
+            Point visible = visiblePoint(point);
+            if (visible.distance(clickPoint) <= SELECTION_TOLERANCE) {
                 return point;
             }
         }
@@ -646,7 +538,6 @@ public class ConnectionLine {
         if (i != -1) {
             points.get(i).move(newLocation);
         }
-        computeArrows();
     }
 
     /**
@@ -661,7 +552,6 @@ public class ConnectionLine {
             P movedPoint = searchGridPoint.apply(point.diff(diffX, diffY));
             point.move(movedPoint);
         }
-        computeArrows();
     }
 
     /**
@@ -711,64 +601,26 @@ public class ConnectionLine {
         if (clickPoint == null) {
             return -1;
         }
-        if ((arrow1 == null) || (arrow2 == null)) {
-            computeArrows();
-        }
-        if ((arrow1 == null) || (arrow2 == null)) {
-            return -1;
-        }
-        P X1 = arrow1.copy();
-        P X2;
-
-        int pointsSize = points.size();
-        for (int i = 0; i < pointsSize; i++) {
-            X2 = points.get(i);
-            double len = Math.hypot(X2.x - X1.x, X2.y - X1.y);
-            Point2D.Double vector1 = new Point2D.Double((X2.x - X1.x) / len, (X2.y - X1.y) / len); // normalized vector
-            Point2D.Double vector2 = new Point2D.Double((clickPoint.x - X1.x) / len, (clickPoint.y - X1.y) / len);
-
-            /*
-             * Cross product is an area of parallelogram with sides vector1 and vector2
-             * The area is similar to area of original vectors.
-             *
-             * S  = a  * b  * sin(alfa)
-             * S' = a' * b' * sin(alfa)
-             *
-             * a' = k * a
-             * b' = k * b
-             * S' = k^2 * a * b * sin(alfa)
-             * S' = k^2 * S
-             * ============================
-             * b*sin(alfa) = S/a = S' / (k^2 * a)
-             *
-             * but k = 1/a, therefore
-             *
-             * b*sin(alfa) = distance = S * a (= crossproduct * len)
-             *
-             */
-            double crossproduct = vector2.y * vector1.x - vector2.x * vector1.y;
-            if ((Math.abs(crossproduct) * len <= SELECTION_TOLERANCE)
-                    && (Math.min(X1.x - SELECTION_TOLERANCE, X2.x - SELECTION_TOLERANCE) <= clickPoint.x)
-                    && (clickPoint.x <= Math.max(X1.x + SELECTION_TOLERANCE, X2.x + SELECTION_TOLERANCE))
-                    && (Math.min(X1.y - SELECTION_TOLERANCE, X2.y - SELECTION_TOLERANCE) <= clickPoint.y)
-                    && (clickPoint.y <= Math.max(X1.y + SELECTION_TOLERANCE, X2.y + SELECTION_TOLERANCE))) {
-                return i;
+        Route route = route();
+        double nearest = SELECTION_TOLERANCE;
+        int index = -1;
+        for (int i = 0; i < route.insertionIndices.size(); i++) {
+            double distance = route.distanceTo(clickPoint, i);
+            if (distance <= nearest) {
+                nearest = distance;
+                index = route.insertionIndices.get(i);
             }
-            X1 = X2;
         }
-        X2 = arrow2.copy();
-        double len = Math.hypot(X2.x - X1.x, X2.y - X1.y);
-        Point2D.Double vector1 = new Point2D.Double((X2.x - X1.x) / len, (X2.y - X1.y) / len); // normalized vector
-        Point2D.Double vector2 = new Point2D.Double((clickPoint.x - X1.x) / len, (clickPoint.y - X1.y) / len);
-        double crossProduct = vector2.y * vector1.x - vector2.x * vector1.y;
-        if ((Math.abs(crossProduct) * len <= SELECTION_TOLERANCE)
-                && (Math.min(X1.x - SELECTION_TOLERANCE, X2.x - SELECTION_TOLERANCE) <= clickPoint.x)
-                && (clickPoint.x <= Math.max(X1.x + SELECTION_TOLERANCE, X2.x + SELECTION_TOLERANCE))
-                && (Math.min(X1.y - SELECTION_TOLERANCE, X2.y - SELECTION_TOLERANCE) <= clickPoint.y)
-                && (clickPoint.y <= Math.max(X1.y + SELECTION_TOLERANCE, X2.y + SELECTION_TOLERANCE))) {
-            return pointsSize; // as new point index
+        return index;
+    }
+
+    public double distanceTo(Point clickPoint) {
+        Route route = route();
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < route.insertionIndices.size(); i++) {
+            nearest = Math.min(nearest, route.distanceTo(clickPoint, i));
         }
-        return -1;
+        return nearest <= SELECTION_TOLERANCE ? nearest : Double.POSITIVE_INFINITY;
     }
 
     public PluginConnection toPluginConnection() {
