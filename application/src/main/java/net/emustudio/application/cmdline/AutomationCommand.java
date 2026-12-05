@@ -55,6 +55,10 @@ public class AutomationCommand implements Callable<Integer> {
             description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
     private List<String> overrides = List.of();
 
+    boolean opensGui() {
+        return gui;
+    }
+
     @Override
     public Integer call() {
         if (!gui) {

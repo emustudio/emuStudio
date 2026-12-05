@@ -23,7 +23,7 @@ public class AyPortSettingsDialog extends DialogBase {
     private final EnumMap<Field, JTextField> fields = new EnumMap<>(Field.class);
 
     public AyPortSettingsDialog(JFrame parent, PluginSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "AY-3-8910 Settings", true);
+        super(parent, "AY-3-8910 Settings", false);
         this.settings = settings;
         this.dialogs = dialogs;
         this.gui = gui;

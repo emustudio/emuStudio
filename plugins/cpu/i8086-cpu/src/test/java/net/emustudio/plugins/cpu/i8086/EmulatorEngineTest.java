@@ -270,6 +270,29 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void loadingCsLetsTheCurrentFetchFinishInTheOldSegment() {
+        for (boolean eightBitBus : new boolean[]{true, false}) {
+            TestMemory memory = new TestMemory();
+            memory.load(0x102, 0x43, 0x90); // INC BX, NOP in the old segment
+            memory.load(0x2102, 0xf4, 0x41, 0x41); // HLT, INC CX, INC CX in the new segment
+            EmulatorEngine cpu = new EmulatorEngine(eightBitBus, memory, new Clock());
+            cpu.reset();
+            cpu.segments[1] = 0;
+            cpu.goTo(0x100);
+            cpu.general[0] = 0x200;
+            cpu.restorePrefetch(new byte[]{(byte) 0x8e, (byte) 0xc8}); // MOV CS, AX
+
+            cpu.dispatch();
+            assertEquals(0x2102, cpu.address());
+            cpu.dispatch();
+            assertEquals(1, cpu.general[3]);
+            cpu.dispatch();
+            if (!eightBitBus) cpu.dispatch();
+            assertEquals(1, cpu.general[1]);
+        }
+    }
+
+    @Test
     public void readyExtendsTheInstructionFetchBeforeMemoryIsRead() {
         List<Long> fetchTimes = new ArrayList<>();
         BusClock clock = new BusClock();
@@ -285,8 +308,37 @@ public class EmulatorEngineTest {
 
         cpu.dispatch();
 
-        assertEquals("T4 follows three READY wait states", List.of(7L), fetchTimes);
+        assertEquals("Data is sampled after three READY wait states, before T4", List.of(6L), fetchTimes);
         assertTrue(cpu.stopped());
+    }
+
+    @Test
+    public void wordInputSamplesEachTransferAfterReadyAndBeforeT4() {
+        for (boolean eightBitBus : new boolean[]{true, false}) {
+            for (int port : new int[]{0x80, 0x81}) {
+                List<Long> sampleClocks = new ArrayList<>();
+                Clock clock = new Clock() {
+                    @Override public boolean isReady() { return elapsed >= 9; }
+                    @Override public int readPort(int address) {
+                        sampleClocks.add(elapsed);
+                        return address == port ? 0x34 : 0x12;
+                    }
+                };
+                EmulatorEngine cpu = new EmulatorEngine(eightBitBus, new TestMemory(), clock);
+                cpu.reset();
+                byte[] queue = new byte[eightBitBus ? 4 : 6];
+                queue[0] = (byte) 0xed; // IN AX, DX
+                cpu.restorePrefetch(queue);
+                cpu.general[2] = port;
+
+                cpu.dispatch();
+
+                boolean split = eightBitBus || (port & 1) != 0;
+                assertEquals(split ? List.of(9L, 13L) : List.of(9L, 9L), sampleClocks);
+                assertEquals(split ? 14 : 10, clock.elapsed);
+                assertEquals(0x1234, cpu.general[0]);
+            }
+        }
     }
 
     @Test
@@ -349,8 +401,8 @@ public class EmulatorEngineTest {
 
         assertEquals(2, writes.size());
         assertEquals(2, reads.size());
-        // The second OUT callback precedes T4. Both IN callbacks follow T4.
-        assertEquals(4, writes.get(1) - writes.get(0));
+        // Both bytes are sampled before their respective T4, one transfer apart.
+        assertEquals(5, writes.get(1) - writes.get(0));
         assertEquals(5, reads.get(1) - reads.get(0));
     }
 

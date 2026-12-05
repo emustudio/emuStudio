@@ -51,15 +51,28 @@ public class PackagedAutomationTest {
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
     private Path installation;
+    private String nativeLauncher;
     private Path runDir;
     private Path log;
 
     @Before
     public void setUp() throws Exception {
-        assumeFalse("Packaged signal handling is exercised on Unix", System.getProperty("os.name").startsWith("Windows"));
+        nativeLauncher = System.getProperty("emustudio.test.launcher");
+        assumeFalse("Windows packaged tests require the native launcher",
+                nativeLauncher == null && System.getProperty("os.name").startsWith("Windows"));
         installation = Path.of(System.getProperty("emustudio.test.installation"));
         runDir = temp.newFolder().toPath();
         log = runDir.resolve("console.log");
+    }
+
+    @Test
+    public void launchesFromCallerDirectory() throws Exception {
+        writeSource("echo input.b", ",.");
+        Files.write(runDir.resolve("vt100-terminal.in"), new byte[]{42});
+
+        normal("--computer-name", BRAIN_DUCK, "--input-file", "echo input.b");
+        assertArrayEquals(new byte[]{42}, read("vt100-terminal.out"));
+        assertEquals(2, run("--invalid-option"));
     }
 
     @Test
@@ -522,7 +535,8 @@ public class PackagedAutomationTest {
     }
 
     private Process start(String... options) throws Exception {
-        List<String> command = new ArrayList<>(List.of(installation.resolve("emuStudio").toString(),
+        String launcher = nativeLauncher == null ? installation.resolve("emuStudio").toString() : nativeLauncher;
+        List<String> command = new ArrayList<>(List.of(launcher,
                 "automation", "--no-gui"));
         command.addAll(Arrays.asList(options));
         return start(command);
@@ -533,7 +547,8 @@ public class PackagedAutomationTest {
                 .redirectErrorStream(true).redirectOutput(log.toFile());
         process.environment().keySet().removeAll(List.of("DISPLAY", "WAYLAND_DISPLAY", "EMUSTUDIO_CONFIG_DIR",
                 "EMUSTUDIO_PLUGINS_DIR", "JAVA_OPTS", "EMUSTUDIO_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"));
-        process.environment().put("JAVA_HOME", System.getProperty("java.home"));
+        process.environment().put("JAVA_HOME", nativeLauncher == null ? System.getProperty("java.home")
+                : runDir.resolve("missing-java").toString());
         return process.start();
     }
 

@@ -96,7 +96,9 @@ public class EditingFeaturesTest extends AbstractSwingTest {
 
     private JDialog openTokenColors(REditor editor) {
         SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
-        return waitForWindow(JDialog.class, dialog -> "Token colors".equals(dialog.getTitle()));
+        JDialog dialog = waitForWindow(JDialog.class, window -> "Token colors".equals(window.getTitle()));
+        assertFalse(onEdt(dialog::isModal));
+        return dialog;
     }
 
     @Test public void compilerSyntaxProvidesCommentRulesWithOldSyntaxOverride() throws Exception {

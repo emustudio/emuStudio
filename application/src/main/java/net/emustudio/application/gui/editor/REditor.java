@@ -325,6 +325,7 @@ public class REditor implements Editor {
     }
 
     void dispose() {
+        commands.closeSettings();
         changeListeners.forEach(textPane.getDocument()::removeDocumentListener);
         changeListeners.clear();
         commands.selections().clear();

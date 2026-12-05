@@ -29,7 +29,7 @@ final class SettingsDialog extends DialogBase {
     private final JTextField txtSamplesDirectory = new JTextField(30);
 
     SettingsDialog(JFrame parent, PluginSettings settings, Dialogs dialogs, GUI gui, Runnable onSave) {
-        super(parent, "Space Invaders Settings", true);
+        super(parent, "Space Invaders Settings", false);
         this.settings = settings;
         this.dialogs = dialogs;
         this.gui = gui;

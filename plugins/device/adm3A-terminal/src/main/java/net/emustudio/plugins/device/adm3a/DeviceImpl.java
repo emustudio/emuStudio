@@ -47,6 +47,8 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     private boolean guiIOset = false;
     private TerminalWindow terminalGUI;
 
+    private SettingsDialog settingsDialog;
+
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         this.terminalSettings = new TerminalSettings(settings, applicationApi.getDialogs());
@@ -115,6 +117,9 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
 
     @Override
     public void destroy() {
+        SettingsDialog dialog = settingsDialog;
+        settingsDialog = null;
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         terminalSettings.removeChangedObserver(this);
         if (terminalGUI != null) {
             terminalGUI.destroy();
@@ -125,9 +130,13 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
 
     @Override
     public void showSettings(JFrame parent) {
-        if (isShowSettingsSupported()) {
-            new SettingsDialog(parent, terminalSettings, terminalGUI, applicationApi.getDialogs(), applicationApi.getGUI()).setVisible(true);
+        if (!isShowSettingsSupported()) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
         }
+        settingsDialog = new SettingsDialog(parent, terminalSettings, terminalGUI, applicationApi.getDialogs(), applicationApi.getGUI());
+        settingsDialog.setVisible(true);
     }
 
     @Override

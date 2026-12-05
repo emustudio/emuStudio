@@ -20,7 +20,6 @@ import javax.swing.*;
         description = "Enter programs with the address and data switches, control the CPU, and watch the bus lamps.")
 public final class DeviceImpl extends AbstractPlugin implements Device, DeviceContext<Integer, Integer> {
     private static final int SENSE_PORT = 0xFF;
-    private final FrontPanel.Theme theme;
     private volatile int addressSwitches;
     private Bus8080 bus;
     // Swing objects are owned by the event dispatch thread.
@@ -29,7 +28,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
 
     public DeviceImpl(long pluginId, ApplicationApi api, PluginSettings settings) {
         super(pluginId, api, settings);
-        theme = FrontPanel.Theme.fromSetting(settings.getString("theme").orElse("original"));
     }
 
     @Override
@@ -60,7 +58,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
         }
         if (window == null) {
             MachineControl control = ((MachineControl.Provider) applicationApi).getMachineControl();
-            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), control, bus, this, theme);
+            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), control, bus, this);
             window = new DialogBase(parent, getTitle(), false) {
                 {
                     setDefaultCloseOperation(HIDE_ON_CLOSE);

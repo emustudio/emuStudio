@@ -31,7 +31,7 @@ public class SettingsDialog extends DialogBase {
     private final JComboBox<Integer> cmbFont = new JComboBox<>(new Integer[]{0, 1});
 
     public SettingsDialog(JFrame parent, TerminalSettings settings, TerminalWindow window, Dialogs dialogs, GUI gui) {
-        super(parent, "LSI ADM-3A Settings", true);
+        super(parent, "LSI ADM-3A Settings", false);
         this.gui = gui;
 
         this.dialogs = Objects.requireNonNull(dialogs);

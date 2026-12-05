@@ -49,7 +49,7 @@ public final class SettingsDialog extends DialogBase {
      */
     public SettingsDialog(JFrame parent, String title, GUI gui, Dialogs dialogs, Map<String, DiskDrive> drives,
                           ControllerChannels channels) {
-        super(parent, title + " settings", true);
+        super(parent, title + " settings", false);
         this.gui = gui;
         this.dialogs = dialogs;
         this.channels = channels;

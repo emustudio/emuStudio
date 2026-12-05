@@ -26,7 +26,7 @@ public class SettingsDialog extends DialogBase {
     private final JSpinner spnInputDelay = new JSpinner();
 
     public SettingsDialog(JFrame parent, TerminalSettings settings, Dialogs dialogs, GUI gui) {
-        super(parent, "VT100 Terminal Settings", true);
+        super(parent, "VT100 Terminal Settings", false);
         this.gui = gui;
 
         this.settings = Objects.requireNonNull(settings);

@@ -33,6 +33,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     private long clockHz = 4773000, phase;
     private int at;
     private volatile int volumePercent;
+    private DialogBase volumeDialog;
+    private DialogBase settingsDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -69,8 +71,12 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
+        if (volumeDialog != null && volumeDialog.isDisplayable()) {
+            volumeDialog.toFront();
+            return;
+        }
         var gui = applicationApi.getGUI();
-        new DialogBase(parent, NAME, true) {
+        volumeDialog = new DialogBase(parent, NAME, false) {
             {
                 buildContent();
             }
@@ -99,14 +105,19 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(close, "span, align right, gaptop 8");
                 return panel;
             }
-        }.setVisible(true);
+        };
+        volumeDialog.setVisible(true);
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
+        if (settingsDialog != null && settingsDialog.isDisplayable()) {
+            settingsDialog.toFront();
+            return;
+        }
         var gui = applicationApi.getGUI();
-        new DialogBase(parent, NAME + " settings", true) {
+        settingsDialog = new DialogBase(parent, NAME + " settings", false) {
             {
                 buildContent();
             }
@@ -125,7 +136,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 panel.add(save, "align right, gaptop 8");
                 return panel;
             }
-        }.setVisible(true);
+        };
+        settingsDialog.setVisible(true);
     }
 
     @Override
@@ -158,6 +170,12 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
+        DialogBase volume = volumeDialog;
+        DialogBase dialog = settingsDialog;
+        volumeDialog = null;
+        settingsDialog = null;
+        if (volume != null) SwingUtilities.invokeLater(volume::dispose);
+        if (dialog != null) SwingUtilities.invokeLater(dialog::dispose);
         AudioSink closing = sink;
         sink = AudioSink.NULL;
         closing.close();
