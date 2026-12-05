@@ -45,6 +45,7 @@ if (providers.gradleProperty('cpuTestSuitePath').isPresent()) {
 include ':application'
 
 include ':plugins:compiler:as-8080'
+include ':plugins:compiler:as-8086'
 include ':plugins:compiler:as-ssem'
 include ':plugins:compiler:as-z80'
 include ':plugins:compiler:brainc-brainduck'
