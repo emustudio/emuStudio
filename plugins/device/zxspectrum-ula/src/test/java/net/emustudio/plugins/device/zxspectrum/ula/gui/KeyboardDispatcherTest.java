@@ -85,6 +85,19 @@ public class KeyboardDispatcherTest {
         assertEquals(1, addedLater.calls);
     }
 
+    @Test
+    public void inputInterceptorStopsMappedKeysBeforeTheSpectrumKeyboard() {
+        KeyboardDispatcher dispatcher = dispatcher(true);
+        Listener keyboard = new Listener(true);
+        dispatcher.setKeyInterceptor(event -> event.getKeyCode() == KeyEvent.VK_SPACE);
+        dispatcher.addOnKeyListener(keyboard);
+
+        assertTrue(dispatcher.dispatchKeyEvent(keyPressed(KeyEvent.VK_SPACE)));
+        assertEquals(0, keyboard.calls);
+        assertTrue(dispatcher.dispatchKeyEvent(keyPressed(KeyEvent.VK_A)));
+        assertEquals(1, keyboard.calls);
+    }
+
     private static KeyboardDispatcher dispatcher(boolean focused) {
         return new KeyboardDispatcher(() -> focused);
     }
