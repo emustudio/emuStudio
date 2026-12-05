@@ -4,6 +4,8 @@ Talk like a caveman ultra.
 
 AI agents should make changes in the correct repository and preserve the intended architecture of emuStudio.
 
+Use the terms in the [emuStudio glossary](GLOSSARY.md) in documentation, code comments, GitHub issues, and pull requests.
+
 ## Architectural Direction
 
 emuStudio should evolve as a **modular monolith** with clear internal boundaries.
