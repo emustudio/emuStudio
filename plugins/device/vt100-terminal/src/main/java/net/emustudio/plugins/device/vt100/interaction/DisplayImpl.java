@@ -6,7 +6,7 @@ import net.emustudio.plugins.device.vt100.TerminalSettings;
 import net.emustudio.plugins.device.vt100.VideoAttribute;
 import net.emustudio.plugins.device.vt100.Vt100StateMachine;
 import net.emustudio.plugins.device.vt100.api.Display;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

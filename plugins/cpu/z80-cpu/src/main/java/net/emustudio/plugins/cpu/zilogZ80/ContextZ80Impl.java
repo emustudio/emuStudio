@@ -5,7 +5,7 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
 import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

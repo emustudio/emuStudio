@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.jcip.annotations.Immutable;
+import javax.annotation.concurrent.Immutable;
 
 import java.util.List;
 import java.util.Objects;

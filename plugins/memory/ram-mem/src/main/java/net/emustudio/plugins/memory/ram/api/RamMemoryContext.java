@@ -3,7 +3,7 @@
 package net.emustudio.plugins.memory.ram.api;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import java.io.*;
 import java.nio.file.Path;

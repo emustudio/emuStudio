@@ -20,7 +20,7 @@ configurations {
 dependencies {
   extraLibs libs.emuLib
 
-  implementation libs.jcipAnnotations
+  implementation libs.jsr305
   implementation libs.antlrRuntime
 
   extraLibs libs.editor

@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.vt100.interaction;
 
 import net.emustudio.plugins.device.vt100.api.Display;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import java.awt.*;
 import java.util.concurrent.atomic.AtomicReference;

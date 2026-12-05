@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops;
 
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.Position;
-import net.jcip.annotations.NotThreadSafe;
+import javax.annotation.concurrent.NotThreadSafe;
 
 import java.nio.ByteBuffer;
 

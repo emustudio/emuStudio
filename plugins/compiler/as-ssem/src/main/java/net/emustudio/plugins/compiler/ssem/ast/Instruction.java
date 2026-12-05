@@ -4,7 +4,7 @@ package net.emustudio.plugins.compiler.ssem.ast;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.SSEMParser;
-import net.jcip.annotations.Immutable;
+import javax.annotation.concurrent.Immutable;
 
 import java.util.Map;
 import java.util.Objects;

@@ -5,8 +5,8 @@ package net.emustudio.plugins.device.zxspectrum.ula.audio;
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ReadWriteLockSupport;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
-import net.jcip.annotations.GuardedBy;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.GuardedBy;
+import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

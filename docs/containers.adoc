@@ -106,6 +106,9 @@ plugins (type, JAR path, per-plugin settings, schema coordinates) and the
 == External dependencies
 
 * *emuLib* — the shared API/runtime library, loaded into the same JVM.
+* *JSR-305* — the application and bundled plugins use `javax.annotation.concurrent`
+  to document threading contracts. The application declares JSR-305 directly and
+  includes its JAR in the distribution's `lib/` directory.
 * *Host File System* — source, configuration, settings and output files.
 * *Host I/O* — screen, keyboard and audio driven by device plugins.
 

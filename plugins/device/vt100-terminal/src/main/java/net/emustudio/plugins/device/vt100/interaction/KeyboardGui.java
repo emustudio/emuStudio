@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.vt100.interaction;
 
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.vt100.api.Keyboard;
-import net.jcip.annotations.ThreadSafe;
+import javax.annotation.concurrent.ThreadSafe;
 
 import java.awt.event.ContainerEvent;
 import java.awt.event.ContainerListener;

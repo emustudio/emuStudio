@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs.entry;
 
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.DateFormat;
-import net.jcip.annotations.Immutable;
+import javax.annotation.concurrent.Immutable;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
