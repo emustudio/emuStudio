@@ -37,6 +37,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
+import static java.util.stream.Collectors.toCollection;
+import static java.util.stream.Collectors.toList;
 import static net.emustudio.application.gui.dialogs.PluginLibraryPanel.heading;
 
 public class SchemaEditorDialog extends DialogBase {
@@ -245,36 +247,38 @@ public class SchemaEditorDialog extends DialogBase {
         if (catalog == null) {
             return;
         }
-        registrationOrder = new ArrayList<>(schema.getAllElements());
+        registrationOrder = schema.getAllElements();
         // VirtualComputer constructs compilers, CPUs, memory, and devices in that order.
         registrationOrder.sort(Comparator.comparing(Element::getPluginType));
         Map<String, ContextResolver.Node> current = new HashMap<>();
         for (Element element : registrationOrder) {
             var entry = entry(element);
-            element.setDescriptorTitle(entry.title(), entry.descriptor().isEmpty());
+            var descriptor = entry.descriptor();
+            element.setDescriptorTitle(entry.title(), descriptor.isEmpty());
             current.put(element.getPluginId(), new ContextResolver.Node(element.getPluginId(),
-                    element.displayTitle(), entry.descriptor()));
+                    element.displayTitle(), descriptor));
         }
         nodes = current;
-        resolver = new ContextResolver(registrationOrder.stream().map(element -> nodes.get(element.getPluginId()))
-                .collect(java.util.stream.Collectors.toList()), schema::allowsLookup);
+        resolver = new ContextResolver(registrationOrder.stream().map(this::node).collect(toList()), schema::allowsLookup);
         Map<Element, String> warnings = new HashMap<>();
         for (Element element : registrationOrder) {
-            var descriptor = entry(element).descriptor();
-            if (descriptor.isEmpty()) {
-                warnings.put(element, "Plugin unavailable · " + entry(element).filename() + " · " + entry(element).problem());
+            var entry = entry(element);
+            var descriptor = entry.descriptor().orElse(null);
+            if (descriptor == null) {
+                warnings.put(element, "Plugin unavailable · " + entry.filename() + " · " + entry.problem());
                 continue;
             }
-            if (descriptor.get().requires().isEmpty() || descriptor.get().provides().isEmpty()) {
+            if (hasDynamicContexts(descriptor)) {
                 warnings.put(element, Status.UNVERIFIED.label());
             }
-            for (PluginContext requirement : descriptor.get().requires().orElse(List.of())) {
+            for (PluginContext requirement : descriptor.requires().orElse(List.of())) {
                 var check = resolver.lookup(element.getPluginId(), requirement);
-                if (check.status != Status.MATCH && !(requirement.optional() && check.status == Status.MISSING)) {
-                    warnings.put(element, check.status.label());
-                    if (check.status != Status.UNVERIFIED) {
-                        break;
-                    }
+                if (check.status == Status.MATCH || (requirement.optional() && check.status == Status.MISSING)) {
+                    continue;
+                }
+                warnings.put(element, check.status.label());
+                if (check.status != Status.UNVERIFIED) {
+                    break;
                 }
             }
         }
@@ -292,11 +296,7 @@ public class SchemaEditorDialog extends DialogBase {
             Optional<PluginDescriptor> descriptor = entry.descriptor();
             detailsContents.add(heading(entry.title()));
             detailsContents.add(text(entry.filename() + " · " + PluginCatalog.typeLabel(selected.getPluginType())));
-            if (descriptor.isPresent()) {
-                detailsContents.add(text(descriptor.get().description()));
-            } else {
-                detailsContents.add(text(entry.problem()));
-            }
+            detailsContents.add(text(descriptor.map(PluginDescriptor::description).orElse(entry.problem())));
             detailsContents.add(button("Replace plugin…", "Find a replacement for this instance", this::findReplacement),
                     "align left");
 
@@ -308,17 +308,19 @@ public class SchemaEditorDialog extends DialogBase {
             detailsContents.add(settings, "growx");
             detailsContents.add(new JSeparator(), "gaptop 5");
             detailsContents.add(heading("Connections"));
-            if (descriptor.isPresent()) {
-                showLookups(descriptor.get());
-            }
+            descriptor.ifPresent(this::showLookups);
             showWires();
         }
         detailsContents.revalidate();
         detailsContents.repaint();
     }
 
+    private static boolean hasDynamicContexts(PluginDescriptor descriptor) {
+        return descriptor.provides().isEmpty() || descriptor.requires().isEmpty();
+    }
+
     private void showLookups(PluginDescriptor descriptor) {
-        if (descriptor.provides().isEmpty() || descriptor.requires().isEmpty()) {
+        if (hasDynamicContexts(descriptor)) {
             detailsContents.add(status(Status.UNVERIFIED), "gaptop 3");
             detailsContents.add(text("Context availability or lookups depend on how this plugin runs."));
         }
@@ -377,7 +379,7 @@ public class SchemaEditorDialog extends DialogBase {
             if (provider == lookup.consumer) {
                 continue;
             }
-            var result = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, nodes.get(provider.getPluginId()));
+            var result = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, node(provider));
             if (result.status == Status.MATCH) {
                 candidates.add(provider);
             } else if (result.status == Status.MISMATCH && schema.allowsLookup(
@@ -402,31 +404,23 @@ public class SchemaEditorDialog extends DialogBase {
         replacement = null;
         providerRequest = lookup;
         showLibrary();
-        library.showScope("Provider for " + lookup.requirement.label(), null, this::checkLibraryProvider);
+        library.showScope("Provider for " + lookup.requirement.label(), null, entry -> checkLibraryProvider(lookup, entry));
     }
 
-    private ContextResolver.Result checkLibraryProvider(PluginCatalog.Entry entry) {
-        Lookup lookup = providerRequest;
-        List<ContextResolver.Node> projected = new ArrayList<>();
-        Element existing = entry.type() == PLUGIN_TYPE.DEVICE ? null : registrationOrder.stream()
-                .filter(element -> element.getPluginType() == entry.type()).findFirst().orElse(null);
+    private ContextResolver.Result checkLibraryProvider(Lookup lookup, PluginCatalog.Entry entry) {
+        Element existing = singletonOf(entry.type());
         if (existing == lookup.consumer) {
             return new ContextResolver.Result(Status.MISMATCH, null, "Placing this plugin would replace the requester.");
         }
         String id = existing == null ? "#library-provider" : existing.getPluginId();
         var candidate = new ContextResolver.Node(id, entry.title(), entry.descriptor());
-        boolean added = false;
-        for (Element element : registrationOrder) {
-            if (!added && element.getPluginType().ordinal() >= entry.type().ordinal() && entry.type() != PLUGIN_TYPE.DEVICE) {
-                projected.add(candidate);
-                added = true;
-            }
-            if (element != existing) {
-                projected.add(nodes.get(element.getPluginId()));
-            }
-        }
-        if (!added) {
-            projected.add(candidate);
+        var projected = registrationOrder.stream().map(this::node).collect(toCollection(ArrayList::new));
+        if (existing != null) {
+            projected.set(registrationOrder.indexOf(existing), candidate);
+        } else {
+            int index = (int) registrationOrder.stream()
+                    .takeWhile(element -> element.getPluginType().compareTo(entry.type()) <= 0).count();
+            projected.add(index, candidate);
         }
         return new ContextResolver(projected, schema::allowsLookup)
                 .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
@@ -467,11 +461,7 @@ public class SchemaEditorDialog extends DialogBase {
             return;
         }
         Lookup request = providerRequest;
-        Element target = replacement;
-        if (target == null && entry.type() != PLUGIN_TYPE.DEVICE) {
-            target = registrationOrder.stream().filter(element -> element.getPluginType() == entry.type())
-                    .findFirst().orElse(null);
-        }
+        Element target = replacement == null ? singletonOf(entry.type()) : replacement;
         Element placed = target == null ? schema.placePlugin(entry.type(), entry.filename(), point)
                 : schema.replacePlugin(target, entry.filename(),
                         replacement == null ? point : new Point(target.getX(), target.getY()));
@@ -479,7 +469,7 @@ public class SchemaEditorDialog extends DialogBase {
         select(request == null ? placed : request.consumer);
         updateFeedback();
         if (request != null) {
-            var result = resolver.candidate(request.consumer.getPluginId(), request.requirement, nodes.get(placed.getPluginId()));
+            var result = resolver.candidate(request.consumer.getPluginId(), request.requirement, node(placed));
             if (result.status == Status.MATCH && !schema.allowsLookup(request.consumer.getPluginId(), placed.getPluginId())) {
                 preview(request, placed);
             }
@@ -588,6 +578,15 @@ public class SchemaEditorDialog extends DialogBase {
     private void zoom(double value) {
         canvas.setZoom(value);
         zoomLevel.setText(Math.round(canvas.zoom() * 100) + "%");
+    }
+
+    private Element singletonOf(PLUGIN_TYPE type) {
+        return type == PLUGIN_TYPE.DEVICE ? null : registrationOrder.stream()
+                .filter(element -> element.getPluginType() == type).findFirst().orElse(null);
+    }
+
+    private ContextResolver.Node node(Element element) {
+        return nodes.get(element.getPluginId());
     }
 
     private PluginCatalog.Entry entry(Element element) {

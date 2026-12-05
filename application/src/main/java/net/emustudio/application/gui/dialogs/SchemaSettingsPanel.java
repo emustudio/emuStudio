@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 final class SchemaSettingsPanel extends JPanel {
     private static final String VALUE = "value";
@@ -70,8 +71,8 @@ final class SchemaSettingsPanel extends JPanel {
         add.setName("schemaAddSetting");
         add.addActionListener(event -> addSetting());
         edit.addActionListener(event -> editSelectedCompound());
-        validation.setForeground(UIManager.getColor("Component.error.focusedBorderColor") == null
-                ? new Color(173, 64, 51) : UIManager.getColor("Component.error.focusedBorderColor"));
+        Color errorColor = UIManager.getColor("Component.error.focusedBorderColor");
+        validation.setForeground(errorColor == null ? new Color(173, 64, 51) : errorColor);
         validation.setVisible(false);
 
         JPanel controls = new JPanel(new BorderLayout(0, 3));
@@ -175,31 +176,25 @@ final class SchemaSettingsPanel extends JPanel {
         JTextArea input = new JTextArea(initialText, 12, 45);
         input.setName("schemaTomlValue");
         input.setFont(new Font(Font.MONOSPACED, Font.PLAIN, input.getFont().getSize()));
-        JLabel feedback = new JLabel("Edit the TOML value. Existing undeclared keys are read-only.");
-        JPanel content = new JPanel(new BorderLayout(0, 6));
-        content.add(feedback, BorderLayout.NORTH);
-        content.add(new JScrollPane(input), BorderLayout.CENTER);
-        while (JOptionPane.showConfirmDialog(this, content, label, JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                return definition.edit(readToml(input.getText()), previous);
-            } catch (RuntimeException invalid) {
-                feedback.setText(invalid.getMessage());
-            }
-        }
-        return null;
+        return promptValue(label, "Edit the TOML value. Existing undeclared keys are read-only.",
+                new JScrollPane(input), () -> definition.edit(readToml(input.getText()), previous));
     }
 
     private Object promptScalar(String label, PluginSetting definition) {
         JComponent input = scalarInput(definition, null);
-        JLabel feedback = new JLabel("Enter " + label + ".");
+        return promptValue(label, "Enter " + label + ".", input,
+                () -> definition.edit(fromInput(input, definition), null));
+    }
+
+    private Object promptValue(String label, String message, JComponent editor, Supplier<Object> edit) {
+        JLabel feedback = new JLabel(message);
         JPanel content = new JPanel(new BorderLayout(0, 6));
         content.add(feedback, BorderLayout.NORTH);
-        content.add(input, BorderLayout.CENTER);
+        content.add(editor, BorderLayout.CENTER);
         while (JOptionPane.showConfirmDialog(this, content, label, JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
-                return definition.edit(fromInput(input, definition), null);
+                return edit.get();
             } catch (RuntimeException invalid) {
                 feedback.setText(invalid.getMessage());
             }

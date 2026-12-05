@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toList;
 
@@ -142,9 +143,7 @@ public class ComputerConfig implements Closeable {
         if (plugin == null) {
             root.remove(type.name());
         } else {
-            Config sub = root.createSubConfig();
-            sub.addAll(plugin.getConfig());
-            root.set(type.name(), sub);
+            root.set(type.name(), copySubConfig(root, plugin.getConfig()));
         }
     }
 
@@ -160,12 +159,7 @@ public class ComputerConfig implements Closeable {
     }
 
     private static void setDevices(Config root, List<PluginConfig> devices) {
-        List<Config> devicesConfig = devices.stream().map(d -> {
-            Config sub = root.createSubConfig();
-            sub.addAll(d.getConfig());
-            return sub;
-        }).collect(toList());
-        root.set(PLUGIN_TYPE.DEVICE.name(), devicesConfig);
+        setConfigList(root, PLUGIN_TYPE.DEVICE.name(), devices.stream().map(PluginConfig::getConfig));
     }
 
     public List<PluginConnection> getConnections() {
@@ -181,12 +175,17 @@ public class ComputerConfig implements Closeable {
     }
 
     private static void setConnections(Config root, List<PluginConnection> connections) {
-        List<Config> configs = connections.stream().map(c -> {
-            Config sub = root.createSubConfig();
-            sub.addAll(c.getConfig());
-            return sub;
-        }).collect(toList());
-        root.set("connections", configs);
+        setConfigList(root, "connections", connections.stream().map(PluginConnection::getConfig));
+    }
+
+    private static void setConfigList(Config root, String key, Stream<Config> configs) {
+        root.set(key, configs.map(config -> copySubConfig(root, config)).collect(toList()));
+    }
+
+    private static Config copySubConfig(Config root, Config config) {
+        Config sub = root.createSubConfig();
+        sub.addAll(config);
+        return sub;
     }
 
     /** Applies all staged schema fields in a single autosave. */

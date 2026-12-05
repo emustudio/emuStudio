@@ -84,11 +84,13 @@ public final class ContextResolver {
     }
 
     private Result lookup(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
+        int wantedIndex = requirement.index();
+        boolean firstAccessible = wantedIndex == -1;
         int index = 0;
         for (Node node : registrationOrder) {
             boolean accessible = access.test(consumer, node.id);
             if (node.provides.isEmpty()) {
-                if (requirement.index() >= 0 || accessible) {
+                if (wantedIndex >= 0 || accessible) {
                     return unverified(node, "Registration order or availability depends on " + node.title + ".");
                 }
                 continue;
@@ -98,18 +100,17 @@ public final class ContextResolver {
                     continue;
                 }
                 int registeredIndex = index++;
-                if (requirement.index() == -1 ? accessible : registeredIndex == requirement.index()) {
-                    if (!accessible) {
-                        return new Result(Status.MISSING, node, "Wire the requester to " + node.title
-                                + ", which holds registration " + registeredIndex + ".");
-                    }
-                    return checkTypes(requirement, candidate, node);
+                if (firstAccessible ? !accessible : registeredIndex != wantedIndex) {
+                    continue;
                 }
+                return accessible ? checkTypes(requirement, candidate, node)
+                        : new Result(Status.MISSING, node, "Wire the requester to " + node.title
+                                + ", which holds registration " + registeredIndex + ".");
             }
         }
-        return new Result(Status.MISSING, null, requirement.index() == -1
+        return new Result(Status.MISSING, null, firstAccessible
                 ? "No connected plugin registers this context."
-                : "No plugin declares this context at index " + requirement.index() + ".");
+                : "No plugin declares this context at index " + wantedIndex + ".");
     }
 
     private static boolean sameInterface(PluginContext lookup, PluginContext registration) {

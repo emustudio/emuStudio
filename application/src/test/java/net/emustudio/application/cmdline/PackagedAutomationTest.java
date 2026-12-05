@@ -147,9 +147,10 @@ public class PackagedAutomationTest {
                         }
                         var result = new PluginLoader().loadPlugins(List.of(path.toFile()));
                         try (var loader = result.getClassLoader()) {
-                            PluginDescriptor descriptor = result.getDescriptors().get(path.toFile());
+                            var plugin = result.getPlugins().get(path.toFile());
+                            PluginDescriptor descriptor = plugin.descriptor;
                             assertEquals(path.toString(), type, descriptor.type());
-                            assertEquals(descriptor.pluginClass(), result.getPluginClasses().get(path.toFile()).getName());
+                            assertEquals(descriptor.pluginClass(), plugin.rootClass.getName());
                             assertFalse(path.toString(), descriptor.description().isBlank());
                             try (JarFile jar = new JarFile(path.toFile())) {
                                 assertEquals(path.toString(), jar.getManifest().getMainAttributes()

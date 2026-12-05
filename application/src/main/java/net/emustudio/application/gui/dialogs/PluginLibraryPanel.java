@@ -2,14 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.ContextResolver;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -65,22 +64,7 @@ final class PluginLibraryPanel extends JPanel {
         search.setName("schemaPluginSearch");
         search.putClientProperty("JTextField.placeholderText", "Search plugins");
         search.getAccessibleContext().setAccessibleName("Search plugins by name, purpose, category or tag");
-        search.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent event) {
-                rebuild();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent event) {
-                rebuild();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent event) {
-                rebuild();
-            }
-        });
+        EmuStudioGui.onTextChange(this::rebuild, search);
 
         JPanel header = new JPanel(new BorderLayout(0, 7));
         header.add(heading("Plugins"), BorderLayout.NORTH);
@@ -143,8 +127,11 @@ final class PluginLibraryPanel extends JPanel {
         scope.setToolTipText(text);
         scope.setVisible(!text.isEmpty());
         clearScope.setVisible(!text.isEmpty());
-        search.setText("");
-        rebuild();
+        if (search.getText().isEmpty()) {
+            rebuild();
+        } else {
+            search.setText("");
+        }
         search.requestFocusInWindow();
     }
 
@@ -153,8 +140,15 @@ final class PluginLibraryPanel extends JPanel {
     }
 
     boolean canPlace(PluginCatalog.Entry entry) {
-        return entries.contains(entry) && (replacementType == null || replacementType == entry.type())
-                && (check == null || check.apply(entry).status != ContextResolver.Status.MISMATCH);
+        return entries.contains(entry) && matchesReplacementType(entry) && evaluate(entry).selectable();
+    }
+
+    private boolean matchesReplacementType(PluginCatalog.Entry entry) {
+        return replacementType == null || replacementType == entry.type();
+    }
+
+    private Item evaluate(PluginCatalog.Entry entry) {
+        return new Item(entry, check == null ? null : check.apply(entry));
     }
 
     void refreshScope() {
@@ -167,8 +161,8 @@ final class PluginLibraryPanel extends JPanel {
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
         List<Item> filtered = new ArrayList<>();
         for (PluginCatalog.Entry entry : entries) {
-            if ((replacementType == null || replacementType == entry.type()) && matches(entry, query)) {
-                filtered.add(new Item(entry, check == null ? null : check.apply(entry)));
+            if (matchesReplacementType(entry) && matches(entry, query)) {
+                filtered.add(evaluate(entry));
             }
         }
         if (check != null) {

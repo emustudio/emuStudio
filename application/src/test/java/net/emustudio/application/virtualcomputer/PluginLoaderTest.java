@@ -172,12 +172,13 @@ public class PluginLoaderTest {
         try (URLClassLoader loader = result.getClassLoader()) {
             assertArrayEquals(new URL[]{plugin.toURI().toURL(), b.toURI().toURL(), c.toURI().toURL()},
                     loader.getURLs());
-            assertEquals(Set.of(plugin), result.getPluginClasses().keySet());
-            Class<Plugin> pluginClass = result.getPluginClasses().get(plugin);
+            assertEquals(Set.of(plugin), result.getPlugins().keySet());
+            var loaded = result.getPlugins().get(plugin);
+            var pluginClass = loaded.rootClass;
             Plugin instance = pluginClass
                     .getDeclaredConstructor(long.class, ApplicationApi.class, PluginSettings.class)
                     .newInstance(0L, mock(ApplicationApi.class), mock(PluginSettings.class));
-            assertEquals("A", result.getDescriptors().get(plugin).title());
+            assertEquals("A", loaded.descriptor.title());
             pluginClass.getDeclaredMethod("hi").invoke(instance);
         }
     }

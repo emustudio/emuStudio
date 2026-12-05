@@ -10,6 +10,7 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -31,7 +32,6 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -93,8 +93,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                         computerConfig.getCompiler(),
                         computerConfig.getCPU(),
                         computerConfig.getMemory()
-                ).map(opt -> opt.map(List::of).orElse(Collections.emptyList()))
-                .flatMap(List::stream)
+                ).flatMap(Optional::stream)
                 .collect(Collectors.toList());
         pluginConfigs.addAll(computerConfig.getDevices());
 
@@ -108,16 +107,17 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         PluginLoader.LoadResult loadResult = pluginLoader.loadPlugins(filesToLoad);
 
         try {
+            var loaded = loadResult.getPlugins();
             for (PluginConfig config : pluginConfigs) {
-                var descriptor = loadResult.getDescriptors().get(config.getPluginPath().toFile());
+                var descriptor = loaded.get(config.getPluginPath().toFile()).descriptor;
                 if (descriptor.type() != config.getPluginType()) {
                     throw new InvalidPluginException(config.getPluginFile() + " declares " + descriptor.type()
                             + " but the computer config uses it as " + config.getPluginType());
                 }
             }
             Map<Long, PluginMeta> plugins = constructPlugins(
-                    loadResult.getPluginClasses(), pluginConfigs, applicationApi, appSettings, computerConfig::save,
-                    computerConfig::getOverriddenSettings, loadResult.getDescriptors()
+                    loaded, pluginConfigs, applicationApi, appSettings, computerConfig::save,
+                    computerConfig::getOverriddenSettings
             );
             return new LoadedPlugins(loadResult.getClassLoader(), plugins);
         } catch (InvalidPluginException | RuntimeException | Error failure) {
@@ -128,37 +128,35 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     // package-private for testing
     static Map<Long, PluginMeta> constructPlugins(
-            Map<File, Class<Plugin>> pluginClassesByFile,
+            Map<File, LoadedPlugin> loadedPlugins,
             List<PluginConfig> pluginConfigs,
             ApplicationApi applicationApi,
             AppSettings appSettings,
             Runnable save
     ) throws InvalidPluginException {
-        return constructPlugins(pluginClassesByFile, pluginConfigs, applicationApi, appSettings, save, plugin -> Set.of(),
-                Map.of());
+        return constructPlugins(loadedPlugins, pluginConfigs, applicationApi, appSettings, save, plugin -> Set.of());
     }
 
     private static Map<Long, PluginMeta> constructPlugins(
-            Map<File, Class<Plugin>> pluginClassesByFile,
+            Map<File, LoadedPlugin> loadedPlugins,
             List<PluginConfig> pluginConfigs,
             ApplicationApi applicationApi,
             AppSettings appSettings,
             Runnable save,
-            Function<PluginConfig, Set<String>> overrides,
-            Map<File, PluginDescriptor> descriptors
+            Function<PluginConfig, Set<String>> overrides
     ) throws InvalidPluginException {
         long pluginFileCount = pluginConfigs.stream().map(c -> c.getPluginPath().toFile()).distinct().count();
-        if (pluginClassesByFile.size() != pluginFileCount) {
+        if (loadedPlugins.size() != pluginFileCount) {
             throw new InvalidPluginException("Plugin class count does not match plugin configuration count");
         }
 
         Map<Long, PluginMeta> plugins = new LinkedHashMap<>();
-        AtomicLong pluginIdCounter = new AtomicLong(1); // 0 is reserved for emuStudio
+        long nextPluginId = 1; // 0 is reserved for emuStudio
 
         try {
             for (PluginConfig pluginConfig : pluginConfigs) {
-                Class<Plugin> pluginClass = pluginClassesByFile.get(pluginConfig.getPluginPath().toFile());
-                if (pluginClass == null) {
+                LoadedPlugin loaded = loadedPlugins.get(pluginConfig.getPluginPath().toFile());
+                if (loaded == null) {
                     throw new InvalidPluginException("Missing loaded plugin class for " + pluginConfig.getPluginPath());
                 }
                 PluginSettings pluginSettings = new PluginSettingsImpl(
@@ -167,18 +165,15 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 );
 
                 Class<? extends Plugin> expected = PluginLoader.pluginInterface(pluginConfig.getPluginType());
-                if (!expected.isAssignableFrom(pluginClass)) {
+                if (!expected.isAssignableFrom(loaded.rootClass)) {
                     throw new InvalidPluginException(
                             "Plugin " + pluginConfig.getPluginName() + " does not implement " + expected.getName()
                     );
                 }
 
-                long pluginId = pluginIdCounter.getAndIncrement();
-                Plugin pluginInstance = createPluginInstance(pluginId, pluginClass, applicationApi, pluginSettings);
-
-                PluginMeta pluginMeta = new PluginMeta(pluginSettings, pluginInstance, pluginConfig,
-                        descriptors.get(pluginConfig.getPluginPath().toFile()));
-                plugins.put(pluginId, pluginMeta);
+                long pluginId = nextPluginId++;
+                Plugin instance = createPluginInstance(pluginId, loaded.rootClass, applicationApi, pluginSettings);
+                plugins.put(pluginId, new PluginMeta(pluginSettings, instance, pluginConfig, loaded.descriptor));
             }
         } catch (InvalidPluginException | RuntimeException | Error failure) {
             destroyPlugins(plugins.values());

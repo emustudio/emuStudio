@@ -84,7 +84,7 @@ public final class PluginCatalog {
             var file = path.toFile();
             var result = new PluginLoader().loadPlugins(List.of(file));
             try (var loader = result.getClassLoader()) {
-                var descriptor = result.getDescriptors().get(file);
+                var descriptor = result.getPlugins().get(file).descriptor;
                 if (descriptor.type() != type) {
                     return new Entry(path, type, null, "Plugin declares " + typeLabel(descriptor.type())
                             + " and the selected slot uses " + typeLabel(type));

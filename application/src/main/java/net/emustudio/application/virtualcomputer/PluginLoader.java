@@ -99,22 +99,19 @@ public class PluginLoader {
         URLClassLoader pluginsClassLoader = new URLClassLoader(urls.toArray(new URL[0]));
 
         try {
-            Map<File, Class<Plugin>> pluginClasses = new LinkedHashMap<>();
-            Map<File, PluginDescriptor> descriptors = new LinkedHashMap<>();
-            for (File pluginFile : pluginFiles) {
-                if (!pluginClasses.containsKey(pluginFile)) {
-                    try (JarFile jar = new JarFile(pluginFile)) {
-                        PluginDescriptor descriptor = PluginDescriptor.read(jar);
-                        pluginClasses.put(pluginFile, findMainClass(pluginsClassLoader, jar, descriptor));
-                        validateContexts(pluginsClassLoader, jar, descriptor);
-                        descriptors.put(pluginFile, descriptor);
-                    } catch (IOException invalidDescriptor) {
-                        throw new InvalidPluginException(pluginFile.getName() + ": " + invalidDescriptor.getMessage(),
-                                invalidDescriptor);
-                    }
+            Map<File, LoadedPlugin> plugins = new LinkedHashMap<>();
+            for (File pluginFile : new LinkedHashSet<>(pluginFiles)) {
+                try (JarFile jar = new JarFile(pluginFile)) {
+                    PluginDescriptor descriptor = PluginDescriptor.read(jar);
+                    var root = findMainClass(pluginsClassLoader, jar, descriptor);
+                    validateContexts(pluginsClassLoader, jar, descriptor);
+                    plugins.put(pluginFile, new LoadedPlugin(root, descriptor));
+                } catch (IOException invalidDescriptor) {
+                    throw new InvalidPluginException(pluginFile.getName() + ": " + invalidDescriptor.getMessage(),
+                            invalidDescriptor);
                 }
             }
-            return new LoadResult(pluginsClassLoader, pluginClasses, descriptors);
+            return new LoadResult(pluginsClassLoader, plugins);
         } catch (InvalidPluginException | RuntimeException | Error failure) {
             try {
                 pluginsClassLoader.close();
@@ -170,8 +167,7 @@ public class PluginLoader {
         return ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
     }
 
-    @SuppressWarnings("unchecked")
-    private Class<Plugin> findMainClass(URLClassLoader classLoader, JarFile jar, PluginDescriptor descriptor)
+    private Class<? extends Plugin> findMainClass(URLClassLoader classLoader, JarFile jar, PluginDescriptor descriptor)
             throws InvalidPluginException, IOException {
         String className = descriptor.pluginClass();
         if (jar.getJarEntry(className.replace('.', '/') + ".class") == null) {
@@ -190,7 +186,7 @@ public class PluginLoader {
                 throw new InvalidPluginException(jar.getName() + ": " + className
                         + " must be a public, concrete implementation of " + expected.getName());
             }
-            Class<Plugin> root = (Class<Plugin>) pluginClass;
+            var root = pluginClass.asSubclass(Plugin.class);
             pluginConstructor(root);
             return root;
         } catch (NoSuchMethodException failure) {
@@ -235,26 +231,29 @@ public class PluginLoader {
 
     public static final class LoadResult {
         private final URLClassLoader classLoader;
-        private final Map<File, Class<Plugin>> pluginClasses;
-        private final Map<File, PluginDescriptor> descriptors;
+        private final Map<File, LoadedPlugin> plugins;
 
-        private LoadResult(URLClassLoader classLoader, Map<File, Class<Plugin>> pluginClasses,
-                           Map<File, PluginDescriptor> descriptors) {
-            this.classLoader = Objects.requireNonNull(classLoader);
-            this.pluginClasses = Collections.unmodifiableMap(new LinkedHashMap<>(pluginClasses));
-            this.descriptors = Map.copyOf(descriptors);
+        private LoadResult(URLClassLoader classLoader, Map<File, LoadedPlugin> plugins) {
+            this.classLoader = classLoader;
+            this.plugins = Collections.unmodifiableMap(plugins);
         }
 
         public URLClassLoader getClassLoader() {
             return classLoader;
         }
 
-        public Map<File, Class<Plugin>> getPluginClasses() {
-            return pluginClasses;
+        public Map<File, LoadedPlugin> getPlugins() {
+            return plugins;
         }
+    }
 
-        public Map<File, PluginDescriptor> getDescriptors() {
-            return descriptors;
+    public static final class LoadedPlugin {
+        public final Class<? extends Plugin> rootClass;
+        public final PluginDescriptor descriptor;
+
+        LoadedPlugin(Class<? extends Plugin> rootClass, PluginDescriptor descriptor) {
+            this.rootClass = rootClass;
+            this.descriptor = descriptor;
         }
     }
 }
