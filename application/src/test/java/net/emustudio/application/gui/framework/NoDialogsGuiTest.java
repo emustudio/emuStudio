@@ -32,5 +32,6 @@ public class NoDialogsGuiTest {
         assertFalse(dialogs.readString("value", "Title", "initial").isPresent());
         assertFalse(dialogs.readDouble("value", "Title", 1.5).isPresent());
         assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title"));
+        assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title", Dialogs.Answer.YES));
     }
 }

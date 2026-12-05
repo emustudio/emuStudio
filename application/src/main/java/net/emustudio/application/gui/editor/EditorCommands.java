@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.*;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextAreaEditorKit;
@@ -27,7 +28,7 @@ final class EditorCommands {
     private final MultipleSelection selections;
     private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
-    private final Map<String, JDialog> settingsDialogs = new HashMap<>();
+    private final Map<String, DialogBase> settingsDialogs = new HashMap<>();
 
     EditorCommands(TextEditorPane pane, Compiler compiler) {
         this.pane = pane;
@@ -243,32 +244,34 @@ final class EditorCommands {
     }
 
     private void showSettings(String title, Object content, int messageType, Runnable apply) {
-        JDialog open = settingsDialogs.get(title);
+        DialogBase open = settingsDialogs.get(title);
         if (open != null && open.isDisplayable()) {
-            open.toFront();
+            open.setVisible(true);
             return;
         }
         JOptionPane options = new JOptionPane(content, messageType, JOptionPane.OK_CANCEL_OPTION);
-        JDialog dialog = options.createDialog(pane, title);
-        dialog.setModal(false);
-        options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
-            Object value = event.getNewValue();
-            if (value == JOptionPane.UNINITIALIZED_VALUE) return;
-            dialog.dispose();
-            if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
-        });
-        dialog.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosed(WindowEvent event) {
-                settingsDialogs.remove(title, dialog);
+        DialogBase dialog = new DialogBase(SwingUtilities.getWindowAncestor(pane), title, false) {
+            {
+                options.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+                    Object value = event.getNewValue();
+                    if (value == JOptionPane.UNINITIALIZED_VALUE) return;
+                    dispose();
+                    if (Integer.valueOf(JOptionPane.OK_OPTION).equals(value)) apply.run();
+                });
+                buildContent();
             }
-        });
+
+            @Override
+            protected JComponent initializeComponents() {
+                return options;
+            }
+        };
         settingsDialogs.put(title, dialog);
         dialog.setVisible(true);
     }
 
     void closeSettings() {
-        settingsDialogs.values().forEach(Window::dispose);
+        settingsDialogs.values().forEach(DialogBase::dispose);
         settingsDialogs.clear();
     }
 

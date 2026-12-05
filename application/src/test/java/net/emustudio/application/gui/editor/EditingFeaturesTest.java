@@ -7,6 +7,7 @@ import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.ui.components.DialogBase;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
@@ -96,8 +97,9 @@ public class EditingFeaturesTest extends AbstractSwingTest {
 
     private JDialog openTokenColors(REditor editor) {
         SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
-        JDialog dialog = waitForWindow(JDialog.class, window -> "Token colors".equals(window.getTitle()));
+        DialogBase dialog = waitForWindow(DialogBase.class, window -> "Token colors".equals(window.getTitle()));
         assertFalse(onEdt(dialog::isModal));
+        assertSame(findButton(dialog, "OK"), onEdt(() -> dialog.getRootPane().getDefaultButton()));
         return dialog;
     }
 

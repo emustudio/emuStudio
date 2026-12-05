@@ -15,7 +15,9 @@ import java.awt.*;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,18 +62,29 @@ public class DialogsGui implements Dialogs {
     }
 
     @Override
-    public Answer ask(String message, String title) {
-        int answer = JOptionPane.showConfirmDialog(
-                parent, message, title, JOptionPane.YES_NO_CANCEL_OPTION
-        );
+    public Answer ask(String message, String title, Answer... buttons) {
+        AnswerOption[] choices = answerOptions(buttons);
+        int selected = JOptionPane.showOptionDialog(parent, message, title, JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
+        return selected < 0 ? Answer.CANCEL : choices[selected].answer;
+    }
 
-        switch (answer) {
-            case JOptionPane.YES_OPTION:
-                return Answer.YES;
-            case JOptionPane.NO_OPTION:
-                return Answer.NO;
+    private static AnswerOption[] answerOptions(Answer[] buttons) {
+        Answer[] answers = buttons.length == 0 ? new Answer[]{Answer.YES, Answer.NO, Answer.CANCEL} : buttons;
+        return Arrays.stream(answers).map(AnswerOption::new).toArray(AnswerOption[]::new);
+    }
+
+    private static final class AnswerOption {
+        private final Answer answer;
+
+        private AnswerOption(Answer answer) {
+            this.answer = answer;
         }
-        return Answer.CANCEL;
+
+        @Override
+        public String toString() {
+            return UIManager.getString("OptionPane." + answer.name().toLowerCase(Locale.ROOT) + "ButtonText");
+        }
     }
 
     @Override
