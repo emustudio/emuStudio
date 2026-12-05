@@ -7,7 +7,6 @@ import org.junit.Test;
 
 import java.util.List;
 
-import static java.util.stream.Collectors.toList;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
@@ -132,6 +131,7 @@ public class PitRegistersTest {
 
         // The live count borrows across bytes while the guest reads the latch.
         timer.advance(0, 1);
+        assertEquals(0x00ff, timer.snapshot().get(0).registerValue);
         int latchedLowByte = timer.readData(0);
         timer.writeData(CONTROL, 0x00); // The high byte of the first latch is still pending.
         int latchedHighByte = timer.readData(0);
@@ -183,12 +183,15 @@ public class PitRegistersTest {
         timer.writeData(CONTROL, 0x30); // Channel 0, mode 0, binary.
         timer.writeData(0, 0);
         timer.writeData(0, 0);
+        Pit8253.ChannelStatus loaded = timer.snapshot().get(0);
 
         int earlyEvents = timer.advance(0, 65_535);
         int lowByte = timer.readData(0);
         int highByte = timer.readData(0);
         int terminalEvents = timer.advance(0, 1);
 
+        assertEquals(65_536, loaded.count);
+        assertEquals(0, loaded.registerValue);
         assertEquals(0, earlyEvents);
         assertEquals(0x01, lowByte);
         assertEquals(0x00, highByte);
@@ -217,12 +220,15 @@ public class PitRegistersTest {
         timer.writeData(CONTROL, 0x31); // Channel 0, mode 0, packed decimal.
         timer.writeData(0, 0);
         timer.writeData(0, 0);
+        Pit8253.ChannelStatus loaded = timer.snapshot().get(0);
 
         int earlyEvents = timer.advance(0, 9_999);
         int lowByte = timer.readData(0);
         int highByte = timer.readData(0);
         int terminalEvents = timer.advance(0, 1);
 
+        assertEquals(10_000, loaded.count);
+        assertEquals(0, loaded.registerValue);
         assertEquals(0, earlyEvents);
         assertEquals(0x01, lowByte);
         assertEquals(0x00, highByte);
@@ -243,15 +249,19 @@ public class PitRegistersTest {
         timer.advance(1, 1);
         timer.advance(2, 1);
 
-        List<String> channelRows = timer.snapshot().lines()
-                .skip(1) // Column headings.
-                .map(row -> row.strip().replaceAll(" +", " "))
-                .collect(toList());
+        List<Pit8253.ChannelStatus> channels = timer.snapshot();
 
-        assertEquals(List.of(
-                String.format("%d %d %04Xh", 0, 0, 0x00ff),
-                String.format("%d %d %04Xh", 1, 2, 0x0019),
-                String.format("%d %d %04Xh", 2, 3, 0x0004)
-        ), channelRows);
+        assertEquals(3, channels.size());
+        assertStatus(channels.get(0), 0, false, 255, 0x00ff);
+        assertStatus(channels.get(1), 2, true, 19, 0x0019);
+        assertStatus(channels.get(2), 3, false, 4, 0x0004);
+    }
+
+    private static void assertStatus(Pit8253.ChannelStatus status, int mode, boolean bcd, int count,
+                                     int registerValue) {
+        assertEquals(mode, status.mode);
+        assertEquals(bcd, status.bcd);
+        assertEquals(count, status.count);
+        assertEquals(registerValue, status.registerValue);
     }
 }

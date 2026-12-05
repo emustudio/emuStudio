@@ -11,7 +11,6 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
-import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.io.IOException;
@@ -24,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final PcVideo video;
     private final String adapter;
-    private Path screenFile, textFile;
+    private Path textFile;
     private DisplayWindow display;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
@@ -40,14 +39,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             throw new PluginInitializationException("display must be CGA or MDA");
         }
         video.attach(applicationApi.getContextPool().getMemory(pluginID, Byte.class));
-        screenFile = path("screenFileName");
-        textFile = path("screenTextFileName");
+        String textFileName = settings.getString("screenTextFileName").orElse("");
+        textFile = textFileName.isBlank() ? null : Path.of(textFileName);
         video.reset();
-    }
-
-    private Path path(String key) {
-        String value = settings.getString(key).orElse("");
-        return value.isBlank() ? null : Path.of(value);
     }
 
     @Override
@@ -86,7 +80,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        new SettingsDialog(parent, applicationApi.getGUI(), settings).setVisible(true);
+        new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings).setVisible(true);
     }
 
     @Override
@@ -99,9 +93,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public CompletableFuture<Void> stopAutomation() {
         try {
-            if (screenFile != null && !ImageIO.write(video.image(), "png", screenFile.toFile())) {
-                throw new IOException("Cannot encode PNG " + screenFile);
-            }
             if (textFile != null) Files.writeString(textFile, video.text());
             return CompletableFuture.completedFuture(null);
         } catch (IOException error) {

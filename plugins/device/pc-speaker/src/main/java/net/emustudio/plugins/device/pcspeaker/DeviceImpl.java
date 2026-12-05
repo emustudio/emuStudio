@@ -15,12 +15,14 @@ import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import javax.sound.sampled.LineUnavailableException;
 import javax.swing.*;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "PC speaker",
+@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = DeviceImpl.NAME,
         description = "Renders the PC speaker input as PCM audio.")
 public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerContext {
+    static final String NAME = "PC Speaker";
+
     @Override
     public String getName() {
-        return "PC speaker";
+        return NAME;
     }
 
     private static final int SAMPLE_RATE = 48000;
@@ -68,7 +70,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
         var gui = applicationApi.getGUI();
-        new DialogBase(parent, "PC speaker", true) {
+        new DialogBase(parent, NAME, true) {
             {
                 buildContent();
             }
@@ -104,7 +106,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
         var gui = applicationApi.getGUI();
-        new DialogBase(parent, "PC speaker settings", true) {
+        new DialogBase(parent, NAME + " settings", true) {
             {
                 buildContent();
             }

@@ -331,18 +331,10 @@ public class PackagedAutomationTest {
                 "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
                 "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
                 "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
-                "--set", file("device:pc-video.screenTextFileName", output + ".txt"),
-                "--set", file("device:pc-video.screenFileName", output + ".png"));
+                "--set", file("device:pc-video.screenTextFileName", output + ".txt"));
         List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
         assertEquals("XT POST", screen.get(0));
         assertEquals("FLOPPY BOOT!", screen.get(1));
-        BufferedImage image = ImageIO.read(runDir.resolve(output + ".png").toFile());
-        assertEquals(display.equals("CGA") ? 640 : 720, image.getWidth());
-        boolean lit = false;
-        for (int y = 0; y < 14; y++) {
-            for (int x = 0; x < 60; x++) lit |= (image.getRGB(x, y) & 0xffffff) != 0;
-        }
-        assertTrue("POST text should light pixels on the display", lit);
     }
 
     @Test

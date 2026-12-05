@@ -3,18 +3,22 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
+import java.util.List;
 
 final class SettingsDialog extends DialogBase {
     private final GUI gui;
+    private final Dialogs dialogs;
     private final PluginSettings settings;
 
-    SettingsDialog(JFrame parent, GUI gui, PluginSettings settings) {
-        super(parent, "IBM display adapter settings", true);
+    SettingsDialog(JFrame parent, GUI gui, Dialogs dialogs, PluginSettings settings) {
+        super(parent, "PC Display settings", true);
         this.gui = gui;
+        this.dialogs = dialogs;
         this.settings = settings;
         buildContent();
     }
@@ -23,25 +27,23 @@ final class SettingsDialog extends DialogBase {
     protected JComponent initializeComponents() {
         JComboBox<String> mode = new JComboBox<>(new String[]{"CGA", "MDA"});
         mode.setSelectedItem(settings.getString("display").orElse("CGA"));
-        JTextField png = gui.textField(settings.getString("screenFileName").orElse(""), 26);
-        JTextField text = gui.textField(settings.getString("screenTextFileName").orElse(""), 26);
+        JTextField text = gui.textField(settings.getString("screenTextFileName").orElse(""), 48);
+        JButton browse = gui.button("Browse…");
+        browse.addActionListener(event -> dialogs.chooseFile("Select screen text output file", "Save", null, true, List.of())
+                .ifPresent(path -> text.setText(path.toString())));
         JPanel panel = gui.panel("insets dialog, fillx, wrap 2", "[][grow]", "");
         panel.add(label("Display adapter", mode));
         panel.add(mode);
-        JPanel output = gui.section("Automation output files", "insets dialog, fillx, wrap 2", "[][grow,fill]", "");
-        output.add(label("Screenshot (PNG)", png));
-        output.add(png);
-        output.add(label("Screen text", text));
+        JPanel output = gui.section("Redirect output", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
+        output.add(label("Output file", text));
         output.add(text);
-        output.add(gui.label("Leave a path empty to skip that output."), "span");
+        output.add(browse);
         panel.add(output, "span, growx, gaptop 8, wrap");
-        panel.add(gui.label("Reopen the computer to apply changes."), "span, gaptop 8, wrap");
         JButton cancel = gui.button("Cancel");
         cancel.addActionListener(event -> dispose());
         JButton save = gui.buttonMakePrimary(gui.button("Save"));
         save.addActionListener(event -> {
             settings.set("display", (String) mode.getSelectedItem());
-            settings.set("screenFileName", png.getText().trim());
             settings.set("screenTextFileName", text.getText().trim());
             dispose();
         });
