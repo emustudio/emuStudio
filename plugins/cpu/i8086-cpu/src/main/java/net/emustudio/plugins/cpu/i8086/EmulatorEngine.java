@@ -350,6 +350,7 @@ final class EmulatorEngine {
         Instruction in = instruction;
         work(3);
         write(segment(DS), in.immediate, word, getReg(AX, word));
+        if (narrowBus) prefetch.resume();
     }
 
     void I_TEST_ACC_IMM(boolean word, int start) {
@@ -901,9 +902,9 @@ final class EmulatorEngine {
         ip = (ip + 1) & 0xffff;
         if (readingOpcode) {
             readingOpcode = Instruction.isPrefix(value);
-            work(narrowBus && (readingOpcode || (value & 0xfe) == 0xa0) ? 2 : 1);
+            work(narrowBus && (readingOpcode || (value & 0xfc) == 0xa0) ? 2 : 1);
         } else {
-            if (narrowBus && (instruction.opcode & 0xfe) == 0xa0 && index == instruction.prefixes + 2) {
+            if (narrowBus && (instruction.opcode & 0xfc) == 0xa0 && index == instruction.prefixes + 2) {
                 prefetch.suspendAfterQueueFill();
             }
             work(1);

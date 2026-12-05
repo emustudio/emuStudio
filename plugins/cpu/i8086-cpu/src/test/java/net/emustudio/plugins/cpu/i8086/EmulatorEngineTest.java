@@ -116,6 +116,25 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void prefetched8088AccumulatorStoreWithSegmentOverrideMatchesTheTrace() {
+        Memory memory = new Memory();
+        // AAD fills the queue with MOV ES:[0400h],AL before the store.
+        memory.load(0x100, 0xb0, 0x31, 0xd5, 0, 0x26, 0xa2, 0, 4);
+        Clock clock = new Clock();
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(0x100);
+        cpu.dispatch();
+        cpu.dispatch();
+
+        long start = clock.elapsed;
+        cpu.dispatch();
+
+        assertEquals("MOV ES:[0400h],AL timing from prefetched SingleStepTests A2", 13, clock.elapsed - start);
+        assertEquals(0x31, memory.read(0x400) & 0xff);
+    }
+
+    @Test
     public void prefetched8088MultiplyMatchesTheHardwareTrace() {
         Memory memory = new Memory();
         // AAD fills the prefetch queue and leaves AL at 21h for MUL BL.
