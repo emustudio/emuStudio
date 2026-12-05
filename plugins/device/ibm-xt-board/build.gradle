@@ -1,0 +1,15 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+dependencies {
+  cpuLib project(':plugins:cpu:i8086-cpu')
+  deviceLib project(':plugins:device:pc-pic')
+  deviceLib project(':plugins:device:pc-pit')
+  deviceLib project(':plugins:device:pc-dma')
+  deviceLib project(':plugins:device:pc-floppy')
+  deviceLib project(':plugins:device:pc-disk')
+  deviceLib project(':plugins:device:pc-video')
+  deviceLib project(':plugins:device:pc-speaker')
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
