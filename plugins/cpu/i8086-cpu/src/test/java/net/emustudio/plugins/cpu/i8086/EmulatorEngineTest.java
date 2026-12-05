@@ -270,6 +270,29 @@ public class EmulatorEngineTest {
     }
 
     @Test
+    public void loadingCsLetsTheCurrentFetchFinishInTheOldSegment() {
+        for (boolean eightBitBus : new boolean[]{true, false}) {
+            TestMemory memory = new TestMemory();
+            memory.load(0x102, 0x43, 0x90); // INC BX, NOP in the old segment
+            memory.load(0x2102, 0xf4, 0x41, 0x41); // HLT, INC CX, INC CX in the new segment
+            EmulatorEngine cpu = new EmulatorEngine(eightBitBus, memory, new Clock());
+            cpu.reset();
+            cpu.segments[1] = 0;
+            cpu.goTo(0x100);
+            cpu.general[0] = 0x200;
+            cpu.restorePrefetch(new byte[]{(byte) 0x8e, (byte) 0xc8}); // MOV CS, AX
+
+            cpu.dispatch();
+            assertEquals(0x2102, cpu.address());
+            cpu.dispatch();
+            assertEquals(1, cpu.general[3]);
+            cpu.dispatch();
+            if (!eightBitBus) cpu.dispatch();
+            assertEquals(1, cpu.general[1]);
+        }
+    }
+
+    @Test
     public void readyExtendsTheInstructionFetchBeforeMemoryIsRead() {
         List<Long> fetchTimes = new ArrayList<>();
         BusClock clock = new BusClock();

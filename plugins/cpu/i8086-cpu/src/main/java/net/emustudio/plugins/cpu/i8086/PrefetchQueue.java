@@ -15,7 +15,7 @@ final class PrefetchQueue {
     private final IntConsumer clock;
     private final BooleanSupplier ready;
     private final BooleanSupplier grantBusCycle;
-    private int head, count, segment, offset, remaining, transferWidth, restartDelay;
+    private int head, count, segment, offset, remaining, transferWidth, transferSegment, restartDelay;
     private boolean full, suspended, finishQueueFill, dataTail;
 
     PrefetchQueue(boolean narrow, MemoryContext<Byte> memory, IntConsumer clock,
@@ -43,7 +43,11 @@ final class PrefetchQueue {
     }
 
     void awaitByte() {
-        while (count == 0) advance(remaining == 0 ? 4 : remaining);
+        awaitBytes(1);
+    }
+
+    void awaitBytes(int bytes) {
+        while (count < bytes) advance(remaining == 0 ? 4 : remaining);
     }
 
     int take() {
@@ -81,6 +85,10 @@ final class PrefetchQueue {
         return remaining != 0;
     }
 
+    boolean isFull() {
+        return full;
+    }
+
     boolean canStartFetch() {
         return remaining == 0 && !dataTail && restartDelay == 0
                 && (!suspended || finishQueueFill && count == 0) && queue.length - count >= nextWidth();
@@ -93,6 +101,10 @@ final class PrefetchQueue {
 
     void resume() {
         suspended = finishQueueFill = false;
+    }
+
+    void changeSegment(int newSegment) {
+        segment = newSegment;
     }
 
     /** The EU has received the data, but T4 still uses the bus for one clock. */
@@ -127,6 +139,7 @@ final class PrefetchQueue {
                     continue;
                 }
                 transferWidth = nextWidth();
+                transferSegment = segment;
                 remaining = 4;
             }
             if (remaining == 1 && !ready.getAsBoolean()) {
@@ -137,7 +150,7 @@ final class PrefetchQueue {
             if (remaining == 1) {
                 // The bus supplies the bytes before T4. Make them visible to the EU after T4.
                 for (int i = 0; i < transferWidth; i++) {
-                    int address = ((segment << 4) + offset) & EmulatorEngine.ADDRESS_MASK;
+                    int address = ((transferSegment << 4) + offset) & EmulatorEngine.ADDRESS_MASK;
                     queue[(head + count + i) % queue.length] = memory.read(address) & 0xff;
                     offset = (offset + 1) & 0xffff;
                 }
