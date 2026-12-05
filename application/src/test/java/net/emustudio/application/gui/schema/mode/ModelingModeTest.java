@@ -27,17 +27,18 @@ public class ModelingModeTest {
     @Test
     public void drawTemporaryGraphicsDrawsConnectionSketchAndMouseClickKeepsModelingMode() throws Exception {
         Schema schema = mock(Schema.class);
+        when(schema.searchGridPoint(new Point(210, 50))).thenReturn(P.of(210, 50));
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();
         model.drawTool = DrawingPanel.Tool.TOOL_CONNECTION;
-        model.tmpElem1 = new CompilerElement(P.of(10, 10), "compiler", "compiler.jar");
+        model.tmpElem1 = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
         ModelingMode mode = new ModelingMode(panel, model);
 
         assertEquals(ModeSelector.SelectMode.MODELING, mode.mouseMoved(
-                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_MOVED, MouseEvent.NOBUTTON, 40, 50)
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_MOVED, MouseEvent.NOBUTTON, 210, 50)
         ));
 
-        BufferedImage image = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage image = new BufferedImage(250, 100, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         try {
             mode.drawTemporaryGraphics(graphics);
@@ -45,10 +46,10 @@ public class ModelingModeTest {
             graphics.dispose();
         }
 
-        assertNotEquals(0, image.getRGB(25, 30));
-        assertEquals(new Point(40, 50), SchemaTestSupport.getField(mode, "sketchLastPoint", Point.class));
+        assertNotEquals(0, image.getRGB(190, 50));
+        assertEquals(new Point(210, 50), SchemaTestSupport.getField(mode, "sketchLastPoint", Point.class));
         assertEquals(ModeSelector.SelectMode.MODELING, mode.mouseClicked(
-                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_CLICKED, MouseEvent.BUTTON1, 40, 50)
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_CLICKED, MouseEvent.BUTTON1, 210, 50)
         ));
     }
 
@@ -83,6 +84,7 @@ public class ModelingModeTest {
         Element first = mock(Element.class);
         Element second = mock(Element.class);
         when(schema.getCrossingElement(any(Point.class))).thenReturn(first, second, null);
+        when(schema.searchGridPoint(new Point(30, 40))).thenReturn(P.of(30, 40));
 
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();
@@ -362,6 +364,7 @@ public class ModelingModeTest {
     public void draggingConnectionOnCanvasUpdatesSelectedPoint() {
         Schema schema = mock(Schema.class);
         when(schema.getCrossingElement(any(Point.class))).thenReturn(null);
+        when(schema.searchGridPoint(new Point(60, 70))).thenReturn(P.of(60, 70));
 
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();

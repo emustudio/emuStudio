@@ -37,7 +37,9 @@ class ModelingMode extends AbstractMode {
     public void drawTemporaryGraphics(Graphics2D graphics) {
         // if the connection line is being drawn, modelling the sketch
         if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_CONNECTION && drawingModel.tmpElem1 != null) {
-            ConnectionLine.drawSketch(graphics, drawingModel.tmpElem1, sketchLastPoint, drawingModel.tmpPoints);
+            Element target = schema.getCrossingElement(sketchLastPoint);
+            P cursor = sketchLastPoint == null ? null : schema.searchGridPoint(sketchLastPoint);
+            ConnectionLine.drawSketch(graphics, drawingModel.tmpElem1, target, cursor, drawingModel.tmpPoints);
         }
     }
 
@@ -68,7 +70,7 @@ class ModelingMode extends AbstractMode {
                 }
                 // if user didn't clicked on an element, but on drawing area
                 // means that there a new line point should be created.
-                drawingModel.selectedPoint = P.of(clickPoint);
+                drawingModel.selectedPoint = schema.searchGridPoint(clickPoint);
             }
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_DELETE) {
             // only left button is accepted
@@ -166,7 +168,7 @@ class ModelingMode extends AbstractMode {
             if (schema.getCrossingElement(clickPoint) == null) {
                 // if user didn't clicked on an element, but on drawing area means that there a new line point
                 // should be created.
-                drawingModel.selectedPoint = P.of(clickPoint);
+                drawingModel.selectedPoint = schema.searchGridPoint(clickPoint);
             }
         }
         return SelectMode.MODELING;

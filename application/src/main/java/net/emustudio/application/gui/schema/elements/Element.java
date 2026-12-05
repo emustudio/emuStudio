@@ -10,8 +10,9 @@ import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import java.awt.*;
-import java.awt.geom.Rectangle2D;
+import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Element used by abstract schema of virtual computer.
@@ -20,17 +21,20 @@ import java.util.Objects;
  */
 public abstract class Element {
     final static int MOUSE_TOLERANCE = 5;
-    private final static int MIN_WIDTH = 80;
-    private final static int MIN_HEIGHT = 50;
-    private final static Font PLUGIN_NAME_FONT = EmuStudioGui.FONT_TITLE_BORDER.deriveFont(13f);
-    private final static Font PLUGIN_TYPE_FONT = EmuStudioGui.FONT_MONOSPACED.deriveFont(Font.ITALIC);
-
-    private final Color backColor;
+    private final static int MIN_WIDTH = 138;
+    private final static int MIN_HEIGHT = 54;
+    private final static int PADDING = 12;
+    private final static int CORNER_DIAMETER = 14;
+    private final static Stroke BORDER = new BasicStroke(1);
+    private final static Font PLUGIN_NAME_FONT = EmuStudioGui.FONT_TITLE_BORDER.deriveFont(Font.BOLD, 16f);
+    private final static Font PLUGIN_ID_FONT = EmuStudioGui.FONT_MONOSPACED.deriveFont(12f);
 
     private final String pluginId;
     private final PLUGIN_TYPE pluginType;
     private final String pluginName;
+    private final Optional<String> schemaLabel;
     private final String pluginFileName;
+    private final String pluginIdentifier;
     private final Config pluginSettings;
 
     protected boolean selected = false;
@@ -51,37 +55,50 @@ public abstract class Element {
     private int leftX;
     private int topY;
 
-    private int textX;
     private int textY;
-
-    private int detailsX;
     private int detailsY;
 
-    public Element(Color backColor, P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
+    public Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
                    String pluginFileName, Config pluginSettings) {
+        this(schemaPoint, pluginId, pluginType, pluginName, pluginFileName, pluginSettings, Optional.empty());
+    }
+
+    protected Element(PluginConfig config) {
+        this(P.of(config.getSchemaPoint()), config.getPluginId(), config.getPluginType(), config.getPluginName(),
+                config.getPluginFile(), config.getPluginSettings(), config.getSchemaLabel());
+    }
+
+    private Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
+                    String pluginFileName, Config pluginSettings, Optional<String> schemaLabel) {
         this.pluginId = Objects.requireNonNull(pluginId);
         this.pluginType = Objects.requireNonNull(pluginType);
-        this.backColor = Objects.requireNonNull(backColor);
         this.schemaPoint = Objects.requireNonNull(schemaPoint);
         this.pluginName = Objects.requireNonNull(pluginName);
+        this.schemaLabel = schemaLabel;
         this.pluginFileName = Objects.requireNonNull(pluginFileName);
+        String fileName = Path.of(pluginFileName).getFileName().toString();
+        this.pluginIdentifier = fileName.endsWith(".jar")
+                ? fileName.substring(0, fileName.length() - ".jar".length())
+                : fileName;
         this.pluginSettings = Objects.requireNonNull(pluginSettings);
     }
 
-    public void draw(Graphics2D g, SchemaPalette palette) {
+    public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
         if (!wasMeasured) {
             measure(g);
         }
-        g.setPaint(new GradientPaint(leftX, topY, palette.nodeHighlight,
-                leftX, getBottomY(), palette.nodeFill(backColor), true));
-        g.fillRect(leftX, topY, getWidth(), getHeight());
-        g.setColor(selected ? palette.selection : palette.nodeBorder);
-        g.draw3DRect(leftX, topY, getWidth(), getHeight(), true);
+        boolean cpu = pluginType == PLUGIN_TYPE.CPU;
+        g.setColor(cpu ? palette.cpuFill : palette.nodeFill);
+        g.fillRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
+        g.setStroke(BORDER);
+        g.setColor(selected && !preview ? palette.selection : cpu ? palette.cpuFill : palette.nodeBorder);
+        g.drawRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
         g.setFont(PLUGIN_NAME_FONT);
-        g.setColor(selected ? palette.selection : palette.label);
-        g.drawString(pluginName, textX, textY);
-        g.setFont(PLUGIN_TYPE_FONT);
-        g.drawString(pluginType.name(), detailsX, detailsY);
+        g.setColor(cpu ? Color.WHITE : palette.label);
+        g.drawString(schemaLabel.orElse(pluginName), leftX + PADDING, textY);
+        g.setFont(PLUGIN_ID_FONT);
+        g.setColor(cpu ? palette.cpuDetail : palette.detail);
+        g.drawString(pluginIdentifier, leftX + PADDING, detailsY);
     }
 
     public void move(P newLocation) {
@@ -95,10 +112,7 @@ public abstract class Element {
             leftX += diffX;
             topY += diffY;
 
-            textX += diffX;
             textY += diffY;
-
-            detailsX += diffX;
             detailsY += diffY;
         }
     }
@@ -116,32 +130,16 @@ public abstract class Element {
      * @param g Graphics object
      */
     public void measure(Graphics g) {
-        // First measure width and height of text
-        FontMetrics fm = g.getFontMetrics(PLUGIN_NAME_FONT);
-        Rectangle2D r = fm.getStringBounds(pluginName, g);
-        FontMetrics fm1 = g.getFontMetrics(PLUGIN_TYPE_FONT);
-        Rectangle2D r1 = fm1.getStringBounds(pluginType.name(), g);
-
-        int tW = (int) Math.max(r.getWidth(), r1.getWidth());
-        int tH = (int) Math.max(r.getHeight(), r1.getHeight());
-
-        // compute width and height
-        Rectangle2D wrect = fm.getStringBounds("w", g);
-
-        width = Math.max(MIN_WIDTH, tW + 2 * (int) wrect.getWidth());
-        height = Math.max(MIN_HEIGHT, 2 * tH + 2 * (int) wrect.getHeight());
-
-        textY = height / 2 + 10 - fm.getAscent();
-        // set starting x and y
-
-        leftX = schemaPoint.ix() - getWidth() / 2;
-        topY = schemaPoint.iy() - getHeight() / 2;
-
-        textX = leftX + (getWidth() - tW) / 2;
-        textY += topY;
-
-        detailsX = leftX + (getWidth() - tW) / 2;
-        detailsY = topY + (getHeight() - fm1.getAscent());
+        FontMetrics name = g.getFontMetrics(PLUGIN_NAME_FONT);
+        FontMetrics details = g.getFontMetrics(PLUGIN_ID_FONT);
+        int contentHeight = name.getHeight() + details.getHeight();
+        int contentWidth = Math.max(name.stringWidth(schemaLabel.orElse(pluginName)), details.stringWidth(pluginIdentifier));
+        width = Math.max(MIN_WIDTH, contentWidth + 2 * PADDING);
+        height = Math.max(MIN_HEIGHT, contentHeight + PADDING);
+        leftX = getX() - width / 2;
+        topY = getY() - height / 2;
+        textY = topY + (height - contentHeight) / 2 + name.getAscent();
+        detailsY = textY + name.getDescent() + name.getLeading() + details.getAscent();
         wasMeasured = true;
     }
 
@@ -283,7 +281,10 @@ public abstract class Element {
     }
 
     public PluginConfig save() {
-        return PluginConfig.create(pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
+        PluginConfig config = PluginConfig.create(
+                pluginId, pluginType, pluginName, pluginFileName, schemaPoint.toSchemaPoint(), pluginSettings);
+        schemaLabel.ifPresent(config::setSchemaLabel);
+        return config;
     }
 
     @Override

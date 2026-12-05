@@ -116,6 +116,28 @@ public class Schema {
         return Collections.unmodifiableList(lines);
     }
 
+    void measure(Graphics2D graphics) {
+        configureText(graphics);
+        getAllElements().forEach(element -> element.measure(graphics));
+    }
+
+    void draw(Graphics2D graphics, boolean preview, SchemaPalette palette) {
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        try {
+            drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            configureText(drawing);
+            lines.forEach(line -> line.draw(drawing, preview, palette));
+            getAllElements().forEach(element -> element.draw(drawing, preview, palette));
+        } finally {
+            drawing.dispose();
+        }
+    }
+
+    private static void configureText(Graphics2D graphics) {
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
+    }
+
     public void addConnectionLine(Element e1, Element e2, List<P> points, boolean bidirectional) {
         List<P> linePoints = points.stream().map(this::searchGridPoint).collect(Collectors.toList());
         lines.add(new ConnectionLine(e1, e2, linePoints, bidirectional));
@@ -161,12 +183,19 @@ public class Schema {
     }
 
     public ConnectionLine findCrossingLine(Point p) {
+        if (p == null) {
+            return null;
+        }
+        ConnectionLine closest = null;
+        double nearest = Double.POSITIVE_INFINITY;
         for (ConnectionLine line : lines) {
-            if (line.findCrossingPoint(p) != -1) {
-                return line;
+            double distance = line.distanceTo(p);
+            if (distance < nearest) {
+                nearest = distance;
+                closest = line;
             }
         }
-        return null;
+        return closest;
     }
 
     /**
@@ -252,21 +281,25 @@ public class Schema {
 
     public void moveElement(Element element, Point newLocation) {
         P movedPoint = searchGridPoint(newLocation);
-        if (!isElementNotMovable(element, newLocation.x, newLocation.y)) {
+        if (!isElementNotMovable(element, movedPoint)) {
             element.move(movedPoint);
         }
     }
 
     public void moveLinePoint(ConnectionLine line, P p, Point newLocation) {
-        if (!isPointNotMovable(newLocation.x, newLocation.y)) {
-            P movedPoint = searchGridPoint(newLocation);
+        P movedPoint = searchGridPoint(newLocation);
+        if (!isPointNotMovable(movedPoint)) {
             line.movePoint(p, movedPoint);
         }
     }
 
-    public void addLinePoint(ConnectionLine line, int beforePoint, Point point) {
+    public P addLinePoint(ConnectionLine line, int beforePoint, Point point) {
         P addedPoint = searchGridPoint(point);
+        if (isPointNotMovable(addedPoint)) {
+            return null;
+        }
         line.addPoint(beforePoint, addedPoint);
+        return addedPoint;
     }
 
     private boolean isElementNotMovable(Element element, P newLocation) {
@@ -348,7 +381,7 @@ public class Schema {
 
     private boolean allPointMovable(List<P> points, int diffX, int diffY) {
         for (P point : points) {
-            P movedPoint = searchGridPoint(point.diff(point.ix() + diffX, point.iy() + diffY));
+            P movedPoint = searchGridPoint(point.diff(diffX, diffY));
             if (isPointNotMovable(movedPoint)) {
                 return false;
             }
@@ -418,20 +451,19 @@ public class Schema {
         Map<String, Element> elements = new HashMap<>();
 
         config.getCompiler().ifPresent(c -> {
-            compilerElement = new CompilerElement(c, this::searchGridPoint);
-            compilerElement.move(searchGridPoint(compilerElement.getSchemaPoint()));
+            compilerElement = new CompilerElement(c);
             elements.put(c.getPluginId(), compilerElement);
         });
         config.getCPU().ifPresent(c -> {
-            cpuElement = new CpuElement(c, this::searchGridPoint);
+            cpuElement = new CpuElement(c);
             elements.put(c.getPluginId(), cpuElement);
         });
         config.getMemory().ifPresent(c -> {
-            memoryElement = new MemoryElement(c, this::searchGridPoint);
+            memoryElement = new MemoryElement(c);
             elements.put(c.getPluginId(), memoryElement);
         });
         config.getDevices().forEach(c -> {
-            DeviceElement device = new DeviceElement(c, this::searchGridPoint);
+            DeviceElement device = new DeviceElement(c);
             elements.put(c.getPluginId(), device);
             deviceElements.add(device);
         });
@@ -448,7 +480,7 @@ public class Schema {
         });
     }
 
-    private P searchGridPoint(Point old) {
+    public P searchGridPoint(Point old) {
         return searchGridPoint(P.of(old));
     }
 

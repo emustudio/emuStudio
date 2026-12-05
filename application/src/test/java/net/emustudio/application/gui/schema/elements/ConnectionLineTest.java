@@ -5,7 +5,6 @@ package net.emustudio.application.gui.schema.elements;
 import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPalette;
-import net.emustudio.application.gui.schema.SchemaTestSupport;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
 import org.junit.Test;
@@ -62,56 +61,88 @@ public class ConnectionLineTest {
 
     @Test
     public void crossingHelpersAndGeometryDetectionWorkForStraightAndBentLines() {
-        CompilerElement compiler = new CompilerElement(P.of(40, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(160, 50), "cpu", "cpu.jar");
+        CompilerElement compiler = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
+        CpuElement cpu = new CpuElement(P.of(320, 50), "cpu", "cpu.jar");
         ConnectionLine straightLine = new ConnectionLine(compiler, cpu, List.<P>of(), false);
-        ConnectionLine bentLine = new ConnectionLine(compiler, cpu, List.of(P.of(100, 80)), true);
+        ConnectionLine bentLine = new ConnectionLine(compiler, cpu, List.of(P.of(210, 80)), true);
 
         assertTrue(ConnectionLine.isAreaCrossingPoint(new Point(0, 0), new Point(50, 50), new Point(25, 25)));
         assertTrue(ConnectionLine.isAreaCrossing(new Point(0, 0), new Point(100, 100), new Point(40, 0), new Point(60, 120)));
-        assertEquals(0, straightLine.findCrossingPoint(new Point(100, 50)));
-        assertTrue(bentLine.isAreaCrossing(new Point(90, 70), new Point(110, 90)));
+        assertEquals(0, straightLine.findCrossingPoint(new Point(210, 50)));
+        assertTrue(bentLine.isAreaCrossing(new Point(200, 70), new Point(220, 90)));
     }
 
     @Test
-    public void drawingComputesExpectedArrowHeadsForOneWayAndTwoWayLines() throws Exception {
-        CompilerElement compiler = new CompilerElement(P.of(40, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(160, 50), "cpu", "cpu.jar");
+    public void drawsArrowheadsAtTheCorrectEndsAfterMovingABlock() {
+        CompilerElement compiler = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
+        CpuElement cpu = new CpuElement(P.of(300, 100), "cpu", "cpu.jar");
         ConnectionLine oneWay = new ConnectionLine(compiler, cpu, Collections.emptyList(), false);
-        ConnectionLine twoWay = new ConnectionLine(compiler, cpu, Collections.singletonList(P.of(100, 80)), true);
-        BufferedImage image = new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB);
+        ConnectionLine twoWay = new ConnectionLine(compiler, cpu, Collections.emptyList(), true);
+        int color = SchemaPalette.LIGHT.connection.getRGB();
+        BufferedImage oneWayImage = draw(oneWay);
+        int rightOfCompiler = compiler.getRectangle().x + compiler.getWidth() + 6;
+        int leftOfCpu = cpu.getRectangle().x - 6;
+        assertEquals(0, oneWayImage.getRGB(rightOfCompiler, 102));
+        assertEquals(color, oneWayImage.getRGB(leftOfCpu, 102));
+        assertEquals(color, draw(twoWay).getRGB(rightOfCompiler, 102));
+
+        Graphics2D graphics = oneWayImage.createGraphics();
+        try {
+            cpu.measure(graphics);
+            cpu.move(P.of(100, 290));
+        } finally {
+            graphics.dispose();
+        }
+        BufferedImage moved = draw(oneWay);
+        assertEquals(color, moved.getRGB(102, cpu.getRectangle().y - 6));
+        assertEquals(0, moved.getRGB(rightOfCompiler, 102));
+        assertEquals(0, oneWay.findCrossingPoint(new Point(100, 200)));
+        assertEquals(-1, oneWay.findCrossingPoint(new Point(200, 100)));
+    }
+
+    @Test
+    public void roundsOrthogonalBendsAndFindsSegmentsForWaypointEditing() {
+        CompilerElement compiler = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
+        CpuElement cpu = new CpuElement(P.of(300, 260), "cpu", "cpu.jar");
+        ConnectionLine line = new ConnectionLine(compiler, cpu, List.of(P.of(220, 100), P.of(220, 260)), true);
+        BufferedImage image = draw(line);
+        assertEquals(SchemaPalette.LIGHT.connection.getRGB(), image.getRGB(220, 180));
+        assertEquals(0, image.getRGB(220, 100));
+        assertEquals(1, line.findCrossingPoint(new Point(220, 180)));
+        assertEquals(0, line.findCrossingPoint(new Point(193, 100)));
+        assertEquals(-1, line.findCrossingPoint(new Point(180, 150)));
+
         Graphics2D graphics = image.createGraphics();
-
-        oneWay.setSelected(true);
-        assertTrue(oneWay.isSelected());
-        oneWay.draw(graphics, false, SchemaPalette.LIGHT);
-        twoWay.draw(graphics, true, SchemaPalette.LIGHT);
-
-        assertNull(SchemaTestSupport.getField(oneWay, "arrow1LeftEnd", P.class));
-        assertNull(SchemaTestSupport.getField(oneWay, "arrow1RightEnd", P.class));
-        assertNotNull(SchemaTestSupport.getField(oneWay, "arrow2LeftEnd", P.class));
-        assertNotNull(SchemaTestSupport.getField(oneWay, "arrow2RightEnd", P.class));
-
-        assertNotNull(SchemaTestSupport.getField(twoWay, "arrow1LeftEnd", P.class));
-        assertNotNull(SchemaTestSupport.getField(twoWay, "arrow1RightEnd", P.class));
-        assertNotNull(SchemaTestSupport.getField(twoWay, "arrow2LeftEnd", P.class));
-        assertNotNull(SchemaTestSupport.getField(twoWay, "arrow2RightEnd", P.class));
-
-        ConnectionLine.drawSketch(graphics, compiler, new Point(200, 100), Arrays.asList(P.of(-10, -10), P.of(70, 60)));
-        ConnectionLine.highlightPoint(P.of(70, 60), graphics);
-
+        try {
+            ConnectionLine.drawSketch(graphics, compiler, null, P.of(200, 140),
+                    Arrays.asList(P.of(-10, -10), P.of(70, 60)));
+            ConnectionLine.highlightPoint(P.of(70, 60), graphics);
+        } finally {
+            graphics.dispose();
+        }
         assertNotEquals(0, image.getRGB(Schema.MIN_LEFT_MARGIN, Schema.MIN_TOP_MARGIN));
         assertNotEquals(0, image.getRGB(70, 60));
     }
 
+    private BufferedImage draw(ConnectionLine line) {
+        BufferedImage image = new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            line.draw(graphics, true, SchemaPalette.LIGHT);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
     @Test
     public void crossingPointLookupHandlesTailSegmentsMissesAndDegenerateLines() {
-        CompilerElement compiler = new CompilerElement(P.of(40, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(160, 50), "cpu", "cpu.jar");
-        ConnectionLine bentLine = new ConnectionLine(compiler, cpu, Collections.singletonList(P.of(100, 50)), false);
+        CompilerElement compiler = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
+        CpuElement cpu = new CpuElement(P.of(320, 50), "cpu", "cpu.jar");
+        ConnectionLine bentLine = new ConnectionLine(compiler, cpu, Collections.singletonList(P.of(210, 50)), false);
 
-        assertEquals(1, bentLine.findCrossingPoint(new Point(110, 50)));
-        assertEquals(-1, bentLine.findCrossingPoint(new Point(130, 90)));
+        assertEquals(1, bentLine.findCrossingPoint(new Point(220, 50)));
+        assertEquals(-1, bentLine.findCrossingPoint(new Point(225, 90)));
         assertEquals(-1, bentLine.findCrossingPoint(null));
         assertFalse(bentLine.isAreaCrossing(new Point(0, 0), new Point(10, 10)));
 

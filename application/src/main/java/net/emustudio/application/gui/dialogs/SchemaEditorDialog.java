@@ -278,7 +278,8 @@ public class SchemaEditorDialog extends DialogBase implements KeyListener {
         }
         panel.setTool(Tool.TOOL_CONNECTION, null);
         buttonSelected = true;
-        setToolStatus("Connection tool — choose components to connect; Esc cancels.", "Connection tool does not need a plugin");
+        setToolStatus("Click a component to start, empty space for waypoints, and a component to finish. Esc cancels.",
+                "Connection tool does not need a plugin");
     }
 
     private void cmbPluginActionPerformed(ActionEvent evt) {

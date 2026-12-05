@@ -17,7 +17,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Objects;
 import java.util.List;
 import java.util.Optional;
@@ -102,17 +101,12 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
                 try { measureSchema(measuring); } finally { measuring.dispose(); }
                 BufferedImage bi = new BufferedImage(schemaWidth, schemaHeight, BufferedImage.TYPE_INT_RGB);
 
+                SchemaPalette palette = SchemaPalette.current();
                 Graphics2D graphics = bi.createGraphics();
                 try {
-                    graphics.setColor(SchemaPalette.LIGHT.background);
+                    graphics.setColor(palette.background);
                     graphics.fillRect(0, 0, schemaWidth, schemaHeight);
-                    RenderingHints hints = new RenderingHints(Map.of(
-                            RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON,
-                            RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY,
-                            RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON
-                    ));
-                    graphics.setRenderingHints(hints);
-                    drawSchema(graphics, schemaWidth, schemaHeight, SchemaPalette.LIGHT);
+                    drawSchema(graphics, schemaWidth, schemaHeight, palette);
                 } finally {
                     graphics.dispose();
                 }
@@ -141,8 +135,8 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         }
     }
 
-    private void measureSchema(Graphics graphics) {
-        schema.getAllElements().forEach(element -> element.measure(graphics));
+    private void measureSchema(Graphics2D graphics) {
+        schema.measure(graphics);
         Rectangle bounds = null;
         for (Element element : schema.getAllElements()) {
             Rectangle rectangle = element.getRectangle();
@@ -166,13 +160,11 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
 
     private void drawSchema(Graphics2D graphics, int width, int height, SchemaPalette palette) {
         if (width <= 0 || height <= 0) return;
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         double scale = Math.min(1, Math.min((double) width / schemaWidth, (double) height / schemaHeight));
         graphics.translate((width - schemaWidth * scale) / 2, (height - schemaHeight * scale) / 2);
         graphics.scale(scale, scale);
         graphics.translate(Schema.MIN_LEFT_MARGIN - schemaBounds.x, Schema.MIN_TOP_MARGIN - schemaBounds.y);
-        schema.getConnectionLines().forEach(line -> line.draw(graphics, true, palette));
-        schema.getAllElements().forEach(element -> element.draw(graphics, palette));
+        schema.draw(graphics, true, palette);
     }
 
     @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }

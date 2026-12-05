@@ -30,6 +30,7 @@ import java.awt.event.MouseEvent;
  * If a user presses left mouse button over empty area, the mode is switched to "selection" mode.
  */
 class MovingMode extends AbstractMode {
+    private int insertionIndex;
 
     MovingMode(DrawingPanel panel, DrawingModel drawingModel) {
         super(panel, drawingModel);
@@ -73,6 +74,7 @@ class MovingMode extends AbstractMode {
 
         if (drawingModel.selectedLine != null) {
             drawingModel.selectedPoint = drawingModel.selectedLine.findPoint(clickPoint);
+            insertionIndex = drawingModel.selectedLine.findCrossingPoint(clickPoint);
         }
         panel.repaint(); // because of drawing selected point
 
@@ -132,17 +134,9 @@ class MovingMode extends AbstractMode {
                 return SelectMode.MOVING;
             }
 
-            if (drawingModel.selectedPoint == null) {
-                int beforePointIndex = drawingModel.selectedLine.findCrossingPoint(clickPoint); // should not be -1
-                if (beforePointIndex == -1) {
-                    return SelectMode.MOVING;
-                }
-                P linePoint = drawingModel.selectedLine.findPoint(clickPoint);
-                if (linePoint == null) {
-                    schema.addLinePoint(drawingModel.selectedLine, beforePointIndex, clickPoint);
-                    drawingModel.selectedPoint = P.of(clickPoint);
-                }
-            } else {
+            if (drawingModel.selectedPoint == null && insertionIndex >= 0) {
+                drawingModel.selectedPoint = schema.addLinePoint(drawingModel.selectedLine, insertionIndex, clickPoint);
+            } else if (drawingModel.selectedPoint != null) {
                 schema.moveLinePoint(drawingModel.selectedLine, drawingModel.selectedPoint, clickPoint);
             }
         } else if (drawingModel.tmpElem1 != null) {

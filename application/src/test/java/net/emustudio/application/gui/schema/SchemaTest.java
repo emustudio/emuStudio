@@ -102,15 +102,32 @@ public class SchemaTest {
             assertEquals(90, device.getX());
             assertEquals(100, device.getY());
 
-            schema.setCompilerElement(new Point(10, 90), "compiler.jar");
-            schema.setCpuElement(new Point(110, 90), "cpu.jar");
+            schema.setCompilerElement(new Point(100, 200), "compiler.jar");
+            schema.setCpuElement(new Point(320, 200), "cpu.jar");
             CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
             CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(60, 90)), false);
+            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 200)), false);
 
             List<ConnectionLine> lines = schema.getConnectionLines();
             assertTrue(schema.isConnected(compiler, cpu));
-            assertSame(lines.get(0), schema.findCrossingLine(new Point(60, 90)));
+            assertSame(lines.get(0), schema.findCrossingLine(new Point(210, 200)));
+        }
+    }
+
+    @Test
+    public void hitTestingChoosesTheCloserOfNearbyRoutes() throws Exception {
+        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "nearby routes")) {
+            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
+            schema.setCpuElement(new Point(100, 100), "cpu.jar");
+            schema.setCompilerElement(new Point(320, 100), "compiler.jar");
+            schema.addDeviceElement(new Point(320, 220), "device.jar");
+            List<Element> nodes = schema.getAllElements();
+            schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
+            schema.addConnectionLine(nodes.get(0), nodes.get(2),
+                    List.of(P.of(200, 105), P.of(230, 105), P.of(230, 220)), true);
+
+            assertSame(schema.getConnectionLines().get(0), schema.findCrossingLine(new Point(215, 101)));
+            assertSame(schema.getConnectionLines().get(1), schema.findCrossingLine(new Point(215, 104)));
         }
     }
 
@@ -136,10 +153,10 @@ public class SchemaTest {
             DeviceElement device = findElement(schema.getAllElements(), DeviceElement.class);
 
             assertEquals(4, schema.getAllElements().size());
-            assertPoint(compiler.getSchemaPoint(), 10, 20);
-            assertPoint(cpu.getSchemaPoint(), 60, 10);
-            assertPoint(memory.getSchemaPoint(), 80, 40);
-            assertPoint(device.getSchemaPoint(), 120, 80);
+            assertPoint(compiler.getSchemaPoint(), 13, 17);
+            assertPoint(cpu.getSchemaPoint(), 56, 14);
+            assertPoint(memory.getSchemaPoint(), 84, 39);
+            assertPoint(device.getSchemaPoint(), 117, 84);
             assertEquals(1, schema.getConnectionLines().size());
             assertTrue(schema.isConnected(compiler, cpu));
             assertFalse(schema.isConnected(compiler, memory));
@@ -152,13 +169,13 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-selection")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(40, 40), "compiler.jar");
-            schema.setCpuElement(new Point(140, 40), "cpu.jar");
+            schema.setCompilerElement(new Point(100, 80), "compiler.jar");
+            schema.setCpuElement(new Point(320, 80), "cpu.jar");
             CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
             CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
             measureAllElements(schema);
 
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(90, 40)), false);
+            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
             ConnectionLine line = schema.getConnectionLines().get(0);
 
             schema.select(0, 0, 80, 80);
@@ -166,7 +183,7 @@ public class SchemaTest {
             assertFalse(cpu.isSelected());
 
             schema.deselectAll();
-            schema.select(85, 35, 10, 10);
+            schema.select(205, 75, 10, 10);
             assertTrue(line.isSelected());
             assertFalse(compiler.isSelected());
 
@@ -176,18 +193,18 @@ public class SchemaTest {
             assertNull(schema.getCrossingElement(null));
 
             P linePoint = line.getPoints().get(0);
-            schema.moveLinePoint(line, linePoint, new Point(95, 55));
-            assertPoint(linePoint, 100, 60);
+            schema.moveLinePoint(line, linePoint, new Point(215, 95));
+            assertPoint(linePoint, 220, 100);
 
             schema.moveLinePoint(line, linePoint, new Point(cpu.getX(), cpu.getY()));
-            assertPoint(linePoint, 100, 60);
+            assertPoint(linePoint, 220, 100);
 
             schema.moveLinePoint(line, linePoint, new Point(0, 0));
-            assertPoint(linePoint, 100, 60);
+            assertPoint(linePoint, 220, 100);
 
-            schema.addLinePoint(line, 0, new Point(67, 23));
+            schema.addLinePoint(line, 0, new Point(187, 63));
             assertEquals(2, line.getPoints().size());
-            assertPoint(line.getPoints().get(0), 70, 20);
+            assertPoint(line.getPoints().get(0), 190, 60);
 
             schema.removeConnectionLine(line);
             assertTrue(schema.getConnectionLines().isEmpty());
@@ -199,11 +216,11 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-line-move")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(40, 40), "compiler.jar");
-            schema.setCpuElement(new Point(160, 40), "cpu.jar");
+            schema.setCompilerElement(new Point(100, 80), "compiler.jar");
+            schema.setCpuElement(new Point(320, 80), "cpu.jar");
             CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
             CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
-            schema.addConnectionLine(compiler, cpu, List.of(P.of(100, 40)), false);
+            schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
 
             ConnectionLine line = schema.getConnectionLines().get(0);
             P point = line.getPoints().get(0);
@@ -211,7 +228,7 @@ public class SchemaTest {
 
             schema.moveSelection(15, 15);
 
-            assertPoint(point, 120, 60);
+            assertPoint(point, 230, 100);
             assertEquals(2, schema.getAllElements().size());
 
             schema.deleteSelected();

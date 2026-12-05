@@ -10,7 +10,6 @@ import net.emustudio.application.gui.schema.SchemaTestSupport;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -125,21 +124,22 @@ public class MovingModeTest {
         ConnectionLine line = mock(ConnectionLine.class);
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();
-        model.selectedLine = line;
         MovingMode mode = new MovingMode(panel, model);
 
-        when(line.findCrossingPoint(any(Point.class))).thenReturn(0);
-        when(line.findPoint(any(Point.class))).thenReturn(null);
+        P snappedWaypoint = P.of(30, 40);
+        when(schema.findCrossingLine(new Point(10, 20))).thenReturn(line);
+        when(line.findCrossingPoint(new Point(10, 20))).thenReturn(0);
+        when(schema.addLinePoint(line, 0, new Point(31, 39))).thenReturn(snappedWaypoint);
+        mode.mousePressed(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, 10, 20));
 
         assertEquals(ModeSelector.SelectMode.MOVING, mode.mouseDragged(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, java.awt.event.MouseEvent.BUTTON1, 30, 40)
+                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.BUTTON1, 31, 39)
         ));
 
-        ArgumentCaptor<Point> pointCaptor = ArgumentCaptor.forClass(Point.class);
-        verify(schema).addLinePoint(eq(line), eq(0), pointCaptor.capture());
-        assertEquals(new Point(30, 40), pointCaptor.getValue());
-        assertEquals(30, model.selectedPoint.ix());
-        assertEquals(40, model.selectedPoint.iy());
+        assertSame(snappedWaypoint, model.selectedPoint);
+
+        mode.mouseDragged(SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.BUTTON1, 50, 60));
+        verify(schema).moveLinePoint(line, snappedWaypoint, new Point(50, 60));
     }
 
     @Test
