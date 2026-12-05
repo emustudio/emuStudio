@@ -1,0 +1,12 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+plugins {
+  id 'net.emustudio.edigen-gradle-plugin' version '1.6.0'
+}
+
+edigen {
+  decoderName = 'net.emustudio.plugins.cpu.i8086.DecoderImpl'
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

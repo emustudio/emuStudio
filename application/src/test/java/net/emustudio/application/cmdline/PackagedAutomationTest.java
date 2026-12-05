@@ -16,7 +16,10 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +41,7 @@ public class PackagedAutomationTest {
     private static final String ALTAIR = "MITS Altair8800";
     private static final String ALTAIR_Z80 = "MITS Altair8800 (Z80)";
     private static final String BRAIN_DUCK = "BrainDuck";
+    private static final String IBM_XT = "IBM PC/XT (5160)";
 
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
@@ -63,7 +67,8 @@ public class PackagedAutomationTest {
                 RASP, this::rasp,
                 SSEM, this::ssem,
                 SPACE_INVADERS, this::spaceInvaders,
-                SPECTRUM, this::spectrum);
+                SPECTRUM, this::spectrum,
+                IBM_XT, this::ibmXt);
         try (var configs = Files.list(installation.resolve("config"))) {
             List<String> names = configs.filter(path -> path.toString().endsWith(".toml"))
                     .map(path -> new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR).<String>get("name"))
@@ -260,6 +265,48 @@ public class PackagedAutomationTest {
         assertArrayEquals(screen, read("probe.scr"));
         assertPcmSignal("probe.pcm");
         assertPcmSignal("beeper.pcm");
+    }
+
+    private void ibmXt() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        Files.write(runDir.resolve("keys.bin"), new byte[]{0x1c, (byte) 0x9c});
+
+        for (String display : List.of("CGA", "MDA")) {
+            normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
+                    "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                    "--set", file("device:pc-floppy-drive.imageFileName", "fixture.img"),
+                    "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
+                    "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
+                    "--set", file("device:pc-video.screenTextFileName", display + ".txt"),
+                    "--set", file("device:pc-video.screenFileName", display + ".png"));
+            List<String> screen = Files.readAllLines(runDir.resolve(display + ".txt"));
+            assertEquals("XT POST", screen.get(0));
+            assertEquals("FLOPPY BOOT!", screen.get(1));
+            BufferedImage image = ImageIO.read(runDir.resolve(display + ".png").toFile());
+            assertEquals(display.equals("CGA") ? 640 : 720, image.getWidth());
+            boolean lit = false;
+            for (int y = 0; y < 14; y++) {
+                for (int x = 0; x < 60; x++) lit |= (image.getRGB(x, y) & 0xffffff) != 0;
+            }
+            assertTrue("POST text should light pixels on the display", lit);
+        }
+    }
+
+    private byte[] xtFixture(String name, int size, byte fill) throws Exception {
+        byte[] image = new byte[size];
+        Arrays.fill(image, fill);
+        try (var input = getClass().getResourceAsStream("/ibm-xt/smoke-" + name + ".hex");
+             var lines = new BufferedReader(new InputStreamReader(input, StandardCharsets.US_ASCII))) {
+            int position = 0;
+            String line;
+            while ((line = lines.readLine()) != null) {
+                if (line.startsWith("#")) continue;
+                if (line.startsWith("@")) position = Integer.parseInt(line.substring(1), 16);
+                else for (String octet : line.split(" ")) image[position++] = (byte) Integer.parseInt(octet, 16);
+            }
+        }
+        return image;
     }
 
     private void assertPcmSignal(String file) throws Exception {
