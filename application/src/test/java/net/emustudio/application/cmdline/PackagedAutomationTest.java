@@ -2,8 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileNotFoundAction;
 import com.electronwill.nightconfig.toml.TomlParser;
+import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.settings.AppSettings;
+import net.emustudio.application.settings.ComputerConfig;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -16,7 +20,10 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +45,7 @@ public class PackagedAutomationTest {
     private static final String ALTAIR = "MITS Altair8800";
     private static final String ALTAIR_Z80 = "MITS Altair8800 (Z80)";
     private static final String BRAIN_DUCK = "BrainDuck";
+    private static final String IBM_XT = "IBM PC/XT (5160)";
 
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
@@ -54,6 +62,13 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void opensBundledIbmXtSchema() throws Exception {
+        try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/IBMPCXT5160.toml"))) {
+            new Schema(config, new AppSettings(Config.inMemory(), false));
+        }
+    }
+
+    @Test
     public void bundledComputers() throws Exception {
         Map<String, Scenario> cases = Map.of(
                 BRAIN_DUCK, this::brainDuck,
@@ -63,7 +78,8 @@ public class PackagedAutomationTest {
                 RASP, this::rasp,
                 SSEM, this::ssem,
                 SPACE_INVADERS, this::spaceInvaders,
-                SPECTRUM, this::spectrum);
+                SPECTRUM, this::spectrum,
+                IBM_XT, this::ibmXt);
         try (var configs = Files.list(installation.resolve("config"))) {
             List<String> names = configs.filter(path -> path.toString().endsWith(".toml"))
                     .map(path -> new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR).<String>get("name"))
@@ -260,6 +276,144 @@ public class PackagedAutomationTest {
         assertArrayEquals(screen, read("probe.scr"));
         assertPcmSignal("probe.pcm");
         assertPcmSignal("beeper.pcm");
+    }
+
+    private void ibmXt() throws Exception {
+        byte[] rom = xtFixture("rom", 8192, (byte) 0xff);
+        Files.write(runDir.resolve("fixture.rom"), rom);
+        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        Files.write(runDir.resolve("keys.bin"), new byte[]{0x1c, (byte) 0x9c});
+
+        for (String display : List.of("CGA", "MDA")) {
+            checkFloppyBoot(display, "imageFileName");
+        }
+        // Select unit 3 and its motor in the DOR, then address that unit in READ DATA.
+        // These offsets refer to the controller setup and read_sector in smoke-rom.asm.
+        assertEquals(0x1c, rom[0x99] & 0xff);
+        assertEquals(0, rom[0x119]);
+        rom[0x99] = (byte) 0x8f;
+        rom[0x119] = 3;
+        Files.write(runDir.resolve("fixture.rom"), rom);
+        checkFloppyBoot("CGA", "imageFileNameD");
+    }
+
+    @Test
+    public void ibmXtAssemblesAndRuns8086Source() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        writeSource("video.asm", "org 100h\n"
+                + "videoWord dw 1f41h\n"
+                + "start: mov dx, 3d8h\n"
+                + "mov al, 9\nout dx, al\n"
+                + "mov ax, 0b800h\n"
+                + "mov es, ax\n"
+                + "mov ax, videoWord\n"
+                + "mov es:[0], ax\n"
+                + "cli\nhlt\nend start\n");
+
+        normal("--computer-name", IBM_XT, "--input-file", "video.asm",
+                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", file("device:pc-video.screenTextFileName", "screen.txt"));
+        assertTrue(console(), Files.readString(runDir.resolve("screen.txt")).startsWith("A"));
+        assertTrue(Files.isRegularFile(runDir.resolve("video.hex")));
+
+        Process launcher = new ProcessBuilder(installation.resolve("bin/as-8086").toString(),
+                "-o", "standalone.hex", "video.asm")
+                .directory(runDir.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        int exitCode = await(launcher);
+        assertEquals(console(), 0, exitCode);
+        assertArrayEquals(read("video.hex"), read("standalone.hex"));
+    }
+
+    private void checkFloppyBoot(String display, String imageKey) throws Exception {
+        String output = display + "-" + imageKey;
+        normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
+                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
+                "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
+                "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
+                "--set", file("device:pc-video.screenTextFileName", output + ".txt"),
+                "--set", file("device:pc-video.screenFileName", output + ".png"));
+        List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
+        assertEquals("XT POST", screen.get(0));
+        assertEquals("FLOPPY BOOT!", screen.get(1));
+        BufferedImage image = ImageIO.read(runDir.resolve(output + ".png").toFile());
+        assertEquals(display.equals("CGA") ? 640 : 720, image.getWidth());
+        boolean lit = false;
+        for (int y = 0; y < 14; y++) {
+            for (int x = 0; x < 60; x++) lit |= (image.getRGB(x, y) & 0xffffff) != 0;
+        }
+        assertTrue("POST text should light pixels on the display", lit);
+    }
+
+    @Test
+    public void ibmXtBootsTheSectorWrittenToTheFixedDiskBeforeRestart() throws Exception {
+        checkFixedDiskBoot(0);
+    }
+
+    @Test
+    public void ibmXtBootsTheSectorWrittenToTheSecondFixedDiskBeforeRestart() throws Exception {
+        checkFixedDiskBoot(1);
+    }
+
+    private void checkFixedDiskBoot(int drive) throws Exception {
+        byte[] fixture = xtFixture("fixed-rom", 8192, (byte) 0xff);
+        fixture[0x1fef] = (byte) (drive << 5);
+        Files.write(runDir.resolve("fixture.rom"), fixture);
+        byte[] optionRom = new byte[512];
+        // A one-block option ROM with RETF and a valid checksum enables the adapter.
+        byte[] optionHeader = {0x55, (byte) 0xaa, 1, (byte) 0xcb, 0x35};
+        System.arraycopy(optionHeader, 0, optionRom, 0, optionHeader.length);
+        Files.write(runDir.resolve("adapter.rom"), optionRom);
+        Path fixedDisk = Files.write(runDir.resolve("disk.img"), new byte[20808 * 512]);
+        Path otherDisk = Files.write(runDir.resolve("other.img"), new byte[20808 * 512]);
+
+        // The first guest writes its boot sector to a blank disk through the controller and DMA.
+        runFixedDiskFixture(drive, "first.txt", false);
+
+        assertEquals("FIXED DISK WRITTEN", Files.readAllLines(runDir.resolve("first.txt")).get(0));
+        try (var image = Files.newInputStream(fixedDisk)) {
+            byte[] bootSector = image.readNBytes(512);
+            assertEquals("First boot signature byte", 0x55, bootSector[510] & 0xff);
+            assertEquals("Second boot signature byte", 0xaa, bootSector[511] & 0xff);
+        }
+
+        // The next process must load and execute that sector from the same, now protected image.
+        runFixedDiskFixture(drive, "second.txt", true);
+
+        assertEquals("FIXED DISK BOOT", Files.readAllLines(runDir.resolve("second.txt")).get(0));
+        try (var image = Files.newInputStream(otherDisk)) {
+            assertArrayEquals(new byte[512], image.readNBytes(512));
+        }
+    }
+
+    private void runFixedDiskFixture(int drive, String screen, boolean writeProtected) throws Exception {
+        String driveSuffix = drive == 0 ? "" : "1";
+        String otherSuffix = drive == 0 ? "1" : "";
+        normal("--computer-name", IBM_XT,
+                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", file("device:pc-floppy.imageFileName", ""),
+                "--set", file("device:pc-disk.firmwareFileName", "adapter.rom"),
+                "--set", file("device:pc-disk.imageFileName" + driveSuffix, "disk.img"),
+                "--set", "device:pc-disk.readOnly" + driveSuffix + "=" + writeProtected,
+                "--set", file("device:pc-disk.imageFileName" + otherSuffix, "other.img"),
+                "--set", "device:pc-disk.readOnly" + otherSuffix + "=true",
+                "--set", file("device:pc-video.screenTextFileName", screen));
+    }
+
+    private byte[] xtFixture(String name, int size, byte fill) throws Exception {
+        byte[] image = new byte[size];
+        Arrays.fill(image, fill);
+        try (var input = getClass().getResourceAsStream("/ibm-xt/smoke-" + name + ".hex");
+             var lines = new BufferedReader(new InputStreamReader(input, StandardCharsets.US_ASCII))) {
+            int position = 0;
+            String line;
+            while ((line = lines.readLine()) != null) {
+                if (line.startsWith("#")) continue;
+                if (line.startsWith("@")) position = Integer.parseInt(line.substring(1), 16);
+                else for (String octet : line.split(" ")) image[position++] = (byte) Integer.parseInt(octet, 16);
+            }
+        }
+        return image;
     }
 
     private void assertPcmSignal(String file) throws Exception {

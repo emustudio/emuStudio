@@ -1,0 +1,206 @@
+name = "IBM PC/XT (5160)"
+
+[COMPILER]
+    schemaPoint = "100,560"
+    path = "as-8086.jar"
+    name = "as-8086"
+    id = "550e350c-37da-4c94-98ae-f39c70eedb6f"
+    type = "COMPILER"
+    settings = {}
+
+[MEMORY]
+    schemaPoint = "100,240"
+    path = "byte-mem.jar"
+    name = "byte-mem"
+    id = "b328217a-a415-4967-853b-57adf1bfab9b"
+    type = "MEMORY"
+
+    [MEMORY.settings]
+        size = "1M"
+
+[CPU]
+    schemaPoint = "520,240"
+    path = "i8086-cpu.jar"
+    name = "i8086-cpu"
+    id = "78a66dc6-6073-4827-b332-0ef765f82316"
+    type = "CPU"
+
+    [CPU.settings]
+        model = "8088"
+        frequency_khz = 4773
+
+[[DEVICE]]
+    schemaPoint = "100,80"
+    path = "pc-pic.jar"
+    name = "pc-pic"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    type = "DEVICE"
+    settings = {}
+
+[[DEVICE]]
+    schemaPoint = "100,400"
+    path = "pc-pit.jar"
+    name = "pc-pit"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
+    type = "DEVICE"
+    settings = {}
+
+[[DEVICE]]
+    schemaPoint = "310,80"
+    path = "pc-dma.jar"
+    name = "pc-dma"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+    type = "DEVICE"
+    settings = {}
+
+[[DEVICE]]
+    schemaPoint = "520,80"
+    path = "pc-floppy.jar"
+    name = "pc-floppy"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        # A: uses the unsuffixed keys. B:, C:, and D: have separate media.
+        sectors = 720
+        imageFileName = ""
+        readOnly = true
+        sectorsB = 720
+        imageFileNameB = ""
+        readOnlyB = true
+        sectorsC = 720
+        imageFileNameC = ""
+        readOnlyC = true
+        sectorsD = 720
+        imageFileNameD = ""
+        readOnlyD = true
+
+[[DEVICE]]
+    schemaPoint = "520,400"
+    path = "pc-disk.jar"
+    name = "pc-disk"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        firmwareFileName = ""
+        sectors = 20808
+        imageFileName = ""
+        readOnly = false
+        sectors1 = 20808
+        imageFileName1 = ""
+        readOnly1 = false
+
+[[DEVICE]]
+    schemaPoint = "720,240"
+    path = "pc-video.jar"
+    name = "pc-video"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        display = "CGA"
+
+[[DEVICE]]
+    schemaPoint = "310,400"
+    path = "pc-speaker.jar"
+    name = "pc-speaker"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        enabled = true
+
+[[DEVICE]]
+    schemaPoint = "310,240"
+    path = "ibm-xt-board.jar"
+    name = "ibm-xt-board"
+    id = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        firmwareFileName = "xt-bios.bin"
+
+[[connections]]
+    bidirectional = false
+    from = "550e350c-37da-4c94-98ae-f39c70eedb6f"
+    to = "b328217a-a415-4967-853b-57adf1bfab9b"
+    points = ["50,560", "50,240"]
+
+[[connections]]
+    bidirectional = true
+    from = "b328217a-a415-4967-853b-57adf1bfab9b"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "78a66dc6-6073-4827-b332-0ef765f82316"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+    points = []
