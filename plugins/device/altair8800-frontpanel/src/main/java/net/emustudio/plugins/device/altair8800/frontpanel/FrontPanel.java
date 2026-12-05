@@ -16,16 +16,20 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 final class FrontPanel {
+    private static final Color CASE_COLOR = new Color(0x39749B);
+    private static final Color FACE_COLOR = new Color(0x232424);
+    private static final Color LETTERING_COLOR = new Color(0xF5EFE1);
+    private static final Color LIT_LAMP_COLOR = new Color(0xC42728);
+    private static final Color UNLIT_LAMP_COLOR = new Color(0x5D2727);
+
     private final GUI gui;
     private final JPanel component;
     private final MachineControl control;
     private final Bus8080 bus;
     private final DeviceImpl device;
-    private final Theme theme;
     private final JLabel[] address = new JLabel[16];
     private final JLabel[] data = new JLabel[8];
     private final EnumMap<Signal, JLabel> status = new EnumMap<>(Signal.class);
@@ -43,23 +47,19 @@ final class FrontPanel {
     private final JButton depositNext;
     private final JToggleButton power;
     private final JLabel waitLamp;
-    private final JLabel resetLamp;
     private boolean powered = true;
     private boolean commandPending;
-    private long resetUntil = System.nanoTime();
 
-    FrontPanel(GUI gui, MachineControl control, Bus8080 bus, DeviceImpl device, Theme theme) {
+    FrontPanel(GUI gui, MachineControl control, Bus8080 bus, DeviceImpl device) {
         this.gui = gui;
         this.control = control;
         this.bus = bus;
         this.device = device;
-        this.theme = theme;
         litLamp = new LampIcon(true);
         unlitLamp = new LampIcon(false);
         waitLamp = lamp();
-        resetLamp = theme == Theme.STYLIZED ? lamp() : null;
         message = gui.label(" ");
-        message.setForeground(theme.lettering);
+        message.setForeground(LETTERING_COLOR);
 
         power = new JToggleButton("Power", true);
         power.addActionListener(event -> {
@@ -75,11 +75,10 @@ final class FrontPanel {
         depositNext = button("Deposit next", () -> deposit(1));
 
         component = gui.panel("insets 15, fill", "[grow,fill]", "[grow,fill]");
-        component.setBackground(theme.caseColor);
+        component.setBackground(CASE_COLOR);
         JPanel face = gui.panel("insets 17 14 13 14, gap 0 6, wrap 1", "[grow,fill]", "");
-        face.setBackground(theme.face);
+        face.setBackground(FACE_COLOR);
         component.add(face);
-        if (theme == Theme.STYLIZED) face.add(stylizedTitle());
 
         JPanel topLamps = grid(2);
         topLamps.add(statusLamps());
@@ -97,7 +96,7 @@ final class FrontPanel {
         face.add(addressLamps);
         face.add(commandSwitches());
         face.add(message);
-        if (theme == Theme.ORIGINAL) face.add(originalNameplate());
+        face.add(nameplate());
 
         Timer timer = new Timer(32, event -> refresh());
         component.addHierarchyListener(event -> {
@@ -117,14 +116,7 @@ final class FrontPanel {
         return component;
     }
 
-    private JLabel stylizedTitle() {
-        JLabel title = gui.labelBold("MITS  ALTAIR 8800");
-        title.setForeground(theme.lettering);
-        title.setFont(title.getFont().deriveFont(22f));
-        return title;
-    }
-
-    private JLabel originalNameplate() {
+    private JLabel nameplate() {
         JLabel nameplate = new JLabel(GUI.loadIcon("altair-8800-nameplate.png", FrontPanel.class));
         nameplate.getAccessibleContext().setAccessibleName("MITS Altair 8800 Computer");
         nameplate.setOpaque(true);
@@ -143,13 +135,9 @@ final class FrontPanel {
     }
 
     private JPanel controlLamps() {
-        JPanel lamps = grid(resetLamp == null ? 2 : 4);
+        JPanel lamps = grid(2);
         lamps.add(group("WAIT", waitLamp));
         lamps.add(group("HLDA", lamp()));
-        if (resetLamp != null) {
-            lamps.add(group("RESET", resetLamp));
-            lamps.add(group("HOLD", lamp()));
-        }
         return group("Control", lamps);
     }
 
@@ -221,7 +209,6 @@ final class FrontPanel {
     }
 
     private CompletableFuture<?> resetCpu() {
-        resetUntil = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(180);
         return control.resetCpuOnly(0);
     }
 
@@ -264,7 +251,6 @@ final class FrontPanel {
         renderBits(data, sample.data);
         status.forEach((signal, lamp) -> setLit(lamp, sample.isAsserted(signal)));
         setLit(waitLamp, !running);
-        if (resetLamp != null) setLit(resetLamp, System.nanoTime() - resetUntil < 0);
         power.setSelected(powered);
         power.setEnabled(ready);
         run.setEnabled(canExecute);
@@ -299,7 +285,7 @@ final class FrontPanel {
         JPanel group = gui.panel("insets 0, gap 0, wrap 1", "[grow,fill]", "[top][grow,fill]");
         group.setOpaque(false);
         JLabel caption = gui.label(name);
-        caption.setForeground(theme.lettering);
+        caption.setForeground(LETTERING_COLOR);
         caption.setHorizontalAlignment(SwingConstants.CENTER);
         if (content instanceof JLabel) caption.setLabelFor(content);
         group.add(caption);
@@ -324,30 +310,7 @@ final class FrontPanel {
         return panel;
     }
 
-    enum Theme {
-        ORIGINAL(0x39749B, 0x232424, 0xF5EFE1, 0xC42728, 0x5D2727),
-        STYLIZED(0x101923, 0x213040, 0xE2EBF5, 0xFFC356, 0x614A32);
-
-        final Color caseColor;
-        final Color face;
-        final Color lettering;
-        final Color lit;
-        final Color unlit;
-
-        Theme(int caseColor, int face, int lettering, int lit, int unlit) {
-            this.caseColor = new Color(caseColor);
-            this.face = new Color(face);
-            this.lettering = new Color(lettering);
-            this.lit = new Color(lit);
-            this.unlit = new Color(unlit);
-        }
-
-        static Theme fromSetting(String name) {
-            return "stylized".equalsIgnoreCase(name) ? STYLIZED : ORIGINAL;
-        }
-    }
-
-    private final class LampIcon implements Icon {
+    private static final class LampIcon implements Icon {
         private final boolean lit;
 
         LampIcon(boolean lit) {
@@ -362,12 +325,12 @@ final class FrontPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(theme.caseColor.darker());
+                g.setColor(CASE_COLOR.darker());
                 g.fillOval(x, y, 16, 16);
-                g.setColor(lit ? theme.lit.brighter() : theme.unlit);
+                g.setColor(lit ? LIT_LAMP_COLOR.brighter() : UNLIT_LAMP_COLOR);
                 g.fillOval(x + 2, y + 2, 12, 12);
                 if (lit) {
-                    g.setColor(theme.lit.brighter().brighter());
+                    g.setColor(LIT_LAMP_COLOR.brighter().brighter());
                     g.fillOval(x + 4, y + 4, 5, 5);
                 }
             } finally {

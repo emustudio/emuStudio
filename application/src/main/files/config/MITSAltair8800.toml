@@ -170,9 +170,6 @@ name = "altair8800-frontpanel"
 id = "f8c460a5-75a1-4633-98be-28dc161b3d60"
 type = "DEVICE"
 
-[DEVICE.settings]
-theme = "original" # "original" or "stylized"
-
 [[connections]]
 bidirectional = true
 from = "14a9121e-348e-48d9-90ae-05a61b6ed8a8"
