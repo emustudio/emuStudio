@@ -8,16 +8,16 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.annotations.PluginRoot;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 
-import javax.swing.*;
-import java.awt.Font;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 @PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "Intel 8259A PIC",
         description = "Programmable interrupt controller for 808x and ISA computers.")
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final Pic8259 controller = new Pic8259();
+    private StatusDialog statusDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -45,48 +45,30 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
-    }
-
-    @Override
     public void showGUI(JFrame parent) {
-        if (parent != null && isGuiSupported()) {
-            showDetails(parent, "8259A PIC status", controller.snapshot(), true);
-        }
+        if (parent == null || !isGuiSupported()) return;
+        onEventThread(() -> {
+            if (statusDialog == null) {
+                statusDialog = new StatusDialog(parent, applicationApi.getGUI(), controller);
+            }
+            statusDialog.setVisible(true);
+            statusDialog.toFront();
+        });
     }
 
     @Override
-    public void showSettings(JFrame parent) {
-        if (isShowSettingsSupported()) {
-            showDetails(parent, "8259A PIC configuration",
-                    "The guest sets the vector base and interrupt mask. The PC/XT uses one edge-triggered controller with eight interrupt lines.", false);
-        }
+    public void destroy() {
+        if (!isGuiSupported()) return;
+        onEventThread(() -> {
+            if (statusDialog != null) {
+                statusDialog.dispose();
+                statusDialog = null;
+            }
+        });
     }
 
-    private void showDetails(JFrame parent, String title, String text, boolean registers) {
-        var gui = applicationApi.getGUI();
-        new DialogBase(parent, title, true) {
-            {
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                JTextArea details = gui.textAreaReadOnly(registers ? 6 : 3, 42);
-                details.setText(text);
-                details.setLineWrap(!registers);
-                details.setWrapStyleWord(true);
-                if (registers) details.setFont(new Font(Font.MONOSPACED, Font.PLAIN, details.getFont().getSize()));
-                details.getAccessibleContext().setAccessibleName(title);
-                JPanel panel = gui.panel("insets dialog, wrap", "[grow]", "");
-                panel.add(gui.scrollPane(details), "grow");
-                JButton close = gui.button("Close");
-                close.addActionListener(event -> dispose());
-                getRootPane().setDefaultButton(close);
-                panel.add(close, "align right");
-                return panel;
-            }
-        }.setVisible(true);
+    private static void onEventThread(Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) action.run();
+        else SwingUtilities.invokeLater(action);
     }
 }

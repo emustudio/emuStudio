@@ -4,6 +4,9 @@ package net.emustudio.plugins.device.pcpit;
 
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Three 8253 channels driven by the motherboard's PIT clock.
  */
@@ -13,18 +16,20 @@ final class Pit8253 implements PitContext {
         return "Intel 8253 PIT";
     }
 
-    String snapshot() {
-        StringBuilder text = new StringBuilder("Channel   Mode   Count\n");
-        for (int channel = 0; channel < counters.length; channel++) {
-            Counter counter = counters[channel];
-            text.append(String.format("   %d       %d    %04Xh%n", channel, counter.mode, counter.count()));
+    synchronized List<ChannelStatus> snapshot() {
+        List<ChannelStatus> channels = new ArrayList<>(counters.length);
+        for (Counter counter : counters) {
+            int mode = counter.mode;
+            boolean bcd = counter.bcd;
+            int count = counter.countValue();
+            channels.add(new ChannelStatus(mode, bcd, count, Counter.encodeCount(count, bcd)));
         }
-        return text.toString().stripTrailing();
+        return channels;
     }
 
     private final Counter[] counters = {new Counter(), new Counter(), new Counter()};
 
-    void reset() {
+    synchronized void reset() {
         for (int i = 0; i < 3; i++) counters[i].reset(i != 2);
     }
 
@@ -39,7 +44,7 @@ final class Pit8253 implements PitContext {
     }
 
     @Override
-    public void writeData(int port, Integer value) {
+    public synchronized void writeData(int port, Integer value) {
         if (port != 3) counters[port & 3].write(value);
         else if ((value >>> 6) < 3) counters[value >>> 6].configure(value);
     }
@@ -54,8 +59,24 @@ final class Pit8253 implements PitContext {
         return counters[channel].output();
     }
 
+    static final class ChannelStatus {
+        final int mode;
+        final boolean bcd;
+        final int count;
+        final int registerValue;
+
+        private ChannelStatus(int mode, boolean bcd, int count, int registerValue) {
+            this.mode = mode;
+            this.bcd = bcd;
+            this.count = count;
+            this.registerValue = registerValue;
+        }
+    }
+
     private static final class Counter {
-        private int mode, access, reload, remaining, latch, lower;
+        private int mode, access, reload, latch, lower;
+        // The GUI samples this while the emulation thread advances the timer.
+        private volatile int remaining;
         private boolean gate, bcd, haveLower, readUpper, armed, triggered;
 
         void reset(boolean gate) {
@@ -73,8 +94,8 @@ final class Pit8253 implements PitContext {
                 return;
             }
             access = format;
-            mode = (value >>> 1) & 7;
-            if (mode >= 6) mode -= 4;
+            int selectedMode = (value >>> 1) & 7;
+            mode = selectedMode >= 6 ? selectedMode - 4 : selectedMode;
             bcd = (value & 1) != 0;
             haveLower = readUpper = armed = triggered = false;
             latch = -1;
@@ -143,11 +164,19 @@ final class Pit8253 implements PitContext {
         }
 
         private int count() {
+            return encodeCount(countValue(), bcd);
+        }
+
+        private int countValue() {
             int value = Math.max(0, remaining);
             if (mode == 3) {
                 int half = reload / 2;
                 value = value > half ? value * 2 - reload : value * 2;
             }
+            return value;
+        }
+
+        private static int encodeCount(int value, boolean bcd) {
             if (!bcd) return value & 0xffff;
             int packed = 0;
             for (int i = 0; i < 4; i++) {

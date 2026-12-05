@@ -13,27 +13,40 @@ final class Pic8259 implements PicContext {
         return "Intel 8259A PIC";
     }
 
-    String snapshot() {
-        return String.format("Vector base        %02Xh%nRequest (IRR)      %02Xh%n"
-                + "Mask (IMR)         %02Xh%nIn service (ISR)   %02Xh", base, request, mask, service);
+    synchronized Status snapshot() {
+        return new Status(base, request, mask, service);
     }
 
     private int request, mask, service, base, phase, priority;
     private boolean single, icw4, autoEoi, rotateOnAutoEoi, readService, poll;
 
-    void reset() {
+    static final class Status {
+        final int vectorBase;
+        final int request;
+        final int mask;
+        final int inService;
+
+        private Status(int vectorBase, int request, int mask, int inService) {
+            this.vectorBase = vectorBase;
+            this.request = request;
+            this.mask = mask;
+            this.inService = inService;
+        }
+    }
+
+    synchronized void reset() {
         request = service = mask = phase = priority = 0;
         base = 8;
         single = icw4 = autoEoi = rotateOnAutoEoi = readService = poll = false;
     }
 
     @Override
-    public void raise(int irq) {
+    public synchronized void raise(int irq) {
         request |= 1 << irq;
     }
 
     @Override
-    public int acknowledge() {
+    public synchronized int acknowledge() {
         int irq = pending();
         if (irq < 0) return -1;
         request &= ~(1 << irq);
@@ -58,7 +71,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public Integer readData(int port) {
+    public synchronized Integer readData(int port) {
         if ((port & 1) != 0) return mask;
         if (poll) {
             poll = false;
@@ -69,7 +82,7 @@ final class Pic8259 implements PicContext {
     }
 
     @Override
-    public void writeData(int port, Integer value) {
+    public synchronized void writeData(int port, Integer value) {
         if ((port & 1) != 0) {
             switch (phase) {
                 case 2:
