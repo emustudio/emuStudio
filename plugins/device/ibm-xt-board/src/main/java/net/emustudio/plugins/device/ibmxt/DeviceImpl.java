@@ -132,6 +132,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
+    public void showGUI(JFrame parent) {
+        if (parent == null || !isGuiSupported() || board == null) return;
+        new StatusDialog(parent, applicationApi.getGUI(), loadedFirmware, cpu.getCPUFrequency(), board.snapshot())
+                .setVisible(true);
+    }
+
+    @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
         new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings).setVisible(true);
