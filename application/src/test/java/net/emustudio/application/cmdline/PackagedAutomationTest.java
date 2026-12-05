@@ -5,9 +5,13 @@ package net.emustudio.application.cmdline;
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileNotFoundAction;
 import com.electronwill.nightconfig.toml.TomlParser;
+import net.emustudio.application.gui.framework.DialogsNoGui;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.virtualcomputer.ContextPoolImpl;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -297,6 +301,54 @@ public class PackagedAutomationTest {
         rom[0x119] = 3;
         Files.write(runDir.resolve("fixture.rom"), rom);
         checkFloppyBoot("CGA", "imageFileNameD");
+    }
+
+    @Test
+    public void ibmXtStepsFromResetAndStopsAtPhysicalBreakpointsOnBothCpuModels() throws Exception {
+        Path rom = Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        Path floppy = Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        Path workingDirectory = Path.of(System.getProperty("user.dir"));
+        ConfigFiles.setBasePaths(installation, installation);
+        try {
+            for (String model : List.of("8088", "8086")) {
+                checkIbmXtDebugger(model, rom, floppy);
+            }
+        } finally {
+            ConfigFiles.setBasePaths(workingDirectory, workingDirectory);
+        }
+    }
+
+    private void checkIbmXtDebugger(String model, Path rom, Path floppy) throws Exception {
+        try (ComputerConfig config = ComputerConfig.loadForAutomation(installation.resolve("config/IBMPCXT5160.toml"))) {
+            config.getCPU().orElseThrow().getPluginSettings().set("model", model);
+            config.getDevices().stream().filter(device -> device.getPluginName().equals("ibm-xt-board"))
+                    .findFirst().orElseThrow().getPluginSettings().set("firmwareFileName", rom.toString());
+            config.getDevices().stream().filter(device -> device.getPluginName().equals("pc-floppy"))
+                    .findFirst().orElseThrow().getPluginSettings().set("imageFileName", floppy.toString());
+
+            try (var computer = Utils.loadComputer(new AppSettings(Config.inMemory(), false), config,
+                    new DialogsNoGui(), new ContextPoolImpl(Utils.EMUSTUDIO_ID), null)) {
+                var execution = computer.getExecution().orElseThrow();
+                var debugger = computer.getDebugger().orElseThrow();
+                assertEquals(model + " reset vector", 0xffff0, execution.getInstructionLocation());
+                execution.step().get(5, TimeUnit.SECONDS);
+                assertEquals(model + " ROM entry", 0xfe000, execution.getInstructionLocation());
+
+                int disketteHandler = 0xfe0dc; // FE00:00DC, the IRQ6 handler in smoke-rom.asm.
+                debugger.setBreakpoint(disketteHandler, true).get(5, TimeUnit.SECONDS);
+                execution.start().get(5, TimeUnit.SECONDS);
+                assertEquals(CPU.RunState.STATE_STOPPED_BREAK, execution.runCompletion().get(5, TimeUnit.SECONDS));
+                assertEquals(model + " floppy interrupt", disketteHandler, execution.getInstructionLocation());
+                execution.step().get(5, TimeUnit.SECONDS);
+                assertEquals(model + " step past breakpoint", disketteHandler + 1, execution.getInstructionLocation());
+
+                debugger.setBreakpoint(disketteHandler, false).get(5, TimeUnit.SECONDS);
+                debugger.setBreakpoint(0x7c00, true).get(5, TimeUnit.SECONDS);
+                execution.start().get(5, TimeUnit.SECONDS);
+                assertEquals(CPU.RunState.STATE_STOPPED_BREAK, execution.runCompletion().get(5, TimeUnit.SECONDS));
+                assertEquals(model + " boot sector in RAM", 0x7c00, execution.getInstructionLocation());
+            }
+        }
     }
 
     @Test
