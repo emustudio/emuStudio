@@ -1,0 +1,366 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+root instruction;
+
+# One or more legacy prefixes precede the opcode. Operand display uses the CPU's
+# segment and effective-address rules after this grammar validates the encoding.
+instruction =
+  0x26 instruction | 0x2E instruction | 0x36 instruction | 0x3E instruction |
+  0xF0 instruction | 0xF2 instruction | 0xF3 instruction |
+  "ADD":       0x00 modrm |
+  "ADD":       0x01 modrm |
+  "ADD":       0x02 modrm |
+  "ADD":       0x03 modrm |
+  "ADD":       0x04 octet |
+  "ADD":       0x05 word |
+  "PUSH":      0x06 |
+  "POP":       0x07 |
+  "OR":        0x08 modrm |
+  "OR":        0x09 modrm |
+  "OR":        0x0A modrm |
+  "OR":        0x0B modrm |
+  "OR":        0x0C octet |
+  "OR":        0x0D word |
+  "PUSH":      0x0E |
+  "POP":       0x0F |
+  "ADC":       0x10 modrm |
+  "ADC":       0x11 modrm |
+  "ADC":       0x12 modrm |
+  "ADC":       0x13 modrm |
+  "ADC":       0x14 octet |
+  "ADC":       0x15 word |
+  "PUSH":      0x16 |
+  "POP":       0x17 |
+  "SBB":       0x18 modrm |
+  "SBB":       0x19 modrm |
+  "SBB":       0x1A modrm |
+  "SBB":       0x1B modrm |
+  "SBB":       0x1C octet |
+  "SBB":       0x1D word |
+  "PUSH":      0x1E |
+  "POP":       0x1F |
+  "AND":       0x20 modrm |
+  "AND":       0x21 modrm |
+  "AND":       0x22 modrm |
+  "AND":       0x23 modrm |
+  "AND":       0x24 octet |
+  "AND":       0x25 word |
+  "DAA":       0x27 |
+  "SUB":       0x28 modrm |
+  "SUB":       0x29 modrm |
+  "SUB":       0x2A modrm |
+  "SUB":       0x2B modrm |
+  "SUB":       0x2C octet |
+  "SUB":       0x2D word |
+  "DAS":       0x2F |
+  "XOR":       0x30 modrm |
+  "XOR":       0x31 modrm |
+  "XOR":       0x32 modrm |
+  "XOR":       0x33 modrm |
+  "XOR":       0x34 octet |
+  "XOR":       0x35 word |
+  "AAA":       0x37 |
+  "CMP":       0x38 modrm |
+  "CMP":       0x39 modrm |
+  "CMP":       0x3A modrm |
+  "CMP":       0x3B modrm |
+  "CMP":       0x3C octet |
+  "CMP":       0x3D word |
+  "AAS":       0x3F |
+  "INC":       0x40 |
+  "INC":       0x41 |
+  "INC":       0x42 |
+  "INC":       0x43 |
+  "INC":       0x44 |
+  "INC":       0x45 |
+  "INC":       0x46 |
+  "INC":       0x47 |
+  "DEC":       0x48 |
+  "DEC":       0x49 |
+  "DEC":       0x4A |
+  "DEC":       0x4B |
+  "DEC":       0x4C |
+  "DEC":       0x4D |
+  "DEC":       0x4E |
+  "DEC":       0x4F |
+  "PUSH":      0x50 |
+  "PUSH":      0x51 |
+  "PUSH":      0x52 |
+  "PUSH":      0x53 |
+  "PUSH":      0x54 |
+  "PUSH":      0x55 |
+  "PUSH":      0x56 |
+  "PUSH":      0x57 |
+  "POP":       0x58 |
+  "POP":       0x59 |
+  "POP":       0x5A |
+  "POP":       0x5B |
+  "POP":       0x5C |
+  "POP":       0x5D |
+  "POP":       0x5E |
+  "POP":       0x5F |
+  "JCC":       0110 condition(4) octet |
+  "JO":        0x70 octet |
+  "JNO":       0x71 octet |
+  "JB":        0x72 octet |
+  "JAE":       0x73 octet |
+  "JE":        0x74 octet |
+  "JNE":       0x75 octet |
+  "JBE":       0x76 octet |
+  "JA":        0x77 octet |
+  "JS":        0x78 octet |
+  "JNS":       0x79 octet |
+  "JP":        0x7A octet |
+  "JNP":       0x7B octet |
+  "JL":        0x7C octet |
+  "JGE":       0x7D octet |
+  "JLE":       0x7E octet |
+  "JG":        0x7F octet |
+  "ALU":       0x80 modrmByte |
+  "ALU":       0x81 modrmWord |
+  "ALU":       0x82 modrmByte |
+  "ALU":       0x83 modrmByte |
+  "TEST":      0x84 modrm |
+  "TEST":      0x85 modrm |
+  "XCHG":      0x86 modrm |
+  "XCHG":      0x87 modrm |
+  "MOV":       0x88 modrm |
+  "MOV":       0x89 modrm |
+  "MOV":       0x8A modrm |
+  "MOV":       0x8B modrm |
+  "MOV":       0x8C modrm |
+  "LEA":       0x8D modrm |
+  "MOV":       0x8E modrm |
+  "POP":       0x8F modrm |
+  "NOP":       0x90 |
+  "XCHG":      0x91 |
+  "XCHG":      0x92 |
+  "XCHG":      0x93 |
+  "XCHG":      0x94 |
+  "XCHG":      0x95 |
+  "XCHG":      0x96 |
+  "XCHG":      0x97 |
+  "CBW":       0x98 |
+  "CWD":       0x99 |
+  "CALL":      0x9A dword |
+  "WAIT":      0x9B |
+  "PUSHF":     0x9C |
+  "POPF":      0x9D |
+  "SAHF":      0x9E |
+  "LAHF":      0x9F |
+  "MOV":       0xA0 word |
+  "MOV":       0xA1 word |
+  "MOV":       0xA2 word |
+  "MOV":       0xA3 word |
+  "MOVSB":     0xA4 |
+  "MOVSW":     0xA5 |
+  "CMPSB":     0xA6 |
+  "CMPSW":     0xA7 |
+  "TEST":      0xA8 octet |
+  "TEST":      0xA9 word |
+  "STOSB":     0xAA |
+  "STOSW":     0xAB |
+  "LODSB":     0xAC |
+  "LODSW":     0xAD |
+  "SCASB":     0xAE |
+  "SCASW":     0xAF |
+  "MOV":       0xB0 octet |
+  "MOV":       0xB1 octet |
+  "MOV":       0xB2 octet |
+  "MOV":       0xB3 octet |
+  "MOV":       0xB4 octet |
+  "MOV":       0xB5 octet |
+  "MOV":       0xB6 octet |
+  "MOV":       0xB7 octet |
+  "MOV":       0xB8 word |
+  "MOV":       0xB9 word |
+  "MOV":       0xBA word |
+  "MOV":       0xBB word |
+  "MOV":       0xBC word |
+  "MOV":       0xBD word |
+  "MOV":       0xBE word |
+  "MOV":       0xBF word |
+  "RET":       0xC0 word |
+  "RET":       0xC1 |
+  "RET":       0xC2 word |
+  "RET":       0xC3 |
+  "LES":       0xC4 modrm |
+  "LDS":       0xC5 modrm |
+  "MOV":       0xC6 modrmByte |
+  "MOV":       0xC7 modrmWord |
+  "RETF":      0xC8 word |
+  "RETF":      0xC9 |
+  "RETF":      0xCA word |
+  "RETF":      0xCB |
+  "INT":       0xCC |
+  "INT":       0xCD octet |
+  "INTO":      0xCE |
+  "IRET":      0xCF |
+  "SHIFT":     0xD0 modrm |
+  "SHIFT":     0xD1 modrm |
+  "SHIFT":     0xD2 modrm |
+  "SHIFT":     0xD3 modrm |
+  "AAM":       0xD4 octet |
+  "AAD":       0xD5 octet |
+  "SALC":      0xD6 |
+  "XLAT":      0xD7 |
+  "ESC":       0xD8 modrm |
+  "ESC":       0xD9 modrm |
+  "ESC":       0xDA modrm |
+  "ESC":       0xDB modrm |
+  "ESC":       0xDC modrm |
+  "ESC":       0xDD modrm |
+  "ESC":       0xDE modrm |
+  "ESC":       0xDF modrm |
+  "LOOPNE":    0xE0 octet |
+  "LOOPE":     0xE1 octet |
+  "LOOP":      0xE2 octet |
+  "JCXZ":      0xE3 octet |
+  "IN":        0xE4 octet |
+  "IN":        0xE5 octet |
+  "OUT":       0xE6 octet |
+  "OUT":       0xE7 octet |
+  "CALL":      0xE8 word |
+  "JMP":       0xE9 word |
+  "JMP":       0xEA dword |
+  "JMP":       0xEB octet |
+  "IN":        0xEC |
+  "IN":        0xED |
+  "OUT":       0xEE |
+  "OUT":       0xEF |
+  "HLT":       0xF4 |
+  "CMC":       0xF5 |
+  "UNARY":     0xF6 unaryByte |
+  "UNARY":     0xF7 unaryWord |
+  "CLC":       0xF8 |
+  "STC":       0xF9 |
+  "CLI":       0xFA |
+  "STI":       0xFB |
+  "CLD":       0xFC |
+  "STD":       0xFD |
+  "INC/DEC":   0xFE modrm |
+  "CONTROL":   0xFF modrm;
+
+# The first mode's r/m 110 encodes a direct 16-bit address.
+modrm =
+  00 selector(3) 0 rm2(2) |
+  00 selector(3) 10 rm1(1) |
+  00 selector(3) 110 word(16) |
+  00 selector(3) 111 |
+  01 selector(3) rm3(3) octet(8) |
+  10 selector(3) rm3(3) word(16) |
+  11 selector(3) rm3(3);
+
+modrmByte =
+  00 selector(3) 0 rm2(2) octet(8) |
+  00 selector(3) 10 rm1(1) octet(8) |
+  00 selector(3) 110 word(16) octet(8) |
+  00 selector(3) 111 octet(8) |
+  01 selector(3) rm3(3) octet(8) octet(8) |
+  10 selector(3) rm3(3) word(16) octet(8) |
+  11 selector(3) rm3(3) octet(8);
+
+modrmWord =
+  00 selector(3) 0 rm2(2) word(16) |
+  00 selector(3) 10 rm1(1) word(16) |
+  00 selector(3) 110 word(16) word(16) |
+  00 selector(3) 111 word(16) |
+  01 selector(3) rm3(3) octet(8) word(16) |
+  10 selector(3) rm3(3) word(16) word(16) |
+  11 selector(3) rm3(3) word(16);
+
+unaryByte =
+  00 00 testBit(1) 0 rm2(2) octet(8) |
+  00 00 testBit(1) 10 rm1(1) octet(8) |
+  00 00 testBit(1) 110 word(16) octet(8) |
+  00 00 testBit(1) 111 octet(8) |
+  01 00 testBit(1) rm3(3) octet(8) octet(8) |
+  10 00 testBit(1) rm3(3) word(16) octet(8) |
+  11 00 testBit(1) rm3(3) octet(8) |
+  00 01 testBit(1) 0 rm2(2) |
+  00 01 testBit(1) 10 rm1(1) |
+  00 01 testBit(1) 110 word(16) |
+  00 01 testBit(1) 111 |
+  01 01 testBit(1) rm3(3) octet(8) |
+  10 01 testBit(1) rm3(3) word(16) |
+  11 01 testBit(1) rm3(3) |
+  00 1 rm2(2) 0 rm2(2) |
+  00 1 rm2(2) 10 rm1(1) |
+  00 1 rm2(2) 110 word(16) |
+  00 1 rm2(2) 111 |
+  01 1 rm2(2) rm3(3) octet(8) |
+  10 1 rm2(2) rm3(3) word(16) |
+  11 1 rm2(2) rm3(3);
+
+unaryWord =
+  00 00 testBit(1) 0 rm2(2) word(16) |
+  00 00 testBit(1) 10 rm1(1) word(16) |
+  00 00 testBit(1) 110 word(16) word(16) |
+  00 00 testBit(1) 111 word(16) |
+  01 00 testBit(1) rm3(3) octet(8) word(16) |
+  10 00 testBit(1) rm3(3) word(16) word(16) |
+  11 00 testBit(1) rm3(3) word(16) |
+  00 01 testBit(1) 0 rm2(2) |
+  00 01 testBit(1) 10 rm1(1) |
+  00 01 testBit(1) 110 word(16) |
+  00 01 testBit(1) 111 |
+  01 01 testBit(1) rm3(3) octet(8) |
+  10 01 testBit(1) rm3(3) word(16) |
+  11 01 testBit(1) rm3(3) |
+  00 1 rm2(2) 0 rm2(2) |
+  00 1 rm2(2) 10 rm1(1) |
+  00 1 rm2(2) 110 word(16) |
+  00 1 rm2(2) 111 |
+  01 1 rm2(2) rm3(3) octet(8) |
+  10 1 rm2(2) rm3(3) word(16) |
+  11 1 rm2(2) rm3(3);
+
+selector = selector: selector(3);
+rm3 = rm3: rm3(3);
+rm2 = rm2: rm2(2);
+rm1 = rm1: rm1(1);
+testBit = testBit: testBit(1);
+octet = octet: octet(8);
+word = word: word(16);
+dword = dword: dword(32);
+
+%%
+"%s" = instruction;
+# Operand presentation uses the captured encoding for segment overrides and ModR/M.
+"%s" = instruction dword;
+"%s" = instruction octet rm1 selector;
+"%s" = instruction octet rm1 testBit;
+"%s" = instruction octet rm2 rm3;
+"%s" = instruction octet rm2 selector;
+"%s" = instruction octet rm2 testBit;
+"%s" = instruction octet rm3 selector word;
+"%s" = instruction octet rm3 selector;
+"%s" = instruction octet rm3 testBit word;
+"%s" = instruction octet rm3 testBit;
+"%s" = instruction octet selector word;
+"%s" = instruction octet selector;
+"%s" = instruction octet testBit word;
+"%s" = instruction octet testBit;
+"%s" = instruction octet;
+"%s" = instruction rm1 rm2;
+"%s" = instruction rm1 selector word;
+"%s" = instruction rm1 selector;
+"%s" = instruction rm1 testBit word;
+"%s" = instruction rm1 testBit;
+"%s" = instruction rm2 rm3 word;
+"%s" = instruction rm2 rm3;
+"%s" = instruction rm2 selector word;
+"%s" = instruction rm2 selector;
+"%s" = instruction rm2 testBit word;
+"%s" = instruction rm2 testBit;
+"%s" = instruction rm2 word;
+"%s" = instruction rm2;
+"%s" = instruction rm3 selector word;
+"%s" = instruction rm3 selector;
+"%s" = instruction rm3 testBit word;
+"%s" = instruction rm3 testBit;
+"%s" = instruction selector word;
+"%s" = instruction selector;
+"%s" = instruction testBit word;
+"%s" = instruction testBit;
+"%s" = instruction word;
