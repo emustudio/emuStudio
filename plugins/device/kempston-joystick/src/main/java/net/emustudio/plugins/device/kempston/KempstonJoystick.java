@@ -214,7 +214,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(label);
             panel.add(field, "growx, wrap");
         }
-        String title = "Kempston keys";
+        String title = "Kempston Joystick Settings";
         return new DialogBase(parent, title, false) {
             {
                 buildContent();
