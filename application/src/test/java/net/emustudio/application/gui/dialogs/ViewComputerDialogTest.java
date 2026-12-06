@@ -92,7 +92,7 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
 
                 runOnEdt(() -> {
                     Schema expected = new Schema(config, appSettings);
-                    expected.getAllElements().get(0).setDescriptorTitle("Intel 8080 CPU", false);
+                    expected.getAllElements().get(0).setDescriptorTitle("8080 CPU", false);
                     expected.getAllElements().get(1).setDescriptorTitle("PC Speaker", false);
                     assertArrayEquals(schemaPixels(new SchemaPreviewPanel(expected, dialogs)), schemaPixels(preview));
                 });

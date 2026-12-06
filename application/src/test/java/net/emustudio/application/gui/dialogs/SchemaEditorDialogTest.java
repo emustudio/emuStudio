@@ -110,12 +110,12 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             select(dialog, dcdd);
             triggerButton(findButton(dialog, "Find provider…"));
             setText(search, "88-4pio");
-            TreePath unknown = treeItem(tree, "MITS 88-PIO / 88-4PIO");
+            TreePath unknown = treeItem(tree, "88-PIO/4PIO");
             assertTrue(onEdt(() -> render(tree, unknown).isEnabled()));
             assertTrue(onEdt(() -> ((JLabel) render(tree, unknown)).getText().contains("Unverified")));
             runOnEdt(() -> tree.setSelectionPath(unknown));
             setText(search, "8080");
-            TreePath match = treeItem(tree, "Intel 8080 CPU");
+            TreePath match = treeItem(tree, "8080 CPU");
             assertTrue(onEdt(() -> render(tree, match).isEnabled()));
             runOnEdt(() -> tree.setSelectionPath(match));
             click(dialog, 365, 240);
@@ -131,7 +131,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
                 assertEquals(List.of("From", "To", "Both?", "Actions"), List.of(connections.getColumnName(0),
                         connections.getColumnName(1), connections.getColumnName(2), connections.getColumnName(3)));
                 assertEquals("MITS 88-DCDD", connections.getValueAt(0, 0));
-                assertEquals("Intel 8080 CPU", connections.getValueAt(0, 1));
+                assertEquals("8080 CPU", connections.getValueAt(0, 1));
                 assertEquals(Boolean.FALSE, connections.getValueAt(0, 2));
                 var button = (JButton) connections.prepareRenderer(connections.getCellRenderer(0, 3), 0, 3);
                 assertNotNull(button.getIcon());
@@ -139,7 +139,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
                 assertEquals("Delete this connection", button.getToolTipText());
             });
             findComponent(dialog, JTextArea.class,
-                    text -> text.getText().equals("Context8080 (first accessible) → Intel 8080 CPU"));
+                    text -> text.getText().equals("Context8080 (first accessible) → 8080 CPU"));
             clickCell(connections, 0, 2);
             assertTrue(onEdt(() -> schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId())));
 
@@ -149,7 +149,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             assertTrue(schema.getConnectionLines().isEmpty());
             triggerButton(findButton(dialog, "Apply connection"));
             findComponent(dialog, JTextArea.class,
-                    text -> text.getText().equals("Context8080 (first accessible) → Intel 8080 CPU"));
+                    text -> text.getText().equals("Context8080 (first accessible) → 8080 CPU"));
         }
     }
 
@@ -318,7 +318,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             assertEquals("Plugin unavailable", missing.displayTitle());
             setText(findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName())), "8080");
             JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
-            TreePath replacement = treeItem(tree, "Intel 8080 CPU");
+            TreePath replacement = treeItem(tree, "8080 CPU");
             runOnEdt(() -> tree.setSelectionPath(replacement));
             click(dialog, 300, 240);
             triggerButton(findButton(dialog, "Save & Close"));

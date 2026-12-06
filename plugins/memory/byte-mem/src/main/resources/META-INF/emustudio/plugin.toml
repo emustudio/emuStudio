@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.memory.bytemem.MemoryImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "memory"
-title = "Byte-cell based operating memory"
+title = "Byte memory"
 description = "Provides byte-addressable memory for computers such as the Altair and ZX Spectrum. Configure memory banks and read-only regions, load binary images, or inspect and edit bytes in the memory window."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/byte-mem"
 
