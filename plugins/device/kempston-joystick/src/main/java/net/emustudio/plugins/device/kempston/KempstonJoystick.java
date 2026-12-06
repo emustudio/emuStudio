@@ -156,9 +156,11 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
                 }
             };
             toggleJoystick.putValue(Action.SMALL_ICON, JOYSTICK_ICON);
-            toggleJoystick.putValue(Action.SHORT_DESCRIPTION, "Toggle Kempston joystick");
+            toggleJoystick.putValue(Action.SHORT_DESCRIPTION, "Enable joystick");
             JButton mode = gui.toolbarButton(toggleJoystick);
             mode.setModel(new JToggleButton.ToggleButtonModel());
+            mode.addItemListener(event -> toggleJoystick.putValue(Action.SHORT_DESCRIPTION,
+                    mode.isSelected() ? "Disable joystick" : "Enable joystick"));
             mode.setFocusable(false);
             display.addWindowFocusListener(new WindowAdapter() {
                 @Override

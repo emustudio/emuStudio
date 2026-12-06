@@ -80,12 +80,14 @@ public class KempstonJoystickTest {
                 AbstractButton toggle = buttons[0];
                 assertTrue(toggle.getText() == null || toggle.getText().isEmpty());
                 assertNotNull(toggle.getIcon());
-                assertEquals("Toggle Kempston joystick", toggle.getToolTipText());
                 assertFalse(toggle.isSelected());
+                assertEquals("Enable joystick", toggle.getToolTipText());
                 toggle.doClick(0);
                 assertTrue(toggle.isSelected());
+                assertEquals("Disable joystick", toggle.getToolTipText());
                 toggle.doClick(0);
                 assertFalse(toggle.isSelected());
+                assertEquals("Enable joystick", toggle.getToolTipText());
                 verify(display, releaseKeyboard);
             });
         } finally {
