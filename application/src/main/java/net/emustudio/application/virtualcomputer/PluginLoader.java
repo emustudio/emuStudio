@@ -49,18 +49,6 @@ public class PluginLoader {
             PLUGIN_TYPE.DEVICE, Device.class
     );
 
-    /**
-     * Check if provided class meets plugin requirements.
-     *
-     * @param pluginClass the main class of the plugin
-     * @return true if the class meets plugin requirements; false otherwise
-     */
-    static boolean isLoadablePlugin(Class<?> pluginClass) {
-        Objects.requireNonNull(pluginClass);
-
-        return !Modifier.isAbstract(pluginClass.getModifiers()) && Plugin.class.isAssignableFrom(pluginClass);
-    }
-
     static Class<? extends Plugin> pluginInterface(PLUGIN_TYPE type) {
         return INTERFACES.get(type);
     }
@@ -81,8 +69,9 @@ public class PluginLoader {
     public LoadResult loadPlugins(List<File> pluginFiles) throws IOException, InvalidPluginException {
         Objects.requireNonNull(pluginFiles);
 
+        Set<File> selectedPlugins = new LinkedHashSet<>(pluginFiles);
         Deque<Path> pending = new ArrayDeque<>();
-        pluginFiles.forEach(file -> pending.add(file.toPath().toAbsolutePath().normalize()));
+        selectedPlugins.forEach(file -> pending.add(file.toPath().toAbsolutePath().normalize()));
         Set<Path> classpath = new LinkedHashSet<>();
         while (!pending.isEmpty()) {
             Path plugin = pending.remove();
@@ -100,7 +89,7 @@ public class PluginLoader {
 
         try {
             Map<File, LoadedPlugin> plugins = new LinkedHashMap<>();
-            for (File pluginFile : new LinkedHashSet<>(pluginFiles)) {
+            for (File pluginFile : selectedPlugins) {
                 try (JarFile jar = new JarFile(pluginFile)) {
                     PluginDescriptor descriptor = PluginDescriptor.read(jar);
                     var root = findMainClass(pluginsClassLoader, jar, descriptor);
@@ -143,11 +132,7 @@ public class PluginLoader {
 
             List<Path> dependencies = new ArrayList<>();
             for (String declaration : declared.strip().split("\\s+")) {
-                Path dependency = resolveDependency(plugin, declaration);
-                if (!Files.isRegularFile(dependency)) {
-                    throw new InvalidPluginException("Plugin " + plugin + " requires missing artifact " + dependency);
-                }
-                dependencies.add(dependency);
+                dependencies.add(resolveDependency(plugin, declaration));
             }
             return dependencies;
         }
@@ -164,7 +149,11 @@ public class PluginLoader {
         } catch (IllegalArgumentException invalidType) {
             throw new InvalidPluginException("Plugin " + plugin + " declares an unknown dependency type: " + declaration);
         }
-        return ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
+        Path dependency = ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
+        if (!Files.isRegularFile(dependency)) {
+            throw new InvalidPluginException("Plugin " + plugin + " requires missing artifact " + dependency);
+        }
+        return dependency;
     }
 
     private Class<? extends Plugin> findMainClass(URLClassLoader classLoader, JarFile jar, PluginDescriptor descriptor)
@@ -181,12 +170,12 @@ public class PluginLoader {
                 throw new InvalidPluginException(jar.getName() + ": " + className + " is shadowed by another JAR");
             }
             Class<? extends Plugin> expected = pluginInterface(descriptor.type());
-            if (!Modifier.isPublic(pluginClass.getModifiers()) || !isLoadablePlugin(pluginClass)
-                    || !expected.isAssignableFrom(pluginClass)) {
+            int modifiers = pluginClass.getModifiers();
+            if (!Modifier.isPublic(modifiers) || Modifier.isAbstract(modifiers) || !expected.isAssignableFrom(pluginClass)) {
                 throw new InvalidPluginException(jar.getName() + ": " + className
                         + " must be a public, concrete implementation of " + expected.getName());
             }
-            var root = pluginClass.asSubclass(Plugin.class);
+            var root = pluginClass.asSubclass(expected);
             pluginConstructor(root);
             return root;
         } catch (NoSuchMethodException failure) {

@@ -2,18 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-/**
- * This class represents an exception that can be raised during PluginLoader.loadPlugin method if a main plugin class
- * does not meet requirements for plugin classes.
- */
+/** A plugin or its dependencies could not be validated or loaded. */
 public class InvalidPluginException extends Exception {
 
-    public InvalidPluginException(String cause) {
-        super(cause);
+    public InvalidPluginException(String message) {
+        super(message);
     }
 
-    public InvalidPluginException(String cause, Throwable e) {
-        super(cause, e);
+    public InvalidPluginException(String message, Throwable cause) {
+        super(message, cause);
     }
-
 }

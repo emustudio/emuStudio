@@ -308,8 +308,8 @@ public class SchemaEditorDialog extends DialogBase {
             detailsContents.add(settings, "growx");
             detailsContents.add(new JSeparator(), "gaptop 5");
             detailsContents.add(heading("Connections"));
-            descriptor.ifPresent(this::showLookups);
-            showWires();
+            var connections = showWires();
+            descriptor.ifPresent(value -> showLookups(value, connections));
         }
         detailsContents.revalidate();
         detailsContents.repaint();
@@ -319,7 +319,7 @@ public class SchemaEditorDialog extends DialogBase {
         return descriptor.provides().isEmpty() || descriptor.requires().isEmpty();
     }
 
-    private void showLookups(PluginDescriptor descriptor) {
+    private void showLookups(PluginDescriptor descriptor, Map<String, JPanel> connections) {
         if (hasDynamicContexts(descriptor)) {
             detailsContents.add(status(Status.UNVERIFIED), "gaptop 3");
             detailsContents.add(text("Context availability or lookups depend on how this plugin runs."));
@@ -329,23 +329,27 @@ public class SchemaEditorDialog extends DialogBase {
             if (requirement.optional() && check.status == Status.MISSING) {
                 continue;
             }
-            detailsContents.add(status(check.status), "gaptop 4");
-            detailsContents.add(text(requirement.lookupDescription() + " · " + check.reason));
+            JPanel report = check.provider == null ? detailsContents
+                    : connections.getOrDefault(check.provider.id, detailsContents);
             if (check.status == Status.MATCH) {
-                detailsContents.add(text("I/O port ownership is checked at startup."));
+                report.add(text(requirement.lookupDescription() + " → " + check.provider.title));
             } else {
-                offerProvider(new Lookup(selected, requirement));
+                report.add(status(check.status), "gaptop 4");
+                report.add(text(requirement.lookupDescription() + " · " + check.reason));
+                offerProvider(new Lookup(selected, requirement), report, connections);
             }
         }
     }
 
-    private void showWires() {
+    private Map<String, JPanel> showWires() {
+        Map<String, JPanel> connections = new HashMap<>();
         for (ConnectionLine line : schema.getConnectionLines()) {
             if (!line.containsElement(selected)) {
                 continue;
             }
-            detailsContents.add(text(line.from().displayTitle() + (line.isBidirectional() ? " ↔ " : " → ")
-                    + line.to().displayTitle()), "gaptop 3");
+            JPanel connection = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 2", "[0, grow, fill]", "[]"));
+            connection.add(text(line.from().displayTitle() + (line.isBidirectional() ? " ↔ " : " → ")
+                    + line.to().displayTitle()));
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 3, 0));
             JCheckBox direction = new JCheckBox("Both directions", line.isBidirectional());
             direction.setToolTipText("Allow each plugin to look up contexts owned by the other");
@@ -358,20 +362,27 @@ public class SchemaEditorDialog extends DialogBase {
                 schema.removeConnectionLine(line);
                 connectionsChanged();
             }));
-            detailsContents.add(actions);
+            connection.add(actions);
+            detailsContents.add(connection, "gaptop 3");
+
+            Element peer = line.from() == selected ? line.to() : line.from();
+            if (line.allowsLookup(selected.getPluginId(), peer.getPluginId())) {
+                connections.putIfAbsent(peer.getPluginId(), connection);
+            }
         }
+        return connections;
     }
 
-    private void offerProvider(Lookup lookup) {
+    private void offerProvider(Lookup lookup, JPanel report, Map<String, JPanel> connections) {
         if (preview != null && preview.lookup.same(lookup)) {
-            detailsContents.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.provider.displayTitle()));
+            report.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.provider.displayTitle()));
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
             actions.add(button("Apply connection", "Apply the previewed connection", this::applyPreview));
             actions.add(button("Cancel", "Cancel the connection preview", () -> {
                 clearPreview();
                 updateDetails();
             }));
-            detailsContents.add(actions);
+            report.add(actions);
             return;
         }
         List<Element> candidates = new ArrayList<>();
@@ -382,20 +393,22 @@ public class SchemaEditorDialog extends DialogBase {
             var result = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, node(provider));
             if (result.status == Status.MATCH) {
                 candidates.add(provider);
-            } else if (result.status == Status.MISMATCH && schema.allowsLookup(
-                    lookup.consumer.getPluginId(), provider.getPluginId())) {
-                detailsContents.add(text(result.reason));
+            } else if (result.status == Status.MISMATCH) {
+                JPanel connection = connections.get(provider.getPluginId());
+                if (connection != null) {
+                    connection.add(text(result.reason));
+                }
             }
         }
         if (candidates.isEmpty()) {
-            detailsContents.add(button("Find provider…", "Show library choices for this requirement", () -> findProvider(lookup)),
+            report.add(button("Find provider…", "Show library choices for this requirement", () -> findProvider(lookup)),
                     "align left");
         } else {
             JComboBox<String> choices = new JComboBox<>(candidates.stream().map(Element::displayTitle).toArray(String[]::new));
             if (candidates.size() > 1) {
-                detailsContents.add(choices, "growx");
+                report.add(choices, "growx");
             }
-            detailsContents.add(button("Preview connection", "Highlight the provider and preview the connection",
+            report.add(button("Preview connection", "Highlight the provider and preview the connection",
                     () -> preview(lookup, candidates.get(choices.getSelectedIndex()))), "align left");
         }
     }
@@ -621,7 +634,7 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private static JLabel status(Status status) {
-        String icon = status == Status.MATCH ? "✓ " : status == Status.UNVERIFIED ? "? " : "⚠ ";
+        String icon = status == Status.UNVERIFIED ? "? " : "⚠ ";
         return heading(icon + status.label());
     }
 

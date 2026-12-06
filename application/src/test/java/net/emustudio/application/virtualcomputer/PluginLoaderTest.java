@@ -6,9 +6,8 @@ import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.cpu.AbstractCPU;
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.Device;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -82,6 +81,17 @@ public class PluginLoaderTest {
     }
 
     @Test
+    public void rejectsInterfacesAndAbstractClassesAsPluginRoots() throws Exception {
+        for (Class<?> root : List.of(DeviceInterface.class, AbstractDevice.class)) {
+            String className = root.getName();
+            File jar = createJar("device/" + root.getSimpleName() + ".jar", className.replace('.', '/') + ".class",
+                    "pluginClass = \"" + className + "\"\ntitle = \"Device\"\ntype = \"device\"");
+            var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
+            assertTrue(failure.getMessage().contains(className + " must be a public, concrete implementation"));
+        }
+    }
+
+    @Test
     public void rejectsDeclaredRootClassMissingFromItsJar() throws Exception {
         File jar = createJar("device/wrong-root.jar", "dependencies/hidden/C.class", DESCRIPTOR + "type = \"device\"");
         var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
@@ -101,26 +111,6 @@ public class PluginLoaderTest {
         // test for nested interface
         assertFalse(doesImplement(CPUContext.CPUListener.class, Plugin.class));
         assertTrue(doesImplement(loadValidPlugin(), Plugin.class));
-    }
-
-    @Test
-    public void testCorrectLoadablePlugin() throws Exception {
-        assertTrue(PluginLoader.isLoadablePlugin(loadValidPlugin()));
-    }
-
-    @Test
-    public void testLoadablePluginOnNotAPluginClassReturnsFalse() {
-        assertFalse(PluginLoader.isLoadablePlugin(CPUContext.CPUListener.class));
-    }
-
-    @Test
-    public void testLoadablePluginOnInterfaceReturnsFalse() {
-        assertFalse(PluginLoader.isLoadablePlugin(CPU.class));
-    }
-
-    @Test
-    public void testLoadablePluginOnAbstractClassReturnsFalse() {
-        assertFalse(PluginLoader.isLoadablePlugin(AbstractCPU.class));
     }
 
     @Test(expected = NullPointerException.class)
@@ -211,5 +201,11 @@ public class PluginLoaderTest {
         Files.createDirectories(jar.getParent());
         new JarCreator().createJar(jar.toFile(), classEntry, toFile(classEntry), descriptor, dependencies);
         return jar.toFile();
+    }
+
+    public interface DeviceInterface extends Device {
+    }
+
+    public abstract static class AbstractDevice implements Device {
     }
 }
