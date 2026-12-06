@@ -31,7 +31,7 @@ final class SettingsDialog extends DialogBase {
     @Override protected JComponent initializeComponents() {
         JTextField bios = gui.textField(settings.getString("firmwareFileName").orElse("xt-bios.bin"), 48);
         JTextField keys = gui.textField(settings.getString(DeviceImpl.INPUT_FILE_NAME).orElse(""), 48);
-        JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt("keyboardDelayMillis").orElse(2500).intValue(),
+        JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt(DeviceImpl.INPUT_DELAY_MILLIS).orElse(2500).intValue(),
                 0, Integer.MAX_VALUE, 100));
         JComboBox<Integer> ram = new JComboBox<>();
         for (int size = XtMemory.RAM_BANK_KIB; size <= XtMemory.DEFAULT_RAM_KIB; size += XtMemory.RAM_BANK_KIB) {
@@ -76,7 +76,7 @@ final class SettingsDialog extends DialogBase {
                 settings.set("firmwareFileName", bios.getText().trim());
                 settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, (Integer) ram.getSelectedItem());
                 settings.set(DeviceImpl.INPUT_FILE_NAME, keyPath);
-                settings.set("keyboardDelayMillis", (Integer) delay.getValue());
+                settings.set(DeviceImpl.INPUT_DELAY_MILLIS, (Integer) delay.getValue());
                 dispose();
             } catch (ParseException error) {
                 dialogs.showError("Enter a nonnegative input delay in milliseconds.", getTitle());

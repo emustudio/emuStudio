@@ -86,7 +86,7 @@ public class SettingsDialogTest {
         settings.set("firmwareFileName", bios.toString());
         settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, XtMemory.DEFAULT_RAM_KIB);
         settings.set("inputFileName", keys.toString());
-        settings.set("keyboardDelayMillis", 350);
+        settings.set("inputDelayMillis", 350);
 
         openWithSettings("saved.rom", "saved.txt", 700, () -> {
             assertEquals("saved.rom", field(BIOS_LABEL).getText());
@@ -108,7 +108,7 @@ public class SettingsDialogTest {
         settings.set("firmwareFileName", bios.toString());
         settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, XtMemory.DEFAULT_RAM_KIB);
         settings.set("inputFileName", "");
-        settings.set("keyboardDelayMillis", 0);
+        settings.set("inputDelayMillis", 0);
 
         openWithSettings(bios.toString(), "saved.txt", 2500, () -> {
             field(KEYBOARD_LABEL).setText("   ");
@@ -216,7 +216,7 @@ public class SettingsDialogTest {
         expect(settings.getString("firmwareFileName")).andReturn(Optional.ofNullable(bios));
         expect(settings.getString("inputFileName")).andReturn(Optional.ofNullable(keyboard));
         expect(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB)).andReturn(Optional.empty());
-        expect(settings.getInt("keyboardDelayMillis")).andReturn(Optional.ofNullable(delay));
+        expect(settings.getInt("inputDelayMillis")).andReturn(Optional.ofNullable(delay));
         replay(settings, dialogs);
         SwingUtilities.invokeAndWait(() -> {
             dialog = new SettingsDialog(null, gui, dialogs, settings);

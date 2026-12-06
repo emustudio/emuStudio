@@ -522,7 +522,7 @@ public class PackagedAutomationTest {
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
                 "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
-                "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
+                "--set", "device:ibm-xt-board.inputDelayMillis=120",
                 "--set", file("device:pc-video.outputFileName", output + ".txt"));
         List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
         assertEquals("XT POST", screen.get(0));

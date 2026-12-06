@@ -281,7 +281,7 @@ public class DeviceImplTest {
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
 
-        assertTrue(failure.getMessage().contains("keyboardDelayMillis must be nonnegative"));
+        assertTrue(failure.getMessage().contains("inputDelayMillis must be nonnegative"));
         verify(collaborators);
     }
 
@@ -390,7 +390,7 @@ public class DeviceImplTest {
         pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
         expect(settings.getString("firmwareFileName")).andStubAnswer(() -> Optional.ofNullable(biosSetting));
         expect(settings.getString("inputFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
-        expect(settings.getInt("keyboardDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));
+        expect(settings.getInt("inputDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));
         expect(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB)).andStubAnswer(() -> Optional.ofNullable(ramKiB));
         replay(collaborators);
         return new DeviceImpl(PLUGIN_ID, api, settings);
