@@ -111,14 +111,15 @@ public abstract class Element {
             measure(g);
         }
         boolean cpu = pluginType == PLUGIN_TYPE.CPU;
-        g.setColor(cpu ? palette.cpuFill : palette.nodeFill);
+        boolean darkCpu = cpu && palette == SchemaPalette.DARK;
+        g.setPaint(palette.nodePaint(pluginType, topY, topY + height));
         g.fillRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
         g.setStroke(BORDER);
-        g.setColor(selected && !preview ? palette.selection : cpu ? palette.cpuFill : palette.nodeBorder);
+        g.setColor(selected && !preview ? palette.selection : darkCpu ? palette.cpuFill : palette.nodeBorder);
         g.drawRoundRect(leftX, topY, width, height, CORNER_DIAMETER, CORNER_DIAMETER);
         int contentTop = topY + (height - contentHeight) / 2;
         g.setFont(PLUGIN_NAME_FONT);
-        g.setColor(cpu ? Color.WHITE : palette.label);
+        g.setColor(darkCpu ? Color.WHITE : palette.label);
         g.drawString(fitTitle(g.getFontMetrics()), leftX + PADDING, contentTop + nameBaseline);
         g.setFont(PLUGIN_ID_FONT);
         g.setColor(cpu ? palette.cpuDetail : palette.detail);

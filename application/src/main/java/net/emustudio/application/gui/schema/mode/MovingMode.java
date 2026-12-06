@@ -140,10 +140,6 @@ class MovingMode extends AbstractMode {
                 schema.moveLinePoint(drawingModel.selectedLine, drawingModel.selectedPoint, clickPoint);
             }
         } else if (drawingModel.tmpElem1 != null) {
-            if (clickPoint.getX() < 0 || clickPoint.getY() < 0) {
-                return SelectMode.MOVING;
-            }
-
             drawingModel.elementDragged = true;
             // if the element is part of a selection, we must move the selection as well.
             if (drawingModel.tmpElem1.isSelected()) {

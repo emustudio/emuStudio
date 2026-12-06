@@ -50,7 +50,12 @@ public class ViewComputerDialog extends DialogBase {
         this.computer = Objects.requireNonNull(computer);
         this.devices = computer.getDevices();
         this.gui = Objects.requireNonNull(gui);
-        this.panelSchema = new SchemaPreviewPanel(new Schema(computer.getComputerConfig(), appSettings), dialogs);
+        Schema schema = new Schema(computer.getComputerConfig(), appSettings);
+        for (var element : schema.getAllElements()) {
+            computer.getPluginDescriptorByConfigId(element.getPluginId())
+                    .ifPresent(descriptor -> element.setDescriptorTitle(descriptor.title(), false));
+        }
+        this.panelSchema = new SchemaPreviewPanel(schema, dialogs);
 
         buildContent();
         setMinimumSize(new Dimension(600, 450));

@@ -63,7 +63,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     private Beeper openBeeper(LongSupplier frequency) throws PluginInitializationException {
-        var path = settings.getString("audioFileName").map(Path::of);
+        var path = settings.getString("audioOutputFileName").map(Path::of);
         if (path.isEmpty()) {
             return guiSupported ? Beeper.createDefault(profile, frequency) : Beeper.silent(profile, frequency);
         }
@@ -102,7 +102,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public CompletableFuture<Void> startAutomation() {
-        screenOutput = settings.getString("screenFileName").map(Path::of).orElse(null);
+        screenOutput = settings.getString("outputFileName").map(Path::of).orElse(null);
         return CompletableFuture.completedFuture(null);
     }
 

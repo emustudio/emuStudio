@@ -92,9 +92,16 @@ final class XtKeyboard {
     }
 
     static int scanCode(KeyEvent event) {
-        switch (event.getKeyCode()) {
+        if (event.getKeyCode() == KeyEvent.VK_SHIFT && event.getKeyLocation() == KeyEvent.KEY_LOCATION_RIGHT) {
+            return 0x36;
+        }
+        return scanCode(event.getKeyCode());
+    }
+
+    static int scanCode(int key) {
+        switch (key) {
             case KeyEvent.VK_SHIFT:
-                return event.getKeyLocation() == KeyEvent.KEY_LOCATION_RIGHT ? 0x36 : 0x2a;
+                return 0x2a;
             case KeyEvent.VK_CONTROL:
                 return 0x1d;
             case KeyEvent.VK_ALT:
@@ -104,7 +111,6 @@ final class XtKeyboard {
             case KeyEvent.VK_PRINTSCREEN:
                 return 0x37;
             default:
-                int key = event.getKeyCode();
                 return key >= 0 && key < SCAN_CODES.length ? SCAN_CODES[key] : 0;
         }
     }

@@ -10,7 +10,6 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.intel8080.gui.StatusPanel;
 
@@ -30,7 +29,6 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
         applicationApi.getContextPool().register(pluginID, context, Context8080.class);
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
-        applicationApi.getContextPool().register(pluginID, context, Bus8080.class);
         context.setCPUFrequency(settings.getInt("frequency_khz").orElse(Context8080Impl.DEFAULT_FREQUENCY_KHZ));
         initializer = new InitializerFor8080(
                 pluginID, applicationApi.getContextPool(), context
@@ -53,7 +51,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     protected void destroyInternal() {
         context.removePassedCyclesListener(context.frequencyCalculator);
         context.frequencyCalculator.stop();
-        context.clearDevices();
+        context.detachAllDevices();
     }
 
     @Override

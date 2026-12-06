@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
-import net.emustudio.application.api.MachineControl;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
 
 import javax.swing.*;
 import java.awt.*;
@@ -28,7 +28,7 @@ final class FrontPanel {
     private final GUI gui;
     private final JPanel component;
     private final MachineControl control;
-    private final Bus8080 bus;
+    private final Context8080 bus;
     private final DeviceImpl device;
     private final JLabel[] address = new JLabel[16];
     private final JLabel[] data = new JLabel[8];
@@ -50,7 +50,7 @@ final class FrontPanel {
     private boolean powered = true;
     private boolean commandPending;
 
-    FrontPanel(GUI gui, MachineControl control, Bus8080 bus, DeviceImpl device) {
+    FrontPanel(GUI gui, MachineControl control, Context8080 bus, DeviceImpl device) {
         this.gui = gui;
         this.control = control;
         this.bus = bus;
@@ -188,7 +188,7 @@ final class FrontPanel {
         commands.add(switchGroup(step));
         commands.add(switchGroup(examine, examineNext));
         commands.add(switchGroup(deposit, depositNext));
-        commands.add(switchGroup(reset, pausedButton("Clear I/O", control::clearDevices)));
+        commands.add(switchGroup(reset, pausedButton("Clear I/O", control::resetDevices)));
         commands.add(switchGroup(pausedButton("Protect", () -> control.mutate(() -> bus.setWriteProtected(true))),
                 pausedButton("Unprotect", () -> control.mutate(() -> bus.setWriteProtected(false)))));
         commands.add(switchGroup(auxiliary("Aux 1")));
@@ -209,7 +209,7 @@ final class FrontPanel {
     }
 
     private CompletableFuture<?> resetCpu() {
-        return control.resetCpuOnly(0);
+        return control.resetCpu(0);
     }
 
     private JButton button(String name, Supplier<CompletableFuture<?>> command) {
@@ -241,7 +241,7 @@ final class FrontPanel {
     }
 
     private void refresh() {
-        Bus8080.Sample sample = bus.sample();
+        Context8080.Sample sample = bus.sample();
         RunState state = control.getRunState();
         boolean running = state == RunState.STATE_RUNNING || control.isTimedRunning();
         boolean ready = !commandPending && !control.isBusy();

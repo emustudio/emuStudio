@@ -4,15 +4,15 @@ package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
 import net.emustudio.emulib.Numbers;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Sample;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080.Sample;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
 import org.junit.Before;
 import org.junit.Test;
 
-import static net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal.*;
+import static net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal.*;
 import static org.junit.Assert.*;
 
-public class Bus8080Test {
+public class FrontPanelBusTest {
     private final ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
     private final Context8080Impl bus = new Context8080Impl();
     private EmulatorEngine engine;

@@ -2,9 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
+import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import org.junit.Test;
 
+import javax.swing.LookAndFeel;
+import javax.swing.UIManager;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -61,6 +66,39 @@ public class DrawingPanelTest extends AbstractSwingTest {
         assertEquals(1, toolUseCount.get());
         verify(schema).setUseSchemaGrid(false);
         verify(schema).setSchemaGridGap(25);
+    }
+
+    @Test
+    public void enabledGridDrawsLightGrayDotsAlongRowsAndColumns() throws Exception {
+        onEdt(() -> {
+            LookAndFeel original = UIManager.getLookAndFeel();
+            try {
+                FlatLightLaf.setup();
+                Schema schema = mockSchemaForPanel();
+                DrawingPanel panel = new DrawingPanel(schema);
+                panel.setSize(60, 60);
+                BufferedImage image = new BufferedImage(60, 60, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = image.createGraphics();
+                try {
+                    graphics.setClip(0, 0, 60, 60);
+                    panel.paintComponent(graphics);
+                    assertEquals(0xffdddddd, image.getRGB(20, 10));
+                    assertEquals(0xffdddddd, image.getRGB(10, 20));
+                    assertEquals(0xffffffff, image.getRGB(20, 11));
+                    assertEquals(0xffffffff, image.getRGB(11, 20));
+
+                    when(schema.useSchemaGrid()).thenReturn(false);
+                    panel.paintComponent(graphics);
+                    assertEquals(0xffffffff, image.getRGB(20, 10));
+                    assertEquals(0xffffffff, image.getRGB(10, 20));
+                } finally {
+                    graphics.dispose();
+                }
+            } finally {
+                UIManager.setLookAndFeel(original);
+            }
+            return null;
+        });
     }
 
     private Schema mockSchemaForPanel() {

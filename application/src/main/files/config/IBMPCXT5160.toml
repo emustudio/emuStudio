@@ -123,7 +123,7 @@ name = "IBM PC/XT (5160)"
 
 [[DEVICE]]
     schemaPoint = "760,140"
-    path = "i8087.jar"
+    path = "i8087-coprocessor.jar"
     name = "i8087"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
     type = "DEVICE"

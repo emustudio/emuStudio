@@ -101,7 +101,7 @@ public class DeviceImplTest {
             expect(api.getContextPool()).andReturn(contexts).anyTimes();
             PluginSettings settings = mock(PluginSettings.class);
             expect(settings.getString("display")).andReturn(Optional.ofNullable(adapter));
-            expect(settings.getString("screenTextFileName")).andStubReturn(Optional.ofNullable(textDump).map(Path::toString));
+            expect(settings.getString("outputFileName")).andStubReturn(Optional.ofNullable(textDump).map(Path::toString));
             replay(contexts, api, settings);
 
             device = new DeviceImpl(pluginId, api, settings);

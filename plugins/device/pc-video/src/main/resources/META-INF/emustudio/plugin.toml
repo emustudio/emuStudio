@@ -19,4 +19,4 @@ cellType = "java.lang.Byte"
 
 [settings]
 display = { label = "Display adapter", type = "string", default = "CGA", choices = ["CGA","MDA"] }
-screenTextFileName = { label = "Screen text output file", type = "string", default = "" }
+outputFileName = { label = "Screen text output file", type = "string", default = "" }

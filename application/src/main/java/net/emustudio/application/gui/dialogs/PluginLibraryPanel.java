@@ -49,16 +49,13 @@ final class PluginLibraryPanel extends JPanel {
     };
     private final JScrollPane scroll = new JScrollPane(tree);
     private final Consumer<PluginCatalog.Entry> selected;
-    private final Consumer<String> explain;
     private List<PluginCatalog.Entry> entries = List.of();
-    private PLUGIN_TYPE replacementType;
     private Function<PluginCatalog.Entry, ContextResolver.Result> check;
 
-    PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Consumer<String> explain, Runnable onClear) {
+    PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Runnable onClear) {
         super(new BorderLayout(0, 7));
         this.selected = selected;
-        this.explain = explain;
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 8, 8));
+        setBorder(BorderFactory.createEmptyBorder(0, 10, 8, 8));
         setPreferredSize(new Dimension(292, 0));
         setMinimumSize(new Dimension(212, 0));
         search.setName("schemaPluginSearch");
@@ -67,7 +64,6 @@ final class PluginLibraryPanel extends JPanel {
         EmuStudioGui.onTextChange(this::rebuild, search);
 
         JPanel header = new JPanel(new BorderLayout(0, 7));
-        header.add(heading("Plugins"), BorderLayout.NORTH);
         header.add(search, BorderLayout.CENTER);
         JPanel scopePanel = new JPanel(new BorderLayout(4, 0));
         scopePanel.add(scope, BorderLayout.CENTER);
@@ -101,9 +97,6 @@ final class PluginLibraryPanel extends JPanel {
         tree.addTreeSelectionListener(event -> {
             Item item = itemAt(tree.getSelectionPath());
             selected.accept(item != null && item.selectable() ? item.entry : null);
-            if (item != null && item.check != null) {
-                explain.accept(item.check.status.label() + " · " + item.check.reason);
-            }
         });
         empty.setHorizontalAlignment(SwingConstants.CENTER);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -120,8 +113,12 @@ final class PluginLibraryPanel extends JPanel {
         rebuild();
     }
 
-    void showScope(String text, PLUGIN_TYPE type, Function<PluginCatalog.Entry, ContextResolver.Result> check) {
-        replacementType = type;
+    void showLoadFailure() {
+        search.setEnabled(false);
+        empty.setText("Could not load plugins.");
+    }
+
+    void showScope(String text, Function<PluginCatalog.Entry, ContextResolver.Result> check) {
         this.check = check;
         scope.setText(text);
         scope.setToolTipText(text);
@@ -140,11 +137,7 @@ final class PluginLibraryPanel extends JPanel {
     }
 
     boolean canPlace(PluginCatalog.Entry entry) {
-        return entries.contains(entry) && matchesReplacementType(entry) && evaluate(entry).selectable();
-    }
-
-    private boolean matchesReplacementType(PluginCatalog.Entry entry) {
-        return replacementType == null || replacementType == entry.type();
+        return entries.contains(entry) && evaluate(entry).selectable();
     }
 
     private Item evaluate(PluginCatalog.Entry entry) {
@@ -161,7 +154,7 @@ final class PluginLibraryPanel extends JPanel {
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
         List<Item> filtered = new ArrayList<>();
         for (PluginCatalog.Entry entry : entries) {
-            if (matchesReplacementType(entry) && matches(entry, query)) {
+            if (matches(entry, query)) {
                 filtered.add(evaluate(entry));
             }
         }
@@ -189,7 +182,7 @@ final class PluginLibraryPanel extends JPanel {
         }
         groups.values().forEach(root::add);
         tree.setModel(new DefaultTreeModel(root));
-        if (!query.isEmpty() || check != null || replacementType != null) {
+        if (!query.isEmpty() || check != null) {
             for (int row = 0; row < tree.getRowCount(); row++) {
                 tree.expandRow(row);
             }

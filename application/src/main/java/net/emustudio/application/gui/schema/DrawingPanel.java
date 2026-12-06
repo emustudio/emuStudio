@@ -52,6 +52,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     private double zoom = 1;
     private int originX;
     private int originY;
+    private boolean dragging;
     private Consumer<Point> placement;
     private BooleanSupplier canInteract = () -> true;
     private Runnable onInteraction = () -> {};
@@ -121,12 +122,13 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     public void cancelDrawing() {
+        dragging = false;
         drawingModel.clear();
     }
 
     public void setTool(Tool tool, String fileName) {
         placement = null;
-        drawingModel.clear();
+        cancelDrawing();
 
         drawingModel.drawTool = tool;
         drawingModel.pluginFileName = fileName;
@@ -232,6 +234,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        dragging = false;
         if (!canInteract.getAsBoolean()) {
             return;
         }
@@ -250,6 +253,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         if (placement != null || !canInteract.getAsBoolean()) {
             return;
         }
+        dragging = true;
         mode.select(mode.get().mouseDragged(atSchemaPoint(e)));
         correctPanelSize();
         repaint();
@@ -264,20 +268,31 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     private void paintGrid(Graphics2D graphics, SchemaPalette palette) {
         if (schema.useSchemaGrid()) {
-            int gridGap = Math.max(schema.getSchemaGridGap(), (int) Math.ceil(8 / zoom));
-            graphics.setColor(palette.grid);
+            int gridGap = Math.max(1, schema.getSchemaGridGap());
+            gridGap *= (int) Math.ceil(8 / (gridGap * zoom));
             Rectangle clip = graphics.getClipBounds();
             if (clip == null) {
-                clip = new Rectangle(0, 0, (int) (getWidth() / zoom), (int) (getHeight() / zoom));
+                clip = new Rectangle(-originX, -originY,
+                        (int) Math.ceil(getWidth() / zoom), (int) Math.ceil(getHeight() / zoom));
             }
-            int startX = Math.floorDiv(clip.x, gridGap) * gridGap;
-            int startY = Math.floorDiv(clip.y, gridGap) * gridGap;
             int dot = Math.max(1, (int) Math.round(1 / zoom));
-            for (int y = startY; y <= clip.y + clip.height; y += gridGap) {
-                for (int x = startX; x <= clip.x + clip.width; x += gridGap) {
-                    graphics.fillRect(x, y, dot, dot);
-                }
+            int dotPeriod = 2 * dot;
+            // Keep the dot pattern aligned when only part of the canvas repaints.
+            int startX = Math.floorDiv(clip.x, dotPeriod) * dotPeriod;
+            int startY = Math.floorDiv(clip.y, dotPeriod) * dotPeriod;
+            int right = clip.x + clip.width;
+            int bottom = clip.y + clip.height;
+            Stroke previousStroke = graphics.getStroke();
+            graphics.setStroke(new BasicStroke(dot, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    1, new float[]{dot}, 0));
+            graphics.setColor(palette.grid);
+            for (int x = Math.floorDiv(clip.x, gridGap) * gridGap; x <= right; x += gridGap) {
+                graphics.drawLine(x, startY, x, bottom);
             }
+            for (int y = Math.floorDiv(clip.y, gridGap) * gridGap; y <= bottom; y += gridGap) {
+                graphics.drawLine(startX, y, right, y);
+            }
+            graphics.setStroke(previousStroke);
         }
     }
 
@@ -302,8 +317,11 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             }
         }
 
-        originX = bounds.x < 0 ? 12 - bounds.x : 0;
-        originY = bounds.y < 0 ? 12 - bounds.y : 0;
+        // Keep the canvas steady under the pointer if a push extends it left or up.
+        if (!dragging) {
+            originX = bounds.x < 0 ? 12 - bounds.x : 0;
+            originY = bounds.y < 0 ? 12 - bounds.y : 0;
+        }
         return bounds.isEmpty() ? new Dimension() : new Dimension(
                 bounds.x + bounds.width + originX + 24, bounds.y + bounds.height + originY + 24);
     }

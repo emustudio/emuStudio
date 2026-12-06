@@ -113,7 +113,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     protected void destroyInternal() {
         context.removePassedCyclesListener(context.frequencyCalculator);
         context.frequencyCalculator.stop();
-        context.clearDevices();
+        context.detachAllDevices();
     }
 
     @Override

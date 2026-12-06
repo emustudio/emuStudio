@@ -10,9 +10,14 @@ import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.ColorFunctions;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -23,6 +28,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -190,6 +196,49 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
         assertTrue(onEdt(() -> split.getBottomComponent() instanceof JScrollPane));
         runOnEdt(() -> split.setDividerLocation(150));
         assertEquals(150, (int) onEdt(split::getDividerLocation));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void previewShowsDescriptorTitleAndMarksMissingPluginUnavailable() throws IOException {
+        Path installation = Path.of(System.getProperty("emustudio.test.installation"));
+        Path speaker = installation.resolve("device/pc-speaker.jar");
+        Path missing = temporaryFolder.getRoot().toPath().resolve("missing.jar");
+        try (ComputerConfig computer = ComputerConfig.create("Test computer", missing.resolveSibling("computer.toml"))) {
+            computer.setDevices(List.of(
+                    PluginConfig.create("speaker", PLUGIN_TYPE.DEVICE, "pc-speaker", speaker.toString(),
+                            SchemaPoint.of(80, 60), Config.inMemory()),
+                    PluginConfig.create("missing", PLUGIN_TYPE.DEVICE, "missing", missing.toString(),
+                            SchemaPoint.of(280, 60), Config.inMemory())));
+            Dialogs dialogs = mock(Dialogs.class);
+            OpenComputerDialog dialog = createDialog(dialogs, mock(Consumer.class));
+            JList<ComputerConfig> computerList = (JList<ComputerConfig>) findComponent(dialog, JList.class, list -> true);
+            SchemaPreviewPanel preview = findComponent(dialog, SchemaPreviewPanel.class, panel -> true);
+
+            runOnEdt(() -> {
+                DefaultListModel<ComputerConfig> model = new DefaultListModel<>();
+                model.addElement(computer);
+                computerList.setModel(model);
+                computerList.setSelectedIndex(0);
+
+                Schema expected = new Schema(computer, new AppSettings(Config.inMemory(), false));
+                expected.getAllElements().get(0).setDescriptorTitle("PC Speaker", false);
+                expected.getAllElements().get(1).setDescriptorTitle("Plugin unavailable", true);
+                assertArrayEquals(schemaPixels(new SchemaPreviewPanel(expected, dialogs)), schemaPixels(preview));
+            });
+        }
+    }
+
+    private int[] schemaPixels(SchemaPreviewPanel panel) {
+        panel.setSize(400, 200);
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            panel.paintComponent(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
     }
 
     @Test

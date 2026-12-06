@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.schema.elements;
 
 import net.emustudio.application.gui.components.P;
+import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.gui.schema.SchemaTestSupport;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.SchemaPoint;
@@ -10,10 +11,40 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Test;
 
 import java.awt.*;
+import java.awt.image.BufferedImage;
 
 import static org.junit.Assert.*;
 
 public class ElementTest {
+
+    @Test
+    public void lightThemeUsesReferenceGradientsForAllPluginTypes() {
+        P center = P.of(120, 80);
+        assertLightGradient(new CompilerElement(center, "compiler", "compiler.jar"), 0xeeefff);
+        assertLightGradient(new CpuElement(center, "cpu", "cpu.jar"), 0xffeeee);
+        assertLightGradient(new MemoryElement(center, "memory", "memory.jar"), 0xeeeeee);
+        assertLightGradient(new DeviceElement(center, "device", "device.jar"), 0xe0e0e0);
+    }
+
+    private void assertLightGradient(Element element, int tint) {
+        BufferedImage image = new BufferedImage(240, 160, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            element.draw(graphics, true, SchemaPalette.LIGHT);
+        } finally {
+            graphics.dispose();
+        }
+
+        Rectangle bounds = element.getRectangle();
+        int x = bounds.x + bounds.width - 15;
+        Color top = new Color(image.getRGB(x, bounds.y + 1));
+        Color bottom = new Color(image.getRGB(x, bounds.y + bounds.height - 1));
+        Color expected = new Color(tint);
+        assertTrue(top.getRed() >= 254 && top.getGreen() >= 254 && top.getBlue() >= 254);
+        assertEquals(expected.getRed(), bottom.getRed(), 1);
+        assertEquals(expected.getGreen(), bottom.getGreen(), 1);
+        assertEquals(expected.getBlue(), bottom.getBlue(), 1);
+    }
 
     @Test
     public void measureMoveSizeAndBorderChecksUseElementGeometry() {

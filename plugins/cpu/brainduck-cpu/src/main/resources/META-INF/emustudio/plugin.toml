@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.cpu.brainduck.CpuImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "cpu"
-title = "BrainDuck CPU"
+title = "BrainDuck"
 description = "Executes BrainDuck instructions compiled from brainfuck source. The CPU moves a data pointer across byte memory and uses the connected terminal for input and output. The status panel shows the instruction pointer, data pointer, and active cell."
 documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/cpu"
 

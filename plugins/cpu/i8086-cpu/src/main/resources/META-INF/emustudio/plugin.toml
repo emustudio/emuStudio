@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.cpu.i8086.CpuImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "cpu"
-title = "Intel 8088 / 8086"
+title = "8088/8086"
 description = "Intel 8088 and 8086 real-mode CPU with a 20-bit address space."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/i8086-cpu"
 

@@ -179,7 +179,7 @@ public class EmulationControllerTest {
             try {
                 await(controller.start());
                 gate.awaitEntered();
-                CompletableFuture<CPU.RunState> reset = controller.resetCpuOnly(0x1234);
+                CompletableFuture<CPU.RunState> reset = controller.resetCpu(0x1234);
                 gate.awaitInterrupted();
                 assertPending(reset);
                 verify(cpu, never()).reset(anyInt());
@@ -187,7 +187,7 @@ public class EmulationControllerTest {
                 assertEquals(STATE_STOPPED_BREAK, await(reset));
                 verify(cpu).reset(0x1234);
                 verifyNoInteractions(memory, device);
-                await(controller.clearDevices());
+                await(controller.resetDevices());
                 verify(device).reset();
                 verifyNoInteractions(memory);
             } finally {

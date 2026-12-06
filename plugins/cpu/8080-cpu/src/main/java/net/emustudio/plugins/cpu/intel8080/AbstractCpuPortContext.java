@@ -71,7 +71,7 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
         return device == null ? NO_DATA : device.readData(portAddress).byteValue();
     }
 
-    public void clearDevices() {
+    public void detachAllDevices() {
         devices.clear();
     }
 
