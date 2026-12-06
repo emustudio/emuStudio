@@ -12,6 +12,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationEvent;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationController;
 import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController;
+import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController.CassetteState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +70,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     private final List<AutomationEvent> automationEvents = new ArrayList<>();
     private final TimelinePanel timelinePanel;
     private final JScrollPane timelineScrollPane;
-    private volatile int activeTimelineIndex = -1;
     private JButton btnAutoPlay;
     private JButton btnAutoStop;
     private JButton btnAutoReset;
@@ -189,7 +189,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         }
     }
 
-    public void setCassetteState(TapePlaybackController.CassetteState state) {
+    public void setCassetteState(CassetteState state) {
         SwingUtilities.invokeLater(() -> setCassetteStateImpl(state));
     }
 
@@ -201,40 +201,21 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         SwingUtilities.invokeLater(this::resetPlaybackProgressImpl);
     }
 
-    private void setCassetteStateImpl(TapePlaybackController.CassetteState state) {
-        this.lblStatus.setText(state.name());
-        switch (state) {
-            case CLOSED:
-                eventsModel.clear();
-                btnLoad.setEnabled(false);
-                btnStop.setEnabled(false);
-                btnEject.setEnabled(false);
-                resetPlaybackProgressImpl();
-                break;
-
-            case PLAYING:
-                eventsModel.clear();
-                btnLoad.setEnabled(false);
-                btnEject.setEnabled(true);
-                btnStop.setEnabled(true);
-                break;
-
-            case STOPPED:
-                btnStop.setEnabled(false);
-                btnLoad.setEnabled(true);
-                btnEject.setEnabled(true);
-                if (PLAYBACK_PROGRESS_NOT_AVAILABLE.equals(lblPlaybackProgress.getText())) {
-                    setPlaybackProgressImpl(0);
-                }
-                break;
-
-            case UNLOADED:
-                eventsModel.clear();
-                btnStop.setEnabled(false);
-                btnLoad.setEnabled(true);
-                btnEject.setEnabled(false);
-                resetPlaybackProgressImpl();
-                break;
+    private void setCassetteStateImpl(CassetteState state) {
+        lblStatus.setText(state.name());
+        boolean playing = state == CassetteState.PLAYING;
+        boolean stopped = state == CassetteState.STOPPED;
+        boolean loaded = playing || stopped;
+        if (!stopped) {
+            eventsModel.clear();
+        }
+        btnLoad.setEnabled(stopped || state == CassetteState.UNLOADED);
+        btnStop.setEnabled(playing);
+        btnEject.setEnabled(loaded);
+        if (!loaded) {
+            resetPlaybackProgressImpl();
+        } else if (stopped && PLAYBACK_PROGRESS_NOT_AVAILABLE.equals(lblPlaybackProgress.getText())) {
+            setPlaybackProgressImpl(0);
         }
         updateLoadedFileName();
         updatePlaybackButtons(false);
@@ -283,15 +264,12 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         timelinePanel.repaint();
     }
 
-    private boolean isPlaybackIdle(TapePlaybackController.CassetteState state) {
-        return state != TapePlaybackController.CassetteState.PLAYING
-                && state != TapePlaybackController.CassetteState.CLOSED
-                && !automation.isPlaying();
+    private boolean isPlaybackIdle(CassetteState state) {
+        return (state == CassetteState.STOPPED || state == CassetteState.UNLOADED) && !automation.isPlaying();
     }
 
     private void startAutomation() {
         if (isPlaybackIdle(controller.getState())) {
-            activeTimelineIndex = -1;
             timelinePanel.clearSelection();
             updateAutoButtons(true);
             automation.play(automationEvents); // indexes must match.. (during playing we shouldn't allow updating events)
@@ -306,16 +284,15 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     private void resetAutomation() {
         if (!isPlaybackIdle(controller.getState())) return;
         stopAutomation();
-        activeTimelineIndex = -1;
         timelinePanel.setActiveIndex(-1);
         timelinePanel.clearSelection();
         refreshTimeline();
     }
 
     private void updatePlaybackButtons(boolean automationRunning) {
-        TapePlaybackController.CassetteState state = controller.getState();
+        CassetteState state = controller.getState();
         boolean idle = !automationRunning && isPlaybackIdle(state);
-        btnPlay.setEnabled(idle && state == TapePlaybackController.CassetteState.STOPPED);
+        btnPlay.setEnabled(idle && state == CassetteState.STOPPED);
         btnAutoPlay.setEnabled(idle);
         btnAutoReset.setEnabled(idle);
     }
@@ -638,7 +615,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
 
     @Override
     public void currentIndexChanged(int index) {
-        activeTimelineIndex = index;
         SwingUtilities.invokeLater(() -> {
             timelinePanel.setActiveIndex(index);
             if (index >= 0 && index < automationEvents.size()) {
