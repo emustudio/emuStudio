@@ -237,7 +237,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
                 break;
         }
         updateLoadedFileName();
-        updatePlayButtons(false);
+        updatePlaybackButtons(false);
     }
 
     private void updateLoadedFileName() {
@@ -304,6 +304,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     }
 
     private void resetAutomation() {
+        if (!isPlaybackIdle(controller.getState())) return;
         stopAutomation();
         activeTimelineIndex = -1;
         timelinePanel.setActiveIndex(-1);
@@ -311,17 +312,17 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         refreshTimeline();
     }
 
-    private void updatePlayButtons(boolean automationRunning) {
+    private void updatePlaybackButtons(boolean automationRunning) {
         TapePlaybackController.CassetteState state = controller.getState();
         boolean idle = !automationRunning && isPlaybackIdle(state);
         btnPlay.setEnabled(idle && state == TapePlaybackController.CassetteState.STOPPED);
         btnAutoPlay.setEnabled(idle);
+        btnAutoReset.setEnabled(idle);
     }
 
     private void updateAutoButtons(boolean running) {
-        updatePlayButtons(running);
+        updatePlaybackButtons(running);
         btnAutoStop.setEnabled(running);
-        btnAutoReset.setEnabled(!running);
         btnAutoAdd.setEnabled(!running);
         btnAutoRemove.setEnabled(!running);
         btnAutoMoveUp.setEnabled(!running);
@@ -622,6 +623,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         toolbar.add(btnAutoStop);
 
         btnAutoReset = new JButton("Reset", GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/reset.png", TapePlayerGui.class));
+        btnAutoReset.setToolTipText("Clear the current event highlight and selection");
         btnAutoReset.addActionListener(e -> resetAutomation());
         toolbar.add(btnAutoReset);
 
