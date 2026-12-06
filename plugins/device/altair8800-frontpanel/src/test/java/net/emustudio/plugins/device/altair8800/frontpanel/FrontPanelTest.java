@@ -2,9 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
-import net.emustudio.application.api.MachineControl;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
@@ -23,12 +22,16 @@ import static org.junit.Assert.*;
 
 public class FrontPanelTest {
     private final DeviceImpl device = new DeviceImpl(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-    private final GUI gui = new EmuStudioGui();
+    private final GUI gui = createMock(GUI.class);
     private final MachineControl control = createNiceMock(MachineControl.class);
     private final Bus8080 bus = createMock(Bus8080.class);
 
     @Before
     public void setUp() {
+        expect(gui.panel(anyString(), anyString(), anyString())).andAnswer(JPanel::new).anyTimes();
+        expect(gui.label(anyString())).andAnswer(() -> new JLabel((String) getCurrentArgument(0))).anyTimes();
+        expect(gui.button(anyString())).andAnswer(() -> new JButton((String) getCurrentArgument(0))).anyTimes();
+        replay(gui);
         expect(bus.sample()).andReturn(new Bus8080.Sample(0, 0, 0)).anyTimes();
         expect(control.getRunState()).andReturn(STATE_STOPPED_BREAK).anyTimes();
     }

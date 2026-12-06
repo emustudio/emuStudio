@@ -3,9 +3,6 @@
 
 dependencies {
   cpuLib project(':plugins:cpu:8080-cpu')
-  // The host supplies the machine control API to the plugin class loader.
-  compileOnly project(':application')
-  testImplementation project(':application')
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

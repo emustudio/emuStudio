@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
-import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
@@ -14,7 +13,6 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 
@@ -35,9 +33,7 @@ public class Utils {
             ContextPoolImpl contextPool,
             GUI gui
     ) throws InvalidPluginException, IOException, PluginInitializationException {
-        ApplicationApi applicationApi = new ApplicationApiImpl(contextPool, dialogs, gui);
-
-        VirtualComputer computer = VirtualComputer.create(computerConfig, applicationApi, appConfig);
+        VirtualComputer computer = VirtualComputer.create(computerConfig, appConfig, contextPool, dialogs, gui);
         try {
             computer.initialize(contextPool);
             computer.reset();

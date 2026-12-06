@@ -2,37 +2,36 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application;
 
-import net.emustudio.application.api.MachineControl;
+import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPU;
 
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class ApplicationApiImpl implements MachineControl.Provider {
+public class ApplicationApiImpl implements ApplicationApi {
     private final ContextPool contextPool;
     private final Dialogs dialogs;
     private final GUI gui;
+    private final VirtualComputer computer;
     private final AtomicInteger programLocation = new AtomicInteger();
-    private final MemoryAnnotations annotations = new MemoryAnnotations();
-    private volatile MachineControl machineControl;
-    @Override public MemoryAnnotations getAnnotations() { return annotations; }
 
-    @Override
-    public MachineControl getMachineControl() {
-        return Objects.requireNonNull(machineControl, "Machine control is unavailable");
-    }
-
-    public void setMachineControl(MachineControl machineControl) {
-        this.machineControl = machineControl;
-    }
-
-    public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui) {
+    public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui, VirtualComputer computer) {
         this.contextPool = Objects.requireNonNull(contextPool);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = gui;
+        this.computer = Objects.requireNonNull(computer);
+    }
+
+    @Override
+    public MemoryAnnotations getAnnotations() {
+        return computer.getAnnotations();
     }
 
     @Override
@@ -58,5 +57,54 @@ public class ApplicationApiImpl implements MachineControl.Provider {
     @Override
     public int getProgramLocation() {
         return programLocation.get();
+    }
+
+    private MachineControl machineControl() {
+        return computer.getActiveExecution().orElse(ApplicationApi.UNAVAILABLE);
+    }
+
+    @Override
+    public CPU.RunState getRunState() {
+        return machineControl().getRunState();
+    }
+
+    @Override
+    public boolean isBusy() {
+        return machineControl().isBusy();
+    }
+
+    @Override
+    public boolean isTimedRunning() {
+        return machineControl().isTimedRunning();
+    }
+
+    @Override
+    public CompletableFuture<CPU.RunState> start() {
+        return machineControl().start();
+    }
+
+    @Override
+    public CompletableFuture<CPU.RunState> pause() {
+        return machineControl().pause();
+    }
+
+    @Override
+    public CompletableFuture<CPU.RunState> step() {
+        return machineControl().step();
+    }
+
+    @Override
+    public CompletableFuture<CPU.RunState> resetCpuOnly(int location) {
+        return machineControl().resetCpuOnly(location);
+    }
+
+    @Override
+    public CompletableFuture<Void> clearDevices() {
+        return machineControl().clearDevices();
+    }
+
+    @Override
+    public CompletableFuture<Void> mutate(Runnable mutation) {
+        return machineControl().mutate(mutation);
     }
 }

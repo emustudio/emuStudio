@@ -64,8 +64,8 @@ public class SchemaEditorDialog extends DialogBase {
 
     private PluginCatalog catalog;
     private Element selected;
+    private ConnectionLine selectedConnection;
     private Element editedSettings;
-    private Element replacement;
     private Lookup providerRequest;
     private Preview preview;
     private List<Element> registrationOrder = List.of();
@@ -145,7 +145,7 @@ public class SchemaEditorDialog extends DialogBase {
             }
         });
         bindKey(root, KeyEvent.VK_ESCAPE, "cancelSchemaTool", () -> {
-            if (providerRequest != null || replacement != null) {
+            if (providerRequest != null) {
                 clearScope();
             }
             clearTool();
@@ -297,9 +297,6 @@ public class SchemaEditorDialog extends DialogBase {
             detailsContents.add(heading(entry.title()));
             detailsContents.add(text(entry.filename() + " · " + PluginCatalog.typeLabel(selected.getPluginType())));
             detailsContents.add(text(descriptor.map(PluginDescriptor::description).orElse(entry.problem())));
-            detailsContents.add(button("Replace plugin…", "Find a replacement for this instance", this::findReplacement),
-                    "align left");
-
             detailsContents.add(heading("Settings"), "gaptop 7");
             if (editedSettings != selected) {
                 settings.showSettings(selected.getPluginSettings(), descriptor.map(PluginDescriptor::settings).orElse(Map.of()));
@@ -308,8 +305,7 @@ public class SchemaEditorDialog extends DialogBase {
             detailsContents.add(settings, "growx");
             detailsContents.add(new JSeparator(), "gaptop 5");
             detailsContents.add(heading("Connections"));
-            var connections = showWires();
-            descriptor.ifPresent(value -> showLookups(value, connections));
+            showConnections(descriptor);
         }
         detailsContents.revalidate();
         detailsContents.repaint();
@@ -341,36 +337,56 @@ public class SchemaEditorDialog extends DialogBase {
         }
     }
 
-    private Map<String, JPanel> showWires() {
-        Map<String, JPanel> connections = new HashMap<>();
-        for (ConnectionLine line : schema.getConnectionLines()) {
-            if (!line.containsElement(selected)) {
-                continue;
-            }
-            JPanel connection = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 2", "[0, grow, fill]", "[]"));
-            connection.add(text(line.from().displayTitle() + (line.isBidirectional() ? " ↔ " : " → ")
-                    + line.to().displayTitle()));
-            JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 3, 0));
-            JCheckBox direction = new JCheckBox("Both directions", line.isBidirectional());
-            direction.setToolTipText("Allow each plugin to look up contexts owned by the other");
-            direction.addActionListener(event -> {
-                line.setBidirectional(direction.isSelected());
-                connectionsChanged();
-            });
-            actions.add(direction);
-            actions.add(button("Remove", "Remove this connection", () -> {
-                schema.removeConnectionLine(line);
-                connectionsChanged();
-            }));
-            connection.add(actions);
-            detailsContents.add(connection, "gaptop 3");
+    private void showConnections(Optional<PluginDescriptor> descriptor) {
+        List<ConnectionLine> lines = schema.getConnectionLines().stream()
+                .filter(line -> line.containsElement(selected)).collect(toList());
+        if (lines.isEmpty()) {
+            descriptor.ifPresent(value -> showLookups(value, Map.of()));
+            return;
+        }
 
+        var table = new SchemaConnectionsTable(lines, this::connectionsChanged, line -> {
+            schema.removeConnectionLine(line);
+            connectionsChanged();
+        });
+        JPanel tablePanel = new JPanel(new BorderLayout());
+        tablePanel.setBorder(BorderFactory.createLineBorder(separatorColor()));
+        tablePanel.add(table.getTableHeader(), BorderLayout.NORTH);
+        tablePanel.add(table, BorderLayout.CENTER);
+        detailsContents.add(tablePanel);
+
+        JPanel selectedReport = new JPanel(new BorderLayout());
+        detailsContents.add(selectedReport, "hidemode 3");
+        List<JPanel> reports = new ArrayList<>();
+        Map<String, JPanel> connections = new HashMap<>();
+        for (ConnectionLine line : lines) {
+            JPanel report = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 2", "[0, grow, fill]", "[]"));
+            reports.add(report);
             Element peer = line.from() == selected ? line.to() : line.from();
             if (line.allowsLookup(selected.getPluginId(), peer.getPluginId())) {
-                connections.putIfAbsent(peer.getPluginId(), connection);
+                connections.putIfAbsent(peer.getPluginId(), report);
             }
         }
-        return connections;
+        descriptor.ifPresent(value -> showLookups(value, connections));
+
+        table.getSelectionModel().addListSelectionListener(event -> {
+            int row = table.getSelectedRow();
+            selectedReport.removeAll();
+            selectedConnection = row < 0 ? null : lines.get(row);
+            boolean hasReport = row >= 0 && reports.get(row).getComponentCount() > 0;
+            if (hasReport) {
+                selectedReport.add(reports.get(row), BorderLayout.CENTER);
+            }
+            selectedReport.setVisible(hasReport);
+            detailsContents.revalidate();
+            detailsContents.repaint();
+        });
+        int initialRow = lines.indexOf(selectedConnection);
+        if (initialRow < 0) {
+            initialRow = reports.indexOf(reports.stream().filter(report -> report.getComponentCount() > 0)
+                    .findFirst().orElse(reports.get(0)));
+        }
+        table.setRowSelectionInterval(initialRow, initialRow);
     }
 
     private void offerProvider(Lookup lookup, JPanel report, Map<String, JPanel> connections) {
@@ -414,10 +430,9 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void findProvider(Lookup lookup) {
-        replacement = null;
         providerRequest = lookup;
         showLibrary();
-        library.showScope("Provider for " + lookup.requirement.label(), null, entry -> checkLibraryProvider(lookup, entry));
+        library.showScope("Provider for " + lookup.requirement.label(), entry -> checkLibraryProvider(lookup, entry));
     }
 
     private ContextResolver.Result checkLibraryProvider(Lookup lookup, PluginCatalog.Entry entry) {
@@ -439,22 +454,14 @@ public class SchemaEditorDialog extends DialogBase {
                 .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
     }
 
-    private void findReplacement() {
-        replacement = selected;
-        providerRequest = null;
-        showLibrary();
-        library.showScope("Replace " + selected.displayTitle(), selected.getPluginType(), null);
-    }
-
     private void showLibrary() {
         pluginsToggle.setSelected(true);
         toggle(library, true);
     }
 
     private void clearScope() {
-        replacement = null;
         providerRequest = null;
-        library.showScope("", null, null);
+        library.showScope("", null);
         armPlugin(null);
     }
 
@@ -474,10 +481,9 @@ public class SchemaEditorDialog extends DialogBase {
             return;
         }
         Lookup request = providerRequest;
-        Element target = replacement == null ? singletonOf(entry.type()) : replacement;
+        Element target = singletonOf(entry.type());
         Element placed = target == null ? schema.placePlugin(entry.type(), entry.filename(), point)
-                : schema.replacePlugin(target, entry.filename(),
-                        replacement == null ? point : new Point(target.getX(), target.getY()));
+                : schema.replacePlugin(target, entry.filename(), point);
         clearScope();
         select(request == null ? placed : request.consumer);
         updateFeedback();
@@ -534,7 +540,7 @@ public class SchemaEditorDialog extends DialogBase {
                 return;
             }
             clearPreview();
-            if (providerRequest != null || replacement != null) {
+            if (providerRequest != null) {
                 clearScope();
             }
         }

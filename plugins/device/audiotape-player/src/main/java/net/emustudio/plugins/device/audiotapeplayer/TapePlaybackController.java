@@ -10,6 +10,7 @@ import java.io.InterruptedIOException;
 import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public class TapePlaybackController implements AutoCloseable {
@@ -132,5 +133,9 @@ public class TapePlaybackController implements AutoCloseable {
 
     public synchronized CassetteState getState() {
         return state;
+    }
+
+    public synchronized Optional<Path> getLoadedTape() {
+        return Optional.ofNullable(path);
     }
 }

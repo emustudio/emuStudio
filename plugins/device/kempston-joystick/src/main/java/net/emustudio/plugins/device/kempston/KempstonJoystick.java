@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -26,6 +27,7 @@ import java.util.Map;
 final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
     static final int PORT = 0x1F;
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
+    private static final Icon JOYSTICK_ICON = GUI.loadIcon("joystick.png", KempstonJoystick.class);
 
     enum Control {
         RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
@@ -145,32 +147,34 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             return;
         }
         DisplayWindow display = (DisplayWindow) windowEvent.getWindow();
-        JToggleButton mode = new JToggleButton("Kempston");
-        mode.setToolTipText("Toggle between Kempston joystick and Spectrum keyboard input");
-        mode.setFocusable(false);
-        display.addWindowFocusListener(new WindowAdapter() {
-            @Override
-            public void windowGainedFocus(WindowEvent event) {
-                setActive(mode.isSelected());
-            }
-
-            @Override
-            public void windowLostFocus(WindowEvent event) {
-                setActive(false);
-            }
-        });
-        JButton bindKeys = new JButton("Bind keys…");
-        bindKeys.setToolTipText("Change Kempston joystick keys");
-        bindKeys.setFocusable(false);
-        bindKeys.addActionListener(event -> showBindings(display));
         display.addInputControls(this::onKeyEvent, (toolbar, releaseKeyboard) -> {
-            mode.addActionListener(event -> {
-                releaseKeyboard.run();
-                setActive(mode.isSelected() && display.isFocused());
+            Action toggleJoystick = new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent event) {
+                    releaseKeyboard.run();
+                    setActive(((AbstractButton) event.getSource()).isSelected() && display.isFocused());
+                }
+            };
+            toggleJoystick.putValue(Action.SMALL_ICON, JOYSTICK_ICON);
+            toggleJoystick.putValue(Action.SHORT_DESCRIPTION, "Enable joystick");
+            JButton mode = gui.toolbarButton(toggleJoystick);
+            mode.setModel(new JToggleButton.ToggleButtonModel());
+            mode.addItemListener(event -> toggleJoystick.putValue(Action.SHORT_DESCRIPTION,
+                    mode.isSelected() ? "Disable joystick" : "Enable joystick"));
+            mode.setFocusable(false);
+            display.addWindowFocusListener(new WindowAdapter() {
+                @Override
+                public void windowGainedFocus(WindowEvent event) {
+                    setActive(mode.isSelected());
+                }
+
+                @Override
+                public void windowLostFocus(WindowEvent event) {
+                    setActive(false);
+                }
             });
             toolbar.addSeparator();
             toolbar.add(mode);
-            toolbar.add(bindKeys);
         });
     }
 
@@ -210,7 +214,7 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
             panel.add(label);
             panel.add(field, "growx, wrap");
         }
-        String title = "Kempston keys";
+        String title = "Kempston Joystick Settings";
         return new DialogBase(parent, title, false) {
             {
                 buildContent();

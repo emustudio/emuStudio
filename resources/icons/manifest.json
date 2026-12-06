@@ -164,6 +164,9 @@
   "plugins/device/audio-ay3_8910-chip/src/main/resources/net/emustudio/plugins/device/ay38910/gui/icons": {
     "volume.png": "audio/volume.svg"
   },
+  "plugins/device/kempston-joystick/src/main/resources/net/emustudio/plugins/device/kempston": {
+    "joystick.png": "plugins/kempston-joystick/toggle-joystick.svg"
+  },
   "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui/icons": {
     "record.png": "emulation/record-instructions.svg",
     "stop.png": "emulation/stop-emulation.svg",

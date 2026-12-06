@@ -51,7 +51,6 @@ final class PluginLibraryPanel extends JPanel {
     private final Consumer<PluginCatalog.Entry> selected;
     private final Consumer<String> explain;
     private List<PluginCatalog.Entry> entries = List.of();
-    private PLUGIN_TYPE replacementType;
     private Function<PluginCatalog.Entry, ContextResolver.Result> check;
 
     PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Consumer<String> explain, Runnable onClear) {
@@ -120,8 +119,7 @@ final class PluginLibraryPanel extends JPanel {
         rebuild();
     }
 
-    void showScope(String text, PLUGIN_TYPE type, Function<PluginCatalog.Entry, ContextResolver.Result> check) {
-        replacementType = type;
+    void showScope(String text, Function<PluginCatalog.Entry, ContextResolver.Result> check) {
         this.check = check;
         scope.setText(text);
         scope.setToolTipText(text);
@@ -140,11 +138,7 @@ final class PluginLibraryPanel extends JPanel {
     }
 
     boolean canPlace(PluginCatalog.Entry entry) {
-        return entries.contains(entry) && matchesReplacementType(entry) && evaluate(entry).selectable();
-    }
-
-    private boolean matchesReplacementType(PluginCatalog.Entry entry) {
-        return replacementType == null || replacementType == entry.type();
+        return entries.contains(entry) && evaluate(entry).selectable();
     }
 
     private Item evaluate(PluginCatalog.Entry entry) {
@@ -161,7 +155,7 @@ final class PluginLibraryPanel extends JPanel {
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
         List<Item> filtered = new ArrayList<>();
         for (PluginCatalog.Entry entry : entries) {
-            if (matchesReplacementType(entry) && matches(entry, query)) {
+            if (matches(entry, query)) {
                 filtered.add(evaluate(entry));
             }
         }
@@ -189,7 +183,7 @@ final class PluginLibraryPanel extends JPanel {
         }
         groups.values().forEach(root::add);
         tree.setModel(new DefaultTreeModel(root));
-        if (!query.isEmpty() || check != null || replacementType != null) {
+        if (!query.isEmpty() || check != null) {
             for (int row = 0; row < tree.getRowCount(); row++) {
                 tree.expandRow(row);
             }
