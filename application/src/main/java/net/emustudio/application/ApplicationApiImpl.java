@@ -22,11 +22,63 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final VirtualComputer computer;
     private final AtomicInteger programLocation = new AtomicInteger();
 
+    private final MachineControl machineControl = new MachineControl() {
+        @Override
+        public CPU.RunState getRunState() {
+            return computer.getMachineControl().getRunState();
+        }
+
+        @Override
+        public boolean isBusy() {
+            return computer.getMachineControl().isBusy();
+        }
+
+        @Override
+        public boolean isTimedRunning() {
+            return computer.getMachineControl().isTimedRunning();
+        }
+
+        @Override
+        public CompletableFuture<CPU.RunState> start() {
+            return computer.getMachineControl().start();
+        }
+
+        @Override
+        public CompletableFuture<CPU.RunState> pause() {
+            return computer.getMachineControl().pause();
+        }
+
+        @Override
+        public CompletableFuture<CPU.RunState> step() {
+            return computer.getMachineControl().step();
+        }
+
+        @Override
+        public CompletableFuture<CPU.RunState> resetCpu(int location) {
+            return computer.getMachineControl().resetCpu(location);
+        }
+
+        @Override
+        public CompletableFuture<Void> resetDevices() {
+            return computer.getMachineControl().resetDevices();
+        }
+
+        @Override
+        public CompletableFuture<Void> mutate(Runnable mutation) {
+            return computer.getMachineControl().mutate(mutation);
+        }
+    };
+
     public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui, VirtualComputer computer) {
         this.contextPool = Objects.requireNonNull(contextPool);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = gui;
         this.computer = Objects.requireNonNull(computer);
+    }
+
+    @Override
+    public MachineControl getMachineControl() {
+        return machineControl;
     }
 
     @Override
@@ -57,54 +109,5 @@ public class ApplicationApiImpl implements ApplicationApi {
     @Override
     public int getProgramLocation() {
         return programLocation.get();
-    }
-
-    private MachineControl machineControl() {
-        return computer.getActiveExecution().orElse(ApplicationApi.UNAVAILABLE);
-    }
-
-    @Override
-    public CPU.RunState getRunState() {
-        return machineControl().getRunState();
-    }
-
-    @Override
-    public boolean isBusy() {
-        return machineControl().isBusy();
-    }
-
-    @Override
-    public boolean isTimedRunning() {
-        return machineControl().isTimedRunning();
-    }
-
-    @Override
-    public CompletableFuture<CPU.RunState> start() {
-        return machineControl().start();
-    }
-
-    @Override
-    public CompletableFuture<CPU.RunState> pause() {
-        return machineControl().pause();
-    }
-
-    @Override
-    public CompletableFuture<CPU.RunState> step() {
-        return machineControl().step();
-    }
-
-    @Override
-    public CompletableFuture<CPU.RunState> resetCpuOnly(int location) {
-        return machineControl().resetCpuOnly(location);
-    }
-
-    @Override
-    public CompletableFuture<Void> clearDevices() {
-        return machineControl().clearDevices();
-    }
-
-    @Override
-    public CompletableFuture<Void> mutate(Runnable mutation) {
-        return machineControl().mutate(mutation);
     }
 }

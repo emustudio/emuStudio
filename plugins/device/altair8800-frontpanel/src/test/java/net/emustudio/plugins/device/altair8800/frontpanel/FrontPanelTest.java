@@ -3,10 +3,12 @@
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -24,7 +26,7 @@ public class FrontPanelTest {
     private final DeviceImpl device = new DeviceImpl(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
     private final GUI gui = createMock(GUI.class);
     private final MachineControl control = createNiceMock(MachineControl.class);
-    private final Bus8080 bus = createMock(Bus8080.class);
+    private final Context8080 bus = createMock(Context8080.class);
 
     @Before
     public void setUp() {
@@ -32,7 +34,7 @@ public class FrontPanelTest {
         expect(gui.label(anyString())).andAnswer(() -> new JLabel((String) getCurrentArgument(0))).anyTimes();
         expect(gui.button(anyString())).andAnswer(() -> new JButton((String) getCurrentArgument(0))).anyTimes();
         replay(gui);
-        expect(bus.sample()).andReturn(new Bus8080.Sample(0, 0, 0)).anyTimes();
+        expect(bus.sample()).andReturn(new Context8080.Sample(0, 0, 0)).anyTimes();
         expect(control.getRunState()).andReturn(STATE_STOPPED_BREAK).anyTimes();
     }
 
@@ -71,6 +73,20 @@ public class FrontPanelTest {
                     .anyMatch(label -> label.getIcon() != null
                             && "MITS Altair 8800 Computer".equals(label.getAccessibleContext().getAccessibleName())));
         });
+    }
+
+    @Test
+    public void rejectsCpuWithoutFrontPanelSupportBeforeAttachingSensePort() throws Exception {
+        ContextPool pool = createMock(ContextPool.class);
+        ApplicationApi api = createMock(ApplicationApi.class);
+        expect(api.getContextPool()).andReturn(pool);
+        expect(pool.get(1L, Context8080.class)).andReturn(bus);
+        expect(bus.isFrontPanelSupported()).andReturn(false);
+        replay(api, pool, bus);
+
+        DeviceImpl panelDevice = new DeviceImpl(1, api, PluginSettings.UNAVAILABLE);
+        assertThrows(PluginInitializationException.class, panelDevice::initialize);
+        verify(api, pool, bus);
     }
 
     private static long lampCount(JPanel panel) {

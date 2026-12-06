@@ -281,8 +281,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return Optional.ofNullable(execution);
     }
 
-    public Optional<MachineControl> getActiveExecution() {
-        return destroyed ? Optional.empty() : Optional.ofNullable(execution);
+    public MachineControl getMachineControl() {
+        EmulationController controller = execution;
+        return destroyed || controller == null ? MachineControl.UNAVAILABLE : controller;
     }
 
     public MemoryAnnotations getAnnotations() {

@@ -7,6 +7,7 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -56,18 +57,19 @@ public class ApplicationApiImplTest {
         ContextPoolImpl contextPool = new ContextPoolImpl(0);
         VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), Map.of());
         ApplicationApi pluginApi = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null, computer);
+        MachineControl control = pluginApi.getMachineControl();
         Runnable mutation = mock(Runnable.class);
 
         try (computer) {
-            assertTrue(pluginApi.mutate(mutation).isCompletedExceptionally());
+            assertTrue(control.mutate(mutation).isCompletedExceptionally());
 
             computer.initialize(contextPool);
-            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, pluginApi.getRunState());
-            pluginApi.mutate(mutation).join();
+            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, control.getRunState());
+            control.mutate(mutation).join();
             verify(mutation).run();
         }
 
-        assertNull(pluginApi.getRunState());
-        assertTrue(pluginApi.mutate(mutation).isCompletedExceptionally());
+        assertNull(control.getRunState());
+        assertTrue(control.mutate(mutation).isCompletedExceptionally());
     }
 }
