@@ -99,12 +99,11 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             assertEquals("Collapse plugins", onEdt(pluginsToggle::getToolTipText));
 
             JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
-            var status = findComponent(dialog, JLabel.class, label -> "schemaToolStatus".equals(label.getName()));
             setText(search, "ssem cpu");
             TreePath mismatch = treeItem(tree, "SSEM CPU");
             assertFalse(onEdt(() -> render(tree, mismatch).isEnabled()));
+            assertTrue(onEdt(() -> ((JLabel) render(tree, mismatch)).getText().contains("Context mismatch")));
             runOnEdt(() -> tree.setSelectionPath(mismatch));
-            assertTrue(onEdt(status::getText).contains("Context mismatch"));
             click(dialog, 300, 240);
             assertEquals(1, schema.getAllElements().size());
 
@@ -113,8 +112,8 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             setText(search, "88-4pio");
             TreePath unknown = treeItem(tree, "MITS 88-PIO / 88-4PIO");
             assertTrue(onEdt(() -> render(tree, unknown).isEnabled()));
+            assertTrue(onEdt(() -> ((JLabel) render(tree, unknown)).getText().contains("Unverified")));
             runOnEdt(() -> tree.setSelectionPath(unknown));
-            assertTrue(onEdt(status::getText).contains("Unverified"));
             setText(search, "8080");
             TreePath match = treeItem(tree, "Intel 8080 CPU");
             assertTrue(onEdt(() -> render(tree, match).isEnabled()));

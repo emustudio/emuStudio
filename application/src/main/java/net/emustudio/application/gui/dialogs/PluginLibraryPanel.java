@@ -49,14 +49,12 @@ final class PluginLibraryPanel extends JPanel {
     };
     private final JScrollPane scroll = new JScrollPane(tree);
     private final Consumer<PluginCatalog.Entry> selected;
-    private final Consumer<String> explain;
     private List<PluginCatalog.Entry> entries = List.of();
     private Function<PluginCatalog.Entry, ContextResolver.Result> check;
 
-    PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Consumer<String> explain, Runnable onClear) {
+    PluginLibraryPanel(Consumer<PluginCatalog.Entry> selected, Runnable onClear) {
         super(new BorderLayout(0, 7));
         this.selected = selected;
-        this.explain = explain;
         setBorder(BorderFactory.createEmptyBorder(0, 10, 8, 8));
         setPreferredSize(new Dimension(292, 0));
         setMinimumSize(new Dimension(212, 0));
@@ -99,9 +97,6 @@ final class PluginLibraryPanel extends JPanel {
         tree.addTreeSelectionListener(event -> {
             Item item = itemAt(tree.getSelectionPath());
             selected.accept(item != null && item.selectable() ? item.entry : null);
-            if (item != null && item.check != null) {
-                explain.accept(item.check.status.label() + " · " + item.check.reason);
-            }
         });
         empty.setHorizontalAlignment(SwingConstants.CENTER);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -116,6 +111,11 @@ final class PluginLibraryPanel extends JPanel {
     void setPlugins(List<PluginCatalog.Entry> plugins) {
         entries = plugins;
         rebuild();
+    }
+
+    void showLoadFailure() {
+        search.setEnabled(false);
+        empty.setText("Could not load plugins.");
     }
 
     void showScope(String text, Function<PluginCatalog.Entry, ContextResolver.Result> check) {

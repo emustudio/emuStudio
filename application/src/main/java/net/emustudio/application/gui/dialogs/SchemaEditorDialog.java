@@ -44,7 +44,6 @@ import static net.emustudio.application.gui.dialogs.PluginLibraryPanel.heading;
 
 public class SchemaEditorDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
-    private static final String DEFAULT_TOOL = "Select a plugin on the canvas or place one from the library.";
 
     private final Schema schema;
     private final Dialogs dialogs;
@@ -57,7 +56,6 @@ public class SchemaEditorDialog extends DialogBase {
     private final JLabel detailsHeading = heading("Select a plugin");
     private final Sidebar pluginsSidebar;
     private final Sidebar detailsSidebar;
-    private final JLabel toolStatus = new JLabel(DEFAULT_TOOL);
     private final JLabel zoomLevel = new JLabel("100%");
     private final JToggleButton wireTool = new JToggleButton("Wire");
     private final JToggleButton deleteTool = new JToggleButton("Delete");
@@ -82,7 +80,7 @@ public class SchemaEditorDialog extends DialogBase {
         this.settings = new SchemaSettingsPanel(gui);
         this.workspace = new JScrollPane(canvas);
         this.details = new JScrollPane(detailsContents);
-        this.library = new PluginLibraryPanel(this::armPlugin, this::showStatus, this::clearScope);
+        this.library = new PluginLibraryPanel(this::armPlugin, this::clearScope);
         this.pluginsSidebar = new Sidebar("plugins", heading("Plugins"), library, gui);
         this.detailsSidebar = new Sidebar("details", detailsHeading, details, gui);
         buildContent();
@@ -128,11 +126,6 @@ public class SchemaEditorDialog extends DialogBase {
         center.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
         center.add(canvasTools(), BorderLayout.NORTH);
         center.add(workspace, BorderLayout.CENTER);
-        toolStatus.setName("schemaToolStatus");
-        toolStatus.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, separatorColor()),
-                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        center.add(toolStatus, BorderLayout.SOUTH);
 
         JPanel columns = new JPanel(new BorderLayout());
         columns.add(pluginsSidebar, BorderLayout.WEST);
@@ -235,7 +228,7 @@ public class SchemaEditorDialog extends DialogBase {
                     updateFeedback();
                 } catch (ExecutionException failure) {
                     LOGGER.error("Cannot load the plugin library", failure.getCause());
-                    showStatus("The plugin library could not be loaded.");
+                    library.showLoadFailure();
                 } catch (InterruptedException stopped) {
                     Thread.currentThread().interrupt();
                 }
@@ -467,9 +460,6 @@ public class SchemaEditorDialog extends DialogBase {
         canvas.setPlacement(entry == null ? null : point -> place(entry, point));
         if (entry != null) {
             clearPreview();
-            showStatus("Click the canvas or drag to place " + entry.title() + ".");
-        } else {
-            showStatus(DEFAULT_TOOL);
         }
     }
 
@@ -554,10 +544,8 @@ public class SchemaEditorDialog extends DialogBase {
         clearPreview();
         if (tool == DrawingPanel.Tool.TOOL_CONNECTION) {
             wireTool.setSelected(true);
-            showStatus("Choose the requester, then the provider. Click the canvas to add a bend.");
         } else {
             deleteTool.setSelected(true);
-            showStatus("Choose a plugin or connection to delete.");
         }
         canvas.setTool(tool, null);
         canvas.requestFocusInWindow();
@@ -611,11 +599,6 @@ public class SchemaEditorDialog extends DialogBase {
 
     private static Path path(Element element) {
         return ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType());
-    }
-
-    private void showStatus(String status) {
-        toolStatus.setText(status);
-        toolStatus.setToolTipText(status);
     }
 
     private static JTextArea text(String content) {
