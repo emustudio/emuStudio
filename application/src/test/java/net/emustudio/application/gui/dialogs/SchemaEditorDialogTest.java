@@ -107,14 +107,19 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
                     .findFirst().orElseThrow();
             assertTrue(schema.allowsLookup(dcdd.getPluginId(), cpu.getPluginId()));
             assertFalse(schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId()));
-            findLabel(dialog, "✓ Context match");
+            var connection = connectionRow(dialog, "MITS 88-DCDD → Intel 8080 CPU");
+            findComponent(connection, JTextArea.class,
+                    text -> text.getText().equals("Context8080 (first accessible) → Intel 8080 CPU"));
+            assertFalse(onEdt(findComponent(connection, JCheckBox.class,
+                    box -> "Both directions".equals(box.getText()))::isSelected));
 
-            triggerButton(findButton(dialog, "Remove"));
+            triggerButton(findButton(connection, "Remove"));
             findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Preview connection"));
             assertTrue(schema.getConnectionLines().isEmpty());
             triggerButton(findButton(dialog, "Apply connection"));
-            findLabel(dialog, "✓ Context match");
+            findComponent(connectionRow(dialog, "MITS 88-DCDD → Intel 8080 CPU"), JTextArea.class,
+                    text -> text.getText().equals("Context8080 (first accessible) → Intel 8080 CPU"));
         }
     }
 
@@ -136,7 +141,9 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             select(dialog, wrongProvider);
             select(dialog, consumer);
             findLabel(dialog, "⚠ Missing connection");
-            findComponent(dialog, JTextArea.class, text -> text.getText().contains("does not register"));
+            var connection = connectionRow(dialog, "MITS 88-DCDD → SSEM CPU");
+            findComponent(connection, JTextArea.class, text -> text.getText().contains("does not register"));
+            findButton(connection, "Remove");
             triggerButton(findButton(dialog, "Save & Close"));
             try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
                 assertEquals("dcdd", reopened.getConnections().get(0).getFromPluginId());
@@ -253,6 +260,11 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
 
     private ComputerConfig createComputer(String name) throws Exception {
         return ComputerConfig.create(name, temporary.getRoot().toPath().resolve("computer.toml"));
+    }
+
+    private JPanel connectionRow(SchemaEditorDialog editor, String title) {
+        JTextArea heading = findComponent(editor, JTextArea.class, text -> title.equals(text.getText()));
+        return onEdt(() -> (JPanel) heading.getParent());
     }
 
     private PluginConfig device(String id, String path, Config settings) {
