@@ -64,7 +64,7 @@ jobs:
       - name: Test native launcher
         run: >-
           .\gradlew.bat :application:testWindowsPackage
-          -PemuLibPath=.ci/emuLib
+          "-PemuLibPath=.ci/emuLib"
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
 
   macos-launcher:
