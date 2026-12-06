@@ -8,7 +8,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 plugins {
-  id 'net.emustudio.edigen-gradle-plugin' version '1.6.0'
+  id 'net.emustudio.edigen-gradle-plugin' version '1.6.2-SNAPSHOT'
 }
 
 dependencies {
