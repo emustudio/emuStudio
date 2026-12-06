@@ -135,7 +135,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
     @Override
     public CompletableFuture<Void> startAutomation() {
         try {
-            var input = settings.getString("controlsFileName").map(Path::of);
+            var input = settings.getString("inputFileName").map(Path::of);
             if (input.isPresent()) {
                 for (String line : Files.readAllLines(input.get())) {
                     switch (line.strip()) {
@@ -151,13 +151,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
                     }
                 }
             }
-            var audioOutput = settings.getString("audioFileName").map(Path::of);
+            var audioOutput = settings.getString("audioOutputFileName").map(Path::of);
             if (audioOutput.isPresent()) {
                 audioCapture = new AudioCapture(audioOutput.get(), soundSamplesDirectory, cpu::getCPUFrequency,
                         sound.getVolumePercent(), SOUND_SAMPLE_RATE);
                 cpu.addPassedCyclesListener(audioCapture);
             }
-            screenOutput = settings.getString("screenFileName").map(Path::of).orElse(null);
+            screenOutput = settings.getString("screenOutputFileName").map(Path::of).orElse(null);
             return CompletableFuture.completedFuture(null);
         } catch (IOException | RuntimeException e) {
             return CompletableFuture.failedFuture(e);

@@ -19,8 +19,10 @@ index = -1
 cellType = "java.lang.Byte"
 
 [settings]
+audioOutputFileName = { label = "Audio output file", type = "string" }
 colorOverlay = { label = "Color overlay", type = "boolean", default = true }
+inputFileName = { label = "Cabinet controls input file", type = "string" }
 scale = { label = "Display scale", type = "integer", default = 2 }
-screenFileName = { label = "Screen output file", type = "string" }
+screenOutputFileName = { label = "Screen output file", type = "string" }
 soundEnabled = { label = "Enable sound", type = "boolean" }
 soundSamplesDirectory = { label = "Sound samples directory", type = "string", default = "examples/space-invaders/sounds" }

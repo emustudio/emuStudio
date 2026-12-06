@@ -14,5 +14,5 @@ interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 index = -1
 
 [settings]
-audioFileName = { label = "Audio output file", type = "string" }
+outputFileName = { label = "Audio output file", type = "string" }
 portWiring = { label = "Port wiring", type = "list", items = { type = "string" }, default = ["0xFFFD", "0xBFFD", "0xFFFD", "0xC002"] }

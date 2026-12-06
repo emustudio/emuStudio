@@ -48,7 +48,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     @Override
     public CompletableFuture<Void> startAutomation() {
-        snapshotPath = Path.of(settings.getString("snapshotFileName").orElse("ssem.out"));
+        snapshotPath = Path.of(settings.getString("outputFileName").orElse("ssem.out"));
         automationListener = new CPUContext.CPUListener() {
             private boolean running;
 

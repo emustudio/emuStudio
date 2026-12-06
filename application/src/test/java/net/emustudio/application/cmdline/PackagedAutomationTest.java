@@ -287,8 +287,8 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("floppy.dsk"), disk);
         normal("--computer-name", z80 ? ALTAIR_Z80 : ALTAIR, "--input-file", "altair.asm",
                 "--set", file("device:adm3A-terminal.outputFileName", "console.out"),
-                "--set", file("device:88-ptr-ptp.readerFileName", "reader.tape"),
-                "--set", file("device:88-ptr-ptp.punchFileName", "punch.tape"),
+                "--set", file("device:88-ptr-ptp.inputFileName", "reader.tape"),
+                "--set", file("device:88-ptr-ptp.outputFileName", "punch.tape"),
                 "--set", file("device:88-dcdd.image0", "floppy.dsk"));
         assertLoggedDescriptor("CPU", "cpu/" + (z80 ? "z80-cpu.jar" : "8080-cpu.jar"));
         assertLoggedDescriptor("Device", "device/88-dcdd.jar");
@@ -360,13 +360,13 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("word.bin"), new byte[]{(byte) 0xa0, 0, 0, 0});
         normal("--computer-name", SSEM, "--input-file", "result.ssem",
                 "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
-                "--set", file("cpu.snapshotFileName", "result.out"));
+                "--set", file("cpu.outputFileName", "result.out"));
         String snapshot = Files.readString(runDir.resolve("result.out"));
         assertTrue(snapshot, snapshot.startsWith("ACC=0xfffffffb"));
         assertTrue(snapshot, snapshot.lines().anyMatch(line -> line.startsWith("30 * *   *")));
         normal("--computer-name", SSEM, "--set", file("memory.imageName0", "result.bssem"),
                 "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
-                "--set", file("cpu.snapshotFileName", "boot.out"));
+                "--set", file("cpu.outputFileName", "boot.out"));
         assertArrayEquals(read("result.out"), read("boot.out"));
     }
 
@@ -386,10 +386,10 @@ public class PackagedAutomationTest {
         }
         writeSource("controls.txt", "FIRE\n");
         normal("--computer-name", SPACE_INVADERS, "--set", file("memory.imageName0", "probe.bin"),
-                "--set", "memory.imageAddress0=0", "--set", file("device:0.controlsFileName", "controls.txt"),
-                "--set", "device:0.colorOverlay=false", "--set", file("device:0.screenFileName", "frame.png"),
+                "--set", "memory.imageAddress0=0", "--set", file("device:0.inputFileName", "controls.txt"),
+                "--set", "device:0.colorOverlay=false", "--set", file("device:0.screenOutputFileName", "frame.png"),
                 "--set", file("device:0.soundSamplesDirectory", "samples"),
-                "--set", file("device:0.audioFileName", "arcade.pcm"));
+                "--set", file("device:0.audioOutputFileName", "arcade.pcm"));
         BufferedImage frame = ImageIO.read(runDir.resolve("frame.png").toFile());
         assertEquals(224, frame.getWidth());
         assertEquals(256, frame.getHeight());
@@ -427,9 +427,9 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("probe.tap"), new byte[]{3, 0, (byte) 0xff, 0x55, (byte) 0xaa});
         normal("--computer-name", SPECTRUM, "--set", file("memory.imageName0", "probe.rom"),
                 "--set", file("device:audiotape-player.inputFileName", "probe.tap"),
-                "--set", file("device:zxspectrum-ula.screenFileName", "probe.scr"),
-                "--set", file("device:zxspectrum-ula.audioFileName", "beeper.pcm"),
-                "--set", file("device:audio-ay3_8910-chip.audioFileName", "probe.pcm"));
+                "--set", file("device:zxspectrum-ula.outputFileName", "probe.scr"),
+                "--set", file("device:zxspectrum-ula.audioOutputFileName", "beeper.pcm"),
+                "--set", file("device:audio-ay3_8910-chip.outputFileName", "probe.pcm"));
         byte[] screen = new byte[6912];
         screen[0] = (byte) 0x81;
         screen[1] = 1;

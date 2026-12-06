@@ -58,8 +58,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public CompletableFuture<Void> startAutomation() {
         try {
-            var reader = settings.getString("readerFileName").map(Path::of);
-            var punch = settings.getString("punchFileName").map(Path::of);
+            var reader = settings.getString("inputFileName").map(Path::of);
+            var punch = settings.getString("outputFileName").map(Path::of);
             if (reader.isPresent()) {
                 if (punch.isPresent() && Files.exists(punch.get()) && Files.isSameFile(reader.get(), punch.get())) {
                     throw new IOException("Paper tape reader and punch require different files");
