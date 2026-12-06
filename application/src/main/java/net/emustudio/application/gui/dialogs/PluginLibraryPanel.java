@@ -57,7 +57,7 @@ final class PluginLibraryPanel extends JPanel {
         super(new BorderLayout(0, 7));
         this.selected = selected;
         this.explain = explain;
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 8, 8));
+        setBorder(BorderFactory.createEmptyBorder(0, 10, 8, 8));
         setPreferredSize(new Dimension(292, 0));
         setMinimumSize(new Dimension(212, 0));
         search.setName("schemaPluginSearch");
@@ -66,7 +66,6 @@ final class PluginLibraryPanel extends JPanel {
         EmuStudioGui.onTextChange(this::rebuild, search);
 
         JPanel header = new JPanel(new BorderLayout(0, 7));
-        header.add(heading("Plugins"), BorderLayout.NORTH);
         header.add(search, BorderLayout.CENTER);
         JPanel scopePanel = new JPanel(new BorderLayout(4, 0));
         scopePanel.add(scope, BorderLayout.CENTER);

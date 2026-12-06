@@ -208,6 +208,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 .map(meta -> meta.descriptor).filter(Objects::nonNull).findFirst();
     }
 
+    public Optional<PluginDescriptor> getPluginDescriptorByConfigId(String configId) {
+        return pluginsById.values().stream().filter(meta -> configId.equals(meta.pluginConfig.getPluginId()))
+                .map(meta -> meta.descriptor).filter(Objects::nonNull).findFirst();
+    }
+
     public void initialize(ContextPoolImpl contextPool) throws PluginInitializationException {
         EmulationController controller = null;
         try {

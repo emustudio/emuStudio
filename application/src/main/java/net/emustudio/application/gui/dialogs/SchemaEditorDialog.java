@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import com.formdev.flatlaf.icons.FlatAbstractIcon;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
@@ -53,10 +54,11 @@ public class SchemaEditorDialog extends DialogBase {
     private final JScrollPane workspace;
     private final DetailsColumn detailsContents = new DetailsColumn();
     private final JScrollPane details;
+    private final JLabel detailsHeading = heading("Select a plugin");
+    private final Sidebar pluginsSidebar;
+    private final Sidebar detailsSidebar;
     private final JLabel toolStatus = new JLabel(DEFAULT_TOOL);
     private final JLabel zoomLevel = new JLabel("100%");
-    private final JToggleButton pluginsToggle = new JToggleButton("Plugins", true);
-    private final JToggleButton detailsToggle = new JToggleButton("Details", true);
     private final JToggleButton wireTool = new JToggleButton("Wire");
     private final JToggleButton deleteTool = new JToggleButton("Delete");
     private final ButtonGroup modes = new ButtonGroup();
@@ -81,6 +83,8 @@ public class SchemaEditorDialog extends DialogBase {
         this.workspace = new JScrollPane(canvas);
         this.details = new JScrollPane(detailsContents);
         this.library = new PluginLibraryPanel(this::armPlugin, this::showStatus, this::clearScope);
+        this.pluginsSidebar = new Sidebar("plugins", heading("Plugins"), library, gui);
+        this.detailsSidebar = new Sidebar("details", detailsHeading, details, gui);
         buildContent();
         loadPlugins();
     }
@@ -116,9 +120,9 @@ public class SchemaEditorDialog extends DialogBase {
         details.setName("schemaDetails");
         details.setPreferredSize(new Dimension(350, 0));
         details.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        details.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
+        details.setBorder(BorderFactory.createEmptyBorder());
         details.getVerticalScrollBar().setUnitIncrement(16);
-        detailsContents.add(heading("Select a plugin"), "wrap");
+        detailsSidebar.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
 
         JPanel center = new JPanel(new BorderLayout());
         center.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
@@ -131,13 +135,11 @@ public class SchemaEditorDialog extends DialogBase {
         center.add(toolStatus, BorderLayout.SOUTH);
 
         JPanel columns = new JPanel(new BorderLayout());
-        columns.add(library, BorderLayout.WEST);
+        columns.add(pluginsSidebar, BorderLayout.WEST);
         columns.add(center, BorderLayout.CENTER);
-        columns.add(details, BorderLayout.EAST);
+        columns.add(detailsSidebar, BorderLayout.EAST);
         root.add(columns, BorderLayout.CENTER);
 
-        pluginsToggle.addActionListener(event -> toggle(library, pluginsToggle.isSelected()));
-        detailsToggle.addActionListener(event -> toggle(details, detailsToggle.isSelected()));
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
@@ -170,8 +172,6 @@ public class SchemaEditorDialog extends DialogBase {
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)));
         header.add(heading(schema.getComputerConfig().getName()), BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 5, 0));
-        actions.add(pluginsToggle);
-        actions.add(detailsToggle);
         actions.add(button("−", "Zoom out", () -> zoom(canvas.zoom() / 1.25)));
         actions.add(zoomLevel);
         actions.add(button("+", "Zoom in", () -> zoom(canvas.zoom() * 1.25)));
@@ -290,11 +290,11 @@ public class SchemaEditorDialog extends DialogBase {
         detailsContents.removeAll();
         if (selected == null) {
             editedSettings = null;
-            detailsContents.add(heading("Select a plugin"));
+            detailsHeading.setText("Select a plugin");
         } else {
             var entry = entry(selected);
             Optional<PluginDescriptor> descriptor = entry.descriptor();
-            detailsContents.add(heading(entry.title()));
+            detailsHeading.setText(entry.title());
             detailsContents.add(text(entry.filename() + " · " + PluginCatalog.typeLabel(selected.getPluginType())));
             detailsContents.add(text(descriptor.map(PluginDescriptor::description).orElse(entry.problem())));
             detailsContents.add(heading("Settings"), "gaptop 7");
@@ -359,23 +359,25 @@ public class SchemaEditorDialog extends DialogBase {
         detailsContents.add(selectedReport, "hidemode 3");
         List<JPanel> reports = new ArrayList<>();
         Map<String, JPanel> connections = new HashMap<>();
+        String requester = selected.getPluginId();
         for (ConnectionLine line : lines) {
             JPanel report = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 2", "[0, grow, fill]", "[]"));
             reports.add(report);
-            Element peer = line.from() == selected ? line.to() : line.from();
-            if (line.allowsLookup(selected.getPluginId(), peer.getPluginId())) {
-                connections.putIfAbsent(peer.getPluginId(), report);
+            String peer = (line.from() == selected ? line.to() : line.from()).getPluginId();
+            if (line.allowsLookup(requester, peer)) {
+                connections.putIfAbsent(peer, report);
             }
         }
         descriptor.ifPresent(value -> showLookups(value, connections));
 
         table.getSelectionModel().addListSelectionListener(event -> {
             int row = table.getSelectedRow();
-            selectedReport.removeAll();
             selectedConnection = row < 0 ? null : lines.get(row);
-            boolean hasReport = row >= 0 && reports.get(row).getComponentCount() > 0;
+            JPanel report = row < 0 ? null : reports.get(row);
+            boolean hasReport = report != null && report.getComponentCount() > 0;
+            selectedReport.removeAll();
             if (hasReport) {
-                selectedReport.add(reports.get(row), BorderLayout.CENTER);
+                selectedReport.add(report);
             }
             selectedReport.setVisible(hasReport);
             detailsContents.revalidate();
@@ -431,7 +433,7 @@ public class SchemaEditorDialog extends DialogBase {
 
     private void findProvider(Lookup lookup) {
         providerRequest = lookup;
-        showLibrary();
+        pluginsSidebar.setExpanded(true);
         library.showScope("Provider for " + lookup.requirement.label(), entry -> checkLibraryProvider(lookup, entry));
     }
 
@@ -452,11 +454,6 @@ public class SchemaEditorDialog extends DialogBase {
         }
         return new ContextResolver(projected, schema::allowsLookup)
                 .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
-    }
-
-    private void showLibrary() {
-        pluginsToggle.setSelected(true);
-        toggle(library, true);
     }
 
     private void clearScope() {
@@ -621,12 +618,6 @@ public class SchemaEditorDialog extends DialogBase {
         toolStatus.setToolTipText(status);
     }
 
-    private void toggle(Component pane, boolean show) {
-        pane.setVisible(show);
-        getContentPane().revalidate();
-        getContentPane().repaint();
-    }
-
     private static JTextArea text(String content) {
         JTextArea text = new JTextArea(content);
         text.setEditable(false);
@@ -692,9 +683,71 @@ public class SchemaEditorDialog extends DialogBase {
         }
     }
 
+    private static final class Sidebar extends JPanel {
+        private static final Icon MINUS = toggleIcon(false);
+        private static final Icon PLUS = toggleIcon(true);
+
+        private final String name;
+        private final JLabel title;
+        private final JComponent content;
+        private final JButton toggle;
+
+        Sidebar(String name, JLabel title, JComponent content, EmuStudioGui gui) {
+            super(new BorderLayout());
+            this.name = name;
+            this.title = title;
+            this.content = content;
+            toggle = gui.toolbarButton(new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent event) {
+                    setExpanded(!content.isVisible());
+                }
+            });
+            JPanel header = new JPanel(new BorderLayout(6, 0));
+            header.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 8));
+            header.add(title, BorderLayout.CENTER);
+            header.add(toggle, BorderLayout.LINE_END);
+            add(header, BorderLayout.NORTH);
+            add(content, BorderLayout.CENTER);
+            setExpanded(true);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension preferred = super.getPreferredSize();
+            if (content.isVisible()) {
+                Insets insets = getInsets();
+                preferred.width = content.getPreferredSize().width + insets.left + insets.right;
+            }
+            return preferred;
+        }
+
+        void setExpanded(boolean expanded) {
+            content.setVisible(expanded);
+            title.setVisible(expanded);
+            toggle.setIcon(expanded ? MINUS : PLUS);
+            toggle.setToolTipText((expanded ? "Collapse " : "Expand ") + name);
+            revalidate();
+            repaint();
+        }
+
+        private static Icon toggleIcon(boolean expand) {
+            return new FlatAbstractIcon(12, 12, null) {
+                @Override
+                protected void paintIcon(Component component, Graphics2D graphics) {
+                    graphics.setColor(component.getForeground());
+                    graphics.fillRect(1, 5, 10, 2);
+                    if (expand) {
+                        graphics.fillRect(5, 1, 2, 10);
+                    }
+                }
+            };
+        }
+    }
+
     private static final class DetailsColumn extends JPanel implements Scrollable {
         DetailsColumn() {
-            super(new MigLayout("insets 10, fillx, wrap 1", "[0, grow, fill]", "[]"));
+            super(new MigLayout("insets 0 10 10 10, fillx, wrap 1", "[0, grow, fill]", "[]"));
         }
 
         @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }

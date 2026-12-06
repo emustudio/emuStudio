@@ -25,10 +25,16 @@ banksCount = { label = "Number of banks", type = "integer", default = 1 }
 commonBoundary = { label = "Common memory boundary", type = "integer", default = 0 }
 imageAddress0 = { label = "Image address 0", type = "integer" }
 imageAddress1 = { label = "Image address 1", type = "integer" }
+imageAddress2 = { label = "Image address 2", type = "integer" }
+imageAddress3 = { label = "Image address 3", type = "integer" }
 imageBank0 = { label = "Image bank 0", type = "integer", default = 0 }
 imageBank1 = { label = "Image bank 1", type = "integer", default = 0 }
+imageBank2 = { label = "Image bank 2", type = "integer", default = 0 }
+imageBank3 = { label = "Image bank 3", type = "integer", default = 0 }
 imageName0 = { label = "Image file 0", type = "string" }
 imageName1 = { label = "Image file 1", type = "string" }
+imageName2 = { label = "Image file 2", type = "string" }
+imageName3 = { label = "Image file 3", type = "string" }
 memorySize = { label = "Memory size (bytes)", type = "integer", default = 65536 }
 ROMfrom0 = { label = "ROM start address 0", type = "integer" }
 ROMfrom1 = { label = "ROM start address 1", type = "integer" }

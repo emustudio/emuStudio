@@ -8,10 +8,13 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -23,10 +26,13 @@ import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import java.awt.Container;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -65,6 +71,45 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             JButton documentation = findButton(dialog, "User documentation");
             assertEquals(DEVICE_DOCS, onEdt(documentation::getToolTipText));
         }
+    }
+
+    @Test
+    public void abstractSchemaShowsLoadedPluginTitles() throws Exception {
+        Path installation = Path.of(System.getProperty("emustudio.test.installation"));
+        AppSettings appSettings = new AppSettings(Config.inMemory(), false);
+        Dialogs dialogs = mock(Dialogs.class);
+        EmuStudioGui gui = new EmuStudioGui();
+        try (ComputerConfig config = createComputerConfig()) {
+            config.setCPU(pluginConfig("cpu", PLUGIN_TYPE.CPU, installation.resolve("cpu/8080-cpu.jar").toString(), 80, 60));
+            config.setDevices(List.of(pluginConfig("speaker", PLUGIN_TYPE.DEVICE,
+                    installation.resolve("device/pc-speaker.jar").toString(), 280, 60)));
+            try (VirtualComputer computer = VirtualComputer.create(config, appSettings, new ContextPoolImpl(0), dialogs, gui)) {
+                ViewComputerDialog dialog = createDialog(computer, appSettings, gui);
+                showDialog(dialog);
+                JTabbedPane tabs = findComponent(dialog, JTabbedPane.class, pane -> true);
+                runOnEdt(() -> tabs.setSelectedIndex(tabs.indexOfTab("Abstract schema")));
+                SchemaPreviewPanel preview = findComponent(dialog, SchemaPreviewPanel.class, panel -> true);
+
+                runOnEdt(() -> {
+                    Schema expected = new Schema(config, appSettings);
+                    expected.getAllElements().get(0).setDescriptorTitle("Intel 8080 CPU", false);
+                    expected.getAllElements().get(1).setDescriptorTitle("PC Speaker", false);
+                    assertArrayEquals(schemaPixels(new SchemaPreviewPanel(expected, dialogs)), schemaPixels(preview));
+                });
+            }
+        }
+    }
+
+    private static int[] schemaPixels(SchemaPreviewPanel panel) {
+        panel.setSize(400, 200);
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            panel.paintComponent(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
     }
 
     private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(

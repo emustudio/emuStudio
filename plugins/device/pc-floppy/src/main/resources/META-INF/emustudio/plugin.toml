@@ -26,6 +26,8 @@ index = -1
 cellType = "java.lang.Byte"
 
 [settings]
+dmaChannel = { label = "DMA channel", type = "integer", default = 2, choices = [0, 1, 2, 3] }
+irq = { label = "IRQ", type = "integer", default = 6, choices = [0, 1, 2, 3, 4, 5, 6, 7] }
 imageFileName = { label = "Disk image file", type = "string", default = "" }
 imageFileNameB = { label = "Disk image file B", type = "string", default = "" }
 imageFileNameC = { label = "Disk image file C", type = "string", default = "" }

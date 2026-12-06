@@ -75,7 +75,7 @@ public final class PluginCatalog {
         }
     }
 
-    private static Entry inspect(Path path, PLUGIN_TYPE type) {
+    public static Entry inspect(Path path, PLUGIN_TYPE type) {
         try {
             var file = path.toFile();
             var result = new PluginLoader().loadPlugins(List.of(file));

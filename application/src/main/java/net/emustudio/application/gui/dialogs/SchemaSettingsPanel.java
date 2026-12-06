@@ -26,7 +26,8 @@ final class SchemaSettingsPanel extends JPanel {
     private static final String VALUE = "value";
     private final Rows rows = new Rows();
     private final JButton add = new JButton("Add setting…");
-    private final JButton edit = new JButton("Edit TOML…");
+    private final JButton remove = new JButton("Remove");
+    private final JButton edit = new JButton("Edit…");
     private final JLabel validation = new JLabel();
     private final JTable table = new JTable(rows) {
         @Override
@@ -67,9 +68,13 @@ final class SchemaSettingsPanel extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
         actions.add(add);
         actions.add(Box.createHorizontalStrut(6));
+        actions.add(remove);
+        actions.add(Box.createHorizontalStrut(6));
         actions.add(edit);
         add.setName("schemaAddSetting");
         add.addActionListener(event -> addSetting());
+        remove.addActionListener(event -> removeSelectedSetting());
+        edit.setToolTipText("Edit the selected list or table value as TOML");
         edit.addActionListener(event -> editSelectedCompound());
         Color errorColor = UIManager.getColor("Component.error.focusedBorderColor");
         validation.setForeground(errorColor == null ? new Color(173, 64, 51) : errorColor);
@@ -124,8 +129,10 @@ final class SchemaSettingsPanel extends JPanel {
 
     private void updateButtons() {
         int row = table.getSelectedRow();
+        PluginSetting definition = row >= 0 && row < rows.getRowCount() ? rows.definition(row) : null;
         add.setEnabled(!missingSettings().isEmpty());
-        edit.setEnabled(row >= 0 && row < rows.getRowCount() && isCompound(rows.definition(row)));
+        remove.setEnabled(definition != null);
+        edit.setEnabled(isCompound(definition));
     }
 
     private void addSetting() {
@@ -154,6 +161,15 @@ final class SchemaSettingsPanel extends JPanel {
             table.getSelectionModel().setSelectionInterval(row, row);
             table.scrollRectToVisible(table.getCellRect(row, 1, true));
         }
+    }
+
+    private void removeSelectedSetting() {
+        int row = table.getSelectedRow();
+        if (row < 0 || rows.definition(row) == null || !commitEditing()) {
+            return;
+        }
+        rows.settings.remove(List.of(rows.keys.get(row)));
+        reloadRows();
     }
 
     private void editSelectedCompound() {

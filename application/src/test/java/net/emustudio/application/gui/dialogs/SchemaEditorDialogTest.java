@@ -68,17 +68,36 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             triggerButton(findButton(dialog, "Fit"));
             assertTrue(onEdt(canvas::zoom) < enlarged);
             var details = findComponent(dialog, JScrollPane.class, pane -> "schemaDetails".equals(pane.getName()));
-            JToggleButton detailsToggle = findComponent(dialog, JToggleButton.class, button -> "Details".equals(button.getText()));
+            JButton detailsToggle = findComponent(dialog, JButton.class,
+                    button -> "Collapse details".equals(button.getToolTipText()));
+            int detailsWidth = onEdt(() -> details.getParent().getWidth());
+            Icon minus = onEdt(detailsToggle::getIcon);
             triggerButton(detailsToggle);
-            assertFalse(onEdt(details::isVisible));
+            runOnEdt(() -> {
+                dialog.validate();
+                assertFalse(details.isVisible());
+                assertTrue(detailsToggle.isShowing());
+                assertTrue(details.getParent().getWidth() < detailsWidth);
+                assertEquals("Expand details", detailsToggle.getAccessibleContext().getAccessibleName());
+                assertNotSame(minus, detailsToggle.getIcon());
+            });
             triggerButton(detailsToggle);
             assertTrue(onEdt(details::isVisible));
+            assertSame(minus, onEdt(detailsToggle::getIcon));
+            var search = findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName()));
+            JButton pluginsToggle = findComponent(dialog, JButton.class,
+                    button -> "Collapse plugins".equals(button.getToolTipText()));
+            triggerButton(pluginsToggle);
+            assertFalse(onEdt(search::isShowing));
+            assertEquals("Expand plugins", onEdt(pluginsToggle::getToolTipText));
+
             Element dcdd = schema.getAllElements().get(0);
             select(dialog, dcdd);
             findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Find provider…"));
+            assertTrue(onEdt(search::isShowing));
+            assertEquals("Collapse plugins", onEdt(pluginsToggle::getToolTipText));
 
-            var search = findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName()));
             JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
             var status = findComponent(dialog, JLabel.class, label -> "schemaToolStatus".equals(label.getName()));
             setText(search, "ssem cpu");
@@ -243,6 +262,42 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
     }
 
     @Test
+    public void removesDeclaredSettingOnSaveAndPreservesReadOnlySettings() throws Exception {
+        Path jar = settingsFixture();
+        try (ComputerConfig config = createComputer("Remove setting")) {
+            Config stored = new TomlParser().parse("flag = false\nlegacy = \"kept\"\n");
+            config.setDevices(List.of(device("settings", jar.toString(), stored)));
+            byte[] before = Files.readAllBytes(config.getPath());
+
+            SchemaEditorDialog dialog = openEditor(config);
+            select(dialog, dialog.getSchema().getAllElements().get(0));
+            JTable table = findComponent(dialog, JTable.class, widget -> "schemaSettings".equals(widget.getName()));
+            JButton remove = findButton(dialog, "Remove");
+            runOnEdt(() -> {
+                assertFalse(remove.isEnabled());
+                int legacy = row(table, "legacy (read-only)");
+                table.setRowSelectionInterval(legacy, legacy);
+                assertFalse(remove.isEnabled());
+
+                int flag = row(table, "Declared flag");
+                table.setRowSelectionInterval(flag, flag);
+                assertTrue(remove.isEnabled());
+                remove.doClick(0);
+                assertEquals(-1, rowOrMissing(table, "Declared flag"));
+                assertFalse(remove.isEnabled());
+            });
+            assertArrayEquals(before, Files.readAllBytes(config.getPath()));
+
+            triggerButton(findButton(dialog, "Save & Close"));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                Config actual = reopened.getDevices().get(0).getPluginSettings();
+                assertFalse(actual.contains("flag"));
+                assertEquals("kept", actual.get("legacy"));
+            }
+        }
+    }
+
+    @Test
     public void placingACpuReplacesAnUnavailableCpuAndKeepsItsSettingsAndConnections() throws Exception {
         try (ComputerConfig config = createComputer("Unavailable CPU")) {
             Config settings = Config.inMemory();
@@ -292,11 +347,8 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             var bounds = table.getCellRect(row, column, true);
             int x = bounds.x + bounds.width / 2;
             int y = bounds.y + bounds.height / 2;
-            long now = System.currentTimeMillis();
-            table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK,
-                    x, y, 1, false, MouseEvent.BUTTON1));
-            table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_RELEASED, now, 0,
-                    x, y, 1, false, MouseEvent.BUTTON1));
+            table.dispatchEvent(mouse(table, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
+            table.dispatchEvent(mouse(table, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x, y));
         });
     }
 
@@ -361,8 +413,9 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
         });
     }
 
-    private static MouseEvent mouse(DrawingPanel canvas, int id, int button, int x, int y) {
-        return new MouseEvent(canvas, id, 0, 0, x, y, 1, false, button);
+    private static MouseEvent mouse(Component source, int id, int button, int x, int y) {
+        int modifiers = id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0;
+        return new MouseEvent(source, id, System.currentTimeMillis(), modifiers, x, y, 1, false, button);
     }
 
     private TreePath treeItem(JTree tree, String title) {
@@ -388,7 +441,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             int row = row(table, label);
             table.setRowSelectionInterval(row, row);
         });
-        JButton edit = findButton(editor, "Edit TOML…");
+        JButton edit = findButton(editor, "Edit…");
         SwingUtilities.invokeLater(() -> edit.doClick(0));
         JDialog valueDialog = waitForWindow(JDialog.class, window -> label.equals(window.getTitle()));
         JTextArea input = findComponent(valueDialog, JTextArea.class, area -> "schemaTomlValue".equals(area.getName()));
