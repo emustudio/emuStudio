@@ -50,7 +50,7 @@ public class DisplayWindow extends DialogBase {
     private volatile RecordingSession recordingSession;
 
     public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui) {
-        super(parent, "ZX Spectrum", false);
+        super(parent, profile == ModelProfile.DEFAULT ? "ZX Spectrum" : profile.displayName, false);
         this.gui = gui;
         this.ula = Objects.requireNonNull(ula);
         this.profile = Objects.requireNonNull(profile);
@@ -75,6 +75,9 @@ public class DisplayWindow extends DialogBase {
 
         keyboardDispatcher.addOnKeyListener(keyboardCanvas);
         keyboardDispatcher.addOnKeyListener(ula);
+        if (profile.joystick != ModelProfile.Joystick.NONE) {
+            addBuiltInJoystickControls();
+        }
     }
 
     @Override
@@ -90,6 +93,7 @@ public class DisplayWindow extends DialogBase {
 
     private void closeResources() {
         stopRecording(false);
+        ula.selectJoystickPort(0);
         canvas.close();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboardDispatcher);
         keyboardDispatcher.close();
@@ -154,6 +158,30 @@ public class DisplayWindow extends DialogBase {
                                  BiConsumer<JToolBar, Runnable> addControls) {
         keyboardDispatcher.setKeyInterceptor(interceptor);
         addControls.accept(toolbar, this::releaseKeyboard);
+    }
+
+    private void addBuiltInJoystickControls() {
+        String[] ports = profile.joystick == ModelProfile.Joystick.KEMPSTON
+                ? new String[]{"Keyboard", "Kempston"}
+                : new String[]{"Keyboard", "Joystick 1", "Joystick 2"};
+        JComboBox<String> input = new JComboBox<>(ports);
+        input.getAccessibleContext().setAccessibleName("Spectrum input");
+        input.setToolTipText("Select joystick input for the arrow keys and Space");
+        input.setFocusable(false);
+        addInputControls(ula::onJoystickKey, (bar, release) -> {
+            bar.addSeparator();
+            bar.add(input);
+            input.addActionListener(event -> {
+                release.run();
+                ula.selectJoystickPort(input.getSelectedIndex());
+            });
+        });
+        addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowLostFocus(WindowEvent event) {
+                ula.releaseJoystick();
+            }
+        });
     }
 
     private void releaseKeyboard() {

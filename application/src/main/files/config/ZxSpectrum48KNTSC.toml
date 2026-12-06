@@ -1,0 +1,79 @@
+name = "Sinclair ZX Spectrum 48K NTSC"
+
+[COMPILER]
+schemaPoint = "100,80"
+path = "as-z80.jar"
+name = "as-z80"
+id = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
+type = "COMPILER"
+settings = {}
+
+[MEMORY]
+schemaPoint = "100,240"
+path = "byte-mem.jar"
+name = "byte-mem"
+id = "1e13a25d-fb23-4061-853a-5fe996b03281"
+type = "MEMORY"
+settings = { memorySize = 49152 }
+
+[CPU]
+schemaPoint = "300,400"
+path = "z80-cpu.jar"
+name = "z80-cpu"
+id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
+type = "CPU"
+settings = {}
+
+[[DEVICE]]
+schemaPoint = "300,80"
+path = "zxspectrum-ula.jar"
+name = "zxspectrum-ula"
+id = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
+type = "DEVICE"
+settings = {}
+
+[[DEVICE]]
+schemaPoint = "300,240"
+path = "zxspectrum-bus.jar"
+name = "zxspectrum-bus"
+id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+type = "DEVICE"
+settings = { model = "ZX_SPECTRUM_48K_NTSC", rom0FileName = "48.rom" }
+
+[[DEVICE]]
+schemaPoint = "500,240"
+path = "audiotape-player.jar"
+name = "audiotape-player"
+id = "ac744afb-409c-4e4d-92e2-338f197b7b52"
+type = "DEVICE"
+settings = {}
+
+[[connections]]
+bidirectional = false
+from = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = ["100,180", "300,180"]
+
+[[connections]]
+bidirectional = true
+from = "1e13a25d-fb23-4061-853a-5fe996b03281"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+to = "b86d4bc2-632c-46e3-bba1-c088c9177983"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+to = "ac744afb-409c-4e4d-92e2-338f197b7b52"
+points = []

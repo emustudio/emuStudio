@@ -12,3 +12,7 @@ provides = []
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 index = -1
+
+[settings]
+portWiring = { label = "AY port wiring", type = "list", items = { type = "string" } }
+ioPortAInput = { label = "Disconnected AY port A input", type = "integer" }

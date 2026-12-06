@@ -49,6 +49,7 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
 
     private final AudioSink primarySink;
     private final AyPortWiring portWiring;
+    private final int ioPortAInput;
     private final int sampleRate;
     private final ByteBuffer sampleBuffer;
     private final short[] waveformBuffer = new short[WAVEFORM_SAMPLES];
@@ -76,8 +77,14 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
     private int currentCpuClockHz;
 
     public Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring) {
+        this(sink, sampleRate, cpuFrequencyKHzSupplier, portWiring, -1);
+    }
+
+    Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring,
+                int ioPortAInput) {
         this.cpuFrequencyKHzSupplier = Objects.requireNonNull(cpuFrequencyKHzSupplier);
         this.portWiring = Objects.requireNonNull(portWiring);
+        this.ioPortAInput = ioPortAInput;
         this.currentCpuClockHz = readCpuClockHz();
         if (sampleRate <= 0) {
             throw new IllegalArgumentException("Sample rate must be > 0");
@@ -95,10 +102,16 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
 
     @Override
     public synchronized Integer readData(int portAddress) {
-        if (portWiring.readsRegister(portAddress)) {
-            return registers[selectedRegister];
+        if (!portWiring.readsRegister(portAddress)) return 0xFF;
+        if (ioPortAInput >= 0) {
+            if (selectedRegister == 14) {
+                return (registers[7] & 0x40) == 0 ? ioPortAInput : registers[14] & ioPortAInput;
+            }
+            if (selectedRegister == 15 && (registers[7] & 0x80) == 0) {
+                return 0xFF;
+            }
         }
-        return 0xFF;
+        return registers[selectedRegister];
     }
 
     @Override

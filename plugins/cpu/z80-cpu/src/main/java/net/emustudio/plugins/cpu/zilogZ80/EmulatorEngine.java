@@ -7,6 +7,7 @@ import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
@@ -47,6 +48,7 @@ public class EmulatorEngine {
 
     private final ContextZ80Impl context;
     private MemoryContext<Byte> memory;
+    private final OpcodeMemory opcodeMemory;
     public final MachineDebugging debugger;
     private final CPUContext.PassedCyclesListener passiveMemoryCycleListener;
     private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
@@ -90,6 +92,7 @@ public class EmulatorEngine {
     public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
         this.debugger = new MachineDebugging("Z80", memory, recordingDecoder(memory));
         this.memory = memory;
+        this.opcodeMemory = memory instanceof OpcodeMemory ? (OpcodeMemory) memory : null;
         MemoryContext<Byte> tracedMemory = debugger.instrumentedMemory();
         debugger.onActivityChanged(
                 active -> {
@@ -367,7 +370,7 @@ public class EmulatorEngine {
     }
 
     private void DISPATCH(MethodHandle[] table) throws Throwable {
-        lastOpcode = memory.read(PC) & 0xFF;
+        lastOpcode = readOpcode();
         PC = (PC + 1) & 0xFFFF;
         incrementR();
         advanceCycles(4);
@@ -380,7 +383,7 @@ public class EmulatorEngine {
 
     private void PREFIX_DISPATCH(MethodHandle[] table) throws Throwable {
         while (true) {
-            lastOpcode = memory.read(PC) & 0xFF;
+            lastOpcode = readOpcode();
             PC = (PC + 1) & 0xFFFF;
             incrementR();
             advanceCycles(4);
@@ -400,6 +403,15 @@ public class EmulatorEngine {
             }
             return;
         }
+    }
+
+    private int readOpcode() {
+        if (opcodeMemory == null) {
+            return memory.read(PC) & 0xFF;
+        }
+        int value = opcodeMemory.readOpcode(PC) & 0xFF;
+        debugger.access(PC, value, false);
+        return value;
     }
 
     void SPECIAL_CB_DISPATCH(MethodHandle[] table, int special) throws Throwable {

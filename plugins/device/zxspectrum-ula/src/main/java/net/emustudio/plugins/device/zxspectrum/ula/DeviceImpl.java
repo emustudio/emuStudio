@@ -60,6 +60,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                 bus.attachDevice(port, ula);
             }
         }
+        if (profile.paging == ModelProfile.Paging.TIMEX) {
+            bus.attachDevice(0xFF, ula);
+        }
     }
 
     private Beeper openBeeper(LongSupplier frequency) throws PluginInitializationException {
@@ -120,7 +123,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (screenOutput != null) {
             byte[] screen = new byte[6912];
             int base = profile.screenAddressAt(0, 0);
-            for (int i = 0; i < screen.length; i++) screen[i] = bus.readMemoryNotContended(base + i);
+            for (int i = 0; i < screen.length; i++) screen[i] = bus.readScreenMemory(base + i);
             try {
                 Files.write(screenOutput, screen);
             } catch (IOException e) {

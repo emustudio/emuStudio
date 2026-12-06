@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.electronwill.nightconfig.toml.TomlWriter;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.PluginSetting;
 
 import javax.swing.*;
@@ -15,6 +16,8 @@ import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,6 +30,8 @@ final class SchemaSettingsPanel extends JPanel {
     private final Rows rows = new Rows();
     private final JButton add = new JButton("Add setting…");
     private final JButton edit = new JButton("Edit TOML…");
+    private final JButton browse;
+    private final Dialogs dialogs;
     private final JLabel validation = new JLabel();
     private final JTable table = new JTable(rows) {
         @Override
@@ -47,8 +52,10 @@ final class SchemaSettingsPanel extends JPanel {
     };
     private final JScrollPane tableScroll = new JScrollPane(table);
 
-    SchemaSettingsPanel(EmuStudioGui gui) {
+    SchemaSettingsPanel(EmuStudioGui gui, Dialogs dialogs) {
         super(new BorderLayout(0, 5));
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.browse = gui.button("Browse…");
         gui.styleTable(table);
         table.setName("schemaSettings");
         table.getAccessibleContext().setAccessibleName("Plugin instance settings");
@@ -68,9 +75,13 @@ final class SchemaSettingsPanel extends JPanel {
         actions.add(add);
         actions.add(Box.createHorizontalStrut(6));
         actions.add(edit);
+        actions.add(Box.createHorizontalStrut(6));
+        actions.add(browse);
         add.setName("schemaAddSetting");
         add.addActionListener(event -> addSetting());
         edit.addActionListener(event -> editSelectedCompound());
+        browse.setName("schemaBrowseFile");
+        browse.addActionListener(event -> chooseFile());
         Color errorColor = UIManager.getColor("Component.error.focusedBorderColor");
         validation.setForeground(errorColor == null ? new Color(173, 64, 51) : errorColor);
         validation.setVisible(false);
@@ -126,6 +137,32 @@ final class SchemaSettingsPanel extends JPanel {
         int row = table.getSelectedRow();
         add.setEnabled(!missingSettings().isEmpty());
         edit.setEnabled(row >= 0 && row < rows.getRowCount() && isCompound(rows.definition(row)));
+        browse.setVisible(rows.keys.stream().anyMatch(this::isFileSetting));
+        browse.setEnabled(row >= 0 && row < rows.getRowCount() && isFileSetting(rows.keys.get(row)));
+    }
+
+    private boolean isFileSetting(String key) {
+        PluginSetting definition = rows.definition(key);
+        return key.endsWith("FileName") && definition != null && definition.type() == PluginSetting.Type.STRING
+                && definition.choices().isEmpty();
+    }
+
+    private void chooseFile() {
+        int row = table.getSelectedRow();
+        if (row < 0 || !isFileSetting(rows.keys.get(row)) || !commitEditing()) {
+            return;
+        }
+        Path directory = null;
+        Object value = rows.getValueAt(row, 1);
+        if (value instanceof String && !((String) value).isBlank()) {
+            try {
+                directory = Path.of((String) value).toAbsolutePath().getParent();
+            } catch (InvalidPathException ignored) {
+                // Let the user replace the invalid path using the default directory.
+            }
+        }
+        dialogs.chooseFile(rows.definition(row).label(), "Select", directory, false, List.of())
+                .ifPresent(file -> rows.setValueAt(file.toString(), row, 1));
     }
 
     private void addSetting() {

@@ -45,4 +45,8 @@ interface = "net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80"
 index = -1
 
 [settings]
-model = { label = "Spectrum model", type = "string", default = "ZX_SPECTRUM_48K", choices = ["ZX_SPECTRUM_48K"] }
+model = { label = "Spectrum model", type = "string", default = "ZX_SPECTRUM_48K", choices = ["ZX_SPECTRUM_48K","ZX_SPECTRUM_16K","ZX_SPECTRUM_48K_ISSUE_2","ZX_SPECTRUM_48K_ISSUE_3","ZX_SPECTRUM_48K_NTSC","ZX_SPECTRUM_PLUS","ZX_SPECTRUM_128K","ZX_SPECTRUM_PLUS_2","ZX_SPECTRUM_PLUS_2A","ZX_SPECTRUM_PLUS_2B","ZX_SPECTRUM_PLUS_3","TIMEX_TC2048","PENTAGON_128K","DIDAKTIK_GAMA_89"] }
+rom0FileName = { label = "ROM 0 (16 KiB)", type = "string", default = "" }
+rom1FileName = { label = "ROM 1 (16 KiB)", type = "string", default = "" }
+rom2FileName = { label = "ROM 2 (16 KiB)", type = "string", default = "" }
+rom3FileName = { label = "ROM 3 (16 KiB)", type = "string", default = "" }
