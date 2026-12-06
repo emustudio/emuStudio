@@ -15,6 +15,11 @@ dependencies {
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
+
+processResources {
+  from('src/main/files/examples/altair8800/cpm-formats.toml')
+}
 
 compileJava {
   options.compilerArgs += ["-Aproject=${project.group}/${project.name}"]

@@ -6,17 +6,17 @@ import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-import static java.nio.channels.FileChannel.MapMode.READ_WRITE;
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
 import static net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem.STATUS_UNUSED;
 
 /**
@@ -43,20 +43,34 @@ public class DriveIO implements AutoCloseable {
      * @param cpmFormat CP/M format
      */
     public static void format(Path imageFile, CpmFormat cpmFormat) throws IOException {
-        if (Files.exists(imageFile)) {
-            throw new IllegalArgumentException("File already exists");
-        }
-        int fileSize = cpmFormat.tracks * cpmFormat.sectorSize * cpmFormat.dpb.spt;
-        System.out.println("File size: " + fileSize);
-        System.out.println("Sector size: " + cpmFormat.sectorSize);
-        System.out.println("Sectors per track: " + cpmFormat.dpb.spt);
-        System.out.println("Tracks: " + cpmFormat.tracks);
+        long fileSize = (long) cpmFormat.tracks * cpmFormat.sectorSize * cpmFormat.dpb.driveSpt;
+        byte[] unused = new byte[8192];
+        Arrays.fill(unused, (byte) STATUS_UNUSED);
 
-        try (FileChannel channel = FileChannel.open(imageFile, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)) {
-            MappedByteBuffer out = channel.map(READ_WRITE, 0, fileSize);
-            for (int i = 0; i < fileSize; i++) {
-                out.put((byte) STATUS_UNUSED);
+        FileChannel channel = FileChannel.open(imageFile, CREATE_NEW, WRITE);
+        try (channel) {
+            for (long remaining = fileSize; remaining > 0; remaining -= unused.length) {
+                ByteBuffer buffer = ByteBuffer.wrap(unused, 0, (int) Math.min(remaining, unused.length));
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
             }
+
+            // Some BIOSes check sector headers, stop bytes and checksums even on an empty disk.
+            ByteBuffer emptyRecord = ByteBuffer.wrap(unused, 0, CpmFormat.RECORD_SIZE);
+            Position position = cpmFormat.blockToPosition(0);
+            long records = (cpmFormat.dpb.dsm + 1L) * cpmFormat.recordsPerBlock;
+            for (long i = 0; i < records; i++) {
+                writeRecord(channel, cpmFormat, position, emptyRecord);
+                position.next(cpmFormat.dpb.spt);
+            }
+        } catch (IOException | RuntimeException failure) {
+            try {
+                Files.deleteIfExists(imageFile);
+            } catch (IOException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
         }
     }
 
@@ -88,8 +102,13 @@ public class DriveIO implements AutoCloseable {
      * @throws IllegalArgumentException if sector data does not have expected size (sector size)
      */
     public void writeRecord(Position position, ByteBuffer data) throws IOException {
+        writeRecord(channel, cpmFormat, position, data);
+    }
+
+    private static void writeRecord(FileChannel channel, CpmFormat cpmFormat, Position position, ByteBuffer data)
+            throws IOException {
         int translatedSector = cpmFormat.sectorSkewTable[position.sector];
-        ByteBuffer sector = sectorOps.toSector(data.duplicate(), position, translatedSector);
+        ByteBuffer sector = cpmFormat.sectorOps.toSector(data.duplicate(), position, translatedSector);
         channel.position(cpmFormat.positionToOffset(position));
         int expected = sector.remaining();
         if (channel.write(sector) != expected) {

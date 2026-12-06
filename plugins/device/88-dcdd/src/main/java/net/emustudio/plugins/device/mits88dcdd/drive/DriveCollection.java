@@ -142,6 +142,9 @@ public class DriveCollection implements Iterable<Drive> {
             drive.setDriveSettings(driveSettings);
             drive.setInterruptsSupported(settings.getInterruptsSupported());
 
+            if (!driveSettings.mounted) {
+                return null;
+            }
             Optional
                     .ofNullable(driveSettings.imagePath)
                     .map(Path::of)

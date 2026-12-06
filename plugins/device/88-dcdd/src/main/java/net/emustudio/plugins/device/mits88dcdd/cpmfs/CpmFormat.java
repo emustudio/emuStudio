@@ -3,8 +3,10 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
 
+import java.net.URL;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -200,7 +202,8 @@ public class CpmFormat {
         this.sectorSize = sectorSize;
 
         // Total tracks = data tracks + reserved (system/boot) tracks
-        this.tracks = (dpb.dsm + 1) * blockSize / (dpb.spt * RECORD_SIZE) + dpb.ofs;
+        long dataRecords = (dpb.dsm + 1L) * recordsPerBlock;
+        this.tracks = Math.toIntExact(dpb.ofs + (dataRecords + dpb.spt - 1) / dpb.spt);
         this.bcInterpretsAsUnused = bcInterpretsAsUnused;
     }
 
@@ -238,6 +241,20 @@ public class CpmFormat {
             currentSkew = (currentSkew + sectorSkew) % sectorsPerTrack;
         }
         return skewTable;
+    }
+
+    public static List<CpmFormat> loadBundled() {
+        URL resource = CpmFormat.class.getResource("/cpm-formats.toml");
+        if (resource == null) {
+            throw new IllegalStateException("Bundled CP/M formats are missing");
+        }
+        return fromConfig(new TomlParser().parse(resource));
+    }
+
+    public static List<CpmFormat> bundledForDrive(int sectorSize, int sectorsPerTrack) {
+        return loadBundled().stream()
+                .filter(format -> format.sectorSize == sectorSize && format.dpb.driveSpt == sectorsPerTrack)
+                .collect(Collectors.toList());
     }
 
     /**

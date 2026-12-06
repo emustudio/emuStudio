@@ -12,7 +12,6 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
 import picocli.CommandLine.Option;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,11 +35,7 @@ public class Runner implements Runnable {
     public Exclusive exclusive;
     public CpmFileSystem cpmfs;
     @Option(names = {"-F", "--format-file"}, description = "disk format file (TOML)", paramLabel = "FILE")
-    private Path formatFile = new File(System.getProperty("user.dir"))
-            .toPath()
-            .resolve("examples")
-            .resolve("altair8800")
-            .resolve("cpm-formats.toml");
+    private Path formatFile;
 
     public static void main(String[] args) {
         CommandLine cmdline = new CommandLine(new Runner());
@@ -67,6 +62,9 @@ public class Runner implements Runnable {
     }
 
     public List<CpmFormat> loadFormats() {
+        if (formatFile == null) {
+            return CpmFormat.loadBundled();
+        }
         try (FileConfig config = FileConfig.of(formatFile)) {
             config.load();
             return CpmFormat.fromConfig(config);
