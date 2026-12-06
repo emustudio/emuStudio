@@ -12,6 +12,8 @@ emuStudio should evolve as a **modular monolith** with clear internal boundaries
 
 Before implementing or changing a feature, consider how many places must change when a feature or plugin is added or removed, or when a bug is fixed. Always design to minimize those places, follow existing project conventions, and keep feature- or plugin-specific behavior and metadata in the component that owns them.
 
+Always use the shared GUI helper for Swing components and styling it supports. Desktop application code uses `EmuStudioGui`. Plugins use the `GUI` service from emuLib.
+
 Prefer:
 
 * simple, explicit design;
