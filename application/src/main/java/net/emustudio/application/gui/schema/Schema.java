@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
+    private static final int RESIZE_NODE_GAP = 12;
+
     private final List<DeviceElement> deviceElements = new ArrayList<>();
     private final List<ConnectionLine> lines = new ArrayList<>();
     private final ComputerConfig config;
@@ -339,6 +341,53 @@ public class Schema {
         if (!isElementNotMovable(element, movedPoint)) {
             element.move(movedPoint);
         }
+    }
+
+    public void pushOverlappingElements(Element resized, Element.Border edge) {
+        boolean horizontal = edge == Element.Border.LEFT || edge == Element.Border.RIGHT;
+        int direction = edge == Element.Border.LEFT || edge == Element.Border.TOP ? -1 : 1;
+        int gridGap = useSchemaGrid() ? getSchemaGridGap() : 0;
+        List<Element> elements = getAllElements();
+        elements.remove(resized);
+        elements.sort(Comparator.comparingInt(element -> pushBounds(element, horizontal, direction).x));
+
+        List<Rectangle> sweptAreas = new ArrayList<>();
+        sweptAreas.add(pushBounds(resized, horizontal, direction));
+        for (Element element : elements) {
+            Rectangle bounds = pushBounds(element, horizontal, direction);
+            int newStart = bounds.x;
+            for (Rectangle area : sweptAreas) {
+                if (area.intersects(bounds)) {
+                    newStart = Math.max(newStart, area.x + area.width + RESIZE_NODE_GAP);
+                }
+            }
+            if (newStart == bounds.x) {
+                continue;
+            }
+
+            int center = (horizontal ? element.getX() : element.getY()) * direction;
+            int newCenter = center + newStart - bounds.x;
+            if (gridGap > 0) {
+                newCenter += Math.floorMod(-newCenter, gridGap);
+            }
+            element.move(horizontal ? P.of(newCenter * direction, element.getY())
+                    : P.of(element.getX(), newCenter * direction));
+
+            // A large drag can push an element past the original position of the next blocker.
+            bounds.width += newCenter - center;
+            sweptAreas.add(bounds);
+        }
+    }
+
+    private static Rectangle pushBounds(Element element, boolean horizontal, int direction) {
+        Rectangle bounds = element.getRectangle();
+        if (!horizontal) {
+            bounds.setBounds(bounds.y, bounds.x, bounds.height, bounds.width);
+        }
+        if (direction < 0) {
+            bounds.x = -bounds.x - bounds.width;
+        }
+        return bounds;
     }
 
     public void moveLinePoint(ConnectionLine line, P p, Point newLocation) {

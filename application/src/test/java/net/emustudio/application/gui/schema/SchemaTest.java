@@ -24,6 +24,7 @@ import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.gui.schema.SchemaTestSupport.mouseEvent;
 import static org.junit.Assert.*;
@@ -65,6 +66,91 @@ public class SchemaTest {
             }
         } finally {
             graphics.dispose();
+        }
+    }
+
+    @Test
+    public void resizingPushesBlockingChainAndSavesTheNewPositions() throws Exception {
+        AppSettings settings = SchemaTestSupport.createAppSettings(true, 10);
+        Path path = temporaryFolder.getRoot().toPath().resolve("schema-push.toml");
+        Graphics2D graphics = SchemaTestSupport.createGraphics();
+        try {
+            List<Rectangle> pushedLayout;
+            try (ComputerConfig config = ComputerConfig.create("Push chain", path)) {
+                Schema schema = new Schema(config, settings);
+                Element resized = schema.addDeviceElement(new Point(200, 200), "resized.jar");
+                Element last = schema.addDeviceElement(new Point(680, 280), "last.jar");
+                Element middle = schema.addDeviceElement(new Point(520, 280), "middle.jar");
+                Element first = schema.addDeviceElement(new Point(360, 240), "first.jar");
+                Element clear = schema.addDeviceElement(new Point(360, 380), "clear.jar");
+                schema.addConnectionLine(resized, first, List.of(), true);
+                DrawingPanel panel = new DrawingPanel(schema);
+                panel.paintComponent(graphics);
+
+                Rectangle original = resized.getRectangle();
+                Rectangle clearBounds = clear.getRectangle();
+                int right = original.x + original.width;
+                int y = resized.getY();
+                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, right, y));
+                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, right + 310, y));
+                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, right + 310, y));
+                panel.paintComponent(graphics);
+
+                assertEquals(new Rectangle(original.x, original.y, original.width + 310, original.height),
+                        resized.getRectangle());
+                assertTrue(first.getRectangle().x >= right + 310);
+                assertTrue(middle.getRectangle().x >= first.getRectangle().getMaxX());
+                assertTrue(last.getRectangle().x >= middle.getRectangle().getMaxX());
+                assertEquals(List.of(240, 280, 280), List.of(first.getY(), middle.getY(), last.getY()));
+                for (Element blocker : List.of(first, middle, last)) {
+                    assertEquals(0, blocker.getX() % 10);
+                }
+                assertEquals(clearBounds, clear.getRectangle());
+                pushedLayout = List.of(resized.getRectangle(), last.getRectangle(), middle.getRectangle(),
+                        first.getRectangle(), clear.getRectangle());
+                schema.save();
+            }
+            try (ComputerConfig config = ComputerConfig.load(path)) {
+                Schema reopened = new Schema(config, settings);
+                reopened.measure(graphics);
+                assertEquals(pushedLayout, reopened.getAllElements().stream().map(Element::getRectangle)
+                        .collect(Collectors.toList()));
+                assertEquals(1, reopened.getConnectionLines().size());
+            }
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    @Test
+    public void resizingKeepsFollowingTheDragWhenPushedNodesExpandTheTopOfTheCanvas() throws Exception {
+        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "push-up")) {
+            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
+            Element resized = schema.addDeviceElement(new Point(200, 160), "resized.jar");
+            Element first = schema.addDeviceElement(new Point(200, 90), "first.jar");
+            Element last = schema.addDeviceElement(new Point(200, 27), "last.jar");
+            DrawingPanel panel = new DrawingPanel(schema);
+            Graphics2D graphics = SchemaTestSupport.createGraphics();
+            try {
+                panel.paintComponent(graphics);
+                Rectangle original = resized.getRectangle();
+                int x = resized.getX();
+                int y = original.y;
+                panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
+                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x, y - 30));
+                assertTrue(last.getRectangle().y < 0);
+
+                panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x, y - 40));
+                panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x, y - 40));
+
+                assertEquals(new Rectangle(original.x, y - 40, original.width, original.height + 40),
+                        resized.getRectangle());
+                assertTrue(first.getRectangle().getMaxY() <= resized.getRectangle().y);
+                assertTrue(last.getRectangle().getMaxY() <= first.getRectangle().y);
+                assertTrue(panel.viewBounds(last.getRectangle()).y >= 0);
+            } finally {
+                graphics.dispose();
+            }
         }
     }
 
