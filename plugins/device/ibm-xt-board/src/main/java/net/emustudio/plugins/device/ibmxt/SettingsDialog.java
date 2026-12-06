@@ -30,7 +30,7 @@ final class SettingsDialog extends DialogBase {
 
     @Override protected JComponent initializeComponents() {
         JTextField bios = gui.textField(settings.getString("firmwareFileName").orElse("xt-bios.bin"), 48);
-        JTextField keys = gui.textField(settings.getString("keyboardFileName").orElse(""), 48);
+        JTextField keys = gui.textField(settings.getString(DeviceImpl.INPUT_FILE_NAME).orElse(""), 48);
         JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt("keyboardDelayMillis").orElse(2500).intValue(),
                 0, Integer.MAX_VALUE, 100));
         JComboBox<Integer> ram = new JComboBox<>();
@@ -52,11 +52,11 @@ final class SettingsDialog extends DialogBase {
         JPanel input = gui.section("Redirect input", "insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
         input.add(label("Input file name:", keys));
         input.add(keys);
-        input.add(browse("Select input file", keys, new FileType("Scan-code files", "bin", "raw")));
+        input.add(browse("Select input file", keys, new FileType("Text files", "txt")));
         input.add(label("Input delay:", delay));
         input.add(delay, "span 2, split 2, w 90!, gapright 6");
         input.add(gui.label("ms"), "wrap");
-        keys.setToolTipText("Optional file containing raw XT keyboard scan codes");
+        keys.setToolTipText("Optional ASCII text file to type on the XT keyboard");
         delay.setToolTipText("Time after reset before replaying keyboard input from the file");
         panel.add(input, "span, growx, wrap");
 
@@ -68,10 +68,14 @@ final class SettingsDialog extends DialogBase {
                 delay.commitEdit();
                 DeviceImpl.firmware(Path.of(bios.getText().trim()));
                 String keyPath = keys.getText().trim();
-                if (!keyPath.isEmpty() && !Files.isRegularFile(Path.of(keyPath))) throw new IOException("Input file is missing");
+                if (!keyPath.isEmpty()) {
+                    Path path = Path.of(keyPath);
+                    if (!Files.isRegularFile(path)) throw new IOException("Input file is missing");
+                    XtKeyboardScript.read(path);
+                }
                 settings.set("firmwareFileName", bios.getText().trim());
                 settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, (Integer) ram.getSelectedItem());
-                settings.set("keyboardFileName", keyPath);
+                settings.set(DeviceImpl.INPUT_FILE_NAME, keyPath);
                 settings.set("keyboardDelayMillis", (Integer) delay.getValue());
                 dispose();
             } catch (ParseException error) {

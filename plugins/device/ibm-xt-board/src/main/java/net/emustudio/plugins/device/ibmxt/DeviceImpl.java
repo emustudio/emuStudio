@@ -29,6 +29,7 @@ import java.nio.file.Path;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String CONVENTIONAL_RAM_KIB = "conventionalRamKiB";
+    static final String INPUT_FILE_NAME = "inputFileName";
 
     private final XtMemory memory = new XtMemory();
     private Context8086 cpu;
@@ -85,10 +86,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     private void loadKeyboard(int frequencyKhz) throws IOException {
-        Path keyboardPath = path("keyboardFileName", "");
+        Path keyboardPath = path(INPUT_FILE_NAME, "");
         int delay = settings.getInt("keyboardDelayMillis").orElse(2500);
         if (delay < 0) throw new IOException("keyboardDelayMillis must be nonnegative");
-        board.keyboard.setScript(keyboardPath == null ? new byte[0] : Files.readAllBytes(keyboardPath), (long) delay * frequencyKhz);
+        byte[] script = keyboardPath == null ? new byte[0] : XtKeyboardScript.read(keyboardPath);
+        board.keyboard.setScript(script, (long) delay * frequencyKhz);
     }
 
     private int conventionalRamKiB() throws IOException {

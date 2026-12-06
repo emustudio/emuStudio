@@ -255,7 +255,7 @@ public class DeviceImplTest {
     @Test
     public void reportsMissingKeyboardScriptAndRemovesGuiListenersOnFailure() throws Exception {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
-        Path missing = missingFile("missing.raw");
+        Path missing = missingFile("missing.txt");
         keyboardSetting = missing.toString();
         expectHardware(new byte[0]);
         video.setKeyboard(isA(XtKeyboardInput.class), isA(XtKeyboardInput.class));
@@ -319,8 +319,8 @@ public class DeviceImplTest {
     @Test
     public void convertsKeyboardDelayToCpuCyclesAndReloadsTheScriptOnReset() throws Exception {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
-        Path script = files.newFile("keys.raw").toPath();
-        Files.write(script, new byte[]{(byte) 0x9e});
+        Path script = files.newFile("keys.txt").toPath();
+        Files.writeString(script, "a");
         keyboardSetting = "  " + script + "  ";
         keyboardDelay = 3;
         expectHardware(new byte[0]);
@@ -349,8 +349,8 @@ public class DeviceImplTest {
         device.initialize();
         Context8086.Bus bus = attached.getValue();
 
-        assertScriptStartsAtThirtyCycles(bus, 0x9e);
-        Files.write(script, new byte[]{0x30});
+        assertScriptStartsAtThirtyCycles(bus, 0x1e);
+        Files.writeString(script, "b");
         device.reset();
         assertScriptStartsAtThirtyCycles(bus, 0x30);
         verify(collaborators);
@@ -389,7 +389,7 @@ public class DeviceImplTest {
         pool.register(eq(PLUGIN_ID), capture(registered), eq(MemoryContext.class));
         pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
         expect(settings.getString("firmwareFileName")).andStubAnswer(() -> Optional.ofNullable(biosSetting));
-        expect(settings.getString("keyboardFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
+        expect(settings.getString("inputFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
         expect(settings.getInt("keyboardDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));
         expect(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB)).andStubAnswer(() -> Optional.ofNullable(ramKiB));
         replay(collaborators);

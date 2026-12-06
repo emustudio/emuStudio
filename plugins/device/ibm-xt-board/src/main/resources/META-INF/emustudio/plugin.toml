@@ -62,4 +62,4 @@ optional = true
 [settings]
 firmwareFileName = { label = "BIOS image", type = "string", default = "xt-bios.bin" }
 keyboardDelayMillis = { label = "Keyboard input delay (ms)", type = "integer", default = 2500 }
-keyboardFileName = { label = "Keyboard input file", type = "string", default = "" }
+inputFileName = { label = "Keyboard input file", type = "string", default = "" }
