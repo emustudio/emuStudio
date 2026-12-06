@@ -11,7 +11,11 @@ import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
@@ -46,19 +50,27 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     private final Map<Long, PluginMeta> pluginsById = new HashMap<>();
     private final Map<PLUGIN_TYPE, List<Plugin>> pluginsByType = new EnumMap<>(PLUGIN_TYPE.class);
-    private boolean destroyed;
+    private final MemoryAnnotations annotations = new MemoryAnnotations();
+    private volatile boolean destroyed;
     private MemoryContext<?> inspectionMemory;
     private DebuggerSession debugger;
-    private EmulationController execution;
-    private ApplicationApiImpl applicationApi;
+    private volatile EmulationController execution;
 
     public VirtualComputer(ComputerConfig computerConfig, Map<Long, PluginMeta> plugins) {
         this(computerConfig, plugins, null);
     }
 
     public VirtualComputer(ComputerConfig computerConfig, Map<Long, PluginMeta> plugins, AutoCloseable pluginClassLoader) {
+        this(computerConfig, pluginClassLoader);
+        addPlugins(plugins);
+    }
+
+    private VirtualComputer(ComputerConfig computerConfig, AutoCloseable pluginClassLoader) {
         this.computerConfig = Objects.requireNonNull(computerConfig);
         this.pluginClassLoader = pluginClassLoader;
+    }
+
+    private void addPlugins(Map<Long, PluginMeta> plugins) {
         plugins.forEach((pluginId, pluginMeta) -> {
             pluginsById.put(pluginId, pluginMeta);
 
@@ -67,8 +79,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         });
     }
 
-    public static VirtualComputer create(ComputerConfig computerConfig, ApplicationApi applicationApi,
-                                         AppSettings appSettings) throws IOException, InvalidPluginException {
+    public static VirtualComputer create(ComputerConfig computerConfig, AppSettings appSettings,
+                                         ContextPool contextPool, Dialogs dialogs, GUI gui)
+            throws IOException, InvalidPluginException {
         List<PluginConfig> pluginConfigs = Stream.of(
                         computerConfig.getCompiler(),
                         computerConfig.getCPU(),
@@ -96,14 +109,13 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                             + " but the computer config uses it as " + config.getPluginType());
                 }
             }
+            VirtualComputer computer = new VirtualComputer(computerConfig, classLoader);
+            ApplicationApi applicationApi = new ApplicationApiImpl(contextPool, dialogs, gui, computer);
             plugins = constructPlugins(
                     loaded, pluginConfigs, applicationApi, appSettings, computerConfig::save,
                     computerConfig::getOverriddenSettings
             );
-            VirtualComputer computer = new VirtualComputer(computerConfig, plugins, classLoader);
-            if (applicationApi instanceof ApplicationApiImpl) {
-                computer.applicationApi = (ApplicationApiImpl) applicationApi;
-            }
+            computer.addPlugins(plugins);
             return computer;
         } catch (InvalidPluginException | RuntimeException | Error failure) {
             destroyPlugins(plugins.values());
@@ -197,6 +209,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     public void initialize(ContextPoolImpl contextPool) throws PluginInitializationException {
+        EmulationController controller = null;
         try {
             contextPool.setComputer(this);
 
@@ -226,16 +239,16 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             if (inspectionMemory == null && memory != null) {
                 inspectionMemory = contextPool.findOwned(pluginId(memory), MemoryContext.class).orElse(null);
             }
-            execution = new EmulationController(cpu, cpuContext, memory, getDevices(), getCompiler().orElse(null));
+            controller = new EmulationController(cpu, cpuContext, memory, getDevices(), getCompiler().orElse(null));
             if (cpu != null) {
                 debugger = new DebuggerSession(cpu, cpuContext, inspectionMemory,
-                        computerConfig.getConfig(), applicationApi == null ? new MemoryAnnotations()
-                                : applicationApi.getAnnotations());
-                execution.attachDebugger(debugger);
+                        computerConfig.getConfig(), annotations);
+                controller.attachDebugger(debugger);
             }
-            if (applicationApi != null) applicationApi.setMachineControl(execution);
+            execution = controller;
             LOGGER.info("{} plugin connections{}  {}", computerConfig.getName(), System.lineSeparator(), connections);
         } catch (PluginInitializationException | RuntimeException | Error failure) {
+            if (controller != null && controller != execution) closeAfterFailure(controller, failure);
             closeAfterFailure(this, failure);
             throw failure;
         }
@@ -261,6 +274,14 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     public Optional<EmulationController> getExecution() {
         return Optional.ofNullable(execution);
+    }
+
+    public Optional<MachineControl> getActiveExecution() {
+        return destroyed ? Optional.empty() : Optional.ofNullable(execution);
+    }
+
+    public MemoryAnnotations getAnnotations() {
+        return annotations;
     }
 
     public void reset() {
@@ -324,7 +345,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         List<Plugin> devices = new ArrayList<>(pluginsOfType(PLUGIN_TYPE.DEVICE));
         Collections.reverse(devices);
         devices.forEach(device -> closeResource(failures, device::destroy));
-        if (applicationApi != null) applicationApi.setMachineControl(null);
         getCPU().ifPresent(cpu -> closeResource(failures, cpu::destroy));
         getMemory().ifPresent(memory -> closeResource(failures, memory::destroy));
         getCompiler().ifPresent(compiler -> closeResource(failures, compiler::destroy));

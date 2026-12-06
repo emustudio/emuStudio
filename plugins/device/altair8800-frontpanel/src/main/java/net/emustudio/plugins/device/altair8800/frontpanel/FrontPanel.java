@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
-import net.emustudio.application.api.MachineControl;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.plugins.cpu.intel8080.api.Bus8080;

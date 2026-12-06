@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
-import net.emustudio.application.api.MachineControl;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
@@ -37,7 +36,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null && applicationApi instanceof MachineControl.Provider;
+        return applicationApi.getGUI() != null;
     }
 
     @Override
@@ -53,8 +52,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
             return;
         }
         if (window == null) {
-            MachineControl control = ((MachineControl.Provider) applicationApi).getMachineControl();
-            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), control, bus, this);
+            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), applicationApi, bus, this);
             window = new DialogBase(parent, getTitle(), false) {
                 {
                     setDefaultCloseOperation(HIDE_ON_CLOSE);
