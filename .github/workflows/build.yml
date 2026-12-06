@@ -6,6 +6,10 @@ permissions:
 
 on: [ push ]
 
+env:
+  # Use the machine-control API until it is available in the published snapshot.
+  EMULIB_CI_REF: 3220ca5d080bcfc51dcb7a6879b99931c1dce8f5
+
 jobs:
   build:
 
@@ -13,6 +17,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - name: Check out emuLib
+        uses: actions/checkout@v4
+        with:
+          repository: emustudio/emuLib
+          ref: ${{ env.EMULIB_CI_REF }}
+          path: .ci/emuLib
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -28,12 +38,19 @@ jobs:
       - name: Build with Gradle
         run: >-
           ./gradlew build :application:testLinuxPackage
+          -PemuLibPath=.ci/emuLib
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64
 
   windows-launcher:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check out emuLib
+        uses: actions/checkout@v4
+        with:
+          repository: emustudio/emuLib
+          ref: ${{ env.EMULIB_CI_REF }}
+          path: .ci/emuLib
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -47,6 +64,7 @@ jobs:
       - name: Test native launcher
         run: >-
           .\gradlew.bat :application:testWindowsPackage
+          -PemuLibPath=.ci/emuLib
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
 
   macos-launcher:
@@ -60,6 +78,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check out emuLib
+        uses: actions/checkout@v4
+        with:
+          repository: emustudio/emuLib
+          ref: ${{ env.EMULIB_CI_REF }}
+          path: .ci/emuLib
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -73,6 +97,7 @@ jobs:
       - name: Test native launcher
         run: >-
           ./gradlew :application:testMacOSPackage
+          -PemuLibPath=.ci/emuLib
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
       - name: Verify application bundle signature
         run: codesign --verify --deep --strict application/build/native/macos/emuStudio.app
