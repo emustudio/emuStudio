@@ -37,7 +37,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             throw new PluginInitializationException("display must be CGA or MDA");
         }
         video.attach(applicationApi.getContextPool().getMemory(pluginID, Byte.class));
-        String textFileName = settings.getString("screenTextFileName").orElse("");
+        String textFileName = settings.getString("outputFileName").orElse("");
         textFile = textFileName.isBlank() ? null : Path.of(textFileName);
         video.reset();
     }

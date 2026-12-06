@@ -27,7 +27,7 @@ final class SettingsDialog extends DialogBase {
     protected JComponent initializeComponents() {
         JComboBox<String> mode = new JComboBox<>(new String[]{"CGA", "MDA"});
         mode.setSelectedItem(settings.getString("display").orElse("CGA"));
-        JTextField text = gui.textField(settings.getString("screenTextFileName").orElse(""), 48);
+        JTextField text = gui.textField(settings.getString("outputFileName").orElse(""), 48);
         JButton browse = gui.button("Browse…");
         browse.addActionListener(event -> dialogs.chooseFile("Select screen text output file", "Save", null, true, List.of())
                 .ifPresent(path -> text.setText(path.toString())));
@@ -44,7 +44,7 @@ final class SettingsDialog extends DialogBase {
         JButton save = gui.buttonMakePrimary(gui.button("Save"));
         save.addActionListener(event -> {
             settings.set("display", (String) mode.getSelectedItem());
-            settings.set("screenTextFileName", text.getText().trim());
+            settings.set("outputFileName", text.getText().trim());
             dispose();
         });
         getRootPane().setDefaultButton(save);

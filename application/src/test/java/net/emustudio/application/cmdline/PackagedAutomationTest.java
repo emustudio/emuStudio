@@ -443,7 +443,7 @@ public class PackagedAutomationTest {
         byte[] rom = xtFixture("rom", 8192, (byte) 0xff);
         Files.write(runDir.resolve("fixture.rom"), rom);
         Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
-        Files.write(runDir.resolve("keys.bin"), new byte[]{0x1c, (byte) 0x9c});
+        Files.writeString(runDir.resolve("keys.txt"), "\\n");
 
         for (String display : List.of("CGA", "MDA")) {
             checkFloppyBoot(display, "imageFileName");
@@ -488,7 +488,7 @@ public class PackagedAutomationTest {
         normal("--computer-name", IBM_XT, "--input-file", "video.asm",
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", "device:ibm-xt-board.conventionalRamKiB=128",
-                "--set", file("device:pc-video.screenTextFileName", "screen.txt"));
+                "--set", file("device:pc-video.outputFileName", "screen.txt"));
         assertTrue(console(), Files.readString(runDir.resolve("screen.txt")).startsWith("A"));
         assertTrue(Files.isRegularFile(runDir.resolve("video.hex")));
 
@@ -511,7 +511,7 @@ public class PackagedAutomationTest {
             normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
                     "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                     "--set", "device:i8087.enabled=" + enabled,
-                    "--set", file("device:pc-video.screenTextFileName", screen));
+                    "--set", file("device:pc-video.outputFileName", screen));
             assertTrue(console(), Files.readString(runDir.resolve(screen)).startsWith(enabled ? "P" : "A"));
         }
     }
@@ -521,9 +521,9 @@ public class PackagedAutomationTest {
         normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
-                "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
+                "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
                 "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
-                "--set", file("device:pc-video.screenTextFileName", output + ".txt"));
+                "--set", file("device:pc-video.outputFileName", output + ".txt"));
         List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
         assertEquals("XT POST", screen.get(0));
         assertEquals("FLOPPY BOOT!", screen.get(1));
@@ -581,7 +581,7 @@ public class PackagedAutomationTest {
                 "--set", "device:pc-disk.readOnly" + driveSuffix + "=" + writeProtected,
                 "--set", file("device:pc-disk.imageFileName" + otherSuffix, "other.img"),
                 "--set", "device:pc-disk.readOnly" + otherSuffix + "=true",
-                "--set", file("device:pc-video.screenTextFileName", screen));
+                "--set", file("device:pc-video.outputFileName", screen));
     }
 
     private byte[] xtFixture(String name, int size, byte fill) throws Exception {
