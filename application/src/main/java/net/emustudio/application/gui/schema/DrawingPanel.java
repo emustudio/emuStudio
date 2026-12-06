@@ -52,7 +52,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     private double zoom = 1;
     private int originX;
     private int originY;
-    private boolean resizing;
+    private boolean dragging;
     private Consumer<Point> placement;
     private BooleanSupplier canInteract = () -> true;
     private Runnable onInteraction = () -> {};
@@ -122,7 +122,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     public void cancelDrawing() {
-        resizing = false;
+        dragging = false;
         drawingModel.clear();
     }
 
@@ -228,14 +228,13 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         ModeSelector.SelectMode nextMode = currentMode.mousePressed(e);
         mode.select(nextMode);
         if (nextMode == ModeSelector.SelectMode.RESIZING && mode.get() != currentMode) {
-            resizing = true;
             mode.get().mousePressed(e);
         }
     }
 
     @Override
     public void mouseReleased(MouseEvent e) {
-        resizing = false;
+        dragging = false;
         if (!canInteract.getAsBoolean()) {
             return;
         }
@@ -254,6 +253,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         if (placement != null || !canInteract.getAsBoolean()) {
             return;
         }
+        dragging = true;
         mode.select(mode.get().mouseDragged(atSchemaPoint(e)));
         correctPanelSize();
         repaint();
@@ -317,8 +317,8 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             }
         }
 
-        // Keep the dragged edge under the pointer if a push extends the canvas left or up.
-        if (!resizing) {
+        // Keep the canvas steady under the pointer if a push extends it left or up.
+        if (!dragging) {
             originX = bounds.x < 0 ? 12 - bounds.x : 0;
             originY = bounds.y < 0 ? 12 - bounds.y : 0;
         }

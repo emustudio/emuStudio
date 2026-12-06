@@ -14,12 +14,14 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import java.awt.*;
 import java.util.List;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
-    private static final int RESIZE_NODE_GAP = 12;
+    private static final int NODE_GAP = 12;
 
     private final List<DeviceElement> deviceElements = new ArrayList<>();
     private final List<ConnectionLine> lines = new ArrayList<>();
@@ -36,15 +38,8 @@ public class Schema {
         load();
     }
 
-    /**
-     * Determine if point fits to margins.
-     *
-     * @param x new X location
-     * @param y new Y location
-     * @return true if the line point can be moved, false otherwise
-     */
-    private static boolean doesNotFitToMargins(int x, int y) {
-        return (x < MIN_LEFT_MARGIN) || (y < MIN_TOP_MARGIN);
+    private static boolean isOutsideMargins(Point point) {
+        return point.x < MIN_LEFT_MARGIN || point.y < MIN_TOP_MARGIN;
     }
 
     public ComputerConfig getComputerConfig() {
@@ -123,7 +118,7 @@ public class Schema {
     }
 
     public void removeElement(Element element) {
-        removeIncidentLines(element);
+        lines.removeIf(line -> line.containsElement(element));
         if (element instanceof CompilerElement) {
             compilerElement = null;
         } else if (element instanceof CpuElement) {
@@ -151,7 +146,7 @@ public class Schema {
     }
 
     public boolean isConnected(Element e1, Element e2) {
-        return lines.stream().anyMatch(l -> l.containsElement(e1) && l.containsElement(e2));
+        return findConnection(e1, e2) != null;
     }
 
     public boolean allowsLookup(String requester, String provider) {
@@ -159,15 +154,21 @@ public class Schema {
     }
 
     public void connectRequirement(Element requester, Element provider) {
+        ConnectionLine line = findConnection(requester, provider);
+        if (line == null) {
+            addConnectionLine(requester, provider, List.of(), false);
+        } else if (!line.allowsLookup(requester.getPluginId(), provider.getPluginId())) {
+            line.setBidirectional(true);
+        }
+    }
+
+    private ConnectionLine findConnection(Element first, Element second) {
         for (ConnectionLine line : lines) {
-            if (line.containsElement(requester) && line.containsElement(provider)) {
-                if (!line.allowsLookup(requester.getPluginId(), provider.getPluginId())) {
-                    line.setBidirectional(true);
-                }
-                return;
+            if (line.containsElement(first) && line.containsElement(second)) {
+                return line;
             }
         }
-        addConnectionLine(requester, provider, List.of(), false);
+        return null;
     }
 
     public List<ConnectionLine> getConnectionLines() {
@@ -205,33 +206,22 @@ public class Schema {
         lines.remove(line);
     }
 
-    public Element getCrossingElement(Point p) {
-        if (p == null) {
+    public Element getCrossingElement(Point point) {
+        if (point == null) {
             return null;
         }
-        for (Element elem : getAllElements()) {
-            int eX = elem.getX() - elem.getWidth() / 2;
-            int eY = elem.getY() - elem.getHeight() / 2;
-
-            if ((eX <= p.getX()) && (eX + elem.getWidth() >= p.x)
-                    && (eY <= p.getY()) && (eY + elem.getHeight() >= p.y)) {
-                return elem;
+        for (Element element : getAllElements()) {
+            Rectangle bounds = element.getRectangle();
+            if (point.x >= bounds.x && point.x <= bounds.x + bounds.width
+                    && point.y >= bounds.y && point.y <= bounds.y + bounds.height) {
+                return element;
             }
         }
         return null;
     }
 
-    /**
-     * Get an element where at least one its border is crossing a point.
-     * <p>
-     * It is used in the drawing panel.
-     *
-     * @param borderPoint Point that is checked for pointing at some element's border
-     * @return an element if the given point points to its border; null otherwise
-     */
     public Element getElementByBorderPoint(Point borderPoint) {
-        List<Element> allElements = getAllElements();
-        for (Element element : allElements) {
+        for (Element element : getAllElements()) {
             if (element.borderAt(borderPoint) != null) {
                 return element;
             }
@@ -255,34 +245,25 @@ public class Schema {
         return closest;
     }
 
-    /**
-     * This method selects all elements and connection lines that crosses or lies inside the selection area.
-     * <p>
-     * If the area is empty (or null), nothing is done.
-     *
-     * @param x      X coordinate of the selection start
-     * @param y      Y coordinate of the selection start
-     * @param width  width of the selection
-     * @param height height of the selection
-     */
     public void select(int x, int y, int width, int height) {
-        Point p1 = new Point(x, y);
-        Point p2 = new Point(x + width, y + height);
+        Point start = new Point(x, y);
+        Point end = new Point(x + width, y + height);
 
-        for (Element elem : getAllElements()) {
-            elem.setSelected(elem.crossesArea(p1, p2));
-        }
-        lines.forEach(line -> line.setSelected(line.isAreaCrossing(p1, p2)));
+        getAllElements().forEach(element -> element.setSelected(element.crossesArea(start, end)));
+        lines.forEach(line -> line.setSelected(line.isAreaCrossing(start, end)));
     }
 
     public void selectAll() {
-        getAllElements().forEach(elem -> elem.setSelected(true));
-        lines.forEach(line -> line.setSelected(true));
+        setAllSelected(true);
     }
 
     public void deselectAll() {
-        getAllElements().forEach(elem -> elem.setSelected(false));
-        lines.forEach(line -> line.setSelected(false));
+        setAllSelected(false);
+    }
+
+    private void setAllSelected(boolean selected) {
+        getAllElements().forEach(element -> element.setSelected(selected));
+        lines.forEach(line -> line.setSelected(selected));
     }
 
     public void deleteSelected() {
@@ -294,42 +275,18 @@ public class Schema {
                 removeElement(elem);
             }
         }
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            ConnectionLine line = lines.get(i);
-            if (line.isSelected()) {
-                removeConnectionLine(line);
-            }
-        }
+        lines.removeIf(ConnectionLine::isSelected);
     }
 
-    /**
-     * This method moves all selected elements to a new location. The new location is computed as: old + diff (the
-     * parameter).
-     *
-     * @param diffX X difference between the new and old location
-     * @param diffY Y difference between the new and old location
-     */
     public void moveSelection(int diffX, int diffY) {
-        List<Element> allElements = getAllElements();
-
-        // test for movement of all elements and line points first
-        for (Element elem : allElements) {
-            P movedPoint = searchGridPoint(elem.getX() + diffX, elem.getY() + diffY);
-            if (elem.isSelected() && isElementNotMovable(elem, movedPoint)) {
-                return;
-            }
-        }
-        if (lines.stream().anyMatch(line -> (line.isSelected() && !allPointMovable(line.getPoints(), diffX, diffY)))) {
+        List<Element> selectedElements = getAllElements();
+        selectedElements.removeIf(element -> !element.isSelected());
+        moveElements(selectedElements, element -> searchGridPoint(element.getSchemaPoint().diff(diffX, diffY)),
+                diffX, diffY);
+        if (lines.stream().filter(ConnectionLine::isSelected).flatMap(line -> line.getPoints().stream())
+                .map(point -> searchGridPoint(point.diff(diffX, diffY))).anyMatch(this::isPointMoveBlocked)) {
             return;
         }
-
-        // actual movement
-        allElements.stream()
-                .filter(Element::isSelected)
-                .forEach(element -> {
-                    P movedPoint = searchGridPoint(element.getX() + diffX, element.getY() + diffY);
-                    element.move(movedPoint);
-                });
 
         lines.stream()
                 .filter(ConnectionLine::isSelected)
@@ -338,27 +295,48 @@ public class Schema {
 
     public void moveElement(Element element, Point newLocation) {
         P movedPoint = searchGridPoint(newLocation);
-        if (!isElementNotMovable(element, movedPoint)) {
-            element.move(movedPoint);
+        moveElements(List.of(element), ignored -> movedPoint,
+                movedPoint.ix() - element.getX(), movedPoint.iy() - element.getY());
+    }
+
+    private void moveElements(List<Element> moved, Function<Element, P> target, int diffX, int diffY) {
+        boolean horizontal = Math.abs(diffX) >= Math.abs(diffY);
+        int direction = (horizontal ? diffX : diffY) < 0 ? -1 : 1;
+        List<SweptBounds> sweptAreas = new ArrayList<>();
+        for (Element element : moved) {
+            Rectangle start = pushBounds(element, horizontal, direction);
+            element.move(target.apply(element));
+            Rectangle end = pushBounds(element, horizontal, direction);
+            if (!start.equals(end)) {
+                sweptAreas.add(new SweptBounds(start, end));
+            }
+        }
+        if (!sweptAreas.isEmpty()) {
+            pushElements(moved, sweptAreas, horizontal, direction);
         }
     }
 
     public void pushOverlappingElements(Element resized, Element.Border edge) {
         boolean horizontal = edge == Element.Border.LEFT || edge == Element.Border.RIGHT;
         int direction = edge == Element.Border.LEFT || edge == Element.Border.TOP ? -1 : 1;
+        Rectangle bounds = pushBounds(resized, horizontal, direction);
+        List<SweptBounds> sweptAreas = new ArrayList<>();
+        sweptAreas.add(new SweptBounds(bounds, bounds));
+        pushElements(List.of(resized), sweptAreas, horizontal, direction);
+    }
+
+    private void pushElements(List<Element> moved, List<SweptBounds> sweptAreas, boolean horizontal, int direction) {
         int gridGap = useSchemaGrid() ? getSchemaGridGap() : 0;
         List<Element> elements = getAllElements();
-        elements.remove(resized);
+        elements.removeAll(moved);
         elements.sort(Comparator.comparingInt(element -> pushBounds(element, horizontal, direction).x));
 
-        List<Rectangle> sweptAreas = new ArrayList<>();
-        sweptAreas.add(pushBounds(resized, horizontal, direction));
         for (Element element : elements) {
             Rectangle bounds = pushBounds(element, horizontal, direction);
             int newStart = bounds.x;
-            for (Rectangle area : sweptAreas) {
+            for (SweptBounds area : sweptAreas) {
                 if (area.intersects(bounds)) {
-                    newStart = Math.max(newStart, area.x + area.width + RESIZE_NODE_GAP);
+                    newStart = Math.max(newStart, area.end.x + area.end.width + NODE_GAP);
                 }
             }
             if (newStart == bounds.x) {
@@ -373,9 +351,7 @@ public class Schema {
             element.move(horizontal ? P.of(newCenter * direction, element.getY())
                     : P.of(element.getX(), newCenter * direction));
 
-            // A large drag can push an element past the original position of the next blocker.
-            bounds.width += newCenter - center;
-            sweptAreas.add(bounds);
+            sweptAreas.add(new SweptBounds(bounds, pushBounds(element, horizontal, direction)));
         }
     }
 
@@ -390,107 +366,65 @@ public class Schema {
         return bounds;
     }
 
+    private static final class SweptBounds {
+        private final Rectangle start;
+        private final Rectangle end;
+
+        private SweptBounds(Rectangle start, Rectangle end) {
+            this.start = start;
+            this.end = end;
+        }
+
+        private boolean intersects(Rectangle bounds) {
+            int dx = end.x - start.x;
+            int dy = end.y - start.y;
+            if (dx == 0 || dy == 0) {
+                return start.union(end).intersects(bounds);
+            }
+
+            // A diagonal drag hits only if the rectangles overlap on both axes at the same time.
+            double x1 = (bounds.x - start.getMaxX()) / dx;
+            double x2 = (bounds.getMaxX() - start.x) / dx;
+            double y1 = (bounds.y - start.getMaxY()) / dy;
+            double y2 = (bounds.getMaxY() - start.y) / dy;
+            double enter = Math.max(Math.min(x1, x2), Math.min(y1, y2));
+            double exit = Math.min(Math.max(x1, x2), Math.max(y1, y2));
+            return Math.max(0, enter) < Math.min(1, exit);
+        }
+    }
+
     public void moveLinePoint(ConnectionLine line, P p, Point newLocation) {
         P movedPoint = searchGridPoint(newLocation);
-        if (!isPointNotMovable(movedPoint)) {
+        if (!isPointMoveBlocked(movedPoint)) {
             line.movePoint(p, movedPoint);
         }
     }
 
     public P addLinePoint(ConnectionLine line, int beforePoint, Point point) {
         P addedPoint = searchGridPoint(point);
-        if (isPointNotMovable(addedPoint)) {
+        if (isPointMoveBlocked(addedPoint)) {
             return null;
         }
         line.addPoint(beforePoint, addedPoint);
         return addedPoint;
     }
 
-    private boolean isElementNotMovable(Element element, P newLocation) {
-        return isElementNotMovable(element, newLocation.ix(), newLocation.iy());
-    }
-
-    private boolean isElementNotMovable(Element element, int newX, int newY) {
-        int eW = element.getWidth() / 2;
-        int eH = element.getHeight() / 2;
-
-        Point elementStart = new Point(newX - eW, newY - eH);
-        Point elementEnd = new Point(newX + eW, newY + eH);
-        if (doesNotFitToMargins(elementStart.x, elementStart.y)) {
+    private boolean isPointMoveBlocked(P location) {
+        Point point = new Point(location.ix(), location.iy());
+        if (isOutsideMargins(point)) {
             return true;
         }
-        if (findCrossingLine(elementStart, elementEnd) != null) {
-            return true;
-        }
-
-        // Test all points of the line
-        for (Element elem : getAllElements()) {
-            if (elem == element) {
-                continue;
-            }
-            if (elem.isSelected()) {
-                continue;
-            }
-            int elemW = elem.getWidth() / 2;
-            int elemH = elem.getHeight() / 2;
-
-            // test left line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() - elemH),
-                    new Point(elem.getX() - elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test right line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() + elemW, elem.getY() - elemH),
-                    new Point(elem.getX() + elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test top line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() - elemH),
-                    new Point(elem.getX() + elemW, elem.getY() - elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test bottom line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() + elemH),
-                    new Point(elem.getX() + elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean isPointNotMovable(P newLocation) {
-        return isPointNotMovable(newLocation.ix(), newLocation.iy());
-    }
-
-    private boolean isPointNotMovable(int newX, int newY) {
-        if (doesNotFitToMargins(newX, newY)) {
-            return true;
-        }
-        // Test all points of the line
         for (Element elem : getAllElements()) {
             if (elem.isSelected()) {
                 continue;
             }
             Point elementStart = new Point(elem.getX() - elem.getWidth() / 2, elem.getY() - elem.getHeight() / 2);
             Point elementEnd = new Point(elem.getX() + elem.getWidth() / 2, elem.getY() + elem.getHeight() / 2);
-            if (ConnectionLine.isAreaCrossingPoint(elementStart, elementEnd, new Point(newX, newY))) {
+            if (ConnectionLine.isAreaCrossingPoint(elementStart, elementEnd, point)) {
                 return true;
             }
         }
         return false;
-    }
-
-    private boolean allPointMovable(List<P> points, int diffX, int diffY) {
-        for (P point : points) {
-            P movedPoint = searchGridPoint(point.diff(diffX, diffY));
-            if (isPointNotMovable(movedPoint)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     public void save() {
@@ -502,69 +436,22 @@ public class Schema {
                 devices, connections);
     }
 
-    /**
-     * Remove lines that is connected to specific element.
-     *
-     * @param e incident element
-     */
-    private void removeIncidentLines(Element e) {
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            if (lines.get(i).containsElement(e)) {
-                lines.remove(i);
-            }
-        }
-    }
-
-    /**
-     * Update all lines connections.
-     * <p>
-     * This method will replace an element e1 that a line is connected to in at least one point to new element e2.
-     *
-     * @param e1 old element
-     * @param e2 new element
-     */
-    private void updateIncidentLines(Element e1, Element e2) {
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            lines.get(i).replaceElement(e1, e2);
-        }
-    }
-
-    private ConnectionLine findCrossingLine(Point selectionStart, Point selectionEnd) {
-        for (ConnectionLine line : lines) {
-            if (line.isAreaCrossingPoint(selectionStart, selectionEnd)) {
-                return line;
-            }
-        }
-        return null;
+    private void updateIncidentLines(Element previous, Element replacement) {
+        lines.forEach(line -> line.replaceElement(previous, replacement));
     }
 
 
-    private void load() throws NumberFormatException, NullPointerException {
-        compilerElement = null;
-        cpuElement = null;
-        memoryElement = null;
-        deviceElements.clear();
-        lines.clear();
+    private void load() {
+        compilerElement = config.getCompiler().map(CompilerElement::new).orElse(null);
+        cpuElement = config.getCPU().map(CpuElement::new).orElse(null);
+        memoryElement = config.getMemory().map(MemoryElement::new).orElse(null);
+        config.getDevices().forEach(device -> deviceElements.add(new DeviceElement(device)));
 
         Map<String, Element> elements = new HashMap<>();
-
-        config.getCompiler().ifPresent(c -> {
-            compilerElement = new CompilerElement(c);
-            elements.put(c.getPluginId(), compilerElement);
-        });
-        config.getCPU().ifPresent(c -> {
-            cpuElement = new CpuElement(c);
-            elements.put(c.getPluginId(), cpuElement);
-        });
-        config.getMemory().ifPresent(c -> {
-            memoryElement = new MemoryElement(c);
-            elements.put(c.getPluginId(), memoryElement);
-        });
-        config.getDevices().forEach(c -> {
-            DeviceElement device = new DeviceElement(c);
-            elements.put(c.getPluginId(), device);
-            deviceElements.add(device);
-        });
+        // Resolve duplicate IDs in configuration order.
+        Stream.concat(Stream.of(compilerElement, cpuElement, memoryElement), deviceElements.stream())
+                .filter(Objects::nonNull)
+                .forEach(element -> elements.put(element.getPluginId(), element));
 
         config.getConnections().forEach(c -> {
             Element from = elements.get(c.getFromPluginId());
@@ -580,10 +467,6 @@ public class Schema {
 
     public P searchGridPoint(Point old) {
         return searchGridPoint(P.of(old));
-    }
-
-    private P searchGridPoint(int oldX, int oldY) {
-        return searchGridPoint(P.of(oldX, oldY));
     }
 
     private P searchGridPoint(P old) {

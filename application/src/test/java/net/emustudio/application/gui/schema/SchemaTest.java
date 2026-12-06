@@ -224,8 +224,7 @@ public class SchemaTest {
             assertEquals(100, device.getY());
 
             schema.moveElement(device, new Point(0, 0));
-            assertEquals(90, device.getX());
-            assertEquals(100, device.getY());
+            assertPoint(device.getSchemaPoint(), 0, 0);
 
             schema.setCompilerElement(new Point(100, 200), "compiler.jar");
             schema.setCpuElement(new Point(320, 200), "cpu.jar");
@@ -439,7 +438,7 @@ public class SchemaTest {
     }
 
     @Test
-    public void moveElementHonorsGridGapAndRejectsOverlapsWithLinePointsOrOtherElements() throws Exception {
+    public void moveElementHonorsGridGapAndMovesAcrossLinePoints() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-move-element")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
@@ -459,13 +458,62 @@ public class SchemaTest {
             schema.addConnectionLine(compiler, cpu, List.of(P.of(90, 30)), false);
 
             schema.moveElement(device, new Point(90, 30));
-            assertPoint(device.getSchemaPoint(), 90, 100);
-
-            schema.moveElement(device, new Point(30, 30));
-            assertPoint(device.getSchemaPoint(), 90, 100);
+            assertPoint(device.getSchemaPoint(), 90, 30);
+            assertPoint(schema.getConnectionLines().get(0).getPoints().get(0), 90, 30);
 
             schema.moveElement(device, new Point(242, 93));
             assertPoint(device.getSchemaPoint(), 240, 95);
+        }
+    }
+
+    @Test
+    public void draggingSelectionPushesBlockersAndKeepsFollowingThePointer() throws Exception {
+        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-chain")) {
+            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
+            Element dragged = schema.addDeviceElement(new Point(200, 300), "dragged.jar");
+            Element selected = schema.addDeviceElement(new Point(400, 300), "selected.jar");
+            Element last = schema.addDeviceElement(new Point(200, 50), "last.jar");
+            Element first = schema.addDeviceElement(new Point(200, 180), "first.jar");
+            Element clear = schema.addDeviceElement(new Point(600, 180), "clear.jar");
+            schema.addConnectionLine(dragged, first, List.of(), true);
+            dragged.setSelected(true);
+            selected.setSelected(true);
+            DrawingPanel panel = new DrawingPanel(schema);
+            measureAllElements(schema);
+
+            panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, 200, 300));
+            panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 200, 100));
+            assertTrue(last.getRectangle().y < 0);
+            panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, 200, -10));
+            panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 200, -10));
+
+            assertPoint(dragged.getSchemaPoint(), 200, -10);
+            assertPoint(selected.getSchemaPoint(), 400, -10);
+            assertTrue(first.getRectangle().getMaxY() <= dragged.getRectangle().y);
+            assertTrue(last.getRectangle().getMaxY() <= first.getRectangle().y);
+            assertTrue(panel.viewBounds(last.getRectangle()).y >= 0);
+            assertEquals(0, first.getY() % 10);
+            assertEquals(0, last.getY() % 10);
+            assertPoint(clear.getSchemaPoint(), 600, 180);
+            assertTrue(schema.isConnected(dragged, first));
+        }
+    }
+
+    @Test
+    public void diagonalMovePushesNodesAlongItsPath() throws Exception {
+        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-diagonal")) {
+            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
+            Element dragged = schema.addDeviceElement(new Point(100, 100), "dragged.jar");
+            Element crossed = schema.addDeviceElement(new Point(400, 300), "crossed.jar");
+            Element clear = schema.addDeviceElement(new Point(400, 130), "clear.jar");
+            measureAllElements(schema);
+
+            schema.moveElement(dragged, new Point(700, 500));
+
+            assertPoint(dragged.getSchemaPoint(), 700, 500);
+            assertTrue(crossed.getRectangle().x >= dragged.getRectangle().getMaxX());
+            assertEquals(300, crossed.getY());
+            assertPoint(clear.getSchemaPoint(), 400, 130);
         }
     }
 
