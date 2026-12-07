@@ -211,6 +211,10 @@ public class CpmFormat {
         return (dpb.dsm + 1L) * recordsPerBlock;
     }
 
+    public long imageSize() {
+        return (long) tracks * sectorSize * dpb.driveSpt;
+    }
+
     /**
      * Computes a sector skew table using the given skew factor and number of sectors per track.
      * <p>

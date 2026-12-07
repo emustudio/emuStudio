@@ -114,6 +114,17 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void cpmfsFormatReportsPhysicalImageGeometry() throws Exception {
+        assumeFalse("This test runs the installed shell launcher", nativeLauncher != null);
+        Process tool = start(List.of(installation.resolve("bin/88-dcdd").toString(),
+                "-f", "cpm1-simh", "-i", "blank.dsk", "cpmfs", "format"));
+        int exitCode = await(tool);
+        assertEquals(console(), 0, exitCode);
+        assertEquals(List.of("File size: " + Files.size(runDir.resolve("blank.dsk")),
+                "Sector size: 137", "Sectors per track: 32", "Tracks: 77"), Files.readAllLines(log));
+    }
+
+    @Test
     public void altairFloppyUsesContext8080OnBothPackagedCpus() throws Exception {
         String context = "net.emustudio.plugins.cpu.intel8080.api.Context8080";
         try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {

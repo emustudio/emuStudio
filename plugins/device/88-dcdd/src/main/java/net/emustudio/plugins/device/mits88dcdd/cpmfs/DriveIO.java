@@ -43,7 +43,7 @@ public class DriveIO implements AutoCloseable {
      * @param cpmFormat CP/M format
      */
     public static void format(Path imageFile, CpmFormat cpmFormat) throws IOException {
-        long fileSize = (long) cpmFormat.tracks * cpmFormat.sectorSize * cpmFormat.dpb.driveSpt;
+        long fileSize = cpmFormat.imageSize();
         ByteBuffer unused = ByteBuffer.allocate(8192);
         Arrays.fill(unused.array(), (byte) STATUS_UNUSED);
 
