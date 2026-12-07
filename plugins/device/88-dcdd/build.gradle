@@ -17,8 +17,10 @@ dependencies {
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
 apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
 
-processResources {
-  from('src/main/files/examples/altair8800/cpm-formats.toml')
+test {
+  def installation = layout.projectDirectory.dir('src/main/files')
+  inputs.file(installation.file('examples/altair8800/cpm-formats.toml')).withPathSensitivity(PathSensitivity.RELATIVE)
+  systemProperty 'emustudio.home', installation.asFile.absolutePath
 }
 
 compileJava {

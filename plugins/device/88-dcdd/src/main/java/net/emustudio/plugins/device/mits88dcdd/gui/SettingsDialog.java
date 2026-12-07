@@ -171,7 +171,14 @@ public class SettingsDialog extends DialogBase {
             return;
         }
 
-        List<CpmFormat> formats = CpmFormat.bundledForDrive(sectorSize, sectorsPerTrack);
+        List<CpmFormat> formats;
+        try {
+            formats = CpmFormat.loadForDrive(sectorSize, sectorsPerTrack);
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error(ex.getMessage(), ex);
+            dialogs.showError(ex.getMessage(), CREATE_IMAGE);
+            return;
+        }
         if (formats.isEmpty()) {
             dialogs.showError("No bundled CP/M format matches this drive's geometry.", CREATE_IMAGE);
             return;

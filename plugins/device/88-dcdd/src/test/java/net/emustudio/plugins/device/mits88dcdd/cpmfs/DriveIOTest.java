@@ -126,8 +126,8 @@ public class DriveIOTest {
     }
 
     @Test
-    public void testBundledImagesIncludeEverySectorOfTheFinalBlock() throws Exception {
-        for (CpmFormat format : CpmFormat.loadBundled()) {
+    public void testInstalledFormatsIncludeEverySectorOfTheFinalBlock() throws Exception {
+        for (CpmFormat format : CpmFormat.load(CpmFormat.defaultPath())) {
             Path disk = folder.getRoot().toPath().resolve(format.id + ".dsk");
             DriveIO.format(disk, format);
 
@@ -145,7 +145,7 @@ public class DriveIOTest {
 
     @Test
     public void testFormatWritesSectorHeadersForChecksumCheckingBios() throws IOException {
-        CpmFormat format = CpmFormat.bundledForDrive(137, 16).get(0);
+        CpmFormat format = CpmFormat.loadForDrive(137, 16).get(0);
         Path disk = folder.getRoot().toPath().resolve("minidisk.dsk");
         DriveIO.format(disk, format);
 

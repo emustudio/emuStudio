@@ -104,13 +104,13 @@ public class CpmFormatTest {
     }
 
     @Test
-    public void testBundledFormatsMatchPhysicalDriveGeometry() {
+    public void testInstalledFormatsMatchPhysicalDriveGeometry() {
         assertEquals(List.of("cpm1-simh", "cpm2-simh", "cpm3-simh", "cpm2-zsdos-simh", "cpm3-altair8-deramp"),
-                CpmFormat.bundledForDrive(137, 32).stream().map(format -> format.id).collect(Collectors.toList()));
+                CpmFormat.loadForDrive(137, 32).stream().map(format -> format.id).collect(Collectors.toList()));
         assertEquals(List.of("cpm2-altair-minidisk-deramp"),
-                CpmFormat.bundledForDrive(137, 16).stream().map(format -> format.id).collect(Collectors.toList()));
-        assertTrue(CpmFormat.bundledForDrive(137, 26).isEmpty());
-        assertTrue(CpmFormat.bundledForDrive(128, 32).isEmpty());
+                CpmFormat.loadForDrive(137, 16).stream().map(format -> format.id).collect(Collectors.toList()));
+        assertTrue(CpmFormat.loadForDrive(137, 26).isEmpty());
+        assertTrue(CpmFormat.loadForDrive(128, 32).isEmpty());
     }
 
     @Test

@@ -99,6 +99,21 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void cpmfsUsesTheInstalledStandaloneCatalog() throws Exception {
+        assertTrue(Files.isRegularFile(installation.resolve("examples/altair8800/cpm-formats.toml")));
+        try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {
+            assertNull(jar.getJarEntry("cpm-formats.toml"));
+        }
+
+        if (nativeLauncher == null) {
+            Process tool = start(List.of(installation.resolve("bin/88-dcdd").toString(), "--list-formats"));
+            int exitCode = await(tool);
+            assertEquals(console(), 0, exitCode);
+            assertTrue(console(), console().lines().anyMatch("cpm2-simh"::equals));
+        }
+    }
+
+    @Test
     public void altairFloppyUsesContext8080OnBothPackagedCpus() throws Exception {
         String context = "net.emustudio.plugins.cpu.intel8080.api.Context8080";
         try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {

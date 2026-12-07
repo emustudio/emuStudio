@@ -16,4 +16,4 @@ if [ -n "$JAVA_HOME" ]; then
     JAVACMD=$JAVA_HOME/bin/java
 fi
 
-exec "$JAVACMD" $JAVA_OPTS $@OPTS@ -classpath "@CLASSPATH_SH@" @MAIN_CLASS@ "$@"
+exec "$JAVACMD" "-Demustudio.home=$APP_HOME" $JAVA_OPTS $@OPTS@ -classpath "@CLASSPATH_SH@" @MAIN_CLASS@ "$@"

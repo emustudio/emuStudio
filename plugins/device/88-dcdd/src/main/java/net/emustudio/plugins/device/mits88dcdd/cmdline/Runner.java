@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
-import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.plugins.device.mits88dcdd.Resources;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
@@ -62,13 +61,7 @@ public class Runner implements Runnable {
     }
 
     public List<CpmFormat> loadFormats() {
-        if (formatFile == null) {
-            return CpmFormat.loadBundled();
-        }
-        try (FileConfig config = FileConfig.of(formatFile)) {
-            config.load();
-            return CpmFormat.fromConfig(config);
-        }
+        return CpmFormat.load(formatFile == null ? CpmFormat.defaultPath() : formatFile);
     }
 
     public CpmFormat findFormat() {

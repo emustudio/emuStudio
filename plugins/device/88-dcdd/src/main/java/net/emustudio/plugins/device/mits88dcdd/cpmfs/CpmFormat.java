@@ -3,10 +3,11 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.core.file.FileNotFoundAction;
 import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
 
-import java.net.URL;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -246,16 +247,21 @@ public class CpmFormat {
         return skewTable;
     }
 
-    public static List<CpmFormat> loadBundled() {
-        URL resource = CpmFormat.class.getResource("/cpm-formats.toml");
-        if (resource == null) {
-            throw new IllegalStateException("Bundled CP/M formats are missing");
-        }
-        return fromConfig(new TomlParser().parse(resource));
+    public static Path defaultPath() {
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")),
+                "examples", "altair8800", "cpm-formats.toml");
     }
 
-    public static List<CpmFormat> bundledForDrive(int sectorSize, int sectorsPerTrack) {
-        return loadBundled().stream()
+    public static List<CpmFormat> load(Path file) {
+        try {
+            return fromConfig(new TomlParser().parse(file, FileNotFoundAction.THROW_ERROR));
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Could not load CP/M formats from " + file, ex);
+        }
+    }
+
+    public static List<CpmFormat> loadForDrive(int sectorSize, int sectorsPerTrack) {
+        return load(defaultPath()).stream()
                 .filter(format -> format.sectorSize == sectorSize && format.dpb.driveSpt == sectorsPerTrack)
                 .collect(Collectors.toList());
     }
