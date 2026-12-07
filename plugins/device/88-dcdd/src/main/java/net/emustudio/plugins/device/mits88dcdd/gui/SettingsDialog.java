@@ -314,19 +314,14 @@ public class SettingsDialog extends DialogBase {
                     txtImageFile.grabFocus();
                 }
             } else {
-                dsui.image = null;
-                dsui.mounted = false;
-                drives.get(currentDriveIndex).umount();
+                unmount(currentDriveIndex);
+                return;
             }
             updateGUI(currentDriveIndex);
         });
 
         btnUnmountAll.addActionListener(e -> drives.foreach((i, drive) -> {
-            DriveSettingsUI dsui = driveSettingsUI.get(i);
-            dsui.image = null;
-            dsui.mounted = false;
-            drive.umount();
-            updateGUI(i);
+            unmount(i);
             return null;
         }));
 
@@ -370,6 +365,14 @@ public class SettingsDialog extends DialogBase {
         content.add(tabbedPane, "grow, wrap");
         content.add(btnSave, "align right, gapright 6, gapbottom 6");
         return content;
+    }
+
+    private void unmount(int index) {
+        DriveSettingsUI drive = driveSettingsUI.get(index);
+        drive.image = null;
+        drive.mounted = false;
+        drives.get(index).umount();
+        updateGUI(index);
     }
 
     private void setupDriveButton(ButtonGroup group, JToggleButton button, int index) {
