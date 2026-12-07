@@ -95,7 +95,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (isGuiSupported()) {
             if (driveDialog == null || !driveDialog.isDisplayable()) {
-                driveDialog = new DriveDialog(parent, getTitle(), applicationApi.getGUI(),
+                driveDialog = new DriveDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
                         applicationApi.getDialogs(), controller);
             }
             driveDialog.setVisible(true);
@@ -106,7 +106,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showSettings(JFrame parent) {
         if (isShowSettingsSupported()) {
             if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-                settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
+                settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
                         applicationApi.getDialogs(), settings);
             }
             settingsDialog.setVisible(true);
