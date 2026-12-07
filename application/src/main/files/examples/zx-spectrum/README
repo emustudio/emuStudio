@@ -1,3 +1,21 @@
+ZX Spectrum 48K Beacon tape
+===========================
+
+`beacon.tap` runs a Sinclair BASIC example. It draws a yellow signal and a
+cyan mast on a blue screen, with `SIGNAL READY` below.
+
+1. Open `ZX Spectrum 48K + AY`, load your 16 KiB 48K ROM at address `0x0000`
+   through Byte Memory, and start emulation.
+2. Open Audio Tape Player and select `beacon.tap` in this directory.
+3. Focus the Spectrum display. At the BASIC prompt, press J for `LOAD`, then
+   Ctrl+P twice for the two quotation marks. Press Enter to submit `LOAD ""`.
+4. Click Play in Audio Tape Player. Beacon starts when the tape finishes loading.
+
+To inspect the program, enter `LIST` in Spectrum BASIC. The BASIC lines and
+builder are in `beacon.py`. To rebuild the tape from this directory, run
+`python3 beacon.py beacon.tap`. Beacon source and tape are covered by the
+project's GNU GPL.
+
 ZX Spectrum 48K quick start
 ===========================
 
