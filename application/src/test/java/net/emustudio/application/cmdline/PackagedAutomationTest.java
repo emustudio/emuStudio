@@ -52,6 +52,7 @@ public class PackagedAutomationTest {
     private static final String SSEM = "SSEM (Baby)";
     private static final String SPACE_INVADERS = "Space Invaders";
     private static final String SPECTRUM = "ZX Spectrum 48K + AY";
+    private static final String SPECTRUM_128 = "Sinclair ZX Spectrum 128K";
     private static final String ALTAIR = "MITS Altair8800";
     private static final String ALTAIR_Z80 = "MITS Altair8800 (Z80)";
     private static final String BRAIN_DUCK = "BrainDuck";
@@ -218,7 +219,7 @@ public class PackagedAutomationTest {
 
     @Test
     public void bundledComputers() throws Exception {
-        Map<String, Scenario> cases = Map.of(
+        Map<String, Scenario> cases = new HashMap<>(Map.of(
                 BRAIN_DUCK, this::brainDuck,
                 ALTAIR, () -> altair(false),
                 ALTAIR_Z80, () -> altair(true),
@@ -227,7 +228,20 @@ public class PackagedAutomationTest {
                 SSEM, this::ssem,
                 SPACE_INVADERS, this::spaceInvaders,
                 SPECTRUM, this::spectrum,
-                IBM_XT, this::ibmXt);
+                SPECTRUM_128, this::spectrum128,
+                IBM_XT, this::ibmXt));
+        cases.put("Sinclair ZX Spectrum 16K", () -> spectrumBoot("Sinclair ZX Spectrum 16K", 1, false));
+        cases.put("Sinclair ZX Spectrum 48K Issue 2", () -> spectrumBoot("Sinclair ZX Spectrum 48K Issue 2", 1, false));
+        cases.put("Sinclair ZX Spectrum 48K Issue 3", () -> spectrumBoot("Sinclair ZX Spectrum 48K Issue 3", 1, false));
+        cases.put("Sinclair ZX Spectrum 48K NTSC", () -> spectrumBoot("Sinclair ZX Spectrum 48K NTSC", 1, false));
+        cases.put("Sinclair ZX Spectrum+", () -> spectrumBoot("Sinclair ZX Spectrum+", 1, false));
+        cases.put("Amstrad ZX Spectrum +2", () -> spectrumBoot("Amstrad ZX Spectrum +2", 2, false));
+        cases.put("Amstrad ZX Spectrum +2A", () -> spectrumBoot("Amstrad ZX Spectrum +2A", 4, false));
+        cases.put("Amstrad ZX Spectrum +2B", () -> spectrumBoot("Amstrad ZX Spectrum +2B", 4, false));
+        cases.put("Amstrad ZX Spectrum +3", () -> spectrumBoot("Amstrad ZX Spectrum +3", 4, false));
+        cases.put("Timex TC2048", () -> spectrumBoot("Timex TC2048", 1, false));
+        cases.put("Pentagon 128K (1991)", () -> spectrumBoot("Pentagon 128K (1991)", 2, true));
+        cases.put("Didaktik Gama ’89", () -> spectrumBoot("Didaktik Gama ’89", 1, false));
         try (var configs = Files.list(installation.resolve("config"))) {
             List<String> names = configs.filter(path -> path.toString().endsWith(".toml"))
                     .map(path -> new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR).<String>get("name"))
@@ -425,7 +439,7 @@ public class PackagedAutomationTest {
         for (int i = 0; i < probe.length; i++) rom[i] = (byte) probe[i];
         Files.write(runDir.resolve("probe.rom"), rom);
         Files.write(runDir.resolve("probe.tap"), new byte[]{3, 0, (byte) 0xff, 0x55, (byte) 0xaa});
-        normal("--computer-name", SPECTRUM, "--set", file("memory.imageName0", "probe.rom"),
+        normal("--computer-name", SPECTRUM, "--set", file("device:zxspectrum-bus.rom0FileName", "probe.rom"),
                 "--set", file("device:audiotape-player.inputFileName", "probe.tap"),
                 "--set", file("device:zxspectrum-ula.outputFileName", "probe.scr"),
                 "--set", file("device:zxspectrum-ula.audioOutputFileName", "beeper.pcm"),
@@ -437,6 +451,90 @@ public class PackagedAutomationTest {
         assertArrayEquals(screen, read("probe.scr"));
         assertPcmSignal("probe.pcm");
         assertPcmSignal("beeper.pcm");
+    }
+
+    private void spectrumBoot(String model, int romPages, boolean beta128) throws Exception {
+        byte[] rom = new byte[16384];
+        byte[] program = {(byte) 0xf3, 0x3e, 0x52, 0x32, 0, 0x40, 0x76}; // DI, LD A,52h, LD (4000h),A, HALT
+        System.arraycopy(program, 0, rom, 0, program.length);
+        Files.write(runDir.resolve("boot.rom"), rom);
+        List<String> options = new ArrayList<>(List.of("--computer-name", model,
+                    "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
+        for (int page = 0; page < romPages; page++) {
+            options.addAll(List.of("--set", file("device:zxspectrum-bus.rom" + page + "FileName", "boot.rom")));
+        }
+        if (beta128) {
+            options.addAll(List.of("--set", file("device:zxspectrum-beta128.romFileName", "boot.rom")));
+        }
+        normal(options.toArray(new String[0]));
+        assertEquals(0x52, read("model.scr")[0]);
+    }
+
+    @Test
+    public void spectrumReportsMissingAndInvalidRomBeforeRunning() throws Exception {
+        fails("Cannot read ROM 0:", "--computer-name", SPECTRUM_128,
+                "--set", file("device:zxspectrum-bus.rom0FileName", "missing.rom"));
+        Files.write(runDir.resolve("bad.rom"), new byte[]{0});
+        fails("ROM 0 must contain exactly 16 KiB", "--computer-name", SPECTRUM_128,
+                "--set", file("device:zxspectrum-bus.rom0FileName", "bad.rom"));
+    }
+
+    private void spectrum128() throws Exception {
+        byte[] rom0 = new byte[16384];
+        byte[] rom1 = new byte[16384];
+        rom0[0x100] = 0x40;
+        rom1[0x100] = 0x42;
+        byte[] interrupt = {0x3e, 0x36, 0x32, 0x02, (byte) 0xc0, (byte) 0xed, 0x4d};
+        System.arraycopy(interrupt, 0, rom1, 0x38, interrupt.length);
+        Files.write(runDir.resolve("editor.rom"), rom0);
+        Files.write(runDir.resolve("basic.rom"), rom1);
+        writeSource("paging.asm", String.join("\n",
+                "org 8000h",
+                "di",
+                "ld sp,0b000h",
+                "ld a,(100h)",
+                "ld (4000h),a",
+                "ld bc,7ffdh",
+                "ld a,1fh",
+                "out (c),a",
+                "ld a,(100h)",
+                "ld (0c000h),a",
+                "ld a,(4000h)",
+                "ld (0c001h),a",
+                "ld bc,0fffdh",
+                "xor a",
+                "out (c),a",
+                "ld b,0bfh",
+                "ld a,32",
+                "out (c),a",
+                "ld b,0ffh",
+                "ld a,7",
+                "out (c),a",
+                "ld b,0bfh",
+                "ld a,3eh",
+                "out (c),a",
+                "ld b,0ffh",
+                "ld a,8",
+                "out (c),a",
+                "ld b,0bfh",
+                "ld a,15",
+                "out (c),a",
+                "im 1",
+                "ei",
+                "wait_int: ld a,(0c002h)",
+                "or a",
+                "jr z,wait_int",
+                "di",
+                "halt",
+                ""));
+        normal("--computer-name", SPECTRUM_128, "--input-file", "paging.asm",
+                "--program-location", "32768",
+                "--set", file("device:zxspectrum-bus.rom0FileName", "editor.rom"),
+                "--set", file("device:zxspectrum-bus.rom1FileName", "basic.rom"),
+                "--set", file("device:zxspectrum-ula.outputFileName", "128.scr"),
+                "--set", file("device:audio-ay3_8910-chip.outputFileName", "128.pcm"));
+        assertArrayEquals(new byte[]{0x42, 0x40, 0x36}, Arrays.copyOf(read("128.scr"), 3));
+        assertPcmSignal("128.pcm");
     }
 
     private void ibmXt() throws Exception {

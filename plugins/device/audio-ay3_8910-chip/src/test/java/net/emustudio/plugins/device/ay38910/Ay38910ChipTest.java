@@ -65,6 +65,21 @@ public class Ay38910ChipTest {
     }
 
     @Test
+    public void disconnectedSinclairSerialPortReadsExternalLevelsAndOutputLatch() {
+        Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
+                () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.SINCLAIR.wiring, 0xBF);
+        chip.writeData(SPECTRUM_SELECT, 14);
+        chip.writeData(SPECTRUM_DATA, 0x56);
+        assertEquals(0xBF, chip.readData(SPECTRUM_SELECT).intValue());
+        chip.writeData(SPECTRUM_SELECT, 7);
+        chip.writeData(SPECTRUM_DATA, 0x40);
+        chip.writeData(SPECTRUM_SELECT, 14);
+        assertEquals(0x16, chip.readData(SPECTRUM_SELECT).intValue());
+        chip.writeData(SPECTRUM_SELECT, 15);
+        assertEquals(0xFF, chip.readData(SPECTRUM_SELECT).intValue());
+    }
+
+    @Test
     public void testRegisterSelectDataAndReadAliases() {
         Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
                 () -> CPU_CLOCK_KHZ, AyPortWiring.Preset.SINCLAIR.wiring);

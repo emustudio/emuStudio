@@ -4,10 +4,13 @@ package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.SpectrumRomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
@@ -26,7 +29,7 @@ import java.util.stream.Stream;
  * byte memory while keeping cycle counters and device attachments local to the virtual computer.
  */
 @NotThreadSafe
-public class ZxSpectrumBusImpl implements ZxSpectrumBus {
+public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus, OpcodeMemory {
     private static final Logger LOGGER = LoggerFactory.getLogger(ZxSpectrumBusImpl.class);
     private static final int IO_PORTS = 0x100;
 
@@ -37,6 +40,9 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
 
     private ContextZ80 cpu;
     private MemoryContext<Byte> memory;
+    private SpectrumMemory mappedMemory;
+    private volatile SpectrumRomOverlay romOverlay;
+    private volatile int kempstonState;
     // Last tape bit driven onto the bus by the cassette player.
     private volatile byte busData;
     // True only while the tape deck actively drives EAR. When false, port 0xFE bit 6 must read
@@ -64,8 +70,13 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     public void initialize(ContextZ80 cpu, MemoryContext<Byte> memory) {
+        initialize(cpu, memory, null);
+    }
+
+    void initialize(ContextZ80 cpu, MemoryContext<Byte> memory, byte[][] rom) {
         this.cpu = Objects.requireNonNull(cpu);
         this.memory = Objects.requireNonNull(memory);
+        this.mappedMemory = rom == null ? null : new SpectrumMemory(profile, memory, rom);
         this.busData = 0;
         this.tapeEarLineDriven = false;
 
@@ -110,6 +121,15 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     public void reset() {
         // The ULA frame/interrupt clock also restarts at zero when the virtual computer is reset.
         frameCycles = 0;
+        kempstonState = 0;
+        if (mappedMemory != null) {
+            mappedMemory.reset();
+            notifyMemoryContentChanged(-1);
+        }
+        SpectrumRomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            overlay.reset();
+        }
         if (cpu != null && !startupPortsLogged) {
             startupPortsLogged = true;
             logStartupPorts();
@@ -214,17 +234,57 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
 
     @Override
     public byte readMemoryNotContended(int location) {
-        return memory.peek(location);
+        return peek(location);
+    }
+
+    @Override
+    public byte readScreenMemory(int location) {
+        return mappedMemory == null ? memory.peek(location) : mappedMemory.readScreen(location);
+    }
+
+    @Override
+    public void setRomOverlay(SpectrumRomOverlay overlay) {
+        romOverlay = overlay;
+    }
+
+    @Override
+    public void setJoystickInput(int port, int directions) {
+        if (profile.joystick == ModelProfile.Joystick.GAMA) {
+            mappedMemory.setParallelJoystick(port, directions);
+        } else {
+            kempstonState = Math.max(directions, 0);
+        }
+    }
+
+    @Override
+    public byte readOpcode(int address) {
+        SpectrumRomOverlay overlay = romOverlay;
+        if (overlay != null) {
+            boolean wasActive = overlay.isActive();
+            overlay.opcodeFetch(address, mappedMemory != null && mappedMemory.isBasicRomSelected());
+            if (wasActive != overlay.isActive()) {
+                notifyMemoryContentChanged(0, 0x3FFF);
+            }
+        }
+        return read(address);
     }
 
     @Override
     public Byte peek(int location) {
-        return memory.peek(location);
+        SpectrumRomOverlay overlay = romOverlay;
+        if (location < SpectrumMemory.BANK_SIZE && overlay != null && overlay.isActive()) {
+            return overlay.readRom(location);
+        }
+        return mappedMemory == null ? memory.peek(location) : mappedMemory.read(location);
     }
 
     @Override
     public void writeMemoryNotContended(int location, byte data) {
-        memory.write(location, data);
+        if (mappedMemory == null) {
+            memory.write(location, data);
+        } else if (mappedMemory.write(location, data)) {
+            notifyMemoryContentChanged(location);
+        }
     }
 
     @Override
@@ -278,27 +338,48 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     @Override
+    public boolean isTapeEarDriven() {
+        return tapeEarLineDriven;
+    }
+
+    @Override
     public Byte read(int location) {
         applyMemoryContention(location);
-        return memory.read(location);
+        return mappedMemory == null ? memory.read(location) : peek(location);
     }
 
     @Override
     public Byte[] read(int location, int count) {
         applyMemoryContention(location);
-        return memory.read(location, count);
+        if (mappedMemory == null) {
+            return memory.read(location, count);
+        }
+        Objects.checkIndex(location, getSize());
+        Byte[] result = new Byte[Math.min(count, getSize() - location)];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = peek(location + i);
+        }
+        return result;
     }
 
     @Override
     public void write(int location, Byte data) {
         applyMemoryContention(location);
-        memory.write(location, data);
+        writeMemoryNotContended(location, data);
     }
 
     @Override
     public void write(int location, Byte[] data, int count) {
         applyMemoryContention(location);
-        memory.write(location, data, count);
+        if (mappedMemory == null) {
+            memory.write(location, data, count);
+        } else {
+            Objects.checkFromIndexSize(location, count, getSize());
+            Objects.checkFromIndexSize(0, count, data.length);
+            for (int i = 0; i < count; i++) {
+                writeMemoryNotContended(location + i, data[i]);
+            }
+        }
     }
 
     @Override
@@ -317,31 +398,37 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     @Override
     public void clear() {
         memory.clear();
+        if (mappedMemory != null) {
+            notifyMemoryContentChanged(-1);
+        }
     }
 
     @Override
     public int getSize() {
-        return memory.getSize();
+        return mappedMemory == null ? memory.getSize() : 0x10000;
     }
 
     @Override
     public void addMemoryListener(MemoryListener listener) {
-        memory.addMemoryListener(listener);
+        if (mappedMemory == null) memory.addMemoryListener(listener);
+        else super.addMemoryListener(listener);
     }
 
     @Override
     public void removeMemoryListener(MemoryListener listener) {
-        memory.removeMemoryListener(listener);
+        if (mappedMemory == null) memory.removeMemoryListener(listener);
+        else super.removeMemoryListener(listener);
     }
 
     @Override
     public void setMemoryNotificationsEnabled(boolean enabled) {
-        memory.setMemoryNotificationsEnabled(enabled);
+        if (mappedMemory == null) memory.setMemoryNotificationsEnabled(enabled);
+        else super.setMemoryNotificationsEnabled(enabled);
     }
 
     @Override
     public boolean areMemoryNotificationsEnabled() {
-        return memory.areMemoryNotificationsEnabled();
+        return mappedMemory == null ? memory.areMemoryNotificationsEnabled() : super.areMemoryNotificationsEnabled();
     }
 
     public void destroy() {
@@ -355,12 +442,16 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
     }
 
     private void applyMemoryContention(int location) {
-        if (profile.isContendedMemoryAddress(location)) {
+        if (isContended(location)) {
             int cycles = profile.contentionDelayAt(frameCycles);
             if (cycles > 0) {
                 cpu.addCycles(cycles);
             }
         }
+    }
+
+    private boolean isContended(int location) {
+        return mappedMemory == null ? profile.isContendedMemoryAddress(location) : mappedMemory.isContended(location);
     }
 
     private void registerDevice(int lowPort, DeviceContext<Integer, Integer> device) {
@@ -427,6 +518,13 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         @Override
         public Integer readData(int portAddress) {
             applyPortContention(portAddress);
+            int internal = mappedMemory == null ? -1 : mappedMemory.readPort(portAddress);
+            if (internal >= 0) {
+                return internal;
+            }
+            if (isKempstonPort(portAddress)) {
+                return kempstonState;
+            }
             DeviceContext<Integer, Integer> device = attachedDevices.get(lowPort);
             int data = device == null ? 0xFF : device.readData(portAddress) & 0xFF;
             boolean driven = device != null;
@@ -449,13 +547,19 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         @Override
         public void writeData(int portAddress, Integer data) {
             applyPortContention(portAddress);
+            boolean motorPortLocked = mappedMemory != null && mappedMemory.motorPortLocked(portAddress);
+            if (mappedMemory != null && mappedMemory.writePagingPort(portAddress, data)) {
+                notifyMemoryContentChanged(-1);
+            }
             DeviceContext<Integer, Integer> device = attachedDevices.get(lowPort);
             if (device != null) {
                 device.writeData(portAddress, data);
             }
-            for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
-                if (attachment.writes.test(portAddress)) {
-                    attachment.device.writeData(portAddress, data);
+            if (!motorPortLocked) {
+                for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
+                    if (attachment.writes.test(portAddress)) {
+                        attachment.device.writeData(portAddress, data);
+                    }
                 }
             }
         }
@@ -466,9 +570,19 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
         }
 
         private void applyPortContention(int portAddress) {
-            int cycles = profile.portContentionDelay(frameCycles, portAddress);
+            int cycles = profile.portContentionDelay(frameCycles, portAddress, isContended(portAddress));
             if (cycles > 0) {
                 cpu.addCycles(cycles);
+            }
+        }
+
+        private boolean isKempstonPort(int address) {
+            switch (profile.paging) {
+                case TIMEX: return (address & 0x20) == 0;
+                case PENTAGON:
+                    SpectrumRomOverlay overlay = romOverlay;
+                    return lowPort == 0x1F && (overlay == null || !overlay.isActive());
+                default: return false;
             }
         }
 
@@ -502,7 +616,7 @@ public class ZxSpectrumBusImpl implements ZxSpectrumBus {
                     ? profile.attributeAddressAt(line, column)
                     : profile.screenAddressAt(line, column);
 
-            return memory.read(floatingBusAddress);
+            return mappedMemory == null ? memory.read(floatingBusAddress) : mappedMemory.readScreen(floatingBusAddress);
         }
     }
 }

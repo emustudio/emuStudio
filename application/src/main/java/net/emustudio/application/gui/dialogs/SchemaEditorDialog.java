@@ -77,7 +77,7 @@ public class SchemaEditorDialog extends DialogBase {
         this.schema = Objects.requireNonNull(schema);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.canvas = new DrawingPanel(schema);
-        this.settings = new SchemaSettingsPanel(gui);
+        this.settings = new SchemaSettingsPanel(gui, dialogs);
         this.workspace = new JScrollPane(canvas);
         this.details = new JScrollPane(detailsContents);
         this.library = new PluginLibraryPanel(this::armPlugin, this::clearScope);

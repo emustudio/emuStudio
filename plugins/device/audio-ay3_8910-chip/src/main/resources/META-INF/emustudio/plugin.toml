@@ -15,4 +15,5 @@ index = -1
 
 [settings]
 outputFileName = { label = "Audio output file", type = "string" }
-portWiring = { label = "Port wiring", type = "list", items = { type = "string" }, default = ["0xFFFD", "0xBFFD", "0xFFFD", "0xC002"] }
+portWiring = { label = "AY port wiring", type = "list", items = { type = "string" }, default = ["0xFFFD", "0xBFFD", "0xFFFD", "0xC002"] }
+ioPortAInput = { label = "Disconnected AY port A input", type = "integer" }
