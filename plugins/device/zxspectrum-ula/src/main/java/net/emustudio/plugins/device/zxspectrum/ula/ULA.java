@@ -93,6 +93,7 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
     // accessible from outside
     public final byte[][] videoMemory;
     public final byte[][] attributeMemory;
+    public final byte[][] timexScreenBytes;
 
     // maps host characters to ZX Spectrum key "commands"
     // Byte[] = {key line, key value, shift, symshift}
@@ -183,6 +184,9 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
     private volatile boolean lastEarOut;
     private volatile boolean lastMicOut;
     private volatile boolean lastTapeIn;
+    private volatile int timexControl;
+    private volatile int joystickPort;
+    private volatile int joystickDirections;
 
     public ULA(ZxSpectrumBus bus) {
         this(bus, Beeper.silent(bus.getProfile(), () -> bus.getCPUFrequency() * 1000L));
@@ -194,6 +198,8 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         this.beeper = Objects.requireNonNull(beeper);
         this.videoMemory = new byte[profile.attributesWidth][profile.screenHeightPixels];
         this.attributeMemory = new byte[profile.attributesWidth][profile.attributeHeight];
+        this.timexScreenBytes = profile.paging == ModelProfile.Paging.TIMEX
+                ? new byte[profile.attributesWidth][profile.screenHeightPixels] : null;
         this.interruptData = new byte[]{(byte) profile.undrivenBusDataByte};
         resetKeyboard();
     }
@@ -203,6 +209,8 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         lastEarOut = false;
         lastMicOut = false;
         lastTapeIn = false;
+        timexControl = 0;
+        releaseJoystick();
         beeper.reset();
         resetKeyboard();
     }
@@ -225,7 +233,9 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
 
     public void onNextFrame() {
         // The model supplies the byte seen during interrupt acknowledge (including IM 2).
-        bus.signalInterrupt(interruptData);
+        if ((timexControl & 0x40) == 0) {
+            bus.signalInterrupt(interruptData);
+        }
         if (flashFramesCount == profile.flashSwapFrameCount - 1) {
             videoFlash.set(!videoFlash.get());
         }
@@ -242,13 +252,36 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         }
     }
 
-    public void readLine(int y) {
+    public int readLine(int y) {
+        int control = timexControl;
+        int mode = control & 7;
+        int screenOffset = (mode & 5) == 1 || mode == 3 ? 0x2000 : 0;
+        int attributeRow = y / 8;
         for (int x = 0; x < profile.attributesWidth; x++) {
-            videoMemory[x][y] = bus.readMemoryNotContended(profile.screenAddressAt(y, x));
-            if (y < profile.attributeHeight) {
-                attributeMemory[x][y] = bus.readMemoryNotContended(profile.attributeAddressAtRow(y, x));
+            int address = profile.screenAddressAt(y, x) + screenOffset;
+            int attrAddress = profile.attributeAddressAt(y, x) + screenOffset;
+            byte pixels = bus.readScreenMemory(address);
+            videoMemory[x][y] = pixels;
+            byte attribute = bus.readScreenMemory(attrAddress);
+            attributeMemory[x][attributeRow] = attribute;
+            if (timexScreenBytes == null || mode < 2) {
+                continue;
             }
+            byte extra;
+            switch (mode) {
+                case 2:
+                case 6: extra = bus.readScreenMemory(address + 0x2000); break;
+                case 4: extra = attribute; break;
+                case 5: extra = bus.readScreenMemory(attrAddress + 0x2000); break;
+                default: extra = pixels; break; // Modes 3 and 7 use the same byte for both planes.
+            }
+            timexScreenBytes[x][y] = extra;
         }
+        return control;
+    }
+
+    public int getTimexControl() {
+        return timexControl;
     }
 
     public int getBorderColor() {
@@ -289,6 +322,9 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
 
     @Override
     public Integer readData(int portAddress) {
+        if (isTimexControlPort(portAddress)) {
+            return timexControl;
+        }
         // A zero in one of the five lowest bits means that the corresponding key is pressed.
         // If more than one address line is made low, the result is the logical AND of all single inputs
 
@@ -313,18 +349,84 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
                 }
                 return r;
             });
+            if (profile.joystick == ModelProfile.Joystick.SINCLAIR) {
+                result &= sinclairJoystickKeys(lineMask);
+            }
         }
 
-        // LINE IN?
-        return (result | profile.earInputFrom(bus.readData(0))) & 0xFF;
+        int earIn = profile.earInputFrom(bus.readData(0));
+        if (profile.earFeedback(lastEarOut, lastMicOut) && !bus.isTapeEarDriven()) {
+            earIn |= 0x40;
+        }
+        return (result | earIn) & 0xFF;
     }
 
     @Override
     public void writeData(int portAddress, Integer data) {
+        if (isTimexControlPort(portAddress)) {
+            timexControl = data & 0xFF;
+            if ((timexControl & 0x40) != 0) {
+                clearInterrupt();
+            }
+            return;
+        }
         this.borderColor = profile.borderColorFrom(data.byteValue());
         lastEarOut = profile.earOutputFrom(data.byteValue());
         lastMicOut = profile.micOutputFrom(data.byteValue());
         beeper.setLevel(lastEarOut, lastMicOut, lastTapeIn);
+    }
+
+    private boolean isTimexControlPort(int portAddress) {
+        return profile.paging == ModelProfile.Paging.TIMEX && (portAddress & 0xFF) == 0xFF;
+    }
+
+    public void selectJoystickPort(int port) {
+        writeJoystickToBus(-1);
+        joystickPort = port;
+        releaseJoystick();
+    }
+
+    public void releaseJoystick() {
+        joystickDirections = 0;
+        writeJoystickToBus(0);
+    }
+
+    public boolean onJoystickKey(KeyEvent event) {
+        if (joystickPort == 0) return false;
+        int direction;
+        switch (event.getKeyCode()) {
+            case VK_RIGHT: direction = 1; break;
+            case VK_LEFT: direction = 2; break;
+            case VK_DOWN: direction = 4; break;
+            case VK_UP: direction = 8; break;
+            case VK_SPACE: direction = 16; break;
+            default: return false;
+        }
+        if (event.getID() == KEY_PRESSED) {
+            joystickDirections |= direction;
+        } else if (event.getID() == KEY_RELEASED) {
+            joystickDirections &= ~direction;
+        } else {
+            return false;
+        }
+        writeJoystickToBus(joystickDirections);
+        return true;
+    }
+
+    private void writeJoystickToBus(int directions) {
+        int port = joystickPort;
+        if (port != 0 && profile.joystick != ModelProfile.Joystick.SINCLAIR) {
+            bus.setJoystickInput(port, directions);
+        }
+    }
+
+    private int sinclairJoystickKeys(int lineMask) {
+        int port = joystickPort;
+        int pressed = joystickDirections;
+        int keys = ((pressed & 1) << 1) | ((pressed & 2) >>> 1) | (pressed & 0x1C);
+        if (port == 1 && (lineMask & 0x10) == 0) return ~(Integer.reverse(keys) >>> 27);
+        if (port == 2 && (lineMask & 0x08) == 0) return ~keys;
+        return 0xFF;
     }
 
     @Override

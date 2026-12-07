@@ -47,11 +47,12 @@ public class DiskSettings {
         this.interruptsSupported = settings.getBoolean(KEY_INTERRUPTS_SUPPORTED).orElse(DEFAULT_INTERRUPTS_SUPPORTED);
 
         for (int i = 0; i < driveSettings.length; i++) {
+            String imagePath = settings.getString(KEY_IMAGE + i).orElse(null);
             driveSettings[i] = new DriveSettings(
                     settings.getInt(KEY_SECTOR_SIZE + i).orElse(DEFAULT_SECTOR_SIZE),
                     settings.getInt(KEY_SECTORS_PER_TRACK + i).orElse(DEFAULT_SECTORS_PER_TRACK),
-                    settings.getString(KEY_IMAGE + i).orElse(null),
-                    settings.getBoolean(KEY_IMAGE_MOUNTED + i).orElse(false));
+                    imagePath,
+                    settings.getBoolean(KEY_IMAGE_MOUNTED + i).orElse(imagePath != null));
         }
     }
 

@@ -47,6 +47,8 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
     private final ModelProfile profile;
     private final KeyboardCanvas keyboardCanvas;
     private final int borderWidth;
+    private final int horizontalScale;
+    private final int logicalWidth;
     private final int screenImageWidth;
     private final int screenImageHeight;
     private final int keyboardTop;
@@ -59,15 +61,17 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         this.ula = Objects.requireNonNull(ula);
         this.profile = Objects.requireNonNull(profile);
         this.keyboardCanvas = Objects.requireNonNull(keyboardCanvas);
-        this.borderWidth = profile.borderWidthPixels;
-        this.screenImageWidth = profile.screenWidthPixels + 2 * profile.borderWidthPixels;
+        this.horizontalScale = profile.paging == ModelProfile.Paging.TIMEX ? 2 : 1;
+        this.borderWidth = profile.borderWidthPixels * horizontalScale;
+        this.logicalWidth = profile.screenWidthPixels + 2 * profile.borderWidthPixels;
+        this.screenImageWidth = logicalWidth * horizontalScale;
         this.screenImageHeight = profile.frameLineCount;
         this.keyboardTop = (int) (ZOOM * screenImageHeight - KEYBOARD_HEIGHT + MARGIN);
         this.screenImage = new BufferedImage(screenImageWidth, screenImageHeight, BufferedImage.TYPE_INT_RGB);
         this.screenImage.setAccelerationPriority(1.0f);
         this.screenImageData = ((DataBufferInt) this.screenImage.getRaster().getDataBuffer()).getData();
         this.size = new Dimension(
-                (int) (ZOOM * screenImageWidth + 2 * MARGIN),
+                (int) (ZOOM * logicalWidth + 2 * MARGIN),
                 (int) (ZOOM * screenImageHeight + 2 * MARGIN)
         );
         this.minimumSize = new Dimension(size);
@@ -101,7 +105,7 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
 
     /** Native raster dimensions, padded to even dimensions for H.264. Independent of window size. */
     public Dimension getRecordingSize() {
-        return new Dimension((screenImageWidth + 1) & ~1, (screenImageHeight + 1) & ~1);
+        return new Dimension((screenImageWidth + 1) & ~1, (screenImageHeight * horizontalScale + 1) & ~1);
     }
 
     /** Captures a completed emulated frame, independently of Swing painting. */
@@ -111,8 +115,9 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
             Dimension size = getRecordingSize();
             BufferedImage frame = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_RGB);
             int[] pixels = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
-            for (int y = 0; y < screenImageHeight; y++) {
-                System.arraycopy(screenImageData, y * screenImageWidth, pixels, y * size.width, screenImageWidth);
+            for (int y = 0; y < screenImageHeight * horizontalScale; y++) {
+                System.arraycopy(screenImageData, y / horizontalScale * screenImageWidth,
+                        pixels, y * size.width, screenImageWidth);
             }
             listener.accept(frame);
         }
@@ -120,11 +125,12 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
 
     /** Paints the border at the beam position, preserving changes within a raster line. */
     public void drawBorderCycles(long frameCycle, long cycles, int color) {
-        int rgb = COLOR_MAP[color].getRGB();
+        int rgb = borderRgb(color);
         long origin = profile.firstContendedTstate + 1L
                 - (long) profile.preScreenLines * profile.displayLineTstates;
         for (long cycle = frameCycle; cycle < frameCycle + cycles; cycle++) {
-            long position = Math.floorMod(cycle - origin + borderWidth / 2, profile.displayFrameTstates);
+            long position = Math.floorMod(cycle - origin + profile.borderWidthPixels / 2,
+                    profile.displayFrameTstates);
             int line = (int) (position / profile.displayLineTstates);
             int x = (int) (position % profile.displayLineTstates) * 2;
             // The 48K ULA latches color once per 8-pixel (4T) cell, at its third T-state.
@@ -133,14 +139,15 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
                 continue;
             }
             x &= ~7;
+            x *= horizontalScale;
             if (x >= screenImageWidth) {
                 continue; // horizontal blanking
             }
             boolean paperLine = line >= profile.preScreenLines
                     && line < profile.preScreenLines + profile.screenHeightPixels;
-            if (!paperLine || x < borderWidth || x >= borderWidth + profile.screenWidthPixels) {
+            if (!paperLine || x < borderWidth || x >= borderWidth + profile.screenWidthPixels * horizontalScale) {
                 int offset = line * screenImageWidth + x;
-                Arrays.fill(screenImageData, offset, offset + 8, rgb);
+                Arrays.fill(screenImageData, offset, offset + 8 * horizontalScale, rgb);
             }
         }
     }
@@ -155,43 +162,51 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         if (line < 0 || line >= screenImageHeight) {
             return;
         }
-        int borderColor = COLOR_MAP[ula.getBorderColor()].getRGB();
-        if (line < profile.preScreenLines || line >= (profile.preScreenLines + profile.screenHeightPixels)) {
+        int borderColor = borderRgb(ula.getBorderColor());
+        int y = line - profile.preScreenLines;
+        if (y < 0 || y >= profile.screenHeightPixels) {
             if (drawBorder) {
                 Arrays.fill(screenImageData, line * screenImageWidth,
                         (line + 1) * screenImageWidth, borderColor);
             }
-        } else {
-            int y = line - profile.preScreenLines;
-            ula.readLine(y);
-            int screenX = 0;
-            for (int byteX = 0; byteX < profile.attributesWidth; byteX++) {
-                byte row = ula.videoMemory[byteX][y];
-                int attr = ula.attributeMemory[byteX][y / 8];
-                Color[] colorMap = ((attr & 0x40) == 0x40) ? BRIGHT_COLOR_MAP : COLOR_MAP;
-                boolean flash = (attr & 0x80) == 0x80;
-
-                for (int i = 0; i < 8; i++) {
-                    boolean bit = ((row << i) & 0x80) == 0x80;
-                    int color;
-                    if (ula.videoFlash.get() && flash) {
-                        color = (bit ? colorMap[(attr >>> 3) & 7] : colorMap[attr & 7]).getRGB();
-                    } else {
-                        color = (bit ? colorMap[attr & 7] : colorMap[(attr >>> 3) & 7]).getRGB();
-                    }
-
-                    int offset = line * screenImageWidth + borderWidth + screenX + i;
-                    screenImageData[offset] = color;
-                }
-                screenX += 8;
+            return;
+        }
+        int control = ula.readLine(y);
+        int mode = control & 7;
+        boolean hiRes = (mode & 4) != 0;
+        int start = line * screenImageWidth + borderWidth;
+        int repetitions = hiRes ? 1 : horizontalScale;
+        int bits = hiRes ? 16 : 8;
+        int offset = start;
+        for (int byteX = 0; byteX < profile.attributesWidth; byteX++) {
+            int row = Byte.toUnsignedInt(ula.videoMemory[byteX][y]);
+            int attr = ula.attributeMemory[byteX][y / 8];
+            if (hiRes) {
+                row = (row << 8) | Byte.toUnsignedInt(ula.timexScreenBytes[byteX][y]);
+                int paper = (control >>> 3) & 7;
+                attr = 0x40 | (paper << 3) | (7 - paper);
+            } else if (mode == 2 || mode == 3) {
+                attr = ula.timexScreenBytes[byteX][y];
             }
-            if (drawBorder) {
-                int start = line * screenImageWidth;
-                Arrays.fill(screenImageData, start, start + borderWidth, borderColor);
-                Arrays.fill(screenImageData, start + borderWidth + profile.screenWidthPixels,
-                        start + screenImageWidth, borderColor);
+            Color[] colorMap = (attr & 0x40) != 0 ? BRIGHT_COLOR_MAP : COLOR_MAP;
+            boolean swap = (attr & 0x80) != 0 && ula.videoFlash.get();
+            int ink = colorMap[swap ? (attr >>> 3) & 7 : attr & 7].getRGB();
+            int paper = colorMap[swap ? attr & 7 : (attr >>> 3) & 7].getRGB();
+            for (int bit = 1 << (bits - 1); bit != 0; bit >>>= 1) {
+                int color = (row & bit) == 0 ? paper : ink;
+                Arrays.fill(screenImageData, offset, offset + repetitions, color);
+                offset += repetitions;
             }
         }
+        if (drawBorder) {
+            Arrays.fill(screenImageData, start - borderWidth, start, borderColor);
+            Arrays.fill(screenImageData, offset, (line + 1) * screenImageWidth, borderColor);
+        }
+    }
+
+    private int borderRgb(int color) {
+        int control = ula.getTimexControl();
+        return (control & 4) != 0 ? BRIGHT_COLOR_MAP[(control >>> 3) & 7].getRGB() : COLOR_MAP[color].getRGB();
     }
 
     public void redrawNow() {
@@ -272,7 +287,7 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
 
         graphics.drawImage(
                 screenImage, MARGIN, MARGIN,
-                (int) (screenImageWidth * ZOOM), (int) (screenImageHeight * ZOOM), null
+                (int) (logicalWidth * ZOOM), (int) (screenImageHeight * ZOOM), null
         );
 
         if (keyboardCanvas.getAlpha() > 0) {

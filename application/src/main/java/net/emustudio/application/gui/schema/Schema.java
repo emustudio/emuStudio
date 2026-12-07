@@ -175,6 +175,10 @@ public class Schema {
         return Collections.unmodifiableList(lines);
     }
 
+    public List<PluginConnection> getConnections() {
+        return lines.stream().map(ConnectionLine::toPluginConnection).collect(Collectors.toList());
+    }
+
     void measure(Graphics2D graphics) {
         configureText(graphics);
         getAllElements().forEach(element -> element.measure(graphics));
@@ -428,12 +432,9 @@ public class Schema {
     }
 
     public void save() {
-        List<PluginConnection> connections = lines.stream()
-                .map(ConnectionLine::toPluginConnection)
-                .collect(Collectors.toList());
         List<PluginConfig> devices = deviceElements.stream().map(Element::save).collect(Collectors.toList());
         config.setSchema(saveElement(compilerElement), saveElement(cpuElement), saveElement(memoryElement),
-                devices, connections);
+                devices, getConnections());
     }
 
     private void updateIncidentLines(Element previous, Element replacement) {
@@ -459,7 +460,7 @@ public class Schema {
 
             if (from != null && to != null) {
                 List<P> points = c.getSchemaPoints().stream().map(P::of).collect(Collectors.toList());
-                ConnectionLine line = new ConnectionLine(from, to, points, c.isBidirectional());
+                ConnectionLine line = new ConnectionLine(from, to, points, c.isBidirectional(), c.getContextBindings());
                 lines.add(line);
             }
         });

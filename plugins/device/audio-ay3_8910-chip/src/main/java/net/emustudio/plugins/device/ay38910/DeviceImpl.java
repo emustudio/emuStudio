@@ -55,7 +55,11 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         } catch (IllegalArgumentException e) {
             throw new PluginInitializationException("Invalid AY-3-8910 port wiring.", e);
         }
-        chip = new Ay38910Chip(openAudio(), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency, wiring);
+        int ioPortAInput = settings.getInt("ioPortAInput").orElse(-1);
+        if (ioPortAInput < -1 || ioPortAInput > 255) {
+            throw new PluginInitializationException("AY port A input must be a byte from 0 to 255.");
+        }
+        chip = new Ay38910Chip(openAudio(), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency, wiring, ioPortAInput);
         IntPredicate reads = wiring::readsRegister;
         IntPredicate writes = wiring::acceptsWrite;
         try {

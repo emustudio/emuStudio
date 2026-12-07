@@ -123,33 +123,41 @@ public class XtBoardTest {
     }
 
     @Test
-    public void readsColorEquipmentSwitchesByBankAndWhenKeyboardIsCleared() {
+    public void readsEquipmentSwitchesOnlyOnPortCAndClearsThePortALatchWithPb7() {
         pit.gate(2, false);
-        expectLastCall().times(2);
+        expectLastCall().times(3);
         expect(pit.output(2)).andReturn(false).times(2);
+        pic.raise(1);
         XtBoard board = start(false, false);
 
-        assertEquals(0x0d, board.readPort(0x62));
+        assertEquals(0x1d, board.readPort(0x62));
         board.writePort(0x61, 0x08);
-        assertEquals(0x0e, board.readPort(0x62));
-        board.writePort(0x61, 0x80);
-        assertEquals(0x80, board.readPort(0x61));
-        assertEquals(0xed, board.readPort(0x60));
+        assertEquals(0x1e, board.readPort(0x62));
+        board.writePort(0x61, 0x48);
+        board.keyboard.enqueue(0x1e);
+        board.keyboard.advance(1);
+        assertEquals(0x1e, board.readPort(0x60));
+        assertEquals(0x1e, board.readPort(0x60));
+        board.writePort(0x61, 0xc8);
+        assertEquals(0xc8, board.readPort(0x61));
+        assertEquals(0, board.readPort(0x60));
     }
 
     @Test
-    public void reportsMonochromeSwitchesAndTimerOutputOnPortC() {
+    public void reportsRawTimerOutputAndInvertedSpeakerLineIndependentlyOnPortC() {
         pit.gate(2, true);
         pit.gate(2, false);
-        expect(pit.output(2)).andReturn(true).times(2).andReturn(false);
+        pit.gate(2, false);
+        expect(pit.output(2)).andReturn(true).times(2).andReturn(false).times(2);
         XtBoard board = start(true, false);
 
-        assertEquals(0x1d, board.readPort(0x62));
+        assertEquals(0x3d, board.readPort(0x62));
         board.writePort(0x61, 0x0b);
         assertEquals(0x2f, board.readPort(0x62));
+        board.writePort(0x61, 0x8a);
+        assertEquals(0x1f, board.readPort(0x62));
         board.writePort(0x61, 0x88);
-        assertEquals(0x0f, board.readPort(0x62));
-        assertEquals(0xfd, board.readPort(0x60));
+        assertEquals(0x1f, board.readPort(0x62));
     }
 
     @Test
@@ -171,7 +179,7 @@ public class XtBoardTest {
         assertEquals(0, board.readPort(0x60));
 
         board.writePort(0x61, 0x80);
-        assertEquals(0xed, board.readPort(0x60));
+        assertEquals(0, board.readPort(0x60));
         board.writePort(0x63, 0x89);
         assertEquals(0, board.readPort(0x61));
         board.reset();
@@ -237,7 +245,7 @@ public class XtBoardTest {
         assertTrue(status.monochrome);
         assertTrue(status.adapterInstalled);
         assertEquals(0xfd, status.switches);
-        assertEquals(0xfd, status.ppi.portA);
+        assertEquals(0, status.ppi.portA);
         assertEquals(0, status.ppi.portALatch);
         assertEquals(0xcb, status.portB);
         assertEquals(0xcb, status.ppi.portB);
@@ -249,7 +257,7 @@ public class XtBoardTest {
         board.writePort(0x63, 0x89);
         board.writePort(0x60, 0x5a);
         assertEquals(0x5a, board.snapshot().ppi.portA);
-        assertEquals(0xfd, status.ppi.portA);
+        assertEquals(0, status.ppi.portA);
     }
 
     @Test

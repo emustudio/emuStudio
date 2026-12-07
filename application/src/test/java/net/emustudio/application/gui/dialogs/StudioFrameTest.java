@@ -284,7 +284,7 @@ public class StudioFrameTest extends AbstractSwingTest {
                 net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "NOP", "00"));
         when(net.emustudio.application.TestCpu.context(sessionCpu).getInstructionLocation()).thenReturn(12);
         when(memoryContext.getSize()).thenReturn(256);
-        DebuggerSession session = new DebuggerSession(sessionCpu, net.emustudio.application.TestCpu.context(sessionCpu), memoryContext, null, annotations);
+        DebuggerSession session = new DebuggerSession(sessionCpu, "Test CPU", net.emustudio.application.TestCpu.context(sessionCpu), memoryContext, null, annotations);
         net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session);
 
         when(computerConfig.getName()).thenReturn("Demo computer");
@@ -331,7 +331,7 @@ public class StudioFrameTest extends AbstractSwingTest {
     @Test
     public void enteringEmulatorSelectsDebuggerTab() throws Exception {
         CPU cpu = mockCpu();
-        try (DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), null, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             StudioFrame frame = createFrame(null, session, machineExecution);
             showFrame(frame);

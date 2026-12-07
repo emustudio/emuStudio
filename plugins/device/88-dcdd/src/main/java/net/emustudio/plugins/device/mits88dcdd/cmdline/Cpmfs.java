@@ -99,10 +99,11 @@ public class Cpmfs {
         cpmfs().removeFile(cpmfile(fileName));
     }
 
-    @Command(header = "Format CP/M disk image", name = "format", description = "Formats (completely erase) CP/M disk image")
+    @Command(header = "Format CP/M disk image", name = "format", description = "Creates an empty CP/M disk image")
     public void format() throws IOException {
         CpmFormat cpmFormat = runner.findFormat();
         DriveIO.format(runner.exclusive.dependent.imageFile, cpmFormat);
+        System.out.println(cpmFormat.geometrySummary());
     }
 
 

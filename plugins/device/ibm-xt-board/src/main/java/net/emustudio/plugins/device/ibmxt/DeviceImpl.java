@@ -65,8 +65,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             board.connectCoprocessor(findCoprocessor(pool), memory);
             configureRam(ramKiB);
             if (isGuiSupported()) {
-                XtKeyboardInput input = new XtKeyboardInput(board.keyboard);
-                video.setKeyboard(input, input);
+                video.setKeyboard(new XtKeyboardInput(board.keyboard));
             }
             loadKeyboard(frequencyKhz);
             board.reset();
@@ -188,7 +187,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void destroy() {
         if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (board != null && isGuiSupported()) board.video.setKeyboard(null, null);
+        if (board != null && isGuiSupported()) board.video.setKeyboard(null);
         if (board != null) cpu.detachBus(board);
     }
 }

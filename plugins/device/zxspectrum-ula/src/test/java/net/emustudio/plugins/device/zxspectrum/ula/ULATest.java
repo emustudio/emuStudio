@@ -433,6 +433,44 @@ public class ULATest {
         assertEquals(0xFF, ula.readData(0xFEFE).intValue()); // bit 6 = 1
     }
 
+    @Test
+    public void issue3ReadsEarFeedbackAndUsesMeasuredLevelsInBitOrder() {
+        MockBus bus = new MockBus(ModelProfile.ZX_SPECTRUM_48K_ISSUE_3);
+        RecordingBeeper beeper = new RecordingBeeper();
+        ULA ula = new ULA(bus.bus(), beeper);
+        for (int value : new int[]{0, 8, 16, 24}) {
+            ula.writeData(0xFE, value);
+            assertEquals((value & 0x10) == 0 ? 0xBF : 0xFF, ula.readData(0xFFFE).intValue());
+        }
+        assertEquals(List.of(0, 1, 2, 3), beeper.levels);
+        bus.tapeDriven = true;
+        assertEquals(0xBF, ula.readData(0xFFFE).intValue());
+        bus.setLineIn(1);
+        assertEquals(0xFF, ula.readData(0xFFFE).intValue());
+
+        ULA issue2 = new ULA(new MockBus(ModelProfile.ZX_SPECTRUM_48K_ISSUE_2).bus());
+        issue2.writeData(0xFE, 8);
+        assertEquals(0xFF, issue2.readData(0xFFFE).intValue());
+    }
+
+    @Test
+    public void sinclairJoystickUsesBothKeyboardRowsWithoutClearingNumericKeys() {
+        ULA ula = new ULA(new MockBus(ModelProfile.ZX_SPECTRUM_PLUS_3).bus());
+        ula.onKeyEvent(keyPressed(KeyEvent.VK_6, 0));
+        ula.selectJoystickPort(1);
+        assertTrue(ula.onJoystickKey(keyPressed(KeyEvent.VK_RIGHT, 0)));
+        assertTrue(ula.onJoystickKey(keyPressed(KeyEvent.VK_SPACE, 0)));
+        assertEquals(0xA6, ula.readData(0xEFFE).intValue());
+        assertEquals(0xBF, ula.readData(0xF7FE).intValue());
+        ula.releaseJoystick();
+        assertEquals(0xAF, ula.readData(0xEFFE).intValue());
+        ula.selectJoystickPort(2);
+        ula.onJoystickKey(keyPressed(KeyEvent.VK_LEFT, 0));
+        assertEquals(0xBE, ula.readData(0xF7FE).intValue());
+        ula.onJoystickKey(keyReleased(KeyEvent.VK_LEFT, 0));
+        assertEquals(0xBF, ula.readData(0xF7FE).intValue());
+    }
+
     private static KeyEvent keyPressed(int keyCode, int modifiersEx) {
         return new KeyEvent(new Canvas(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
     }
@@ -467,13 +505,19 @@ public class ULATest {
         private final ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
         private final List<byte[]> interruptData = new ArrayList<>();
         private byte lineIn;
+        private boolean tapeDriven;
         private int interruptSignals;
         private int interruptClears;
 
         private MockBus() {
-            expect(bus.getProfile()).andStubReturn(PROFILE);
+            this(PROFILE);
+        }
+
+        private MockBus(ModelProfile profile) {
+            expect(bus.getProfile()).andStubReturn(profile);
+            expect(bus.isTapeEarDriven()).andStubAnswer(() -> tapeDriven);
             expect(bus.readData(0)).andStubAnswer(() -> lineIn);
-            expect(bus.readMemoryNotContended(anyInt())).andStubAnswer(() -> {
+            expect(bus.readScreenMemory(anyInt())).andStubAnswer(() -> {
                 int address = (int) getCurrentArguments()[0];
                 return memory[address & 0xFFFF];
             });

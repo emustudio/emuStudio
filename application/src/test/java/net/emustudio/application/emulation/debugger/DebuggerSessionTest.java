@@ -1011,7 +1011,7 @@ public class DebuggerSessionTest {
         DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
 
         try (ComputerConfig config = ComputerConfig.load(settings);
-             DebuggerSession session = new DebuggerSession(reopened.cpu, net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, config.getConfig(), engine);
+             DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, config.getConfig(), engine);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals(List.of("valid first"), session.annotations().entries().stream()
                     .map(entry -> entry.label).collect(java.util.stream.Collectors.toList()));
@@ -1069,18 +1069,18 @@ public class DebuggerSessionTest {
     public void annotationsAreRestoredRegardlessOfProgramOrLayout() throws Exception {
         Config settings = Config.inMemory();
         DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2}}, 2);
-        try (DebuggerSession session = new DebuggerSession(original.cpu, net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> annotations.add(new UserAnnotations.Entry(1, "buffer", "DATA")));
         }
         DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{9, 8}}, 2);
-        try (DebuggerSession session = new DebuggerSession(reopened.cpu, net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
             verify(reopened.memory, never()).read(anyInt());
         }
         DebuggerTestMachine otherLayout = new DebuggerTestMachine(new byte[][] {{9, 8, 7}}, 3);
-        try (DebuggerSession session = new DebuggerSession(otherLayout.cpu, net.emustudio.application.TestCpu.context(otherLayout.cpu), otherLayout.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(otherLayout.cpu, "Test CPU", net.emustudio.application.TestCpu.context(otherLayout.cpu), otherLayout.memory, settings);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
         }
@@ -1090,7 +1090,7 @@ public class DebuggerSessionTest {
     public void metadataLoadRetriesConcurrentChangesAndPreservesLiveUserEdits() throws Exception {
         Config settings = Config.inMemory();
         DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2, 3}}, 3);
-        try (DebuggerSession session = new DebuggerSession(original.cpu, net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> {
                 annotations.add(new UserAnnotations.Entry(0, "disk old", "CODE"));
@@ -1112,7 +1112,7 @@ public class DebuggerSessionTest {
             return revision;
         }).when(engine).revision();
 
-        try (DebuggerSession session = new DebuggerSession(reopened.cpu, net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings, engine);
+        try (DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings, engine);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             UserAnnotations annotations = session.annotations();
 

@@ -1,0 +1,17 @@
+pluginClass = "net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "Beta 128 Disk"
+description = "Pentagon Beta 128 disk controller. Mounts writable TRD images for use with TR-DOS."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-beta128"
+category = "controller"
+tags = ["storage", "floppy", "zx-spectrum"]
+
+[[requires]]
+interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
+index = -1
+
+[settings]
+romFileName = { label = "TR-DOS ROM", type = "string", default = "trdos.rom" }
+imageFileName = { label = "Startup disk image", type = "string", default = "" }

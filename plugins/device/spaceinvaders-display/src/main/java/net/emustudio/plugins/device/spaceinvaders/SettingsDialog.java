@@ -41,7 +41,8 @@ final class SettingsDialog extends DialogBase {
                 + "<br>and white in the middle. Disable for a black-and-white display.</html>");
         boolean guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
         chkSoundEnabled.setSelected(settings.getBoolean("soundEnabled").orElse(guiSupported));
-        txtSamplesDirectory.setText(settings.getString("soundSamplesDirectory").orElse("media/space-invaders/sounds"));
+        txtSamplesDirectory.setText(settings.getString("soundSamplesDirectory")
+                .orElse(DeviceImpl.DEFAULT_SOUND_SAMPLES_DIRECTORY));
         buildContent();
     }
 

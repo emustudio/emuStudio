@@ -1,0 +1,10 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+dependencies {
+  cpuLib project(":plugins:cpu:z80-cpu")
+  cpuLib project(":plugins:cpu:8080-cpu")
+  deviceLib project(":plugins:device:zxspectrum-bus")
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

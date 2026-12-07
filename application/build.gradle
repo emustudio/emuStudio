@@ -67,6 +67,7 @@ javadoc.options.encoding = 'UTF-8'
 
 run {
   dependsOn installDist
+  systemProperty 'emustudio.home', installDist.destinationDir.absolutePath
   environment 'EMUSTUDIO_CONFIG_DIR', System.getenv('EMUSTUDIO_CONFIG_DIR') ?: installDist.destinationDir.absolutePath
   environment 'EMUSTUDIO_PLUGINS_DIR', System.getenv('EMUSTUDIO_PLUGINS_DIR') ?: installDist.destinationDir.absolutePath
 }
@@ -283,7 +284,8 @@ startScripts {
     def unixScriptFile = file getUnixScript()
 
     def unixText = unixScriptFile.text.replace(
-            'exec "$JAVACMD" "$@"', 'exec "$JAVACMD" "-Dlogback.configurationFile=$APP_HOME/logback.xml" "$@"'
+            'exec "$JAVACMD" "$@"',
+            'exec "$JAVACMD" "-Demustudio.home=$APP_HOME" "-Dlogback.configurationFile=$APP_HOME/logback.xml" "$@"'
     )
     if (!unixText.contains('_JAVA_AWT_WM_NONREPARENTING')) {
       unixText = unixText.replaceFirst(
@@ -303,7 +305,8 @@ startScripts {
     unixScriptFile.text = unixText
 
     def windowsText = windowsScriptFile.text.replace(
-            '"%JAVA_EXE%" %DEFAULT_JVM_OPTS%', '"%JAVA_EXE%" "-Dlogback.configurationFile=%APP_HOME%\\logback.xml" %DEFAULT_JVM_OPTS%'
+            '"%JAVA_EXE%" %DEFAULT_JVM_OPTS%',
+            '"%JAVA_EXE%" "-Demustudio.home=%APP_HOME%" "-Dlogback.configurationFile=%APP_HOME%\\logback.xml" %DEFAULT_JVM_OPTS%'
     )
     def windowsAppHome = 'for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi'
     windowsText = windowsText.replace(

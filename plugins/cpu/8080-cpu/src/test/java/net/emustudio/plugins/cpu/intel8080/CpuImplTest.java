@@ -51,12 +51,12 @@ public class CpuImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", cpu.getVersion());
+        assertNotEquals("(unknown)", cpu.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", cpu.getCopyright());
+        assertNotEquals("(unknown)", cpu.getPluginDescriptor().copyright());
     }
 
     @Test

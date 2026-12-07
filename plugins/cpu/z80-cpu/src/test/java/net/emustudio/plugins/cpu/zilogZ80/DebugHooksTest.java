@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import static org.junit.Assert.*;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
+import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.Numbers;
@@ -85,6 +86,47 @@ public class DebugHooksTest {
         observation.close();
         assertSame(memory, field.get(engine));
         assertFalse(engine.debugger.isActive());
+    }
+
+    @Test
+    public void debuggerKeepsOpcodeFetchesAndRecordsTheirReads() throws Exception {
+        List<Integer> fetches = new ArrayList<>();
+        class FetchMemory extends ByteMemoryStub implements OpcodeMemory {
+            FetchMemory() {
+                super(Numbers.Strategy.LITTLE_ENDIAN);
+            }
+
+            @Override
+            public byte readOpcode(int address) {
+                fetches.add(address);
+                return read(address);
+            }
+        }
+        var memory = new FetchMemory();
+        memory.write(0, new Byte[]{(byte) 0xDD, 0x21, 0x34, 0x12}, 4); // LD IX,1234h
+        EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl());
+        List<StepView> events = new ArrayList<>();
+        try (AutoCloseable ignored = engine.debugger.observe(new Debugging.Observer() {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed,
+                                     Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
+                events.add(capture.orElseThrow());
+                return false;
+            }
+        }, Debugging.Capture.FULL)) {
+            engine.step();
+        }
+        assertEquals(0x1234, engine.IX);
+        assertEquals(List.of(0, 1), fetches);
+        Set<String> reads = new HashSet<>();
+        events.get(0).rows.stream().filter(row -> row.group.equals("Memory")).forEach(row -> reads.add(row.label));
+        assertTrue(reads.containsAll(Set.of("Read @0000", "Read @0001", "Read @0002")));
     }
 
     @Test

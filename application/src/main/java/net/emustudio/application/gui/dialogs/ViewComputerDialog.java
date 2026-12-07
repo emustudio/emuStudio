@@ -62,7 +62,7 @@ public class ViewComputerDialog extends DialogBase {
         setSize(new Dimension(800, 600));
         lblComputerName.setText(computer.getComputerConfig().getName());
         devices.forEach(device -> cmbDevice.addItem(
-                computer.getPluginDescriptor(device).map(PluginDescriptor::title).orElseGet(device::getTitle)));
+                computer.getPluginDescriptor(device).map(PluginDescriptor::title).orElse("")));
 
         // Select default info (CPU)
         lblSelectDevice.setVisible(false);
@@ -75,21 +75,22 @@ public class ViewComputerDialog extends DialogBase {
     }
 
     private void showPluginInfo(Plugin plugin, PluginConfig config) {
-        boolean available = plugin != null && config != null;
-        Optional<PluginDescriptor> descriptor = available ? computer.getPluginDescriptor(plugin) : Optional.empty();
+        PluginDescriptor descriptor = plugin == null || config == null
+                ? null : computer.getPluginDescriptor(plugin).orElse(null);
+        boolean available = descriptor != null;
         descriptionPanel.setVisible(available);
         metadataPanel.setVisible(available);
-        txtDescription.setText(available ? descriptor.map(PluginDescriptor::description).orElseGet(plugin::getDescription) : "");
+        txtDescription.setText(available ? descriptor.description() : "");
         txtDescription.setCaretPosition(0);
-        String url = available ? descriptor.map(PluginDescriptor::documentationUrl).orElseGet(plugin::getDocumentationUrl) : "";
-        documentationUrl = url == null || url.isBlank() ? null : url;
+        String url = available ? descriptor.documentationUrl() : "";
+        documentationUrl = url.isBlank() ? null : url;
         btnDocumentation.setToolTipText(documentationUrl);
         btnDocumentation.setVisible(documentationUrl != null);
         if (available) {
-            lblName.setText(descriptor.map(PluginDescriptor::title).orElseGet(plugin::getTitle));
-            lblVersion.setText(descriptor.map(PluginDescriptor::version).orElseGet(plugin::getVersion));
+            lblName.setText(descriptor.title());
+            lblVersion.setText(descriptor.version());
             lblFileName.setText(config.getPluginFile());
-            lblCopyright.setText(descriptor.map(PluginDescriptor::copyright).orElseGet(plugin::getCopyright));
+            lblCopyright.setText(descriptor.copyright());
             lblCopyright.setVisible(true);
             lblVersion.setVisible(true);
             lblFileName.setVisible(true);

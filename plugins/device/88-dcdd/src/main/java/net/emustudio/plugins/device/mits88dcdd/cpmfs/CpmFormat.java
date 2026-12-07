@@ -3,8 +3,11 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.core.file.FileNotFoundAction;
+import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
 
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -200,8 +203,16 @@ public class CpmFormat {
         this.sectorSize = sectorSize;
 
         // Total tracks = data tracks + reserved (system/boot) tracks
-        this.tracks = (dpb.dsm + 1) * blockSize / (dpb.spt * RECORD_SIZE) + dpb.ofs;
+        this.tracks = Math.toIntExact(dpb.ofs + (dataRecordCount() + dpb.spt - 1) / dpb.spt);
         this.bcInterpretsAsUnused = bcInterpretsAsUnused;
+    }
+
+    final long dataRecordCount() {
+        return (dpb.dsm + 1L) * recordsPerBlock;
+    }
+
+    public long imageSize() {
+        return (long) tracks * sectorSize * dpb.driveSpt;
     }
 
     /**
@@ -238,6 +249,25 @@ public class CpmFormat {
             currentSkew = (currentSkew + sectorSkew) % sectorsPerTrack;
         }
         return skewTable;
+    }
+
+    public static Path defaultPath() {
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")),
+                "config", "88-dcdd", "cpm-formats.toml");
+    }
+
+    public static List<CpmFormat> load(Path file) {
+        try {
+            return fromConfig(new TomlParser().parse(file, FileNotFoundAction.THROW_ERROR));
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Could not load CP/M formats from " + file, ex);
+        }
+    }
+
+    public static List<CpmFormat> loadForDrive(int sectorSize, int sectorsPerTrack) {
+        return load(defaultPath()).stream()
+                .filter(format -> format.sectorSize == sectorSize && format.dpb.driveSpt == sectorsPerTrack)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -315,6 +345,14 @@ public class CpmFormat {
         int sector = linearSector % dpb.spt;
         int track = linearSector / dpb.spt;
         return new Position(track, sector);
+    }
+
+    public String geometrySummary() {
+        return String.join(System.lineSeparator(),
+                "File size: " + imageSize(),
+                "Sector size: " + sectorSize,
+                "Sectors per track: " + dpb.driveSpt,
+                "Tracks: " + tracks);
     }
 
     @Override

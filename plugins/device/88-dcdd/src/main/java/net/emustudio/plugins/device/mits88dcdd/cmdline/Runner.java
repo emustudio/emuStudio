@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
-import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.plugins.device.mits88dcdd.Resources;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
@@ -12,7 +11,6 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
 import picocli.CommandLine.Option;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,11 +34,7 @@ public class Runner implements Runnable {
     public Exclusive exclusive;
     public CpmFileSystem cpmfs;
     @Option(names = {"-F", "--format-file"}, description = "disk format file (TOML)", paramLabel = "FILE")
-    private Path formatFile = new File(System.getProperty("user.dir"))
-            .toPath()
-            .resolve("config")
-            .resolve("88-dcdd")
-            .resolve("cpm-formats.toml");
+    private Path formatFile;
 
     public static void main(String[] args) {
         CommandLine cmdline = new CommandLine(new Runner());
@@ -67,10 +61,7 @@ public class Runner implements Runnable {
     }
 
     public List<CpmFormat> loadFormats() {
-        try (FileConfig config = FileConfig.of(formatFile)) {
-            config.load();
-            return CpmFormat.fromConfig(config);
-        }
+        return CpmFormat.load(formatFile == null ? CpmFormat.defaultPath() : formatFile);
     }
 
     public CpmFormat findFormat() {

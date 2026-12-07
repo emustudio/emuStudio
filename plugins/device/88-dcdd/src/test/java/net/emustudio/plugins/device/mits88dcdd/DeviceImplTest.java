@@ -54,11 +54,11 @@ public class DeviceImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", device.getVersion());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", device.getCopyright());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 }

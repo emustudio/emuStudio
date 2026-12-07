@@ -11,57 +11,65 @@ package net.emustudio.plugins.device.zxspectrum.bus.api;
  */
 public enum ModelProfile {
 
-    /**
-     * ZX Spectrum 48K with Issue 3 beeper levels.
-     */
-    ZX_SPECTRUM_48K(
-            "ZX Spectrum 48K",
-            256, 192, 48,                 // bitmap width, height, horizontal border pixels
-            0x4000, 0x5800,               // bitmap and attribute addresses
-            7, 16, 0xFF,                  // reset border, FLASH period, undriven bus byte
-            new double[]{0.34, 0.66, 3.56, 3.70}, // EAR/MIC voltages: 00, 01, 10, 11
-            0x4000, 0x7FFF,               // contended RAM range, inclusive
-            64, 56,                       // lines before and after visible bitmap
-            224, 32,                      // raster line and interrupt pulse T-states
-            14335, 3,                     // first contention T-state and floating-bus offset
-            new int[]{6, 5, 4, 3, 2, 1, 0, 0}
-    );
+    ZX_SPECTRUM_48K("ZX Spectrum 48K", 3, 1, Paging.LINEAR, Timing.PAL, Ear.LEGACY, Joystick.NONE),
+    ZX_SPECTRUM_16K("Sinclair ZX Spectrum 16K", 1, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
+    ZX_SPECTRUM_48K_ISSUE_2("Sinclair ZX Spectrum 48K Issue 2", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_2, Joystick.NONE),
+    ZX_SPECTRUM_48K_ISSUE_3("Sinclair ZX Spectrum 48K Issue 3", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_48K_NTSC("Sinclair ZX Spectrum 48K NTSC", 3, 1, Paging.LINEAR, Timing.NTSC, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_PLUS("Sinclair ZX Spectrum+", 3, 1, Paging.LINEAR, Timing.PAL, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_128K("Sinclair ZX Spectrum 128K", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3, Joystick.NONE),
+    ZX_SPECTRUM_PLUS_2("Amstrad ZX Spectrum +2", 8, 2, Paging.SPECTRUM_128, Timing.SPECTRUM_128, Ear.ISSUE_3, Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_2A("Amstrad ZX Spectrum +2A", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_2B("Amstrad ZX Spectrum +2B", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    ZX_SPECTRUM_PLUS_3("Amstrad ZX Spectrum +3", 8, 4, Paging.AMSTRAD, Timing.AMSTRAD, Ear.DIRECT, Joystick.SINCLAIR),
+    TIMEX_TC2048("Timex TC2048", 3, 1, Paging.TIMEX, Timing.TIMEX, Ear.DIRECT, Joystick.KEMPSTON),
+    PENTAGON_128K("Pentagon 128K (1991)", 8, 2, Paging.PENTAGON, Timing.PENTAGON, Ear.ISSUE_3, Joystick.KEMPSTON),
+    DIDAKTIK_GAMA_89("Didaktik Gama ’89", 5, 1, Paging.GAMA, Timing.PAL, Ear.ISSUE_3, Joystick.GAMA);
 
     /** Model used when the bus plugin settings omit the model. */
     public static final ModelProfile DEFAULT = ZX_SPECTRUM_48K;
+    private static final int SCREEN_WIDTH = 256;
+    private static final int SCREEN_HEIGHT = 192;
+    private static final int SCREEN_FETCH_CYCLES = SCREEN_WIDTH / 2;
 
     /** Model name used in device descriptions. */
     public final String displayName;
+    public final int cpuFrequencyKhz;
+    public final int ramBanks;
+    public final int romPages;
+    public final Paging paging;
+    public final Joystick joystick;
+    private final Timing timing;
+    private final Ear ear;
     /** Visible bitmap dimensions in pixels. */
-    public final int screenWidthPixels;
+    public final int screenWidthPixels = SCREEN_WIDTH;
     /** Visible bitmap height in pixels. */
-    public final int screenHeightPixels;
+    public final int screenHeightPixels = SCREEN_HEIGHT;
     /** Number of 8-pixel attribute cells per row. */
-    public final int attributesWidth;
+    public final int attributesWidth = screenWidthPixels / 8;
     /** Number of 8-pixel attribute rows. */
-    public final int attributeHeight;
+    public final int attributeHeight = screenHeightPixels / 8;
     /** Displayed border width on each horizontal side, in pixels. */
-    public final int borderWidthPixels;
+    public final int borderWidthPixels = 48;
     /** CPU address of the bitmap in the current unbanked model. */
-    public final int screenMemoryBase;
+    public final int screenMemoryBase = 0x4000;
     /** CPU address of the attribute area in the current unbanked model. */
-    public final int attributeMemoryBase;
+    public final int attributeMemoryBase = 0x5800;
     /** Border color selected on reset. */
-    public final int defaultBorderColor;
+    public final int defaultBorderColor = 7;
     /** Number of frames between FLASH attribute swaps. */
-    public final int flashSwapFrameCount;
+    public final int flashSwapFrameCount = 16;
     /** Value returned by an undriven bus and during interrupt acknowledge. */
-    public final int undrivenBusDataByte;
-    private final double[] beeperLevels;
+    public final int undrivenBusDataByte = 0xFF;
 
     /**
      * Inclusive start of the RAM range slowed down by ULA screen fetches.
      */
-    public final int contendedMemoryStart;
+    public final int contendedMemoryStart = 0x4000;
     /**
      * Inclusive end of the RAM range slowed down by ULA screen fetches.
      */
-    public final int contendedMemoryEnd;
+    public final int contendedMemoryEnd = 0x7FFF;
     /**
      * Border lines before the visible bitmap area starts.
      */
@@ -85,7 +93,7 @@ public enum ModelProfile {
     /**
      * Offset from {@link #firstContendedTstate} to the first floating-bus sample point.
      */
-    public final int floatingBusSampleOffsetTstates;
+    public final int floatingBusSampleOffsetTstates = 3;
     /**
      * Total frame height in raster lines, including top and bottom borders.
      */
@@ -97,71 +105,95 @@ public enum ModelProfile {
     /**
      * Visible-line fetch window in T-states, covering bitmap and attribute reads.
      */
-    public final int screenFetchCycles;
+    public final int screenFetchCycles = SCREEN_FETCH_CYCLES;
     /**
      * Absolute frame T-state of the first floating-bus sample on the first visible line.
      */
     public final long firstFloatingBusTstate;
-    /**
-     * Delay pattern repeated every 8 T-states while the ULA fetches screen data.
-     */
-    private final int[] contentionPattern;
-    private final int[] contentionDelays;
 
-    ModelProfile(
-            String displayName,
-            int screenWidthPixels,
-            int screenHeightPixels,
-            int borderWidthPixels,
-            int screenMemoryBase,
-            int attributeMemoryBase,
-            int defaultBorderColor,
-            int flashSwapFrameCount,
-            int undrivenBusDataByte,
-            double[] beeperVoltages,
-            int contendedMemoryStart,
-            int contendedMemoryEnd,
-            int preScreenLines,
-            int postScreenLines,
-            int displayLineTstates,
-            int interruptTstates,
-            int firstContendedTstate,
-            int floatingBusSampleOffsetTstates,
-            int[] contentionPattern
-    ) {
+    public enum Paging { LINEAR, SPECTRUM_128, AMSTRAD, TIMEX, PENTAGON, GAMA }
+
+    public enum Joystick { NONE, SINCLAIR, KEMPSTON, GAMA }
+
+    private enum Ear {
+        LEGACY,
+        ISSUE_2(0.39, 0.73, 3.66, 3.79),
+        ISSUE_3,
+        DIRECT;
+
+        private final double[] levels;
+
+        Ear() {
+            this(0.34, 0.66, 3.56, 3.70);
+        }
+
+        Ear(double... voltages) {
+            levels = normalizeBeeperVoltages(voltages);
+        }
+    }
+
+    private enum Timing {
+        PAL(3500, 64, 56, 224, 32, 14335, true),
+        NTSC(3528, 40, 32, 224, 32, 8959, true),
+        SPECTRUM_128(3547, 63, 56, 228, 36, 14361, true),
+        AMSTRAD(3547, 63, 56, 228, 32, 14364, false, 7, 6, 5, 4, 3, 2, 1, 0),
+        TIMEX(3500, 64, 56, 224, 32, 14320, false),
+        PENTAGON(3584, 80, 48, 224, 36, 17987, false, 0);
+
+        private final int cpuFrequencyKhz;
+        private final int preScreenLines;
+        private final int postScreenLines;
+        private final int lineTstates;
+        private final int interruptTstates;
+        private final int firstContendedTstate;
+        private final boolean floatingBus;
+        private final int[] contentionDelays;
+
+        Timing(int cpuFrequencyKhz, int preScreenLines, int postScreenLines, int lineTstates,
+               int interruptTstates, int firstContendedTstate, boolean floatingBus, int... contention) {
+            this.cpuFrequencyKhz = cpuFrequencyKhz;
+            this.preScreenLines = preScreenLines;
+            this.postScreenLines = postScreenLines;
+            this.lineTstates = lineTstates;
+            this.interruptTstates = interruptTstates;
+            this.firstContendedTstate = firstContendedTstate;
+            this.floatingBus = floatingBus;
+            int[] pattern = contention.length == 0 ? new int[]{6, 5, 4, 3, 2, 1, 0, 0} : contention;
+            contentionDelays = new int[(preScreenLines + SCREEN_HEIGHT + postScreenLines) * lineTstates];
+            for (int line = 0; line < SCREEN_HEIGHT; line++) {
+                int start = firstContendedTstate + line * lineTstates;
+                for (int slot = 0; slot < SCREEN_FETCH_CYCLES; slot += pattern.length) {
+                    System.arraycopy(pattern, 0, contentionDelays, start + slot, pattern.length);
+                }
+            }
+        }
+    }
+
+    ModelProfile(String displayName, int ramBanks, int romPages, Paging paging, Timing timing,
+                 Ear ear, Joystick joystick) {
         this.displayName = displayName;
-        this.screenWidthPixels = screenWidthPixels;
-        this.screenHeightPixels = screenHeightPixels;
-        this.attributesWidth = screenWidthPixels / 8;
-        this.attributeHeight = screenHeightPixels / 8;
-        this.borderWidthPixels = borderWidthPixels;
-        this.screenMemoryBase = screenMemoryBase;
-        this.attributeMemoryBase = attributeMemoryBase;
-        this.defaultBorderColor = defaultBorderColor;
-        this.flashSwapFrameCount = flashSwapFrameCount;
-        this.undrivenBusDataByte = undrivenBusDataByte;
-        this.beeperLevels = normalizeBeeperVoltages(beeperVoltages);
-        this.contendedMemoryStart = contendedMemoryStart;
-        this.contendedMemoryEnd = contendedMemoryEnd;
-        this.preScreenLines = preScreenLines;
-        this.postScreenLines = postScreenLines;
-        this.displayLineTstates = displayLineTstates;
-        this.interruptTstates = interruptTstates;
-        this.firstContendedTstate = firstContendedTstate;
-        this.floatingBusSampleOffsetTstates = floatingBusSampleOffsetTstates;
-        this.contentionPattern = contentionPattern.clone();
+        this.cpuFrequencyKhz = timing.cpuFrequencyKhz;
+        this.ramBanks = ramBanks;
+        this.romPages = romPages;
+        this.paging = paging;
+        this.timing = timing;
+        this.ear = ear;
+        this.joystick = joystick;
+        this.preScreenLines = timing.preScreenLines;
+        this.postScreenLines = timing.postScreenLines;
+        this.displayLineTstates = timing.lineTstates;
+        this.interruptTstates = timing.interruptTstates;
+        this.firstContendedTstate = timing.firstContendedTstate;
         this.frameLineCount = preScreenLines + screenHeightPixels + postScreenLines;
-        this.displayFrameTstates = frameLineCount * displayLineTstates;
-        this.screenFetchCycles = attributesWidth * 4;
+        this.displayFrameTstates = timing.contentionDelays.length;
         this.firstFloatingBusTstate = (long) firstContendedTstate + floatingBusSampleOffsetTstates;
-        this.contentionDelays = buildContentionDelays();
     }
 
     /**
      * Returns whether the address lies in the model's contended RAM window.
      */
     public boolean isContendedMemoryAddress(int location) {
-        return location >= contendedMemoryStart && location <= contendedMemoryEnd;
+        return timing != Timing.PENTAGON && location >= contendedMemoryStart && location <= contendedMemoryEnd;
     }
 
     /**
@@ -170,11 +202,7 @@ public enum ModelProfile {
      * <p>The lookup wraps around frame boundaries so callers can pass absolute cycle counters.
      */
     public int contentionDelayAt(long cycle) {
-        long normalized = cycle % displayFrameTstates;
-        if (normalized < 0) {
-            normalized += displayFrameTstates;
-        }
-        return contentionDelays[(int) normalized];
+        return timing.contentionDelays[Math.floorMod(cycle, displayFrameTstates)];
     }
 
     /**
@@ -189,9 +217,15 @@ public enum ModelProfile {
      * </ul>
      */
     public int portContentionDelay(long frameCycle, int portAddress) {
+        return portContentionDelay(frameCycle, portAddress, isContendedMemoryAddress(portAddress));
+    }
+
+    public int portContentionDelay(long frameCycle, int portAddress, boolean contendedHighByte) {
+        if (timing == Timing.PENTAGON || timing == Timing.AMSTRAD) {
+            return 0;
+        }
         long cycle = frameCycle;
         int delay = 0;
-        boolean contendedHighByte = isContendedMemoryAddress(portAddress);
 
         if (contendedHighByte) {
             int currentDelay = contentionDelayAt(cycle);
@@ -201,7 +235,8 @@ public enum ModelProfile {
 
         cycle++; // T1
 
-        if (isUlaPort(portAddress)) {
+        int lowPort = portAddress & 0xFF;
+        if (isUlaPort(portAddress) || timing == Timing.TIMEX && (lowPort == 0xF4 || lowPort == 0xFF)) {
             return delay + contentionDelayAt(cycle);
         }
 
@@ -221,7 +256,7 @@ public enum ModelProfile {
      * Returns whether the floating bus is driven by screen fetch data at this line-local cycle.
      */
     public boolean isFloatingBusDrivenAtCycle(int cycleInLine) {
-        return cycleInLine >= 0 && cycleInLine < screenFetchCycles && (cycleInLine & 7) < 4;
+        return timing.floatingBus && cycleInLine >= 0 && cycleInLine < screenFetchCycles && (cycleInLine & 7) < 4;
     }
 
     /**
@@ -236,23 +271,6 @@ public enum ModelProfile {
      */
     public int floatingBusColumnAt(int cycleInLine) {
         return (cycleInLine / 8) * 2 + ((cycleInLine & 2) >>> 1);
-    }
-
-    private int[] buildContentionDelays() {
-        int[] contentionDelays = new int[displayFrameTstates];
-        int patternSize = contentionPattern.length;
-
-        for (int line = 0; line < screenHeightPixels; line++) {
-            int lineStart = firstContendedTstate + line * displayLineTstates;
-            for (int cycle = 0; cycle < screenFetchCycles; cycle += patternSize) {
-                for (int phase = 0; phase < patternSize; phase++) {
-                    int delay = contentionPattern[phase];
-                    contentionDelays[lineStart + cycle + phase] = delay;
-                }
-            }
-        }
-
-        return contentionDelays;
     }
 
     /**
@@ -280,12 +298,13 @@ public enum ModelProfile {
 
     /** Returns whether the ULA handles this I/O address. */
     public boolean isUlaPort(int portAddress) {
-        return (portAddress & 1) == 0;
+        return paging == Paging.TIMEX || paging == Paging.PENTAGON
+                ? (portAddress & 0xFF) == 0xFE : (portAddress & 1) == 0;
     }
 
     /** Preserves the current keyboard read decoding, including port aliases. */
     public boolean isKeyboardReadPort(int portAddress) {
-        return (portAddress & 0xFE) == 0xFE;
+        return ear == Ear.LEGACY ? (portAddress & 0xFE) == 0xFE : isUlaPort(portAddress);
     }
 
     /** Idle ULA read value with the EAR input bit cleared. */
@@ -302,7 +321,11 @@ public enum ModelProfile {
     }
 
     public boolean micOutputFrom(byte data) {
-        return (data & 0x08) == 0;
+        return ((data & 0x08) == 0) == (ear == Ear.LEGACY);
+    }
+
+    public boolean earFeedback(boolean earHigh, boolean micHigh) {
+        return ear == Ear.ISSUE_2 && (earHigh || micHigh) || ear == Ear.ISSUE_3 && earHigh;
     }
 
     public byte earInputFrom(byte tapeData) {
@@ -311,7 +334,7 @@ public enum ModelProfile {
 
     /** Hardware beeper level centered and scaled to [-1, 1], independent of host PCM format. */
     public double beeperLevel(boolean earOn, boolean micOn) {
-        return beeperLevels[(earOn ? 2 : 0) | (micOn ? 1 : 0)];
+        return ear.levels[(earOn ? 2 : 0) | (micOn ? 1 : 0)];
     }
 
     private static double[] normalizeBeeperVoltages(double[] voltages) {

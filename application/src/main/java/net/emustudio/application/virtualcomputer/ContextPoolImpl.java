@@ -102,6 +102,22 @@ public class ContextPoolImpl implements ContextPool {
         verifyContextInterface(contextInterface);
         StartupConnections startup = startupConnections;
         List<Context> contextsByInterface = contexts.getOrDefault(contextInterface, List.of());
+        boolean privileged = pluginID == alwaysAllowedPluginId;
+        PluginConnections connections = computer.get();
+        if (!privileged && index >= 0 && connections != null) {
+            var configured = connections.findContextTarget(pluginID, contextInterface.getName(), index);
+            if (configured.isPresent()) {
+                var target = configured.get();
+                List<Context> owned = contextOwners.getOrDefault(target.providerId, List.of());
+                Context context = contextsByInterface.stream().filter(owned::contains).skip(target.providedIndex)
+                        .findFirst().orElseThrow(() -> new ContextNotFoundException(
+                                "Context binding for " + pluginName(pluginID, startup) + " requesting "
+                                        + contextInterface.getName() + " at index " + index + " selects "
+                                        + pluginName(target.providerId, startup) + " at provider index "
+                                        + target.providedIndex + ", which is not registered"));
+                return resolve(pluginID, contextInterface, check, startup, context, Optional.of(target.providerId));
+            }
+        }
         if (contextsByInterface.isEmpty()) {
             throw new ContextNotFoundException(
                     "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName()
@@ -110,25 +126,30 @@ public class ContextPoolImpl implements ContextPool {
         }
         LOGGER.debug("Matching context {} from {} option(s)", contextInterface, contextsByInterface.size());
 
-        boolean privileged = pluginID == alwaysAllowedPluginId;
         for (int currentIndex = 0; currentIndex < contextsByInterface.size(); currentIndex++) {
             Context context = contextsByInterface.get(currentIndex);
             Optional<Long> owner = privileged ? Optional.empty() : findContextOwner(context);
             if ((!privileged && !hasPermission(pluginID, owner)) || (index != -1 && index != currentIndex)) {
                 continue;
             }
-            T resolved = contextInterface.cast(context);
-            check.validate(resolved);
             LOGGER.debug("Found context with index {}", currentIndex);
-            if (startup != null && owner.isPresent() && owner.get() != pluginID) {
-                startup.add(pluginID, owner.get(), contextInterface, resolved.getName());
-            }
-            return resolved;
+            return resolve(pluginID, contextInterface, check, startup, context, owner);
         }
         throw new ContextNotFoundException(
                 "Plugin " + pluginName(pluginID, startup) + " has either no permission to access context " + contextInterface.getName() +
                         " or index is out of bounds"
         );
+    }
+
+    private <T extends Context> T resolve(long requester, Class<T> contextInterface, ContextCheck<T> check,
+                                          StartupConnections startup, Context context, Optional<Long> owner)
+            throws ContextNotFoundException {
+        T resolved = contextInterface.cast(context);
+        check.validate(resolved);
+        if (startup != null && owner.isPresent() && owner.get() != requester) {
+            startup.add(requester, owner.get(), contextInterface, resolved.getName());
+        }
+        return resolved;
     }
 
     private static void checkDataType(String kind, Class<?> expected, Class<?> actual) throws ContextNotFoundException {

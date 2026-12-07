@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 
@@ -98,10 +99,18 @@ public class CpmFormatTest {
     @Test
     public void testTracksCalculation() {
         CpmFormat fmt = makeCpm1Format();
-        // tracks = (dsm+1) * blockSize / (spt * 128) + ofs
-        // = 243 * 1024 / (26 * 128) + 2 = 243 * 1024 / 3328 + 2 = 74 + 2 = 76
-        int expected = (242 + 1) * 1024 / (26 * 128) + 2;
-        assertEquals(expected, fmt.tracks);
+        // 243 blocks * 8 records require 74 full tracks and one partial track, plus two reserved tracks.
+        assertEquals(77, fmt.tracks);
+    }
+
+    @Test
+    public void testInstalledFormatsMatchPhysicalDriveGeometry() {
+        assertEquals(List.of("cpm1-simh", "cpm2-simh", "cpm3-simh", "cpm2-zsdos-simh", "cpm3-altair8-deramp"),
+                CpmFormat.loadForDrive(137, 32).stream().map(format -> format.id).collect(Collectors.toList()));
+        assertEquals(List.of("cpm2-altair-minidisk-deramp"),
+                CpmFormat.loadForDrive(137, 16).stream().map(format -> format.id).collect(Collectors.toList()));
+        assertTrue(CpmFormat.loadForDrive(137, 26).isEmpty());
+        assertTrue(CpmFormat.loadForDrive(128, 32).isEmpty());
     }
 
     @Test

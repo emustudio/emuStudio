@@ -18,6 +18,19 @@ import java.util.Optional;
 public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
 
+    /** Reads the ULA's selected screen at the corresponding standard Spectrum address. */
+    default byte readScreenMemory(int location) {
+        return readMemoryNotContended(location);
+    }
+
+    /** Installs a peripheral ROM overlay. Passing null detaches it. */
+    void setRomOverlay(SpectrumRomOverlay overlay);
+
+    /** Drives a joystick connected to the bus. A negative value disconnects it. */
+    void setJoystickInput(int port, int directions);
+
+    boolean isTapeEarDriven();
+
     /** Finds a port device that implements the requested type. */
     <T> Optional<T> findAttachedDevice(Class<T> deviceType);
 

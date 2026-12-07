@@ -110,7 +110,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
         if (status == null) {
-            status = new StatusDialog(parent, getTitle(), applicationApi.getGUI(), controller, drives);
+            status = new StatusDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(), controller, drives);
         }
         status.setVisible(true);
     }
@@ -124,7 +124,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         var driveSettings = new LinkedHashMap<String, DiskDrive>();
         for (int i = 0; i < drives.length; i++) driveSettings.put(driveName(i), drives[i]);
         if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, getTitle(), gui, dialogs, driveSettings, controllerSettings);
+            settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), gui, dialogs, driveSettings, controllerSettings);
         }
         settingsDialog.setVisible(true);
     }

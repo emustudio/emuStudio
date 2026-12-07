@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.cmdline.Utils;
 import net.emustudio.application.gui.AbstractSwingTest;
@@ -56,7 +57,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             int unclaimedRead = program.inToRam(0x3FFD);
             int aliasRead = program.inToRam(0xC001);
 
-            MemoryContext<Byte> memory = program.run(machine, contexts);
+            MemoryContext<Byte> memory = program.run(machine);
 
             assertEquals("Canonical register read", 0x51, readByte(memory, canonicalRead));
             assertEquals("Unclaimed odd port sees the idle floating bus", 0xFF, readByte(memory, unclaimedRead));
@@ -77,7 +78,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             int sharedRead = program.inToRam(0xC000);
             int ulaOnlyRead = program.inToRam(0xC002);
 
-            MemoryContext<Byte> memory = program.run(machine, contexts);
+            MemoryContext<Byte> memory = program.run(machine);
 
             assertEquals("AY alias exposes the full register byte", 0xE5, readByte(memory, ayOnlyRead));
             assertEquals("Both devices drive the even AY alias", 0xA5, readByte(memory, sharedRead));
@@ -116,7 +117,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             int selectPortRead = program.inToRam(0xC001);
             int dataPortRead = program.inToRam(0x8001);
 
-            MemoryContext<Byte> memory = program.run(machine, reopenedContexts);
+            MemoryContext<Byte> memory = program.run(machine);
             JDialog dialog = openAySettings(machine);
             JComboBox<?> presets = findComponent(dialog, JComboBox.class, box -> true);
 
@@ -167,7 +168,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             int secondCustomRead = program.inToRam(0xD10F);
             int formerSinclairRead = program.inToRam(0xC001);
 
-            MemoryContext<Byte> memory = program.run(machine, reopenedContexts);
+            MemoryContext<Byte> memory = program.run(machine);
 
             assertEquals("Alias of the first custom readback port", 0x03, readByte(memory, firstCustomRead));
             assertEquals("Alias of the second custom readback port", 0x03, readByte(memory, secondCustomRead));
@@ -192,8 +193,10 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         Path copy = folder.getRoot().toPath().resolve("Spectrum.toml");
         Files.copy(Path.of("config", "ZxSpectrum48K.toml"), copy);
         try (ComputerConfig config = ComputerConfig.load(copy)) {
-            // The bundled virtual computer expects a user-supplied ROM. This test runs its own program from RAM.
-            config.getMemory().orElseThrow().getPluginSettings().remove("imageName0");
+            Path rom = folder.getRoot().toPath().resolve("test.rom");
+            Files.write(rom, new byte[16384]);
+            config.getDevices().stream().filter(device -> "zxspectrum-bus.jar".equals(device.getPluginFile()))
+                    .findFirst().orElseThrow().getPluginSettings().set("rom0FileName", rom.toString());
             config.getConfig().save();
         }
         return copy;
@@ -205,7 +208,8 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     }
 
     private JDialog openAySettings(VirtualComputer machine) {
-        Device ay = machine.getDevices().stream().filter(device -> device.getTitle().equals("AY-3-8910"))
+        Device ay = machine.getDevices().stream().filter(device -> machine.getPluginDescriptor(device)
+                .map(PluginDescriptor::title).filter("AY-3-8910"::equals).isPresent())
                 .findFirst().orElseThrow();
         SwingUtilities.invokeLater(() -> ay.showSettings(null));
         return waitForWindow(JDialog.class, window -> window.getTitle().equals("AY-3-8910 Settings"));
@@ -243,11 +247,12 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             }
         }
 
-        MemoryContext<Byte> run(VirtualComputer machine, ContextPoolImpl contexts) throws Exception {
+        @SuppressWarnings("unchecked")
+        MemoryContext<Byte> run(VirtualComputer machine) throws Exception {
             emit(0x76); // HALT
             var execution = machine.getExecution().orElseThrow();
             execution.reset(PROGRAM_START).get(5, TimeUnit.SECONDS);
-            MemoryContext<Byte> memory = contexts.getMemory(Utils.EMUSTUDIO_ID, Byte.class);
+            MemoryContext<Byte> memory = (MemoryContext<Byte>) machine.getInspectionMemory().orElseThrow();
             byte[] program = code.toByteArray();
             for (int i = 0; i < program.length; i++) {
                 memory.write(PROGRAM_START + i, program[i]);

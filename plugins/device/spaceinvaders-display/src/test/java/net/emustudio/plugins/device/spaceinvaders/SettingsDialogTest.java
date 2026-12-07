@@ -38,8 +38,7 @@ public class SettingsDialogTest {
         expect(settings.getBoolean("colorOverlay")).andReturn(Optional.of(true)).anyTimes();
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(false)).anyTimes();
         expect(settings.getBoolean("soundEnabled")).andReturn(Optional.of(true)).anyTimes();
-        expect(settings.getString("soundSamplesDirectory"))
-                .andReturn(Optional.of("media/space-invaders/sounds")).anyTimes();
+        expect(settings.getString("soundSamplesDirectory")).andReturn(Optional.empty()).anyTimes();
         gui = createNiceMock(GUI.class);
         expect(gui.section(anyString(), anyString(), anyString(), anyString()))
                 .andAnswer(JPanel::new).anyTimes();

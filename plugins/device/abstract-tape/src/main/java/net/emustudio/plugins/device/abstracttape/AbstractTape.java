@@ -24,7 +24,7 @@ public class AbstractTape extends AbstractPlugin implements Device {
     private final AbstractTapeContextImpl context;
     private final boolean guiSupported;
 
-    private String guiTitle = Device.super.getTitle();
+    private String guiTitle = getPluginDescriptor().title();
     private TapeGui gui;
 
     private SettingsDialog settingsDialog;
@@ -56,7 +56,7 @@ public class AbstractTape extends AbstractPlugin implements Device {
         if (guiSupported) {
             if (gui == null) {
                 boolean alwaysOnTop = settings.getBoolean("alwaysOnTop").orElse(false);
-                gui = new TapeGui(parent, getTitle(), context, alwaysOnTop, applicationApi.getDialogs(), applicationApi.getGUI());
+                gui = new TapeGui(parent, windowTitle(), context, alwaysOnTop, applicationApi.getDialogs(), applicationApi.getGUI());
             }
             gui.setVisible(true);
         }
@@ -67,9 +67,8 @@ public class AbstractTape extends AbstractPlugin implements Device {
         return guiSupported;
     }
 
-    @Override
-    public String getTitle() {
-        return (guiTitle == null) ? Device.super.getTitle() : guiTitle;
+    final String windowTitle() {
+        return guiTitle;
     }
 
     public void setGUITitle(String title) {

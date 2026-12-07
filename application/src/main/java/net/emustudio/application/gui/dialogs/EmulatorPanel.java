@@ -13,6 +13,7 @@ import net.emustudio.application.gui.debugger.PagesPanel;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -183,7 +184,7 @@ public class EmulatorPanel extends JPanel {
 
             @Override
             public String getElementAt(int index) {
-                return devices.get(index).getTitle();
+                return computer.getPluginDescriptor(devices.get(index)).map(PluginDescriptor::title).orElse("");
             }
         });
         lstDevices.addListSelectionListener(listSelectionEvent -> {
