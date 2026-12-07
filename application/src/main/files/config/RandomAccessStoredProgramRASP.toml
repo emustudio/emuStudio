@@ -52,10 +52,12 @@ bidirectional = true
 from = "d3ddf28a-b865-41af-986f-bd1b2584a1bc"
 to = "f6e16d46-1c77-4ac9-9029-1a8652bc0f68"
 points = []
+context_bindings = [{ requester = "to", interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext", required_index = 0, provided_index = 0 }]
 
 [[connections]]
 bidirectional = true
 from = "c6bbc8b5-fed7-4940-8d08-fb5ecd3f41bc"
 to = "f6e16d46-1c77-4ac9-9029-1a8652bc0f68"
 points = []
+context_bindings = [{ requester = "to", interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext", required_index = 1, provided_index = 0 }]
 

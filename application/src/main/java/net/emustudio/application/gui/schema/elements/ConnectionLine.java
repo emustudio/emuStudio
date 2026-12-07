@@ -30,6 +30,7 @@ public class ConnectionLine {
     private final static BasicStroke thickLine = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
     private final List<P> points;
+    private final List<PluginConnection.ContextBinding> contextBindings;
     private boolean bidirectional;
     private Element elementFrom;
     private Element elementTo;
@@ -37,10 +38,16 @@ public class ConnectionLine {
 
 
     public ConnectionLine(Element from, Element to, List<P> points, boolean bidirectional) {
+        this(from, to, points, bidirectional, List.of());
+    }
+
+    public ConnectionLine(Element from, Element to, List<P> points, boolean bidirectional,
+                          List<PluginConnection.ContextBinding> contextBindings) {
         this.elementFrom = Objects.requireNonNull(from);
         this.elementTo = Objects.requireNonNull(to);
         this.points = new ArrayList<>(Objects.requireNonNull(points));
         this.bidirectional = bidirectional;
+        this.contextBindings = List.copyOf(contextBindings);
     }
 
     private static P intersection(P l1s, P l1e, P l2s, P l2e) {
@@ -668,7 +675,8 @@ public class ConnectionLine {
                 elementFrom.getPluginId(),
                 elementTo.getPluginId(),
                 bidirectional,
-                schemaPoints
+                schemaPoints,
+                contextBindings
         );
     }
 }

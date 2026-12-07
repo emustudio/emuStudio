@@ -279,6 +279,34 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 connection.getFromPluginId(), connection.getToPluginId(), connection.isBidirectional(), fst, snd));
     }
 
+    @Override
+    public Optional<PluginConnections.ContextTarget> findContextTarget(long requester, String interfaceName,
+                                                                      int requiredIndex)
+            throws ContextNotFoundException {
+        PluginMeta consumer = pluginsById.get(requester);
+        if (consumer == null) {
+            return Optional.empty();
+        }
+        Optional<PluginConnection.ContextTarget> configured;
+        try {
+            configured = PluginConnection.findContextTarget(computerConfig.getConnections(),
+                    consumer.pluginConfig.getPluginId(), interfaceName, requiredIndex);
+        } catch (IllegalArgumentException ex) {
+            throw new ContextNotFoundException(ex.getMessage());
+        }
+        if (configured.isEmpty()) {
+            return Optional.empty();
+        }
+        PluginConnection.ContextTarget target = configured.get();
+        long provider = pluginsById.entrySet().stream()
+                .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(target.providerId))
+                .mapToLong(Map.Entry::getKey)
+                .findFirst().orElseThrow(() -> new ContextNotFoundException(
+                        "Context binding for " + interfaceName + " at index " + requiredIndex
+                                + " refers to missing plugin " + target.providerId));
+        return Optional.of(new PluginConnections.ContextTarget(provider, target.providedIndex));
+    }
+
     public Optional<Compiler> getCompiler() {
         return pluginsOfType(PLUGIN_TYPE.COMPILER).stream().map(Compiler.class::cast).findFirst();
     }
