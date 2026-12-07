@@ -92,17 +92,18 @@ final class DisplayWindow extends DialogBase {
 
     @Override
     public void setVisible(boolean visible) {
-        if (!visible && refresh != null) {
-            refresh.stop();
-            if (keyboard != null) keyboard.releaseKeys();
-        }
+        if (!visible && refresh != null) stopDisplay();
         super.setVisible(visible);
     }
 
     @Override
     public void dispose() {
+        stopDisplay();
+        super.dispose();
+    }
+
+    private void stopDisplay() {
         refresh.stop();
         if (keyboard != null) keyboard.releaseKeys();
-        super.dispose();
     }
 }
