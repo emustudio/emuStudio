@@ -87,7 +87,7 @@ public class PackagedAutomationTest {
     }
 
     @Test
-    public void shipsExamplesAndBootMediaByVirtualComputer() {
+    public void shipsExamplesAndMediaByVirtualComputer() {
         List<String> installedFiles = List.of(
                 "examples/altair8800/8080/reverse.asm",
                 "examples/altair8800/8080/include/getchar.inc",
@@ -101,7 +101,19 @@ public class PackagedAutomationTest {
                 "examples/zx-spectrum/border_stripes.asm",
                 "media/altair8800/boot/mdbl.asm",
                 "media/altair8800/boot/mdbl.bin",
-                "media/altair8800/boot/mdbl-LICENSE.txt");
+                "media/altair8800/boot/mdbl-LICENSE.txt",
+                "media/README.md",
+                "media/zx-spectrum/int-skip/int_skip.tap",
+                "media/zx-spectrum/int-skip/int_skip.trd",
+                "media/zx-spectrum/int-skip/LICENSE",
+                "media/zx-spectrum/sjasmplus/relocation/relocate.tap",
+                "media/zx-spectrum/sjasmplus/LICENSE.md",
+                "media/zx-spectrum/speccyboot/speccyboot-1.4.rom",
+                "media/zx-spectrum/speccyboot/LICENSE.txt",
+                "media/zx-spectrum/z80test/z80ccfscr.tap",
+                "media/zx-spectrum/z80test/license.txt",
+                "media/zx-spectrum-next/test-tools/setautoexec.tap",
+                "media/zx-spectrum-next/test-tools/LICENSE");
         List<String> oldLocations = List.of(
                 "examples/as-8080", "examples/as-8086", "examples/as-ssem", "examples/as-z80",
                 "examples/brainc-brainduck", "examples/ramc-ram", "examples/raspc-rasp",
