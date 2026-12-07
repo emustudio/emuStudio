@@ -94,14 +94,15 @@ public final class ContextResolver {
 
     private Result lookup(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
         int wantedIndex = requirement.index();
-        Optional<PluginConnection.ContextTarget> target;
+        PluginConnection.ContextTarget<String> target;
         try {
-            target = PluginConnection.findContextTarget(connections, consumer, requirement.interfaceName(), wantedIndex);
+            target = PluginConnection.findContextTarget(connections, consumer, requirement.interfaceName(), wantedIndex)
+                    .orElse(null);
         } catch (IllegalArgumentException ex) {
             return new Result(Status.MISMATCH, null, ex.getMessage());
         }
-        if (target.isPresent()) {
-            return lookupBound(requirement, target.get());
+        if (target != null) {
+            return lookupBound(requirement, target);
         }
         boolean firstAccessible = wantedIndex == -1;
         int index = 0;
@@ -132,12 +133,12 @@ public final class ContextResolver {
                 : "No plugin declares this context at index " + wantedIndex + ".");
     }
 
-    private Result lookupBound(PluginContext requirement, PluginConnection.ContextTarget target) {
-        Optional<Node> provider = registrationOrder.stream().filter(node -> node.id.equals(target.providerId)).findFirst();
-        if (provider.isEmpty()) {
+    private Result lookupBound(PluginContext requirement, PluginConnection.ContextTarget<String> target) {
+        Node node = registrationOrder.stream().filter(candidate -> candidate.id.equals(target.providerId))
+                .findFirst().orElse(null);
+        if (node == null) {
             return new Result(Status.MISSING, null, "Context binding refers to missing plugin " + target.providerId);
         }
-        Node node = provider.get();
         if (node.provides.isEmpty()) {
             return new Result(Status.UNVERIFIED, node, node.title + " does not declare its context registrations.");
         }

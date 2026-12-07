@@ -308,31 +308,30 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     @Override
-    public Optional<PluginConnections.ContextTarget> findContextTarget(long requester, String interfaceName,
-                                                                      int requiredIndex)
+    public Optional<PluginConnection.ContextTarget<Long>> findContextTarget(long requester, String interfaceName,
+                                                                            int requiredIndex)
             throws ContextNotFoundException {
         PluginMeta consumer = pluginsById.get(requester);
         if (consumer == null) {
             return Optional.empty();
         }
-        Optional<PluginConnection.ContextTarget> configured;
+        PluginConnection.ContextTarget<String> target;
         try {
-            configured = PluginConnection.findContextTarget(computerConfig.getConnections(),
-                    consumer.pluginConfig.getPluginId(), interfaceName, requiredIndex);
+            target = PluginConnection.findContextTarget(computerConfig.getConnections(),
+                    consumer.pluginConfig.getPluginId(), interfaceName, requiredIndex).orElse(null);
         } catch (IllegalArgumentException ex) {
             throw new ContextNotFoundException(ex.getMessage());
         }
-        if (configured.isEmpty()) {
+        if (target == null) {
             return Optional.empty();
         }
-        PluginConnection.ContextTarget target = configured.get();
         long provider = pluginsById.entrySet().stream()
                 .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(target.providerId))
                 .mapToLong(Map.Entry::getKey)
                 .findFirst().orElseThrow(() -> new ContextNotFoundException(
                         "Context binding for " + interfaceName + " at index " + requiredIndex
                                 + " refers to missing plugin " + target.providerId));
-        return Optional.of(new PluginConnections.ContextTarget(provider, target.providedIndex));
+        return Optional.of(new PluginConnection.ContextTarget<>(provider, target.providedIndex));
     }
 
     public Optional<Compiler> getCompiler() {

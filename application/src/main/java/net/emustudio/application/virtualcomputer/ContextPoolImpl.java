@@ -105,10 +105,9 @@ public class ContextPoolImpl implements ContextPool {
         boolean privileged = pluginID == alwaysAllowedPluginId;
         PluginConnections connections = computer.get();
         if (!privileged && index >= 0 && connections != null) {
-            Optional<PluginConnections.ContextTarget> configured = connections.findContextTarget(
-                    pluginID, contextInterface.getName(), index);
+            var configured = connections.findContextTarget(pluginID, contextInterface.getName(), index);
             if (configured.isPresent()) {
-                PluginConnections.ContextTarget target = configured.get();
+                var target = configured.get();
                 List<Context> owned = contextOwners.getOrDefault(target.providerId, List.of());
                 Context context = contextsByInterface.stream().filter(owned::contains).skip(target.providedIndex)
                         .findFirst().orElseThrow(() -> new ContextNotFoundException(

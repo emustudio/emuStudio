@@ -69,12 +69,12 @@ public class PluginConnection {
         return ((List<?>) bindings).stream().map(ContextBinding::fromConfig).collect(Collectors.toList());
     }
 
-    public static Optional<ContextTarget> findContextTarget(List<PluginConnection> connections, String requester,
-                                                           String interfaceName, int requiredIndex) {
+    public static Optional<ContextTarget<String>> findContextTarget(List<PluginConnection> connections, String requester,
+                                                                    String interfaceName, int requiredIndex) {
         if (requiredIndex < 0) {
             return Optional.empty();
         }
-        ContextTarget target = null;
+        ContextTarget<String> target = null;
         for (PluginConnection connection : connections) {
             String from = connection.getFromPluginId();
             String to = connection.getToPluginId();
@@ -95,7 +95,7 @@ public class PluginConnection {
                 if (target != null) {
                     throw new IllegalArgumentException("Multiple context bindings for " + lookup);
                 }
-                target = new ContextTarget(provider, binding.providedIndex);
+                target = new ContextTarget<>(provider, binding.providedIndex);
             }
         }
         return Optional.ofNullable(target);
@@ -150,11 +150,11 @@ public class PluginConnection {
         }
     }
 
-    public static final class ContextTarget {
-        public final String providerId;
+    public static final class ContextTarget<ID> {
+        public final ID providerId;
         public final int providedIndex;
 
-        private ContextTarget(String providerId, int providedIndex) {
+        public ContextTarget(ID providerId, int providedIndex) {
             this.providerId = providerId;
             this.providedIndex = providedIndex;
         }
