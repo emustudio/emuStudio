@@ -8,7 +8,6 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Unchecked.RunnableWhichCanThrow;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
@@ -233,9 +232,8 @@ public class Automation implements Runnable {
     }
 
     private void logPlugin(String type, Plugin plugin) {
-        var descriptor = computer.getPluginDescriptor(plugin);
-        LOGGER.info("{}: {}, version {}", type, descriptor.map(PluginDescriptor::title).orElseGet(plugin::getTitle),
-                descriptor.map(PluginDescriptor::version).orElseGet(plugin::getVersion));
+        computer.getPluginDescriptor(plugin).ifPresent(descriptor ->
+                LOGGER.info("{}: {}, version {}", type, descriptor.title(), descriptor.version()));
     }
 
     private void prepareCpu(EmulationController execution, Compiler compiler) {

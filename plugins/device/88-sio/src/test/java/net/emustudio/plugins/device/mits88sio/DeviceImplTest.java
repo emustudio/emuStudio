@@ -50,18 +50,18 @@ public class DeviceImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", device.getVersion());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", device.getCopyright());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 
     @Test
     public void testGetDescriptionIsNotEmpty() {
-        assertNotNull(device.getDescription());
-        assertFalse(device.getDescription().isEmpty());
+        assertNotNull(device.getPluginDescriptor().description());
+        assertFalse(device.getPluginDescriptor().description().isEmpty());
     }
 
     @Test
@@ -88,6 +88,6 @@ public class DeviceImplTest {
 
     @Test
     public void testGetTitle() {
-        assertNotNull(device.getTitle());
+        assertNotNull(device.getPluginDescriptor().title());
     }
 }

@@ -607,10 +607,6 @@ public class VirtualComputerTest {
         @Override public void showSettings(JFrame parent) {}
         @Override public boolean isShowSettingsSupported() { return false; }
         @Override public boolean isAutomationSupported() { return false; }
-        @Override public String getTitle() { return "test"; }
-        @Override public String getVersion() { return "test"; }
-        @Override public String getCopyright() { return "test"; }
-        @Override public String getDescription() { return "test"; }
     }
 
     public static final class ThrowingCompilerPlugin extends TestCompilerPlugin {
@@ -629,10 +625,6 @@ public class VirtualComputerTest {
         @Override public void showSettings(JFrame parent) {}
         @Override public boolean isShowSettingsSupported() { return false; }
         @Override public boolean isAutomationSupported() { return false; }
-        @Override public String getTitle() { return "test"; }
-        @Override public String getVersion() { return "test"; }
-        @Override public String getCopyright() { return "test"; }
-        @Override public String getDescription() { return "test"; }
     }
 
     public static final class TestMemoryPlugin implements Memory {
@@ -643,10 +635,6 @@ public class VirtualComputerTest {
         @Override public void destroy() {}
         @Override public void showSettings(JFrame parent) {}
         @Override public boolean isShowSettingsSupported() { return false; }
-        @Override public String getTitle() { return "memory"; }
-        @Override public String getVersion() { return "memory"; }
-        @Override public String getCopyright() { return "memory"; }
-        @Override public String getDescription() { return "memory"; }
     }
 
     public static final class BrokenCompilerPlugin implements Compiler {
@@ -662,9 +650,5 @@ public class VirtualComputerTest {
         @Override public void destroy() {}
         @Override public void showSettings(JFrame parent) {}
         @Override public boolean isShowSettingsSupported() { return false; }
-        @Override public String getTitle() { return "broken"; }
-        @Override public String getVersion() { return "broken"; }
-        @Override public String getCopyright() { return "broken"; }
-        @Override public String getDescription() { return "broken"; }
     }
 }

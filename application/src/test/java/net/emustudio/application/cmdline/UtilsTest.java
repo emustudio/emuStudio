@@ -95,7 +95,7 @@ public class UtilsTest extends AbstractSwingTest {
         when(inspectionMemory.getCellTypeClass()).thenReturn(Byte.class);
         when(inspectionMemory.getSize()).thenReturn(8);
         when(computer.getInspectionMemory()).thenReturn(Optional.of(inspectionMemory));
-        try (DebuggerSession session = new DebuggerSession(cpu, context(cpu), inspectionMemory, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null);
              EmulationController machineExecution = execution(session)) {
             when(computer.getDebugger()).thenReturn(Optional.of(session));
             when(computer.getExecution()).thenReturn(Optional.of(machineExecution));

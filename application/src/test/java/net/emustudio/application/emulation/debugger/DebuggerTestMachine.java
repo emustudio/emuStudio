@@ -52,7 +52,6 @@ public final class DebuggerTestMachine {
         cpu = debugging ? mockCpu( withSettings().extraInterfaces(Debugging.class)) : mockCpu();
         debug = debugging ? (Debugging) cpu : null;
         memory = mock(MemoryContext.class);
-        when(cpu.getTitle()).thenReturn("Test CPU");
         when(cpu.getAddressSpaceSize()).thenReturn(banks[0].length);
         when(cpu.execute()).thenAnswer(call -> {
             entered.countDown();
@@ -147,7 +146,7 @@ public final class DebuggerTestMachine {
     public DebuggerSession session(Config settings) { return session(settings, true); }
 
     public DebuggerSession session(Config settings, boolean withMemory) {
-        session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings);
+        session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings);
         execution = net.emustudio.application.TestCpu.execution(session);
         return session;
     }

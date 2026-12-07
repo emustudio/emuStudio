@@ -307,7 +307,7 @@ public class InstructionFlowColumnTest {
             when(cpu.getAddressSpaceSize()).thenReturn(256);
             when(TestCpu.context(cpu).getInstructionLocation()).thenReturn(100);
             when(cpu.getDecoder()).thenReturn(at -> DecodedInstruction.of(at, 1, "NOP", "00"));
-            session = new DebuggerSession(cpu, TestCpu.context(cpu), null, null);
+            session = new DebuggerSession(cpu, "Test CPU", TestCpu.context(cpu), null, null);
             SwingUtilities.invokeAndWait(() -> {
                 model.setCPU(cpu, TestCpu.context(cpu));
                 model.setDebuggerSession(session);

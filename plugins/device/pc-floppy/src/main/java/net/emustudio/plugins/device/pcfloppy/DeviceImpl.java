@@ -81,7 +81,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
         if (status == null) {
-            status = new StatusDialog(parent, getTitle(), applicationApi.getGUI(), controller, drives);
+            status = new StatusDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(), controller, drives);
         }
         status.setVisible(true);
     }
@@ -93,7 +93,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         for (int i = 0; i < drives.length; i++) namedDrives.put(driveName(i), drives[i]);
         var channels = new ControllerChannels(settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
         if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, getTitle(), applicationApi.getGUI(),
+            settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
                     applicationApi.getDialogs(), namedDrives, channels);
         }
         settingsDialog.setVisible(true);

@@ -31,8 +31,8 @@ public class CompilerBrainduckTest {
     @Test
     public void testGetDescription() {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        assertNotNull(compiler.getDescription());
-        assertFalse(compiler.getDescription().isEmpty());
+        assertNotNull(compiler.getPluginDescriptor().description());
+        assertFalse(compiler.getPluginDescriptor().description().isEmpty());
     }
 
     @Test
@@ -119,14 +119,14 @@ public class CompilerBrainduckTest {
     @Test
     public void testGetVersion() {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        String version = compiler.getVersion();
+        String version = compiler.getPluginDescriptor().version();
         assertNotNull(version);
     }
 
     @Test
     public void testGetCopyright() {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        String copyright = compiler.getCopyright();
+        String copyright = compiler.getPluginDescriptor().copyright();
         assertNotNull(copyright);
     }
 }

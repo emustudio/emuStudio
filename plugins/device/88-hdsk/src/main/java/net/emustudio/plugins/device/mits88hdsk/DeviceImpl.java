@@ -180,13 +180,4 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public boolean isAutomationSupported() {
         return true;
     }
-
-    @Override
-    public String getDescription() {
-        return mits
-                ? "Emulates the MITS hard disk controller connected through 88-4PIO. "
-                    + "Mount MITS disk images to give Altair software access to hard disk storage."
-                : "Emulates the SIMH-compatible Altair hard disk controller on port FDh. "
-                    + "Mount raw disk images to give guest programs block-level access to hard disk storage.";
-    }
 }

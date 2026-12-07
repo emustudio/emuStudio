@@ -20,12 +20,12 @@ public class InstructionTest extends AbstractCompilerTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", compiler.getVersion());
+        assertNotEquals("(unknown)", compiler.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", compiler.getCopyright());
+        assertNotEquals("(unknown)", compiler.getPluginDescriptor().copyright());
     }
 
     @Test

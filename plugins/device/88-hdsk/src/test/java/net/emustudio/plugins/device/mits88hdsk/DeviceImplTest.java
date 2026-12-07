@@ -64,8 +64,8 @@ public class DeviceImplTest {
 
     @Test public void exposesVersionAndCopyright() {
         DeviceImpl device = new DeviceImpl(0, application(createStrictMock(ContextPool.class)), PluginSettings.UNAVAILABLE);
-        assertNotEquals("(unknown)", device.getVersion());
-        assertNotEquals("(unknown)", device.getCopyright());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().version());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 
     @Test public void defaultModePreservesSimhFdPortAndDmaMemoryConnection() throws Exception {
@@ -81,7 +81,6 @@ public class DeviceImplTest {
         DeviceImpl device = new DeviceImpl(0, application(pool), PluginSettings.UNAVAILABLE);
         device.initialize();
         assertTrue(controller.getValue() instanceof HdskController);
-        assertTrue(device.getDescription().contains("FDh"));
         device.reset();
         device.destroy();
         device.destroy();
@@ -111,7 +110,6 @@ public class DeviceImplTest {
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
         device.initialize();
         assertEquals(255, pio.getInputPins(0));
-        assertTrue(device.getDescription().contains("88-4PIO"));
         pio.setInputPins(0, 0);
         device.reset();
         assertEquals(255, pio.getInputPins(0));
@@ -250,7 +248,6 @@ public class DeviceImplTest {
             values.put("sectorSize0", 512);
             device.applySettings();
             assertEquals(128, ((HdskController) captured.getValue()).sectorSize(0));
-            assertTrue(device.getDescription().contains("FDh"));
         } finally { device.destroy(); }
         verify(pool, cpu);
     }
