@@ -256,32 +256,26 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         int control = timexControl;
         int mode = control & 7;
         int screenOffset = (mode & 5) == 1 || mode == 3 ? 0x2000 : 0;
+        int attributeRow = y / 8;
         for (int x = 0; x < profile.attributesWidth; x++) {
             int address = profile.screenAddressAt(y, x) + screenOffset;
             int attrAddress = profile.attributeAddressAt(y, x) + screenOffset;
             byte pixels = bus.readScreenMemory(address);
             videoMemory[x][y] = pixels;
-            attributeMemory[x][y / 8] = bus.readScreenMemory(attrAddress);
-            if (timexScreenBytes != null) {
-                switch (mode) {
-                    case 2:
-                    case 6:
-                        timexScreenBytes[x][y] = bus.readScreenMemory(address + 0x2000);
-                        break;
-                    case 3:
-                    case 7:
-                        timexScreenBytes[x][y] = pixels;
-                        break;
-                    case 4:
-                        timexScreenBytes[x][y] = attributeMemory[x][y / 8];
-                        break;
-                    case 5:
-                        timexScreenBytes[x][y] = bus.readScreenMemory(attrAddress + 0x2000);
-                        break;
-                    default:
-                        break;
-                }
+            byte attribute = bus.readScreenMemory(attrAddress);
+            attributeMemory[x][attributeRow] = attribute;
+            if (timexScreenBytes == null || mode < 2) {
+                continue;
             }
+            byte extra;
+            switch (mode) {
+                case 2:
+                case 6: extra = bus.readScreenMemory(address + 0x2000); break;
+                case 4: extra = attribute; break;
+                case 5: extra = bus.readScreenMemory(attrAddress + 0x2000); break;
+                default: extra = pixels; break; // Modes 3 and 7 use the same byte for both planes.
+            }
+            timexScreenBytes[x][y] = extra;
         }
         return control;
     }
@@ -387,18 +381,14 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
     }
 
     public void selectJoystickPort(int port) {
-        if (joystickPort != 0 && profile.joystick != ModelProfile.Joystick.SINCLAIR) {
-            bus.setJoystickInput(joystickPort, -1);
-        }
+        writeJoystickToBus(-1);
         joystickPort = port;
         releaseJoystick();
     }
 
     public void releaseJoystick() {
         joystickDirections = 0;
-        if (joystickPort != 0 && profile.joystick != ModelProfile.Joystick.SINCLAIR) {
-            bus.setJoystickInput(joystickPort, 0);
-        }
+        writeJoystickToBus(0);
     }
 
     public boolean onJoystickKey(KeyEvent event) {
@@ -419,10 +409,15 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         } else {
             return false;
         }
-        if (profile.joystick != ModelProfile.Joystick.SINCLAIR) {
-            bus.setJoystickInput(joystickPort, joystickDirections);
-        }
+        writeJoystickToBus(joystickDirections);
         return true;
+    }
+
+    private void writeJoystickToBus(int directions) {
+        int port = joystickPort;
+        if (port != 0 && profile.joystick != ModelProfile.Joystick.SINCLAIR) {
+            bus.setJoystickInput(port, directions);
+        }
     }
 
     private int sinclairJoystickKeys(int lineMask) {

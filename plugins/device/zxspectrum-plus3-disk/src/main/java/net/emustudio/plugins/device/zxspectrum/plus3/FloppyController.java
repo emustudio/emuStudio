@@ -55,17 +55,19 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
 
     @Override
     public synchronized Integer readData(int port) {
-        if (decodedPort(port) == 0x2000) {
+        int decoded = decodedPort(port);
+        if (decoded == 0x2000) {
             int seek = seekStatus < 0 ? 0 : 1 << (seekStatus & 3);
+            int status = CYCLE_READY | seek;
             if (transfer != null) {
-                return CYCLE_READY | CONTROLLER_TO_CPU | EXECUTION | BUSY | seek;
+                return status | CONTROLLER_TO_CPU | EXECUTION | BUSY;
             }
             if (!result.isEmpty()) {
-                return CYCLE_READY | CONTROLLER_TO_CPU | BUSY | seek;
+                return status | CONTROLLER_TO_CPU | BUSY;
             }
-            return CYCLE_READY | (commandBytes == 0 ? 0 : BUSY) | seek;
+            return commandBytes == 0 ? status : status | BUSY;
         }
-        if (decodedPort(port) != 0x3000) {
+        if (decoded != 0x3000) {
             return 0xFF;
         }
         if (transfer != null) {
@@ -167,13 +169,15 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
                 return;
             case 5: // Write data.
             case 9: // Write deleted data.
-                boolean ready = ready(drive);
-                readFailure(unitHead | (ready ? 0 : 0x08), ready ? WRITE_PROTECTED : 0, 0);
-                return;
             case 13: // Format track.
-                boolean formatReady = ready(drive);
-                complete(ABNORMAL | unitHead | (formatReady ? 0 : 0x08), formatReady ? WRITE_PROTECTED : 0,
-                        0, cylinder, selectedHead, 0, command[2]);
+                boolean ready = ready(drive);
+                int writeStatus0 = unitHead | (ready ? 0 : 0x08);
+                int writeStatus1 = ready ? WRITE_PROTECTED : 0;
+                if (operation == 13) {
+                    complete(ABNORMAL | writeStatus0, writeStatus1, 0, cylinder, selectedHead, 0, command[2]);
+                } else {
+                    readFailure(writeStatus0, writeStatus1, 0);
+                }
                 return;
             default:
                 result.addLast(0x80);
@@ -229,10 +233,8 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
         DskImage.Sector last = null;
         int status1 = 0;
         int status2 = 0;
-        int expectedBytes = sizeCode == 0 ? Math.min(128, command[8]) : 128 << sizeCode;
-        if (expectedBytes == 0) {
-            expectedBytes = 128;
-        }
+        int expectedBytes = sizeCode == 0 && command[8] != 0 ? Math.min(128, command[8]) : 128 << sizeCode;
+        readSectors:
         for (int side = selectedHead; side <= (multiHead ? 1 : selectedHead); side++) {
             List<DskImage.Sector> sectors = image.track(cylinder, side);
             int first = trackRead ? 0 : side == selectedHead ? command[4] : 1;
@@ -242,7 +244,7 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
                 DskImage.Sector sector = trackRead ? sectorAt(sectors, number) : findSector(sectors, expectedHead, number);
                 if (sector == null || sector.data.length == 0) {
                     status1 = NO_DATA;
-                    break;
+                    break readSectors;
                 }
                 boolean wrongMark = !trackRead && ((sector.status2 & DELETED_MARK) != 0) != deleted;
                 if (wrongMark && skipDeleted) {
@@ -251,16 +253,10 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
                 last = sector;
                 data.write(sector.data, 0, Math.min(expectedBytes, sector.data.length));
                 status1 = sector.status1;
-                status2 = sector.status2 & ~DELETED_MARK;
-                if (wrongMark) {
-                    status2 |= DELETED_MARK;
-                }
+                status2 = (sector.status2 & ~DELETED_MARK) | (wrongMark ? DELETED_MARK : 0);
                 if (status1 != 0 || status2 != 0) {
-                    break;
+                    break readSectors;
                 }
-            }
-            if (status1 != 0 || status2 != 0) {
-                break;
             }
         }
         if (last == null || data.size() == 0) {
@@ -274,10 +270,7 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
             // The +3 does not signal terminal count. A data command completes at EOT with ST1 EN set.
             status1 = END_OF_CYLINDER;
         }
-        int status0 = drive | (last.head & 1) << 2;
-        if (status1 != 0 || status2 != 0) {
-            status0 |= ABNORMAL;
-        }
+        int status0 = drive | (last.head & 1) << 2 | (status1 == 0 && status2 == 0 ? 0 : ABNORMAL);
         complete(status0, status1, status2, last.cylinder, last.head, last.id, last.sizeCode);
     }
 

@@ -291,18 +291,15 @@ public class PackagedAutomationTest {
                 SPECTRUM, this::spectrum,
                 SPECTRUM_128, this::spectrum128,
                 IBM_XT, this::ibmXt));
-        cases.put("Sinclair ZX Spectrum 16K", () -> spectrumBoot("Sinclair ZX Spectrum 16K", 1, false));
-        cases.put("Sinclair ZX Spectrum 48K Issue 2", () -> spectrumBoot("Sinclair ZX Spectrum 48K Issue 2", 1, false));
-        cases.put("Sinclair ZX Spectrum 48K Issue 3", () -> spectrumBoot("Sinclair ZX Spectrum 48K Issue 3", 1, false));
-        cases.put("Sinclair ZX Spectrum 48K NTSC", () -> spectrumBoot("Sinclair ZX Spectrum 48K NTSC", 1, false));
-        cases.put("Sinclair ZX Spectrum+", () -> spectrumBoot("Sinclair ZX Spectrum+", 1, false));
-        cases.put("Amstrad ZX Spectrum +2", () -> spectrumBoot("Amstrad ZX Spectrum +2", 2, false));
-        cases.put("Amstrad ZX Spectrum +2A", () -> spectrumBoot("Amstrad ZX Spectrum +2A", 4, false));
-        cases.put("Amstrad ZX Spectrum +2B", () -> spectrumBoot("Amstrad ZX Spectrum +2B", 4, false));
-        cases.put("Amstrad ZX Spectrum +3", () -> spectrumBoot("Amstrad ZX Spectrum +3", 4, false));
-        cases.put("Timex TC2048", () -> spectrumBoot("Timex TC2048", 1, false));
-        cases.put("Pentagon 128K (1991)", () -> spectrumBoot("Pentagon 128K (1991)", 2, true));
-        cases.put("Didaktik Gama ’89", () -> spectrumBoot("Didaktik Gama ’89", 1, false));
+        Map.of(
+                1, List.of("Sinclair ZX Spectrum 16K", "Sinclair ZX Spectrum 48K Issue 2",
+                        "Sinclair ZX Spectrum 48K Issue 3", "Sinclair ZX Spectrum 48K NTSC",
+                        "Sinclair ZX Spectrum+", "Timex TC2048", "Didaktik Gama ’89"),
+                2, List.of("Amstrad ZX Spectrum +2"),
+                4, List.of("Amstrad ZX Spectrum +2A", "Amstrad ZX Spectrum +2B", "Amstrad ZX Spectrum +3")
+        ).forEach((pages, models) -> models.forEach(model -> cases.put(model, () -> spectrumBoot(model, pages, false))));
+        String pentagon = "Pentagon 128K (1991)";
+        cases.put(pentagon, () -> spectrumBoot(pentagon, 2, true));
         try (var configs = Files.list(installation.resolve("config"))) {
             List<String> names = configs.filter(path -> path.toString().endsWith(".toml"))
                     .map(path -> new TomlParser().parse(path, FileNotFoundAction.THROW_ERROR).<String>get("name"))

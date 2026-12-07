@@ -370,10 +370,7 @@ public class EmulatorEngine {
     }
 
     private void DISPATCH(MethodHandle[] table) throws Throwable {
-        lastOpcode = readOpcode();
-        PC = (PC + 1) & 0xFFFF;
-        incrementR();
-        advanceCycles(4);
+        fetchOpcode();
 
         MethodHandle instr = table[lastOpcode];
         if (instr != null) {
@@ -383,10 +380,7 @@ public class EmulatorEngine {
 
     private void PREFIX_DISPATCH(MethodHandle[] table) throws Throwable {
         while (true) {
-            lastOpcode = readOpcode();
-            PC = (PC + 1) & 0xFFFF;
-            incrementR();
-            advanceCycles(4);
+            fetchOpcode();
 
             if (lastOpcode == 0xDD) {
                 table = DISPATCH_TABLE_DD;
@@ -405,13 +399,17 @@ public class EmulatorEngine {
         }
     }
 
-    private int readOpcode() {
+    private void fetchOpcode() {
         if (opcodeMemory == null) {
-            return memory.read(PC) & 0xFF;
+            lastOpcode = memory.read(PC) & 0xFF;
+        } else {
+            int value = opcodeMemory.readOpcode(PC) & 0xFF;
+            debugger.access(PC, value, false);
+            lastOpcode = value;
         }
-        int value = opcodeMemory.readOpcode(PC) & 0xFF;
-        debugger.access(PC, value, false);
-        return value;
+        PC = (PC + 1) & 0xFFFF;
+        incrementR();
+        advanceCycles(4);
     }
 
     void SPECIAL_CB_DISPATCH(MethodHandle[] table, int special) throws Throwable {

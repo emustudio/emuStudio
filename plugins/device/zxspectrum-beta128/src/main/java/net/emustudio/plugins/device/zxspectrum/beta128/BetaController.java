@@ -81,13 +81,11 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     }
 
     synchronized void eject() throws IOException {
-        if (driveA != null) {
-            TrdImage ejected = driveA;
+        try (TrdImage ejected = driveA) {
             driveA = null;
-            if (busy() && (system & 3) == 0) {
+            if (ejected != null && busy() && (system & 3) == 0) {
                 fail(RECORD_NOT_FOUND);
             }
-            ejected.close();
         }
     }
 
@@ -176,8 +174,7 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
                 if ((registerValue & 4) == 0) {
                     resetRegisters();
                 } else if (busy() && ((system ^ registerValue) & 0x13) != 0) {
-                    flags |= RECORD_NOT_FOUND;
-                    finish();
+                    fail(RECORD_NOT_FOUND);
                 }
                 system = registerValue;
                 break;
@@ -253,18 +250,16 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         int originalCylinder = cylinder;
         headLoaded = (command & 0x0C) != 0;
         if (operation == 0) {
-            int destination = (command & 0x10) == 0 ? 0 : data;
+            boolean restore = (command & 0x10) == 0;
+            int destination = restore ? 0 : data;
             direction = destination >= track ? 1 : -1;
-            cylinder = Math.max(0, Math.min(79, cylinder + destination - track));
-            if ((command & 0x10) == 0) {
-                cylinder = 0;
-            }
+            cylinder = restore ? 0 : boundedCylinder(cylinder + destination - track);
             track = destination;
         } else {
             if (operation != 0x20) {
                 direction = operation == 0x40 ? 1 : -1;
             }
-            cylinder = Math.max(0, Math.min(79, cylinder + direction));
+            cylinder = boundedCylinder(cylinder + direction);
             if ((command & 0x10) != 0) {
                 track = (track + direction) & 0xFF;
             }
@@ -292,6 +287,10 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
             LOGGER.warn("Cannot read Beta 128 sector", failure);
             fail(RECORD_NOT_FOUND);
         }
+    }
+
+    private static int boundedCylinder(int cylinder) {
+        return Math.max(0, Math.min(79, cylinder));
     }
 
     private void readAddress() {

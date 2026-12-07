@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.*;
 
@@ -45,7 +46,8 @@ public final class TrdDirectory {
         byte[] header = header();
         String name = TrdFile.text(file.metadata, 0, 8);
         char type = (char) Byte.toUnsignedInt(file.metadata[8]);
-        if (files(header).stream().anyMatch(entry -> entry.name.equals(name) && entry.type == type)) {
+        List<Entry> files = files(header);
+        if (files.stream().anyMatch(entry -> entry.matches(name, type))) {
             throw new IOException("TR-DOS file already exists: " + name + "." + type);
         }
         int directorySlot = Byte.toUnsignedInt(header[FILE_COUNT]) * ENTRY_BYTES;
@@ -59,7 +61,7 @@ public final class TrdDirectory {
         if (free < sectors) {
             throw new IOException("TRD image has insufficient free space");
         }
-        for (Entry entry : files(header)) {
+        for (Entry entry : files) {
             if (entry.startSector(header) + entry.sectors > first) {
                 throw new IOException("TR-DOS free space overlaps an existing file");
             }
@@ -111,12 +113,8 @@ public final class TrdDirectory {
     }
 
     private static Entry requireFile(byte[] header, String name, Character type) throws IOException {
-        List<Entry> matches = new ArrayList<>();
-        for (Entry entry : files(header)) {
-            if (entry.name.equals(name) && (type == null || entry.type == type)) {
-                matches.add(entry);
-            }
-        }
+        List<Entry> matches = files(header).stream().filter(entry -> entry.matches(name, type))
+                .collect(Collectors.toList());
         if (matches.size() != 1) {
             throw new IOException(matches.isEmpty() ? "TR-DOS file not found: " + name
                     : "More than one file has this name. Specify --type.");
@@ -151,6 +149,10 @@ public final class TrdDirectory {
 
         private int startSector(byte[] header) throws IOException {
             return sectorFrom(header, offset + 14, offset + 15);
+        }
+
+        private boolean matches(String name, Character type) {
+            return this.name.equals(name) && (type == null || this.type == type);
         }
     }
 }

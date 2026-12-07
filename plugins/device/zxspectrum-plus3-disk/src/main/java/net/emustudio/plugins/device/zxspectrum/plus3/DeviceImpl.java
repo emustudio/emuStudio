@@ -17,6 +17,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String IMAGE_FILE_NAME = "imageFileName";
@@ -42,11 +43,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             }
         }
         bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
-        for (int port = 0; port < 256; port++) {
-            if ((port & 2) == 0) {
-                bus.attachDevice(port, controller, FloppyController::readsPort, FloppyController::writesPort);
-            }
-        }
+        forEachPort(port -> bus.attachDevice(port, controller, FloppyController::readsPort, FloppyController::writesPort));
     }
 
     @Override
@@ -57,11 +54,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void destroy() {
         if (bus != null) {
-            for (int port = 0; port < 256; port++) {
-                if ((port & 2) == 0) {
-                    bus.detachDevice(port, controller);
-                }
-            }
+            forEachPort(port -> bus.detachDevice(port, controller));
             bus = null;
         }
         controller.reset();
@@ -110,6 +103,14 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                         applicationApi.getDialogs(), settings);
             }
             settingsDialog.setVisible(true);
+        }
+    }
+
+    private static void forEachPort(IntConsumer operation) {
+        for (int port = 0; port < 256; port++) {
+            if ((port & 2) == 0) {
+                operation.accept(port);
+            }
         }
     }
 

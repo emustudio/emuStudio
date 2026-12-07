@@ -163,47 +163,44 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
             return;
         }
         int borderColor = borderRgb(ula.getBorderColor());
-        if (line < profile.preScreenLines || line >= (profile.preScreenLines + profile.screenHeightPixels)) {
+        int y = line - profile.preScreenLines;
+        if (y < 0 || y >= profile.screenHeightPixels) {
             if (drawBorder) {
                 Arrays.fill(screenImageData, line * screenImageWidth,
                         (line + 1) * screenImageWidth, borderColor);
             }
-        } else {
-            int y = line - profile.preScreenLines;
-            int control = ula.readLine(y);
-            int mode = control & 7;
-            boolean hiRes = (mode & 4) != 0;
-            int start = line * screenImageWidth + borderWidth;
-            int repetitions = hiRes ? 1 : horizontalScale;
-            int bits = hiRes ? 16 : 8;
-            for (int byteX = 0; byteX < profile.attributesWidth; byteX++) {
-                int row = Byte.toUnsignedInt(ula.videoMemory[byteX][y]);
-                int attr = ula.attributeMemory[byteX][y / 8];
-                if (hiRes) {
-                    row = (row << 8) | Byte.toUnsignedInt(ula.timexScreenBytes[byteX][y]);
-                    int paper = (control >>> 3) & 7;
-                    attr = 0x40 | (paper << 3) | (7 - paper);
-                } else if (mode == 2 || mode == 3) {
-                    attr = ula.timexScreenBytes[byteX][y];
-                }
-                Color[] colorMap = ((attr & 0x40) == 0x40) ? BRIGHT_COLOR_MAP : COLOR_MAP;
-                boolean swap = (attr & 0x80) != 0 && ula.videoFlash.get();
-                int ink = colorMap[swap ? (attr >>> 3) & 7 : attr & 7].getRGB();
-                int paper = colorMap[swap ? attr & 7 : (attr >>> 3) & 7].getRGB();
-
-                int offset = start + byteX * 8 * horizontalScale;
-                for (int bit = 1 << (bits - 1); bit != 0; bit >>>= 1) {
-                    int color = (row & bit) == 0 ? paper : ink;
-                    for (int i = 0; i < repetitions; i++) {
-                        screenImageData[offset++] = color;
-                    }
-                }
+            return;
+        }
+        int control = ula.readLine(y);
+        int mode = control & 7;
+        boolean hiRes = (mode & 4) != 0;
+        int start = line * screenImageWidth + borderWidth;
+        int repetitions = hiRes ? 1 : horizontalScale;
+        int bits = hiRes ? 16 : 8;
+        int offset = start;
+        for (int byteX = 0; byteX < profile.attributesWidth; byteX++) {
+            int row = Byte.toUnsignedInt(ula.videoMemory[byteX][y]);
+            int attr = ula.attributeMemory[byteX][y / 8];
+            if (hiRes) {
+                row = (row << 8) | Byte.toUnsignedInt(ula.timexScreenBytes[byteX][y]);
+                int paper = (control >>> 3) & 7;
+                attr = 0x40 | (paper << 3) | (7 - paper);
+            } else if (mode == 2 || mode == 3) {
+                attr = ula.timexScreenBytes[byteX][y];
             }
-            if (drawBorder) {
-                Arrays.fill(screenImageData, start - borderWidth, start, borderColor);
-                Arrays.fill(screenImageData, start + profile.screenWidthPixels * horizontalScale,
-                        start - borderWidth + screenImageWidth, borderColor);
+            Color[] colorMap = (attr & 0x40) != 0 ? BRIGHT_COLOR_MAP : COLOR_MAP;
+            boolean swap = (attr & 0x80) != 0 && ula.videoFlash.get();
+            int ink = colorMap[swap ? (attr >>> 3) & 7 : attr & 7].getRGB();
+            int paper = colorMap[swap ? attr & 7 : (attr >>> 3) & 7].getRGB();
+            for (int bit = 1 << (bits - 1); bit != 0; bit >>>= 1) {
+                int color = (row & bit) == 0 ? paper : ink;
+                Arrays.fill(screenImageData, offset, offset + repetitions, color);
+                offset += repetitions;
             }
+        }
+        if (drawBorder) {
+            Arrays.fill(screenImageData, start - borderWidth, start, borderColor);
+            Arrays.fill(screenImageData, offset, (line + 1) * screenImageWidth, borderColor);
         }
     }
 

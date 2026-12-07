@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import javax.swing.JFrame;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.function.IntPredicate;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String ROM_SETTING = "romFileName";
@@ -51,8 +52,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
         bus = spectrumBus;
         bus.setRomOverlay(rom);
+        IntPredicate romActive = ignored -> rom.isActive();
         for (int port : PORTS) {
-            bus.attachDevice(port, controller, ignored -> rom.isActive(), ignored -> rom.isActive());
+            bus.attachDevice(port, controller, romActive, romActive);
         }
         bus.addPassedCyclesListener(controller);
     }
