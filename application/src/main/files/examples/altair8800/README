@@ -11,3 +11,28 @@ Altair 88-DCDD Floppy disk images can be downloaded at:
 - http://altairclone.com/support.htm
 - https://deramp.com/downloads/altair/
 
+CP/M Beacon
+===========
+
+Run these commands from the emuStudio installation directory.
+
+1. Stop emulation, unmount your CP/M 2.2 disk, and make a writable copy.
+   Import Beacon with `cpm3-simh` for Schorn's `cpm2.dsk`, or use the format
+   that matches your disk.
+
+       bin/88-dcdd -f cpm3-simh -i /path/to/cpm2-work.dsk cpmfs copy examples/altair8800/cpm/BEACON.COM cpm://BEACON.COM
+
+2. Open `MITS Altair8800 (Z80)` with one memory bank and common boundary
+   `0x0000`. Mount the copy in 88-DCDD drive 0 (32 sectors per track,
+   137 bytes per sector). Reset the virtual computer, load
+   `examples/altair8800/boot/mdbl.bin` through Byte Memory at `0xFF00`,
+   and run from that address.
+3. Type `BEACON` at the ADM-3A `A>` prompt. It prints a beacon and
+   `SIGNAL READY`, then returns to CP/M.
+
+Rebuild with the bundled AS-8080 and GNU `objcopy`.
+
+    bin/as-8080 -o beacon.hex examples/altair8800/cpm/beacon.asm
+    objcopy -I ihex -O binary beacon.hex BEACON.COM
+
+The source and executable are licensed under GPL-3.0-or-later.
