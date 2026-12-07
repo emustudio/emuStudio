@@ -81,7 +81,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     private AudioSink openAudio() throws PluginInitializationException {
-        var path = settings.getString("audioFileName").map(Path::of);
+        var path = settings.getString("outputFileName").map(Path::of);
         if (path.isPresent()) {
             try {
                 OutputStream stream = new BufferedOutputStream(Files.newOutputStream(path.get()));

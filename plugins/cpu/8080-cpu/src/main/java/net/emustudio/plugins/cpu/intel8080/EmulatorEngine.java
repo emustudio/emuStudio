@@ -7,8 +7,8 @@ import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Sample;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080.Sample;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
 import net.emustudio.plugins.cpu.intel8080.gui.DecoderImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,7 +18,7 @@ import java.util.Arrays;
 import java.util.Map;
 
 import static net.emustudio.plugins.cpu.intel8080.DispatchTables.DISPATCH_TABLE;
-import static net.emustudio.plugins.cpu.intel8080.api.Bus8080.Signal.*;
+import static net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal.*;
 
 public class EmulatorEngine {
     public static final int REG_A = 7, REG_B = 0, REG_C = 1, REG_D = 2, REG_E = 3, REG_H = 4, REG_L = 5;

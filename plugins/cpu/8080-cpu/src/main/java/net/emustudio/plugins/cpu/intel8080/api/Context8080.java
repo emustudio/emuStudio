@@ -50,4 +50,58 @@ public interface Context8080 extends CPUContext {
      * @param freq new frequency in kHZ
      */
     void setCPUFrequency(int freq);
+
+    /** Signals displayed on an Intel 8080 front panel. */
+    enum Signal {
+        INTE, PROT, MEMR, INP, M1, OUT, HLTA, STACK, WO, INT;
+
+        public int mask() {
+            return 1 << ordinal();
+        }
+    }
+
+    final class Sample {
+        public final int address;
+        public final int data;
+        private final int signals;
+
+        public Sample(int address, int data, int signals) {
+            this.address = address;
+            this.data = data;
+            this.signals = signals;
+        }
+
+        public boolean isAsserted(Signal signal) {
+            return (signals & signal.mask()) != 0;
+        }
+    }
+
+    /** Whether this CPU supports front panel bus capture and manual memory controls. */
+    default boolean isFrontPanelSupported() {
+        return false;
+    }
+
+    /** Returns the latest logical bus transfer, which is safe to sample from the UI thread. */
+    default Sample sample() {
+        throw new UnsupportedOperationException();
+    }
+
+    default void setBusCaptureEnabled(boolean enabled) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Reads memory and moves the instruction pointer. Call while paused on the machine worker. */
+    default void examine(int address) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Writes memory and moves the instruction pointer. Call while paused on the machine worker. */
+    default void deposit(int address, int data) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Controls writes from the CPU and panel. Call while paused on the machine worker. */
+    default void setWriteProtected(boolean protectedMemory) {
+        throw new UnsupportedOperationException();
+    }
 }

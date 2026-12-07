@@ -74,7 +74,7 @@ name = "ZX Spectrum 48K + AY"
 	type = "DEVICE"
 
 	[DEVICE.settings]
-		# Java KeyEvent codes. You can also change these with Bind keys in the Spectrum display.
+		# Java KeyEvent codes. You can also change these in the Kempston Joystick device settings.
 		rightKey = 39
 		leftKey = 37
 		downKey = 40

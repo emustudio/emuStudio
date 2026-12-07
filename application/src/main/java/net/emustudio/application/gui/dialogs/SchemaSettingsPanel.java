@@ -27,12 +27,14 @@ import java.util.function.Supplier;
 
 final class SchemaSettingsPanel extends JPanel {
     private static final String VALUE = "value";
+    private final EmuStudioGui gui;
     private final Rows rows = new Rows();
-    private final JButton add = new JButton("Add setting…");
-    private final JButton edit = new JButton("Edit TOML…");
-    private final JButton browse;
     private final Dialogs dialogs;
-    private final JLabel validation = new JLabel();
+    private final JButton add;
+    private final JButton remove;
+    private final JButton edit;
+    private final JButton browse;
+    private final JLabel validation;
     private final JTable table = new JTable(rows) {
         @Override
         public TableCellEditor getCellEditor(int row, int column) {
@@ -50,12 +52,18 @@ final class SchemaSettingsPanel extends JPanel {
             return cell;
         }
     };
-    private final JScrollPane tableScroll = new JScrollPane(table);
+    private final JScrollPane tableScroll;
 
     SchemaSettingsPanel(EmuStudioGui gui, Dialogs dialogs) {
         super(new BorderLayout(0, 5));
+        this.gui = gui;
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.browse = gui.button("Browse…");
+        add = gui.button("Add setting…");
+        remove = gui.button("Remove");
+        edit = gui.button("Edit…");
+        browse = gui.button("Browse…");
+        validation = gui.label("");
+        tableScroll = gui.scrollPane(table);
         gui.styleTable(table);
         table.setName("schemaSettings");
         table.getAccessibleContext().setAccessibleName("Plugin instance settings");
@@ -71,14 +79,10 @@ final class SchemaSettingsPanel extends JPanel {
         });
         table.getSelectionModel().addListSelectionListener(event -> updateButtons());
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
-        actions.add(add);
-        actions.add(Box.createHorizontalStrut(6));
-        actions.add(edit);
-        actions.add(Box.createHorizontalStrut(6));
-        actions.add(browse);
         add.setName("schemaAddSetting");
         add.addActionListener(event -> addSetting());
+        remove.addActionListener(event -> removeSelectedSetting());
+        edit.setToolTipText("Edit the selected list or table value as TOML");
         edit.addActionListener(event -> editSelectedCompound());
         browse.setName("schemaBrowseFile");
         browse.addActionListener(event -> chooseFile());
@@ -86,9 +90,12 @@ final class SchemaSettingsPanel extends JPanel {
         validation.setForeground(errorColor == null ? new Color(173, 64, 51) : errorColor);
         validation.setVisible(false);
 
-        JPanel controls = new JPanel(new BorderLayout(0, 3));
-        controls.add(actions, BorderLayout.NORTH);
-        controls.add(validation, BorderLayout.SOUTH);
+        JPanel controls = gui.panel("insets 0, gapx 6, gapy 3, hidemode 3", "", "");
+        controls.add(add);
+        controls.add(remove);
+        controls.add(edit);
+        controls.add(browse);
+        controls.add(validation, "newline, span, growx");
         add(tableScroll, BorderLayout.CENTER);
         add(controls, BorderLayout.SOUTH);
         updateButtons();
@@ -135,10 +142,12 @@ final class SchemaSettingsPanel extends JPanel {
 
     private void updateButtons() {
         int row = table.getSelectedRow();
+        PluginSetting definition = row >= 0 && row < rows.getRowCount() ? rows.definition(row) : null;
         add.setEnabled(!missingSettings().isEmpty());
-        edit.setEnabled(row >= 0 && row < rows.getRowCount() && isCompound(rows.definition(row)));
+        remove.setEnabled(definition != null);
+        edit.setEnabled(isCompound(definition));
         browse.setVisible(rows.keys.stream().anyMatch(this::isFileSetting));
-        browse.setEnabled(row >= 0 && row < rows.getRowCount() && isFileSetting(rows.keys.get(row)));
+        browse.setEnabled(definition != null && isFileSetting(rows.keys.get(row)));
     }
 
     private boolean isFileSetting(String key) {
@@ -193,6 +202,15 @@ final class SchemaSettingsPanel extends JPanel {
         }
     }
 
+    private void removeSelectedSetting() {
+        int row = table.getSelectedRow();
+        if (row < 0 || rows.definition(row) == null || !commitEditing()) {
+            return;
+        }
+        rows.settings.remove(List.of(rows.keys.get(row)));
+        reloadRows();
+    }
+
     private void editSelectedCompound() {
         int row = table.getSelectedRow();
         if (row < 0 || !isCompound(rows.definition(row)) || !commitEditing()) {
@@ -212,9 +230,9 @@ final class SchemaSettingsPanel extends JPanel {
                 : toToml(previous);
         JTextArea input = new JTextArea(initialText, 12, 45);
         input.setName("schemaTomlValue");
-        input.setFont(new Font(Font.MONOSPACED, Font.PLAIN, input.getFont().getSize()));
+        input.setFont(EmuStudioGui.monospaced(input));
         return promptValue(label, "Edit the TOML value. Existing undeclared keys are read-only.",
-                new JScrollPane(input), () -> definition.edit(readToml(input.getText()), previous));
+                gui.scrollPane(input), () -> definition.edit(readToml(input.getText()), previous));
     }
 
     private Object promptScalar(String label, PluginSetting definition) {
@@ -224,10 +242,10 @@ final class SchemaSettingsPanel extends JPanel {
     }
 
     private Object promptValue(String label, String message, JComponent editor, Supplier<Object> edit) {
-        JLabel feedback = new JLabel(message);
-        JPanel content = new JPanel(new BorderLayout(0, 6));
-        content.add(feedback, BorderLayout.NORTH);
-        content.add(editor, BorderLayout.CENTER);
+        JLabel feedback = gui.label(message);
+        JPanel content = gui.panel("insets 0, gapy 6", "[grow]", "[][grow]");
+        content.add(feedback, "wrap");
+        content.add(editor, "grow");
         while (JOptionPane.showConfirmDialog(this, content, label, JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
@@ -258,7 +276,7 @@ final class SchemaSettingsPanel extends JPanel {
                 || definition.type() == PluginSetting.Type.LIST);
     }
 
-    private static JComponent scalarInput(PluginSetting definition, Object value) {
+    private JComponent scalarInput(PluginSetting definition, Object value) {
         List<?> choices = definition.choices();
         if (definition.type() == PluginSetting.Type.BOOLEAN && choices.isEmpty()) {
             choices = List.of(false, true);
@@ -274,7 +292,7 @@ final class SchemaSettingsPanel extends JPanel {
             }
             return combo;
         }
-        return new JTextField(value == null ? "" : value.toString(), 20);
+        return gui.textField(value == null ? "" : value.toString(), 20);
     }
 
     private static Object fromInput(JComponent field, PluginSetting definition) {

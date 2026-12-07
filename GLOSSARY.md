@@ -29,3 +29,25 @@ The part of a computer configuration that applies to one specific plugin.
 ## Computer schema
 
 The visual layout of a virtual computer's plugins and their connections.
+
+## Machine control
+
+Controls for starting, pausing, and stepping CPU execution, resetting the CPU or devices, and performing operations
+while execution is paused.
+
+## Virtual computer reset
+
+A reset of the virtual computer's configured compiler, memory, devices, and CPU.
+
+## CPU reset
+
+Restoring CPU state and setting the next instruction address. Use **reset the CPU** for this operation.
+
+## Device reset
+
+Restoring the configured devices to their initial operating state while preserving their I/O port attachments.
+Use **reset devices** for this operation. The Altair front panel labels its switch **Clear I/O**.
+
+## Device detachment
+
+Removal of a device's attachment to a CPU I/O port. Use **detach all devices** when removing every port attachment.

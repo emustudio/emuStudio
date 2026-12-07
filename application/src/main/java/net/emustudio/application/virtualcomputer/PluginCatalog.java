@@ -59,11 +59,7 @@ public final class PluginCatalog {
         if (entry == null) {
             return new Entry(path, type, null, "JAR was not found in the plugin library");
         }
-        if (entry.type() != type && entry.descriptor().isPresent()) {
-            return new Entry(path, type, null, "Plugin declares " + typeLabel(entry.type())
-                    + " and the computer config uses it as " + typeLabel(type));
-        }
-        return entry;
+        return entry.forExpectedType(path, type, "the computer config uses it as");
     }
 
     public static String typeLabel(PLUGIN_TYPE type) {
@@ -79,17 +75,14 @@ public final class PluginCatalog {
         }
     }
 
-    private static Entry inspect(Path path, PLUGIN_TYPE type) {
+    public static Entry inspect(Path path, PLUGIN_TYPE type) {
         try {
             var file = path.toFile();
             var result = new PluginLoader().loadPlugins(List.of(file));
             try (var loader = result.getClassLoader()) {
                 var descriptor = result.getPlugins().get(file).descriptor;
-                if (descriptor.type() != type) {
-                    return new Entry(path, type, null, "Plugin declares " + typeLabel(descriptor.type())
-                            + " and the selected slot uses " + typeLabel(type));
-                }
-                return new Entry(path, type, descriptor, "");
+                return new Entry(path, descriptor.type(), descriptor, "")
+                        .forExpectedType(path, type, "the selected slot uses");
             }
         } catch (java.io.FileNotFoundException | NoSuchFileException missingFile) {
             return new Entry(path, type, null, "JAR file is missing");
@@ -109,6 +102,14 @@ public final class PluginCatalog {
             this.type = type;
             this.descriptor = descriptor;
             this.problem = problem;
+        }
+
+        private Entry forExpectedType(Path requestedPath, PLUGIN_TYPE expected, String usage) {
+            if (descriptor == null || type == expected) {
+                return this;
+            }
+            return new Entry(requestedPath, expected, null,
+                    "Plugin declares " + typeLabel(type) + " and " + usage + " " + typeLabel(expected));
         }
 
         public String filename() {

@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.cpu.ram.CpuImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "cpu"
-title = "Random Access Machine (RAM)"
+title = "RAM CPU"
 description = "Runs programs for the abstract Random Access Machine (RAM). It reads instructions from the program tape and uses separate input, output, and register tapes. The status panel shows where execution is in the program."
 documentationUrl = "https://www.emustudio.net/documentation/user/ram/ram-cpu"
 

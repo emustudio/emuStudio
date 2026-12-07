@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
-import net.emustudio.application.api.MachineControl;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -321,13 +321,13 @@ public final class EmulationController implements Closeable, MachineControl {
     }
 
     @Override
-    public CompletableFuture<CPU.RunState> resetCpuOnly(int location) {
-        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpu(location));
+    public CompletableFuture<CPU.RunState> resetCpu(int location) {
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpuOnWorker(location));
     }
 
     @Override
-    public CompletableFuture<Void> clearDevices() {
-        return mutate(this::resetDevices);
+    public CompletableFuture<Void> resetDevices() {
+        return mutate(this::resetDevicesOnWorker);
     }
 
     private CompletableFuture<CPU.RunState> stop(CPU.RunState targetState, Runnable reset) {
@@ -369,11 +369,11 @@ public final class EmulationController implements Closeable, MachineControl {
     private void resetMachine(Integer location) {
         if (compiler != null) compiler.reset();
         if (memory != null) memory.reset();
-        resetDevices();
-        resetCpu(location);
+        resetDevicesOnWorker();
+        resetCpuOnWorker(location);
     }
 
-    private void resetDevices() {
+    private void resetDevicesOnWorker() {
         devices.forEach(Device::reset);
     }
 
@@ -413,7 +413,7 @@ public final class EmulationController implements Closeable, MachineControl {
             launch(Operation.COMPILATION, result, () -> {
                 Runnable compileAndReset = () -> {
                     compilation.run();
-                    resetCpu(location);
+                    resetCpuOnWorker(location);
                 };
                 if (debugger == null) compileAndReset.run();
                 else debugger.runCompilation(compileAndReset, mappingCompiler);
@@ -422,7 +422,7 @@ public final class EmulationController implements Closeable, MachineControl {
         });
     }
 
-    private void resetCpu(Integer location) {
+    private void resetCpuOnWorker(Integer location) {
         if (cpu == null) return;
         if (location == null) cpu.reset();
         else cpu.reset(location);

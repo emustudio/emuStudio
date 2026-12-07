@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.cpu.zilogZ80.CpuImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "cpu"
-title = "Zilog Z80 CPU"
+title = "Z80 CPU"
 description = "Emulates the Zilog Z80, the 8-bit processor used in the ZX Spectrum and Z80-based Altair configurations. The debugger shows main and alternate registers, flags, and interrupt state. You can adjust the emulated clock speed and step through instructions."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/z80-cpu"
 

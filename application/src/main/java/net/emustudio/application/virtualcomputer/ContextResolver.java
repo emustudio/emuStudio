@@ -67,7 +67,8 @@ public final class ContextResolver {
     /** Evaluates a candidate if a wire from the consumer made it accessible. */
     public Result candidate(String consumer, PluginContext requirement, Node candidate) {
         if (candidate.provides.isEmpty()) {
-            return unverified(candidate, "Context registrations depend on runtime behavior or are unavailable.");
+            return new Result(Status.UNVERIFIED, candidate,
+                    "Context registrations depend on runtime behavior or are unavailable.");
         }
         if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry))) {
             return new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
@@ -91,7 +92,8 @@ public final class ContextResolver {
             boolean accessible = access.test(consumer, node.id);
             if (node.provides.isEmpty()) {
                 if (wantedIndex >= 0 || accessible) {
-                    return unverified(node, "Registration order or availability depends on " + node.title + ".");
+                    return new Result(Status.UNVERIFIED, node,
+                            "Registration order or availability depends on " + node.title + ".");
                 }
                 continue;
             }
@@ -123,21 +125,19 @@ public final class ContextResolver {
         List<String> use = List.of("cell", "read", "write");
         boolean incomplete = false;
         for (int i = 0; i < expected.size(); i++) {
-            if (expected.get(i).isEmpty()) {
+            String expectedType = expected.get(i);
+            if (expectedType.isEmpty()) {
                 continue;
             }
-            if (actual.get(i).isEmpty()) {
+            String actualType = actual.get(i);
+            if (actualType.isEmpty()) {
                 incomplete = true;
-            } else if (!expected.get(i).equals(actual.get(i))) {
-                return new Result(Status.MISMATCH, node, node.title + " supplies " + actual.get(i)
-                        + " as the " + use.get(i) + " type. The lookup needs " + expected.get(i) + ".");
+            } else if (!expectedType.equals(actualType)) {
+                return new Result(Status.MISMATCH, node, node.title + " supplies " + actualType
+                        + " as the " + use.get(i) + " type. The lookup needs " + expectedType + ".");
             }
         }
-        return incomplete ? unverified(node, node.title + " does not declare every requested data type.")
+        return incomplete ? new Result(Status.UNVERIFIED, node, node.title + " does not declare every requested data type.")
                 : new Result(Status.MATCH, node, "Resolves to " + node.title + ".");
-    }
-
-    private static Result unverified(Node node, String reason) {
-        return new Result(Status.UNVERIFIED, node, reason);
     }
 }

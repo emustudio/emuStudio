@@ -158,6 +158,8 @@ public class DisplayWindow extends DialogBase {
                                  BiConsumer<JToolBar, Runnable> addControls) {
         keyboardDispatcher.setKeyInterceptor(interceptor);
         addControls.accept(toolbar, this::releaseKeyboard);
+        validate();
+        toolbar.repaint();
     }
 
     private void addBuiltInJoystickControls() {

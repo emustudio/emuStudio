@@ -65,13 +65,10 @@ public class VirtualComputerTest {
         ContextPoolImpl contextPool = new ContextPoolImpl(0);
         contextPool.register(1, context(cpu), CPUContext.class);
         contextPool.register(2, memoryContext, MemoryContext.class);
-        ApplicationApiImpl api = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null);
         try (VirtualComputer computer = new VirtualComputer(ComputerConfig.load(computerPath), plugins(
                 plugin(1, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
                 plugin(2, pluginConfig("memory", PLUGIN_TYPE.MEMORY), mock(Memory.class))))) {
-            java.lang.reflect.Field apiField = VirtualComputer.class.getDeclaredField("applicationApi");
-            apiField.setAccessible(true);
-            apiField.set(computer, api);
+            ApplicationApi api = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null, computer);
 
             computer.initialize(contextPool);
 

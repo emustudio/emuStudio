@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.device.ibmxt.DeviceImpl"
 version = "@project.version@"
 copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "device"
-title = "IBM PC/XT motherboard"
+title = "PC/XT Board"
 description = "IBM 5160 memory map, PPI, XT keyboard, and expansion bus."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/ibm-xt-board"
 category = "composite"
@@ -61,5 +61,5 @@ optional = true
 
 [settings]
 firmwareFileName = { label = "BIOS image", type = "string", default = "xt-bios.bin" }
-keyboardDelayMillis = { label = "Keyboard input delay (ms)", type = "integer", default = 2500 }
-keyboardFileName = { label = "Keyboard input file", type = "string", default = "" }
+inputDelayMillis = { label = "Keyboard input delay (ms)", type = "integer", default = 2500 }
+inputFileName = { label = "Keyboard input file", type = "string", default = "" }

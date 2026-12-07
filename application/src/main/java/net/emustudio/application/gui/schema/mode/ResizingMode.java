@@ -73,10 +73,15 @@ class ResizingMode extends AbstractMode {
                 break;
         }
 
+        int previousWidth = element.getWidth();
+        int previousHeight = element.getHeight();
         element.setSize(width, height);
         int left = edge == Element.Border.LEFT ? original.x + original.width - element.getWidth() : original.x;
         int top = edge == Element.Border.TOP ? original.y + original.height - element.getHeight() : original.y;
         element.move(P.of(left + element.getWidth() / 2, top + element.getHeight() / 2));
+        if (element.getWidth() > previousWidth || element.getHeight() > previousHeight) {
+            schema.pushOverlappingElements(element, edge);
+        }
         return SelectMode.RESIZING;
     }
 

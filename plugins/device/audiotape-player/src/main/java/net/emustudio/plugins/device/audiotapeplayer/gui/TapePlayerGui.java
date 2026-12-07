@@ -12,6 +12,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationEvent;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationController;
 import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController;
+import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController.CassetteState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,7 +29,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 // https://stackoverflow.com/questions/25010068/miglayout-push-vs-grow
 public class TapePlayerGui extends DialogBase implements AutomationController.AutomationListener {
@@ -46,8 +46,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     private final TapesListModel lstTapesModel = new TapesListModel();
     private final JList<String> lstTapes = new JList<>(lstTapesModel);
     private final JScrollPane scrollTapes;
-
-    private final AtomicReference<Path> loadedFileName = new AtomicReference<>();
 
     private final JButton btnPlay = new JButton("Play", GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/run.png", TapePlayerGui.class));
     private final JButton btnStop = new JButton("Stop", GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/stop.png", TapePlayerGui.class));
@@ -72,7 +70,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     private final List<AutomationEvent> automationEvents = new ArrayList<>();
     private final TimelinePanel timelinePanel;
     private final JScrollPane timelineScrollPane;
-    private volatile int activeTimelineIndex = -1;
     private JButton btnAutoPlay;
     private JButton btnAutoStop;
     private JButton btnAutoReset;
@@ -117,8 +114,8 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
 
         loadAutomationEvents();
         setupListeners();
-        setCassetteState(controller.getState());
         buildContent();
+        setCassetteState(controller.getState());
     }
 
     public void addProgramDetail(long tstate, String eventType, String details) {
@@ -192,7 +189,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         }
     }
 
-    public void setCassetteState(TapePlaybackController.CassetteState state) {
+    public void setCassetteState(CassetteState state) {
         SwingUtilities.invokeLater(() -> setCassetteStateImpl(state));
     }
 
@@ -204,48 +201,38 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         SwingUtilities.invokeLater(this::resetPlaybackProgressImpl);
     }
 
-    private void setCassetteStateImpl(TapePlaybackController.CassetteState state) {
-        this.lblStatus.setText(state.name());
-        switch (state) {
-            case CLOSED:
-                eventsModel.clear();
-                btnLoad.setEnabled(false);
-                btnStop.setEnabled(false);
-                btnPlay.setEnabled(false);
-                btnEject.setEnabled(false);
-                resetPlaybackProgressImpl();
-                break;
-
-            case PLAYING:
-                eventsModel.clear();
-                btnPlay.setEnabled(false);
-                btnLoad.setEnabled(false);
-                btnEject.setEnabled(true);
-                btnStop.setEnabled(true);
-                break;
-
-            case STOPPED:
-                btnStop.setEnabled(false);
-                btnLoad.setEnabled(true);
-                btnEject.setEnabled(true);
-                btnPlay.setEnabled(true);
-                if (PLAYBACK_PROGRESS_NOT_AVAILABLE.equals(lblPlaybackProgress.getText())) {
-                    setPlaybackProgressImpl(0);
-                }
-                break;
-
-            case UNLOADED:
-                eventsModel.clear();
-                btnStop.setEnabled(false);
-                btnPlay.setEnabled(false);
-                btnLoad.setEnabled(true);
-                btnEject.setEnabled(false);
-                loadedFileName.set(null);
-                txtFileName.setToolTipText("");
-                txtFileName.setText("N/A");
-                resetPlaybackProgressImpl();
-                break;
+    private void setCassetteStateImpl(CassetteState state) {
+        lblStatus.setText(state.name());
+        boolean playing = state == CassetteState.PLAYING;
+        boolean stopped = state == CassetteState.STOPPED;
+        boolean loaded = playing || stopped;
+        if (!stopped) {
+            eventsModel.clear();
         }
+        btnLoad.setEnabled(stopped || state == CassetteState.UNLOADED);
+        btnStop.setEnabled(playing);
+        btnEject.setEnabled(loaded);
+        if (!loaded) {
+            resetPlaybackProgressImpl();
+        } else if (stopped && PLAYBACK_PROGRESS_NOT_AVAILABLE.equals(lblPlaybackProgress.getText())) {
+            setPlaybackProgressImpl(0);
+        }
+        updateLoadedFileName();
+        updatePlaybackButtons(false);
+    }
+
+    private void updateLoadedFileName() {
+        Optional<Path> tape = controller.getLoadedTape();
+        if (tape.isEmpty()) {
+            txtFileName.setText("N/A");
+            txtFileName.setToolTipText(null);
+            return;
+        }
+
+        String name = tape.get().getFileName().toString();
+        String shortened = GUI.shortenToFit(name, panelTapeInfo, panelTapeInfo.getWidth());
+        txtFileName.setText(shortened);
+        txtFileName.setToolTipText(shortened.equals(name) ? null : name);
     }
 
     private void setPlaybackProgressImpl(int percentage) {
@@ -277,9 +264,12 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         timelinePanel.repaint();
     }
 
+    private boolean isPlaybackIdle(CassetteState state) {
+        return (state == CassetteState.STOPPED || state == CassetteState.UNLOADED) && !automation.isPlaying();
+    }
+
     private void startAutomation() {
-        if (!automation.isPlaying()) {
-            activeTimelineIndex = -1;
+        if (isPlaybackIdle(controller.getState())) {
             timelinePanel.clearSelection();
             updateAutoButtons(true);
             automation.play(automationEvents); // indexes must match.. (during playing we shouldn't allow updating events)
@@ -292,17 +282,24 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
     }
 
     private void resetAutomation() {
+        if (!isPlaybackIdle(controller.getState())) return;
         stopAutomation();
-        activeTimelineIndex = -1;
         timelinePanel.setActiveIndex(-1);
         timelinePanel.clearSelection();
         refreshTimeline();
     }
 
+    private void updatePlaybackButtons(boolean automationRunning) {
+        CassetteState state = controller.getState();
+        boolean idle = !automationRunning && isPlaybackIdle(state);
+        btnPlay.setEnabled(idle && state == CassetteState.STOPPED);
+        btnAutoPlay.setEnabled(idle);
+        btnAutoReset.setEnabled(idle);
+    }
+
     private void updateAutoButtons(boolean running) {
-        btnAutoPlay.setEnabled(!running);
+        updatePlaybackButtons(running);
         btnAutoStop.setEnabled(running);
-        btnAutoReset.setEnabled(!running);
         btnAutoAdd.setEnabled(!running);
         btnAutoRemove.setEnabled(!running);
         btnAutoMoveUp.setEnabled(!running);
@@ -396,15 +393,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         panelTapeInfo.addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                Path path = loadedFileName.get();
-                if (path != null) {
-                    String name = path.getFileName().toString();
-                    String shortened = GUI.shortenToFit(name, panelTapeInfo, panelTapeInfo.getWidth());
-                    if (!shortened.equals(name)) {
-                        txtFileName.setToolTipText(name);
-                    }
-                    txtFileName.setText(shortened);
-                }
+                updateLoadedFileName();
             }
         });
 
@@ -433,17 +422,15 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         btnLoad.addActionListener(e -> {
             int index = lstTapes.getSelectedIndex();
             if (index != -1) {
-                Path path = lstTapesModel.getFilePath(index);
-                controller.load(path);
-
-                loadedFileName.set(path);
-                txtFileName.setText(GUI.shortenToFit(path.getFileName().toString(), panelTapeInfo, panelTapeInfo.getWidth()));
+                controller.load(lstTapesModel.getFilePath(index));
                 setPlaybackProgress(0);
             }
         });
         btnPlay.addActionListener(e -> {
-            setPlaybackProgress(0);
-            controller.play();
+            if (!automation.isPlaying()) {
+                setPlaybackProgress(0);
+                controller.play();
+            }
         });
         btnStop.addActionListener(e -> controller.stop(false));
         btnEject.addActionListener(e -> controller.stop(true));
@@ -613,6 +600,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         toolbar.add(btnAutoStop);
 
         btnAutoReset = new JButton("Reset", GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/reset.png", TapePlayerGui.class));
+        btnAutoReset.setToolTipText("Clear the current event highlight and selection");
         btnAutoReset.addActionListener(e -> resetAutomation());
         toolbar.add(btnAutoReset);
 
@@ -627,7 +615,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
 
     @Override
     public void currentIndexChanged(int index) {
-        activeTimelineIndex = index;
         SwingUtilities.invokeLater(() -> {
             timelinePanel.setActiveIndex(index);
             if (index >= 0 && index < automationEvents.size()) {

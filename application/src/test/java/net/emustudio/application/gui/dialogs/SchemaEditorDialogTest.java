@@ -27,6 +27,7 @@ import org.junit.rules.TemporaryFolder;
 import javax.swing.*;
 import javax.swing.tree.TreePath;
 import java.awt.Component;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -67,36 +68,54 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             triggerButton(findButton(dialog, "Fit"));
             assertTrue(onEdt(canvas::zoom) < enlarged);
             var details = findComponent(dialog, JScrollPane.class, pane -> "schemaDetails".equals(pane.getName()));
-            JToggleButton detailsToggle = findComponent(dialog, JToggleButton.class, button -> "Details".equals(button.getText()));
+            JButton detailsToggle = findComponent(dialog, JButton.class,
+                    button -> "Collapse details".equals(button.getToolTipText()));
+            int detailsWidth = onEdt(() -> details.getParent().getWidth());
+            Icon minus = onEdt(detailsToggle::getIcon);
             triggerButton(detailsToggle);
-            assertFalse(onEdt(details::isVisible));
+            runOnEdt(() -> {
+                dialog.validate();
+                assertFalse(details.isVisible());
+                assertTrue(detailsToggle.isShowing());
+                assertTrue(details.getParent().getWidth() < detailsWidth);
+                assertEquals("Expand details", detailsToggle.getAccessibleContext().getAccessibleName());
+                assertNotSame(minus, detailsToggle.getIcon());
+            });
             triggerButton(detailsToggle);
             assertTrue(onEdt(details::isVisible));
+            assertSame(minus, onEdt(detailsToggle::getIcon));
+            var search = findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName()));
+            JButton pluginsToggle = findComponent(dialog, JButton.class,
+                    button -> "Collapse plugins".equals(button.getToolTipText()));
+            triggerButton(pluginsToggle);
+            assertFalse(onEdt(search::isShowing));
+            assertEquals("Expand plugins", onEdt(pluginsToggle::getToolTipText));
+
             Element dcdd = schema.getAllElements().get(0);
             select(dialog, dcdd);
             findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Find provider…"));
+            assertTrue(onEdt(search::isShowing));
+            assertEquals("Collapse plugins", onEdt(pluginsToggle::getToolTipText));
 
-            var search = findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName()));
             JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
-            var status = findComponent(dialog, JLabel.class, label -> "schemaToolStatus".equals(label.getName()));
             setText(search, "ssem cpu");
             TreePath mismatch = treeItem(tree, "SSEM CPU");
             assertFalse(onEdt(() -> render(tree, mismatch).isEnabled()));
+            assertTrue(onEdt(() -> ((JLabel) render(tree, mismatch)).getText().contains("Context mismatch")));
             runOnEdt(() -> tree.setSelectionPath(mismatch));
-            assertTrue(onEdt(status::getText).contains("Context mismatch"));
             click(dialog, 300, 240);
             assertEquals(1, schema.getAllElements().size());
 
             select(dialog, dcdd);
             triggerButton(findButton(dialog, "Find provider…"));
             setText(search, "88-4pio");
-            TreePath unknown = treeItem(tree, "MITS 88-PIO / 88-4PIO");
+            TreePath unknown = treeItem(tree, "88-PIO/4PIO");
             assertTrue(onEdt(() -> render(tree, unknown).isEnabled()));
+            assertTrue(onEdt(() -> ((JLabel) render(tree, unknown)).getText().contains("Unverified")));
             runOnEdt(() -> tree.setSelectionPath(unknown));
-            assertTrue(onEdt(status::getText).contains("Unverified"));
             setText(search, "8080");
-            TreePath match = treeItem(tree, "Intel 8080 CPU");
+            TreePath match = treeItem(tree, "8080 CPU");
             assertTrue(onEdt(() -> render(tree, match).isEnabled()));
             runOnEdt(() -> tree.setSelectionPath(match));
             click(dialog, 365, 240);
@@ -107,14 +126,30 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
                     .findFirst().orElseThrow();
             assertTrue(schema.allowsLookup(dcdd.getPluginId(), cpu.getPluginId()));
             assertFalse(schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId()));
-            findLabel(dialog, "✓ Context match");
+            var connections = connectionsTable(dialog);
+            runOnEdt(() -> {
+                assertEquals(List.of("From", "To", "Both?", "Actions"), List.of(connections.getColumnName(0),
+                        connections.getColumnName(1), connections.getColumnName(2), connections.getColumnName(3)));
+                assertEquals("MITS 88-DCDD", connections.getValueAt(0, 0));
+                assertEquals("8080 CPU", connections.getValueAt(0, 1));
+                assertEquals(Boolean.FALSE, connections.getValueAt(0, 2));
+                var button = (JButton) connections.prepareRenderer(connections.getCellRenderer(0, 3), 0, 3);
+                assertNotNull(button.getIcon());
+                assertTrue(button.getText() == null || button.getText().isEmpty());
+                assertEquals("Delete this connection", button.getToolTipText());
+            });
+            findComponent(dialog, JTextArea.class,
+                    text -> text.getText().equals("Context8080 (first accessible) → 8080 CPU"));
+            clickCell(connections, 0, 2);
+            assertTrue(onEdt(() -> schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId())));
 
-            triggerButton(findButton(dialog, "Remove"));
+            clickCell(connectionsTable(dialog), 0, 3);
             findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Preview connection"));
             assertTrue(schema.getConnectionLines().isEmpty());
             triggerButton(findButton(dialog, "Apply connection"));
-            findLabel(dialog, "✓ Context match");
+            findComponent(dialog, JTextArea.class,
+                    text -> text.getText().equals("Context8080 (first accessible) → 8080 CPU"));
         }
     }
 
@@ -126,6 +161,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             config.setDevices(List.of(device("dcdd", "88-dcdd.jar", Config.inMemory()),
                     PluginConfig.create("pio", PLUGIN_TYPE.DEVICE, "PIO", "88-pio.jar",
                             SchemaPoint.of(150, 415), Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("pio", "dcdd", false, List.of())));
             SchemaEditorDialog dialog = openEditor(config);
             Element consumer = dialog.getSchema().getAllElements().stream()
                     .filter(element -> element.getPluginId().equals("dcdd")).findFirst().orElseThrow();
@@ -136,11 +172,22 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             select(dialog, wrongProvider);
             select(dialog, consumer);
             findLabel(dialog, "⚠ Missing connection");
-            findComponent(dialog, JTextArea.class, text -> text.getText().contains("does not register"));
+            var connections = connectionsTable(dialog);
+            runOnEdt(() -> {
+                assertEquals(2, connections.getRowCount());
+                assertEquals("SSEM CPU", connections.getValueAt(1, 1));
+                connections.setRowSelectionInterval(1, 1);
+            });
+            var report = findComponent(dialog, JTextArea.class, text -> text.getText().contains("does not register"));
+            runOnEdt(() -> {
+                connections.setRowSelectionInterval(0, 0);
+                assertFalse(SwingUtilities.isDescendingFrom(report, dialog));
+            });
             triggerButton(findButton(dialog, "Save & Close"));
             try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
-                assertEquals("dcdd", reopened.getConnections().get(0).getFromPluginId());
-                assertEquals("cpu", reopened.getConnections().get(0).getToPluginId());
+                var connection = reopened.getConnections().stream()
+                        .filter(line -> "dcdd".equals(line.getFromPluginId())).findFirst().orElseThrow();
+                assertEquals("cpu", connection.getToPluginId());
             }
         }
     }
@@ -214,18 +261,54 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void unavailableArtifactCanBeReplacedAndSavedWithItsSettingsAndConnections() throws Exception {
-        try (ComputerConfig config = createComputer("Unavailable device")) {
+    public void removesDeclaredSettingOnSaveAndPreservesReadOnlySettings() throws Exception {
+        Path jar = settingsFixture();
+        try (ComputerConfig config = createComputer("Remove setting")) {
+            Config stored = new TomlParser().parse("flag = false\nlegacy = \"kept\"\n");
+            config.setDevices(List.of(device("settings", jar.toString(), stored)));
+            byte[] before = Files.readAllBytes(config.getPath());
+
+            SchemaEditorDialog dialog = openEditor(config);
+            select(dialog, dialog.getSchema().getAllElements().get(0));
+            JTable table = findComponent(dialog, JTable.class, widget -> "schemaSettings".equals(widget.getName()));
+            JButton remove = findButton(dialog, "Remove");
+            runOnEdt(() -> {
+                assertFalse(remove.isEnabled());
+                int legacy = row(table, "legacy (read-only)");
+                table.setRowSelectionInterval(legacy, legacy);
+                assertFalse(remove.isEnabled());
+
+                int flag = row(table, "Declared flag");
+                table.setRowSelectionInterval(flag, flag);
+                assertTrue(remove.isEnabled());
+                remove.doClick(0);
+                assertEquals(-1, rowOrMissing(table, "Declared flag"));
+                assertFalse(remove.isEnabled());
+            });
+            assertArrayEquals(before, Files.readAllBytes(config.getPath()));
+
+            triggerButton(findButton(dialog, "Save & Close"));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                Config actual = reopened.getDevices().get(0).getPluginSettings();
+                assertFalse(actual.contains("flag"));
+                assertEquals("kept", actual.get("legacy"));
+            }
+        }
+    }
+
+    @Test
+    public void placingACpuReplacesAnUnavailableCpuAndKeepsItsSettingsAndConnections() throws Exception {
+        try (ComputerConfig config = createComputer("Unavailable CPU")) {
             Config settings = Config.inMemory();
             settings.set("oldValue", List.of(1, 2, 3));
             String root = "dependencies/APluginDependsOnB.class";
             File classFile = new File(getClass().getClassLoader().getResource(root).toURI());
             File unavailable = temporary.newFile("legacy-plugin.jar");
             new JarCreator().createJar(unavailable, root, classFile, null);
-            config.setDevices(List.of(device("device", unavailable.toString(), settings),
-                    PluginConfig.create("frontPanel", PLUGIN_TYPE.DEVICE, "Panel", "altair8800-frontpanel.jar",
-                            SchemaPoint.of(460, 315), Config.inMemory())));
-            config.setConnections(List.of(PluginConnection.create("frontPanel", "device", false, List.of())));
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "Legacy CPU", unavailable.toString(),
+                    SchemaPoint.of(460, 315), settings));
+            config.setDevices(List.of(device("dcdd", "88-dcdd.jar", Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("dcdd", "cpu", false, List.of())));
             SchemaEditorDialog dialog = openEditor(config);
             Element missing = dialog.getSchema().getAllElements().get(0);
             select(dialog, missing);
@@ -233,26 +316,39 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             findComponent(dialog, JTextArea.class,
                     text -> text.getText().contains("Missing META-INF/emustudio/plugin.toml"));
             assertEquals("Plugin unavailable", missing.displayTitle());
-            triggerButton(findButton(dialog, "Replace plugin…"));
-            setText(findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName())), "88-dcdd");
+            setText(findComponent(dialog, JTextField.class, field -> "schemaPluginSearch".equals(field.getName())), "8080");
             JTree tree = findComponent(dialog, JTree.class, view -> "schemaPluginLibrary".equals(view.getName()));
-            TreePath replacement = treeItem(tree, "MITS 88-DCDD");
+            TreePath replacement = treeItem(tree, "8080 CPU");
             runOnEdt(() -> tree.setSelectionPath(replacement));
             click(dialog, 300, 240);
-            findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Save & Close"));
 
             try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
-                assertEquals("device", reopened.getDevices().get(0).getPluginId());
-                assertEquals("88-dcdd.jar", reopened.getDevices().get(0).getPluginFile());
-                assertEquals(List.of(1, 2, 3), reopened.getDevices().get(0).getPluginSettings().get("oldValue"));
-                assertEquals("device", reopened.getConnections().get(0).getToPluginId());
+                PluginConfig cpu = reopened.getCPU().orElseThrow();
+                assertEquals("cpu", cpu.getPluginId());
+                assertEquals("8080-cpu.jar", cpu.getPluginFile());
+                assertEquals(List.of(1, 2, 3), cpu.getPluginSettings().get("oldValue"));
+                assertEquals("cpu", reopened.getConnections().get(0).getToPluginId());
             }
         }
     }
 
     private ComputerConfig createComputer(String name) throws Exception {
         return ComputerConfig.create(name, temporary.getRoot().toPath().resolve("computer.toml"));
+    }
+
+    private JTable connectionsTable(SchemaEditorDialog editor) {
+        return findComponent(editor, JTable.class, table -> "schemaConnections".equals(table.getName()));
+    }
+
+    private void clickCell(JTable table, int row, int column) {
+        runOnEdt(() -> {
+            var bounds = table.getCellRect(row, column, true);
+            int x = bounds.x + bounds.width / 2;
+            int y = bounds.y + bounds.height / 2;
+            table.dispatchEvent(mouse(table, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, x, y));
+            table.dispatchEvent(mouse(table, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, x, y));
+        });
     }
 
     private PluginConfig device(String id, String path, Config settings) {
@@ -316,8 +412,9 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
         });
     }
 
-    private static MouseEvent mouse(DrawingPanel canvas, int id, int button, int x, int y) {
-        return new MouseEvent(canvas, id, 0, 0, x, y, 1, false, button);
+    private static MouseEvent mouse(Component source, int id, int button, int x, int y) {
+        int modifiers = id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0;
+        return new MouseEvent(source, id, System.currentTimeMillis(), modifiers, x, y, 1, false, button);
     }
 
     private TreePath treeItem(JTree tree, String title) {
@@ -343,7 +440,7 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             int row = row(table, label);
             table.setRowSelectionInterval(row, row);
         });
-        JButton edit = findButton(editor, "Edit TOML…");
+        JButton edit = findButton(editor, "Edit…");
         SwingUtilities.invokeLater(() -> edit.doClick(0));
         JDialog valueDialog = waitForWindow(JDialog.class, window -> label.equals(window.getTitle()));
         JTextArea input = findComponent(valueDialog, JTextArea.class, area -> "schemaTomlValue".equals(area.getName()));

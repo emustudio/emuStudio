@@ -2,7 +2,7 @@ pluginClass = "net.emustudio.plugins.cpu.rasp.CpuImpl"
 version = "@project.version@"
 copyright = "\"© Copyright 2016-2017, Michal Šipoš\n© Copyright 2006-@today.year@, Peter Jakubčo\""
 type = "cpu"
-title = "Random Access Stored Program (RASP)"
+title = "RASP CPU"
 description = "Runs programs for the abstract Random Access Stored Program (RASP) machine. It fetches instructions and data from shared memory and uses separate tapes for input and output. Editing memory can change both data and instructions."
 documentationUrl = "https://www.emustudio.net/documentation/user/rasp/rasp-cpu"
 

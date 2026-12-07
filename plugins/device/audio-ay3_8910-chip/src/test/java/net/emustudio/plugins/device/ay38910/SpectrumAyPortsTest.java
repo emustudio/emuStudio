@@ -207,7 +207,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     }
 
     private JDialog openAySettings(VirtualComputer machine) {
-        Device ay = machine.getDevices().stream().filter(device -> device.getTitle().equals("Audio AY-3-8910 Chip"))
+        Device ay = machine.getDevices().stream().filter(device -> device.getTitle().equals("AY-3-8910"))
                 .findFirst().orElseThrow();
         SwingUtilities.invokeLater(() -> ay.showSettings(null));
         return waitForWindow(JDialog.class, window -> window.getTitle().equals("AY-3-8910 Settings"));

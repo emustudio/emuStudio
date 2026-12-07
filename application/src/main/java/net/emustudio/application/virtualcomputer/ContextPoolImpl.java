@@ -33,28 +33,16 @@ public class ContextPoolImpl implements ContextPool {
     public void register(long pluginID, Context context, Class<? extends Context> contextInterface) {
         verifyContextInterface(contextInterface);
 
-        // check if the contextInterface is implemented by the context
         if (!contextInterface.isInstance(context)) {
             throw new IllegalArgumentException("Context does not implement context interface");
         }
 
-        // check if the context is already registered
-        List<Context> contextsByInterface = contexts.get(contextInterface);
-        if (contextsByInterface != null) {
-            // Test if the context instance is already there
-            if (contextsByInterface.contains(context)) {
-                throw new IllegalStateException("Context is already registered");
-            }
+        List<Context> contextsByInterface = contexts.computeIfAbsent(contextInterface, key -> new ArrayList<>());
+        if (contextsByInterface.contains(context)) {
+            throw new IllegalStateException("Context is already registered");
         }
 
-        // finally register the context
-        List<Context> contextsByOwner = contextOwners.computeIfAbsent(pluginID, k -> new ArrayList<>());
-        contextsByOwner.add(context);
-
-        if (contextsByInterface == null) {
-            contextsByInterface = new ArrayList<>();
-            contexts.put(contextInterface, contextsByInterface);
-        }
+        contextOwners.computeIfAbsent(pluginID, key -> new ArrayList<>()).add(context);
         contextsByInterface.add(context);
     }
 
@@ -63,13 +51,8 @@ public class ContextPoolImpl implements ContextPool {
         verifyContextInterface(contextInterface);
 
         List<Context> contextsByOwner = contextOwners.get(pluginID);
-        if (contextsByOwner == null) {
-            return false;
-        }
-
         List<Context> contextsByInterface = contexts.get(contextInterface);
-
-        if (contextsByInterface == null) {
+        if (contextsByOwner == null || contextsByInterface == null) {
             return false;
         }
 
@@ -77,8 +60,7 @@ public class ContextPoolImpl implements ContextPool {
         Iterator<Context> contextIterator = contextsByInterface.iterator();
         while (contextIterator.hasNext()) {
             Context context = contextIterator.next();
-            if (contextsByOwner.contains(context)) {
-                contextsByOwner.remove(context);
+            if (contextsByOwner.remove(context)) {
                 contextIterator.remove();
                 removed = true;
             }
@@ -119,9 +101,8 @@ public class ContextPoolImpl implements ContextPool {
 
         verifyContextInterface(contextInterface);
         StartupConnections startup = startupConnections;
-        // find the requested context
-        List<Context> contextsByInterface = contexts.get(contextInterface);
-        if ((contextsByInterface == null) || contextsByInterface.isEmpty()) {
+        List<Context> contextsByInterface = contexts.getOrDefault(contextInterface, List.of());
+        if (contextsByInterface.isEmpty()) {
             throw new ContextNotFoundException(
                     "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName()
                             + ", but no provider registered it"
@@ -193,15 +174,12 @@ public class ContextPoolImpl implements ContextPool {
     }
 
     private Optional<Long> findContextOwner(Context context) {
-        Long contextOwner = null;
         for (Map.Entry<Long, List<Context>> owner : contextOwners.entrySet()) {
-            List<Context> contextsByOwner = owner.getValue();
-            if (contextsByOwner.contains(context)) {
-                contextOwner = owner.getKey();
-                break;
+            if (owner.getValue().contains(context)) {
+                return Optional.of(owner.getKey());
             }
         }
-        return Optional.ofNullable(contextOwner);
+        return Optional.empty();
     }
 
     private void verifyContextInterface(Class<? extends Context> contextInterface) {

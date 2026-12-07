@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.altair8800.frontpanel;
 
-import net.emustudio.application.api.MachineControl;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
@@ -10,14 +9,14 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
 import javax.swing.*;
 
 public final class DeviceImpl extends AbstractPlugin implements Device, DeviceContext<Integer, Integer> {
     private static final int SENSE_PORT = 0xFF;
     private volatile int addressSwitches;
-    private Bus8080 bus;
+    private Context8080 bus;
     // Swing objects are owned by the event dispatch thread.
     private DialogBase window;
     private volatile boolean destroyed;
@@ -28,16 +27,20 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
 
     @Override
     public void initialize() throws PluginInitializationException {
-        bus = applicationApi.getContextPool().get(pluginID, Bus8080.class);
-        if (!bus.attachDevice(SENSE_PORT, this)) {
+        Context8080 cpu = applicationApi.getContextPool().get(pluginID, Context8080.class);
+        if (!cpu.isFrontPanelSupported()) {
+            throw new PluginInitializationException("Altair front panel requires an Intel 8080 CPU context with front panel support");
+        }
+        if (!cpu.attachDevice(SENSE_PORT, this)) {
             throw new PluginInitializationException("Altair front panel could not attach sense switches to port FFh");
         }
+        bus = cpu;
         bus.setBusCaptureEnabled(isGuiSupported());
     }
 
     @Override
     public boolean isGuiSupported() {
-        return applicationApi.getGUI() != null && applicationApi instanceof MachineControl.Provider;
+        return applicationApi.getGUI() != null;
     }
 
     @Override
@@ -53,8 +56,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
             return;
         }
         if (window == null) {
-            MachineControl control = ((MachineControl.Provider) applicationApi).getMachineControl();
-            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), control, bus, this);
+            FrontPanel panel = new FrontPanel(applicationApi.getGUI(), applicationApi.getMachineControl(), bus, this);
             window = new DialogBase(parent, getTitle(), false) {
                 {
                     setDefaultCloseOperation(HIDE_ON_CLOSE);

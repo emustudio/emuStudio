@@ -301,8 +301,8 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("floppy.dsk"), disk);
         normal("--computer-name", z80 ? ALTAIR_Z80 : ALTAIR, "--input-file", "altair.asm",
                 "--set", file("device:adm3A-terminal.outputFileName", "console.out"),
-                "--set", file("device:88-ptr-ptp.readerFileName", "reader.tape"),
-                "--set", file("device:88-ptr-ptp.punchFileName", "punch.tape"),
+                "--set", file("device:88-ptr-ptp.inputFileName", "reader.tape"),
+                "--set", file("device:88-ptr-ptp.outputFileName", "punch.tape"),
                 "--set", file("device:88-dcdd.image0", "floppy.dsk"));
         assertLoggedDescriptor("CPU", "cpu/" + (z80 ? "z80-cpu.jar" : "8080-cpu.jar"));
         assertLoggedDescriptor("Device", "device/88-dcdd.jar");
@@ -374,13 +374,13 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("word.bin"), new byte[]{(byte) 0xa0, 0, 0, 0});
         normal("--computer-name", SSEM, "--input-file", "result.ssem",
                 "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
-                "--set", file("cpu.snapshotFileName", "result.out"));
+                "--set", file("cpu.outputFileName", "result.out"));
         String snapshot = Files.readString(runDir.resolve("result.out"));
         assertTrue(snapshot, snapshot.startsWith("ACC=0xfffffffb"));
         assertTrue(snapshot, snapshot.lines().anyMatch(line -> line.startsWith("30 * *   *")));
         normal("--computer-name", SSEM, "--set", file("memory.imageName0", "result.bssem"),
                 "--set", file("memory.dataFileName", "word.bin"), "--set", "memory.dataAddress=116",
-                "--set", file("cpu.snapshotFileName", "boot.out"));
+                "--set", file("cpu.outputFileName", "boot.out"));
         assertArrayEquals(read("result.out"), read("boot.out"));
     }
 
@@ -400,10 +400,10 @@ public class PackagedAutomationTest {
         }
         writeSource("controls.txt", "FIRE\n");
         normal("--computer-name", SPACE_INVADERS, "--set", file("memory.imageName0", "probe.bin"),
-                "--set", "memory.imageAddress0=0", "--set", file("device:0.controlsFileName", "controls.txt"),
-                "--set", "device:0.colorOverlay=false", "--set", file("device:0.screenFileName", "frame.png"),
+                "--set", "memory.imageAddress0=0", "--set", file("device:0.inputFileName", "controls.txt"),
+                "--set", "device:0.colorOverlay=false", "--set", file("device:0.screenOutputFileName", "frame.png"),
                 "--set", file("device:0.soundSamplesDirectory", "samples"),
-                "--set", file("device:0.audioFileName", "arcade.pcm"));
+                "--set", file("device:0.audioOutputFileName", "arcade.pcm"));
         BufferedImage frame = ImageIO.read(runDir.resolve("frame.png").toFile());
         assertEquals(224, frame.getWidth());
         assertEquals(256, frame.getHeight());
@@ -441,9 +441,9 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("probe.tap"), new byte[]{3, 0, (byte) 0xff, 0x55, (byte) 0xaa});
         normal("--computer-name", SPECTRUM, "--set", file("device:zxspectrum-bus.rom0FileName", "probe.rom"),
                 "--set", file("device:audiotape-player.inputFileName", "probe.tap"),
-                "--set", file("device:zxspectrum-ula.screenFileName", "probe.scr"),
-                "--set", file("device:zxspectrum-ula.audioFileName", "beeper.pcm"),
-                "--set", file("device:audio-ay3_8910-chip.audioFileName", "probe.pcm"));
+                "--set", file("device:zxspectrum-ula.outputFileName", "probe.scr"),
+                "--set", file("device:zxspectrum-ula.audioOutputFileName", "beeper.pcm"),
+                "--set", file("device:audio-ay3_8910-chip.outputFileName", "probe.pcm"));
         byte[] screen = new byte[6912];
         screen[0] = (byte) 0x81;
         screen[1] = 1;
@@ -459,7 +459,7 @@ public class PackagedAutomationTest {
         System.arraycopy(program, 0, rom, 0, program.length);
         Files.write(runDir.resolve("boot.rom"), rom);
         List<String> options = new ArrayList<>(List.of("--computer-name", model,
-                "--set", file("device:zxspectrum-ula.screenFileName", "model.scr")));
+                    "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
         for (int page = 0; page < romPages; page++) {
             options.addAll(List.of("--set", file("device:zxspectrum-bus.rom" + page + "FileName", "boot.rom")));
         }
@@ -531,8 +531,8 @@ public class PackagedAutomationTest {
                 "--program-location", "32768",
                 "--set", file("device:zxspectrum-bus.rom0FileName", "editor.rom"),
                 "--set", file("device:zxspectrum-bus.rom1FileName", "basic.rom"),
-                "--set", file("device:zxspectrum-ula.screenFileName", "128.scr"),
-                "--set", file("device:audio-ay3_8910-chip.audioFileName", "128.pcm"));
+                "--set", file("device:zxspectrum-ula.outputFileName", "128.scr"),
+                "--set", file("device:audio-ay3_8910-chip.outputFileName", "128.pcm"));
         assertArrayEquals(new byte[]{0x42, 0x40, 0x36}, Arrays.copyOf(read("128.scr"), 3));
         assertPcmSignal("128.pcm");
     }
@@ -541,7 +541,7 @@ public class PackagedAutomationTest {
         byte[] rom = xtFixture("rom", 8192, (byte) 0xff);
         Files.write(runDir.resolve("fixture.rom"), rom);
         Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
-        Files.write(runDir.resolve("keys.bin"), new byte[]{0x1c, (byte) 0x9c});
+        Files.writeString(runDir.resolve("keys.txt"), "\\n");
 
         for (String display : List.of("CGA", "MDA")) {
             checkFloppyBoot(display, "imageFileName");
@@ -586,7 +586,7 @@ public class PackagedAutomationTest {
         normal("--computer-name", IBM_XT, "--input-file", "video.asm",
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", "device:ibm-xt-board.conventionalRamKiB=128",
-                "--set", file("device:pc-video.screenTextFileName", "screen.txt"));
+                "--set", file("device:pc-video.outputFileName", "screen.txt"));
         assertTrue(console(), Files.readString(runDir.resolve("screen.txt")).startsWith("A"));
         assertTrue(Files.isRegularFile(runDir.resolve("video.hex")));
 
@@ -609,7 +609,7 @@ public class PackagedAutomationTest {
             normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
                     "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                     "--set", "device:i8087.enabled=" + enabled,
-                    "--set", file("device:pc-video.screenTextFileName", screen));
+                    "--set", file("device:pc-video.outputFileName", screen));
             assertTrue(console(), Files.readString(runDir.resolve(screen)).startsWith(enabled ? "P" : "A"));
         }
     }
@@ -619,9 +619,9 @@ public class PackagedAutomationTest {
         normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
-                "--set", file("device:ibm-xt-board.keyboardFileName", "keys.bin"),
-                "--set", "device:ibm-xt-board.keyboardDelayMillis=120",
-                "--set", file("device:pc-video.screenTextFileName", output + ".txt"));
+                "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
+                "--set", "device:ibm-xt-board.inputDelayMillis=120",
+                "--set", file("device:pc-video.outputFileName", output + ".txt"));
         List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
         assertEquals("XT POST", screen.get(0));
         assertEquals("FLOPPY BOOT!", screen.get(1));
@@ -679,7 +679,7 @@ public class PackagedAutomationTest {
                 "--set", "device:pc-disk.readOnly" + driveSuffix + "=" + writeProtected,
                 "--set", file("device:pc-disk.imageFileName" + otherSuffix, "other.img"),
                 "--set", "device:pc-disk.readOnly" + otherSuffix + "=true",
-                "--set", file("device:pc-video.screenTextFileName", screen));
+                "--set", file("device:pc-video.outputFileName", screen));
     }
 
     private byte[] xtFixture(String name, int size, byte fill) throws Exception {

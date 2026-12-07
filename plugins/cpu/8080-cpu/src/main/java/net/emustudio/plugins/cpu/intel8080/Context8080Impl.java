@@ -3,13 +3,12 @@
 package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
-import net.emustudio.plugins.cpu.intel8080.api.Bus8080;
 import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 @ThreadSafe
-public class Context8080Impl extends AbstractCpuPortContext implements Bus8080 {
+public class Context8080Impl extends AbstractCpuPortContext {
 
     final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
 
@@ -34,6 +33,11 @@ public class Context8080Impl extends AbstractCpuPortContext implements Bus8080 {
 
     public void setCpu(EmulatorEngine cpu) {
         this.cpu = cpu;
+    }
+
+    @Override
+    public boolean isFrontPanelSupported() {
+        return true;
     }
 
     @Override
@@ -71,9 +75,9 @@ public class Context8080Impl extends AbstractCpuPortContext implements Bus8080 {
     }
 
     @Override
-    public void clearDevices() {
+    public void detachAllDevices() {
         LOGGER.info("Detaching all devices from CPU");
-        super.clearDevices();
+        super.detachAllDevices();
     }
 
     @Override

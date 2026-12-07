@@ -10,6 +10,7 @@ import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.ui.components.DialogBase;
 import org.slf4j.Logger;
@@ -33,6 +34,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import static net.emustudio.application.Resources.getVersion;
+import static net.emustudio.application.settings.ConfigFiles.getAbsolutePluginPath;
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
 
 public class OpenComputerDialog extends DialogBase {
@@ -209,6 +211,11 @@ public class OpenComputerDialog extends DialogBase {
         configurationPanel.removeAll();
         Optional.ofNullable(lstConfig.getSelectedValue()).ifPresentOrElse(computer -> {
             Schema schema = new Schema(computer, appSettings);
+            for (var element : schema.getAllElements()) {
+                var type = element.getPluginType();
+                var plugin = PluginCatalog.inspect(getAbsolutePluginPath(element.getPluginFileName(), type), type);
+                element.setDescriptorTitle(plugin.title(), plugin.descriptor().isEmpty());
+            }
             preview.setSchema(schema);
             computer.getCPU().ifPresent(plugin -> addPluginConfiguration("CPU", plugin));
             computer.getMemory().ifPresent(plugin -> addPluginConfiguration("Memory", plugin));

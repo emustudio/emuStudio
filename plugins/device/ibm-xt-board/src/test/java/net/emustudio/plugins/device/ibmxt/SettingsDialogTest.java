@@ -45,7 +45,7 @@ public class SettingsDialogTest {
     public void createGuiFixture() {
         assumeFalse(GraphicsEnvironment.isHeadless());
         expect(gui.panel(anyString(), anyString(), anyString())).andStubAnswer(JPanel::new);
-        expect(gui.section(eq("System BIOS"), anyString(), anyString(), anyString())).andStubAnswer(JPanel::new);
+        expect(gui.section(eq("System"), anyString(), anyString(), anyString())).andStubAnswer(JPanel::new);
         expect(gui.section(eq("Redirect input"), anyString(), anyString(), anyString())).andStubAnswer(JPanel::new);
         expect(gui.label(anyString())).andStubAnswer(() -> new JLabel((String) getCurrentArgument(0)));
         expect(gui.textField(anyString(), anyInt())).andStubAnswer(() ->
@@ -70,7 +70,7 @@ public class SettingsDialogTest {
             assertEquals(2500, spinner().getValue());
             assertEquals("Save", dialog.getRootPane().getDefaultButton().getText());
             field(BIOS_LABEL).setText("other.rom");
-            field(KEYBOARD_LABEL).setText("keys.raw");
+            field(KEYBOARD_LABEL).setText("keys.txt");
             spinner().setValue(800);
 
             button("Cancel").doClick();
@@ -82,14 +82,15 @@ public class SettingsDialogTest {
     @Test
     public void savesTrimmedPathsAndCommitsTypedDelay() throws Exception {
         Path bios = createBios();
-        Path keys = files.newFile("keys.raw").toPath();
+        Path keys = Files.writeString(files.newFile("keys.txt").toPath(), "TEST\\n");
         settings.set("firmwareFileName", bios.toString());
-        settings.set("keyboardFileName", keys.toString());
-        settings.set("keyboardDelayMillis", 350);
+        settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, XtMemory.DEFAULT_RAM_KIB);
+        settings.set("inputFileName", keys.toString());
+        settings.set("inputDelayMillis", 350);
 
-        openWithSettings("saved.rom", "saved.raw", 700, () -> {
+        openWithSettings("saved.rom", "saved.txt", 700, () -> {
             assertEquals("saved.rom", field(BIOS_LABEL).getText());
-            assertEquals("saved.raw", field(KEYBOARD_LABEL).getText());
+            assertEquals("saved.txt", field(KEYBOARD_LABEL).getText());
             assertEquals(700, spinner().getValue());
             field(BIOS_LABEL).setText(" " + bios + " ");
             field(KEYBOARD_LABEL).setText(" " + keys + " ");
@@ -105,10 +106,11 @@ public class SettingsDialogTest {
     public void acceptsAnEmptyKeyboardFileAndZeroDelay() throws Exception {
         Path bios = createBios();
         settings.set("firmwareFileName", bios.toString());
-        settings.set("keyboardFileName", "");
-        settings.set("keyboardDelayMillis", 0);
+        settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, XtMemory.DEFAULT_RAM_KIB);
+        settings.set("inputFileName", "");
+        settings.set("inputDelayMillis", 0);
 
-        openWithSettings(bios.toString(), "saved.raw", 2500, () -> {
+        openWithSettings(bios.toString(), "saved.txt", 2500, () -> {
             field(KEYBOARD_LABEL).setText("   ");
             delayText().setText("0");
 
@@ -121,19 +123,19 @@ public class SettingsDialogTest {
     @Test
     public void browseUpdatesOnlyItsFieldAndCancelPreservesTheSelection() throws Exception {
         Path bios = Path.of("selected.rom");
-        Path keys = Path.of("selected.raw");
+        Path keys = Path.of("selected.txt");
         String chooseBios = "Select a BIOS ROM";
         String chooseKeys = "Select input file";
         expect(dialogs.chooseFile(chooseBios, "Select", null, false,
                 List.of(new FileType("ROM images", "bin", "rom")))).andReturn(Optional.of(bios));
         expect(dialogs.chooseFile(chooseKeys, "Select", null, false,
-                List.of(new FileType("Scan-code files", "bin", "raw"))))
+                List.of(new FileType("Text files", "txt"))))
                 .andReturn(Optional.of(keys)).andReturn(Optional.empty());
 
-        openWithSettings("saved.rom", "saved.raw", 700, () -> {
+        openWithSettings("saved.rom", "saved.txt", 700, () -> {
             button(chooseBios).doClick();
             assertEquals(bios.toString(), field(BIOS_LABEL).getText());
-            assertEquals("saved.raw", field(KEYBOARD_LABEL).getText());
+            assertEquals("saved.txt", field(KEYBOARD_LABEL).getText());
             button(chooseKeys).doClick();
             assertEquals(keys.toString(), field(KEYBOARD_LABEL).getText());
             button(chooseKeys).doClick();
@@ -160,10 +162,22 @@ public class SettingsDialogTest {
         dialogs.showError("Input file is missing", TITLE);
         expectLastCall().times(2);
 
-        openWithSettings(bios.toString(), directory.resolve("missing.raw").toString(), 700, () -> {
+        openWithSettings(bios.toString(), directory.resolve("missing.txt").toString(), 700, () -> {
             save();
             assertTrue(dialog.isDisplayable());
             field(KEYBOARD_LABEL).setText(directory.toString());
+            save();
+            assertTrue(dialog.isDisplayable());
+        });
+    }
+
+    @Test
+    public void rejectsMalformedInputWithoutSavingOrClosing() throws Exception {
+        Path bios = createBios();
+        Path keys = Files.writeString(files.newFile("keys.txt").toPath(), "a\\q");
+        dialogs.showError(keys + " at character 2 - unknown escape \\q", TITLE);
+
+        openWithSettings(bios.toString(), keys.toString(), 700, () -> {
             save();
             assertTrue(dialog.isDisplayable());
         });
@@ -200,8 +214,9 @@ public class SettingsDialogTest {
 
     private void openWithSettings(String bios, String keyboard, Integer delay, Runnable check) throws Exception {
         expect(settings.getString("firmwareFileName")).andReturn(Optional.ofNullable(bios));
-        expect(settings.getString("keyboardFileName")).andReturn(Optional.ofNullable(keyboard));
-        expect(settings.getInt("keyboardDelayMillis")).andReturn(Optional.ofNullable(delay));
+        expect(settings.getString("inputFileName")).andReturn(Optional.ofNullable(keyboard));
+        expect(settings.getInt(DeviceImpl.CONVENTIONAL_RAM_KIB)).andReturn(Optional.empty());
+        expect(settings.getInt("inputDelayMillis")).andReturn(Optional.ofNullable(delay));
         replay(settings, dialogs);
         SwingUtilities.invokeAndWait(() -> {
             dialog = new SettingsDialog(null, gui, dialogs, settings);

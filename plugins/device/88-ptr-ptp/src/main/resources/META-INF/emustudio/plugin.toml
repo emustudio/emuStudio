@@ -17,5 +17,5 @@ interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 index = -1
 
 [settings]
-punchFileName = { label = "Punch tape image", type = "string" }
-readerFileName = { label = "Reader tape image", type = "string" }
+inputFileName = { label = "Reader tape image", type = "string" }
+outputFileName = { label = "Punch tape image", type = "string" }
