@@ -13,6 +13,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
+import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -32,6 +33,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String INPUT_FILE_NAME = "inputFileName";
     static final String INPUT_DELAY_MILLIS = "inputDelayMillis";
 
+    private final XtExpansionPorts expansionPorts = new XtExpansionPorts();
     private final XtMemory memory = new XtMemory();
     private Context8086 cpu;
     private final XtNmi nmi = new XtNmi(() -> cpu.signalNonMaskableInterrupt());
@@ -44,6 +46,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         super(id, api, settings);
         api.getContextPool().register(id, memory, MemoryContext.class);
         api.getContextPool().register(id, nmi, XtCheckContext.class);
+        api.getContextPool().register(id, expansionPorts, XtExpansionContext.class);
     }
 
     @Override
@@ -61,7 +64,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             byte[] optionRom = fixed.optionRom();
             VideoContext video = pool.get(pluginID, VideoContext.class);
             memory.attach(backing, video, firmware, optionRom);
-            board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0, nmi);
+            board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0, nmi, expansionPorts);
             board.connectCoprocessor(findCoprocessor(pool), memory);
             configureRam(ramKiB);
             if (isGuiSupported()) {

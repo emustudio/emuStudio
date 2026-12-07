@@ -13,6 +13,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
+import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
@@ -383,6 +384,7 @@ public class DeviceImplTest {
         expect(api.getGUI()).andStubReturn(gui);
         pool.register(eq(PLUGIN_ID), capture(registered), eq(MemoryContext.class));
         pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
+        pool.register(eq(PLUGIN_ID), isA(XtExpansionContext.class), eq(XtExpansionContext.class));
         expect(settings.getString("firmwareFileName")).andStubAnswer(() -> Optional.ofNullable(biosSetting));
         expect(settings.getString("inputFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
         expect(settings.getInt("inputDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));

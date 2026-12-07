@@ -100,7 +100,10 @@ public class SettingsDialog extends DialogBase {
     }
 
     private void btnSaveActionPerformed(java.awt.event.ActionEvent evt) {
-        if (txtInputFile.getText().trim().equals(txtOutputFile.getText().trim())) {
+        String inputFile = txtInputFile.getText().trim();
+        String outputFile = txtOutputFile.getText().trim();
+        if (!inputFile.isEmpty() && !outputFile.isEmpty()
+                && Path.of(inputFile).toAbsolutePath().normalize().equals(Path.of(outputFile).toAbsolutePath().normalize())) {
             dialogs.showError("Input and output file names cannot point to the same file", "VT100-terminal settings");
             txtInputFile.grabFocus();
             return;
@@ -124,8 +127,8 @@ public class SettingsDialog extends DialogBase {
             return;
         }
 
-        settings.setInputPath(Path.of(txtInputFile.getText()));
-        settings.setOutputPath(Path.of(txtOutputFile.getText()));
+        settings.setInputPath(Path.of(inputFile));
+        settings.setOutputPath(Path.of(outputFile));
         settings.setInputReadDelayMillis((Integer) spnInputDelay.getValue());
         settings.setSize(columns, rows);
         settings.write();

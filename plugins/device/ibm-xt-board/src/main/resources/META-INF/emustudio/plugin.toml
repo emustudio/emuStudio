@@ -17,6 +17,10 @@ cellType = "java.lang.Byte"
 interface = "net.emustudio.plugins.device.ibmxt.api.XtCheckContext"
 index = 0
 
+[[provides]]
+interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
+index = 0
+
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = -1

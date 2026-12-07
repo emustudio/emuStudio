@@ -14,7 +14,6 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.PluginDescriptor;
-import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -25,10 +24,12 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.awt.event.*;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public class EmulatorPanel extends JPanel {
     private static final int SIDEBAR_SECONDARY_MIN_HEIGHT = 110;
@@ -175,16 +176,21 @@ public class EmulatorPanel extends JPanel {
         lstDevices.getAccessibleContext().setAccessibleName("Peripheral devices");
         lstDevices.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         lstDevices.setModel(new AbstractListModel<>() {
-            private final List<Device> devices = computer.getDevices();
+            private final List<String> titles = computer.getDevices().stream()
+                    .map(device -> computer.getPluginDescriptor(device).map(PluginDescriptor::title).orElse(""))
+                    .collect(Collectors.toList());
 
             @Override
             public int getSize() {
-                return devices.size();
+                return titles.size();
             }
 
             @Override
             public String getElementAt(int index) {
-                return computer.getPluginDescriptor(devices.get(index)).map(PluginDescriptor::title).orElse("");
+                String title = titles.get(index);
+                if (Collections.frequency(titles, title) < 2) return title;
+                String name = computer.getComputerConfig().getDevices().get(index).getPluginName();
+                return title + " (" + name + ")";
             }
         });
         lstDevices.addListSelectionListener(listSelectionEvent -> {

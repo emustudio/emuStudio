@@ -49,7 +49,7 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         fillWithSpaces();
         this.vt100 = new Vt100StateMachine(this);
 
-        if (!settings.isGuiSupported()) {
+        if (!settings.isGuiSupported() && !settings.getOutputPath().toString().isBlank()) {
             try {
                 this.outputStream = Files.newOutputStream(settings.getOutputPath());
             } catch (IOException e) {

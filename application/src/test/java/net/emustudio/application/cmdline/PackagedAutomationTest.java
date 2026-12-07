@@ -713,6 +713,69 @@ public class PackagedAutomationTest {
         }
     }
 
+    @Test
+    public void ibmXtProbesAndExercisesBothComPortsAndAllThreePrinterPorts() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        Files.write(runDir.resolve("serial.in"), new byte[]{(byte) 0xe1});
+        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-io.asm")) {
+            Files.copy(source, runDir.resolve("diagnostic.asm"));
+        }
+
+        normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
+                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", file("device:pc-video.display", "MDA"),
+                "--set", file("device:pc-video.outputFileName", "io-enabled.txt"),
+                "--set", file("device:pc-serial-com1.mode", "FILES"),
+                "--set", file("device:pc-serial-com1.inputFileName", "serial.in"),
+                "--set", file("device:pc-serial-com1.outputFileName", "serial.out"),
+                "--set", file("device:pc-serial-com2.mode", "LOOPBACK"),
+                "--set", file("device:pc-parallel.captureFile3bc", "3bc.out"),
+                "--set", file("device:pc-parallel.captureFile378", "378.out"),
+                "--set", file("device:pc-parallel.captureFile278", "278.out"));
+
+        assertTrue(console(), Files.readString(runDir.resolve("io-enabled.txt")).startsWith("P"));
+        assertArrayEquals(new byte[]{(byte) 0xff}, read("serial.out"));
+        assertArrayEquals(new byte[]{0x00}, read("3bc.out"));
+        assertArrayEquals(new byte[]{(byte) 0xff}, read("378.out"));
+        assertArrayEquals(new byte[]{(byte) 0x81}, read("278.out"));
+    }
+
+    @Test
+    public void ibmXtLeavesDisabledSerialAndPrinterPortsUndrivenAndStillBoots() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        Files.writeString(runDir.resolve("keys.txt"), "\\n");
+        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-io.asm")) {
+            Files.copy(source, runDir.resolve("diagnostic.asm"));
+        }
+        List<String> options = List.of("--computer-name", IBM_XT,
+                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", file("device:pc-video.display", "MDA"),
+                "--set", "device:pc-serial-com1.enabled=false",
+                "--set", "device:pc-serial-com2.enabled=false",
+                "--set", "device:pc-parallel.enabled3bc=false",
+                "--set", "device:pc-parallel.enabled378=false",
+                "--set", "device:pc-parallel.enabled278=false");
+
+        var diagnostic = new ArrayList<>(options);
+        diagnostic.addAll(List.of("--input-file", "diagnostic.asm",
+                "--set", file("device:pc-video.outputFileName", "io-disabled.txt")));
+        normal(diagnostic.toArray(new String[0]));
+
+        assertTrue(console(), Files.readString(runDir.resolve("io-disabled.txt")).startsWith("A"));
+
+        var boot = new ArrayList<>(options);
+        boot.addAll(List.of("--set", file("device:pc-video.outputFileName", "boot-disabled.txt"),
+                "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
+                "--set", "device:ibm-xt-board.inputDelayMillis=120",
+                "--set", file("device:pc-floppy.imageFileName", "fixture.img")));
+        normal(boot.toArray(new String[0]));
+
+        List<String> screen = Files.readAllLines(runDir.resolve("boot-disabled.txt"));
+        assertEquals("XT POST", screen.get(0));
+        assertEquals("FLOPPY BOOT!", screen.get(1));
+    }
+
     private void checkFloppyBoot(String display, String imageKey) throws Exception {
         String output = display + "-" + imageKey;
         normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
