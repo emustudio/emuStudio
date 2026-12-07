@@ -33,11 +33,11 @@ public class MemoryImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", memory.getVersion());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", memory.getCopyright());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().copyright());
     }
 }

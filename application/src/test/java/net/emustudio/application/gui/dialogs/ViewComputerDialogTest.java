@@ -114,10 +114,15 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
 
     private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
             String type, String title, String version, String copyright, String url) throws IOException {
+        return descriptor(type, title, version, copyright, url, title + " purpose");
+    }
+
+    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
+            String type, String title, String version, String copyright, String url, String description) throws IOException {
         return net.emustudio.emulib.plugin.PluginDescriptor.parse(new java.io.StringReader(
                 "pluginClass = \"example.Root\"\ntype = \"" + type + "\"\ntitle = \"" + title
                         + "\"\nversion = \"" + version + "\"\ncopyright = \"" + copyright + "\"\ndescription = \""
-                        + title + " purpose\"\ndocumentationUrl = \"" + url + "\""));
+                        + description.replace("\n", "\\n") + "\"\ndocumentationUrl = \"" + url + "\""));
     }
 
     @Test
@@ -184,7 +189,8 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
         try (ComputerConfig computerConfig = createComputerConfig()) {
             DialogFixture fixture = createFixture(computerConfig);
             Device device = fixture.computer.getDevices().get(0);
-            when(device.getDocumentationUrl()).thenReturn(DEVICE_DOCS);
+            when(fixture.computer.getPluginDescriptor(device)).thenReturn(Optional.of(
+                    descriptor("device", "Terminal", "2.0", "Device copyright", DEVICE_DOCS, DEVICE_DESCRIPTION)));
             EmuStudioGui gui = spy(new EmuStudioGui());
             doNothing().when(gui).openWebPage(any(), anyString(), anyString());
             ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings, gui);
@@ -199,7 +205,9 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             triggerButton(documentation);
             verify(gui).openWebPage(dialog, "User documentation", DEVICE_DOCS);
 
-            when(device.getDescription()).thenReturn(DEVICE_DESCRIPTION + "\nMore about the device.");
+            when(fixture.computer.getPluginDescriptor(device)).thenReturn(Optional.of(
+                    descriptor("device", "Terminal", "2.0", "Device copyright", DEVICE_DOCS,
+                            DEVICE_DESCRIPTION + "\nMore about the device.")));
             triggerButton(findToggleButtonByTooltip(dialog, "CPU information"));
             triggerButton(findToggleButtonByTooltip(dialog, "Devices information"));
             assertTrue(onEdt(documentation::isVisible));
@@ -212,8 +220,10 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
     public void descriptionUsesNaturalShortHeightAndScrollsLongContent() throws Exception {
         try (ComputerConfig computerConfig = createComputerConfig()) {
             DialogFixture fixture = createFixture(computerConfig);
-            when(fixture.computer.getDevices().get(0).getDescription()).thenReturn(
-                    "Long plugin description with enough words to wrap across the available width. ".repeat(200));
+            Device device = fixture.computer.getDevices().get(0);
+            when(fixture.computer.getPluginDescriptor(device)).thenReturn(Optional.of(
+                    descriptor("device", "Terminal", "2.0", "Device copyright", "",
+                            "Long plugin description with enough words to wrap across the available width. ".repeat(200))));
             ViewComputerDialog dialog = createDialog(fixture.computer, fixture.appSettings);
             showDialog(dialog);
             JTextArea description = findComponent(dialog, JTextArea.class, area -> true);
@@ -259,25 +269,14 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
         });
     }
 
-    private DialogFixture createFixture(ComputerConfig computerConfig) {
+    private DialogFixture createFixture(ComputerConfig computerConfig) throws IOException {
         AppSettings appSettings = new AppSettings(Config.inMemory(), false);
 
         computerConfig.setCPU(pluginConfig("cpu", PLUGIN_TYPE.CPU, "cpu.jar", 10, 10));
         computerConfig.setDevices(List.of(pluginConfig("device", PLUGIN_TYPE.DEVICE, "device.jar", 40, 40)));
 
         CPU cpu = mockCpu();
-        when(cpu.getTitle()).thenReturn("Z80 CPU");
-        when(cpu.getVersion()).thenReturn("1.0");
-        when(cpu.getCopyright()).thenReturn("CPU copyright");
-        when(cpu.getDescription()).thenReturn("CPU description");
-        when(cpu.getDocumentationUrl()).thenReturn(CPU_DOCS);
-
         Device device = mock(Device.class);
-        when(device.getTitle()).thenReturn("Terminal");
-        when(device.getVersion()).thenReturn("2.0");
-        when(device.getCopyright()).thenReturn("Device copyright");
-        when(device.getDescription()).thenReturn(DEVICE_DESCRIPTION);
-        when(device.getDocumentationUrl()).thenReturn("");
 
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.getComputerConfig()).thenReturn(computerConfig);
@@ -285,6 +284,10 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
         when(computer.getMemory()).thenReturn(Optional.empty());
         when(computer.getDevices()).thenReturn(List.of(device));
+        when(computer.getPluginDescriptor(cpu)).thenReturn(Optional.of(
+                descriptor("cpu", "Z80 CPU", "1.0", "CPU copyright", CPU_DOCS, "CPU description")));
+        when(computer.getPluginDescriptor(device)).thenReturn(Optional.of(
+                descriptor("device", "Terminal", "2.0", "Device copyright", "", DEVICE_DESCRIPTION)));
 
         return new DialogFixture(computer, appSettings);
     }

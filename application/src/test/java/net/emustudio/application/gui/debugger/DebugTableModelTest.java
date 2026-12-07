@@ -29,7 +29,7 @@ public class DebugTableModelTest {
         when(TestCpu.context(cpu).getInstructionLocation()).thenReturn(pc);
         when(((Debugging) cpu).observe(any(), any(Debugging.Capture.class))).thenReturn(() -> {});
         when(cpu.getDecoder()).thenReturn(address -> DecodedInstruction.of(address, 1, "NOP", "00"));
-        DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), null, null);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
         sessions.add(session);
         return session;
     }

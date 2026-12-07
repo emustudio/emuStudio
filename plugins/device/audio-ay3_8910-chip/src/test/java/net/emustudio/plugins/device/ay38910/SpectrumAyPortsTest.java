@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.cmdline.Utils;
 import net.emustudio.application.gui.AbstractSwingTest;
@@ -205,7 +206,8 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     }
 
     private JDialog openAySettings(VirtualComputer machine) {
-        Device ay = machine.getDevices().stream().filter(device -> device.getTitle().equals("AY-3-8910"))
+        Device ay = machine.getDevices().stream().filter(device -> machine.getPluginDescriptor(device)
+                .map(PluginDescriptor::title).filter("AY-3-8910"::equals).isPresent())
                 .findFirst().orElseThrow();
         SwingUtilities.invokeLater(() -> ay.showSettings(null));
         return waitForWindow(JDialog.class, window -> window.getTitle().equals("AY-3-8910 Settings"));

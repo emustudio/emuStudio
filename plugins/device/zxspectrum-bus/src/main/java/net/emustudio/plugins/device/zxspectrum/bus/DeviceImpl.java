@@ -65,10 +65,4 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         return true;
     }
 
-    @Override
-    public String getDescription() {
-        return "Connects the CPU, memory, and peripherals for the " + bus.getProfile().displayName + ". "
-                + "It routes memory and port accesses and emulates bus contention and floating-bus reads.";
-    }
-
 }

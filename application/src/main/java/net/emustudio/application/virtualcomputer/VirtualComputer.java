@@ -229,11 +229,12 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             }
             CPU cpu = getCPU().orElse(null);
             Memory memory = getMemory().orElse(null);
+            String cpuTitle = getPluginDescriptor(cpu).map(PluginDescriptor::title).orElse("CPU");
             CPUContext cpuContext = null;
             if (cpu != null) {
                 long cpuId = pluginId(cpu);
                 cpuContext = contextPool.findOwned(cpuId, CPUContext.class).orElseThrow(() ->
-                        new ContextNotFoundException("Configured CPU " + cpu.getTitle() + " has no CPUContext"));
+                        new ContextNotFoundException("Configured CPU " + cpuTitle + " has no CPUContext"));
                 try {
                     // Follow the CPU's configured memory connection, including any intervening bus.
                     inspectionMemory = contextPool.get(cpuId, MemoryContext.class);
@@ -246,7 +247,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             }
             controller = new EmulationController(cpu, cpuContext, memory, getDevices(), getCompiler().orElse(null));
             if (cpu != null) {
-                debugger = new DebuggerSession(cpu, cpuContext, inspectionMemory,
+                debugger = new DebuggerSession(cpu, cpuTitle, cpuContext, inspectionMemory,
                         computerConfig.getConfig(), annotations);
                 controller.attachDebugger(debugger);
             }

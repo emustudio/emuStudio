@@ -46,9 +46,4 @@ final class CompilerStub implements Compiler {
     public List<FileType> getSourceFileTypes() {
         return fileTypes;
     }
-
-    @Override
-    public String getTitle() {
-        return "test";
-    }
 }

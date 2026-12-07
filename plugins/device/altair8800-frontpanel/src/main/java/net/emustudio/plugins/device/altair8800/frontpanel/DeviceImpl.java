@@ -57,7 +57,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
         }
         if (window == null) {
             FrontPanel panel = new FrontPanel(applicationApi.getGUI(), applicationApi.getMachineControl(), bus, this);
-            window = new DialogBase(parent, getTitle(), false) {
+            String title = getPluginDescriptor().title();
+            window = new DialogBase(parent, title, false) {
                 {
                     setDefaultCloseOperation(HIDE_ON_CLOSE);
                     buildContent();

@@ -47,9 +47,9 @@ public class MemoryImplTest {
 
     @Test
     public void metadataIsAvailable() {
-        assertNotEquals("(unknown)", memory.getVersion());
-        assertNotEquals("(unknown)", memory.getCopyright());
-        assertFalse(memory.getDescription().isEmpty());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().version());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().copyright());
+        assertFalse(memory.getPluginDescriptor().description().isEmpty());
     }
 
     @Test

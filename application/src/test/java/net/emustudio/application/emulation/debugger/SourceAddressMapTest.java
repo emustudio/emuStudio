@@ -544,7 +544,7 @@ public class SourceAddressMapTest {
     private static DebuggerSession session(int size, MemoryAnnotations annotations) throws IOException {
         CPU cpu = net.emustudio.application.TestCpu.mockCpu();
         when(cpu.getAddressSpaceSize()).thenReturn(size);
-        DebuggerSession session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), null, null, annotations);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, annotations);
         SESSIONS.add(session);
         return session;
     }
