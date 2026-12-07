@@ -2,3 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
+
+dependencies {
+  testImplementation libs.migLayout
+}

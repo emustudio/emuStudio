@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
+import com.electronwill.nightconfig.toml.TomlParser;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.PluginContext;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.Test;
@@ -36,6 +38,33 @@ public class ContextResolverTest {
                 (from, to) -> from.equals("consumer") && to.equals("second"));
         assertSame(second, accessible.lookup("consumer", lookup).provider);
         assertEquals(MATCH, accessible.lookup("consumer", lookup).status);
+    }
+
+    @Test
+    public void explicitBindingUsesTheProvidersLocalIndex() throws Exception {
+        var bound = node("bound", entry("provides", CPU8080, 0));
+        var other = node("other", entry("provides", CPU8080, 0));
+        var lookup = requirement(CPU8080, 1, "");
+        var connection = binding(true, 0);
+        var resolver = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(connection));
+
+        assertEquals(MATCH, resolver.lookup("consumer", lookup).status);
+        assertSame(bound, resolver.lookup("consumer", lookup).provider);
+        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, other).status);
+
+        var wrongDirection = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(binding(false, 0)));
+        assertEquals(MISMATCH, wrongDirection.lookup("consumer", lookup).status);
+        var missingIndex = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(binding(true, 1)));
+        assertEquals(MISMATCH, missingIndex.lookup("consumer", lookup).status);
+        var duplicate = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(connection, connection));
+        assertEquals(MISMATCH, duplicate.lookup("consumer", lookup).status);
+    }
+
+    private static PluginConnection binding(boolean bidirectional, int providerIndex) {
+        return new PluginConnection(new TomlParser().parse(new StringReader(
+                "from = \"bound\"\nto = \"consumer\"\nbidirectional = " + bidirectional + "\n"
+                        + "[[context_bindings]]\nrequester = \"to\"\ninterface = \"" + CPU8080 + "\"\n"
+                        + "required_index = 1\nprovided_index = " + providerIndex)));
     }
 
     @Test

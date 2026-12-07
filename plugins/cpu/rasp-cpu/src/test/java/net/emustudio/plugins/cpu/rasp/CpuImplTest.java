@@ -79,18 +79,18 @@ public class CpuImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", cpu.getVersion());
+        assertNotEquals("(unknown)", cpu.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", cpu.getCopyright());
+        assertNotEquals("(unknown)", cpu.getPluginDescriptor().copyright());
     }
 
     @Test
     public void testGetDescription() {
-        assertNotNull(cpu.getDescription());
-        assertFalse(cpu.getDescription().isEmpty());
+        assertNotNull(cpu.getPluginDescriptor().description());
+        assertFalse(cpu.getPluginDescriptor().description().isEmpty());
     }
 
     @Test

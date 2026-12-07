@@ -74,6 +74,129 @@ public class ZxSpectrumBusImplTest {
     }
 
     @Test
+    public void sinclair128PagesRomRamAndScreenIndependentlyAndLocksUntilReset() {
+        ModelProfile profile = ModelProfile.ZX_SPECTRUM_128K;
+        TestEnvironment env = newTestEnvironment(profile);
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl(profile);
+        byte[][] rom = new byte[2][0x4000];
+        rom[0][0] = 0x10;
+        rom[1][0] = 0x20;
+        bus.initialize(env.cpu, env.memory, rom);
+        DeviceContext<Integer, Integer> paging = env.cpuPortDispatchers.get(0xFD);
+
+        assertEquals(0x10, bus.peek(0).intValue());
+        bus.write(0, (byte) 0x70);
+        assertEquals(0x10, bus.peek(0).intValue());
+        bus.write(0x4000, (byte) 0x15);
+        bus.write(0x8000, (byte) 0x12);
+        bus.write(0xC000, (byte) 0x10);
+        paging.writeData(0x7FFD, 0x10 | 5);
+        assertEquals(0x20, bus.peek(0).intValue());
+        assertEquals(0x15, bus.peek(0xC000).intValue());
+        assertEquals(0x12, bus.peek(0x8000).intValue());
+
+        paging.writeData(0x3FFD, 0x18 | 7); // A15 and A1 are both low.
+        bus.write(0xC000, (byte) 0x17);
+        assertEquals(0x15, bus.peek(0x4000).intValue());
+        assertEquals(0x17, bus.readScreenMemory(0x4000));
+        paging.writeData(0x7FFD, 0x20 | 2);
+        paging.writeData(0x7FFD, 7);
+        assertEquals(0x10, bus.peek(0).intValue());
+        assertEquals(0x12, bus.peek(0xC000).intValue());
+        assertEquals(0x15, bus.readScreenMemory(0x4000));
+        bus.reset();
+        assertEquals(0x10, bus.peek(0xC000).intValue());
+        paging.writeData(0x7FFD, 7);
+        assertEquals(0x17, bus.peek(0xC000).intValue());
+        verify(env.cpu, env.memory);
+    }
+
+    @Test
+    public void sinclair128ContentionFollowsTheMappedBankAndFrame() {
+        ModelProfile profile = ModelProfile.ZX_SPECTRUM_128K;
+        TestEnvironment env = newTestEnvironment(profile);
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl(profile);
+        bus.initialize(env.cpu, env.memory, new byte[2][0x4000]);
+
+        assertEquals(70908, profile.displayFrameTstates);
+        assertEquals(36, profile.interruptTstates);
+        bus.passedCycles(profile.displayFrameTstates + profile.firstContendedTstate);
+        bus.read(0xC000);
+        bus.read(0x8000);
+        assertEquals(0, env.addedCycles.get());
+        bus.read(0x4000);
+        assertEquals(6, env.addedCycles.get());
+
+        bus.reset();
+        env.cpuPortDispatchers.get(0xFD).writeData(0x7FFD, 3);
+        bus.passedCycles(profile.firstContendedTstate);
+        bus.read(0xC000);
+        assertEquals(12, env.addedCycles.get());
+        verify(env.cpu, env.memory);
+    }
+
+    @Test
+    public void amstradPagesAllFourRomsAndMapsRamIntoTheRomWindow() {
+        ModelProfile profile = ModelProfile.ZX_SPECTRUM_PLUS_3;
+        TestEnvironment env = newTestEnvironment(profile);
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl(profile);
+        byte[][] rom = new byte[4][0x4000];
+        for (int page = 0; page < rom.length; page++) {
+            rom[page][0] = (byte) (0x10 + page);
+        }
+        bus.initialize(env.cpu, env.memory, rom);
+        DeviceContext<Integer, Integer> paging = env.cpuPortDispatchers.get(0xFD);
+
+        assertEquals(0x10, bus.peek(0).intValue());
+        paging.writeData(0x7FFD, 0x10);
+        assertEquals(0x11, bus.peek(0).intValue());
+        paging.writeData(0x1FFD, 4);
+        assertEquals(0x13, bus.peek(0).intValue());
+        paging.writeData(0x7FFD, 4);
+        assertEquals(0x12, bus.peek(0).intValue());
+        bus.write(0xC000, (byte) 0x44);
+        paging.writeData(0x1FFD, 3);
+        assertEquals(0x44, bus.peek(0).intValue());
+        bus.write(0, (byte) 0x45);
+        paging.writeData(0x7FFD, 0x20 | 4);
+        paging.writeData(0x1FFD, 0);
+        assertEquals(0x45, bus.peek(0).intValue());
+        assertEquals(0xFE, paging.readData(0x0FFD).intValue());
+        bus.reset();
+        assertEquals(0x10, bus.peek(0).intValue());
+        verify(env.cpu, env.memory);
+    }
+
+    @Test
+    public void gamaParallelPortCSelectsTheUpper32KAndLeavesScreenShared() {
+        ModelProfile profile = ModelProfile.DIDAKTIK_GAMA_89;
+        TestEnvironment env = newTestEnvironment(profile);
+        ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl(profile);
+        bus.initialize(env.cpu, env.memory, new byte[1][0x4000]);
+        DeviceContext<Integer, Integer> control = env.cpuPortDispatchers.get(0x7F);
+
+        control.writeData(0x7F, 0x92); // A and B input, C output.
+        bus.write(0x4000, (byte) 0x15);
+        bus.write(0x8000, (byte) 0x12);
+        bus.write(0xC000, (byte) 0x10);
+        control.writeData(0x7F, 1); // Set PC0.
+        bus.write(0x8000, (byte) 0x16);
+        bus.write(0xC000, (byte) 0x14);
+        assertEquals(0x15, bus.readScreenMemory(0x4000));
+        control.writeData(0x7F, 0); // Clear PC0.
+        assertEquals(0x12, bus.peek(0x8000).intValue());
+        assertEquals(0x10, bus.peek(0xC000).intValue());
+        env.cpuPortDispatchers.get(0x5F).writeData(0x5F, 1);
+        assertEquals(0x16, bus.peek(0x8000).intValue());
+        assertEquals(0x14, bus.peek(0xC000).intValue());
+        bus.setJoystickInput(1, 0x11);
+        assertEquals(0x11, env.cpuPortDispatchers.get(0x1F).readData(0x1F).intValue());
+        bus.setJoystickInput(1, -1);
+        assertEquals(0xFF, env.cpuPortDispatchers.get(0x1F).readData(0x1F).intValue());
+        verify(env.cpu, env.memory);
+    }
+
+    @Test
     public void testSharedReadsCombineBothDevicesOnlyAtTheMatchingAddress() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
@@ -1126,10 +1249,14 @@ public class ZxSpectrumBusImplTest {
     }
 
     private TestEnvironment newTestEnvironment() {
+        return newTestEnvironment(PROFILE);
+    }
+
+    private TestEnvironment newTestEnvironment(ModelProfile profile) {
         TestEnvironment env = new TestEnvironment();
 
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
-        cpu.setInterruptDuration(INTERRUPT_TSTATES);
+        cpu.setInterruptDuration(profile.interruptTstates);
         expectLastCall().once();
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andAnswer(() -> {
             Object[] args = getCurrentArguments();
@@ -1152,7 +1279,12 @@ public class ZxSpectrumBusImplTest {
         }).anyTimes();
 
         MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
-        expect(memory.peek(anyInt())).andAnswer(() -> env.memoryValues.getOrDefault(((Integer) getCurrentArguments()[0]) & 0xFFFF, (byte) 0xFF)).anyTimes();
+        expect(memory.peek(anyInt())).andAnswer(() -> env.memoryValues.getOrDefault((Integer) getCurrentArguments()[0], (byte) 0xFF)).anyTimes();
+        memory.write(anyInt(), anyByte());
+        expectLastCall().andAnswer(() -> {
+            env.memoryValues.put((Integer) getCurrentArguments()[0], (Byte) getCurrentArguments()[1]);
+            return null;
+        }).anyTimes();
         expect(memory.read(anyInt())).andAnswer(() -> {
             int address = ((Integer) getCurrentArguments()[0]) & 0xFFFF;
             Byte value = env.memoryValues.get(address);

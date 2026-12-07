@@ -1,0 +1,11 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+ext.moduleMainClass = 'net.emustudio.plugins.device.zxspectrum.beta128.cmdline.Runner'
+
+dependencies {
+  implementation libs.picocli
+  deviceLib project(":plugins:device:zxspectrum-bus")
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

@@ -615,7 +615,6 @@ public class SourceNavigationTest extends AbstractSwingTest {
             when(memory.getCellTypeClass()).thenReturn(Byte.class);
             when(memory.read(anyInt())).thenReturn((byte) 0);
             when(cpu.getAddressSpaceSize()).thenReturn(32);
-            when(cpu.getTitle()).thenReturn("Source navigation CPU");
             when(cpu.execute()).thenAnswer(call -> {
                 try { new java.util.concurrent.CountDownLatch(1).await(); }
                 catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
@@ -646,7 +645,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 if (opcode >= 0 && opcode < end) tokens.add(new SourceToken(Token.RESERVED, opcode, "nop"));
             }
             when(lexer.analyze(anyString())).thenReturn(tokens);
-            session = new DebuggerSession(cpu, net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
+            session = new DebuggerSession(cpu, "Source navigation CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
             execution = new EmulationController(cpu, session.cpuContext, null, List.of(), compiler);
             execution.attachDebugger(session);
             editor = onEdt(() -> new TabbedEditor(mock(Dialogs.class), compiler));

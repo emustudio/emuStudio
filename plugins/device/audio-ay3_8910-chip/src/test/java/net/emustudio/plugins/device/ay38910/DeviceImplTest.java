@@ -50,20 +50,20 @@ public class DeviceImplTest {
     @Test
     public void testVersionIsKnown() {
         DeviceImpl device = new DeviceImpl(0, createNiceMock(ApplicationApi.class), PluginSettings.UNAVAILABLE);
-        assertNotEquals("(unknown)", device.getVersion());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
         DeviceImpl device = new DeviceImpl(0, createNiceMock(ApplicationApi.class), PluginSettings.UNAVAILABLE);
-        assertNotEquals("(unknown)", device.getCopyright());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 
     @Test
     public void testDescriptionIsPresent() {
         DeviceImpl device = new DeviceImpl(0, createNiceMock(ApplicationApi.class), PluginSettings.UNAVAILABLE);
-        assertNotNull(device.getDescription());
-        assertTrue(!device.getDescription().isEmpty());
+        assertNotNull(device.getPluginDescriptor().description());
+        assertTrue(!device.getPluginDescriptor().description().isEmpty());
     }
 
     @Test

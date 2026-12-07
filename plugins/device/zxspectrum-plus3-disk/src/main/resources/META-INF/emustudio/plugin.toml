@@ -1,0 +1,16 @@
+pluginClass = "net.emustudio.plugins.device.zxspectrum.plus3.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "ZX Spectrum +3 Disk"
+description = "Internal ZX Spectrum +3 floppy drive. Mounts standard and extended DSK images with write protection."
+documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-plus3-disk"
+category = "controller"
+tags = ["storage", "floppy", "zx-spectrum"]
+
+[[requires]]
+interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
+index = -1
+
+[settings]
+imageFileName = { label = "Startup disk image", type = "string", default = "" }

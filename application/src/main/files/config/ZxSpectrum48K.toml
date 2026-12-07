@@ -7,31 +7,8 @@ name = "ZX Spectrum 48K + AY"
 	id = "1e13a25d-fb23-4061-853a-5fe996b03281"
 	type = "MEMORY"
 
-	[MEMORY.settings]
-		#memorySize = 49152
-		banksCount = 1
-		ROMfrom0 = 0
-		# Supply your own 16 KB ROM as 48.rom in the installation directory, or set its path here.
-		imageName0 = "48.rom"
-		imageBank1 = 0
-		imageBank0 = 0
-		commonBoundary = 0
-		imageAddress0 = 0
-		ROMto0 = 16383
+	settings = { memorySize = 49152 }
 
-#       memorySize = 65536
-# ROM areas are stored as pairs ROMfromN and ROMtoN, where N is 0-based counter. There can be multiple rom areas.
-#       ROMfromN = someAddress
-#       ROMtoN = someAddress
-# Memory "images" (files) will be loaded at startup into memory. They are stored here as triplet:
-# - imageNameN (file name),
-# - imageAddressN (address where the file will be loaded),
-# - imageBankN (if memory has >1 banksCount, then number of bank; 0 otherwise)
-#
-# where N is a 0-based counter
-#       imageNameN = imageFileName  # if the suffix ends with ".hex", the format will be Intel HEX; otherwise it will be binary
-#       imageAddressN = ...
-#       imageBankN = 0
 [COMPILER]
 	schemaPoint = "100,80"
 	path = "as-z80.jar"
@@ -69,6 +46,7 @@ name = "ZX Spectrum 48K + AY"
 
 	[DEVICE.settings]
 		model = "ZX_SPECTRUM_48K"
+		rom0FileName = "48.rom"
 # Uncomment the following for specific settings (and remove settings = {} above)
 #    [CPU.settings]
 [[DEVICE]]
@@ -104,10 +82,10 @@ name = "ZX Spectrum 48K + AY"
 		fireKey = 32
 
 [[connections]]
-	bidirectional = true
+	bidirectional = false
 	from = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
-	to = "1e13a25d-fb23-4061-853a-5fe996b03281"
-	points = []
+	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+	points = ["100,180", "300,180"]
 
 [[connections]]
 	bidirectional = true

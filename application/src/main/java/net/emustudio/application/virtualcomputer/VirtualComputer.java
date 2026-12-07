@@ -229,11 +229,12 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             }
             CPU cpu = getCPU().orElse(null);
             Memory memory = getMemory().orElse(null);
+            String cpuTitle = getPluginDescriptor(cpu).map(PluginDescriptor::title).orElse("CPU");
             CPUContext cpuContext = null;
             if (cpu != null) {
                 long cpuId = pluginId(cpu);
                 cpuContext = contextPool.findOwned(cpuId, CPUContext.class).orElseThrow(() ->
-                        new ContextNotFoundException("Configured CPU " + cpu.getTitle() + " has no CPUContext"));
+                        new ContextNotFoundException("Configured CPU " + cpuTitle + " has no CPUContext"));
                 try {
                     // Follow the CPU's configured memory connection, including any intervening bus.
                     inspectionMemory = contextPool.get(cpuId, MemoryContext.class);
@@ -246,7 +247,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             }
             controller = new EmulationController(cpu, cpuContext, memory, getDevices(), getCompiler().orElse(null));
             if (cpu != null) {
-                debugger = new DebuggerSession(cpu, cpuContext, inspectionMemory,
+                debugger = new DebuggerSession(cpu, cpuTitle, cpuContext, inspectionMemory,
                         computerConfig.getConfig(), annotations);
                 controller.attachDebugger(debugger);
             }
@@ -304,6 +305,33 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
         return computerConfig.getConnections().stream().anyMatch(connection -> PluginConnection.allowsLookup(
                 connection.getFromPluginId(), connection.getToPluginId(), connection.isBidirectional(), fst, snd));
+    }
+
+    @Override
+    public Optional<PluginConnection.ContextTarget<Long>> findContextTarget(long requester, String interfaceName,
+                                                                            int requiredIndex)
+            throws ContextNotFoundException {
+        PluginMeta consumer = pluginsById.get(requester);
+        if (consumer == null) {
+            return Optional.empty();
+        }
+        PluginConnection.ContextTarget<String> target;
+        try {
+            target = PluginConnection.findContextTarget(computerConfig.getConnections(),
+                    consumer.pluginConfig.getPluginId(), interfaceName, requiredIndex).orElse(null);
+        } catch (IllegalArgumentException ex) {
+            throw new ContextNotFoundException(ex.getMessage());
+        }
+        if (target == null) {
+            return Optional.empty();
+        }
+        long provider = pluginsById.entrySet().stream()
+                .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(target.providerId))
+                .mapToLong(Map.Entry::getKey)
+                .findFirst().orElseThrow(() -> new ContextNotFoundException(
+                        "Context binding for " + interfaceName + " at index " + requiredIndex
+                                + " refers to missing plugin " + target.providerId));
+        return Optional.of(new PluginConnection.ContextTarget<>(provider, target.providedIndex));
     }
 
     public Optional<Compiler> getCompiler() {

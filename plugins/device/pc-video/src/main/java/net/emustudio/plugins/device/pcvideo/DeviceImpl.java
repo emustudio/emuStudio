@@ -67,7 +67,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (!isGuiSupported()) return;
         Runnable show = () -> {
             if (display == null) {
-                display = new DisplayWindow(parent, video, video.keyboard, video.keyboardFocus);
+                display = new DisplayWindow(parent, video, video.keyboard, applicationApi.getGUI());
             }
             display.open();
         };

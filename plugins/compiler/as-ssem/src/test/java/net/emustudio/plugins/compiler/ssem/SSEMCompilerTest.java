@@ -93,12 +93,12 @@ public class SSEMCompilerTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", compiler.getVersion());
+        assertNotEquals("(unknown)", compiler.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", compiler.getCopyright());
+        assertNotEquals("(unknown)", compiler.getPluginDescriptor().copyright());
     }
 
     @Test
@@ -193,8 +193,8 @@ public class SSEMCompilerTest {
 
     @Test
     public void testGetDescription() {
-        assertNotNull(compiler.getDescription());
-        assertFalse(compiler.getDescription().isEmpty());
+        assertNotNull(compiler.getPluginDescriptor().description());
+        assertFalse(compiler.getPluginDescriptor().description().isEmpty());
     }
 
     @Test

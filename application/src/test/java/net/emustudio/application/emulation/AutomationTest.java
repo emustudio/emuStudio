@@ -293,7 +293,7 @@ public class AutomationTest {
         debuggerConfig.setBreakpoints(List.of(0));
         VirtualComputer computer = mockComputer(machine.cpu);
         EmulationController execution = computer.getExecution().orElseThrow();
-        try (DebuggerSession debugger = new DebuggerSession(machine.cpu, execution.cpuContext(), machine.memory, config)) {
+        try (DebuggerSession debugger = new DebuggerSession(machine.cpu, "Test CPU", execution.cpuContext(), machine.memory, config)) {
             execution.attachDebugger(debugger);
             when(computer.getDebugger()).thenReturn(Optional.of(debugger));
             doAnswer(call -> debugger.beforeStep()

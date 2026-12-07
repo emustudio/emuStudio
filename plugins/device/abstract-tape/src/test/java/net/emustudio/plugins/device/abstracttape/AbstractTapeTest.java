@@ -35,18 +35,18 @@ public class AbstractTapeTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", device.getVersion());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", device.getCopyright());
+        assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 
     @Test
     public void testGetDescription() {
-        assertNotNull(device.getDescription());
-        assertFalse(device.getDescription().isEmpty());
+        assertNotNull(device.getPluginDescriptor().description());
+        assertFalse(device.getPluginDescriptor().description().isEmpty());
     }
 
     @Test
@@ -56,13 +56,14 @@ public class AbstractTapeTest {
 
     @Test
     public void testDefaultTitleIsAbstractTape() {
-        assertEquals("Abstract tape", device.getTitle());
+        assertEquals("Abstract tape", device.windowTitle());
     }
 
     @Test
     public void testSetGUITitle() {
         device.setGUITitle("Custom Title");
-        assertEquals("Custom Title", device.getTitle());
+        assertEquals("Custom Title", device.windowTitle());
+        assertEquals("Abstract tape", device.getPluginDescriptor().title());
     }
 
     @Test(expected = NullPointerException.class)

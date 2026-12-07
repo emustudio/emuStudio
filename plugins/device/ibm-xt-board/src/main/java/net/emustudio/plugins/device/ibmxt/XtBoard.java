@@ -154,7 +154,7 @@ final class XtBoard implements Context8086.Bus {
         int switches = switches(ramKiB);
         synchronized (ppi) {
             int portB = ppi.outputPins(PORT_B);
-            Ppi8255A.Snapshot registers = ppi.snapshot(portAInput(portB, switches), 0xff,
+            Ppi8255A.Snapshot registers = ppi.snapshot(keyboard.read(), 0xff,
                     portCInput(portB, pitOutput, switches));
             return new Status(monochrome, adapterInstalled, pitOutput, ramKiB, switches, portB, phase, registers);
         }
@@ -185,25 +185,20 @@ final class XtBoard implements Context8086.Bus {
 
     private int readPpi(int register) {
         if (register == PORT_A) {
-            ppi.setInputPins(PORT_A, portAInput(ppi.outputPins(PORT_B), switches(conventionalRamKiB)));
+            ppi.setInputPins(PORT_A, keyboard.read());
         } else if (register == PORT_C) {
             ppi.setInputPins(PORT_C, portCInput(ppi.outputPins(PORT_B), pit.output(2), switches(conventionalRamKiB)));
         }
         return ppi.read(register);
     }
 
-    private int portAInput(int portB, int switches) {
-        return (portB & 0x80) != 0 ? switches : keyboard.read();
-    }
-
     /**
-     * Port C reads the selected switch nibble in bits 0–3. Port B bit 1 selects
-     * which bit (4 or 5) reflects PIT channel 2. Bits 6 and 7 report channel and parity errors.
+     * PC5 sees PIT OUT2 directly. PC4 sees the speaker line after the inverting U85 driver.
      */
     private int portCInput(int portB, boolean pitOutput, int switches) {
         int bank = ((portB & 8) == 0 ? switches : switches >>> 4) & 15;
-        int timerBit = (portB & 2) != 0 ? 0x20 : 0x10;
-        return bank | (pitOutput ? timerBit : 0) | nmi.portC();
+        boolean speakerLineHigh = !pitOutput || (portB & 2) == 0;
+        return bank | (speakerLineHigh ? 0x10 : 0) | (pitOutput ? 0x20 : 0) | nmi.portC();
     }
 
     @Override
@@ -298,7 +293,7 @@ final class XtBoard implements Context8086.Bus {
         speaker.advance(cycles, (portB & 2) != 0, timerOutput);
         if ((ppi.controlWord() & PPI_HANDSHAKE_MODES) != 0) {
             int switches = switches(conventionalRamKiB);
-            ppi.setInputPins(PORT_A, portAInput(portB, switches));
+            ppi.setInputPins(PORT_A, keyboard.read());
             ppi.setInputPins(PORT_C, portCInput(portB, timerOutput, switches));
         }
     }

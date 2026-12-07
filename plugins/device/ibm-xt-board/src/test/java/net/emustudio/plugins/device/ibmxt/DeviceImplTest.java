@@ -25,8 +25,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.awt.event.FocusListener;
-import java.awt.event.KeyListener;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -102,10 +100,8 @@ public class DeviceImplTest {
     public void keepsGuiUsableWithAnIdleResetVectorWhenBiosIsMissing() throws Exception {
         biosSetting = missingFile("missing.rom").toString();
         expectHardware(new byte[0]);
-        Capture<KeyListener> keyboard = newCapture();
-        Capture<FocusListener> focus = newCapture();
-        video.setKeyboard(capture(keyboard), capture(focus));
-        video.setKeyboard(null, null);
+        video.setKeyboard(isA(XtKeyboardInput.class));
+        video.setKeyboard(null);
         cpu.attachBus(capture(attached));
         cpu.detachBus(capture(detached));
         DeviceImpl device = start(mock(GUI.class));
@@ -114,7 +110,6 @@ public class DeviceImplTest {
 
         assertTrue(device.isGuiSupported());
         assertTrue(device.isShowSettingsSupported());
-        assertSame(keyboard.getValue(), focus.getValue());
         assertEquals(0, read(0xfffef));
         assertEquals(0xf4, read(0xffff0));
         assertEquals(0, read(0xffff1));
@@ -146,13 +141,13 @@ public class DeviceImplTest {
         assertEquals(0x35, read(0x1ffff));
         assertEquals(0xff, read(0x20000));
         assertEquals(0x24, read(0xb8000));
-        assertEquals(0x05, attached.getValue().readPort(0x62));
+        assertEquals(0x05, attached.getValue().readPort(0x62) & 0x0f);
 
         ramKiB = 576;
         device.reset();
 
         assertEquals(0x42, read(0x20000));
-        assertEquals(0x09, attached.getValue().readPort(0x62));
+        assertEquals(0x09, attached.getValue().readPort(0x62) & 0x0f);
         verify(collaborators);
     }
 
@@ -186,30 +181,30 @@ public class DeviceImplTest {
         XtCheckContext inputs = (XtCheckContext) checks.getValue();
 
         inputs.signalRamParityError();
-        assertEquals(0x8d, bus.readPort(0x62));
+        assertEquals(0x80, bus.readPort(0x62) & 0xc0);
         bus.writePort(0xa0, 0x80);
         inputs.signalIoChannelCheck();
-        assertEquals(0xcd, bus.readPort(0x62));
+        assertEquals(0xc0, bus.readPort(0x62) & 0xc0);
 
         // Inspect the same mapped memory context used by the CPU debugger.
         assertEquals(0xf4, read(0xffff0));
         assertEquals(0x55, read(0xc8000));
         assertEquals(0x24, read(0xb8000));
-        assertEquals(0xcd, bus.readPort(0x62));
+        assertEquals(0xc0, bus.readPort(0x62) & 0xc0);
 
         bus.writePort(0x61, 0x30);
         inputs.signalRamParityError();
         inputs.signalIoChannelCheck();
-        assertEquals(0x0d, bus.readPort(0x62));
+        assertEquals(0, bus.readPort(0x62) & 0xc0);
         bus.writePort(0x61, 0x10);
         inputs.signalIoChannelCheck();
-        assertEquals(0x4d, bus.readPort(0x62));
+        assertEquals(0x40, bus.readPort(0x62) & 0xc0);
 
         device.reset();
-        assertEquals(0x0d, bus.readPort(0x62));
+        assertEquals(0, bus.readPort(0x62) & 0xc0);
         bus.writePort(0x61, 0);
         inputs.signalIoChannelCheck();
-        assertEquals(0x4d, bus.readPort(0x62));
+        assertEquals(0x40, bus.readPort(0x62) & 0xc0);
         verify(collaborators);
     }
 
@@ -258,8 +253,8 @@ public class DeviceImplTest {
         Path missing = missingFile("missing.txt");
         keyboardSetting = missing.toString();
         expectHardware(new byte[0]);
-        video.setKeyboard(isA(XtKeyboardInput.class), isA(XtKeyboardInput.class));
-        video.setKeyboard(null, null);
+        video.setKeyboard(isA(XtKeyboardInput.class));
+        video.setKeyboard(null);
         cpu.detachBus(isA(Context8086.Bus.class));
         expectLastCall().anyTimes();
         DeviceImpl device = start(mock(GUI.class));

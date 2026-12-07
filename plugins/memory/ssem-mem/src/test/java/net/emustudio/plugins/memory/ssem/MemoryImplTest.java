@@ -33,12 +33,12 @@ public class MemoryImplTest {
 
     @Test
     public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", memory.getVersion());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().version());
     }
 
     @Test
     public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", memory.getCopyright());
+        assertNotEquals("(unknown)", memory.getPluginDescriptor().copyright());
     }
 
     @Test
@@ -80,17 +80,17 @@ public class MemoryImplTest {
 
     @Test
     public void testGetVersionDoesNotReturnNull() {
-        assertNotNull(memory.getVersion());
+        assertNotNull(memory.getPluginDescriptor().version());
     }
 
     @Test
     public void testGetCopyrightDoesNotReturnNull() {
-        assertNotNull(memory.getCopyright());
+        assertNotNull(memory.getPluginDescriptor().copyright());
     }
 
     @Test
     public void testGetDescriptionReturnsExpectedValue() {
-        assertTrue(memory.getDescription().contains("32-word Williams–Kilburn store"));
+        assertTrue(memory.getPluginDescriptor().description().contains("32-word Williams–Kilburn store"));
     }
 
     @Test

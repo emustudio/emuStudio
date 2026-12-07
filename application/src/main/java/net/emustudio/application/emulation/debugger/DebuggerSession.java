@@ -101,17 +101,18 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    public DebuggerSession(CPU cpu, CPUContext cpuContext, MemoryContext<?> memory, Config settings) {
-        this(cpu, cpuContext, memory, settings, new MemoryAnnotations());
+    public DebuggerSession(CPU cpu, String cpuTitle, CPUContext cpuContext, MemoryContext<?> memory, Config settings) {
+        this(cpu, cpuTitle, cpuContext, memory, settings, new MemoryAnnotations());
     }
 
-    public DebuggerSession(CPU cpu, CPUContext cpuContext, MemoryContext<?> memory, Config settings, MemoryAnnotations annotationEngine) {
+    public DebuggerSession(CPU cpu, String cpuTitle, CPUContext cpuContext, MemoryContext<?> memory, Config settings,
+                           MemoryAnnotations annotationEngine) {
         this.cpu = Objects.requireNonNull(cpu);
         this.cpuContext = Objects.requireNonNull(cpuContext);
         this.annotationEngine = Objects.requireNonNull(annotationEngine);
         this.debug = cpu instanceof Debugging ? (Debugging) cpu : null;
         watches = new WatchExpressions(debug);
-        recording = new InstructionRecording(debug != null, cpu::getTitle, cpu::getAddressSpaceSize);
+        recording = new InstructionRecording(debug != null, () -> cpuTitle, cpu::getAddressSpaceSize);
         this.memory = memory;
         if (this.memory != null || cpu.getAddressSpaceSize() > 0) addressSpaceSize();
         config = new DebuggerConfig(settings == null ? Config.inMemory() : settings);

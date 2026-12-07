@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
 import org.junit.Test;
 
@@ -86,7 +87,8 @@ public class DisplayCanvasTest {
             graphics.dispose();
             assertEquals(2, frames.size());
             assertEquals(canvas.getRecordingSize().width, frames.get(0).getWidth());
-            assertEquals((profile.frameLineCount + 1) & ~1, frames.get(0).getHeight());
+            int scale = profile == ModelProfile.TIMEX_TC2048 ? 2 : 1;
+            assertEquals((profile.frameLineCount * scale + 1) & ~1, frames.get(0).getHeight());
             assertEquals(frames.get(0).getWidth(), frames.get(1).getWidth());
             assertEquals(0x0000D8, frames.get(0).getRGB(0, 0) & 0xFFFFFF);
             assertEquals(0xD80000, frames.get(1).getRGB(0, 0) & 0xFFFFFF);
@@ -94,5 +96,38 @@ public class DisplayCanvasTest {
             canvas.frameReady();
             assertEquals(2, frames.size());
         }
+    }
+
+    @Test
+    public void timexRendersBothBanksScanlineAttributesAndInterleavedHires() {
+        ModelProfile profile = ModelProfile.TIMEX_TC2048;
+        ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
+        expect(bus.getProfile()).andStubReturn(profile);
+        byte[] screen = new byte[0x8000];
+        screen[0x4000] = (byte) 0x80;
+        screen[0x5800] = 0x02;
+        screen[0x6000] = 0x41;
+        screen[0x7800] = 0x04;
+        expect(bus.readScreenMemory(anyInt())).andStubAnswer(() -> screen[(int) getCurrentArguments()[0]]);
+        replay(bus);
+        ULA ula = new ULA(bus);
+        DisplayCanvas canvas = new DisplayCanvas(ula, profile, new KeyboardCanvas(profile, 0));
+        List<BufferedImage> frames = new ArrayList<>();
+        canvas.setFrameListener(frames::add);
+        int x = profile.borderWidthPixels * 2;
+        int y = profile.preScreenLines * 2;
+        for (int mode : new int[]{0, 1, 2, 6}) {
+            ula.writeData(0xFF, mode);
+            assertEquals(mode, ula.readData(0xFF).intValue());
+            canvas.drawNextLine(profile.preScreenLines);
+            canvas.frameReady();
+        }
+
+        assertEquals(0xFFD80000, frames.get(0).getRGB(x, y));
+        assertEquals(0xFF00D800, frames.get(1).getRGB(x + 2, y));
+        assertEquals(0xFF0000FF, frames.get(2).getRGB(x, y));
+        assertEquals(0xFFFFFFFF, frames.get(3).getRGB(x, y));
+        assertEquals(0xFF000000, frames.get(3).getRGB(x + 1, y));
+        assertEquals(0xFFFFFFFF, frames.get(3).getRGB(x + 9, y));
     }
 }

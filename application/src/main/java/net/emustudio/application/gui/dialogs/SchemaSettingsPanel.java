@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.electronwill.nightconfig.toml.TomlWriter;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.PluginSetting;
 
 import javax.swing.*;
@@ -15,6 +16,8 @@ import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -26,9 +29,11 @@ final class SchemaSettingsPanel extends JPanel {
     private static final String VALUE = "value";
     private final EmuStudioGui gui;
     private final Rows rows = new Rows();
+    private final Dialogs dialogs;
     private final JButton add;
     private final JButton remove;
     private final JButton edit;
+    private final JButton browse;
     private final JLabel validation;
     private final JTable table = new JTable(rows) {
         @Override
@@ -49,12 +54,14 @@ final class SchemaSettingsPanel extends JPanel {
     };
     private final JScrollPane tableScroll;
 
-    SchemaSettingsPanel(EmuStudioGui gui) {
+    SchemaSettingsPanel(EmuStudioGui gui, Dialogs dialogs) {
         super(new BorderLayout(0, 5));
         this.gui = gui;
+        this.dialogs = Objects.requireNonNull(dialogs);
         add = gui.button("Add setting…");
         remove = gui.button("Remove");
         edit = gui.button("Edit…");
+        browse = gui.button("Browse…");
         validation = gui.label("");
         tableScroll = gui.scrollPane(table);
         gui.styleTable(table);
@@ -77,6 +84,8 @@ final class SchemaSettingsPanel extends JPanel {
         remove.addActionListener(event -> removeSelectedSetting());
         edit.setToolTipText("Edit the selected list or table value as TOML");
         edit.addActionListener(event -> editSelectedCompound());
+        browse.setName("schemaBrowseFile");
+        browse.addActionListener(event -> chooseFile());
         Color errorColor = UIManager.getColor("Component.error.focusedBorderColor");
         validation.setForeground(errorColor == null ? new Color(173, 64, 51) : errorColor);
         validation.setVisible(false);
@@ -84,8 +93,9 @@ final class SchemaSettingsPanel extends JPanel {
         JPanel controls = gui.panel("insets 0, gapx 6, gapy 3, hidemode 3", "", "");
         controls.add(add);
         controls.add(remove);
-        controls.add(edit, "wrap");
-        controls.add(validation, "span, growx");
+        controls.add(edit);
+        controls.add(browse);
+        controls.add(validation, "newline, span, growx");
         add(tableScroll, BorderLayout.CENTER);
         add(controls, BorderLayout.SOUTH);
         updateButtons();
@@ -136,6 +146,32 @@ final class SchemaSettingsPanel extends JPanel {
         add.setEnabled(!missingSettings().isEmpty());
         remove.setEnabled(definition != null);
         edit.setEnabled(isCompound(definition));
+        browse.setVisible(rows.keys.stream().anyMatch(this::isFileSetting));
+        browse.setEnabled(definition != null && isFileSetting(rows.keys.get(row)));
+    }
+
+    private boolean isFileSetting(String key) {
+        PluginSetting definition = rows.definition(key);
+        return key.endsWith("FileName") && definition != null && definition.type() == PluginSetting.Type.STRING
+                && definition.choices().isEmpty();
+    }
+
+    private void chooseFile() {
+        int row = table.getSelectedRow();
+        if (row < 0 || !isFileSetting(rows.keys.get(row)) || !commitEditing()) {
+            return;
+        }
+        Path directory = null;
+        Object value = rows.getValueAt(row, 1);
+        if (value instanceof String && !((String) value).isBlank()) {
+            try {
+                directory = Path.of((String) value).toAbsolutePath().getParent();
+            } catch (InvalidPathException ignored) {
+                // Let the user replace the invalid path using the default directory.
+            }
+        }
+        dialogs.chooseFile(rows.definition(row).label(), "Select", directory, false, List.of())
+                .ifPresent(file -> rows.setValueAt(file.toString(), row, 1));
     }
 
     private void addSetting() {

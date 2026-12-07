@@ -80,6 +80,9 @@
   "plugins/device/zxspectrum-ula/src/main/resources/net/emustudio/plugins/device/zxspectrum/ula/gui": {
     "keyboard.png": "plugins/zxspectrum-ula/show-keyboard.svg"
   },
+  "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo": {
+    "keyboard.png": "plugins/zxspectrum-ula/show-keyboard.svg"
+  },
   "plugins/memory/byte-mem/src/main/resources/net/emustudio/plugins/memory/bytemem/gui": {
     "goto-address.png": "plugins/byte-mem/go-to-address.svg"
   },

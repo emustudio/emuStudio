@@ -15,9 +15,8 @@ start:
     mov ds, ax
     mov ss, ax
     mov sp, 8000h
-    mov al, 80h
-    out 61h, al             ; Read equipment switches through PPI port A.
-    in al, 60h
+    out 61h, al             ; Select the low SW1 nibble.
+    in al, 62h              ; Equipment switch 2 indicates the 8087.
     mov bl, al
     db 0dbh, 0e3h           ; FNINIT
     wait
