@@ -44,24 +44,24 @@ public class DriveIO implements AutoCloseable {
      */
     public static void format(Path imageFile, CpmFormat cpmFormat) throws IOException {
         long fileSize = (long) cpmFormat.tracks * cpmFormat.sectorSize * cpmFormat.dpb.driveSpt;
-        byte[] unused = new byte[8192];
-        Arrays.fill(unused, (byte) STATUS_UNUSED);
+        ByteBuffer unused = ByteBuffer.allocate(8192);
+        Arrays.fill(unused.array(), (byte) STATUS_UNUSED);
 
-        FileChannel channel = FileChannel.open(imageFile, CREATE_NEW, WRITE);
-        try (channel) {
-            for (long remaining = fileSize; remaining > 0; remaining -= unused.length) {
-                ByteBuffer buffer = ByteBuffer.wrap(unused, 0, (int) Math.min(remaining, unused.length));
-                while (buffer.hasRemaining()) {
-                    channel.write(buffer);
+        DriveIO io = new DriveIO(imageFile, cpmFormat, CREATE_NEW, WRITE);
+        try (FileChannel channel = io.channel) {
+            for (long remaining = fileSize; remaining > 0; remaining -= unused.capacity()) {
+                unused.clear().limit((int) Math.min(remaining, unused.capacity()));
+                while (unused.hasRemaining()) {
+                    channel.write(unused);
                 }
             }
 
             // Some BIOSes check sector headers, stop bytes and checksums even on an empty disk.
-            ByteBuffer emptyRecord = ByteBuffer.wrap(unused, 0, CpmFormat.RECORD_SIZE);
+            unused.clear().limit(CpmFormat.RECORD_SIZE);
             Position position = cpmFormat.blockToPosition(0);
-            long records = (cpmFormat.dpb.dsm + 1L) * cpmFormat.recordsPerBlock;
+            long records = cpmFormat.dataRecordCount();
             for (long i = 0; i < records; i++) {
-                writeRecord(channel, cpmFormat, position, emptyRecord);
+                io.writeRecord(position, unused);
                 position.next(cpmFormat.dpb.spt);
             }
         } catch (IOException | RuntimeException failure) {
@@ -102,13 +102,8 @@ public class DriveIO implements AutoCloseable {
      * @throws IllegalArgumentException if sector data does not have expected size (sector size)
      */
     public void writeRecord(Position position, ByteBuffer data) throws IOException {
-        writeRecord(channel, cpmFormat, position, data);
-    }
-
-    private static void writeRecord(FileChannel channel, CpmFormat cpmFormat, Position position, ByteBuffer data)
-            throws IOException {
         int translatedSector = cpmFormat.sectorSkewTable[position.sector];
-        ByteBuffer sector = cpmFormat.sectorOps.toSector(data.duplicate(), position, translatedSector);
+        ByteBuffer sector = sectorOps.toSector(data.duplicate(), position, translatedSector);
         channel.position(cpmFormat.positionToOffset(position));
         int expected = sector.remaining();
         if (channel.write(sector) != expected) {

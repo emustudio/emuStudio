@@ -142,27 +142,23 @@ public class DriveCollection implements Iterable<Drive> {
             drive.setDriveSettings(driveSettings);
             drive.setInterruptsSupported(settings.getInterruptsSupported());
 
-            if (!driveSettings.mounted) {
+            if (!driveSettings.mounted || driveSettings.imagePath == null) {
                 return null;
             }
-            Optional
-                    .ofNullable(driveSettings.imagePath)
-                    .map(Path::of)
-                    .ifPresent(path -> {
-                        try {
-                            if (strict && Files.size(path) < driveSettings.sectorSize) {
-                                throw new IOException("Floppy image is shorter than one sector");
-                            }
-                            drive.mount(path);
-                        } catch (IOException ex) {
-                            if (strict) throw new java.io.UncheckedIOException("Cannot mount floppy image " + path, ex);
-                            LOGGER.error("Could not mount image file {}", path, ex);
-                            dialogs.showError(
-                                    "Could not mount image file: " + path + ". Please see log file for more details.",
-                                    "MITS 88-DCDD"
-                            );
-                        }
-                    });
+            Path path = Path.of(driveSettings.imagePath);
+            try {
+                if (strict && Files.size(path) < driveSettings.sectorSize) {
+                    throw new IOException("Floppy image is shorter than one sector");
+                }
+                drive.mount(path);
+            } catch (IOException ex) {
+                if (strict) throw new java.io.UncheckedIOException("Cannot mount floppy image " + path, ex);
+                LOGGER.error("Could not mount image file {}", path, ex);
+                dialogs.showError(
+                        "Could not mount image file: " + path + ". Please see log file for more details.",
+                        "MITS 88-DCDD"
+                );
+            }
             return null;
         });
     }

@@ -202,9 +202,12 @@ public class CpmFormat {
         this.sectorSize = sectorSize;
 
         // Total tracks = data tracks + reserved (system/boot) tracks
-        long dataRecords = (dpb.dsm + 1L) * recordsPerBlock;
-        this.tracks = Math.toIntExact(dpb.ofs + (dataRecords + dpb.spt - 1) / dpb.spt);
+        this.tracks = Math.toIntExact(dpb.ofs + (dataRecordCount() + dpb.spt - 1) / dpb.spt);
         this.bcInterpretsAsUnused = bcInterpretsAsUnused;
+    }
+
+    final long dataRecordCount() {
+        return (dpb.dsm + 1L) * recordsPerBlock;
     }
 
     /**

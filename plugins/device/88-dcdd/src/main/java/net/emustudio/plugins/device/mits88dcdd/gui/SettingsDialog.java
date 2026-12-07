@@ -81,14 +81,7 @@ public class SettingsDialog extends DialogBase {
 
         driveSettingsUI.clear();
         drives.foreach((i, drive) -> {
-            DiskSettings.DriveSettings driveSettings = settings.getDriveSettings(i);
-            DriveSettingsUI dsui = DriveSettingsUI.fromDriveSettings(driveSettings);
-            Path mountedImage = drive.getDriveParameters().mountedFloppy;
-            dsui.mounted = mountedImage != null;
-            if (dsui.mounted) {
-                dsui.image = mountedImage.toString();
-            }
-            driveSettingsUI.add(dsui);
+            driveSettingsUI.add(new DriveSettingsUI(settings.getDriveSettings(i), drive.getDriveParameters().mountedFloppy));
             return null;
         });
     }
@@ -136,17 +129,12 @@ public class SettingsDialog extends DialogBase {
         txtSectorSize.setText(dsui.sectorSize);
         txtSectorsPerTrack.setText(dsui.sectorsPerTrack);
 
-        if (hasImage(dsui.image)) {
-            txtImageFile.setText(Path.of(dsui.image).toAbsolutePath().toString());
-            btnMountUnmount.setSelected(dsui.mounted);
-            btnMountUnmount.setText(dsui.mounted ? "Unmount" : "Mount");
-            driveButtons.get(index).setIcon(ICON_ON);
-        } else {
-            txtImageFile.setText("");
-            btnMountUnmount.setSelected(false);
-            btnMountUnmount.setText("Mount");
-            driveButtons.get(index).setIcon(ICON_OFF);
-        }
+        boolean imagePresent = hasImage(dsui.image);
+        boolean mounted = imagePresent && dsui.mounted;
+        txtImageFile.setText(imagePresent ? Path.of(dsui.image).toAbsolutePath().toString() : "");
+        btnMountUnmount.setSelected(mounted);
+        btnMountUnmount.setText(mounted ? "Unmount" : "Mount");
+        driveButtons.get(index).setIcon(imagePresent ? ICON_ON : ICON_OFF);
     }
 
     private int parseInt(JComponent component, String name, Supplier<String> text) {
@@ -394,19 +382,17 @@ public class SettingsDialog extends DialogBase {
         });
     }
 
-    static class DriveSettingsUI {
+    private static class DriveSettingsUI {
         String sectorsPerTrack;
         String sectorSize;
         String image;
         boolean mounted;
 
-        static DriveSettingsUI fromDriveSettings(DiskSettings.DriveSettings driveSettings) {
-            DriveSettingsUI dsui = new DriveSettingsUI();
-            dsui.sectorsPerTrack = String.valueOf(driveSettings.sectorsPerTrack);
-            dsui.sectorSize = String.valueOf(driveSettings.sectorSize);
-            dsui.image = Optional.ofNullable(driveSettings.imagePath).orElse("");
-            dsui.mounted = driveSettings.mounted;
-            return dsui;
+        DriveSettingsUI(DiskSettings.DriveSettings driveSettings, Path mountedImage) {
+            sectorsPerTrack = String.valueOf(driveSettings.sectorsPerTrack);
+            sectorSize = String.valueOf(driveSettings.sectorSize);
+            mounted = mountedImage != null;
+            image = mounted ? mountedImage.toString() : Objects.toString(driveSettings.imagePath, "");
         }
     }
 }
