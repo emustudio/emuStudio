@@ -155,7 +155,8 @@ public class TerminalSettings {
         if (!guiSupported && inputReadDelayMillis < 0) {
             throw new IllegalArgumentException("Terminal inputReadDelayMillis must be nonnegative");
         }
-        if (inputPath.toAbsolutePath().normalize().equals(outputPath.toAbsolutePath().normalize())) {
+        if (!inputPath.toString().isBlank() && !outputPath.toString().isBlank()
+                && inputPath.toAbsolutePath().normalize().equals(outputPath.toAbsolutePath().normalize())) {
             if (!guiSupported) throw new IllegalArgumentException("Terminal input and output must use different files");
             LOGGER.error("VT100 Terminal settings: Input path is not allowed to be equal to the output path. Setting to default.");
             this.inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);

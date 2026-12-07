@@ -95,7 +95,8 @@ final class PcVideo implements VideoContext {
 
     @Override
     public boolean accepts(int port) {
-        return (port & 0xfff0) == basePort;
+        // The printer adapter owns the three MDA printer registers.
+        return (port & 0xfff0) == basePort && !(port >= 0x3bc && port <= 0x3be);
     }
 
     @Override

@@ -1,0 +1,24 @@
+pluginClass = "net.emustudio.plugins.device.pcparallel.DeviceImpl"
+version = "@project.version@"
+copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
+type = "device"
+title = "PC Parallel Printer"
+description = "PC/XT parallel printer ports with byte capture and local print queue submission."
+category = "peripheral"
+tags = ["printer", "parallel", "ibm-pc"]
+
+[[requires]]
+interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
+index = -1
+
+[[requires]]
+interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
+index = -1
+
+[settings]
+enabled3bc = { label = "Port 3BCh enabled", type = "boolean", default = true }
+enabled378 = { label = "Port 378h enabled", type = "boolean", default = true }
+enabled278 = { label = "Port 278h enabled", type = "boolean", default = true }
+captureFile3bc = { label = "Port 3BCh capture file", type = "string", default = "" }
+captureFile378 = { label = "Port 378h capture file", type = "string", default = "" }
+captureFile278 = { label = "Port 278h capture file", type = "string", default = "" }

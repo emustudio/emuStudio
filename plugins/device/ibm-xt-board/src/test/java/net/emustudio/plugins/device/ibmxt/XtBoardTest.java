@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
+import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -281,14 +282,47 @@ public class XtBoardTest {
         assertEquals(0, board.readPort(0x60));
     }
 
+    @Test
+    public void routesInstalledExpansionRegistersAndLeavesDetachedPortsUndriven() {
+        var expansionPorts = new XtExpansionPorts();
+        var registers = new int[] {0x12, 0x34, 0x56};
+        XtBoard board = start(true, false, expansionPorts);
+
+        try (var attachment = expansionPorts.attach(0x3bc, registers.length,
+                new XtExpansionContext.PortDevice() {
+                    @Override
+                    public int read(int register) {
+                        return registers[register];
+                    }
+
+                    @Override
+                    public void write(int register, int data) {
+                        registers[register] = data;
+                    }
+                })) {
+            board.writePort(0x3bd, 0xaa);
+
+            assertEquals(0x12, board.readPort(0x3bc));
+            assertEquals(0xaa, board.readPort(0x3bd));
+            assertEquals(0x56, board.readPort(0x3be));
+            assertEquals(0xff, board.readPort(0x3bf));
+        }
+
+        assertEquals(0xff, board.readPort(0x3bc));
+    }
+
     private XtBoard start(boolean monochrome, boolean adapterInstalled) {
+        return start(monochrome, adapterInstalled, new XtExpansionPorts());
+    }
+
+    private XtBoard start(boolean monochrome, boolean adapterInstalled, XtExpansionPorts expansionPorts) {
         expect(video.isMonochrome()).andReturn(monochrome);
         expect(video.accepts(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
         video.setClockKhz(CLOCK_KHZ);
         speaker.setClockKhz(CLOCK_KHZ);
         replay(devices);
         XtBoard board = new XtBoard(CLOCK_KHZ, pic, pit, dma, floppy, disk, video, speaker, adapterInstalled,
-                new XtNmi(() -> fail("Unexpected NMI")));
+                new XtNmi(() -> fail("Unexpected NMI")), expansionPorts);
         board.reset();
         return board;
     }

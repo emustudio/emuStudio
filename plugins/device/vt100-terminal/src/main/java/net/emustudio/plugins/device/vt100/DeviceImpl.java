@@ -112,7 +112,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (guiIOset) {
             terminalGUI.setVisible(true);
         } else if (terminalSettings.isGuiSupported()) {
-            terminalGUI = new TerminalWindow(parent, display, applicationApi.getDialogs(), (KeyboardGui) keyboard, applicationApi.getGUI());
+            terminalGUI = new TerminalWindow(parent, settings.getString("windowTitle").filter(title -> !title.isBlank())
+                    .orElse("VT100 Terminal"), display, applicationApi.getDialogs(), (KeyboardGui) keyboard, applicationApi.getGUI());
             GUI.addKeyListenerRecursively(terminalGUI, (KeyboardGui) keyboard);
             guiIOset = true;
             terminalGUI.setVisible(true);

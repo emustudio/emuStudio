@@ -32,3 +32,4 @@ inputFileName = { label = "Input file", type = "string", default = "vt100-termin
 inputReadDelayMillis = { label = "Input delay (ms)", type = "integer", default = 0 }
 outputFileName = { label = "Output file", type = "string", default = "vt100-terminal.out" }
 rows = { label = "Rows", type = "integer", default = 24 }
+windowTitle = { label = "Window title", type = "string", default = "" }

@@ -28,6 +28,8 @@ final class XtBoard implements Context8086.Bus {
     private static final int PPI_RESET_CONTROL = 0x99; // A input, B output, C input
     private static final int PPI_HANDSHAKE_MODES = 0x64;
 
+    private final int clockKhz;
+    private final XtExpansionPorts expansionPorts;
     private final Ppi8255A ppi = new Ppi8255A();
     private final PicContext pic;
     private final PitContext pit;
@@ -99,7 +101,10 @@ final class XtBoard implements Context8086.Bus {
     }
 
     XtBoard(int clockKhz, PicContext pic, PitContext pit, DmaContext dma, FloppyContext floppy,
-            PcDiskContext fixedDisk, VideoContext video, SpeakerContext speaker, boolean adapterInstalled, XtNmi nmi) {
+            PcDiskContext fixedDisk, VideoContext video, SpeakerContext speaker, boolean adapterInstalled, XtNmi nmi,
+            XtExpansionPorts expansionPorts) {
+        this.clockKhz = clockKhz;
+        this.expansionPorts = expansionPorts;
         this.pic = pic;
         this.pit = pit;
         this.dma = dma;
@@ -180,7 +185,7 @@ final class XtBoard implements Context8086.Bus {
         if (port >= 0x3f0 && port <= 0x3f7) return floppy.readData(port);
         if (adapterInstalled && port >= 0x320 && port <= 0x323) return fixedDisk.readData(port);
         if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) return readPpi(port - PPI_BASE);
-        return 0xff;
+        return expansionPorts.read(port);
     }
 
     private int readPpi(int register) {
@@ -214,6 +219,7 @@ final class XtBoard implements Context8086.Bus {
         else if (port >= 0x3f0 && port <= 0x3f7) floppy.writeData(port, value);
         else if (adapterInstalled && port >= 0x320 && port <= 0x323) fixedDisk.writeData(port, value);
         else if (port >= PPI_BASE && port <= PPI_BASE + CONTROL) writePpi(port - PPI_BASE, value);
+        else expansionPorts.write(port, value);
     }
 
     private void writePpi(int register, int value) {
@@ -288,6 +294,7 @@ final class XtBoard implements Context8086.Bus {
         keyboard.advance(cycles);
         if (adapterInstalled) fixedDisk.advance();
         video.advance(cycles);
+        expansionPorts.advance(cycles, clockKhz);
         int portB = ppi.outputPins(PORT_B);
         boolean timerOutput = pit.output(2);
         speaker.advance(cycles, (portB & 2) != 0, timerOutput);

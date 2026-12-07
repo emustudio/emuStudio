@@ -25,8 +25,8 @@ public class TerminalWindow extends DialogBase {
     private final JLabel lblStatusIcon = new JLabel();
     private final JButton btnASCII = new JButton();
 
-    public TerminalWindow(JFrame parent, DisplayImpl display, Dialogs dialogs, KeyboardGui keyboard, GUI gui) {
-        super(parent, "VT100 Terminal", false);
+    public TerminalWindow(JFrame parent, String title, DisplayImpl display, Dialogs dialogs, KeyboardGui keyboard, GUI gui) {
+        super(parent, title, false);
         this.gui = gui;
         this.canvas = new DisplayCanvas(display);
         this.keyboard = Objects.requireNonNull(keyboard);

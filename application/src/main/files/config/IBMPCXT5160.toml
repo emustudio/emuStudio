@@ -131,6 +131,66 @@ name = "IBM PC/XT (5160)"
     [DEVICE.settings]
         enabled = false
 
+[[DEVICE]]
+    schemaPoint = "180,630"
+    path = "pc-parallel.jar"
+    name = "pc-parallel"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        enabled3bc = true
+        enabled378 = true
+        enabled278 = true
+
+[[DEVICE]]
+    schemaPoint = "440,630"
+    path = "pc-serial.jar"
+    name = "pc-serial-com1"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        enabled = true
+        port = "COM1"
+        mode = "TERMINAL"
+
+[[DEVICE]]
+    schemaPoint = "710,630"
+    path = "pc-serial.jar"
+    name = "pc-serial-com2"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        enabled = true
+        port = "COM2"
+        mode = "TERMINAL"
+
+[[DEVICE]]
+    schemaPoint = "440,760"
+    path = "vt100-terminal.jar"
+    name = "vt100-com1"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        windowTitle = "COM1 VT100 Terminal"
+        inputFileName = ""
+        outputFileName = ""
+
+[[DEVICE]]
+    schemaPoint = "710,760"
+    path = "vt100-terminal.jar"
+    name = "vt100-com2"
+    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
+    type = "DEVICE"
+
+    [DEVICE.settings]
+        windowTitle = "COM2 VT100 Terminal"
+        inputFileName = ""
+        outputFileName = ""
+
 [[connections]]
     bidirectional = false
     from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
@@ -219,4 +279,52 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+    points = []
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = ["185,550", "440,550"]
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = []
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    points = ["710,550", "480,550"]
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    points = []
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    points = ["480,585", "160,585"]
+
+[[connections]]
+    bidirectional = false
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+    points = ["745,595", "160,595"]
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
+    points = []
+
+[[connections]]
+    bidirectional = true
+    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
     points = []

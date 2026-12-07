@@ -24,7 +24,7 @@ public class KeyboardFromFile extends Keyboard {
     }
 
     public void process() {
-        if (!inputConfigured && Files.notExists(inputFile)) return;
+        if (inputFile.toString().isBlank() || (!inputConfigured && Files.notExists(inputFile))) return;
         if (!Files.isRegularFile(inputFile) || !Files.isReadable(inputFile)) {
             throw new IllegalArgumentException("Cannot read terminal input " + inputFile);
         }
