@@ -33,9 +33,8 @@ since 2007.
 
 - `examples/` groups programming examples by virtual computer. Open the source in
   the editor for that virtual computer, then follow the instructions in the same folder.
-- `media/` groups files to load by virtual computer. The Altair 8800 SIMH boot loader
-  is in `media/altair8800/boot/`. Put your Space Invaders sound samples in
-  `media/space-invaders/sounds/`.
+- The [bundled media guide](media/README.md) lists ROMs, disk images, and tapes by
+  virtual computer. Put your Space Invaders sound samples in `media/space-invaders/sounds/`.
 - `config/88-dcdd/cpm-formats.toml` lists CP/M disk formats. From the installation
   directory, run `bin/88-dcdd --list-formats` on Linux or
   `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
