@@ -347,6 +347,14 @@ public class CpmFormat {
         return new Position(track, sector);
     }
 
+    public String geometrySummary() {
+        return String.join(System.lineSeparator(),
+                "File size: " + imageSize(),
+                "Sector size: " + sectorSize,
+                "Sectors per track: " + dpb.driveSpt,
+                "Tracks: " + tracks);
+    }
+
     @Override
     public String toString() {
         return "CP/M Format:\n" +

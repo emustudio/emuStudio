@@ -103,10 +103,7 @@ public class Cpmfs {
     public void format() throws IOException {
         CpmFormat cpmFormat = runner.findFormat();
         DriveIO.format(runner.exclusive.dependent.imageFile, cpmFormat);
-        System.out.println("File size: " + cpmFormat.imageSize());
-        System.out.println("Sector size: " + cpmFormat.sectorSize);
-        System.out.println("Sectors per track: " + cpmFormat.dpb.driveSpt);
-        System.out.println("Tracks: " + cpmFormat.tracks);
+        System.out.println(cpmFormat.geometrySummary());
     }
 
 
