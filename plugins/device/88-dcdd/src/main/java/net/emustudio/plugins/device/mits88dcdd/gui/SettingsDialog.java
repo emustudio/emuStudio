@@ -9,6 +9,8 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +18,8 @@ import org.slf4j.LoggerFactory;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import java.awt.*;
-import java.awt.event.ItemEvent;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,7 @@ import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.*;
 public class SettingsDialog extends DialogBase {
     private final GUI gui;
     private final static Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
+    private static final String CREATE_IMAGE = "Create CP/M Image";
 
     private final Dialogs dialogs;
     private final DiskSettings settings;
@@ -79,10 +81,7 @@ public class SettingsDialog extends DialogBase {
 
         driveSettingsUI.clear();
         drives.foreach((i, drive) -> {
-            DiskSettings.DriveSettings driveSettings = settings.getDriveSettings(i);
-            DriveSettingsUI dsui = DriveSettingsUI.fromDriveSettings(driveSettings);
-            dsui.mounted = drive.isMounted();
-            driveSettingsUI.add(dsui);
+            driveSettingsUI.add(new DriveSettingsUI(settings.getDriveSettings(i), drive.getDriveParameters().mountedFloppy));
             return null;
         });
     }
@@ -130,17 +129,12 @@ public class SettingsDialog extends DialogBase {
         txtSectorSize.setText(dsui.sectorSize);
         txtSectorsPerTrack.setText(dsui.sectorsPerTrack);
 
-        if (hasImage(dsui.image)) {
-            txtImageFile.setText(Path.of(dsui.image).toAbsolutePath().toString());
-            btnMountUnmount.setSelected(dsui.mounted);
-            btnMountUnmount.setText(dsui.mounted ? "Unmount" : "Mount");
-            driveButtons.get(index).setIcon(ICON_ON);
-        } else {
-            txtImageFile.setText("");
-            btnMountUnmount.setSelected(false);
-            btnMountUnmount.setText("Mount");
-            driveButtons.get(index).setIcon(ICON_OFF);
-        }
+        boolean imagePresent = hasImage(dsui.image);
+        boolean mounted = imagePresent && dsui.mounted;
+        txtImageFile.setText(imagePresent ? Path.of(dsui.image).toAbsolutePath().toString() : "");
+        btnMountUnmount.setSelected(mounted);
+        btnMountUnmount.setText(mounted ? "Unmount" : "Mount");
+        driveButtons.get(index).setIcon(imagePresent ? ICON_ON : ICON_OFF);
     }
 
     private int parseInt(JComponent component, String name, Supplier<String> text) {
@@ -166,9 +160,69 @@ public class SettingsDialog extends DialogBase {
         }
     }
 
+    private void createImage() {
+        int sectorSize;
+        int sectorsPerTrack;
+        try {
+            sectorSize = Numbers.parseRadix(txtSectorSize.getText());
+            sectorsPerTrack = Numbers.parseRadix(txtSectorsPerTrack.getText());
+        } catch (IllegalArgumentException ex) {
+            dialogs.showError("Enter a valid sector size and sectors per track.", CREATE_IMAGE);
+            return;
+        }
+
+        List<CpmFormat> formats;
+        try {
+            formats = CpmFormat.loadForDrive(sectorSize, sectorsPerTrack);
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error(ex.getMessage(), ex);
+            dialogs.showError(ex.getMessage(), CREATE_IMAGE);
+            return;
+        }
+        if (formats.isEmpty()) {
+            dialogs.showError("No bundled CP/M format matches this drive's geometry.", CREATE_IMAGE);
+            return;
+        }
+
+        String[] formatIds = formats.stream().map(format -> format.id).toArray(String[]::new);
+        Object selected = JOptionPane.showInputDialog(this, "CP/M disk format:", CREATE_IMAGE,
+                JOptionPane.PLAIN_MESSAGE, null, formatIds, formatIds[0]);
+        if (selected == null) {
+            return;
+        }
+        CpmFormat format = formats.stream().filter(f -> f.id.equals(selected)).findFirst().orElseThrow();
+        dialogs.chooseFile(CREATE_IMAGE, "Create", imageDirectory(), true, List.of())
+                .ifPresent(path -> createImage(path, format));
+    }
+
+    private Path imageDirectory() {
+        return Optional.ofNullable(driveSettingsUI.get(currentDriveIndex).image)
+                .filter(SettingsDialog::hasImage)
+                .map(image -> Path.of(image).toAbsolutePath().getParent())
+                .orElseGet(() -> Path.of(System.getProperty("user.dir")));
+    }
+
+    private void createImage(Path path, CpmFormat format) {
+        try {
+            DriveIO.format(path, format);
+            if (drives.get(currentDriveIndex).isMounted()) {
+                dialogs.showInfo("Created " + path, CREATE_IMAGE);
+            } else {
+                txtImageFile.setText(path.toAbsolutePath().toString());
+                updateGUI(currentDriveIndex);
+            }
+        } catch (FileAlreadyExistsException ex) {
+            dialogs.showError("A file already exists at " + path, CREATE_IMAGE);
+        } catch (IOException ex) {
+            LOGGER.error("88-DCDD: Could not create image: {}", path, ex);
+            dialogs.showError("Could not create image: " + ex.getMessage(), CREATE_IMAGE);
+        }
+    }
+
     @Override
     protected JComponent initializeComponents() {
         JButton btnBrowse = gui.button("Browse...");
+        JButton btnCreateImage = gui.button(CREATE_IMAGE);
         JButton btnUnmountAll = gui.button("Unmount all");
         JButton btnDriveDefault = gui.button("Set default");
         JButton btnCpuDefault = gui.button("Set default");
@@ -195,7 +249,8 @@ public class SettingsDialog extends DialogBase {
         JPanel panelImage = gui.panel("insets dialog", "[][grow]", "[][]");
         panelImage.add(gui.label("Image:"));
         panelImage.add(txtImageFile, "growx, wrap");
-        panelImage.add(btnBrowse, "skip 1, split 3");
+        panelImage.add(btnBrowse, "skip 1, split 4");
+        panelImage.add(btnCreateImage);
         panelImage.add(btnMountUnmount);
         panelImage.add(btnUnmountAll, "push, align right");
 
@@ -246,9 +301,9 @@ public class SettingsDialog extends DialogBase {
         tabbedPane.addTab("Connection with CPU", panelCpu);
 
         // === Listeners ===
-        btnMountUnmount.addItemListener(e -> {
+        btnMountUnmount.addActionListener(e -> {
             DriveSettingsUI dsui = driveSettingsUI.get(currentDriveIndex);
-            if (e.getStateChange() == ItemEvent.SELECTED) {
+            if (btnMountUnmount.isSelected()) {
                 try {
                     drives.get(currentDriveIndex).mount(Path.of(txtImageFile.getText()));
                     dsui.image = txtImageFile.getText();
@@ -258,7 +313,7 @@ public class SettingsDialog extends DialogBase {
                     dialogs.showError("Could not mount image: " + ex.getMessage(), "Mount image");
                     txtImageFile.grabFocus();
                 }
-            } else if (e.getStateChange() == ItemEvent.DESELECTED) {
+            } else {
                 dsui.image = null;
                 dsui.mounted = false;
                 drives.get(currentDriveIndex).umount();
@@ -275,18 +330,11 @@ public class SettingsDialog extends DialogBase {
             return null;
         }));
 
-        btnBrowse.addActionListener(e -> {
-            Path currentDirectory = Optional
-                    .ofNullable(driveSettingsUI.get(currentDriveIndex).image)
-                    .filter(p -> !p.isEmpty())
-                    .map(Path::of)
-                    .orElse(Path.of(System.getProperty("user.dir")));
-
-            dialogs.chooseFile(
-                    "Open disk image", "Open", currentDirectory, false,
-                    List.of(new FileType("Disk images", "dsk", "bin"))
-            ).ifPresent(path -> txtImageFile.setText(path.toString()));
-        });
+        btnBrowse.addActionListener(e -> dialogs.chooseFile(
+                "Open disk image", "Open", imageDirectory(), false,
+                List.of(new FileType("Disk images", "dsk", "bin"))
+        ).ifPresent(path -> txtImageFile.setText(path.toString())));
+        btnCreateImage.addActionListener(e -> createImage());
 
         rootPane.setDefaultButton(btnSave);
         gui.buttonMakePrimary(btnSave);
@@ -341,19 +389,17 @@ public class SettingsDialog extends DialogBase {
         });
     }
 
-    static class DriveSettingsUI {
+    private static class DriveSettingsUI {
         String sectorsPerTrack;
         String sectorSize;
         String image;
         boolean mounted;
 
-        static DriveSettingsUI fromDriveSettings(DiskSettings.DriveSettings driveSettings) {
-            DriveSettingsUI dsui = new DriveSettingsUI();
-            dsui.sectorsPerTrack = String.valueOf(driveSettings.sectorsPerTrack);
-            dsui.sectorSize = String.valueOf(driveSettings.sectorSize);
-            dsui.image = Optional.ofNullable(driveSettings.imagePath).orElse("");
-            dsui.mounted = driveSettings.mounted;
-            return dsui;
+        DriveSettingsUI(DiskSettings.DriveSettings driveSettings, Path mountedImage) {
+            sectorsPerTrack = String.valueOf(driveSettings.sectorsPerTrack);
+            sectorSize = String.valueOf(driveSettings.sectorSize);
+            mounted = mountedImage != null;
+            image = mounted ? mountedImage.toString() : Objects.toString(driveSettings.imagePath, "");
         }
     }
 }

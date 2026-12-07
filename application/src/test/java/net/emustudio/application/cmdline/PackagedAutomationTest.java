@@ -100,6 +100,32 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void cpmfsUsesTheInstalledStandaloneCatalog() throws Exception {
+        assertTrue(Files.isRegularFile(installation.resolve("examples/altair8800/cpm-formats.toml")));
+        try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {
+            assertNull(jar.getJarEntry("cpm-formats.toml"));
+        }
+
+        if (nativeLauncher == null) {
+            Process tool = start(List.of(installation.resolve("bin/88-dcdd").toString(), "--list-formats"));
+            int exitCode = await(tool);
+            assertEquals(console(), 0, exitCode);
+            assertTrue(console(), console().lines().anyMatch("cpm2-simh"::equals));
+        }
+    }
+
+    @Test
+    public void cpmfsFormatReportsPhysicalImageGeometry() throws Exception {
+        assumeFalse("This test runs the installed shell launcher", nativeLauncher != null);
+        Process tool = start(List.of(installation.resolve("bin/88-dcdd").toString(),
+                "-f", "cpm1-simh", "-i", "blank.dsk", "cpmfs", "format"));
+        int exitCode = await(tool);
+        assertEquals(console(), 0, exitCode);
+        assertEquals(List.of("File size: " + Files.size(runDir.resolve("blank.dsk")),
+                "Sector size: 137", "Sectors per track: 32", "Tracks: 77"), Files.readAllLines(log));
+    }
+
+    @Test
     public void altairFloppyUsesContext8080OnBothPackagedCpus() throws Exception {
         String context = "net.emustudio.plugins.cpu.intel8080.api.Context8080";
         try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {

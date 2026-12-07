@@ -10,6 +10,8 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
@@ -114,10 +116,45 @@ public class DriveIOTest {
         }
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testFormatExistingFileThrows() throws IOException {
-        // File already exists from setup
-        DriveIO.format(imageFile, cpmFormat);
+    @Test
+    public void testFormatPreservesExistingFile() throws IOException {
+        byte[] existing = {1, 2, 3};
+        Files.write(imageFile, existing);
+
+        assertThrows(FileAlreadyExistsException.class, () -> DriveIO.format(imageFile, cpmFormat));
+        assertArrayEquals(existing, Files.readAllBytes(imageFile));
+    }
+
+    @Test
+    public void testInstalledFormatsIncludeEverySectorOfTheFinalBlock() throws Exception {
+        for (CpmFormat format : CpmFormat.load(CpmFormat.defaultPath())) {
+            Path disk = folder.getRoot().toPath().resolve(format.id + ".dsk");
+            DriveIO.format(disk, format);
+
+            try (DriveIO io = new DriveIO(disk, format, READ)) {
+                Position sector = format.blockToPosition(format.dpb.dsm);
+                for (int record = 0; record < format.recordsPerBlock; record++) {
+                    assertTrue(format.id, format.positionToOffset(sector) + format.sectorSize <= Files.size(disk));
+                    sector.next(format.dpb.spt);
+                }
+                assertEquals(format.id, format.recordsPerBlock, io.readBlock(format.dpb.dsm).size());
+                assertEquals(format.id, 0, new CpmFileSystem(io).listExistingFiles().count());
+            }
+        }
+    }
+
+    @Test
+    public void testFormatWritesSectorHeadersForChecksumCheckingBios() throws IOException {
+        CpmFormat format = CpmFormat.loadForDrive(137, 16).get(0);
+        Path disk = folder.getRoot().toPath().resolve("minidisk.dsk");
+        DriveIO.format(disk, format);
+
+        int directorySector = Math.toIntExact(format.positionToOffset(format.blockToPosition(0)));
+        byte[] image = Files.readAllBytes(disk);
+        assertEquals((byte) 0x84, image[directorySector]); // Track 4 with sync bit.
+        assertEquals((byte) 0x80, image[directorySector + 4]); // Sum of 128 E5h bytes.
+        assertEquals((byte) 0xE5, image[directorySector + 7]); // First directory entry is unused.
+        assertEquals((byte) 0xFF, image[directorySector + 135]); // Stop byte.
     }
 }
 
