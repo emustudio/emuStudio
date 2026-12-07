@@ -34,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -83,6 +84,40 @@ public class PackagedAutomationTest {
         normal("--computer-name", BRAIN_DUCK, "--input-file", "echo input.b");
         assertArrayEquals(new byte[]{42}, read("vt100-terminal.out"));
         assertEquals(2, run("--invalid-option"));
+    }
+
+    @Test
+    public void raspTapeBindingsSurviveDeviceReorderingAndSchemaSave() throws Exception {
+        Path config = saveWithReversedDevices("RandomAccessStoredProgramRASP.toml");
+        String source = Files.readString(installation.resolve("examples/raspc-rasp/factorial.rasp"));
+        writeSource("factorial.rasp", source.replaceFirst("(?im)^org\\s+5\\b", "<input> 5\n$0"));
+        normal("--computer-file", config.toString(), "--input-file", "factorial.rasp",
+                "--set", file("device:d3ddf28a-b865-41af-986f-bd1b2584a1bc.outputFileName", "input.log"),
+                "--set", file("device:c6bbc8b5-fed7-4940-8d08-fb5ecd3f41bc.outputFileName", "output.log"));
+        assertEquals("0 5\n", Files.readString(runDir.resolve("input.log")));
+        assertEquals("0 120\n", Files.readString(runDir.resolve("output.log")));
+    }
+
+    @Test
+    public void ramTapeBindingsSurviveDeviceReorderingAndSchemaSave() throws Exception {
+        Path config = saveWithReversedDevices("RandomAccessMachineRAM.toml");
+        writeSource("echo.ram", "READ 1\nWRITE 1\nHALT\n");
+        writeSource("tape.in", "31\n");
+        normal("--computer-file", config.toString(), "--input-file", "echo.ram",
+                "--set", file("device:57389401-fdf7-4bcd-8a66-f936332273bf.inputFileName", "tape.in"),
+                "--set", file("device:c3d76043-bb08-4711-bb8c-14f908fa763b.outputFileName", "output.log"));
+        assertEquals("0 31\n", Files.readString(runDir.resolve("output.log")));
+    }
+
+    private Path saveWithReversedDevices(String configName) throws Exception {
+        Path configPath = Files.copy(installation.resolve("config").resolve(configName), runDir.resolve(configName));
+        try (ComputerConfig config = ComputerConfig.load(configPath)) {
+            var devices = new ArrayList<>(config.getDevices());
+            Collections.reverse(devices);
+            config.setDevices(devices);
+            new Schema(config, new AppSettings(Config.inMemory(), false)).save();
+        }
+        return configPath;
     }
 
     @Test

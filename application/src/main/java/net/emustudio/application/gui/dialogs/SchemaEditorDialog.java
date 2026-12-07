@@ -252,7 +252,8 @@ public class SchemaEditorDialog extends DialogBase {
                     element.displayTitle(), descriptor));
         }
         nodes = current;
-        resolver = new ContextResolver(registrationOrder.stream().map(this::node).collect(toList()), schema::allowsLookup);
+        resolver = new ContextResolver(registrationOrder.stream().map(this::node).collect(toList()),
+                schema::allowsLookup, schema.getConnections());
         Map<Element, String> warnings = new HashMap<>();
         for (Element element : registrationOrder) {
             var entry = entry(element);
@@ -445,7 +446,7 @@ public class SchemaEditorDialog extends DialogBase {
                     .takeWhile(element -> element.getPluginType().compareTo(entry.type()) <= 0).count();
             projected.add(index, candidate);
         }
-        return new ContextResolver(projected, schema::allowsLookup)
+        return new ContextResolver(projected, schema::allowsLookup, schema.getConnections())
                 .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
     }
 
