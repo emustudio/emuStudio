@@ -125,7 +125,7 @@ final class StatusDialog extends DialogBase {
         flag(panel, 4, "RAM parity check", checkFlag(4));
         flag(panel, 5, "I/O channel check", checkFlag(5));
         flag(panel, 6, "Keyboard clock", bit(status.portB, 6) ? "Released" : "Held low");
-        flag(panel, 7, "Port A input", bit(status.portB, 7) ? "SW1 · latch cleared" : "Keyboard scan code");
+        flag(panel, 7, "Keyboard latch", bit(status.portB, 7) ? "Cleared" : "Enabled");
         return panel;
     }
 

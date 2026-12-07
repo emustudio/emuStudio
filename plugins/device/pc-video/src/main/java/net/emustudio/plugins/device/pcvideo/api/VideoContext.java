@@ -2,10 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo.api;
 
+import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 
+import javax.swing.JComponent;
 import java.awt.image.BufferedImage;
-import java.awt.event.FocusListener;
 import java.awt.event.KeyListener;
 
 /**
@@ -66,10 +67,17 @@ public interface VideoContext extends DeviceContext<Integer, Integer> {
     BufferedImage image();
 
     /**
-     * Connect host keyboard and focus callbacks before the display window opens.
+     * Connect keyboard input before the display window opens.
      *
-     * @param keyboard listener for host key events, or null to disconnect
-     * @param focus    listener for focus events, or null to disconnect
+     * @param keyboard host key listener and docked panel provider, or null to disconnect
      */
-    void setKeyboard(KeyListener keyboard, FocusListener focus);
+    void setKeyboard(Keyboard keyboard);
+
+    interface Keyboard extends KeyListener {
+        /** Create the docked keyboard on the Swing event dispatch thread. */
+        JComponent createPanel(GUI gui);
+
+        /** Release keys held by either input source on the Swing event dispatch thread. */
+        void releaseKeys();
+    }
 }

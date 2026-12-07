@@ -8,8 +8,6 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.awt.event.FocusListener;
-import java.awt.event.KeyListener;
 import java.util.Arrays;
 
 /**
@@ -37,8 +35,7 @@ final class PcVideo implements VideoContext {
     private final int visibleLines;
     private MemoryContext<Byte> memory;
     private int index, mode, color, cycle, frames;
-    KeyListener keyboard;
-    FocusListener keyboardFocus;
+    volatile Keyboard keyboard;
 
     PcVideo(boolean monochrome) {
         this.monochrome = monochrome;
@@ -66,9 +63,8 @@ final class PcVideo implements VideoContext {
     }
 
     @Override
-    public void setKeyboard(KeyListener keyboard, FocusListener focus) {
+    public void setKeyboard(Keyboard keyboard) {
         this.keyboard = keyboard;
-        this.keyboardFocus = focus;
     }
 
     @Override
