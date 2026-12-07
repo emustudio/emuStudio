@@ -23,7 +23,7 @@ final class PrinterCapture implements AutoCloseable {
     private final Thread writer;
     private byte[] bytes = new byte[256];
     private int size;
-    private long startOffset, writtenOffset;
+    private int written;
     private boolean closing;
     private volatile IOException failure;
 
@@ -57,9 +57,9 @@ final class PrinterCapture implements AutoCloseable {
     }
 
     synchronized boolean clear() {
-        if (writer != null && failure == null && writtenOffset < startOffset + size) return false;
-        startOffset += size;
+        if (writer != null && failure == null && written < size) return false;
         size = 0;
+        written = 0;
         return true;
     }
 
@@ -75,24 +75,21 @@ final class PrinterCapture implements AutoCloseable {
         return failure;
     }
 
-    private synchronized int copyPending(long offset, byte[] chunk) throws InterruptedException {
-        while (!closing && offset == startOffset + size) wait();
-        int index = (int) (offset - startOffset);
-        int count = Math.min(size - index, chunk.length);
-        System.arraycopy(bytes, index, chunk, 0, count);
+    private synchronized int copyPending(byte[] chunk) throws InterruptedException {
+        while (!closing && written == size) wait();
+        int count = Math.min(size - written, chunk.length);
+        System.arraycopy(bytes, written, chunk, 0, count);
         return count;
     }
 
     private void writeOutput(OutputStream stream, Path path) {
         try (stream) {
             var chunk = new byte[CHUNK_SIZE];
-            long offset = 0;
             int count;
-            while ((count = copyPending(offset, chunk)) > 0) {
+            while ((count = copyPending(chunk)) > 0) {
                 stream.write(chunk, 0, count);
-                offset += count;
                 synchronized (this) {
-                    writtenOffset = offset;
+                    written += count;
                 }
             }
         } catch (IOException error) {

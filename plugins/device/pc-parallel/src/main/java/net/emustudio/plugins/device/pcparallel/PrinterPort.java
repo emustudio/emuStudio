@@ -34,11 +34,14 @@ final class PrinterPort implements XtExpansionContext.PortDevice {
     public synchronized int read(int register) {
         switch (register) {
             case 0: return data;
-            case 1:
-                return (!handshaking && capture.hasRoom() && selected() ? 0x80 : 0)
+            case 1: {
+                boolean selected = selected();
+                boolean room = capture.hasRoom();
+                return (!handshaking && room && selected ? 0x80 : 0)
                         | (!acknowledging ? 0x40 : 0)
-                        | (selected() ? 0x10 : 0)
-                        | (capture.hasRoom() ? 0x08 : 0);
+                        | (selected ? 0x10 : 0)
+                        | (room ? 0x08 : 0);
+            }
             case 2: return control | 0xe0;
             default: return 0xff;
         }
