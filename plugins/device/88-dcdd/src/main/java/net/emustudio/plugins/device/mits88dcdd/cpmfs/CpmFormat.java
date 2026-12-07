@@ -253,7 +253,7 @@ public class CpmFormat {
 
     public static Path defaultPath() {
         return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")),
-                "examples", "altair8800", "cpm-formats.toml");
+                "config", "88-dcdd", "cpm-formats.toml");
     }
 
     public static List<CpmFormat> load(Path file) {

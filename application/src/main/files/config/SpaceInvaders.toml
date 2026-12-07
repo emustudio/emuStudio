@@ -62,7 +62,7 @@ type = "DEVICE"
 scale = 2
 colorOverlay = true
 # Extract the standard Space Invaders sound samples (0.wav through 9.wav) into this directory.
-soundSamplesDirectory = "examples/space-invaders/sounds"
+soundSamplesDirectory = "media/space-invaders/sounds"
 # Sound defaults to enabled with GUI and disabled during headless automation.
 #soundEnabled = true
 

@@ -87,9 +87,42 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void shipsExamplesAndBootMediaByVirtualComputer() {
+        List<String> installedFiles = List.of(
+                "examples/altair8800/8080/reverse.asm",
+                "examples/altair8800/8080/include/getchar.inc",
+                "examples/altair8800/z80/reverse.asm",
+                "examples/altair8800/z80/include/getchar.inc",
+                "examples/altair8800/cpm/beacon.asm",
+                "examples/altair8800/cpm/BEACON.COM",
+                "examples/brainduck/hello1.b",
+                "examples/ibm-pc-xt/snake.asm",
+                "examples/ram/RASPinRAM.ram",
+                "examples/rasp/RAMinRASP.rasp",
+                "examples/ssem/addition.ssem",
+                "examples/zx-spectrum/border_stripes.asm",
+                "examples/zx-spectrum/beacon.py",
+                "examples/zx-spectrum/beacon.tap",
+                "media/altair8800/boot/mdbl.asm",
+                "media/altair8800/boot/mdbl.bin",
+                "media/altair8800/boot/mdbl-LICENSE.txt");
+        List<String> oldLocations = List.of(
+                "examples/as-8080", "examples/as-8086", "examples/as-ssem", "examples/as-z80",
+                "examples/brainc-brainduck", "examples/ramc-ram", "examples/raspc-rasp",
+                "examples/altair8800/boot", "examples/altair8800/cpm-formats.toml");
+
+        for (String file : installedFiles) {
+            assertTrue("Missing packaged file " + file, Files.isRegularFile(installation.resolve(file)));
+        }
+        for (String location : oldLocations) {
+            assertFalse("Unexpected packaged path " + location, Files.exists(installation.resolve(location)));
+        }
+    }
+
+    @Test
     public void raspTapeBindingsSurviveDeviceReorderingAndSchemaSave() throws Exception {
         Path config = saveWithReversedDevices("RandomAccessStoredProgramRASP.toml");
-        String source = Files.readString(installation.resolve("examples/raspc-rasp/factorial.rasp"));
+        String source = Files.readString(installation.resolve("examples/rasp/factorial.rasp"));
         writeSource("factorial.rasp", source.replaceFirst("(?im)^org\\s+5\\b", "<input> 5\n$0"));
         normal("--computer-file", config.toString(), "--input-file", "factorial.rasp",
                 "--set", file("device:d3ddf28a-b865-41af-986f-bd1b2584a1bc.outputFileName", "input.log"),
@@ -136,7 +169,7 @@ public class PackagedAutomationTest {
 
     @Test
     public void cpmfsUsesTheInstalledStandaloneCatalog() throws Exception {
-        assertTrue(Files.isRegularFile(installation.resolve("examples/altair8800/cpm-formats.toml")));
+        assertTrue(Files.isRegularFile(installation.resolve("config/88-dcdd/cpm-formats.toml")));
         try (JarFile jar = new JarFile(installation.resolve("device/88-dcdd.jar").toFile())) {
             assertNull(jar.getJarEntry("cpm-formats.toml"));
         }

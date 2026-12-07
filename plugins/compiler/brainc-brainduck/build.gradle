@@ -8,6 +8,7 @@ plugins {
 
 ext {
   moduleMainClass = 'net.emustudio.plugins.compiler.brainduck.Runner'
+  examplesDirectory = 'brainduck'
   antlrPackage = 'net.emustudio.plugins.compiler.brainduck'
 }
 

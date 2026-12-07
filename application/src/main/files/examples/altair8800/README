@@ -1,15 +1,13 @@
-Altair 8800 boot loader:
+Altair 8800 programming examples
+================================
 
-- `boot/mdbl.asm` and `boot/mdbl.bin` contain the modified 88-DISK boot loader
-  from SIMH. See `boot/mdbl-LICENSE.txt` for its copyright and license notice.
+- Open `8080/` examples in the `MITS Altair8800` computer configuration.
+- Open `z80/` examples in the `MITS Altair8800 (Z80)` computer configuration.
 
-Altair 88-DCDD Floppy disk images can be downloaded at:
+Open the source file in the editor, compile it, and run the virtual computer.
+Examples that use terminal input share the ADM-3A terminal.
 
-- http://schorn.ch/
-- http://simh.trailing-edge.com/kits/ceoaltair.zip
-- http://simh.trailing-edge.com/kits/psaltair.zip
-- http://altairclone.com/support.htm
-- https://deramp.com/downloads/altair/
+For the SIMH boot loader and disk image links, see `../../media/altair8800/boot/README`.
 
 CP/M Beacon
 ===========
@@ -25,7 +23,7 @@ Run these commands from the emuStudio installation directory.
 2. Open `MITS Altair8800 (Z80)` with one memory bank and common boundary
    `0x0000`. Mount the copy in 88-DCDD drive 0 (32 sectors per track,
    137 bytes per sector). Reset the virtual computer, load
-   `examples/altair8800/boot/mdbl.bin` through Byte Memory at `0xFF00`,
+   `media/altair8800/boot/mdbl.bin` through Byte Memory at `0xFF00`,
    and run from that address.
 3. Type `BEACON` at the ADM-3A `A>` prompt. It prints a beacon and
    `SIGNAL READY`, then returns to CP/M.

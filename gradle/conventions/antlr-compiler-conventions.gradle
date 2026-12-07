@@ -42,8 +42,9 @@ idea {
   }
 }
 
+def examplesDirectory = project.property('examplesDirectory')
 ext.distributionFiles = copySpec {
   from('src/main/examples') {
-    into "examples/${project.name}"
+    into "examples/${examplesDirectory}"
   }
 }

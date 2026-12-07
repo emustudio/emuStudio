@@ -38,8 +38,7 @@ public class SettingsDialogTest {
         expect(settings.getBoolean("colorOverlay")).andReturn(Optional.of(true)).anyTimes();
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(false)).anyTimes();
         expect(settings.getBoolean("soundEnabled")).andReturn(Optional.of(true)).anyTimes();
-        expect(settings.getString("soundSamplesDirectory"))
-                .andReturn(Optional.of("examples/space-invaders/sounds")).anyTimes();
+        expect(settings.getString("soundSamplesDirectory")).andReturn(Optional.empty()).anyTimes();
         gui = createNiceMock(GUI.class);
         expect(gui.section(anyString(), anyString(), anyString(), anyString()))
                 .andAnswer(JPanel::new).anyTimes();
@@ -68,7 +67,7 @@ public class SettingsDialogTest {
             assertEquals(2, spinner().getValue());
             assertTrue(button("Color overlay").isSelected());
             assertTrue(button("Sound enabled").isSelected());
-            assertEquals("examples/space-invaders/sounds", directory().getText());
+            assertEquals("media/space-invaders/sounds", directory().getText());
             spinner().setValue(4);
             directory().setText("other/sounds");
             JRootPane root = dialog.getRootPane();
@@ -104,7 +103,7 @@ public class SettingsDialogTest {
     public void browseUpdatesDirectoryAndCancelKeepsSelection() throws Exception {
         Path selected = Path.of("other/sounds");
         expect(dialogs.chooseDirectory("Sound samples directory", "Select",
-                Path.of("examples/space-invaders/sounds"))).andReturn(Optional.of(selected));
+                Path.of("media/space-invaders/sounds"))).andReturn(Optional.of(selected));
         expect(dialogs.chooseDirectory("Sound samples directory", "Select", selected))
                 .andReturn(Optional.empty());
         SwingUtilities.invokeAndWait(() -> {

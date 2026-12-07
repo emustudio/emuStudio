@@ -25,6 +25,7 @@ import java.util.concurrent.CompletableFuture;
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device, SoundOutput {
     static final int SOUND_SAMPLE_RATE = 48_000;
+    static final String DEFAULT_SOUND_SAMPLES_DIRECTORY = "media/space-invaders/sounds";
     private static final System.Logger LOGGER = System.getLogger(DeviceImpl.class.getName());
     private final SamplePlayer<Sample> sound = new SamplePlayer<>(SOUND_SAMPLE_RATE);
     private final SpaceInvadersHardware hardware = new SpaceInvadersHardware(this);
@@ -54,7 +55,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
         scale = settings.getInt("scale").orElse(2);
         colorOverlay = settings.getBoolean("colorOverlay").orElse(true);
         soundEnabled = settings.getBoolean("soundEnabled").orElse(guiSupported);
-        soundSamplesDirectory = Path.of(settings.getString("soundSamplesDirectory").orElse("examples/space-invaders/sounds"));
+        soundSamplesDirectory = Path.of(settings.getString("soundSamplesDirectory")
+                .orElse(DEFAULT_SOUND_SAMPLES_DIRECTORY));
     }
 
     @Override

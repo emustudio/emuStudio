@@ -8,6 +8,7 @@ plugins {
 
 ext {
   moduleMainClass = 'net.emustudio.plugins.compiler.ssem.Runner'
+  examplesDirectory = 'ssem'
   antlrPackage = 'net.emustudio.plugins.compiler.ssem'
 }
 

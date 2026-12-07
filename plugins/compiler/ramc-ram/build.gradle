@@ -8,6 +8,7 @@ plugins {
 
 ext {
   moduleMainClass = 'net.emustudio.plugins.compiler.ram.Runner'
+  examplesDirectory = 'ram'
   antlrPackage = 'net.emustudio.plugins.compiler.ram'
 }
 
