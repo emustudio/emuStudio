@@ -85,6 +85,49 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void shipsExamplesAndBootMediaByVirtualComputer() {
+        List<String> installedFiles = List.of(
+                "examples/altair8800/8080/reverse.asm",
+                "examples/altair8800/8080/include/getchar.inc",
+                "examples/altair8800/z80/reverse.asm",
+                "examples/altair8800/z80/include/getchar.inc",
+                "examples/brainduck/hello1.b",
+                "examples/ibm-pc-xt/snake.asm",
+                "examples/ram/RASPinRAM.ram",
+                "examples/rasp/RAMinRASP.rasp",
+                "examples/ssem/addition.ssem",
+                "examples/zx-spectrum/border_stripes.asm",
+                "media/altair8800/boot/mdbl.asm",
+                "media/altair8800/boot/mdbl.bin",
+                "media/altair8800/boot/mdbl-LICENSE.txt");
+        List<String> oldLocations = List.of(
+                "examples/as-8080", "examples/as-8086", "examples/as-ssem", "examples/as-z80",
+                "examples/brainc-brainduck", "examples/ramc-ram", "examples/raspc-rasp",
+                "examples/altair8800/boot", "examples/altair8800/cpm-formats.toml");
+
+        for (String file : installedFiles) {
+            assertTrue("Missing packaged file " + file, Files.isRegularFile(installation.resolve(file)));
+        }
+        for (String location : oldLocations) {
+            assertFalse("Unexpected packaged path " + location, Files.exists(installation.resolve(location)));
+        }
+    }
+
+    @Test
+    public void floppyLauncherListsFormatsFromInstalledCatalog() throws Exception {
+        Path catalog = installation.resolve("config/88-dcdd/cpm-formats.toml");
+        ProcessBuilder formats = new ProcessBuilder(installation.resolve("bin/88-dcdd").toString(), "--list-formats")
+                .directory(installation.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+        formats.environment().put("JAVA_HOME", System.getProperty("java.home"));
+
+        int exitCode = await(formats.start());
+
+        assertEquals(console(), 0, exitCode);
+        assertTrue("Missing installed catalog " + catalog, Files.isRegularFile(catalog));
+        assertTrue(console(), Files.readAllLines(log).containsAll(List.of("cpm2-simh", "cpm3-simh")));
+    }
+
+    @Test
     public void opensBundledIbmXtSchema() throws Exception {
         try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/IBMPCXT5160.toml"))) {
             new Schema(config, new AppSettings(Config.inMemory(), false));

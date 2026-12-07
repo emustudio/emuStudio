@@ -54,7 +54,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
         scale = settings.getInt("scale").orElse(2);
         colorOverlay = settings.getBoolean("colorOverlay").orElse(true);
         soundEnabled = settings.getBoolean("soundEnabled").orElse(guiSupported);
-        soundSamplesDirectory = Path.of(settings.getString("soundSamplesDirectory").orElse("examples/space-invaders/sounds"));
+        soundSamplesDirectory = Path.of(settings.getString("soundSamplesDirectory").orElse("media/space-invaders/sounds"));
     }
 
     @Override

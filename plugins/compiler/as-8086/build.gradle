@@ -8,6 +8,7 @@ plugins {
 
 ext {
   moduleMainClass = 'net.emustudio.plugins.compiler.as8086.Runner'
+  examplesDirectory = 'ibm-pc-xt'
   antlrPackage = 'net.emustudio.plugins.compiler.as8086'
 }
 

@@ -38,8 +38,8 @@ public class Runner implements Runnable {
     @Option(names = {"-F", "--format-file"}, description = "disk format file (TOML)", paramLabel = "FILE")
     private Path formatFile = new File(System.getProperty("user.dir"))
             .toPath()
-            .resolve("examples")
-            .resolve("altair8800")
+            .resolve("config")
+            .resolve("88-dcdd")
             .resolve("cpm-formats.toml");
 
     public static void main(String[] args) {

@@ -95,7 +95,7 @@ public class CpmFileSystemTest {
 
     @Test
     public void testDeRampCpm3ProfileWritesBiosLayoutAndExtents() throws Exception {
-        Path formatFile = Path.of("src/main/files/examples/altair8800/cpm-formats.toml");
+        Path formatFile = Path.of("src/main/files/config/88-dcdd/cpm-formats.toml");
         CpmFormat format;
         try (FileConfig config = FileConfig.of(formatFile)) {
             config.load();

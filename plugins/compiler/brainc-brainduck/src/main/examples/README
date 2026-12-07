@@ -1,0 +1,5 @@
+BrainDuck programming examples
+==============================
+
+Open `BrainDuck`. Open `hello1.b` in the editor, compile it, and run the virtual
+computer. The program prints a greeting in the VT100 terminal.

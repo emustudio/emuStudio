@@ -1,13 +1,10 @@
-Altair 8800 boot loader:
+Altair 8800 programming examples
+================================
 
-- `boot/mdbl.asm` and `boot/mdbl.bin` contain the modified 88-DISK boot loader
-  from SIMH. See `boot/mdbl-LICENSE.txt` for its copyright and license notice.
+- Open `8080/` examples in the `MITS Altair8800` computer configuration.
+- Open `z80/` examples in the `MITS Altair8800 (Z80)` computer configuration.
 
-Altair 88-DCDD Floppy disk images can be downloaded at:
+Open the source file in the editor, compile it, and run the virtual computer.
+Examples that use terminal input share the ADM-3A terminal.
 
-- http://schorn.ch/
-- http://simh.trailing-edge.com/kits/ceoaltair.zip
-- http://simh.trailing-edge.com/kits/psaltair.zip
-- http://altairclone.com/support.htm
-- https://deramp.com/downloads/altair/
-
+For the SIMH boot loader and disk image links, see `../../media/altair8800/boot/README`.

@@ -8,6 +8,7 @@ plugins {
 
 ext {
   moduleMainClass = 'net.emustudio.plugins.compiler.as8080.Runner'
+  examplesDirectory = 'altair8800/8080'
   antlrPackage = 'net.emustudio.plugins.compiler.as8080'
 }
 

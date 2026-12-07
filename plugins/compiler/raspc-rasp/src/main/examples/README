@@ -1,0 +1,8 @@
+RASP programming examples
+=========================
+
+Open `Random-Access Stored Program (RASP)`. Open `factorial.rasp` in the editor
+and compile it. Enter a number on the input tape, then run the virtual computer
+to read its factorial from the output tape.
+
+`RAMinRASP.rasp` simulates RAM on RASP.
