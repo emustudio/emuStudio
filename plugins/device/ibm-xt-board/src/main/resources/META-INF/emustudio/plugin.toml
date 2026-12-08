@@ -26,7 +26,7 @@ interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
 index = 0
 
 [[provides]]
-interface = 'net.emustudio.plugins.cpu.i8086.api.Context8086$Bus'
+interface = 'net.emustudio.plugins.cpu.intel8086.api.Context8086$Bus'
 index = 0
 
 [[requires]]
@@ -35,7 +35,7 @@ index = -1
 cellType = "java.lang.Byte"
 
 [[requires]]
-interface = "net.emustudio.plugins.cpu.i8086.api.Context8086"
+interface = "net.emustudio.plugins.cpu.intel8086.api.Context8086"
 index = -1
 
 [[requires]]
