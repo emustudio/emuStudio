@@ -6,12 +6,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
+
 public class Disassembler {
-    public final static int READ = 1;
-    public final static int JMP = 15;
-    public final static int JZ = 16;
-    public final static int JGTZ = 17;
-    public final static int HALT = 18;
     private final static Map<Integer, String> instructions = new HashMap<>();
 
     static {

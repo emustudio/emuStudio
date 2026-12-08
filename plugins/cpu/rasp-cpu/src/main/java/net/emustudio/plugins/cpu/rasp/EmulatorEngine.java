@@ -12,7 +12,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static net.emustudio.plugins.memory.rasp.gui.Disassembler.HALT;
+import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.HALT;
 
 public class EmulatorEngine {
     public final AtomicInteger IP = new AtomicInteger();

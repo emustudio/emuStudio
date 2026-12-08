@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.rasp.gui;
 
+import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import org.junit.Test;
 
 import java.util.Optional;
@@ -98,22 +99,22 @@ public class DisassemblerTest {
 
     @Test
     public void testDisassembleMnemoJmp() {
-        assertEquals(Optional.of("JMP"), Disassembler.disassembleMnemo(Disassembler.JMP));
+        assertEquals(Optional.of("JMP"), Disassembler.disassembleMnemo(RaspMemoryContext.JMP));
     }
 
     @Test
     public void testDisassembleMnemoJz() {
-        assertEquals(Optional.of("JZ"), Disassembler.disassembleMnemo(Disassembler.JZ));
+        assertEquals(Optional.of("JZ"), Disassembler.disassembleMnemo(RaspMemoryContext.JZ));
     }
 
     @Test
     public void testDisassembleMnemoJgtz() {
-        assertEquals(Optional.of("JGTZ"), Disassembler.disassembleMnemo(Disassembler.JGTZ));
+        assertEquals(Optional.of("JGTZ"), Disassembler.disassembleMnemo(RaspMemoryContext.JGTZ));
     }
 
     @Test
     public void testDisassembleMnemoHalt() {
-        assertEquals(Optional.of("HALT"), Disassembler.disassembleMnemo(Disassembler.HALT));
+        assertEquals(Optional.of("HALT"), Disassembler.disassembleMnemo(RaspMemoryContext.HALT));
     }
 
     @Test
@@ -125,11 +126,11 @@ public class DisassemblerTest {
 
     @Test
     public void testConstants() {
-        assertEquals(1, Disassembler.READ);
-        assertEquals(15, Disassembler.JMP);
-        assertEquals(16, Disassembler.JZ);
-        assertEquals(17, Disassembler.JGTZ);
-        assertEquals(18, Disassembler.HALT);
+        assertEquals(1, RaspMemoryContext.READ);
+        assertEquals(15, RaspMemoryContext.JMP);
+        assertEquals(16, RaspMemoryContext.JZ);
+        assertEquals(17, RaspMemoryContext.JGTZ);
+        assertEquals(18, RaspMemoryContext.HALT);
     }
 }
 

@@ -16,6 +16,11 @@ import java.util.*;
 @ThreadSafe
 @SuppressWarnings("unused")
 public interface RaspMemoryContext extends MemoryContext<Integer> {
+    int READ = 1;
+    int JMP = 15;
+    int JZ = 16;
+    int JGTZ = 17;
+    int HALT = 18;
 
     Optional<RaspLabel> getLabel(int address);
 
