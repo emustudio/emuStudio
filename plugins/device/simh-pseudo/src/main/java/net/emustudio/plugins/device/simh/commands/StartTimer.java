@@ -6,7 +6,6 @@ public class StartTimer implements Command {
     public final static StartTimer INS = new StartTimer();
 
     private final static int TIMER_STACK_LIMIT = 10; // stack depth of timer stack
-    // stop watch and timer related
     public int markTimeSP = 0; // stack pointer for timer stack
     public long[] markTime = new long[TIMER_STACK_LIMIT];  // timer stack
 

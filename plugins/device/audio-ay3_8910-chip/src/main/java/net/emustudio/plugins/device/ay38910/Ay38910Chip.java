@@ -41,7 +41,6 @@ public class Ay38910Chip implements DecodedPortContext, CPUContext.PassedCyclesL
             0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF
     };
 
-    // Common 16-step amplitude approximation used by AY/YM emulators.
     private static final double[] AMPLITUDE_LEVELS = {
             0.000000, 0.004654, 0.007721, 0.010956,
             0.016998, 0.025150, 0.037519, 0.055364,
