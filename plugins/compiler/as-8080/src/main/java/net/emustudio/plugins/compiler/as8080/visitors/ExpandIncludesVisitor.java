@@ -4,6 +4,7 @@ package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.plugins.compiler.as8080.As8080Lexer;
 import net.emustudio.plugins.compiler.as8080.As8080Parser;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
@@ -51,9 +52,13 @@ public class ExpandIncludesVisitor extends NodeVisitor {
                 fatalError(infiniteLoopDetected(node, "include"));
             }
             As8080Lexer lexer = new As8080Lexer(CharStreams.fromString(reader.read(include), fileName));
+            ParserErrorListener listener = new ParserErrorListener(fileName);
+            lexer.removeErrorListeners();
+            lexer.addErrorListener(listener);
             CommonTokenStream stream = new CommonTokenStream(lexer);
             As8080Parser parser = new As8080Parser(stream);
-            stream.fill();
+            parser.removeErrorListeners();
+            parser.addErrorListener(listener);
             ParseTree tree = parser.rStart();
             Program program = new Program(new SourceCodePosition(node.position.line, node.position.column, fileName), env);
 

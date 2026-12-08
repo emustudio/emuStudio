@@ -129,6 +129,8 @@ rPseudoCode:
   | id=ID_IDENTIFIER PREP_MACRO params=rMacroParameters? EOL (rLine EOL)* EOL* PREP_ENDM   # pseudoMacroDef
   | id=ID_IDENTIFIER args=rMacroArguments?                                                 # pseudoMacroCall
   | PREP_INCLUDE filename=(LIT_STRING_1|LIT_STRING_2)                                      # pseudoInclude
+  | PREP_ASSERT expr=rExpression (SEP_COMMA message=LIT_STRING_2)?                       # pseudoAssert
+  | PREP_REPEAT count=rExpression EOL (rLine EOL)* EOL* PREP_ENDREP                       # pseudoRepeat
   ;
 
 rMacroParameters:
@@ -142,7 +144,9 @@ rMacroArguments:
 rData:
   PREP_DB rDBdata (SEP_COMMA rDBdata)*    # dataDB
   | PREP_DW rDWdata (SEP_COMMA rDWdata)*  # dataDW
-  | PREP_DS data=rExpression              # dataDS
+  | PREP_DS data=rExpression (SEP_COMMA fill=rExpression)?      # dataDS
+  | PREP_ALIGN boundary=rExpression (SEP_COMMA fill=rExpression)? # dataAlign
+  | PREP_INCBIN filename=LIT_STRING_2                            # dataIncbin
   ;
 
 rDBdata:
@@ -171,6 +175,7 @@ rExpression:
  | num=LIT_OCTNUMBER                                                                             # exprOct
  | num=LIT_BINNUMBER                                                                             # exprBin
  | PREP_ADDR                                                                                     # exprCurrentAddress
+ | LIT_REPEAT_INDEX                                                                             # exprRepeatIndex
  | id=ID_IDENTIFIER                                                                              # exprId
  | str=(LIT_STRING_1|LIT_STRING_2)                                                               # exprString
  ;

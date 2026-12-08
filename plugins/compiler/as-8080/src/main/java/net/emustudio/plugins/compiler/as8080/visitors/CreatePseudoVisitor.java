@@ -13,6 +13,8 @@ import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.Objects;
 
+import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.parseLitString;
+
 public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
     private final String sourceFileName;
 
@@ -98,6 +100,27 @@ public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
     @Override
     public Node visitPseudoInclude(PseudoIncludeContext ctx) {
         return new PseudoInclude(sourceFileName, ctx.filename);
+    }
+
+    @Override
+    public Node visitPseudoAssert(PseudoAssertContext ctx) {
+        String message = ctx.message == null ? "Assertion failed" : parseLitString(ctx.message);
+        return new PseudoAssert(Node.positionFromToken(sourceFileName, ctx.getStart()), message)
+                .addChild(exprVisitor().visit(ctx.expr));
+    }
+
+    @Override
+    public Node visitPseudoRepeat(PseudoRepeatContext ctx) {
+        PseudoRepeat repeat = new PseudoRepeat(Node.positionFromToken(sourceFileName, ctx.getStart()));
+        repeat.addChild(exprVisitor().visit(ctx.count));
+        CreateLineVisitor visitor = lineVisitor();
+        for (RLineContext line : ctx.rLine()) {
+            Node statement = visitor.visitRLine(line);
+            if (statement != null) {
+                repeat.addChild(statement);
+            }
+        }
+        return repeat;
     }
 
     private CreateExprVisitor exprVisitor() {

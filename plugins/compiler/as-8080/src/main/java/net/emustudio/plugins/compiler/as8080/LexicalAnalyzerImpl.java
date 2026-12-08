@@ -106,6 +106,12 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[PREP_DB] = Token.PREPROCESSOR;
         tokenMap[PREP_DW] = Token.PREPROCESSOR;
         tokenMap[PREP_DS] = Token.PREPROCESSOR;
+        tokenMap[PREP_ASSERT] = Token.PREPROCESSOR;
+        tokenMap[PREP_ALIGN] = Token.PREPROCESSOR;
+        tokenMap[PREP_INCBIN] = Token.PREPROCESSOR;
+        tokenMap[PREP_REPEAT] = Token.BLOCK_START;
+        tokenMap[PREP_ENDREP] = Token.BLOCK_END;
+        tokenMap[LIT_REPEAT_INDEX] = Token.LITERAL;
         tokenMap[PREP_ADDR] = Token.PREPROCESSOR;
         tokenMap[PREP_END] = Token.PREPROCESSOR;
 

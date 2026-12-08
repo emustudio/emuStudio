@@ -2,21 +2,32 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
+import net.emustudio.plugins.compiler.as8080.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
+import net.emustudio.plugins.compiler.as8080.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
 import net.emustudio.plugins.compiler.as8080.ast.expr.*;
 import net.emustudio.plugins.compiler.as8080.ast.instr.*;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.ambiguousExpression;
+import static net.emustudio.plugins.compiler.as8080.CompileError.couldNotReadFile;
+import static net.emustudio.plugins.compiler.as8080.CompileError.directiveError;
 import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
+import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBounds;
 import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeId;
 
 /**
@@ -34,8 +45,14 @@ import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeI
  * - no PseudoLabel
  */
 public class EvaluateExprVisitor extends NodeVisitor {
-    private final Set<String> doNotEvaluateVariables = new HashSet<>();
-    private final Set<String> forwardReferences = new HashSet<>();
+    private static final int ADDRESS_SPACE_SIZE = 0x10000;
+    private static final int MAX_REPEAT_ITERATIONS = 100_000;
+
+    private final Map<Path, byte[]> binaries = new HashMap<>();
+    private Map<Node, Node> unresolvedRepeatOperands = new IdentityHashMap<>();
+    private int repeatIterations;
+    private final Map<String, Evaluated> firstVariableValues = new HashMap<>();
+    private final Set<String> assignedVariables = new HashSet<>();
     private final Map<String, List<String>> macroArguments = new HashMap<>();
     private final List<Map.Entry<Integer, String>> labels = new ArrayList<>();
     private int currentAddress = 0;
@@ -54,20 +71,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
             this.env = node.env();
         }
 
-        currentAddress = 0;
-        visitChildren(node);
+        visitPass(node);
 
         Set<Node> oldNeedMorePass;
         while (!needMorePassThings.isEmpty()) {
             oldNeedMorePass = needMorePassThings;
             needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
 
-            currentAddress = 0;
-            doNotEvaluateCurrentAddress = false;
-            doNotEvaluateVariables.clear();
-            forwardReferences.clear();
-
-            visitChildren(node);
+            visitPass(node);
 
             // at least one thing must disappear from "oldNeedMorePass";
             // doesn't matter if something is added - since the source code is final, also additions must be final.
@@ -81,36 +92,268 @@ public class EvaluateExprVisitor extends NodeVisitor {
             if (!atLeastOneResolved) {
                 // there is a cycle
                 for (Node unresolved : needMorePassThings) {
-                    error(ambiguousExpression(unresolved));
+                    error(ambiguousExpression(unresolvedRepeatOperands.getOrDefault(unresolved, unresolved)));
                 }
                 break;
             }
         }
     }
 
+    private void visitPass(Program program) {
+        currentAddress = 0;
+        doNotEvaluateCurrentAddress = false;
+        // Unseen variables resolve to their first assignment from the previous pass.
+        firstVariableValues.forEach(env::put);
+        assignedVariables.clear();
+        unresolvedRepeatOperands.clear();
+        repeatIterations = 0;
+        visitChildren(program);
+    }
+
     @Override
     public void visit(DataDB node) {
-        node.setAddress(currentAddress);
-        sizeBytes = 1;
-        visitChildren(node);
+        evaluateData(node, 1);
     }
 
     @Override
     public void visit(DataDW node) {
+        evaluateData(node, 2);
+    }
+
+    private void evaluateData(Node node, int operandSize) {
         node.setAddress(currentAddress);
-        sizeBytes = 2;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            sizeBytes = operandSize;
+            operand.accept(this);
+        }
     }
 
     @Override
     public void visit(DataDS node) {
         node.setAddress(currentAddress);
-        sizeBytes = 0;
-        visitChildren(node);
-        if (latestEval != null) {
-            currentAddress += latestEval.value;
-        } else {
+        Evaluated size = resolveOperand(node, 0);
+        resolveFill(node);
+        if (size == null) {
             doNotEvaluateCurrentAddress = true;
+        } else if (size.value < 0) {
+            fatalError(directiveError(node, "DS size must be nonnegative"));
+        } else {
+            advance(node, size.value);
+        }
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        node.setAddress(currentAddress);
+        Evaluated boundary = resolveOperand(node, 0);
+        resolveFill(node);
+        if (boundary == null) {
+            doNotEvaluateCurrentAddress = true;
+        } else if (boundary.value <= 0) {
+            fatalError(directiveError(node, "ALIGN boundary must be positive"));
+        } else if (!doNotEvaluateCurrentAddress) {
+            int remainder = currentAddress % boundary.value;
+            int padding = remainder == 0 ? 0 : boundary.value - remainder;
+            node.setPadding(padding);
+            advance(node, padding);
+        }
+    }
+
+    private void resolveFill(Node node) {
+        if (node.getChildrenCount() == 2) {
+            Node operand = node.getChild(1);
+            if (operand instanceof ExprString) {
+                String value = ((ExprString) operand).string;
+                if (value.length() != 1) {
+                    fatalError(directiveError(operand, "Fill must be a single byte"));
+                }
+                if (value.charAt(0) > 255) {
+                    fatalError(valueOutOfBounds(operand, -128, 255));
+                }
+            }
+            Evaluated fill = resolveOperand(node, 1);
+            if (fill != null && (fill.value < -128 || fill.value > 255)) {
+                fatalError(valueOutOfBounds(node.getChild(1), -128, 255));
+            }
+        }
+    }
+
+    @Override
+    public void visit(DataIncbin node) {
+        node.setAddress(currentAddress);
+        if (node.bytes() == null) {
+            try {
+                Path path = IncludePaths.resolve(Path.of(node.position.fileName), node.filename);
+                node.setBytes(binaries.computeIfAbsent(path, file -> readBinary(node, file)));
+            } catch (InvalidPathException e) {
+                throw new CompileException(node.position, "Invalid binary file path: " + node.filename, e);
+            }
+        }
+        advance(node, node.bytes().length);
+    }
+
+    private byte[] readBinary(DataIncbin node, Path path) {
+        try (InputStream input = Files.newInputStream(path)) {
+            byte[] bytes = input.readNBytes(ADDRESS_SPACE_SIZE + 1);
+            if (bytes.length > ADDRESS_SPACE_SIZE) {
+                checkSpan(node, 0, bytes.length);
+            }
+            return bytes;
+        } catch (IOException e) {
+            throw new CompileException(node.position, couldNotReadFile(node, path.toString(), e).msg, e);
+        }
+    }
+
+    @Override
+    public void visit(PseudoAssert node) {
+        Evaluated assertion = resolveOperand(node, 0);
+        if (assertion != null) {
+            if (assertion.value == 0) {
+                throw new CompileException(node.position, node.message);
+            }
+            node.remove();
+        }
+    }
+
+    @Override
+    public void visit(PseudoRepeat node) {
+        if (node.isExpanded()) {
+            reserveIterations(node, node.iterations());
+            advance(node, node.byteCount());
+            return;
+        }
+
+        Evaluated count = resolveOperand(node, 0);
+        if (count == null) {
+            doNotEvaluateCurrentAddress = true;
+        } else if (count.value < 0) {
+            fatalError(directiveError(node, "Repeat count must be nonnegative"));
+        } else if (count.value == 0) {
+            node.expand(List.of(), 0, 0);
+        } else if (doNotEvaluateCurrentAddress) {
+            needMorePassThings.add(node);
+        } else {
+            expandRepeat(node, count.value);
+        }
+    }
+
+    private void expandRepeat(PseudoRepeat node, int count) {
+        if (count > MAX_REPEAT_ITERATIONS - repeatIterations) {
+            repeatLimitExceeded(node);
+        }
+
+        int startAddress = currentAddress;
+        int previousIterations = repeatIterations;
+        Integer outerIndex = env.getRepeatIndex();
+        Set<Node> unresolvedBeforeRepeat = needMorePassThings;
+        Set<Node> unresolvedInIteration = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<Node> template = node.getChildren().subList(1, node.getChildrenCount());
+        PseudoRepeat output = new PseudoRepeat(node.position);
+        Node unresolvedOperand = null;
+        Map<Node, Node> unresolvedOutsideRepeat = unresolvedRepeatOperands;
+        unresolvedRepeatOperands = new IdentityHashMap<>();
+        needMorePassThings = unresolvedInIteration;
+        try {
+            for (int index = 0; index < count; index++) {
+                reserveIterations(node, 1);
+                env.setRepeatIndex(index);
+                int iterationAddress = currentAddress;
+                PseudoRepeat iteration = new PseudoRepeat(node.position);
+                for (Node statement : template) {
+                    iteration.addChild(statement.copy());
+                }
+                visitChildren(iteration);
+
+                if (!unresolvedInIteration.isEmpty() && unresolvedOperand == null) {
+                    Node unresolved = unresolvedInIteration.iterator().next();
+                    unresolvedOperand = unresolvedRepeatOperands.getOrDefault(unresolved, unresolved);
+                    output = new PseudoRepeat(node.position);
+                }
+                unresolvedInIteration.clear();
+                unresolvedRepeatOperands.clear();
+                if (doNotEvaluateCurrentAddress) {
+                    break;
+                }
+                if (unresolvedOperand == null && currentAddress != iterationAddress) {
+                    appendRepeatOutput(iteration, output);
+                }
+            }
+        } finally {
+            needMorePassThings = unresolvedBeforeRepeat;
+            unresolvedRepeatOperands = unresolvedOutsideRepeat;
+            env.setRepeatIndex(outerIndex);
+        }
+        if (unresolvedOperand == null) {
+            node.expand(output.getChildren(), repeatIterations - previousIterations, currentAddress - startAddress);
+        } else {
+            unresolvedRepeatOperands.put(node, unresolvedOperand);
+            needMorePassThings.add(node);
+        }
+    }
+
+    private void appendRepeatOutput(Node block, Node output) {
+        for (Node statement : block.getChildren()) {
+            if (statement instanceof PseudoMacroCall || statement instanceof PseudoRepeat) {
+                appendRepeatOutput(statement, output);
+            } else if (emitsBytes(statement)) {
+                output.addChild(statement);
+            }
+        }
+    }
+
+    private boolean emitsBytes(Node statement) {
+        if (statement instanceof DataDS) {
+            return ((Evaluated) statement.getChild(0)).value > 0;
+        }
+        if (statement instanceof DataAlign) {
+            return ((DataAlign) statement).padding() > 0;
+        }
+        if (statement instanceof DataIncbin) {
+            return ((DataIncbin) statement).bytes().length > 0;
+        }
+        if (statement instanceof DataDB || statement instanceof DataDW) {
+            return statement.getChildrenCount() > 0;
+        }
+        return !(statement instanceof PseudoMacroArgument);
+    }
+
+    private void reserveIterations(PseudoRepeat node, int count) {
+        if (count > MAX_REPEAT_ITERATIONS - repeatIterations) {
+            repeatLimitExceeded(node);
+        }
+        repeatIterations += count;
+    }
+
+    private void repeatLimitExceeded(PseudoRepeat node) {
+        fatalError(directiveError(node, "Repeat iteration limit exceeded (" + MAX_REPEAT_ITERATIONS + ")"));
+    }
+
+    private Evaluated resolveOperand(Node node, int index) {
+        Node operand = node.getChild(index);
+        if (operand instanceof Evaluated) {
+            return (Evaluated) operand;
+        }
+
+        Evaluated result = operand.eval(getCurrentAddress(), env);
+        if (result == null) {
+            needMorePassThings.add(operand);
+        } else {
+            result = new Evaluated(operand.position, result.value, result.isAddress);
+            node.replaceChild(operand, List.of(result));
+        }
+        return result;
+    }
+
+    private void advance(Node node, int bytes) {
+        if (!doNotEvaluateCurrentAddress && bytes > 0) {
+            checkSpan(node, currentAddress, bytes);
+            currentAddress += bytes;
+        }
+    }
+
+    private void checkSpan(Node node, int startAddress, int bytes) {
+        if (bytes > ADDRESS_SPACE_SIZE - startAddress) {
+            fatalError(directiveError(node, "Emission exceeds address 0xFFFF"));
         }
     }
 
@@ -128,20 +371,13 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoSet node) {
-        sizeBytes = 0; // expected number of bytes will be known on usage (DB, DW, DS, instruction with expr, ORG)
-        String normalizedId = normalizeId(node.id);
-        if (!doNotEvaluateVariables.contains(normalizedId)) {
-            visitChildren(node);
-            env.put(normalizedId, latestEval);
-
-            if (forwardReferences.contains(normalizedId)) {
-                // if there are forward references for this ID and the variable is redefined (defined more than once),
-                // the second pass would evaluate the reference with the latest variable redefinition instead of the
-                // first definition which appears after the reference. The reason is that references are evaluated by
-                // looking at env - and env contains previously defined values which are "inherited" in upcoming passes.
-                // So in the second pass env would contain the latest definition from the previous pass.
-                doNotEvaluateVariables.add(normalizedId);
-            }
+        sizeBytes = 0;
+        latestEval = null;
+        visitChildren(node);
+        String id = normalizeId(node.id);
+        env.put(id, latestEval);
+        if (assignedVariables.add(id)) {
+            firstVariableValues.put(id, latestEval);
         }
     }
 
@@ -165,7 +401,11 @@ public class EvaluateExprVisitor extends NodeVisitor {
         sizeBytes = 0;
         visitChildren(node);
         if (latestEval != null) {
+            if (latestEval.value < 0 || latestEval.value >= ADDRESS_SPACE_SIZE) {
+                fatalError(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
+            }
             currentAddress = latestEval.value;
+            doNotEvaluateCurrentAddress = false;
         } else {
             doNotEvaluateCurrentAddress = true;
         }
@@ -185,9 +425,9 @@ public class EvaluateExprVisitor extends NodeVisitor {
         boolean excludeBlock = expr.filter(p -> p.value == 0).isPresent();
 
         if (includeBlock) {
-            List<Node> codeChildren = node.getChildren().stream().skip(1).collect(Collectors.toList());
-            node.remove().ifPresent(p -> p.addChildren(codeChildren));
-            visitChildren(node, 1);
+            node.removeChild(node.getChild(0));
+            node.exclude();
+            visitChildren(node);
         } else if (excludeBlock) {
             node.remove();
         } else {
@@ -202,7 +442,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = node.getExprSizeBytes();
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
@@ -210,7 +450,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 1;
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
@@ -218,31 +458,31 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 2;
         visitChildren(node);
-        currentAddress++; // opcode
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrNoArgs node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrRegReg node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrReg node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
     public void visit(InstrRegPair node) {
         node.setAddress(currentAddress);
-        currentAddress++;
+        advance(node, 1);
     }
 
     @Override
@@ -258,7 +498,15 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         currentMacroId = normalizeId(node.id);
         macroArguments.put(currentMacroId, new ArrayList<>());
-        visitChildren(node);
+        Integer callerIndex = env.getRepeatIndex();
+        try {
+            for (Node child : node.getChildren()) {
+                env.setRepeatIndex(child instanceof PseudoMacroArgument ? callerIndex : null);
+                child.accept(this);
+            }
+        } finally {
+            env.setRepeatIndex(callerIndex);
+        }
 
         // on macro exit, remove current macro arguments from env
         for (String macroParameter : macroArguments.get(currentMacroId)) {
@@ -287,7 +535,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     @Override
     public void visit(Evaluated node) {
         latestEval = node;
-        currentAddress += sizeBytes;
+        advance(node, sizeBytes);
     }
 
     @Override
@@ -311,41 +559,42 @@ public class EvaluateExprVisitor extends NodeVisitor {
     }
 
     @Override
+    public void visit(ExprRepeatIndex node) {
+        evalExpr(node);
+    }
+
+    @Override
     public void visit(ExprId node) {
         evalExpr(node);
-        if (latestEval == null) {
-            forwardReferences.add(normalizeId(node.id));
-        }
     }
 
     @Override
     public void visit(ExprString node) {
-        // 2-byte sized strings are merged, for simplicity. 1-bytes will be added byte per byte.
-        // hopefully this covers all cases.
-
-        int strLen = node.string.length();
-        Optional<Node> parent = node.getParent();
+        int length = node.string.length();
+        List<Node> values = new ArrayList<>();
         if (sizeBytes == 2) {
-            if (strLen > sizeBytes) {
-                error(expressionIsBiggerThanExpected(node, sizeBytes, strLen));
+            if (length > sizeBytes) {
+                error(expressionIsBiggerThanExpected(node, sizeBytes, length));
+            }
+            advance(node, sizeBytes);
+            if (length == 0) {
+                throw new CompileException(node.position, "Expected a one- or two-character string");
             }
             int result = node.string.charAt(0);
-            if (strLen > 1) {
+            if (length > 1) {
                 result |= (node.string.charAt(1) << 8);
             }
-            Node evaluated = new Evaluated(node.position, result);
-            parent.ifPresent(p -> p.addChild(evaluated));
-            currentAddress += sizeBytes;
+            values.add(new Evaluated(node.position, result));
         } else {
-            for (int i = 0; i < strLen; i++) {
-                Node evaluated = new Evaluated(node.position, node.string.charAt(i));
-                parent.ifPresent(p -> p.addChild(evaluated));
-            }
             if (sizeBytes != 0) {
-                currentAddress += strLen;
+                advance(node, length);
+            }
+            for (int i = 0; i < length; i++) {
+                values.add(new Evaluated(node.position, node.string.charAt(i)));
             }
         }
-        node.remove();
+        latestEval = values.size() == 1 ? (Evaluated) values.get(0) : null;
+        node.getParent().ifPresent(parent -> parent.replaceChild(node, values));
     }
 
     private Integer getCurrentAddress() {
@@ -355,10 +604,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private void evalExpr(Node node) {
         latestEval = node.eval(getCurrentAddress(), env);
         if (latestEval != null) {
-            node.remove().ifPresent(p -> p.addChild(latestEval));
+            node.getParent().ifPresent(p -> p.replaceChild(node, List.of(latestEval)));
         } else {
             needMorePassThings.add(node);
         }
-        currentAddress += sizeBytes;
+        advance(node, sizeBytes);
     }
 }

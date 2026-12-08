@@ -4,7 +4,9 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
@@ -12,6 +14,8 @@ import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import org.antlr.v4.runtime.Token;
 
 import java.util.Objects;
+
+import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.parseLitString;
 
 public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
     private final String sourceFileName;
@@ -55,7 +59,26 @@ public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
         Token start = ctx.getStart();
         DataDS ds = new DataDS(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
         ds.addChild(exprVisitor().visit(ctx.data));
+        if (ctx.fill != null) {
+            ds.addChild(exprVisitor().visit(ctx.fill));
+        }
         return ds;
+    }
+
+    @Override
+    public Node visitDataAlign(DataAlignContext ctx) {
+        DataAlign align = new DataAlign(Node.positionFromToken(sourceFileName, ctx.getStart()));
+        align.addChild(exprVisitor().visit(ctx.boundary));
+        if (ctx.fill != null) {
+            align.addChild(exprVisitor().visit(ctx.fill));
+        }
+        return align;
+    }
+
+    @Override
+    public Node visitDataIncbin(DataIncbinContext ctx) {
+        return new DataIncbin(Node.positionFromToken(sourceFileName, ctx.getStart()),
+                parseLitString(ctx.filename));
     }
 
     private CreateExprVisitor exprVisitor() {

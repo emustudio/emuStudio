@@ -101,6 +101,12 @@ PREP_ENDM: 'endm';
 PREP_DB: 'db';
 PREP_DW: 'dw';
 PREP_DS: 'ds';
+PREP_ASSERT: 'assert';
+PREP_ALIGN: 'align';
+PREP_INCBIN: 'incbin';
+PREP_REPEAT: 'repeat' | 'rept';
+PREP_ENDREP: 'endrep';
+LIT_REPEAT_INDEX: '{#}';
 PREP_ADDR: '$';
 PREP_END: 'end';
 

@@ -3,8 +3,11 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
+import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
@@ -28,7 +31,11 @@ public class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     @Override public void visit(DataDB node) { add(node); }
     @Override public void visit(DataDW node) { add(node); }
-    @Override public void visit(DataDS node) { add(node); }
+    @Override public void visit(DataDS node) {
+        node.collectChild(Evaluated.class).ifPresent(size -> add(node, size.value));
+    }
+    @Override public void visit(DataAlign node) { add(node, node.padding()); }
+    @Override public void visit(DataIncbin node) { add(node, node.bytes().length); }
     @Override public void visit(Instr node) { add(node); }
     @Override public void visit(InstrCB node) { add(node); }
     @Override public void visit(InstrED node) { add(node); }
@@ -36,7 +43,13 @@ public class SourceCodeAnnotationsVisitor extends NodeVisitor {
     @Override public void visit(InstrXDCB node) { add(node); }
 
     private void add(Node node) {
-        int address = node.getAddress();
-        annotations.add(new Entry(pluginId, annotations.size(), address, address + 1, "source", "", node.position));
+        add(node, 1);
+    }
+
+    private void add(Node node, int byteCount) {
+        if (byteCount > 0) {
+            int address = node.getAddress();
+            annotations.add(new Entry(pluginId, annotations.size(), address, address + byteCount, "source", "", node.position));
+        }
     }
 }

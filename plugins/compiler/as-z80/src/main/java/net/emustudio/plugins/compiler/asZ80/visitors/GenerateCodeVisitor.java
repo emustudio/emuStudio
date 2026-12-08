@@ -4,7 +4,10 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
@@ -26,8 +29,10 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            expectedBytes = 1;
+            operand.accept(this);
+        }
     }
 
     @Override
@@ -38,16 +43,30 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDS node) {
-        node.collectChild(Evaluated.class)
-                .ifPresent(e -> {
-                    if (e.value < 0) {
-                        error(valueMustBePositive(e));
-                    } else {
-                        for (int i = 0; i < e.value; i++) {
-                            hex.add((byte) 0);
-                        }
-                    }
-                });
+        node.collectChild(Evaluated.class).ifPresent(size -> {
+            if (size.value < 0) {
+                error(valueMustBePositive(size));
+            } else {
+                emitPadding(node, size.value);
+            }
+        });
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        emitPadding(node, node.padding());
+    }
+
+    @Override
+    public void visit(DataIncbin node) {
+        hex.add(node.bytes());
+    }
+
+    private void emitPadding(Node node, int count) {
+        byte fill = node.getChildrenCount() == 2 ? (byte) ((Evaluated) node.getChild(1)).value : 0;
+        for (int i = 0; i < count; i++) {
+            hex.add(fill);
+        }
     }
 
     @Override

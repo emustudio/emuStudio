@@ -73,8 +73,28 @@ public abstract class Node {
     }
 
     public void removeChild(Node node) {
-        node.parent = null;
-        children.remove(node);
+        replaceChild(node, List.of());
+    }
+
+    public void replaceChild(Node node, List<Node> replacements) {
+        for (int index = 0; index < children.size(); index++) {
+            if (children.get(index) == node) {
+                children.remove(index);
+                node.parent = null;
+                for (Node replacement : replacements) {
+                    replacement.parent = this;
+                }
+                children.addAll(index, replacements);
+                return;
+            }
+        }
+    }
+
+    protected void clearChildren() {
+        for (Node child : children) {
+            child.parent = null;
+        }
+        children.clear();
     }
 
     public Optional<Node> remove() {
@@ -85,13 +105,7 @@ public abstract class Node {
 
     public void exclude() {
         Optional<Node> parent = getParent();
-        parent.ifPresent(p -> {
-            int index = p.getChildren().indexOf(this);
-            p.removeChild(this);
-            for (Node child : getChildren()) {
-                p.addChildAt(index++, child);
-            }
-        });
+        parent.ifPresent(p -> p.replaceChild(this, getChildren()));
     }
 
     public int getAddress() {

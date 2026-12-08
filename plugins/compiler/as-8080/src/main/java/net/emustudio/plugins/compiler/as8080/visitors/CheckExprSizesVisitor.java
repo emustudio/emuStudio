@@ -3,6 +3,8 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
+import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.as8080.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
@@ -11,6 +13,7 @@ import net.emustudio.plugins.compiler.as8080.ast.instr.InstrRegExpr;
 import net.emustudio.plugins.compiler.as8080.ast.instr.InstrRegPairExpr;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoOrg;
+import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoSet;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
 
@@ -22,8 +25,10 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            expectedBytes = 1;
+            operand.accept(this);
+        }
     }
 
     @Override
@@ -34,8 +39,12 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDS node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        // Layout validates the span and fill independently.
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        // Layout validates the span and fill independently.
     }
 
     @Override
@@ -66,6 +75,11 @@ public class CheckExprSizesVisitor extends NodeVisitor {
     public void visit(PseudoOrg node) {
         expectedBytes = 2;
         visitChildren(node);
+    }
+
+    @Override
+    public void visit(PseudoSet node) {
+        // Assignments have no instruction or data operand width.
     }
 
     @Override

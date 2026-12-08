@@ -88,6 +88,7 @@ public class AssemblerZ80 extends AbstractCompiler {
         NodeVisitor[] visitors =
                 new NodeVisitor[]{
                 new ExpandIncludesVisitor(this::readSource),
+                new CheckRepeatVisitor(),
                 new CheckDeclarationsVisitor(),
                 new ExpandMacrosVisitor(),
                 new SortMacroArgumentsVisitor(),
@@ -101,6 +102,9 @@ public class AssemblerZ80 extends AbstractCompiler {
         };
 
         for (NodeVisitor visitor : visitors) {
+            if (!program.env().hasNoErrors()) {
+                break;
+            }
             visitor.visit(program);
         }
 

@@ -7,8 +7,7 @@ import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 /**
- * "Data Store" node. Inserts some space.
- * Child is an expression which must not use forward references and must not be negative.
+ * Reserves a byte count and accepts an optional one-byte fill.
  */
 public class DataDS extends Node {
 

@@ -24,6 +24,8 @@ public class CompileError {
     public static final int ERROR_VALUE_MUST_BE_POSITIVE = 10;
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
 
+    public static final int ERROR_INVALID_DIRECTIVE = 12;
+
     public final String msg;
     public final int errorCode;
     public final SourceCodePosition position;
@@ -55,6 +57,10 @@ public class CompileError {
 
     public static CompileError notDefined(Node node, String what) {
         return new CompileError(node, ERROR_NOT_DEFINED, "Not defined: " + what);
+    }
+
+    public static CompileError directiveError(Node node, String message) {
+        return new CompileError(node, ERROR_INVALID_DIRECTIVE, message);
     }
 
     public static CompileError ambiguousExpression(Node node) {

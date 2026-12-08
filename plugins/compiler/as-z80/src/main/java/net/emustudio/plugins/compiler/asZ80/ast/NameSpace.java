@@ -10,6 +10,16 @@ public class NameSpace {
     private final List<CompileError> errors = new ArrayList<>();
     private final Map<String, Evaluated> definitions = new HashMap<>();
 
+    private Integer repeatIndex;
+
+    public Integer getRepeatIndex() {
+        return repeatIndex;
+    }
+
+    public void setRepeatIndex(Integer repeatIndex) {
+        this.repeatIndex = repeatIndex;
+    }
+
     public void error(CompileError error) {
         errors.add(Objects.requireNonNull(error));
     }
