@@ -9,7 +9,6 @@ import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import net.emustudio.emulib.SleepUtils;
 import org.slf4j.Logger;

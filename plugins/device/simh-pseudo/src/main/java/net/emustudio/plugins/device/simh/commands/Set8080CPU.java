@@ -7,7 +7,7 @@ public class Set8080CPU implements Command {
 
     @Override
     public void start(Control control) {
-        System.out.println("SIMH: Set 8080 CPU command not supported!");
+        control.consoleOutput().println("SIMH: Set 8080 CPU command not supported!");
         control.clearCommand();
     }
 }

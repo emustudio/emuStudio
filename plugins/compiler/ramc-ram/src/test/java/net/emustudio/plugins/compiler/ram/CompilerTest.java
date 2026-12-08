@@ -11,6 +11,7 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Label;
 import net.emustudio.plugins.compiler.ram.ast.Value;
+import net.emustudio.plugins.memory.ram.MemoryContextImpl;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import org.junit.Test;
@@ -76,6 +77,22 @@ public class CompilerTest extends AbstractCompilerTest {
         assertEquals("source", annotations.at(0).get(0).kind);
         assertEquals(1, annotations.at(4).size());
         assertEquals("user annotation", annotations.at(4).get(0).text);
+    }
+
+    @Test
+    public void loadsCompiledMemoryImageWithInputsAndLabels() throws Exception {
+        Path source = Path.of("src/main/examples/reverse.ram").toAbsolutePath();
+        Path output = folder.newFile("reverse.bram").toPath();
+        compiler.compile(source, Optional.of(output));
+
+        MemoryContextImpl memory = new MemoryContextImpl() {};
+        memory.deserialize(output.toString());
+
+        assertEquals(10, memory.read(0).getOperand().getNumberValue());
+        assertEquals("PRINT", memory.read(4).getLabel().getLabel());
+        assertEquals("PRINT", memory.getLabel(memory.read(4).getLabel().getAddress()).get().getLabel());
+        assertEquals(1, memory.getInputs().get(0).getNumberValue());
+        assertEquals("5.5", memory.getInputs().get(8).getStringValue());
     }
 
     @Test

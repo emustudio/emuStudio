@@ -41,6 +41,7 @@ public class Assembler8086 extends AbstractCompiler {
                 memory = applicationApi.getContextPool().getMemory(pluginID, Byte.class);
             } catch (ContextNotFoundException e) {
                 // Standalone assembly uses the same compiler without a memory context.
+                return;
             }
         }
     }

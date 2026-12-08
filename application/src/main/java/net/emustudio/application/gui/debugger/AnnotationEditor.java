@@ -144,7 +144,7 @@ final class AnnotationEditor extends JPanel {
         save.setEnabled(original != null && (dirty() || original.id < 0));
     }
 
-    private void saveDraft() throws Exception {
+    private void saveDraft() {
         if (original == null || (original.id >= 0 && !dirty())) return;
         int target, end;
         try {

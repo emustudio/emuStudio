@@ -58,7 +58,7 @@ public class CompilerBrainduck extends AbstractCompiler {
     }
 
     @Override
-    protected void compile(Path inputPath, Path outputPath) throws Exception {
+    protected void compile(Path inputPath, Path outputPath) throws IOException {
         Program program = parseProgram(inputPath);
         IntelHEX hex = new IntelHEX();
         program.generateCode(hex);

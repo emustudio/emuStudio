@@ -7,8 +7,10 @@ import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.CpmFile;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.ParentCommand;
+import picocli.CommandLine.Spec;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -24,27 +26,31 @@ import static java.nio.file.StandardOpenOption.WRITE;
 public class Cpmfs {
     @ParentCommand
     private Runner runner;
+    @Spec
+    private CommandSpec spec;
 
     @Command(header = "Show file content", name = "cat", description = "Prints the file in CP/M disk image")
     public void cat(
             @Parameters(paramLabel = "FILE", description = "file name in CP/M disk image")
             String fileName) throws IOException {
-        System.out.println(cpmfs().readFile(cpmfile(fileName)));
+        output().println(cpmfs().readFile(cpmfile(fileName)));
     }
 
     @Command(header = "List files", name = "list", aliases = {"ls"}, description = "Prints all valid files in CP/M disk image")
     public void ls() {
-        System.out.println(CpmFile.getLongHeader());
+        PrintWriter out = output();
+        out.println(CpmFile.getLongHeader());
         cpmfs()
                 .listExistingFiles()
-                .forEach(f -> System.out.println(f.toLongString()));
+                .forEach(f -> out.println(f.toLongString()));
     }
 
     @Command(header = "Show files dates", name = "dates", description = "Prints all valid file names in CP/M disk image with dates")
     public void dates() {
-        System.out.printf("%12s | %16s | %16s | %16s%n", "File name", "Create", "Modify", "Access");
-        System.out.println("-------------+------------------+------------------+-----------------");
-        cpmfs().listNativeDates().forEach(System.out::println);
+        PrintWriter out = output();
+        out.printf("%12s | %16s | %16s | %16s%n", "File name", "Create", "Modify", "Access");
+        out.println("-------------+------------------+------------------+-----------------");
+        cpmfs().listNativeDates().forEach(out::println);
     }
 
     @Command(header = "Copy files", name = "copy", aliases = {"cp"}, description = "Copy a file between CP/M disk image and host")
@@ -82,14 +88,15 @@ public class Cpmfs {
     @Command(header = "Volume information", name = "info", description = "Prints volume information")
     public void info() {
         CpmFileSystem cpmfs = cpmfs();
-        System.out.println(cpmfs.cpmFormat);
-        System.out.println("Disc label: " + cpmfs.getLabel());
-        System.out.println("Number of files: " + cpmfs.listExistingFiles().count());
+        PrintWriter out = output();
+        out.println(cpmfs.cpmFormat);
+        out.println("Disc label: " + cpmfs.getLabel());
+        out.println("Number of files: " + cpmfs.listExistingFiles().count());
 
         List<String> passwords = cpmfs.listPasswords();
         if (!passwords.isEmpty()) {
-            System.out.println("File passwords:");
-            passwords.forEach(System.out::println);
+            out.println("File passwords:");
+            passwords.forEach(out::println);
         }
     }
 
@@ -103,9 +110,12 @@ public class Cpmfs {
     public void format() throws IOException {
         CpmFormat cpmFormat = runner.findFormat();
         DriveIO.format(runner.exclusive.dependent.imageFile, cpmFormat);
-        System.out.println(cpmFormat.geometrySummary());
+        output().println(cpmFormat.geometrySummary());
     }
 
+    private PrintWriter output() {
+        return spec.commandLine().getOut();
+    }
 
     private CpmFileSystem cpmfs() {
         CpmFormat cpmFormat = runner.findFormat();

@@ -471,8 +471,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
 
         JScrollPane scrollEvents = gui.scrollPane(tblEvents);
         scrollEvents.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
-        JToolBar toolbarTape = gui.toolBar();
-        JPanel hSpacer1 = new JPanel(null);
         JPanel hSpacer2 = new JPanel(null);
 
         splitPane.setDividerLocation(250);
@@ -493,28 +491,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         panelAvailableTapes.add(scrollTapes, "cell 0 1, grow");
         panelAvailableTapes.add(toolbarAvailableTapes, "cell 0 2, growx");
 
-        toolbarTape.add(btnPlay);
-        toolbarTape.add(btnStop);
-        toolbarTape.addSeparator();
-        toolbarTape.add(hSpacer1);
-        toolbarTape.add(btnEject);
-        toolbarTape.addSeparator();
-
-        JButton btnCopyLogs = new JButton(GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/copy.png", TapePlayerGui.class));
-        btnCopyLogs.setToolTipText("Copy selected rows");
-        btnCopyLogs.setFocusPainted(false);
-        btnCopyLogs.addActionListener(e -> copySelectedRows());
-        toolbarTape.add(btnCopyLogs);
-
-        JButton btnSaveLogs = gui.button("Browse...");
-        btnSaveLogs.addActionListener(e -> dialogs.chooseFile("Save event logs", "Save", Path.of(System.getProperty("user.dir")), true,
-                        List.of(new FileType("Tab-separated values", "tsv"), new FileType("Text file", "txt")))
-                .ifPresent(this::saveLogs));
-        btnSaveLogs.setIcon(GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/save.png", TapePlayerGui.class));
-        btnSaveLogs.setText("");
-        btnSaveLogs.setToolTipText("Save logs");
-        btnSaveLogs.setFocusPainted(false);
-        toolbarTape.add(btnSaveLogs);
+        JToolBar toolbarTape = createPlaybackToolbar();
 
         txtFileName.setEditable(false);
         txtFileName.setLineWrap(true);
@@ -542,6 +519,33 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
 
         setPreferredSize(new Dimension(800, 450));
         return contentPanel;
+    }
+
+    private JToolBar createPlaybackToolbar() {
+        JToolBar toolbarTape = gui.toolBar();
+        toolbarTape.add(btnPlay);
+        toolbarTape.add(btnStop);
+        toolbarTape.addSeparator();
+        toolbarTape.add(new JPanel(null));
+        toolbarTape.add(btnEject);
+        toolbarTape.addSeparator();
+
+        JButton btnCopyLogs = new JButton(GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/copy.png", TapePlayerGui.class));
+        btnCopyLogs.setToolTipText("Copy selected rows");
+        btnCopyLogs.setFocusPainted(false);
+        btnCopyLogs.addActionListener(e -> copySelectedRows());
+        toolbarTape.add(btnCopyLogs);
+
+        JButton btnSaveLogs = gui.button("Browse...");
+        btnSaveLogs.addActionListener(e -> dialogs.chooseFile("Save event logs", "Save", Path.of(System.getProperty("user.dir")), true,
+                        List.of(new FileType("Tab-separated values", "tsv"), new FileType("Text file", "txt")))
+                .ifPresent(this::saveLogs));
+        btnSaveLogs.setIcon(GUI.loadIcon("/net/emustudio/plugins/device/audiotapeplayer/gui/icons/save.png", TapePlayerGui.class));
+        btnSaveLogs.setText("");
+        btnSaveLogs.setToolTipText("Save logs");
+        btnSaveLogs.setFocusPainted(false);
+        toolbarTape.add(btnSaveLogs);
+        return toolbarTape;
     }
 
     private JPanel buildEventsTab() {

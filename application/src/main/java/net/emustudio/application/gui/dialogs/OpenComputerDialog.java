@@ -134,30 +134,7 @@ public class OpenComputerDialog extends DialogBase {
         splitConfig.setLeftComponent(panelConfig);
         splitConfig.setRightComponent(splitPreview);
 
-        JLabel lblIntroduction = gui.labelTitle("Open virtual computer");
-        JLabel lblPlease = gui.label("Select a virtual computer to inspect its components or open it.");
-        JPanel textPanel = gui.panel("insets 0, flowy, fillx", "[grow]", "[][][]");
-        textPanel.add(lblIntroduction);
-        textPanel.add(lblPlease);
-        textPanel.add(gui.label("emuStudio " + getVersion()));
-
-        // Create header panel with logo and introduction
-        Icon logo = lblLogo.getIcon();
-        lblLogo.setIcon(new Icon() {
-            public int getIconWidth() { return 56; }
-            public int getIconHeight() { return 56; }
-            public void paintIcon(Component component, Graphics graphics, int x, int y) {
-                Graphics2D scaled = (Graphics2D) graphics.create();
-                try {
-                    scaled.translate(x, y);
-                    scaled.scale(56.0 / logo.getIconWidth(), 56.0 / logo.getIconHeight());
-                    logo.paintIcon(component, scaled, 0, 0);
-                } finally { scaled.dispose(); }
-            }
-        });
-        JPanel headerPanel = gui.panel("insets dialog", "[]12[grow]", "[]");
-        headerPanel.add(lblLogo);
-        headerPanel.add(textPanel, "grow");
+        JPanel headerPanel = createHeader(lblLogo);
 
         JButton btnOpen = gui.button("Open");
         // Pick the text color against each button state's fill to maintain 4.5:1 contrast.
@@ -199,6 +176,33 @@ public class OpenComputerDialog extends DialogBase {
         root.add(centerPanel, "grow, push, wrap");
         root.add(buttonsPanel, "growx");
         return root;
+    }
+
+    private JPanel createHeader(JLabel lblLogo) {
+        JLabel lblIntroduction = gui.labelTitle("Open virtual computer");
+        JLabel lblPlease = gui.label("Select a virtual computer to inspect its components or open it.");
+        JPanel textPanel = gui.panel("insets 0, flowy, fillx", "[grow]", "[][][]");
+        textPanel.add(lblIntroduction);
+        textPanel.add(lblPlease);
+        textPanel.add(gui.label("emuStudio " + getVersion()));
+
+        Icon logo = lblLogo.getIcon();
+        lblLogo.setIcon(new Icon() {
+            public int getIconWidth() { return 56; }
+            public int getIconHeight() { return 56; }
+            public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                Graphics2D scaled = (Graphics2D) graphics.create();
+                try {
+                    scaled.translate(x, y);
+                    scaled.scale(56.0 / logo.getIconWidth(), 56.0 / logo.getIconHeight());
+                    logo.paintIcon(component, scaled, 0, 0);
+                } finally { scaled.dispose(); }
+            }
+        });
+        JPanel headerPanel = gui.panel("insets dialog", "[]12[grow]", "[]");
+        headerPanel.add(lblLogo);
+        headerPanel.add(textPanel, "grow");
+        return headerPanel;
     }
 
     private void lstConfigMouseClicked(MouseEvent evt) {

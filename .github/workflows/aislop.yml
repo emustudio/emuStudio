@@ -1,0 +1,29 @@
+name: AISlop
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install AISlop
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix "$RUNNER_TEMP/aislop" --no-audit --no-fund --ignore-scripts aislop@0.24.0
+      - name: Report findings
+        continue-on-error: true
+        env:
+          AISLOP_NO_TELEMETRY: '1'
+        run: '"$RUNNER_TEMP/aislop/node_modules/.bin/aislop" ci --human'

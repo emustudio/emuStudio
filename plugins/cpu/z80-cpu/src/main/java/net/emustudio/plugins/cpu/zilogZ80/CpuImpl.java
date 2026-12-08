@@ -54,12 +54,13 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     public void initialize() throws PluginInitializationException {
         var pool = applicationApi.getContextPool();
         MemoryContext<Byte> memory = pool.getMemory(pluginID, Byte.class);
-        OpcodeMemory opcodeMemory = null;
+        OpcodeMemory opcodeMemory;
         try {
             OpcodeMemory connected = pool.get(pluginID, OpcodeMemory.class);
-            if (connected == memory) opcodeMemory = connected;
+            opcodeMemory = connected == memory ? connected : null;
         } catch (ContextNotFoundException absent) {
             // Ordinary memory also supplies opcodes.
+            opcodeMemory = null;
         }
         disassembler = new DecoderImpl(MachineDebugging.inspectionMemory(memory));
         engine = new EmulatorEngine(memory, context, opcodeMemory);

@@ -9,6 +9,10 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.InvalidClassException;
+import java.io.ObjectOutputStream;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -118,6 +122,28 @@ public class MemoryContextImplTest {
         assertFalse(context.getLabel(100).isPresent());
         assertEquals(Integer.valueOf(0), context.read(100));
         assertEquals(List.of(42, 43), context.getInputs());
+    }
+
+    @Test
+    public void rejectsUnexpectedImageClassWithoutChangingMemoryOrProgramLocation() throws Exception {
+        context.write(7, 42);
+        context.setLabels(List.of(label(7, "EXISTING")));
+        context.setInputs(List.of(9));
+        File file = tmp.newFile("invalid.rasp");
+        try (ObjectOutputStream output = new ObjectOutputStream(new FileOutputStream(file))) {
+            output.writeObject(99);
+            output.writeObject(Map.of(0, "INCOMING"));
+            output.writeObject(List.of(1));
+            output.writeObject(Map.of(0, new Date(0)));
+        }
+
+        AtomicInteger programLocation = new AtomicInteger(7);
+        assertThrows(InvalidClassException.class,
+                () -> context.deserialize(file.getAbsolutePath(), programLocation::set));
+        assertEquals(Integer.valueOf(42), context.read(7));
+        assertEquals("EXISTING", context.getLabel(7).get().getLabel());
+        assertEquals(List.of(9), context.getInputs());
+        assertEquals(7, programLocation.get());
     }
 
     @Test(expected = FileNotFoundException.class)

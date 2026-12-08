@@ -110,7 +110,7 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
     public Integer readData(int portAddress) {
         int lastCommandOrdinal = lastReadCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
-            System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", lastCommandOrdinal);
+            consoleOutput().printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", lastCommandOrdinal);
             clearCommand();
         } else {
             return COMMANDS_MAP.get(lastReadCommand.ordinal()).read(this) & 0xFF;
@@ -123,7 +123,7 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
         int lastCommandOrdinal = lastWriteCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
             if (!COMMANDS_MAP.containsKey(data & 0xFF)) {
-                System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", data);
+                consoleOutput().printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", data);
             } else {
                 lastReadCommand = Commands.fromInt(data.byteValue());
                 lastWriteCommand = lastReadCommand;

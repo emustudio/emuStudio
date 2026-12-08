@@ -241,9 +241,14 @@ final class RecordingPanel extends JPanel {
         if (path != null) runFileAction("Save recording", () -> session.recording.save(selected, path, false));
     }
 
-    private void runFileAction(String title, Operation operation) {
+    @FunctionalInterface
+    private interface FileAction {
+        void run() throws IOException;
+    }
+
+    private void runFileAction(String title, FileAction operation) {
         fileAction = new SwingWorker<>() {
-            @Override protected Void doInBackground() throws Exception {
+            @Override protected Void doInBackground() throws IOException {
                 operation.run();
                 return null;
             }

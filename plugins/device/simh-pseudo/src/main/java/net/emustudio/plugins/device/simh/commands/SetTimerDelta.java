@@ -25,7 +25,7 @@ public class SetTimerDelta implements Command {
             control.clearCommand();
             if (timerDelta == 0) {
                 timerDelta = DEFAULT_TIMER_DELTA;
-                System.out.println("SIMH: Timer delta set to 0 ms ignored. Using " + DEFAULT_TIMER_DELTA + " ms instead.");
+                control.consoleOutput().println("SIMH: Timer delta set to 0 ms ignored. Using " + DEFAULT_TIMER_DELTA + " ms instead.");
             }
         }
     }

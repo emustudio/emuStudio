@@ -218,7 +218,7 @@ public class AutomationCommand implements Callable<Integer> {
             try {
                 runtime.removeShutdownHook(shutdown);
             } catch (IllegalStateException shuttingDown) {
-                // The hook is already waiting for the session to finish.
+                LOGGER.debug("Automation shutdown hook remains active during JVM shutdown");
             }
         }
     }

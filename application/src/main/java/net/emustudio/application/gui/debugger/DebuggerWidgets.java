@@ -4,6 +4,7 @@ package net.emustudio.application.gui.debugger;
 
 import org.slf4j.Logger;
 
+import java.io.IOException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
@@ -14,7 +15,7 @@ final class DebuggerWidgets {
 
     @FunctionalInterface
     interface Operation {
-        void run() throws Exception;
+        void run() throws IOException, InterruptedException, ExecutionException;
     }
 
     private DebuggerWidgets() {

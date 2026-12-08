@@ -7,7 +7,7 @@ public class PrintTime implements Command {
 
     @Override
     public void start(Control control) {
-        System.out.printf("SIMH: Current time in milliseconds = %d.\n", System.currentTimeMillis());
+        control.consoleOutput().printf("SIMH: Current time in milliseconds = %d.\n", System.currentTimeMillis());
         control.clearCommand();
     }
 }
