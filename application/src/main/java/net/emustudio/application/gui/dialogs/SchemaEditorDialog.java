@@ -47,11 +47,12 @@ public class SchemaEditorDialog extends DialogBase {
 
     private final Schema schema;
     private final Dialogs dialogs;
+    private final EmuStudioGui gui;
     private final DrawingPanel canvas;
     private final PluginLibraryPanel library;
     private final SchemaSettingsPanel settings;
     private final JScrollPane workspace;
-    private final DetailsColumn detailsContents = new DetailsColumn();
+    private final JPanel detailsContents;
     private final JScrollPane details;
     private final JLabel detailsHeading = heading("Select a plugin");
     private final Sidebar pluginsSidebar;
@@ -76,10 +77,12 @@ public class SchemaEditorDialog extends DialogBase {
         super(parent, "Schema Editor · " + schema.getComputerConfig().getName(), true);
         this.schema = Objects.requireNonNull(schema);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.gui = gui;
         this.canvas = new DrawingPanel(schema);
         this.settings = new SchemaSettingsPanel(gui, dialogs);
-        this.workspace = new JScrollPane(canvas);
-        this.details = new JScrollPane(detailsContents);
+        this.workspace = gui.scrollPane(canvas);
+        this.detailsContents = gui.panel("insets 0 10 10 10, fillx, wrap 1", "[0, grow, fill]", "[]");
+        this.details = gui.scrollPane(detailsContents);
         this.library = new PluginLibraryPanel(this::armPlugin, this::clearScope);
         this.pluginsSidebar = new Sidebar("plugins", heading("Plugins"), library, gui);
         this.detailsSidebar = new Sidebar("details", detailsHeading, details, gui);
@@ -113,12 +116,10 @@ public class SchemaEditorDialog extends DialogBase {
         canvas.setTransferHandler(new CanvasDrop());
         workspace.getHorizontalScrollBar().setUnitIncrement(24);
         workspace.getVerticalScrollBar().setUnitIncrement(24);
-        workspace.setBorder(BorderFactory.createEmptyBorder());
 
         details.setName("schemaDetails");
         details.setPreferredSize(new Dimension(350, 0));
-        details.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        details.setBorder(BorderFactory.createEmptyBorder());
+        details.getHorizontalScrollBar().setUnitIncrement(16);
         details.getVerticalScrollBar().setUnitIncrement(16);
         detailsSidebar.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, separatorColor()));
 
@@ -127,10 +128,21 @@ public class SchemaEditorDialog extends DialogBase {
         center.add(canvasTools(), BorderLayout.NORTH);
         center.add(workspace, BorderLayout.CENTER);
 
+        JSplitPane editorSplit = gui.splitPane(JSplitPane.HORIZONTAL_SPLIT, center, detailsSidebar, 1.0);
+        editorSplit.setOneTouchExpandable(false);
+        detailsSidebar.addPropertyChangeListener("expanded", event -> {
+            if (!details.isVisible()) {
+                details.setPreferredSize(new Dimension(details.getWidth(), 0));
+            }
+            int dividerLocation = editorSplit.getWidth() - editorSplit.getDividerSize()
+                    - detailsSidebar.getPreferredSize().width;
+            editorSplit.setDividerLocation(Math.max(editorSplit.getMinimumDividerLocation(), dividerLocation));
+            editorSplit.setEnabled(details.isVisible());
+        });
+
         JPanel columns = new JPanel(new BorderLayout());
         columns.add(pluginsSidebar, BorderLayout.WEST);
-        columns.add(center, BorderLayout.CENTER);
-        columns.add(detailsSidebar, BorderLayout.EAST);
+        columns.add(editorSplit, BorderLayout.CENTER);
         root.add(columns, BorderLayout.CENTER);
 
         addWindowListener(new WindowAdapter() {
@@ -179,7 +191,9 @@ public class SchemaEditorDialog extends DialogBase {
     private JComponent canvasTools() {
         JPanel tools = new JPanel(new BorderLayout(3, 0));
         tools.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 8));
-        tools.add(heading("Computer schema"), BorderLayout.WEST);
+        JLabel title = heading("Computer schema");
+        title.setMinimumSize(new Dimension(0, title.getPreferredSize().height));
+        tools.add(title, BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
         modes.add(wireTool);
         modes.add(deleteTool);
@@ -675,6 +689,7 @@ public class SchemaEditorDialog extends DialogBase {
         private final JLabel title;
         private final JComponent content;
         private final JButton toggle;
+        private final JPanel header = new JPanel(new BorderLayout(6, 0));
 
         Sidebar(String name, JLabel title, JComponent content, EmuStudioGui gui) {
             super(new BorderLayout());
@@ -687,7 +702,6 @@ public class SchemaEditorDialog extends DialogBase {
                     setExpanded(!content.isVisible());
                 }
             });
-            JPanel header = new JPanel(new BorderLayout(6, 0));
             header.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 8));
             header.add(title, BorderLayout.CENTER);
             header.add(toggle, BorderLayout.LINE_END);
@@ -706,13 +720,24 @@ public class SchemaEditorDialog extends DialogBase {
             return preferred;
         }
 
+        @Override
+        public Dimension getMinimumSize() {
+            Dimension minimum = super.getMinimumSize();
+            Insets border = getInsets();
+            Insets padding = header.getInsets();
+            minimum.width = toggle.getPreferredSize().width + padding.left + padding.right + border.left + border.right;
+            return minimum;
+        }
+
         void setExpanded(boolean expanded) {
+            boolean wasExpanded = content.isVisible();
             content.setVisible(expanded);
             title.setVisible(expanded);
             toggle.setIcon(expanded ? MINUS : PLUS);
             toggle.setToolTipText((expanded ? "Collapse " : "Expand ") + name);
             revalidate();
             repaint();
+            firePropertyChange("expanded", wasExpanded, expanded);
         }
 
         private static Icon toggleIcon(boolean expand) {
@@ -727,18 +752,6 @@ public class SchemaEditorDialog extends DialogBase {
                 }
             };
         }
-    }
-
-    private static final class DetailsColumn extends JPanel implements Scrollable {
-        DetailsColumn() {
-            super(new MigLayout("insets 0 10 10 10, fillx, wrap 1", "[0, grow, fill]", "[]"));
-        }
-
-        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
-        @Override public int getScrollableUnitIncrement(Rectangle bounds, int axis, int direction) { return 16; }
-        @Override public int getScrollableBlockIncrement(Rectangle bounds, int axis, int direction) { return bounds.height; }
-        @Override public boolean getScrollableTracksViewportWidth() { return true; }
-        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 
     private static final class Lookup {
