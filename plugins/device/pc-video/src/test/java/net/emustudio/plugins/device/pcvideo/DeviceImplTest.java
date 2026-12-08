@@ -99,6 +99,7 @@ public class DeviceImplTest {
             }
             ApplicationApi api = mock(ApplicationApi.class);
             expect(api.getContextPool()).andReturn(contexts).anyTimes();
+            expect(api.getGUI()).andStubReturn(null);
             PluginSettings settings = mock(PluginSettings.class);
             expect(settings.getString("display")).andReturn(Optional.ofNullable(adapter));
             expect(settings.getString("outputFileName")).andStubReturn(Optional.ofNullable(textDump).map(Path::toString));

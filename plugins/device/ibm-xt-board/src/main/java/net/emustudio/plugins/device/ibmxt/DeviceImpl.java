@@ -20,6 +20,7 @@ import net.emustudio.plugins.device.pcpic.api.PicContext;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 
 import javax.swing.JFrame;
@@ -35,6 +36,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     private final XtExpansionPorts expansionPorts = new XtExpansionPorts();
     private final XtMemory memory = new XtMemory();
+    private final XtBusContext bus = new XtBusContext();
+    private final XtKeyboardInput keyboardInput = new XtKeyboardInput();
     private Context8086 cpu;
     private final XtNmi nmi = new XtNmi(() -> cpu.signalNonMaskableInterrupt());
     private XtBoard board;
@@ -47,6 +50,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         api.getContextPool().register(id, memory, MemoryContext.class);
         api.getContextPool().register(id, nmi, XtCheckContext.class);
         api.getContextPool().register(id, expansionPorts, XtExpansionContext.class);
+        api.getContextPool().register(id, bus, Context8086.Bus.class);
+        api.getContextPool().register(id, keyboardInput, XtKeyboardContext.class);
     }
 
     @Override
@@ -67,12 +72,10 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             board = new XtBoard(frequencyKhz, pool.get(pluginID, PicContext.class), pool.get(pluginID, PitContext.class), pool.get(pluginID, DmaContext.class), pool.get(pluginID, FloppyContext.class), fixed, video, pool.get(pluginID, SpeakerContext.class), optionRom.length != 0, nmi, expansionPorts);
             board.connectCoprocessor(findCoprocessor(pool), memory);
             configureRam(ramKiB);
-            if (isGuiSupported()) {
-                video.setKeyboard(new XtKeyboardInput(board.keyboard));
-            }
             loadKeyboard(frequencyKhz);
             board.reset();
-            cpu.attachBus(board);
+            bus.connect(board);
+            keyboardInput.attach(board.keyboard);
         } catch (IOException | RuntimeException error) {
             destroy();
             throw new PluginInitializationException("IBM PC/XT: " + error.getMessage(), error);
@@ -190,7 +193,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void destroy() {
         if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
-        if (board != null && isGuiSupported()) board.video.setKeyboard(null);
-        if (board != null) cpu.detachBus(board);
+        keyboardInput.attach(null);
+        bus.connect(null);
     }
 }

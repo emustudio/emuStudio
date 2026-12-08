@@ -3,6 +3,7 @@
 package net.emustudio.plugins.cpu.i8086;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.*;
@@ -12,7 +13,6 @@ import net.emustudio.plugins.cpu.i8086.api.Context8086;
 import net.emustudio.plugins.cpu.i8086.gui.StatusPanel;
 
 import javax.swing.*;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class CpuImpl extends AbstractCPU implements Debugging {
@@ -23,7 +23,6 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     private final AtomicInteger interruptVector = new AtomicInteger(-1);
     private EmulatorEngine processor;
     private MemoryContext<Byte> memory;
-    private volatile Context8086.Bus bus = OPEN_BUS;
     private CpuDebugging debugger;
     private boolean observingWait;
     private Decoder decoder;
@@ -43,11 +42,18 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         if (!narrowBus && !model.equals("8086")) throw new PluginInitializationException("model must be 8088 or 8086");
         frequencyKhz = settings.getInt("frequency_khz").orElse(narrowBus ? 4773 : 5000);
         if (frequencyKhz <= 0) throw new PluginInitializationException("frequency_khz must be positive");
-        memory = applicationApi.getContextPool().getMemory(pluginID, Byte.class);
+        var pool = applicationApi.getContextPool();
+        memory = pool.getMemory(pluginID, Byte.class);
         if (memory.getSize() < getAddressSpaceSize()) {
             throw new PluginInitializationException("8088 / 8086 requires a 1 MiB address space");
         }
-        processor = new EmulatorEngine(narrowBus, memory, context);
+        Context8086.Bus bus;
+        try {
+            bus = pool.get(pluginID, Context8086.Bus.class);
+        } catch (ContextNotFoundException absent) {
+            bus = OPEN_BUS;
+        }
+        processor = new EmulatorEngine(narrowBus, memory, bus);
         processor.reset();
         debugger = new CpuDebugging(processor, memory, model);
         processor.debugger = debugger;
@@ -166,7 +172,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     @Override public String getExpressionsHelp() { return debugger.getExpressionsHelp(); }
     @Override public AutoCloseable observe(Observer observer, Capture capture) { return debugger.observe(observer, capture); }
 
-    private final class Context extends AbstractCPUContext implements Context8086, Context8086.Bus {
+    private final class Context extends AbstractCPUContext implements Context8086 {
         @Override
         public String getName() {
             return "Intel 8086/8088 CPU";
@@ -174,25 +180,6 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
 
         @Override public void signalNonMaskableInterrupt() { processor.requestNonMaskableInterrupt(); }
 
-        @Override public void attachBus(Bus next) {
-            if (bus != OPEN_BUS) throw new IllegalStateException("8086 bus already attached");
-            bus = Objects.requireNonNull(next);
-        }
-        @Override public void detachBus(Bus previous) {
-            if (bus == previous) bus = OPEN_BUS;
-        }
-        @Override public int readPort(int port) { return bus.readPort(port); }
-        @Override public void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
-            bus.escape(opcode, modRm, instructionAddress, operandAddress, firstWord);
-        }
-        @Override public boolean isTestActive() { return bus.isTestActive(); }
-        @Override public void writePort(int port, int value) { bus.writePort(port, value); }
-        @Override public int ioWaitStates() { return bus.ioWaitStates(); }
-        @Override public int acknowledgeInterrupt() { return bus.acknowledgeInterrupt(); }
-        @Override public boolean isReady() { return bus.isReady(); }
-        @Override public boolean isBusRequested() { return bus.isBusRequested(); }
-        @Override public void grantBusCycle() { bus.grantBusCycle(); }
-        @Override public void advance(int cycles) { bus.advance(cycles); }
         @Override public int getInstructionLocation() { return processor == null ? -1 : processor.address(); }
         @Override public int getCPUFrequency() { return frequencyKhz; }
         @Override public float getCpuFrequencyKhz() { return frequency.sample(); }
