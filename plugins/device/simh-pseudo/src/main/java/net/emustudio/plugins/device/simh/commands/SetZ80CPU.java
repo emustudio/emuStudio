@@ -7,7 +7,7 @@ public class SetZ80CPU implements Command {
 
     @Override
     public void start(Control control) {
-        System.out.println("SIMH: Set Z80 CPU command not supported!");
+        control.consoleOutput().println("SIMH: Set Z80 CPU command not supported!");
         control.clearCommand();
     }
 }

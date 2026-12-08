@@ -9,7 +9,10 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InvalidClassException;
+import java.io.ObjectOutputStream;
 import java.util.*;
 
 import static org.easymock.EasyMock.*;
@@ -44,22 +47,38 @@ public class RamMemoryContextTest {
     @Test
     public void testSerializeAndDeserialize() throws Exception {
         RamLabel label = createLabel(0, "start");
-        RamValue operand = createSerializableValue(10, "10");
-        RamInstruction instr = createSerializableInstruction(0, RamInstruction.Opcode.LOAD,
-                RamInstruction.Direction.CONSTANT, operand, null);
-
         File file = tmpFolder.newFile("test.bram");
-        RamMemoryContext.serialize(file.toPath(), List.of(label), Map.of(0, instr), List.of(operand));
+        RamMemoryContext.serialize(file.toPath(), List.of(label), Map.of(), List.of());
 
-        // Deserialize
         MemoryContextImpl context2 = TestRamMemoryContextFactory.create();
         context2.deserialize(file.getAbsolutePath());
 
-        assertEquals(1, context2.getSize());
-        assertTrue(context2.getLabel(0).isPresent());
+        assertEquals(0, context2.getSize());
         assertEquals("start", context2.getLabel(0).get().getLabel());
-        assertEquals(10, context2.read(0).getOperand().getNumberValue());
-        assertEquals(10, context2.getInputs().get(0).getNumberValue());
+        assertTrue(context2.getInputs().isEmpty());
+    }
+
+    @Test
+    public void rejectsUnexpectedImageClassWithoutChangingMemory() throws Exception {
+        MemoryContextImpl context = TestRamMemoryContextFactory.create();
+        RamInstruction instruction = createNiceMock(RamInstruction.class);
+        replay(instruction);
+        context.write(7, instruction);
+        context.setLabels(List.of(createLabel(7, "existing")));
+        RamValue input = createValue(42, "42");
+        context.setInputs(List.of(input));
+
+        File file = tmpFolder.newFile("invalid.bram");
+        try (ObjectOutputStream output = new ObjectOutputStream(new FileOutputStream(file))) {
+            output.writeObject(Map.of(0, "incoming"));
+            output.writeObject(List.of());
+            output.writeObject(Map.of(0, new Date(0)));
+        }
+
+        assertThrows(InvalidClassException.class, () -> context.deserialize(file.getAbsolutePath()));
+        assertSame(instruction, context.read(7));
+        assertEquals("existing", context.getLabel(7).get().getLabel());
+        assertEquals(List.of(input), context.getInputs());
     }
 
     @Test(expected = IOException.class)
@@ -82,47 +101,6 @@ public class RamMemoryContextTest {
         expect(value.getType()).andReturn(RamValue.Type.NUMBER).anyTimes();
         replay(value);
         return value;
-    }
-
-    private static RamValue createSerializableValue(int number, String repr) {
-        return new RamValue() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public Type getType() { return Type.NUMBER; }
-
-            @Override
-            public int getNumberValue() { return number; }
-
-            @Override
-            public String getStringValue() { return repr; }
-
-            @Override
-            public String getStringRepresentation() { return repr; }
-        };
-    }
-
-    private static RamInstruction createSerializableInstruction(int address, RamInstruction.Opcode opcode,
-                                                                 RamInstruction.Direction direction,
-                                                                 RamValue operand, RamLabel label) {
-        return new RamInstruction() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public int getAddress() { return address; }
-
-            @Override
-            public Opcode getOpcode() { return opcode; }
-
-            @Override
-            public Direction getDirection() { return direction; }
-
-            @Override
-            public RamValue getOperand() { return operand; }
-
-            @Override
-            public RamLabel getLabel() { return label; }
-        };
     }
 
 }

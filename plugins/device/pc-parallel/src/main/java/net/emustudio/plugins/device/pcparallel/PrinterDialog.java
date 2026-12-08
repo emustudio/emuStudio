@@ -6,8 +6,10 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 
+import javax.print.PrintException;
 import javax.print.PrintService;
 import javax.swing.*;
+import java.awt.print.PrinterException;
 import java.awt.print.PrinterJob;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,7 +17,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 
 final class PrinterDialog extends DialogBase {
@@ -98,7 +99,6 @@ final class PrinterDialog extends DialogBase {
             run(() -> {
                 checkSavePath(path);
                 Files.write(path, data);
-                return null;
             }, null);
         });
     }
@@ -129,10 +129,7 @@ final class PrinterDialog extends DialogBase {
             }
             job.setPrintable(PrinterOutput.text(selected().snapshot()));
             if (job.printDialog()) {
-                run(() -> {
-                    job.print();
-                    return null;
-                }, null);
+                run(job::print, null);
             }
         } catch (RuntimeException error) {
             dialogs.showError(error.getMessage(), getTitle());
@@ -151,19 +148,22 @@ final class PrinterDialog extends DialogBase {
         if (name == null) return;
         PrintService queue = Arrays.stream(queues).filter(service -> service.getName().equals(name)).findFirst().orElseThrow();
         byte[] data = selected().snapshot();
-        run(() -> {
-            PrinterOutput.sendRaw(queue, data);
-            return null;
-        }, "Bytes submitted to " + queue.getName() + ".");
+        run(() -> PrinterOutput.sendRaw(queue, data), "Bytes submitted to " + queue.getName() + ".");
     }
 
-    private void run(Callable<Void> operation, String successMessage) {
+    @FunctionalInterface
+    private interface PrinterAction {
+        void run() throws IOException, PrinterException, PrintException, InterruptedException;
+    }
+
+    private void run(PrinterAction operation, String successMessage) {
         running = true;
         updateStatus();
         new SwingWorker<Void, Void>() {
             @Override
-            protected Void doInBackground() throws Exception {
-                return operation.call();
+            protected Void doInBackground() throws IOException, PrinterException, PrintException, InterruptedException {
+                operation.run();
+                return null;
             }
 
             @Override

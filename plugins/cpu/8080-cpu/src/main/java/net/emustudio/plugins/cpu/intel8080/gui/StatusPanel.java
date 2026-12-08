@@ -4,7 +4,6 @@ package net.emustudio.plugins.cpu.intel8080.gui;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.CpuImpl;

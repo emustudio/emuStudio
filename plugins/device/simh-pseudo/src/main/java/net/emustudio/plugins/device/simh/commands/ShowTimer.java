@@ -9,9 +9,9 @@ public class ShowTimer implements Command {
     public void start(Control control) {
         if (StartTimer.INS.markTimeSP > 0) {
             long delta = System.currentTimeMillis() - StartTimer.INS.markTime[StartTimer.INS.markTimeSP - 1];
-            System.out.printf("SIMH: Timer running. Elapsed in milliseconds = %d.\n", delta);
+            control.consoleOutput().printf("SIMH: Timer running. Elapsed in milliseconds = %d.\n", delta);
         } else {
-            System.out.println("SIMH: No timer active.");
+            control.consoleOutput().println("SIMH: No timer active.");
         }
         control.clearCommand();
     }

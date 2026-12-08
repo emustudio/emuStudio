@@ -103,15 +103,16 @@ public class RaspTableModel extends AbstractTableModel {
 
     @Override
     public void setValueAt(Object value, int rowIndex, int columnIndex) {
+        int numberValue;
         try {
-            int numberValue = Numbers.parseRadix((String) value);
-            if (numberValue < 0) {
-                return;
-            }
-            memory.write(rowIndex, numberValue);
-            fireTableDataChanged();
-        } catch (NumberFormatException e) {
-            //do nothing, invalid value was inserted
+            numberValue = Numbers.parseRadix((String) value);
+        } catch (NumberFormatException invalidValue) {
+            return;
         }
+        if (numberValue < 0) {
+            return;
+        }
+        memory.write(rowIndex, numberValue);
+        fireTableDataChanged();
     }
 }

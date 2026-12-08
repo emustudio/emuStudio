@@ -10,9 +10,9 @@ public class StopTimer implements Command {
         if (StartTimer.INS.markTimeSP > 0) {
             StartTimer.INS.markTimeSP -= 1;
             long delta = System.currentTimeMillis() - StartTimer.INS.markTime[StartTimer.INS.markTimeSP];
-            System.out.printf("SIMH: Timer stopped. Elapsed time in milliseconds = %d.\n", delta);
+            control.consoleOutput().printf("SIMH: Timer stopped. Elapsed time in milliseconds = %d.\n", delta);
         } else {
-            System.out.println("SIMH: No timer active");
+            control.consoleOutput().println("SIMH: No timer active");
         }
         control.clearCommand();
     }

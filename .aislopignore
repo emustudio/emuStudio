@@ -1,0 +1,3 @@
+# ANTLR output in the compiler plugins' IDE-generated source directories.
+plugins/compiler/{as-8080,as-ssem,as-z80,brainc-brainduck,ramc-ram,raspc-rasp}/src/main/antlr/gen/**
+plugins/compiler/{as-8080,as-ssem,as-z80,brainc-brainduck,ramc-ram,raspc-rasp}/src/main/gen/**

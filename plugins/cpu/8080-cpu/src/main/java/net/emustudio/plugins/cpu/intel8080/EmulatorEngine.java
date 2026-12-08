@@ -6,7 +6,6 @@ import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080.Sample;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
 import net.emustudio.plugins.cpu.intel8080.gui.DecoderImpl;

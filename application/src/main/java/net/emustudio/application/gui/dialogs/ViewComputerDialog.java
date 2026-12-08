@@ -145,7 +145,43 @@ public class ViewComputerDialog extends DialogBase {
             }
         });
 
-        // Info tab toolbar
+        JToolBar infoToolbar = createPluginToolbar();
+        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "");
+        descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240, wrap");
+        descriptionPanel.add(btnDocumentation, "gap top 6");
+
+        JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "");
+        infoPanel.add(lblCategory, "wrap, gapbottom 6");
+        infoPanel.add(lblSelectDevice, "split 2");
+        infoPanel.add(cmbDevice, "grow, wrap");
+        infoPanel.add(lblName, "wrap");
+        metadataPanel = gui.panel("insets 0, hidemode 3", "[][grow]", "[][][]");
+        metadataPanel.add(gui.label("Version"));
+        metadataPanel.add(lblVersion, "growx, wrap");
+        metadataPanel.add(gui.label("Plugin file"));
+        metadataPanel.add(lblFileName, "growx, wrap");
+        metadataPanel.add(lblCopyright, "span, growx");
+        infoPanel.add(metadataPanel, "growx, wrap");
+        infoPanel.add(descriptionPanel, "grow, pushy, wrap");
+
+        JPanel infoTab = gui.panel("insets dialog", "[][grow]", "[grow]");
+        infoTab.add(infoToolbar, "grow");
+        infoTab.add(infoPanel, "grow");
+
+        JPanel schemaTab = createSchemaTab();
+
+        // Main panel
+        JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane.addTab("Computer info", infoTab);
+        tabbedPane.addTab("Abstract schema", schemaTab);
+
+        JPanel mainPanel = gui.panel("insets dialog", "[grow]", "[][grow]");
+        mainPanel.add(lblComputerName, "growx, wrap");
+        mainPanel.add(tabbedPane, "grow");
+        return mainPanel;
+    }
+
+    private JToolBar createPluginToolbar() {
         JToolBar infoToolbar = gui.toolBar();
         infoToolbar.setOrientation(SwingConstants.VERTICAL);
 
@@ -203,29 +239,10 @@ public class ViewComputerDialog extends DialogBase {
         infoToolbar.add(btnDevice);
 
         for (java.awt.Component component : infoToolbar.getComponents()) component.setFocusable(true);
-        descriptionPanel = gui.section("Description", "insets dialog, hidemode 3", "[grow]", "");
-        descriptionPanel.add(gui.scrollPane(txtDescription), "growx, h 20:pref:240, wrap");
-        descriptionPanel.add(btnDocumentation, "gap top 6");
+        return infoToolbar;
+    }
 
-        JPanel infoPanel = gui.panel("insets dialog, hidemode 3", "[grow]", "");
-        infoPanel.add(lblCategory, "wrap, gapbottom 6");
-        infoPanel.add(lblSelectDevice, "split 2");
-        infoPanel.add(cmbDevice, "grow, wrap");
-        infoPanel.add(lblName, "wrap");
-        metadataPanel = gui.panel("insets 0, hidemode 3", "[][grow]", "[][][]");
-        metadataPanel.add(gui.label("Version"));
-        metadataPanel.add(lblVersion, "growx, wrap");
-        metadataPanel.add(gui.label("Plugin file"));
-        metadataPanel.add(lblFileName, "growx, wrap");
-        metadataPanel.add(lblCopyright, "span, growx");
-        infoPanel.add(metadataPanel, "growx, wrap");
-        infoPanel.add(descriptionPanel, "grow, pushy, wrap");
-
-        JPanel infoTab = gui.panel("insets dialog", "[][grow]", "[grow]");
-        infoTab.add(infoToolbar, "grow");
-        infoTab.add(infoPanel, "grow");
-
-        // Schema tab
+    private JPanel createSchemaTab() {
         JToolBar schemaToolbar = gui.toolBar();
         schemaToolbar.setOrientation(SwingConstants.VERTICAL);
 
@@ -238,15 +255,6 @@ public class ViewComputerDialog extends DialogBase {
         JPanel schemaTab = gui.panel("insets dialog", "[][grow]", "[grow]");
         schemaTab.add(schemaToolbar, "grow");
         schemaTab.add(scrollPane, "grow");
-
-        // Main panel
-        JTabbedPane tabbedPane = new JTabbedPane();
-        tabbedPane.addTab("Computer info", infoTab);
-        tabbedPane.addTab("Abstract schema", schemaTab);
-
-        JPanel mainPanel = gui.panel("insets dialog", "[grow]", "[][grow]");
-        mainPanel.add(lblComputerName, "growx, wrap");
-        mainPanel.add(tabbedPane, "grow");
-        return mainPanel;
+        return schemaTab;
     }
 }

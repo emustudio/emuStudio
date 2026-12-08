@@ -153,6 +153,20 @@ final class SettingsDialog extends DialogBase {
         parameters.add(defaults, "wrap");
         parameters.add(geometry, "span");
 
+        JTabbedPane tabs = createSettingsTabs(selection, media, parameters, defaults);
+        JButton save = gui.button("Save");
+        save.addActionListener(e -> saveSettings());
+        rootPane.setDefaultButton(save);
+        gui.buttonMakePrimary(save);
+        JPanel content = gui.panel("insets 0, fill", "[grow]", "[grow][]");
+        content.add(tabs, "grow, wrap");
+        content.add(save, "align right, gapright 6, gapbottom 6");
+        updateMode();
+        defaults.setEnabled(!displayedMits);
+        return content;
+    }
+
+    private JTabbedPane createSettingsTabs(JPanel selection, JPanel media, JPanel parameters, JButton defaults) {
         JPanel drive = gui.panel("insets dialog", "[grow]", "[][][]");
         drive.add(selection, "growx, wrap");
         drive.add(media, "growx, wrap");
@@ -172,20 +186,11 @@ final class SettingsDialog extends DialogBase {
             defaults.setEnabled(!displayedMits);
             pack();
         });
+
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Drive settings", drive);
         tabs.addTab("Controller", interfacePanel);
-
-        JButton save = gui.button("Save");
-        save.addActionListener(e -> saveSettings());
-        rootPane.setDefaultButton(save);
-        gui.buttonMakePrimary(save);
-        JPanel content = gui.panel("insets 0, fill", "[grow]", "[grow][]");
-        content.add(tabs, "grow, wrap");
-        content.add(save, "align right, gapright 6, gapbottom 6");
-        updateMode();
-        defaults.setEnabled(!displayedMits);
-        return content;
+        return tabs;
     }
 
     private int driveCount() {

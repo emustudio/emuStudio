@@ -169,109 +169,104 @@ public class DisplayCanvas extends Canvas {
 
         private void paint(BufferStrategy strategy) {
             Dimension dimension = this.dimension;
-            Graphics2D graphics = null;
-            try {
+            do {
                 do {
-                    do {
-                        graphics = (Graphics2D) strategy.getDrawGraphics();
-                        graphics.setColor(BACKGROUND);
-                        graphics.fillRect(0, 0, dimension.width, dimension.height);
-                        graphics.setFont(normalFont);
+                    Graphics2D graphics = (Graphics2D) strategy.getDrawGraphics();
+                    try {
+                        paintFrame(graphics, dimension);
+                    } finally {
+                        graphics.dispose();
+                    }
+                } while (strategy.contentsRestored());
+                strategy.show();
+            } while (strategy.contentsLost());
+        }
 
-                        int lineHeight = graphics.getFontMetrics().getHeight();
-                        graphics.setRenderingHint(KEY_RENDERING, VALUE_RENDER_QUALITY);
-                        graphics.setRenderingHint(KEY_FRACTIONALMETRICS, VALUE_FRACTIONALMETRICS_ON);
-                        graphics.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_BICUBIC);
-                        graphics.setRenderingHint(KEY_COLOR_RENDERING, VALUE_COLOR_RENDER_QUALITY);
-                        graphics.setRenderingHint(KEY_TEXT_ANTIALIASING, VALUE_TEXT_ANTIALIAS_ON);
-                        graphics.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-                        graphics.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_NORMALIZE);
+        private void paintFrame(Graphics2D graphics, Dimension dimension) {
+            graphics.setColor(BACKGROUND);
+            graphics.fillRect(0, 0, dimension.width, dimension.height);
+            graphics.setFont(normalFont);
 
-                        char[] videoMem = videoMemory;
-                        int[] attrMem = attributeMemory;
-                        int columns = this.columns;
-                        int rows = this.rows;
+            int lineHeight = graphics.getFontMetrics().getHeight();
+            graphics.setRenderingHint(KEY_RENDERING, VALUE_RENDER_QUALITY);
+            graphics.setRenderingHint(KEY_FRACTIONALMETRICS, VALUE_FRACTIONALMETRICS_ON);
+            graphics.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_BICUBIC);
+            graphics.setRenderingHint(KEY_COLOR_RENDERING, VALUE_COLOR_RENDER_QUALITY);
+            graphics.setRenderingHint(KEY_TEXT_ANTIALIASING, VALUE_TEXT_ANTIALIAS_ON);
+            graphics.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
+            graphics.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_NORMALIZE);
 
-                        Rectangle2D fontRect = getFont().getStringBounds("M", graphics.getFontMetrics().getFontRenderContext());
-                        double charWidth = fontRect.getWidth();
-                        int fontAscent = graphics.getFontMetrics().getAscent();
+            char[] videoMem = videoMemory;
+            int[] attrMem = attributeMemory;
+            int columns = this.columns;
+            int rows = this.rows;
 
-                        boolean hasAttributes = attrMem != null && attrMem.length == videoMem.length;
-                        Font normalFont = this.normalFont;
-                        Font boldFont = this.boldFont;
-                        Font italicFont = this.italicFont;
-                        Font boldItalicFont = this.boldItalicFont;
+            Rectangle2D fontRect = getFont().getStringBounds("M", graphics.getFontMetrics().getFontRenderContext());
+            double charWidth = fontRect.getWidth();
+            int fontAscent = graphics.getFontMetrics().getAscent();
 
-                        for (int y = 0; y < rows; y++) {
-                            for (int x = 0; x < columns; x++) {
-                                int offset = y * columns + x;
-                                if (offset >= videoMem.length) break;
+            boolean hasAttributes = attrMem != null && attrMem.length == videoMem.length;
+            Font normalFont = this.normalFont;
+            Font boldFont = this.boldFont;
+            Font italicFont = this.italicFont;
+            Font boldItalicFont = this.boldItalicFont;
 
-                                char ch = videoMem[offset];
-                                int attr = hasAttributes ? attrMem[offset] : VideoAttribute.DEFAULT;
+            for (int y = 0; y < rows; y++) {
+                for (int x = 0; x < columns; x++) {
+                    int offset = y * columns + x;
+                    if (offset >= videoMem.length) break;
 
-                                int px = (int) (x * charWidth) + 1;
-                                int py = y * lineHeight;
+                    char ch = videoMem[offset];
+                    int attr = hasAttributes ? attrMem[offset] : VideoAttribute.DEFAULT;
 
-                                // Draw background if non-default
-                                Color bgColor = VideoAttribute.resolveBgColor(attr);
-                                if (!bgColor.equals(BACKGROUND)) {
-                                    graphics.setColor(bgColor);
-                                    graphics.fillRect(px, py, (int) charWidth + 1, lineHeight);
-                                }
+                    int px = (int) (x * charWidth) + 1;
+                    int py = y * lineHeight;
 
-                                // Draw character
-                                if (!VideoAttribute.isHidden(attr) && ch != ' ') {
-                                    Color fgColor = VideoAttribute.resolveFgColor(attr);
-                                    graphics.setColor(fgColor);
+                    Color bgColor = VideoAttribute.resolveBgColor(attr);
+                    if (!bgColor.equals(BACKGROUND)) {
+                        graphics.setColor(bgColor);
+                        graphics.fillRect(px, py, (int) charWidth + 1, lineHeight);
+                    }
 
-                                    // Select font style
-                                    boolean bold = VideoAttribute.isBold(attr);
-                                    boolean italic = VideoAttribute.isItalic(attr);
-                                    if (bold && italic) {
-                                        graphics.setFont(boldItalicFont);
-                                    } else if (bold) {
-                                        graphics.setFont(boldFont);
-                                    } else if (italic) {
-                                        graphics.setFont(italicFont);
-                                    } else {
-                                        graphics.setFont(normalFont);
-                                    }
+                    // Draw character
+                    if (!VideoAttribute.isHidden(attr) && ch != ' ') {
+                        Color fgColor = VideoAttribute.resolveFgColor(attr);
+                        graphics.setColor(fgColor);
 
-                                    graphics.drawChars(videoMem, offset, 1, px, py + fontAscent);
-                                }
-
-                                // Draw underline
-                                if (VideoAttribute.isUnderline(attr)) {
-                                    Color fgColor = VideoAttribute.resolveFgColor(attr);
-                                    graphics.setColor(fgColor);
-                                    int underlineY = py + fontAscent + 2;
-                                    graphics.drawLine(px, underlineY, px + (int) charWidth, underlineY);
-                                }
-
-                                // Draw strikethrough
-                                if (VideoAttribute.isStrikethrough(attr)) {
-                                    Color fgColor = VideoAttribute.resolveFgColor(attr);
-                                    graphics.setColor(fgColor);
-                                    int strikeY = py + fontAscent / 2;
-                                    graphics.drawLine(px, strikeY, px + (int) charWidth, strikeY);
-                                }
-                            }
+                        boolean bold = VideoAttribute.isBold(attr);
+                        boolean italic = VideoAttribute.isItalic(attr);
+                        if (bold && italic) {
+                            graphics.setFont(boldItalicFont);
+                        } else if (bold) {
+                            graphics.setFont(boldFont);
+                        } else if (italic) {
+                            graphics.setFont(italicFont);
+                        } else {
+                            graphics.setFont(normalFont);
                         }
 
-                        // Restore default font for cursor painting
-                        graphics.setFont(normalFont);
-                        paintCursor(graphics, lineHeight, charWidth, cursorPoint);
-                        graphics.dispose();
-                        graphics = null;
-                    } while (strategy.contentsRestored());
-                    strategy.show();
-                } while (strategy.contentsLost());
-            } finally {
-                if (graphics != null) {
-                    graphics.dispose();
+                        graphics.drawChars(videoMem, offset, 1, px, py + fontAscent);
+                    }
+
+                    if (VideoAttribute.isUnderline(attr)) {
+                        Color fgColor = VideoAttribute.resolveFgColor(attr);
+                        graphics.setColor(fgColor);
+                        int underlineY = py + fontAscent + 2;
+                        graphics.drawLine(px, underlineY, px + (int) charWidth, underlineY);
+                    }
+
+                    if (VideoAttribute.isStrikethrough(attr)) {
+                        Color fgColor = VideoAttribute.resolveFgColor(attr);
+                        graphics.setColor(fgColor);
+                        int strikeY = py + fontAscent / 2;
+                        graphics.drawLine(px, strikeY, px + (int) charWidth, strikeY);
+                    }
                 }
             }
+
+            // Restore default font for cursor painting
+            graphics.setFont(normalFont);
+            paintCursor(graphics, lineHeight, charWidth, cursorPoint);
         }
 
         private void paintCursor(Graphics graphics, int lineHeight, double charWidth, Point cursorPoint) {

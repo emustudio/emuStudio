@@ -19,7 +19,7 @@ public class StartTimer implements Command {
         if (markTimeSP < TIMER_STACK_LIMIT) {
             markTime[markTimeSP++] = System.currentTimeMillis();
         } else {
-            System.out.println("SIMH: Timer stack overflow");
+            control.consoleOutput().println("SIMH: Timer stack overflow");
         }
         control.clearCommand();
     }

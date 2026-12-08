@@ -6,6 +6,8 @@ import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 
+import java.io.PrintStream;
+
 public interface Command {
 
     /**
@@ -61,6 +63,10 @@ public interface Command {
         Context8080 getCpu();
 
         PaperTapeContext getPaperTape();
+
+        default PrintStream consoleOutput() {
+            return System.out;
+        }
     }
 
 
