@@ -57,6 +57,47 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
     }
 
     @Test
+    public void detailsScrollWhenNarrowAndCanBeResized() throws Exception {
+        try (ComputerConfig config = createComputer("Terminal settings")) {
+            Config settings = Config.inMemory();
+            settings.set("inputFileName", "");
+            config.setDevices(List.of(device("terminal", "vt100-terminal.jar", settings)));
+            SchemaEditorDialog dialog = openEditor(config);
+            select(dialog, dialog.getSchema().getAllElements().get(0));
+            var details = findComponent(dialog, JScrollPane.class, pane -> "schemaDetails".equals(pane.getName()));
+            var toggle = findComponent(dialog, JButton.class,
+                    button -> "Collapse details".equals(button.getToolTipText()));
+            var browse = findComponent(dialog, JButton.class, button -> "schemaBrowseFile".equals(button.getName()));
+
+            int wideWidth = onEdt(() -> {
+                var split = (JSplitPane) SwingUtilities.getAncestorOfClass(JSplitPane.class, details);
+                assertNotNull(split);
+                split.setDividerLocation(split.getMaximumDividerLocation() - 100);
+                dialog.validate();
+                var horizontal = details.getHorizontalScrollBar();
+                assertTrue(horizontal.isVisible());
+                horizontal.setValue(horizontal.getMaximum());
+                int browseRight = SwingUtilities.convertPoint(browse, browse.getWidth(), 0, details.getViewport()).x;
+                assertTrue(browse.isShowing() && browseRight > 0 && browseRight <= details.getViewport().getWidth());
+
+                int narrowWidth = details.getWidth();
+                split.setDividerLocation(split.getMinimumDividerLocation());
+                dialog.validate();
+                assertTrue(details.getWidth() > narrowWidth);
+                assertFalse("Viewport " + details.getViewport().getExtentSize()
+                                + ", content " + details.getViewport().getView().getPreferredSize()
+                                + ", split " + split.getWidth() + ", divider " + split.getDividerLocation(),
+                        horizontal.isVisible());
+                return details.getWidth();
+            });
+
+            triggerButton(toggle);
+            triggerButton(toggle);
+            assertEquals(wideWidth, (int) onEdt(details::getWidth));
+        }
+    }
+
+    @Test
     public void libraryShowsMatchesMismatchesAndUnverifiedChoicesAndPreviewsWiring() throws Exception {
         try (ComputerConfig config = createComputer("Altair wiring")) {
             config.setDevices(List.of(device("dcdd", "88-dcdd.jar", Config.inMemory())));
