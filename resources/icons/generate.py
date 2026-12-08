@@ -16,9 +16,17 @@ def main():
     args = parser.parse_args()
     sources = Path(__file__).resolve().parent
     root = sources.parent.parent
-    manifest = [{"target": f"{directory}/{name}", "source": source.split()[0], "flip": source.endswith(" flop")}
-                for directory, icons in json.loads((sources / "manifest.json").read_text()).items()
-                for name, source in icons.items()]
+    manifest = [
+        {
+            "target": f"{directory}/{name}",
+            "source": source.split()[0],
+            "flip": source.endswith(" flop"),
+        }
+        for directory, icons in json.loads(
+            (sources / "manifest.json").read_text()
+        ).items()
+        for name, source in icons.items()
+    ]
     errors = []
     with tempfile.TemporaryDirectory() as directory:
         cache = {}
@@ -26,10 +34,22 @@ def main():
         for source in sorted(sources.rglob("*.svg")):
             for size in (22, 44):
                 output = Path(directory) / "render.png"
-                subprocess.run([
-                    "magick", "-background", "none", "-density", "192", str(source),
-                    "-resize", f"{size}x{size}!", "-strip", "PNG32:" + str(output)
-                ], check=True, capture_output=True)
+                subprocess.run(
+                    [
+                        "magick",
+                        "-background",
+                        "none",
+                        "-density",
+                        "192",
+                        str(source),
+                        "-resize",
+                        f"{size}x{size}!",
+                        "-strip",
+                        "PNG32:" + str(output),
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
                 data = output.read_bytes()
                 cache[(str(source.relative_to(sources)), False, size)] = data
                 target = source.with_suffix(".png")
@@ -48,10 +68,22 @@ def main():
                 if key not in cache:
                     source = sources / entry["source"]
                     output = Path(directory) / f"{len(cache)}.png"
-                    command = ["magick", "-background", "none", "-density", "192", str(source)]
+                    command = [
+                        "magick",
+                        "-background",
+                        "none",
+                        "-density",
+                        "192",
+                        str(source),
+                    ]
                     if key[1]:
                         command.append("-flop")
-                    command += ["-resize", f"{size}x{size}!", "-strip", "PNG32:" + str(output)]
+                    command += [
+                        "-resize",
+                        f"{size}x{size}!",
+                        "-strip",
+                        "PNG32:" + str(output),
+                    ]
                     subprocess.run(command, check=True, capture_output=True)
                     cache[key] = output.read_bytes()
                 target = root / entry["target"]
@@ -66,8 +98,10 @@ def main():
 
     # Include resources bypassing the application loader (direct plugin ImageIcons).
     expected = {entry["target"] for entry in manifest}
-    expected.update(str(Path(target).with_name(Path(target).stem + "@2x.png"))
-                    for target in list(expected))
+    expected.update(
+        str(Path(target).with_name(Path(target).stem + "@2x.png"))
+        for target in list(expected)
+    )
     backgrounds = {
         "application/src/main/resources/net/emustudio/application/gui/icons/logo.png",
         "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/gui/display.png",
@@ -85,13 +119,16 @@ def main():
         target = root / relative
         if target.exists():
             size = subprocess.check_output(
-                ["magick", "identify", "-format", "%wx%h", str(target)], text=True)
+                ["magick", "identify", "-format", "%wx%h", str(target)], text=True
+            )
             expected_size = "44x44" if target.stem.endswith("@2x") else "22x22"
             if size != expected_size:
                 errors.append(f"{relative}: {size}")
     if errors:
         parser.exit(1, "Icon resources need attention:\n" + "\n".join(errors) + "\n")
-    print(f"{'Verified' if args.check else 'Generated'} {len(manifest)} icon pairs at 22x22 and 44x44")
+    print(
+        f"{'Verified' if args.check else 'Generated'} {len(manifest)} icon pairs at 22x22 and 44x44"
+    )
 
 
 if __name__ == "__main__":
