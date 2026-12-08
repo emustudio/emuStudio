@@ -49,7 +49,6 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private static final int MAX_REPEAT_ITERATIONS = 100_000;
 
     private final Map<Path, byte[]> binaries = new HashMap<>();
-    private Map<Node, Node> unresolvedRepeatOperands = new IdentityHashMap<>();
     private int repeatIterations;
     private final Map<String, Evaluated> firstVariableValues = new HashMap<>();
     private final Set<String> assignedVariables = new HashSet<>();
@@ -59,8 +58,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private int sizeBytes = 0;
     private boolean doNotEvaluateCurrentAddress = false;
     private Evaluated latestEval;
-    // tracks unresolved nodes by identity: equal-looking nodes at different places must stay distinct
-    private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
+    // Track unresolved nodes by identity and keep the underlying operand for repeat diagnostics.
+    private Map<Node, Node> unresolved = new IdentityHashMap<>();
     private String currentMacroId;
 
     public List<Map.Entry<Integer, String>> labels() { return List.copyOf(labels); }
@@ -73,27 +72,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         visitPass(node);
 
-        Set<Node> oldNeedMorePass;
-        while (!needMorePassThings.isEmpty()) {
-            oldNeedMorePass = needMorePassThings;
-            needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
+        while (!unresolved.isEmpty()) {
+            Map<Node, Node> previous = unresolved;
+            unresolved = new IdentityHashMap<>();
 
             visitPass(node);
 
-            // at least one thing must disappear from "oldNeedMorePass";
-            // doesn't matter if something is added - since the source code is final, also additions must be final.
-            boolean atLeastOneResolved = false;
-            for (Node oldNode : oldNeedMorePass) {
-                if (!needMorePassThings.contains(oldNode)) {
-                    atLeastOneResolved = true;
-                    break;
-                }
-            }
-            if (!atLeastOneResolved) {
-                // there is a cycle
-                for (Node unresolved : needMorePassThings) {
-                    error(ambiguousExpression(unresolvedRepeatOperands.getOrDefault(unresolved, unresolved)));
-                }
+            if (previous.keySet().stream().allMatch(unresolved::containsKey)) {
+                unresolved.values().forEach(operand -> error(ambiguousExpression(operand)));
                 break;
             }
         }
@@ -105,7 +91,6 @@ public class EvaluateExprVisitor extends NodeVisitor {
         // Unseen variables resolve to their first assignment from the previous pass.
         firstVariableValues.forEach(env::put);
         assignedVariables.clear();
-        unresolvedRepeatOperands.clear();
         repeatIterations = 0;
         visitChildren(program);
     }
@@ -195,9 +180,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private byte[] readBinary(DataIncbin node, Path path) {
         try (InputStream input = Files.newInputStream(path)) {
             byte[] bytes = input.readNBytes(ADDRESS_SPACE_SIZE + 1);
-            if (bytes.length > ADDRESS_SPACE_SIZE) {
-                checkSpan(node, 0, bytes.length);
-            }
+            checkSpan(node, 0, bytes.length);
             return bytes;
         } catch (IOException e) {
             throw new CompileException(node.position, couldNotReadFile(node, path.toString(), e).msg, e);
@@ -231,7 +214,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         } else if (count.value == 0) {
             node.expand(List.of(), 0, 0);
         } else if (doNotEvaluateCurrentAddress) {
-            needMorePassThings.add(node);
+            unresolved.put(node, node);
         } else {
             expandRepeat(node, count.value);
         }
@@ -245,14 +228,12 @@ public class EvaluateExprVisitor extends NodeVisitor {
         int startAddress = currentAddress;
         int previousIterations = repeatIterations;
         Integer outerIndex = env.getRepeatIndex();
-        Set<Node> unresolvedBeforeRepeat = needMorePassThings;
-        Set<Node> unresolvedInIteration = Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<Node, Node> unresolvedBeforeRepeat = unresolved;
+        Map<Node, Node> unresolvedInIteration = new IdentityHashMap<>();
         List<Node> template = node.getChildren().subList(1, node.getChildrenCount());
         PseudoRepeat output = new PseudoRepeat(node.position);
         Node unresolvedOperand = null;
-        Map<Node, Node> unresolvedOutsideRepeat = unresolvedRepeatOperands;
-        unresolvedRepeatOperands = new IdentityHashMap<>();
-        needMorePassThings = unresolvedInIteration;
+        unresolved = unresolvedInIteration;
         try {
             for (int index = 0; index < count; index++) {
                 reserveIterations(node, 1);
@@ -265,12 +246,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
                 visitChildren(iteration);
 
                 if (!unresolvedInIteration.isEmpty() && unresolvedOperand == null) {
-                    Node unresolved = unresolvedInIteration.iterator().next();
-                    unresolvedOperand = unresolvedRepeatOperands.getOrDefault(unresolved, unresolved);
+                    unresolvedOperand = unresolvedInIteration.values().iterator().next();
                     output = new PseudoRepeat(node.position);
                 }
                 unresolvedInIteration.clear();
-                unresolvedRepeatOperands.clear();
                 if (doNotEvaluateCurrentAddress) {
                     break;
                 }
@@ -279,15 +258,13 @@ public class EvaluateExprVisitor extends NodeVisitor {
                 }
             }
         } finally {
-            needMorePassThings = unresolvedBeforeRepeat;
-            unresolvedRepeatOperands = unresolvedOutsideRepeat;
+            unresolved = unresolvedBeforeRepeat;
             env.setRepeatIndex(outerIndex);
         }
         if (unresolvedOperand == null) {
             node.expand(output.getChildren(), repeatIterations - previousIterations, currentAddress - startAddress);
         } else {
-            unresolvedRepeatOperands.put(node, unresolvedOperand);
-            needMorePassThings.add(node);
+            unresolved.put(node, unresolvedOperand);
         }
     }
 
@@ -336,7 +313,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         Evaluated result = operand.eval(getCurrentAddress(), env);
         if (result == null) {
-            needMorePassThings.add(operand);
+            unresolved.put(operand, operand);
         } else {
             result = new Evaluated(operand.position, result.value, result.isAddress);
             node.replaceChild(operand, List.of(result));
@@ -390,7 +367,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
             // we don't need to re-evaluate label
             node.exclude();
         } else {
-            needMorePassThings.add(node);
+            unresolved.put(node, node);
         }
         visitChildren(node);
     }
@@ -626,7 +603,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
             }
             node.getParent().ifPresent(p -> p.replaceChild(node, List.of(latestEval)));
         } else {
-            needMorePassThings.add(node);
+            unresolved.put(node, node);
         }
         advance(node, sizeBytes);
     }
