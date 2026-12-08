@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.zxspectrum.beta128;
 
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +16,14 @@ import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECT
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTOR_SIZE;
 
 /** Beta 128 registers and the FD1793 commands used for sector I/O. */
-final class BetaController implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener {
+final class BetaController implements DecodedPortContext, CPUContext.PassedCyclesListener {
+    private TrDosRom rom;
+
+    void setRom(TrDosRom rom) { this.rom = rom; }
+
+    @Override public boolean acceptsRead(int port) { return rom != null && rom.isActive(); }
+    @Override public boolean acceptsWrite(int port) { return acceptsRead(port); }
+
     static final int STATUS_PORT = 0x1F;
     static final int TRACK_PORT = 0x3F;
     static final int SECTOR_PORT = 0x5F;

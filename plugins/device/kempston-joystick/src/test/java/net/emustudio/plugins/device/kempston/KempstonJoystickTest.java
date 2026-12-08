@@ -9,27 +9,15 @@ import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.kempston.KempstonJoystick.Control;
 import net.emustudio.plugins.device.zxspectrum.bus.ZxSpectrumBusImpl;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
-import org.easymock.Capture;
+import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
 import org.junit.Test;
 
-import javax.swing.AbstractButton;
-import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JToolBar;
-import javax.swing.SwingUtilities;
 import java.awt.Canvas;
-import java.awt.Window;
 import java.awt.event.KeyEvent;
-import java.awt.event.WindowEvent;
-import java.awt.event.WindowFocusListener;
-import java.awt.event.WindowListener;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.BiConsumer;
 
 import static java.awt.event.KeyEvent.*;
 import static net.emustudio.plugins.device.kempston.KempstonJoystick.Control.*;
@@ -50,49 +38,20 @@ public class KempstonJoystickTest {
         expect(application.getGUI()).andReturn(gui);
         expect(application.getContextPool()).andReturn(contexts);
         expect(contexts.get(pluginId, ZxSpectrumBus.class)).andReturn(bus);
-        expect(gui.toolbarButton(anyObject(Action.class))).andAnswer(() -> new JButton((Action) getCurrentArgument(0)));
         replay(application, contexts, gui);
 
         DeviceImpl plugin = new DeviceImpl(pluginId, application, PluginSettings.UNAVAILABLE);
         try {
             plugin.initialize();
-            WindowListener listener = bus.findAttachedDevice(WindowListener.class).orElseThrow();
-            SwingUtilities.invokeAndWait(() -> {
-                DisplayWindow display = mock(DisplayWindow.class);
-                Capture<BiConsumer<JToolBar, Runnable>> addControls = newCapture();
-                display.addWindowFocusListener(anyObject(WindowFocusListener.class));
-                display.addInputControls(anyObject(), capture(addControls));
-                expect(display.isFocused()).andReturn(false);
-                Runnable releaseKeyboard = mock(Runnable.class);
-                releaseKeyboard.run();
-                expectLastCall().times(2);
-                replay(display, releaseKeyboard);
-                listener.windowOpened(new WindowEvent(mock(Window.class), WindowEvent.WINDOW_OPENED));
-                listener.windowOpened(new WindowEvent(display, WindowEvent.WINDOW_OPENED));
-
-                JToolBar toolbar = new JToolBar();
-                addControls.getValue().accept(toolbar, releaseKeyboard);
-                AbstractButton[] buttons = Arrays.stream(toolbar.getComponents())
-                        .filter(AbstractButton.class::isInstance)
-                        .map(AbstractButton.class::cast)
-                        .toArray(AbstractButton[]::new);
-                assertEquals(1, buttons.length);
-                AbstractButton toggle = buttons[0];
-                assertTrue(toggle.getText() == null || toggle.getText().isEmpty());
-                assertNotNull(toggle.getIcon());
-                assertFalse(toggle.isSelected());
-                assertEquals("Enable joystick", toggle.getToolTipText());
-                toggle.doClick(0);
-                assertTrue(toggle.isSelected());
-                assertEquals("Disable joystick", toggle.getToolTipText());
-                toggle.doClick(0);
-                assertFalse(toggle.isSelected());
-                assertEquals("Enable joystick", toggle.getToolTipText());
-                verify(display, releaseKeyboard);
-            });
+            KempstonInputContext input = bus.findAttachedDevice(KempstonInputContext.class).orElseThrow();
+            input.setActive(true);
+            assertTrue(input.onKeyEvent(key(KEY_PRESSED, VK_RIGHT)));
+            input.setActive(false);
+            assertFalse(input.onKeyEvent(key(KEY_PRESSED, VK_RIGHT)));
         } finally {
             plugin.destroy();
         }
+        assertTrue(bus.findAttachedDevice(KempstonInputContext.class).isEmpty());
         verify(application, contexts, gui);
     }
 

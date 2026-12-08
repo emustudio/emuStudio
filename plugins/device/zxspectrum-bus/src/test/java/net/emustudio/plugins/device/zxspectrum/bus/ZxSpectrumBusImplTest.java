@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -201,14 +202,16 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
+        DecodedPortContext ay = createMock(DecodedPortContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         expect(ula.readData(ulaOnlyPort)).andReturn(0xBE);
         expect(ay.readData(sharedPort)).andReturn(0xE5);
+        expect(ay.acceptsRead(sharedPort)).andReturn(true);
+        expect(ay.acceptsRead(ulaOnlyPort)).andReturn(false);
         replay(ula, ay);
-        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDecodedDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
@@ -226,7 +229,7 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
+        DecodedPortContext ay = createMock(DecodedPortContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
         int sharedValue = 0xF5;
@@ -234,8 +237,10 @@ public class ZxSpectrumBusImplTest {
         ula.writeData(sharedPort, sharedValue);
         ay.writeData(sharedPort, sharedValue);
         ula.writeData(ulaOnlyPort, ulaOnlyValue);
+        expect(ay.acceptsWrite(sharedPort)).andReturn(true);
+        expect(ay.acceptsWrite(ulaOnlyPort)).andReturn(false);
         replay(ula, ay);
-        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDecodedDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
@@ -251,11 +256,11 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
+        DecodedPortContext ay = createMock(DecodedPortContext.class);
         int sharedPort = 0xC000;
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         replay(ula, ay);
-        bus.attachDevice(0, ay, address -> address == sharedPort, address -> address == sharedPort);
+        bus.attachDecodedDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);

@@ -13,6 +13,7 @@ import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
@@ -42,6 +43,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         ContextPool contextPool = applicationApi.getContextPool();
         contextPool.register(pluginID, bus, ZxSpectrumBus.class);
         contextPool.register(pluginID, bus, MemoryContext.class);
+        contextPool.register(pluginID, bus, OpcodeMemory.class);
         contextPool.register(pluginID, bus, DeviceContext.class);
         contextPool.register(pluginID, bus, ContextZ80.class);
         contextPool.register(pluginID, bus, CPUContext.class);

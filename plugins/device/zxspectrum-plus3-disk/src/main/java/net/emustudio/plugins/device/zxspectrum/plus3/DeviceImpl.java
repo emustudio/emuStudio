@@ -43,7 +43,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             }
         }
         bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
-        forEachPort(port -> bus.attachDevice(port, controller, FloppyController::readsPort, FloppyController::writesPort));
+        forEachPort(port -> bus.attachDecodedDevice(port, controller));
     }
 
     @Override

@@ -104,7 +104,7 @@ public class DebugHooksTest {
         }
         var memory = new FetchMemory();
         memory.write(0, new Byte[]{(byte) 0xDD, 0x21, 0x34, 0x12}, 4); // LD IX,1234h
-        EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl());
+        EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl(), memory);
         List<StepView> events = new ArrayList<>();
         try (AutoCloseable ignored = engine.debugger.observe(new Debugging.Observer() {
             @Override

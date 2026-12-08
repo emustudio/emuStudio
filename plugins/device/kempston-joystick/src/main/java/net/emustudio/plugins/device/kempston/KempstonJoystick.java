@@ -6,28 +6,24 @@ import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayWindow;
+import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
+import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
-final class KempstonJoystick extends WindowAdapter implements DeviceContext<Integer, Integer> {
+final class KempstonJoystick implements DecodedPortContext, KempstonInputContext {
     static final int PORT = 0x1F;
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
-    private static final Icon JOYSTICK_ICON = GUI.loadIcon("joystick.png", KempstonJoystick.class);
 
     enum Control {
         RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
@@ -79,7 +75,8 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
         }
     }
 
-    synchronized void setActive(boolean active) {
+    @Override
+    public synchronized void setActive(boolean active) {
         if (this.active == active) {
             return;
         }
@@ -111,7 +108,8 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
         }
     }
 
-    synchronized boolean onKeyEvent(KeyEvent event) {
+    @Override
+    public synchronized boolean onKeyEvent(KeyEvent event) {
         boolean pressed = event.getID() == KeyEvent.KEY_PRESSED;
         if (!active || (!pressed && event.getID() != KeyEvent.KEY_RELEASED)) {
             return false;
@@ -141,46 +139,8 @@ final class KempstonJoystick extends WindowAdapter implements DeviceContext<Inte
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "Kempston joystick"; }
 
-    @Override
-    public void windowOpened(WindowEvent windowEvent) {
-        if (!(windowEvent.getWindow() instanceof DisplayWindow)) {
-            return;
-        }
-        DisplayWindow display = (DisplayWindow) windowEvent.getWindow();
-        display.addInputControls(this::onKeyEvent, (toolbar, releaseKeyboard) -> {
-            Action toggleJoystick = new AbstractAction(null, JOYSTICK_ICON) {
-                @Override
-                public void actionPerformed(ActionEvent event) {
-                    releaseKeyboard.run();
-                    setActive(((AbstractButton) event.getSource()).isSelected() && display.isFocused());
-                }
-            };
-            toggleJoystick.putValue(Action.SHORT_DESCRIPTION, "Enable joystick");
-            JButton mode = gui.toolbarButton(toggleJoystick);
-            mode.setModel(new JToggleButton.ToggleButtonModel());
-            mode.addItemListener(event -> toggleJoystick.putValue(Action.SHORT_DESCRIPTION,
-                    mode.isSelected() ? "Disable joystick" : "Enable joystick"));
-            mode.setFocusable(false);
-            display.addWindowFocusListener(new WindowAdapter() {
-                @Override
-                public void windowGainedFocus(WindowEvent event) {
-                    setActive(mode.isSelected());
-                }
-
-                @Override
-                public void windowLostFocus(WindowEvent event) {
-                    setActive(false);
-                }
-            });
-            toolbar.addSeparator();
-            toolbar.add(mode);
-        });
-    }
-
-    @Override
-    public void windowClosed(WindowEvent event) {
-        setActive(false);
-    }
+    @Override public boolean acceptsRead(int port) { return true; }
+    @Override public boolean acceptsWrite(int port) { return false; }
 
     void showBindings(Window parent) {
         if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {

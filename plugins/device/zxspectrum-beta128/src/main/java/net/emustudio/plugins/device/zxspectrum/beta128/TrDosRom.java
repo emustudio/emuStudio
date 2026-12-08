@@ -27,6 +27,11 @@ final class TrDosRom implements SpectrumRomOverlay {
     }
 
     @Override
+    public String getName() {
+        return "TR-DOS ROM";
+    }
+
+    @Override
     public void opcodeFetch(int address, boolean basicRomSelected) {
         if (address >= BANK_SIZE) {
             active = false;
