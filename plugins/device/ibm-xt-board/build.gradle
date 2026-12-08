@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 
 dependencies {
-  cpuLib project(':plugins:cpu:i8086-cpu')
+  cpuLib project(':plugins:cpu:8086-cpu')
   deviceLib project(':plugins:device:i8087-coprocessor')
   deviceLib project(':plugins:device:intel-8255a')
   deviceLib project(':plugins:device:pc-pic')

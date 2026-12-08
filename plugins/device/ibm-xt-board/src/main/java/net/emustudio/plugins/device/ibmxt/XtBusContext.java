@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
-import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 
 /** Publishes the motherboard bus before the board's hardware is initialized. */
 final class XtBusContext implements Context8086.Bus {

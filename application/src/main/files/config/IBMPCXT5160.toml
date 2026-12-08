@@ -20,8 +20,8 @@ name = "IBM PC/XT (5160)"
 
 [CPU]
     schemaPoint = "280,80"
-    path = "i8086-cpu.jar"
-    name = "i8086-cpu"
+    path = "8086-cpu.jar"
+    name = "8086-cpu"
     id = "78a66dc6-6073-4827-b332-0ef765f82316"
     type = "CPU"
 
