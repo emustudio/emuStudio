@@ -160,15 +160,12 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 0;
         visitChildren(node);
-        if (!node.loadOrigin) {
-            Optional<Evaluated> origin = node.collectChild(Evaluated.class);
-            if (origin.isPresent()) {
-                currentAddress = origin.get().value;
-                doNotEvaluateCurrentAddress = false;
-            } else {
-                doNotEvaluateCurrentAddress = true;
-            }
+        if (node.loadOrigin) {
+            return;
         }
+        Optional<Evaluated> origin = node.collectChild(Evaluated.class);
+        doNotEvaluateCurrentAddress = origin.isEmpty();
+        origin.ifPresent(value -> currentAddress = value.value);
     }
 
     @Override
@@ -181,19 +178,15 @@ public class EvaluateExprVisitor extends NodeVisitor {
                     return p.collectChild(Evaluated.class);
                 });
 
-        boolean includeBlock = expr.filter(p -> p.value != 0).isPresent();
-        boolean excludeBlock = expr.filter(p -> p.value == 0).isPresent();
-
-        if (includeBlock) {
+        if (expr.isEmpty()) {
+            // Until the condition resolves, this block's size is unknown.
+            doNotEvaluateCurrentAddress = true;
+        } else if (expr.get().value == 0) {
+            node.remove();
+        } else {
             node.getChild(0).remove();
             visitChildren(node);
             node.exclude();
-        } else if (excludeBlock) {
-            node.remove();
-        } else {
-            // expr needs more pass - it means all exprCurrentAddress and pseudoLabel evaluations below must be ignored
-            // until this expr is evaluated
-            doNotEvaluateCurrentAddress = true;
         }
     }
 

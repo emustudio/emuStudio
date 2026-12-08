@@ -2,7 +2,6 @@
 ; Best use with ADM-3A terminal to leverage graphical symbols
 
 org 0000H
-lorg 0000H
 
 ld HL, message
 loop:
