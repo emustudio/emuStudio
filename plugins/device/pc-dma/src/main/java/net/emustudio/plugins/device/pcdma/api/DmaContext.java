@@ -2,16 +2,21 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdma.api;
 
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
-import java.util.function.IntConsumer;
 
 /**
  * Four 8-bit DMA channels with external four-bit page registers. Addresses 0 to 15 select registers.
  * A status read clears the terminal count bits.
  */
 public interface DmaContext extends DeviceContext<Integer, Integer> {
+    /** Endpoint for a device waiting for the end of a transfer. */
+    interface Completion extends Context {
+        void transferCompleted(int bytes);
+    }
+
     @Override default Class<Integer> getReadType() { return Integer.class; }
     @Override default Class<Integer> getWriteType() { return Integer.class; }
 
@@ -37,7 +42,7 @@ public interface DmaContext extends DeviceContext<Integer, Integer> {
      * @param completion receives the number of bytes transferred
      * @return false if the channel already has a request or its programmed direction does not match
      */
-    boolean transfer(int channel, MemoryContext<Byte> memory, byte[] buffer, boolean toMemory, IntConsumer completion);
+    boolean transfer(int channel, MemoryContext<Byte> memory, byte[] buffer, boolean toMemory, Completion completion);
 
     /**
      * Withdraw the device request without invoking its completion callback.

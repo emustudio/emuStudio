@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.pcdma;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import org.easymock.Capture;
 import org.junit.Test;
 
@@ -33,7 +34,11 @@ public class Dma8237Test {
         replay(memory);
         List<Integer> completion = new ArrayList<>();
 
-        assertTrue(dma.transfer(2, memory, new byte[]{0x12, 0x34}, true, completion::add));
+        DmaContext.Completion device = new DmaContext.Completion() {
+            @Override public String getName() { return "Test DMA device"; }
+            @Override public void transferCompleted(int bytes) { completion.add(bytes); }
+        };
+        assertTrue(dma.transfer(2, memory, new byte[]{0x12, 0x34}, true, device));
         for (int i = 0; i < 4; i++) dma.grantBusCycle();
 
         assertTrue(dma.isBusRequested());
