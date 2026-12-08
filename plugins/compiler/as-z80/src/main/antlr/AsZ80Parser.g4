@@ -143,7 +143,7 @@ rII_HL: REG_IXH | REG_IYH | REG_IXL | REG_IYL;
 rDisplacement: SEP_LPAR ii=rII op=(OP_ADD|OP_SUBTRACT) n=rExpression SEP_RPAR;
 
 rPseudoCode:
-  PREP_ORG expr=rExpression                                                                # pseudoOrg
+  directive=(PREP_ORG | PREP_LORG) expr=rExpression                                                                # pseudoOrg
   | id=ID_IDENTIFIER PREP_EQU expr=rExpression                                             # pseudoEqu
   | id=ID_IDENTIFIER PREP_VAR expr=rExpression                                             # pseudoVar
   | PREP_IF expr=rExpression EOL (rLine EOL)* EOL* PREP_ENDIF                              # pseudoIf

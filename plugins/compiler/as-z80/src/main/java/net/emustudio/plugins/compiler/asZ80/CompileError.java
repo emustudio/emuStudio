@@ -89,6 +89,10 @@ public class CompileError {
         return new CompileError(node, ERROR_VALUE_MUST_BE_POSITIVE, "Value must be positive");
     }
 
+    public static CompileError addressSpaceExceeded(Node node, String addressType) {
+        return new CompileError(node, ERROR_VALUE_OUT_OF_BOUNDS, "Statement exceeds 16-bit " + addressType + " address space");
+    }
+
     public static CompileError valueOutOfBounds(Node node, int min, int max) {
         return new CompileError(
                 node, ERROR_VALUE_OUT_OF_BOUNDS, "Value is out of bounds (min=" + min + ", max=" + max + ")"

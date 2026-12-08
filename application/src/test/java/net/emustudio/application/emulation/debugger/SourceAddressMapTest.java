@@ -71,6 +71,27 @@ public class SourceAddressMapTest {
     }
 
     @Test
+    public void compilerSourceRangesUseSingleStatementStartsForReverseMapping() throws Exception {
+        String text = "DB 1,2\nDB 3,4\n";
+        Path source = source("ranges.asm", text);
+        MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of());
+        SourceCodePosition first = annotation(source, 1, 0);
+        SourceCodePosition second = annotation(source, 2, 0);
+        ENGINES.get(memory).replaceOwner(1, List.of(
+                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", first),
+                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", second)));
+
+        SourceAddressMap map = capture(compiler(), memory, Map.of(source, text));
+
+        assertEquals(first, map.sourceAt(2).orElseThrow().position);
+        assertEquals(second, map.sourceAt(3).orElseThrow().position);
+        assertEquals(second, map.sourceAt(4).orElseThrow().position);
+        assertEquals(1, map.addressOf(first).orElseThrow().address);
+        assertEquals(3, map.addressOf(second).orElseThrow().address);
+        assertTrue(map.sourceAt(5).isEmpty());
+    }
+
+    @Test
     public void replacingCompilerAnnotationsImmediatelyUpdatesSourceNavigation() throws Exception {
         Path source = source("program.asm", "NOP\nHALT\n");
         Map<Integer, Set<SourceCodePosition>> annotations = new HashMap<>();

@@ -1,6 +1,7 @@
 ; Finds a char with maximum ASCII code
 
 org 1000
+lorg 1000
 
 dcx sp        ; stack initialization (0FFFFh)
 

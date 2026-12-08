@@ -13,6 +13,7 @@
 ; matching the AY-3-8910 ports exposed by the emulator's ZX Spectrum bus.
 
 org 8000H
+lorg 8000H
 
 AY_PORT_LO   equ 0FDH
 AY_SELECT_HI equ 0FFH

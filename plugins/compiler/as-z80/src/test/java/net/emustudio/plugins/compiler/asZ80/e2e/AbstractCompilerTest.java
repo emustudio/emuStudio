@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.asZ80.e2e;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.cpu.testsuite.memory.MemoryStub;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
@@ -18,6 +17,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
@@ -28,8 +28,9 @@ public abstract class AbstractCompilerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
     protected AssemblerZ80 compiler;
-    protected MemoryStub<Byte> memoryStub;
+    protected ByteMemoryStub memoryStub;
     protected MemoryAnnotations annotations;
+    protected Integer programLocation;
     private int errorCount;
 
     @Before
@@ -44,6 +45,11 @@ public abstract class AbstractCompilerTest {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(contextPool);
         expect(applicationApi.getAnnotations()).andAnswer(() -> annotations).anyTimes();
+        applicationApi.setProgramLocation(anyInt());
+        expectLastCall().andAnswer(() -> {
+            programLocation = getCurrentArgument(0);
+            return null;
+        }).anyTimes();
         replay(applicationApi);
 
         errorCount = 0;
@@ -59,7 +65,7 @@ public abstract class AbstractCompilerTest {
         compiler.initialize();
     }
 
-    protected void compile(String content) {
+    protected Path compile(String content) {
         try {
             File sourceFile = folder.newFile();
             Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
@@ -69,6 +75,7 @@ public abstract class AbstractCompilerTest {
             if (errorCount > 0) {
                 throw new RuntimeException("Compilation failed with " + errorCount + " errors");
             }
+            return outputFile.toPath();
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

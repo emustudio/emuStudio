@@ -122,7 +122,7 @@ rRegister:
   ;
 
 rPseudoCode:
-  PREP_ORG expr=rExpression                                                                # pseudoOrg
+  directive=(PREP_ORG | PREP_LORG) expr=rExpression                                                                # pseudoOrg
   | id=ID_IDENTIFIER PREP_EQU expr=rExpression                                             # pseudoEqu
   | id=ID_IDENTIFIER PREP_SET expr=rExpression                                             # pseudoVar
   | PREP_IF expr=rExpression EOL (rLine EOL)* EOL* PREP_ENDIF                              # pseudoIf

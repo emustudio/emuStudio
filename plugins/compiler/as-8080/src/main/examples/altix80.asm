@@ -39,6 +39,7 @@
 ;     * program returns to shell with RET (stack preloaded with warm_return)
 ;
             org     0100h
+            lorg     0100h
 
 ; ------------------------------------------------------------
 ; Constants
@@ -108,6 +109,7 @@ SYS_DIR     equ     6
 ; Warm entry at 0005h style stub (optional CP/M-ish convention)
 ; ------------------------------------------------------------
             org     0000h
+            lorg     0000h
             jmp     start
             nop
             nop
@@ -117,6 +119,7 @@ warm_return:
             jmp     shell_loop
 
             org     0100h
+            lorg     0100h
 
 ; ------------------------------------------------------------
 ; Start / shell

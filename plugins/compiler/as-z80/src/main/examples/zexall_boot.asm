@@ -11,6 +11,7 @@ halt
 
 ; bdos simulation
 org 5
+lorg 5
 push af
 push de
 

@@ -1,6 +1,7 @@
 ; Print reversed text
 
 org 1000
+lorg 1000
 
 dec sp       ; stack initialization (0FFFFh)
 

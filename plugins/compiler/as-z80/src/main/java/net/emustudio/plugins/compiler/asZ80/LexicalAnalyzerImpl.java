@@ -100,6 +100,7 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[IM_2] = Token.RESERVED;
 
         tokenMap[PREP_ORG] = Token.PREPROCESSOR;
+        tokenMap[PREP_LORG] = Token.PREPROCESSOR;
         tokenMap[PREP_EQU] = Token.PREPROCESSOR;
         tokenMap[PREP_VAR] = Token.PREPROCESSOR;
         tokenMap[PREP_INCLUDE] = Token.PREPROCESSOR;

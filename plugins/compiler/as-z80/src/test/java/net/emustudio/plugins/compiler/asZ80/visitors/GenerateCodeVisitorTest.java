@@ -73,15 +73,15 @@ public class GenerateCodeVisitorTest {
     }
 
     @Test
-    public void testPseudoOrg() {
+    public void testLoadOriginSeeksOutputAddress() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION)
+                .addChild(new PseudoOrg(POSITION, true)
                         .addChild(new Evaluated(POSITION, 5)))
                 .addChild(new Instr(POSITION, OPCODE_CALL, 3, 0, 4)
                         .setSizeBytes(3)
                         .addChild(new Evaluated(POSITION, 0x400).setSizeBytes(2)))
-                .addChild(new PseudoOrg(POSITION)
+                .addChild(new PseudoOrg(POSITION, true)
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new Instr(POSITION, OPCODE_EX, 3, 5, 3));
 

@@ -4,6 +4,7 @@
 ; only use with simh-formatted disk images
 
 org 0xFF00
+lorg 0xFF00
 
 di             ; Disable interrupts
 mvi b, 0x80
@@ -41,7 +42,7 @@ dcr c
 jnz do_copy
 jmp 0x5C00
 
-; ORG 0x5C00   ; cannot do that in emuStudio
+; The boot loader copies the following code to 0x5C00.
 start:         ; at 0x5C00
 lxi sp, 0x5D21
 mvi a, 0       ; drive 0

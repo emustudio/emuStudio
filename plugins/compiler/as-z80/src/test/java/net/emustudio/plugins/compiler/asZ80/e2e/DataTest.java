@@ -184,7 +184,7 @@ public class DataTest extends AbstractCompilerTest {
 
     @Test
     public void testDbLabelAddressAfterOrg() {
-        compile("ld hl, hello\norg 0x5\nreti\nhello: db \"Hello\", 10, 13, 0");
+        compile("ld hl, hello\norg 0x5\nlorg 0x5\nreti\nhello: db \"Hello\", 10, 13, 0");
         assertProgram(0x21, 7, 0, 0, 0, 0xED, 0x4D, 'H', 'e', 'l', 'l', 'o', 10, 13, 0);
     }
 }

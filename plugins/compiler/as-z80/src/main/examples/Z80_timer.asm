@@ -1,5 +1,6 @@
 ; Z80 5 seconds Timer for 10 MHz
 ORG 0000H
+LORG 0000H
   LD SP,0FFFFH
 MAIN:
   CALL TIMER5

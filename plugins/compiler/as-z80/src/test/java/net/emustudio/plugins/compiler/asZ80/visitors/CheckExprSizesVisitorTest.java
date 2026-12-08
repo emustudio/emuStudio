@@ -80,20 +80,7 @@ public class CheckExprSizesVisitorTest {
     }
 
     @Test
-    public void testDStwoBytes() {
-        Program program = new Program("");
-        program
-                .addChild(new DataDS(POSITION)
-                        .addChild(new Evaluated(POSITION, 0xFFFF)));
-
-        CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
-        visitor.visit(program);
-
-        assertTrue(program.env().hasNoErrors());
-    }
-
-    @Test
-    public void testDSthreeBytes() {
+    public void dsAllowsFullAddressSpace() {
         Program program = new Program("");
         program
                 .addChild(new DataDS(POSITION)
@@ -102,7 +89,20 @@ public class CheckExprSizesVisitorTest {
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
         visitor.visit(program);
 
-        assertTrue(program.env().hasError(ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED));
+        assertTrue(program.env().hasNoErrors());
+    }
+
+    @Test
+    public void dsRejectsMoreThanFullAddressSpace() {
+        Program program = new Program("");
+        program
+                .addChild(new DataDS(POSITION)
+                        .addChild(new Evaluated(POSITION, 0x10001)));
+
+        CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
+        visitor.visit(program);
+
+        assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));
     }
 
     @Test
@@ -187,7 +187,7 @@ public class CheckExprSizesVisitorTest {
     public void testPseudoOrgTwoBytes() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION).setSizeBytes(2)
+                .addChild(new PseudoOrg(POSITION, false).setSizeBytes(2)
                         .addChild(new Evaluated(POSITION, 0xFFFF).setSizeBytes(2)));
 
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
@@ -197,16 +197,16 @@ public class CheckExprSizesVisitorTest {
     }
 
     @Test
-    public void testPseudoOrgThreeBytes() {
+    public void orgRejectsAddressAboveFFFF() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION).setSizeBytes(2)
+                .addChild(new PseudoOrg(POSITION, false).setSizeBytes(2)
                         .addChild(new Evaluated(POSITION, 0x10000).setSizeBytes(2))); // bad size
 
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
         visitor.visit(program);
 
-        assertTrue(program.env().hasError(ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED));
+        assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));
     }
 
     @Test

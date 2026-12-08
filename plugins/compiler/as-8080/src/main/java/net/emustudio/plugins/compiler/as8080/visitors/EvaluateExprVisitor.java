@@ -13,7 +13,6 @@ import net.emustudio.plugins.compiler.as8080.ast.instr.*;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.ambiguousExpression;
 import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
@@ -31,13 +30,12 @@ import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeI
  * - no PseudoEqu
  * - no ExprId
  * - no PseudoIf
- * - no PseudoLabel
  */
 public class EvaluateExprVisitor extends NodeVisitor {
     private final Set<String> doNotEvaluateVariables = new HashSet<>();
     private final Set<String> forwardReferences = new HashSet<>();
     private final Map<String, List<String>> macroArguments = new HashMap<>();
-    private final List<Map.Entry<Integer, String>> labels = new ArrayList<>();
+    private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
     private int currentAddress = 0;
     private int sizeBytes = 0;
     private boolean doNotEvaluateCurrentAddress = false;
@@ -45,8 +43,6 @@ public class EvaluateExprVisitor extends NodeVisitor {
     // tracks unresolved nodes by identity: equal-looking nodes at different places must stay distinct
     private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
     private String currentMacroId;
-
-    public List<Map.Entry<Integer, String>> labels() { return List.copyOf(labels); }
 
     @Override
     public void visit(Program node) {
@@ -147,14 +143,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoLabel node) {
-        Evaluated eval = node.eval(getCurrentAddress(), env);
-        env.put(normalizeId(node.label), eval);
-        if (eval != null) {
-            labels.add(new AbstractMap.SimpleImmutableEntry<>(eval.value, node.label));
-            // we don't need to re-evaluate label
-            node.exclude();
-        } else {
-            needMorePassThings.add(node);
+        if (!evaluatedLabels.contains(node)) {
+            Evaluated eval = node.eval(getCurrentAddress(), env);
+            env.put(normalizeId(node.label), eval);
+            if (eval == null) {
+                needMorePassThings.add(node);
+            } else {
+                evaluatedLabels.add(node);
+            }
         }
         visitChildren(node);
     }
@@ -164,10 +160,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
         node.setAddress(currentAddress);
         sizeBytes = 0;
         visitChildren(node);
-        if (latestEval != null) {
-            currentAddress = latestEval.value;
-        } else {
-            doNotEvaluateCurrentAddress = true;
+        if (!node.loadOrigin) {
+            Optional<Evaluated> origin = node.collectChild(Evaluated.class);
+            if (origin.isPresent()) {
+                currentAddress = origin.get().value;
+                doNotEvaluateCurrentAddress = false;
+            } else {
+                doNotEvaluateCurrentAddress = true;
+            }
         }
     }
 
@@ -185,9 +185,9 @@ public class EvaluateExprVisitor extends NodeVisitor {
         boolean excludeBlock = expr.filter(p -> p.value == 0).isPresent();
 
         if (includeBlock) {
-            List<Node> codeChildren = node.getChildren().stream().skip(1).collect(Collectors.toList());
-            node.remove().ifPresent(p -> p.addChildren(codeChildren));
-            visitChildren(node, 1);
+            node.getChild(0).remove();
+            visitChildren(node);
+            node.exclude();
         } else if (excludeBlock) {
             node.remove();
         } else {
@@ -320,6 +320,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(ExprString node) {
+        if (node.getParent().filter(PseudoOrg.class::isInstance).isPresent()) {
+            evalExpr(node);
+            return;
+        }
         // 2-byte sized strings are merged, for simplicity. 1-bytes will be added byte per byte.
         // hopefully this covers all cases.
 

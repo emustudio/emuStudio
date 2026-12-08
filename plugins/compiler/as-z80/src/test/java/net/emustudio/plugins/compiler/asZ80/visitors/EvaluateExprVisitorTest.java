@@ -367,7 +367,8 @@ public class EvaluateExprVisitorTest {
                         .addChild(new DataDB(POSITION)
                                 .addChild(new Evaluated(POSITION, 3))
                                 .addChild(new Evaluated(POSITION, 4))
-                                .addChild(new Evaluated(POSITION, 5))),
+                                .addChild(new Evaluated(POSITION, 5)))
+                        .addChild(new PseudoLabel(POSITION, "label")),
                 program
         );
     }
@@ -389,6 +390,7 @@ public class EvaluateExprVisitorTest {
 
         assertTrees(
                 new Program("")
+                        .addChild(new PseudoLabel(POSITION, "label"))
                         .addChild(new PseudoMacroCall(POSITION, "x")
                                 .addChild(new PseudoMacroArgument(POSITION)
                                         .addChild(new ExprId(POSITION, "addr"))
@@ -470,7 +472,8 @@ public class EvaluateExprVisitorTest {
         visitor.visit(program);
 
         assertTrees(
-                new Program("").addChild(new Instr(POSITION, OPCODE_RET, 3, 1, 1)),
+                new Program("").addChild(new PseudoLabel(POSITION, "label")
+                        .addChild(new Instr(POSITION, OPCODE_RET, 3, 1, 1))),
                 program
         );
     }

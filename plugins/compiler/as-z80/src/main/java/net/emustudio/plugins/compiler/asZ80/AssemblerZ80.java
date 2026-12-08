@@ -84,7 +84,7 @@ public class AssemblerZ80 extends AbstractCompiler {
         new CreateProgramVisitor(program).visit(parser.rStart());
 
         IntelHEX hex = new IntelHEX();
-        EvaluateExprVisitor evaluator = new EvaluateExprVisitor();
+        GenerateCodeVisitor generator = new GenerateCodeVisitor(hex);
         NodeVisitor[] visitors =
                 new NodeVisitor[]{
                 new ExpandIncludesVisitor(this::readSource),
@@ -94,14 +94,17 @@ public class AssemblerZ80 extends AbstractCompiler {
                 // macro expansion could bring re-definition of declarations, but we cannot check declarations again
                 // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
                 new CheckDeclarationsVisitor(),
-                evaluator,
+                new EvaluateExprVisitor(),
                 new CheckExprSizesVisitor(),
-                new CollectExprsInOpcodeVisitor(),
-                new GenerateCodeVisitor(hex)
+                new CollectExprsInOpcodeVisitor()
         };
 
         for (NodeVisitor visitor : visitors) {
             visitor.visit(program);
+        }
+
+        if (program.env().hasNoErrors()) {
+            generator.visit(program);
         }
 
         if (!program.env().hasNoErrors()) {
@@ -122,12 +125,8 @@ public class AssemblerZ80 extends AbstractCompiler {
 
         if (memory != null) {
             hex.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
-                SourceCodeAnnotationsVisitor sourceMappings = new SourceCodeAnnotationsVisitor(pluginID);
-                sourceMappings.visit(program);
-                evaluator.labels().forEach(label -> sourceMappings.addLabel(label.getKey(), label.getValue()));
-                annotations.replaceOwner(pluginID, sourceMappings.annotations());
-            });
+            Optional.ofNullable(applicationApi.getAnnotations())
+                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, generator.annotations(pluginID)));
             info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");

@@ -8,7 +8,7 @@ public class JumpTest extends AbstractCompilerTest {
 
     @Test
     public void testDjnzWithLabelOverOneByte() {
-        String program = "ORG 990\nDL: LD IX,0\n" +
+        String program = "ORG 990\nLORG 990\nDL: LD IX,0\n" +
                 "DJNZ DL\n";
         compile(program);
         assertProgramWithStart(
@@ -19,7 +19,7 @@ public class JumpTest extends AbstractCompilerTest {
 
     @Test
     public void testJrWithLabelOverOneByte() {
-        String program = "ORG 990\nDL: LD IX,0\n" +
+        String program = "ORG 990\nLORG 990\nDL: LD IX,0\n" +
                 "jr DL\n";
         compile(program);
         assertProgramWithStart(

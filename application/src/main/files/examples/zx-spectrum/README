@@ -4,7 +4,8 @@ ZX Spectrum 48K quick start
 1. Start the `ZX Spectrum 48K` virtual computer.
 2. In the Byte Memory settings, load a 16 KiB Spectrum ROM at address 0000H.
 3. Open one of the assembly examples in the editor and compile it with AS-Z80.
-   The examples use `org 8000H`, so compilation writes them at address 32768.
+   The examples use `org 8000H` for label addresses and `lorg 8000H` to
+   load the bytes at address 32768.
 4. From Spectrum BASIC run `RANDOMIZE USR 32768`.
 
 ROM and tape files can be found at:
