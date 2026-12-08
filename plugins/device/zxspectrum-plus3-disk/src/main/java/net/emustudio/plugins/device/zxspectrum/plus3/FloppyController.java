@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.plus3;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
@@ -10,7 +10,7 @@ import java.util.Deque;
 import java.util.List;
 
 /** Polled uPD765A interface for the Spectrum +3 internal drive. */
-final class FloppyController implements DeviceContext<Integer, Integer> {
+final class FloppyController implements DecodedPortContext {
     private static final int CYCLE_READY = 0x80;
     private static final int CONTROLLER_TO_CPU = 0x40;
     private static final int EXECUTION = 0x20;
@@ -52,6 +52,8 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     @Override public Class<Integer> getReadType() { return Integer.class; }
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "ZX Spectrum +3 disk controller"; }
+    @Override public boolean acceptsRead(int port) { return readsPort(port); }
+    @Override public boolean acceptsWrite(int port) { return writesPort(port); }
 
     @Override
     public synchronized Integer readData(int port) {

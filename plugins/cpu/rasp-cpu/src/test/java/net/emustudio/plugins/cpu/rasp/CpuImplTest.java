@@ -19,7 +19,7 @@ import net.emustudio.emulib.plugin.debugger.StepView;
 import javax.swing.*;
 import java.util.Optional;
 
-import static net.emustudio.plugins.memory.rasp.gui.Disassembler.*;
+import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 

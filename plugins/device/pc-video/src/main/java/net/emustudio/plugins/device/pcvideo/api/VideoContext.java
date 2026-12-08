@@ -2,12 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo.api;
 
-import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 
-import javax.swing.JComponent;
 import java.awt.image.BufferedImage;
-import java.awt.event.KeyListener;
 
 /**
  * CGA or MDA video adapter connected to a PC address space. Use absolute I/O port addresses.
@@ -65,19 +62,4 @@ public interface VideoContext extends DeviceContext<Integer, Integer> {
      * @return new RGB image of the visible frame
      */
     BufferedImage image();
-
-    /**
-     * Connect keyboard input before the display window opens.
-     *
-     * @param keyboard host key listener and docked panel provider, or null to disconnect
-     */
-    void setKeyboard(Keyboard keyboard);
-
-    interface Keyboard extends KeyListener {
-        /** Create the docked keyboard on the Swing event dispatch thread. */
-        JComponent createPanel(GUI gui);
-
-        /** Release keys held by either input source on the Swing event dispatch thread. */
-        void releaseKeys();
-    }
 }

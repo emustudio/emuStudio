@@ -233,8 +233,6 @@ public class SettingsDialog extends DialogBase {
             setupDriveButton(buttonGroup, driveButtons.get(i), i);
         }
 
-        // === Drive settings tab ===
-
         // Drive selection: 2 rows of 8 buttons
         JPanel panelDriveSelection = gui.panel("insets dialog", "[][][][][][][][][]", "[][]");
         panelDriveSelection.add(gui.label("Drive:"), "span 1 2");
@@ -268,7 +266,6 @@ public class SettingsDialog extends DialogBase {
         panelDrive.add(panelImage, "growx, wrap");
         panelDrive.add(panelParameters, "growx");
 
-        // === CPU tab ===
         JPanel panelCpu = gui.panel("insets dialog", "[][fill][][]", "[][][][]20[][][]");
         panelCpu.add(gui.label("Set CPU ports and interrupt vector used by this device."), "span, wrap");
 
@@ -295,12 +292,10 @@ public class SettingsDialog extends DialogBase {
 
         panelCpu.add(btnCpuDefault, "span, align right");
 
-        // === Tabbed pane ===
         JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.addTab("Drive settings", panelDrive);
         tabbedPane.addTab("Connection with CPU", panelCpu);
 
-        // === Listeners ===
         btnMountUnmount.addActionListener(e -> {
             DriveSettingsUI dsui = driveSettingsUI.get(currentDriveIndex);
             if (btnMountUnmount.isSelected()) {

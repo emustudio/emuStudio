@@ -2,14 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.i8086.api;
 
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 /**
  * CPU context of the Intel 8088 and 8086.
  * <p>
  * Physical memory is supplied through a separate memory context. I/O ports, hardware interrupt
- * acknowledge, wait states, DMA and bus timing come from a single attached {@link Bus}. Without an
- * attached bus the CPU sees an open bus: ports read {@code 0xff}, writes are ignored and no
+ * acknowledge, wait states, DMA and bus timing come from a connected {@link Bus} context. Without a
+ * bus context the CPU sees an open bus: ports read {@code 0xff}, writes are ignored and no
  * hardware interrupt is pending.
  */
 public interface Context8086 extends CPUContext {
@@ -24,26 +25,13 @@ public interface Context8086 extends CPUContext {
     void signalNonMaskableInterrupt();
 
     /**
-     * Attach the motherboard or I/O bus. Call before CPU execution begins.
-     * @param bus system to attach
-     * @throws IllegalStateException if another bus is already attached
-     * @throws NullPointerException if {@code bus} is null
-     */
-    void attachBus(Bus bus);
-
-    /**
-     * Detach a bus and restore the open bus. Call after CPU execution has stopped.
-     * Does nothing if {@code bus} is not the attached one.
-     * @param bus previously attached system
-     */
-    void detachBus(Bus bus);
-
-    /**
      * System side of the CPU bus: I/O ports, interrupt acknowledge, READY, bus arbitration and clocks.
      * <p>
      * The CPU calls all methods on its emulation thread. Every default implements the open bus.
      */
-    interface Bus {
+    interface Bus extends Context {
+        @Override default String getName() { return "8086 bus"; }
+
         /**
          * Deliver an ESC instruction and the CPU's dummy word read, if any.
          * An operand address of -1 indicates a register form.

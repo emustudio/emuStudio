@@ -71,6 +71,9 @@ def main():
     backgrounds = {
         "application/src/main/resources/net/emustudio/application/gui/icons/logo.png",
         "plugins/device/adm3A-terminal/src/main/resources/net/emustudio/plugins/device/adm3a/gui/display.png",
+        "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo/keyboard/keyboard.png",
+        "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo/keyboard/keyboard-hover.png",
+        "plugins/device/pc-video/src/main/resources/net/emustudio/plugins/device/pcvideo/keyboard/keyboard-pressed.png",
     }
     for module in [root / "application", *(root / "plugins").glob("*/*")]:
         for image in (module / "src/main/resources").rglob("*"):

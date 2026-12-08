@@ -19,6 +19,11 @@ interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = -1
 cellType = "java.lang.Byte"
 
+[[requires]]
+interface = 'net.emustudio.plugins.cpu.i8086.api.Context8086$Bus'
+index = -1
+optional = true
+
 [settings]
 frequency_khz = { label = "CPU frequency (kHz)", type = "integer" }
 model = { label = "CPU model", type = "string", default = "8088", choices = ["8086","8088"] }

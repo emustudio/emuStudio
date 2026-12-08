@@ -21,6 +21,7 @@ import net.emustudio.plugins.device.pcpic.api.PicContext;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
@@ -59,22 +60,19 @@ public class DeviceImplTest {
     private final Capture<Context> registered = newCapture();
     private final Capture<Context> checks = newCapture();
     private final Capture<Context8086.Bus> attached = newCapture();
-    private final Capture<Context8086.Bus> detached = newCapture();
     private String biosSetting;
     private String keyboardSetting;
     private Integer keyboardDelay;
     private Integer ramKiB;
 
     @Test
-    public void initializesHeadlessMemoryAndDiskMappingsAndDetachesTheSameBus() throws Exception {
+    public void initializesHeadlessMemoryAndDiskMappingsAndDisconnectsTheBus() throws Exception {
         Path bios = createBios("system.rom", 8192, 0x31);
         biosSetting = "  " + bios + "  ";
         expectHardware(new byte[]{0x55, (byte) 0xaa});
         expect(backing.read(0x00123)).andReturn((byte) 0x13);
         expect(backing.read(0xb8000)).andReturn((byte) 0x24);
         expect(disk.readData(0x320)).andReturn(0x91);
-        cpu.attachBus(capture(attached));
-        cpu.detachBus(capture(detached));
         DeviceImpl device = start(null);
 
         device.initialize();
@@ -93,7 +91,7 @@ public class DeviceImplTest {
         assertEquals(0x91, attached.getValue().readPort(0x320));
 
         device.destroy();
-        assertSame(attached.getValue(), detached.getValue());
+        assertEquals(0xff, attached.getValue().readPort(0x320));
         verify(collaborators);
     }
 
@@ -101,10 +99,6 @@ public class DeviceImplTest {
     public void keepsGuiUsableWithAnIdleResetVectorWhenBiosIsMissing() throws Exception {
         biosSetting = missingFile("missing.rom").toString();
         expectHardware(new byte[0]);
-        video.setKeyboard(isA(XtKeyboardInput.class));
-        video.setKeyboard(null);
-        cpu.attachBus(capture(attached));
-        cpu.detachBus(capture(detached));
         DeviceImpl device = start(mock(GUI.class));
 
         device.initialize();
@@ -122,7 +116,7 @@ public class DeviceImplTest {
         assertEquals(0x41, read(0xfe000));
 
         device.destroy();
-        assertSame(attached.getValue(), detached.getValue());
+        assertEquals(0xff, attached.getValue().readPort(0x320));
         verify(collaborators);
     }
 
@@ -135,7 +129,6 @@ public class DeviceImplTest {
         expect(backing.read(0x20000)).andReturn((byte) 0x42);
         expect(backing.read(0xb8000)).andReturn((byte) 0x24);
         expect(pit.output(2)).andReturn(false).times(2);
-        cpu.attachBus(capture(attached));
         DeviceImpl device = start(null);
         device.initialize();
 
@@ -153,7 +146,7 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void rejectsUnsupportedConventionalRamBeforeAttachingBus() throws Exception {
+    public void rejectsUnsupportedConventionalRamAndLeavesTheBusOpen() throws Exception {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
         ramKiB = 127;
         expectMemoryAndCpu();
@@ -162,6 +155,7 @@ public class DeviceImplTest {
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
 
         assertTrue(failure.getMessage().contains("conventionalRamKiB"));
+        assertEquals(0xff, attached.getValue().readPort(0x320));
         verify(collaborators);
     }
 
@@ -173,7 +167,6 @@ public class DeviceImplTest {
         expect(pit.output(2)).andStubReturn(false);
         pit.gate(2, false);
         expectLastCall().times(3);
-        cpu.attachBus(capture(attached));
         cpu.signalNonMaskableInterrupt();
         expectLastCall().times(2);
         DeviceImpl device = start(null);
@@ -249,15 +242,11 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void reportsMissingKeyboardScriptAndRemovesGuiListenersOnFailure() throws Exception {
+    public void reportsMissingKeyboardScript() throws Exception {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
         Path missing = missingFile("missing.txt");
         keyboardSetting = missing.toString();
         expectHardware(new byte[0]);
-        video.setKeyboard(isA(XtKeyboardInput.class));
-        video.setKeyboard(null);
-        cpu.detachBus(isA(Context8086.Bus.class));
-        expectLastCall().anyTimes();
         DeviceImpl device = start(mock(GUI.class));
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
@@ -271,8 +260,6 @@ public class DeviceImplTest {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
         keyboardDelay = -1;
         expectHardware(new byte[0]);
-        cpu.detachBus(isA(Context8086.Bus.class));
-        expectLastCall().anyTimes();
         DeviceImpl device = start(null);
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
@@ -285,7 +272,6 @@ public class DeviceImplTest {
     public void resetReplacesBiosOnlyAfterLoadingAValidSelection() throws Exception {
         biosSetting = createBios("original.rom", 8192, 0x31).toString();
         expectHardware(new byte[0]);
-        cpu.attachBus(capture(attached));
         DeviceImpl device = start(null);
         device.initialize();
         assertEquals(0x31, read(0xfe000));
@@ -320,7 +306,6 @@ public class DeviceImplTest {
         keyboardSetting = "  " + script + "  ";
         keyboardDelay = 3;
         expectHardware(new byte[0]);
-        cpu.attachBus(capture(attached));
         pit.gate(2, false);
         expectLastCall().times(2);
         dma.releaseBus();
@@ -385,6 +370,8 @@ public class DeviceImplTest {
         pool.register(eq(PLUGIN_ID), capture(registered), eq(MemoryContext.class));
         pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
         pool.register(eq(PLUGIN_ID), isA(XtExpansionContext.class), eq(XtExpansionContext.class));
+        pool.register(eq(PLUGIN_ID), capture(attached), eq(Context8086.Bus.class));
+        pool.register(eq(PLUGIN_ID), isA(XtKeyboardContext.class), eq(XtKeyboardContext.class));
         expect(settings.getString("firmwareFileName")).andStubAnswer(() -> Optional.ofNullable(biosSetting));
         expect(settings.getString("inputFileName")).andStubAnswer(() -> Optional.ofNullable(keyboardSetting));
         expect(settings.getInt("inputDelayMillis")).andStubAnswer(() -> Optional.ofNullable(keyboardDelay));

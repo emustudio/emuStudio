@@ -2,15 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80;
 
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
-import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.StringJoiner;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
+
 @ThreadSafe
-public final class ContextZ80Impl extends AbstractCpuPortContext implements ContextZ80 {
+public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
 
     final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
 
@@ -29,9 +40,12 @@ public final class ContextZ80Impl extends AbstractCpuPortContext implements Cont
 
     private volatile EmulatorEngine engine;
     private volatile int clockFrequencyKHz = DEFAULT_FREQUENCY_KHZ;
+    private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
+    private boolean startupLogged;
 
-    public ContextZ80Impl() {
-        super("Z80", LOGGER);
+    @Override
+    public String getName() {
+        return "Z80";
     }
 
     public void setEngine(EmulatorEngine engine) {
@@ -39,10 +53,62 @@ public final class ContextZ80Impl extends AbstractCpuPortContext implements Cont
     }
 
     @Override
+    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
+        DeviceContext<Integer, Integer> owner = ports.putIfAbsent(port, device);
+        if (owner != null) {
+            LOGGER.warn("Z80 I/O port {} rejected {}. Current owner is {}.",
+                    String.format("0x%02X", port), device.getName(), owner.getName());
+            return false;
+        }
+        LOGGER.debug("[port={},device={}] Device was attached to CPU", port, device.getName());
+        return true;
+    }
+
+    @Override
     public void detachDevice(int port) {
-        if (removeDevice(port)) {
+        if (ports.remove(port) != null) {
             LOGGER.debug("Detached device from port {}", port);
         }
+    }
+
+    @Override
+    public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
+        ports.computeIfPresent(port, (key, owner) -> owner == device ? null : owner);
+    }
+
+    void detachAllDevices() {
+        ports.clear();
+    }
+
+    byte readIO(int port) {
+        DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
+        return device == null ? (byte) 0xFF : device.readData(port).byteValue();
+    }
+
+    void writeIO(int port, byte data) {
+        DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
+        if (device != null) device.writeData(port, data & 0xFF);
+    }
+
+    synchronized void logStartupPorts() {
+        if (startupLogged) return;
+        startupLogged = true;
+        if (!LOGGER.isInfoEnabled()) return;
+        Map<String, List<Integer>> byDevice = new LinkedHashMap<>();
+        new TreeMap<>(ports).forEach((port, device) -> byDevice
+                .computeIfAbsent(device.getName(), name -> new ArrayList<>()).add(port));
+        StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
+        byDevice.forEach((name, addresses) -> assignments.add(describePorts(addresses) + " -> " + name));
+        LOGGER.info("Z80 I/O ports{}  {}", System.lineSeparator(), assignments);
+    }
+
+    private static String describePorts(List<Integer> addresses) {
+        int first = addresses.get(0);
+        int last = addresses.get(addresses.size() - 1);
+        if (first != last && addresses.size() == last - first + 1) {
+            return String.format("0x%02X–0x%02X", first, last);
+        }
+        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
     }
 
     @Override

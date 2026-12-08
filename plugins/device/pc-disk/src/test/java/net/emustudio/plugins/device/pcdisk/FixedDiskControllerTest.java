@@ -13,7 +13,6 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.RandomAccessFile;
 import java.util.Arrays;
-import java.util.function.IntConsumer;
 
 import static net.emustudio.plugins.device.pcdisk.DiskDrive.SECTOR_BYTES;
 import static org.easymock.EasyMock.*;
@@ -26,7 +25,7 @@ public class FixedDiskControllerTest {
     private final DiskDrive drive1 = new DiskDrive(PluginSettings.UNAVAILABLE, "1");
     private final FixedDiskController controller = new FixedDiskController(drive0, drive1);
     private final Capture<byte[]> buffer = newCapture();
-    private final Capture<IntConsumer> completion = newCapture();
+    private final Capture<DmaContext.Completion> completion = newCapture();
     private boolean dmaEnabled = true;
 
     @Before
@@ -114,7 +113,7 @@ public class FixedDiskControllerTest {
     }
 
     private void completeDma() {
-        completion.getValue().accept(SECTOR_BYTES);
+        completion.getValue().transferCompleted(SECTOR_BYTES);
         completion.reset();
         buffer.reset();
     }

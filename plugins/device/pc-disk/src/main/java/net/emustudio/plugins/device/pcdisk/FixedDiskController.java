@@ -15,7 +15,7 @@ import java.util.Deque;
 import java.util.function.IntConsumer;
 
 /** IBM 5160 Xebec fixed-disk adapter, DMA channel 3 / IRQ 5. */
-final class FixedDiskController implements PcDiskContext {
+final class FixedDiskController implements PcDiskContext, DmaContext.Completion {
     @Override
     public String getName() {
         return "IBM Xebec fixed-disk adapter";
@@ -35,6 +35,7 @@ final class FixedDiskController implements PcDiskContext {
     private final byte[] sectorBuffer = new byte[DiskDrive.SECTOR_BYTES];
     private int length, status, pattern, error, errorHead, errorChs, errorCylinder;
     private boolean pendingDma;
+    private IntConsumer pendingCompletion;
     private DiskGeometry geometry;
     private long mediaGeneration;
     private int selectedDrive;
@@ -89,6 +90,7 @@ final class FixedDiskController implements PcDiskContext {
 
     synchronized void reset() {
         dma.cancelTransfer(dmaChannel);
+        pendingCompletion = null;
         length = status = pattern = error = errorHead = errorChs = errorCylinder = 0;
         selectedDrive = 0;
         for (DriveState drive : drives) drive.cylinder = drive.head = drive.sector = 0;
@@ -141,6 +143,7 @@ final class FixedDiskController implements PcDiskContext {
             case 0x321: reset(); break;
             case 0x322:
                 dma.cancelTransfer(dmaChannel);
+                pendingCompletion = null;
                 result.clear();
                 length = 0;
                 pendingDma = false;
@@ -246,11 +249,18 @@ final class FixedDiskController implements PcDiskContext {
     }
 
     private int requestDma(byte[] buffer, boolean toMemory, IntConsumer completion) {
-        if ((pattern & DMA_ENABLE) == 0 || !dma.transfer(dmaChannel, memory, buffer, toMemory, completion)) {
+        if ((pattern & DMA_ENABLE) == 0 || !dma.transfer(dmaChannel, memory, buffer, toMemory, this)) {
             return 0x20;
         }
+        pendingCompletion = completion;
         status = BUSY;
         return TRANSFER_PENDING;
+    }
+
+    @Override public synchronized void transferCompleted(int bytes) {
+        IntConsumer completion = pendingCompletion;
+        pendingCompletion = null;
+        if (completion != null) completion.accept(bytes);
     }
 
     private synchronized void finishBufferTransfer(int bytes) {

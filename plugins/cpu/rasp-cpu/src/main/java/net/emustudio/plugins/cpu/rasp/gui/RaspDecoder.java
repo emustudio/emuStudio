@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-import static net.emustudio.plugins.memory.rasp.gui.Disassembler.*;
+import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
 
 public final class RaspDecoder implements Decoder {
     private final RaspMemoryContext memory;

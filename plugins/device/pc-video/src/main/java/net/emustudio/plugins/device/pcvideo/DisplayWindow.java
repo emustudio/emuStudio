@@ -5,9 +5,12 @@ package net.emustudio.plugins.device.pcvideo;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
@@ -15,12 +18,12 @@ final class DisplayWindow extends DialogBase {
     private static final Icon KEYBOARD_ICON = GUI.loadIcon("keyboard.png", DisplayWindow.class);
 
     private final GUI gui;
-    private final VideoContext.Keyboard keyboard;
+    private final XtKeyboardContext keyboard;
     private final Timer refresh;
     private final JPanel screen;
-    private final JComponent keyboardPanel;
+    private final XtKeyboardPanel keyboardPanel;
 
-    DisplayWindow(JFrame parent, VideoContext video, VideoContext.Keyboard keyboard, GUI gui) {
+    DisplayWindow(JFrame parent, VideoContext video, XtKeyboardContext keyboard, GUI gui) {
         super(parent, video.isMonochrome() ? "IBM MDA display" : "IBM CGA display", false);
         this.gui = gui;
         this.keyboard = keyboard;
@@ -29,13 +32,13 @@ final class DisplayWindow extends DialogBase {
         screen.getAccessibleContext().setAccessibleName(getTitle());
         screen.setFocusable(true);
         screen.setFocusTraversalKeysEnabled(false);
-        keyboardPanel = keyboard == null ? null : keyboard.createPanel(gui);
+        keyboardPanel = keyboard == null ? null : new XtKeyboardPanel(gui, keyboard);
         if (keyboardPanel != null) {
             keyboardPanel.setVisible(false);
             addWindowFocusListener(new WindowAdapter() {
                 @Override
                 public void windowLostFocus(WindowEvent event) {
-                    keyboard.releaseKeys();
+                    releaseKeys();
                 }
             });
         }
@@ -65,13 +68,23 @@ final class DisplayWindow extends DialogBase {
         content.add(screen, "wrap");
         content.add(toolbar, "growx, wrap");
         content.add(keyboardPanel, "growx");
-        GUI.addKeyListenerRecursively(content, keyboard);
+        GUI.addKeyListenerRecursively(content, new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent event) {
+                keyboard.keyPressed(event);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent event) {
+                keyboard.keyReleased(event);
+            }
+        });
         return content;
     }
 
     private void setKeyboardVisible(boolean visible) {
         int height = getContentPane().getPreferredSize().height;
-        if (!visible) keyboard.releaseKeys();
+        if (!visible) releaseKeys();
         keyboardPanel.setVisible(visible);
         int addedHeight = getContentPane().getPreferredSize().height - height;
         setSize(getWidth(), getHeight() + addedHeight);
@@ -104,6 +117,11 @@ final class DisplayWindow extends DialogBase {
 
     private void stopDisplay() {
         refresh.stop();
-        if (keyboard != null) keyboard.releaseKeys();
+        if (keyboard != null) releaseKeys();
+    }
+
+    private void releaseKeys() {
+        keyboard.releaseKeys();
+        keyboardPanel.clearModifiers();
     }
 }

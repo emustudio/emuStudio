@@ -35,7 +35,6 @@ final class PcVideo implements VideoContext {
     private final int visibleLines;
     private MemoryContext<Byte> memory;
     private int index, mode, color, cycle, frames;
-    volatile Keyboard keyboard;
 
     PcVideo(boolean monochrome) {
         this.monochrome = monochrome;
@@ -60,11 +59,6 @@ final class PcVideo implements VideoContext {
     @Override
     public boolean isMonochrome() {
         return monochrome;
-    }
-
-    @Override
-    public void setKeyboard(Keyboard keyboard) {
-        this.keyboard = keyboard;
     }
 
     @Override

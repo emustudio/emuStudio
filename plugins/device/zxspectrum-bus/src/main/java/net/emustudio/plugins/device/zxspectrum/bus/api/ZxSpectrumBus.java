@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.zxspectrum.bus.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
@@ -32,7 +33,7 @@ public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<
     boolean isTapeEarDriven();
 
     /** Finds a port device that implements the requested type. */
-    <T> Optional<T> findAttachedDevice(Class<T> deviceType);
+    <T extends Context> Optional<T> findAttachedDevice(Class<T> deviceType);
 
     /**
      * Releases the tape EAR input so it reads idle low.

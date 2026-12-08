@@ -10,6 +10,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
+import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +23,6 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Objects;
-import java.util.function.BiConsumer;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
 import static javax.swing.Action.SMALL_ICON;
@@ -32,6 +32,7 @@ public class DisplayWindow extends DialogBase {
     private final static ImageIcon VOLUME_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/volume.png", DisplayWindow.class);
     private final static ImageIcon RECORD_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/record.png", DisplayWindow.class);
     private final static ImageIcon STOP_RECORDING_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/stop.png", DisplayWindow.class);
+    private final static ImageIcon JOYSTICK_ICON = GUI.loadIcon("icons/joystick.png", DisplayWindow.class);
 
     public final static int MARGIN = 30;
 
@@ -45,11 +46,13 @@ public class DisplayWindow extends DialogBase {
     private final KeyboardCanvas keyboardCanvas;
     private final KeyboardDispatcher keyboardDispatcher;
     private final JToolBar toolbar;
+    private final KempstonInputContext kempston;
     private RecordingControls recordingControls;
 
     private volatile RecordingSession recordingSession;
 
-    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui) {
+    public DisplayWindow(JFrame parent, ULA ula, ModelProfile profile, Dialogs dialogs, GUI gui,
+                         KempstonInputContext kempston) {
         super(parent, profile == ModelProfile.DEFAULT ? "ZX Spectrum" : profile.displayName, false);
         this.gui = gui;
         this.ula = Objects.requireNonNull(ula);
@@ -58,6 +61,7 @@ public class DisplayWindow extends DialogBase {
         this.keyboardCanvas = new KeyboardCanvas(profile, 0);
         this.canvas = new DisplayCanvas(ula, profile, keyboardCanvas);
         this.toolbar = gui.toolBar();
+        this.kempston = kempston;
 
         buildContent();
         addWindowListener(new WindowAdapter() {
@@ -75,9 +79,12 @@ public class DisplayWindow extends DialogBase {
 
         keyboardDispatcher.addOnKeyListener(keyboardCanvas);
         keyboardDispatcher.addOnKeyListener(ula);
-        if (profile.joystick != ModelProfile.Joystick.NONE) {
+        if (kempston != null) {
+            addKempstonControls();
+        } else if (profile.joystick != ModelProfile.Joystick.NONE) {
             addBuiltInJoystickControls();
         }
+        validate();
     }
 
     @Override
@@ -94,6 +101,7 @@ public class DisplayWindow extends DialogBase {
     private void closeResources() {
         stopRecording(false);
         ula.selectJoystickPort(0);
+        if (kempston != null) kempston.setActive(false);
         canvas.close();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboardDispatcher);
         keyboardDispatcher.close();
@@ -154,12 +162,34 @@ public class DisplayWindow extends DialogBase {
         return canvas;
     }
 
-    public void addInputControls(KeyboardDispatcher.OnKeyListener interceptor,
-                                 BiConsumer<JToolBar, Runnable> addControls) {
-        keyboardDispatcher.setKeyInterceptor(interceptor);
-        addControls.accept(toolbar, this::releaseKeyboard);
-        validate();
-        toolbar.repaint();
+    private void addKempstonControls() {
+        keyboardDispatcher.setKeyInterceptor(kempston::onKeyEvent);
+        Action toggleJoystick = new AbstractAction(null, JOYSTICK_ICON) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                releaseKeyboard();
+                kempston.setActive(((AbstractButton) event.getSource()).isSelected() && isFocused());
+            }
+        };
+        toggleJoystick.putValue(SHORT_DESCRIPTION, "Enable joystick");
+        JButton mode = gui.toolbarButton(toggleJoystick);
+        mode.setModel(new JToggleButton.ToggleButtonModel());
+        mode.addItemListener(event -> toggleJoystick.putValue(SHORT_DESCRIPTION,
+                mode.isSelected() ? "Disable joystick" : "Enable joystick"));
+        mode.setFocusable(false);
+        toolbar.addSeparator();
+        toolbar.add(mode);
+        addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowGainedFocus(WindowEvent event) {
+                kempston.setActive(mode.isSelected());
+            }
+
+            @Override
+            public void windowLostFocus(WindowEvent event) {
+                kempston.setActive(false);
+            }
+        });
     }
 
     private void addBuiltInJoystickControls() {
@@ -170,13 +200,12 @@ public class DisplayWindow extends DialogBase {
         input.getAccessibleContext().setAccessibleName("Spectrum input");
         input.setToolTipText("Select joystick input for the arrow keys and Space");
         input.setFocusable(false);
-        addInputControls(ula::onJoystickKey, (bar, release) -> {
-            bar.addSeparator();
-            bar.add(input);
-            input.addActionListener(event -> {
-                release.run();
-                ula.selectJoystickPort(input.getSelectedIndex());
-            });
+        keyboardDispatcher.setKeyInterceptor(ula::onJoystickKey);
+        toolbar.addSeparator();
+        toolbar.add(input);
+        input.addActionListener(event -> {
+            releaseKeyboard();
+            ula.selectJoystickPort(input.getSelectedIndex());
         });
         addWindowFocusListener(new WindowAdapter() {
             @Override

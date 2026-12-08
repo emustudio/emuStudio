@@ -9,9 +9,13 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
+import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import net.emustudio.plugins.cpu.zilogZ80.gui.StatusPanel;
 
 import javax.swing.*;
@@ -19,7 +23,6 @@ import javax.swing.*;
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
     private final ContextZ80Impl context = new ContextZ80Impl();
-    private final InitializerZ80 initializer;
 
     private StatusPanel statusPanel;
     private Decoder disassembler;
@@ -31,9 +34,6 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
         applicationApi.getContextPool().register(pluginID, context, ContextZ80.class);
         context.setCPUFrequency(settings.getInt("frequency_khz").orElse(ContextZ80Impl.DEFAULT_FREQUENCY_KHZ));
-        initializer = new InitializerZ80(
-                pluginID, applicationApi.getContextPool(), context
-        );
     }
 
     @Override
@@ -52,9 +52,17 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     @Override
     public void initialize() throws PluginInitializationException {
-        initializer.initialize();
-        disassembler = initializer.getDecoder();
-        engine = initializer.getEngine();
+        var pool = applicationApi.getContextPool();
+        MemoryContext<Byte> memory = pool.getMemory(pluginID, Byte.class);
+        OpcodeMemory opcodeMemory = null;
+        try {
+            OpcodeMemory connected = pool.get(pluginID, OpcodeMemory.class);
+            if (connected == memory) opcodeMemory = connected;
+        } catch (ContextNotFoundException absent) {
+            // Ordinary memory also supplies opcodes.
+        }
+        disassembler = new DecoderImpl(MachineDebugging.inspectionMemory(memory));
+        engine = new EmulatorEngine(memory, context, opcodeMemory);
         context.setEngine(engine);
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {

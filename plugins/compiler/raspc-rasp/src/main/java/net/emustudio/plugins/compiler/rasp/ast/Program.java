@@ -11,7 +11,7 @@ import java.io.*;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.emustudio.plugins.memory.rasp.gui.Disassembler.READ;
+import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.READ;
 
 public class Program {
     private final static Set<Integer> nonNegative = Set.of(READ, 3, 5, 6, 8, 10, 12, 14);

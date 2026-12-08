@@ -7,7 +7,6 @@ import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.util.Arrays;
-import java.util.function.IntConsumer;
 
 /** XT DMA controller, with external four-bit page registers. */
 final class Dma8237 implements DmaContext {
@@ -94,7 +93,7 @@ final class Dma8237 implements DmaContext {
     @Override public boolean isEnabled(int channel) { return (command & 4) == 0 && (mask & (1 << channel)) == 0; }
 
     @Override public boolean transfer(int channel, MemoryContext<Byte> memory, byte[] buffer, boolean toMemory,
-                                      IntConsumer completion) {
+                                      Completion completion) {
         int type = (mode[channel] >>> 2) & 3;
         if (buffer.length == 0 || transfers[channel] != null || type != 0 && type != (toMemory ? 1 : 2)) {
             return false;
@@ -156,7 +155,7 @@ final class Dma8237 implements DmaContext {
         }
         if (transfer != null && complete) {
             cancelTransfer(channel);
-            transfer.completion.accept(transfer.position);
+            transfer.completion.transferCompleted(transfer.position);
         }
     }
 
@@ -202,10 +201,10 @@ final class Dma8237 implements DmaContext {
         final MemoryContext<Byte> memory;
         final byte[] buffer;
         final boolean toMemory;
-        final IntConsumer completion;
+        final Completion completion;
         int position;
 
-        Transfer(MemoryContext<Byte> memory, byte[] buffer, boolean toMemory, IntConsumer completion) {
+        Transfer(MemoryContext<Byte> memory, byte[] buffer, boolean toMemory, Completion completion) {
             this.memory = memory;
             this.buffer = buffer;
             this.toMemory = toMemory;

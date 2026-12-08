@@ -21,6 +21,14 @@ index = 0
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
 index = 0
 
+[[provides]]
+interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
+index = 0
+
+[[provides]]
+interface = 'net.emustudio.plugins.cpu.i8086.api.Context8086$Bus'
+index = 0
+
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = -1

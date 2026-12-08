@@ -18,6 +18,10 @@ index = 0
 cellType = "java.lang.Byte"
 
 [[provides]]
+interface = "net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory"
+index = 0
+
+[[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
 index = 0
 writeType = "java.lang.Byte"

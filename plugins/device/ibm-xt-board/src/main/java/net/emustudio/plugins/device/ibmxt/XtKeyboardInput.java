@@ -2,11 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
-import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
-import javax.swing.JComponent;
-import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,22 +11,25 @@ import java.util.Map;
 import java.util.Set;
 
 /** Combines physical and on-screen input into a single XT key stream. */
-final class XtKeyboardInput extends KeyAdapter implements VideoContext.Keyboard {
-    private final XtKeyboard keyboard;
+final class XtKeyboardInput implements XtKeyboardContext {
+    private XtKeyboard keyboard;
     private final Map<Integer, Integer> hostKeys = new LinkedHashMap<>();
-    private final Set<Integer> mouseKeys = new LinkedHashSet<>();
-    private XtKeyboardPanel panel;
+    private final Set<Integer> overlayKeys = new LinkedHashSet<>();
 
-    XtKeyboardInput(XtKeyboard keyboard) { this.keyboard = keyboard; }
-
-    @Override
-    public JComponent createPanel(GUI gui) {
-        panel = new XtKeyboardPanel(gui, this);
-        return panel.component();
+    synchronized void attach(XtKeyboard keyboard) {
+        hostKeys.clear();
+        overlayKeys.clear();
+        this.keyboard = keyboard;
     }
 
     @Override
-    public void keyPressed(KeyEvent event) {
+    public String getName() {
+        return "IBM XT keyboard";
+    }
+
+    @Override
+    public synchronized void keyPressed(KeyEvent event) {
+        if (keyboard == null) return;
         int scan = XtKeyboard.scanCode(event);
         if (scan != 0) {
             boolean alreadyHeld = isHeld(scan);
@@ -40,7 +40,7 @@ final class XtKeyboardInput extends KeyAdapter implements VideoContext.Keyboard 
     }
 
     @Override
-    public void keyReleased(KeyEvent event) {
+    public synchronized void keyReleased(KeyEvent event) {
         Integer scan = hostKeys.remove(hostKey(event, XtKeyboard.scanCode(event)));
         if (scan != null) {
             releaseIfUnheld(scan);
@@ -48,28 +48,30 @@ final class XtKeyboardInput extends KeyAdapter implements VideoContext.Keyboard 
         }
     }
 
-    void setMouseKey(int scan, boolean down) {
+    @Override
+    public synchronized void setOverlayKey(int scan, boolean down) {
+        if (keyboard == null) return;
         if (down) {
             boolean alreadyHeld = isHeld(scan);
-            mouseKeys.add(scan);
+            overlayKeys.add(scan);
             if (!alreadyHeld) keyboard.enqueue(scan);
-        } else if (mouseKeys.remove(scan)) {
+        } else if (overlayKeys.remove(scan)) {
             releaseIfUnheld(scan);
         }
     }
 
     @Override
-    public void releaseKeys() {
+    public synchronized void releaseKeys() {
+        if (keyboard == null) return;
         Set<Integer> held = new LinkedHashSet<>(hostKeys.values());
-        held.addAll(mouseKeys);
+        held.addAll(overlayKeys);
         hostKeys.clear();
-        mouseKeys.clear();
+        overlayKeys.clear();
         held.forEach(scan -> keyboard.enqueue(scan | 0x80));
-        if (panel != null) panel.clearModifiers();
     }
 
     private boolean isHeld(int scan) {
-        return hostKeys.containsValue(scan) || mouseKeys.contains(scan);
+        return hostKeys.containsValue(scan) || overlayKeys.contains(scan);
     }
 
     private void releaseIfUnheld(int scan) {

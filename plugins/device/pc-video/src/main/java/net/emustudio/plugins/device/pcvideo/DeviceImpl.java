@@ -3,11 +3,13 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
+import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -21,6 +23,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final String adapter;
     private Path textFile;
     private DisplayWindow display;
+    private XtKeyboardContext keyboard;
 
     private SettingsDialog settingsDialog;
 
@@ -37,6 +40,14 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             throw new PluginInitializationException("display must be CGA or MDA");
         }
         video.attach(applicationApi.getContextPool().getMemory(pluginID, Byte.class));
+        if (isGuiSupported()) {
+            try {
+                keyboard = applicationApi.getContextPool().get(pluginID, XtKeyboardContext.class);
+            } catch (ContextNotFoundException absent) {
+                // A standalone PC display can run without an XT keyboard.
+                keyboard = null;
+            }
+        }
         String textFileName = settings.getString("outputFileName").orElse("");
         textFile = textFileName.isBlank() ? null : Path.of(textFileName);
         video.reset();
@@ -67,7 +78,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (!isGuiSupported()) return;
         Runnable show = () -> {
             if (display == null) {
-                display = new DisplayWindow(parent, video, video.keyboard, applicationApi.getGUI());
+                display = new DisplayWindow(parent, video, keyboard, applicationApi.getGUI());
             }
             display.open();
         };

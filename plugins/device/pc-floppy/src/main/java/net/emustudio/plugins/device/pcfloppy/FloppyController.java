@@ -15,7 +15,7 @@ import java.util.Deque;
 /**
  * PC/XT uPD765 controller for drives A through D.
  */
-final class FloppyController implements FloppyContext {
+final class FloppyController implements FloppyContext, DmaContext.Completion {
     @Override
     public String getName() {
         return "PC floppy controller";
@@ -243,8 +243,12 @@ final class FloppyController implements FloppyContext {
             }
         }
         if (nonDma) return;
-        dmaActive = (control & 8) != 0 && dma.transfer(dmaChannel, memory, transfer, !write, this::endTransfer);
+        dmaActive = (control & 8) != 0 && dma.transfer(dmaChannel, memory, transfer, !write, this);
         if (!dmaActive) finish(0x10);
+    }
+
+    @Override public void transferCompleted(int bytes) {
+        endTransfer(bytes);
     }
 
     private synchronized void endTransfer(int bytes) {

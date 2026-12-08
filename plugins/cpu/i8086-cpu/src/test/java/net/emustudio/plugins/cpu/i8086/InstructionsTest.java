@@ -12,7 +12,6 @@ import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.plugins.cpu.i8086.api.Context8086;
-import org.easymock.Capture;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.runner.RunWith;
@@ -52,19 +51,14 @@ public abstract class InstructionsTest {
 
     @Before
     public void setUp() throws Exception {
-        Capture<Context8086> context = Capture.newInstance();
         ContextPool pool = createNiceMock(ContextPool.class);
         expect(pool.getMemory(0L, Byte.class)).andReturn(memory);
-        pool.register(eq(0L), capture(context), eq(Context8086.class));
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         expect(api.getContextPool()).andReturn(pool).anyTimes();
         PluginSettings settings = createNiceMock(PluginSettings.class);
         expect(settings.getString("model")).andReturn(Optional.of(model));
         expect(settings.getInt("frequency_khz")).andReturn(Optional.empty());
-        replay(pool, api, settings);
-
-        cpu = new CpuImpl(0L, api, settings);
-        context.getValue().attachBus(new Context8086.Bus() {
+        expect(pool.get(0L, Context8086.Bus.class)).andReturn(new Context8086.Bus() {
             @Override
             public int readPort(int port) {
                 assertEquals(0x20, port);
@@ -77,6 +71,8 @@ public abstract class InstructionsTest {
                 outputValue = value;
             }
         });
+        replay(pool, api, settings);
+        cpu = new CpuImpl(0L, api, settings);
         cpu.initialize();
         runner = new Runner();
         verifier = new Verifier();

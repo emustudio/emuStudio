@@ -308,8 +308,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         }
     }
 
-    // ========== SGR (Select Graphic Rendition) ==========
-
     private void selectGraphicRendition(List<Integer> params) {
         if (params.isEmpty()) {
             currentAttribute = VideoAttribute.DEFAULT;
@@ -429,8 +427,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         return i;
     }
 
-    // ========== Erase operations ==========
-
     private void eraseInDisplay(int mode) {
         Rectangle rect = cursor.getRect();
         synchronized (this) {
@@ -485,8 +481,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
             attributeMemory[i] = VideoAttribute.DEFAULT;
         }
     }
-
-    // ========== Insert/Delete operations ==========
 
     private void insertLines(int count) {
         Rectangle rect = cursor.getRect();
@@ -552,8 +546,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         }
     }
 
-    // ========== DCS / OSC stubs ==========
-
     @Override
     public Consumer<Integer> hook(int data, List<Integer> collected, List<Integer> params) {
         return null;
@@ -571,8 +563,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
     @Override
     public void oscEnd(int data) {
     }
-
-    // ========== Helpers ==========
 
     /**
      * Get a parameter value with a default if the index is out of bounds.

@@ -90,9 +90,13 @@ public class EmulatorEngine {
     }
 
     public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
+        this(memory, context, null);
+    }
+
+    EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context, OpcodeMemory opcodeMemory) {
         this.debugger = new MachineDebugging("Z80", memory, recordingDecoder(memory));
         this.memory = memory;
-        this.opcodeMemory = memory instanceof OpcodeMemory ? (OpcodeMemory) memory : null;
+        this.opcodeMemory = opcodeMemory;
         MemoryContext<Byte> tracedMemory = debugger.instrumentedMemory();
         debugger.onActivityChanged(
                 active -> {

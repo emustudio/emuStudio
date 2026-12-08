@@ -24,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntPredicate;
 
 import static net.emustudio.plugins.device.ay38910.Ay38910Chip.DEFAULT_SAMPLE_RATE;
 
@@ -60,14 +59,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             throw new PluginInitializationException("AY port A input must be a byte from 0 to 255.");
         }
         chip = new Ay38910Chip(openAudio(), DEFAULT_SAMPLE_RATE, cpu::getCPUFrequency, wiring, ioPortAInput);
-        IntPredicate reads = wiring::readsRegister;
-        IntPredicate writes = wiring::acceptsWrite;
         try {
             for (int port = 0; port < 0x100; port++) {
                 if (!wiring.decodesLowPort(port)) {
                     continue;
                 }
-                if (!cpu.attachDevice(port, chip, reads, writes)) {
+                if (!cpu.attachDecodedDevice(port, chip)) {
                     throw new PluginInitializationException(
                             String.format("AY-3-8910 cannot be attached to CPU port 0x%02X.", port));
                 }

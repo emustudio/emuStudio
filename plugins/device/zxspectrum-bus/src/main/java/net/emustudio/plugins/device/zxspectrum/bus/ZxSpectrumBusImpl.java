@@ -3,10 +3,11 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.intel8080.AbstractCpuPortContext;
+import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
@@ -17,7 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
-import java.util.function.IntPredicate;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -53,7 +54,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     private boolean startupPortsLogged;
 
     private final List<DeviceContext<Integer, Integer>> attachedDevices = new ArrayList<>(Collections.nCopies(IO_PORTS, null));
-    private final Map<Integer, List<PortAttachment>> decodedAttachments = new HashMap<>();
+    private final Map<Integer, List<DecodedPortContext>> decodedAttachments = new HashMap<>();
     private final Map<Integer, DeviceContext<Integer, Integer>> deferredAttachments = new HashMap<>();
     private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
     private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
@@ -137,6 +138,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     private void logStartupPorts() {
+        if (!LOGGER.isInfoEnabled()) return;
         Map<Integer, DeviceContext<Integer, Integer>> exclusive = new HashMap<>();
         for (int port = 0; port < attachedDevices.size(); port++) {
             DeviceContext<Integer, Integer> device = attachedDevices.get(port);
@@ -145,12 +147,35 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             }
         }
 
-        String decoded = AbstractCpuPortContext.describePortAssignments(decodedAttachments, attachments -> attachments.stream()
-                .map(attachment -> attachment.device.getName())
+        String decoded = describePortAssignments(decodedAttachments, attachments -> attachments.stream()
+                .map(Context::getName)
                 .collect(Collectors.joining(" + ")));
         LOGGER.info("ZX Spectrum bus I/O ports{}  {}", System.lineSeparator(),
-                AbstractCpuPortContext.describePortAssignments(exclusive, DeviceContext::getName));
+                describePortAssignments(exclusive, DeviceContext::getName));
         LOGGER.info("ZX Spectrum bus low-byte slots with address decoding{}  {}", System.lineSeparator(), decoded);
+    }
+
+    private static <T> String describePortAssignments(Map<Integer, T> ports, Function<T, String> ownerName) {
+        Map<String, List<Integer>> byDevice = new LinkedHashMap<>();
+        new TreeMap<>(ports).forEach((port, device) -> byDevice
+                .computeIfAbsent(ownerName.apply(device), name -> new ArrayList<>()).add(port));
+        StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
+        byDevice.forEach((name, addresses) -> assignments.add(describePorts(addresses) + " -> " + name));
+        return assignments.toString();
+    }
+
+    private static String describePorts(List<Integer> addresses) {
+        int first = addresses.get(0);
+        int last = addresses.get(addresses.size() - 1);
+        if (first != last && addresses.size() == last - first + 1) {
+            return String.format("0x%02X–0x%02X", first, last);
+        }
+        int variableBits = addresses.stream().reduce(0, (bits, address) -> bits | (first ^ address));
+        if (addresses.size() > 1 && addresses.size() == 1 << Integer.bitCount(variableBits)) {
+            int mask = 0xFF ^ variableBits;
+            return String.format("(port & 0x%02X) == 0x%02X", mask, first & mask);
+        }
+        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
     }
 
     @Override
@@ -169,16 +194,15 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     @Override
-    public boolean attachDevice(int port, DeviceContext<Integer, Integer> device, IntPredicate reads, IntPredicate writes) {
-        PortAttachment attachment = new PortAttachment(device, reads, writes);
-        decodedAttachments.computeIfAbsent(port & 0xFF, key -> new ArrayList<>()).add(attachment);
+    public boolean attachDecodedDevice(int port, DecodedPortContext device) {
+        decodedAttachments.computeIfAbsent(port & 0xFF, key -> new ArrayList<>()).add(Objects.requireNonNull(device));
         return true;
     }
 
     @Override
-    public <T> Optional<T> findAttachedDevice(Class<T> deviceType) {
+    public <T extends Context> Optional<T> findAttachedDevice(Class<T> deviceType) {
         return Stream.of(attachedDevices.stream(), deferredAttachments.values().stream(),
-                        decodedAttachments.values().stream().flatMap(List::stream).map(attachment -> attachment.device))
+                        decodedAttachments.values().stream().flatMap(List::stream))
                 .flatMap(devices -> devices)
                 .filter(deviceType::isInstance)
                 .map(deviceType::cast)
@@ -194,8 +218,8 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     @Override
     public void detachDevice(int port, DeviceContext<Integer, Integer> device) {
         int lowPort = port & 0xFF;
-        List<PortAttachment> attachments = decodedAttachments.get(lowPort);
-        if (attachments != null && attachments.removeIf(attachment -> attachment.device == device)) {
+        List<DecodedPortContext> attachments = decodedAttachments.get(lowPort);
+        if (attachments != null && attachments.removeIf(attachment -> attachment == device)) {
             if (attachments.isEmpty()) {
                 decodedAttachments.remove(lowPort);
             }
@@ -463,7 +487,8 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     private IllegalStateException portConflict(int port, DeviceContext<Integer, Integer> requester, DeviceContext<Integer, Integer> owner) {
-        String message = AbstractCpuPortContext.portConflictMessage("ZX Spectrum bus", port, requester, owner);
+        String message = String.format("ZX Spectrum bus I/O port 0x%02X rejected %s. Current owner is %s.",
+                port, requester.getName(), owner.getName());
         LOGGER.warn(message);
         return new IllegalStateException(message);
     }
@@ -479,18 +504,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     @Override
     public void passedCycles(long tstates) {
         frameCycles = (frameCycles + tstates) % displayFrameTstates;
-    }
-
-    private static final class PortAttachment {
-        private final DeviceContext<Integer, Integer> device;
-        private final IntPredicate reads;
-        private final IntPredicate writes;
-
-        private PortAttachment(DeviceContext<Integer, Integer> device, IntPredicate reads, IntPredicate writes) {
-            this.device = Objects.requireNonNull(device);
-            this.reads = Objects.requireNonNull(reads);
-            this.writes = Objects.requireNonNull(writes);
-        }
     }
 
     /**
@@ -529,9 +542,9 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             int data = device == null ? 0xFF : device.readData(portAddress) & 0xFF;
             boolean driven = device != null;
             // On an overlapping read (for example, ULA and AY), a low bit from either device wins.
-            for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
-                if (attachment.reads.test(portAddress)) {
-                    data &= attachment.device.readData(portAddress);
+            for (DecodedPortContext attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
+                if (attachment.acceptsRead(portAddress)) {
+                    data &= attachment.readData(portAddress);
                     driven = true;
                 }
             }
@@ -556,9 +569,9 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
                 device.writeData(portAddress, data);
             }
             if (!motorPortLocked) {
-                for (PortAttachment attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
-                    if (attachment.writes.test(portAddress)) {
-                        attachment.device.writeData(portAddress, data);
+                for (DecodedPortContext attachment : decodedAttachments.getOrDefault(lowPort, List.of())) {
+                    if (attachment.acceptsWrite(portAddress)) {
+                        attachment.writeData(portAddress, data);
                     }
                 }
             }

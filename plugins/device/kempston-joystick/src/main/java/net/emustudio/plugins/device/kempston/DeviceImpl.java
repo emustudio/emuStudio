@@ -25,7 +25,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void initialize() throws PluginInitializationException {
         bus = applicationApi.getContextPool().get(pluginID, ZxSpectrumBus.class);
-        if (!bus.attachDevice(KempstonJoystick.PORT, joystick, address -> true, address -> false)) {
+        if (!bus.attachDecodedDevice(KempstonJoystick.PORT, joystick)) {
             throw new PluginInitializationException("Cannot attach Kempston joystick to port 0x1F");
         }
     }

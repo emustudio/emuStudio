@@ -2,20 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
-import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.junit.Before;
 import org.junit.Test;
 
-import javax.swing.AbstractButton;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JPanel;
-import javax.swing.JToggleButton;
-import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseEvent;
-import java.util.HashSet;
 import java.util.Set;
 
 import static java.awt.event.KeyEvent.*;
@@ -25,8 +17,13 @@ import static org.junit.Assert.*;
 public class XtKeyboardInputTest {
     private final PicContext pic = mock(PicContext.class);
     private final XtKeyboard keyboard = new XtKeyboard(pic, 10);
-    private final XtKeyboardInput input = new XtKeyboardInput(keyboard);
+    private final XtKeyboardInput input = new XtKeyboardInput();
     private final Component source = new Component() { };
+
+    @Before
+    public void connectKeyboard() {
+        input.attach(keyboard);
+    }
 
     @Test
     public void consumesMappedPressesAndReleasesAndEmitsMakeAndBreakCodes() {
@@ -87,8 +84,8 @@ public class XtKeyboardInputTest {
     public void releasingAllKeysClearsBothSourcesAndEmitsEachBreakOnce() {
         expectInterrupts(6);
         input.keyPressed(keyEvent(KEY_PRESSED, VK_A));
-        input.setMouseKey(0x1e, true);
-        input.setMouseKey(0x30, true);
+        input.setOverlayKey(0x1e, true);
+        input.setOverlayKey(0x30, true);
         input.keyPressed(keyEvent(KEY_PRESSED, VK_C));
         input.keyReleased(keyEvent(KEY_RELEASED, VK_C));
 
@@ -133,70 +130,26 @@ public class XtKeyboardInputTest {
     @Test
     public void releasesAnXtKeyOnlyAfterAllSourcesLetGo() {
         expectInterrupts(4);
-        input.setMouseKey(0x2a, true);
+        input.setOverlayKey(0x2a, true);
         input.keyPressed(keyEvent(KEY_PRESSED, VK_SHIFT));
         assertEquals(0x2a, nextScanCode());
-        input.setMouseKey(0x2a, false);
+        input.setOverlayKey(0x2a, false);
         assertEquals(0, nextScanCode());
         input.keyReleased(keyEvent(KEY_RELEASED, VK_SHIFT));
         assertEquals(0xaa, nextScanCode());
 
         input.keyPressed(keyEvent(KEY_PRESSED, VK_UP, KEY_LOCATION_STANDARD));
         input.keyPressed(keyEvent(KEY_PRESSED, VK_KP_UP, KEY_LOCATION_NUMPAD));
-        input.setMouseKey(0x48, true);
+        input.setOverlayKey(0x48, true);
         assertEquals(0x48, nextScanCode());
         input.keyReleased(keyEvent(KEY_RELEASED, VK_UP, KEY_LOCATION_STANDARD));
         // The numeric keypad key can change its host code before release.
         input.keyReleased(keyEvent(KEY_RELEASED, VK_NUMPAD8, KEY_LOCATION_NUMPAD));
         assertEquals(0, nextScanCode());
-        input.setMouseKey(0x48, false);
+        input.setOverlayKey(0x48, false);
         assertEquals(0xc8, nextScanCode());
         assertEquals(0, nextScanCode());
         verify(pic);
-    }
-
-    @Test
-    public void panelContainsAll83KeysAndLatchesOnlyTheModifiers() throws Exception {
-        expectInterrupts(83 * 2);
-        GUI gui = mock(GUI.class);
-        expect(gui.panel(anyString(), anyString(), anyString())).andReturn(new JPanel());
-        expect(gui.button(anyString())).andStubAnswer(() -> new JButton((String) getCurrentArgument(0)));
-        replay(gui);
-
-        SwingUtilities.invokeAndWait(() -> {
-            JComponent panel = input.createPanel(gui);
-            assertEquals(83, panel.getComponentCount());
-            Set<Integer> scans = new HashSet<>();
-            Set<Integer> modifiers = new HashSet<>();
-            for (Component component : panel.getComponents()) {
-                AbstractButton button = (AbstractButton) component;
-                button.setSize(40, 40);
-                mouse(button, MouseEvent.MOUSE_PRESSED);
-                int scan;
-                if (button instanceof JToggleButton) {
-                    assertEquals(0, nextScanCode());
-                    mouse(button, MouseEvent.MOUSE_RELEASED);
-                    scan = nextScanCode();
-                    assertTrue(button.isSelected());
-                    assertEquals(0, nextScanCode());
-                    modifiers.add(scan);
-                    input.releaseKeys();
-                    assertFalse(button.isSelected());
-                } else {
-                    scan = nextScanCode();
-                    assertEquals(0, nextScanCode());
-                    mouse(button, MouseEvent.MOUSE_RELEASED);
-                }
-                assertTrue("Unexpected or duplicate scan code " + scan, scan >= 1 && scan <= 83 && scans.add(scan));
-                assertEquals(scan | 0x80, nextScanCode());
-            }
-            assertEquals(Set.of(0x1d, 0x2a, 0x36, 0x38), modifiers);
-        });
-        verify(pic, gui);
-    }
-
-    private static void mouse(AbstractButton button, int id) {
-        button.dispatchEvent(new MouseEvent(button, id, 0, 0, 10, 10, 1, false, MouseEvent.BUTTON1));
     }
 
     private void expectInterrupts(int count) {

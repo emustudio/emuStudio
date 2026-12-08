@@ -17,6 +17,11 @@ interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = -1
 cellType = "java.lang.Byte"
 
+[[requires]]
+interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
+index = -1
+optional = true
+
 [settings]
 display = { label = "Display adapter", type = "string", default = "CGA", choices = ["CGA","MDA"] }
 outputFileName = { label = "Screen text output file", type = "string", default = "" }

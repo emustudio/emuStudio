@@ -5,7 +5,6 @@ package net.emustudio.plugins.cpu.intel8080.api;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
-import java.util.function.IntPredicate;
 
 /**
  * Extended CPU context for 8080 processor.
@@ -23,10 +22,10 @@ public interface Context8080 extends CPUContext {
 
     /**
      * Attach a device whose full I/O address is decoded separately for reads and writes.
-     * A shared bus uses the predicates to determine whether the device responds.
+     * A shared bus asks the context whether the device responds.
      * A direct CPU connection attaches the device to its low-byte slot as usual.
      */
-    default boolean attachDevice(int port, DeviceContext<Integer, Integer> device, IntPredicate reads, IntPredicate writes) {
+    default boolean attachDecodedDevice(int port, DecodedPortContext device) {
         return attachDevice(port, device);
     }
 
