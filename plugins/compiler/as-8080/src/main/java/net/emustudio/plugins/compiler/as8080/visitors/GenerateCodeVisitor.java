@@ -151,16 +151,11 @@ public class GenerateCodeVisitor extends NodeVisitor {
     }
 
     private void setOrigin(PseudoOrg node) {
-        node.collectChild(Evaluated.class).ifPresent(value -> {
-            int address = value.value;
-            if (address < 0 || address >= ADDRESS_SPACE_SIZE) {
-                error(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
-                return;
-            }
-            logicalAddress = address;
+        node.collectChild(Evaluated.class).ifPresent(origin -> {
+            logicalAddress = origin.value;
             if (!displaced) {
-                loadAddress = address;
-                hex.setNextAddress(address);
+                loadAddress = origin.value;
+                hex.setNextAddress(loadAddress);
             }
         });
     }
