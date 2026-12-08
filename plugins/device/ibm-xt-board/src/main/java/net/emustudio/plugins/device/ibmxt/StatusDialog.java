@@ -20,7 +20,7 @@ final class StatusDialog extends DialogBase {
     private final XtBoard.Status status;
 
     StatusDialog(JFrame parent, GUI gui, Path firmware, int clockKhz, XtBoard.Status status) {
-        super(parent, "IBM PC/XT motherboard status", true);
+        super(parent, "IBM PC/XT motherboard status", false);
         this.gui = gui;
         this.firmware = firmware;
         this.clockKhz = clockKhz;

@@ -7,6 +7,7 @@ description = "Internal ZX Spectrum +3 floppy drive. Mounts standard and extende
 documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-plus3-disk"
 category = "controller"
 tags = ["storage", "floppy", "zx-spectrum"]
+provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
