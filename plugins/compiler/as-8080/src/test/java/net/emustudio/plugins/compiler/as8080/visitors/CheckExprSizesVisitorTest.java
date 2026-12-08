@@ -81,26 +81,26 @@ public class CheckExprSizesVisitorTest {
     }
 
     @Test
-    public void dsAllowsFullAddressSpace() {
+    public void dsAcceptsOneFullAddressSpaceOfBytes() {
+        DataDS reservation = new DataDS(POSITION);
+        reservation.addChild(new Evaluated(POSITION, 0x10000));
         Program program = new Program("");
-        program
-                .addChild(new DataDS(POSITION)
-                        .addChild(new Evaluated(POSITION, 0x10000)));
-
+        program.addChild(reservation);
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
+
         visitor.visit(program);
 
         assertTrue(program.env().hasNoErrors());
     }
 
     @Test
-    public void dsRejectsMoreThanFullAddressSpace() {
+    public void dsRejectsOneByteMoreThanTheAddressSpace() {
+        DataDS reservation = new DataDS(POSITION);
+        reservation.addChild(new Evaluated(POSITION, 0x10001));
         Program program = new Program("");
-        program
-                .addChild(new DataDS(POSITION)
-                        .addChild(new Evaluated(POSITION, 0x10001)));
-
+        program.addChild(reservation);
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
+
         visitor.visit(program);
 
         assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));
@@ -199,12 +199,12 @@ public class CheckExprSizesVisitorTest {
 
     @Test
     public void orgRejectsAddressAboveFFFF() {
+        PseudoOrg origin = new PseudoOrg(POSITION);
+        origin.addChild(new Evaluated(POSITION, 0x10000));
         Program program = new Program("");
-        program
-                .addChild(new PseudoOrg(POSITION)
-                        .addChild(new Evaluated(POSITION, 0x10000))); // bad size
-
+        program.addChild(origin);
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
+
         visitor.visit(program);
 
         assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));

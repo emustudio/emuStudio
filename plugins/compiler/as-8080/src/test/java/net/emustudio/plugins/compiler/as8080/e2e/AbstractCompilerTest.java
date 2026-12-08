@@ -14,11 +14,9 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
@@ -67,15 +65,15 @@ public abstract class AbstractCompilerTest {
 
     protected Path compile(String content) {
         try {
-            File sourceFile = folder.newFile();
-            Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
+            Path sourceFile = folder.newFile().toPath();
+            Files.writeString(sourceFile, content);
 
-            File outputFile = folder.newFile();
-            compiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
+            Path outputFile = folder.newFile().toPath();
+            compiler.compile(sourceFile, Optional.of(outputFile));
             if (errorCount > 0) {
                 throw new RuntimeException("Compilation failed with " + errorCount + " errors");
             }
-            return outputFile.toPath();
+            return outputFile;
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

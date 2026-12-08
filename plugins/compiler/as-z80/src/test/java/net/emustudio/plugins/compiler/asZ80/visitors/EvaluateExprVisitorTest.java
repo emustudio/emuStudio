@@ -344,7 +344,7 @@ public class EvaluateExprVisitorTest {
     }
 
     @Test
-    public void testEvaluateLABEL() {
+    public void forwardLabelResolvesInEachByteExpressionInSourceOrder() {
         Program program = new Program("");
         program
                 .addChild(new DataDB(POSITION)
@@ -358,8 +358,8 @@ public class EvaluateExprVisitorTest {
                                 .addChild(new ExprCurrentAddress(POSITION))
                                 .addChild(new ExprId(POSITION, "label"))))
                 .addChild(new PseudoLabel(POSITION, "label"));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
@@ -374,7 +374,7 @@ public class EvaluateExprVisitorTest {
     }
 
     @Test
-    public void testEvaluateMacroCalls() {
+    public void macroInstructionUsesTheAddressOfTheLabelPassedAsArgument() {
         Program program = new Program("");
         program
                 .addChild(new PseudoLabel(POSITION, "label"))
@@ -384,8 +384,8 @@ public class EvaluateExprVisitorTest {
                                 .addChild(new ExprId(POSITION, "label")))
                         .addChild(new Instr(POSITION, OPCODE_LD, 0, 0, 1)
                                 .addChild(new ExprId(POSITION, "addr"))));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
@@ -462,13 +462,13 @@ public class EvaluateExprVisitorTest {
     }
 
     @Test
-    public void testLabelKeepsChildren() {
+    public void evaluatedLabelKeepsItsInstruction() {
         Program program = new Program("");
         program
                 .addChild(new PseudoLabel(POSITION, "label")
                         .addChild(new Instr(POSITION, OPCODE_RET, 3, 1, 1)));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(

@@ -24,6 +24,7 @@ import java.util.IdentityHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.Assert.*;
@@ -71,23 +72,24 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void compilerSourceRangesUseSingleStatementStartsForReverseMapping() throws Exception {
+    public void sourceRangesCoverEachByteAndNavigateBackToTheStatementStart() throws Exception {
         String text = "DB 1,2\nDB 3,4\n";
         Path source = source("ranges.asm", text);
         MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of());
-        SourceCodePosition first = annotation(source, 1, 0);
-        SourceCodePosition second = annotation(source, 2, 0);
+        SourceCodePosition firstStatement = annotation(source, 1, 0);
+        SourceCodePosition secondStatement = annotation(source, 2, 0);
+        // The compiler maps each two-byte statement with one half-open range.
         ENGINES.get(memory).replaceOwner(1, List.of(
-                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", first),
-                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", second)));
+                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", firstStatement),
+                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", secondStatement)));
 
         SourceAddressMap map = capture(compiler(), memory, Map.of(source, text));
 
-        assertEquals(first, map.sourceAt(2).orElseThrow().position);
-        assertEquals(second, map.sourceAt(3).orElseThrow().position);
-        assertEquals(second, map.sourceAt(4).orElseThrow().position);
-        assertEquals(1, map.addressOf(first).orElseThrow().address);
-        assertEquals(3, map.addressOf(second).orElseThrow().address);
+        assertEquals(Optional.of(firstStatement), map.sourceAt(2).map(location -> location.position));
+        assertEquals(Optional.of(secondStatement), map.sourceAt(3).map(location -> location.position));
+        assertEquals(Optional.of(secondStatement), map.sourceAt(4).map(location -> location.position));
+        assertEquals(Optional.of(1), map.addressOf(firstStatement).map(location -> location.address));
+        assertEquals(Optional.of(3), map.addressOf(secondStatement).map(location -> location.address));
         assertTrue(map.sourceAt(5).isEmpty());
     }
 
