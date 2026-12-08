@@ -6,6 +6,7 @@ title = "PC Parallel Printer"
 description = "PC/XT parallel printer ports with byte capture and local print queue submission."
 category = "peripheral"
 tags = ["printer", "parallel", "ibm-pc"]
+provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"

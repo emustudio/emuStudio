@@ -7,6 +7,7 @@ description = "Pentagon Beta 128 disk controller. Mounts writable TRD images for
 documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-beta128"
 category = "controller"
 tags = ["storage", "floppy", "zx-spectrum"]
+provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
