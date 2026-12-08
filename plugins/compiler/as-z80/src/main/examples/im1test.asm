@@ -16,7 +16,6 @@ jp loop       ; do this forever (or until...)
 
 ; interrupt handler
 org 0x38      ; 88-sio interrupt vector is ignored in IM 1 mode
-lorg 0x38
 
 in a, (0x11)  ; read char from 88-SIO (and ignore it)
 ld hl, key    ; load address of 'key' label to HL

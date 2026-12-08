@@ -2,7 +2,6 @@
 ; The bootloader copies the immediately following payload to F000h.
 
 org 0100h
-lorg 0100h
 boot:
     di
     ld hl, payload_load
@@ -12,7 +11,7 @@ boot:
     jp payload
 
 payload_load:
-org 0F000h
+disp 0F000h
 payload:
     ld a, (message)
     out (11h), a
@@ -20,3 +19,4 @@ payload:
 message:
     db 'R'
 payload_end:
+ent

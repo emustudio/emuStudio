@@ -12,7 +12,6 @@
 ; used by the emulator beeper implementation.
 
 org 8000H
-lorg 8000H
 
 BEEPER_PORT equ 0FEH
 BEEPER_ON   equ 10H

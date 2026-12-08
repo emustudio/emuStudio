@@ -26,7 +26,6 @@ i2: db 'Hello from int2',10,13,0
 include 'include/putstr.inc'
 
 org 0x100
-lorg 0x100
 
 ; interrupt vector table
 inttbl:
@@ -36,7 +35,6 @@ inttbl:
 
   
 org 0x200
-lorg 0x200
 
 inthdlr1:
   ld hl, i1

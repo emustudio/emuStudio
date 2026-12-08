@@ -23,72 +23,68 @@ import static org.junit.Assert.assertTrue;
 
 public class SplitOriginsTest extends AbstractCompilerTest {
     @Test
-    public void orgAtStartChangesLogicalAddressOnly() throws Exception {
-        String source = "org 200h\ndw $";
+    public void orgSetsBothAddresses() throws Exception {
+        String source = "org 0100h\ndw $";
 
-        IntelHEX output = IntelHEX.parse(compile(source));
+        Path hex = compile(source);
 
-        assertEquals(Map.of(0, (byte) 0, 1, (byte) 0x02), output.getCode());
-        assertEquals((byte) 0x02, memoryStub.read(1).byteValue());
-        assertEquals(Integer.valueOf(0), programLocation);
+        assertEquals(":020100000001FC", Files.readAllLines(hex).get(0));
+        assertEquals((byte) 0x01, memoryStub.read(0x101).byteValue());
+        assertEquals(Integer.valueOf(0x100), programLocation);
     }
 
     @Test
-    public void orgAfterEmissionKeepsPayloadContiguousWithTheLoadedPrefix() throws Exception {
-        String source = "db 1\norg 0f000h\npayload: dw payload";
+    public void dispKeepsPayloadContiguousAndEntRestoresTheAddress() throws Exception {
+        String source = "org 20h\ndb 1\ndisp 0f000h\npayload: dw payload\nent\nresume: dw $";
 
         IntelHEX output = IntelHEX.parse(compile(source));
 
-        assertEquals(Map.of(0, (byte) 1, 1, (byte) 0, 2, (byte) 0xF0), output.getCode());
-        assertEquals((byte) 1, memoryStub.read(0).byteValue());
-        assertEquals((byte) 0, memoryStub.read(1).byteValue());
-        assertEquals((byte) 0xF0, memoryStub.read(2).byteValue());
-        assertEquals(Set.of("payload"), labelsAt(1));
-        assertEquals(Integer.valueOf(0), programLocation);
+        assertEquals(Map.of(0x20, (byte) 1, 0x21, (byte) 0, 0x22, (byte) 0xF0,
+                0x23, (byte) 0x23, 0x24, (byte) 0), output.getCode());
+        assertEquals((byte) 0xF0, memoryStub.read(0x22).byteValue());
+        assertEquals(Set.of("payload"), labelsAt(0x21));
+        assertEquals(Set.of("resume"), labelsAt(0x23));
+        assertEquals(Integer.valueOf(0x20), programLocation);
     }
 
     @Test
-    public void lorgAtStartChangesPhysicalAddressOnly() throws Exception {
-        String source = "lorg '0'\ndw $";
-        memoryStub.write(0x30, (byte) 0xAA);
-        memoryStub.write(0x31, (byte) 0xAA);
+    public void ordinaryOrgCanUseAForwardConstant() throws Exception {
+        String source = "org base + 2\ndw $\nbase equ 20h";
 
         IntelHEX output = IntelHEX.parse(compile(source));
 
-        assertEquals(Map.of(0x30, (byte) 0, 0x31, (byte) 0), output.getCode());
-        assertEquals((byte) 0, memoryStub.read(0x30).byteValue());
-        assertEquals((byte) 0, memoryStub.read(0x31).byteValue());
-        assertEquals(Integer.valueOf(0x30), programLocation);
+        assertEquals(Map.of(0x22, (byte) 0x22, 0x23, (byte) 0), output.getCode());
+        assertEquals(Integer.valueOf(0x22), programLocation);
     }
 
     @Test
-    public void physicalOriginCanReferenceAForwardLogicalLabel() throws Exception {
-        String source = "lorg target + 40h\ndb $\ntarget: dw target";
+    public void dispCanUseTheAddressOfALabelAfterEnt() throws Exception {
+        String source = "org 20h\ndisp resume\ndb 'A',$,'B'\nent\nresume: dw $";
 
         IntelHEX output = IntelHEX.parse(compile(source));
 
-        assertEquals(Map.of(0x41, (byte) 0, 0x42, (byte) 1, 0x43, (byte) 0), output.getCode());
-        assertEquals((byte) 1, memoryStub.read(0x42).byteValue());
-        assertEquals(Set.of("target"), labelsAt(0x42));
-        assertEquals(Integer.valueOf(0x41), programLocation);
+        assertEquals(Map.of(0x20, (byte) 'A', 0x21, (byte) 0x24, 0x22, (byte) 'B',
+                0x23, (byte) 0x23, 0x24, (byte) 0), output.getCode());
+        assertEquals(Set.of("resume"), labelsAt(0x23));
     }
 
     @Test
     public void sparseWritesKeepGapsAndPublishLatestSourceAtEveryOverlappedByte() throws Exception {
         String source = String.join("\n",
-                "lorg 30h",
-                "org 200h",
+                "org 30h",
                 "original: db 11h,22h,33h,44h",
-                "lorg 40h",
+                "org 40h",
+                "disp 204h",
                 "ds 2",
                 "tail: dw $",
-                "lorg 31h",
+                "ent",
+                "org 31h",
                 "patch_bytes: db 55h,66h",
-                "lorg 30h",
+                "org 30h",
                 "replacement: db 77h",
-                "lorg 10h",
+                "org 10h",
                 "db 88h",
-                "lorg 0");
+                "org 0");
         Map<Integer, Byte> expected = Map.of(0x10, (byte) 0x88, 0x30, (byte) 0x77, 0x31, (byte) 0x55,
                 0x32, (byte) 0x66, 0x33, (byte) 0x44, 0x40, (byte) 0, 0x41, (byte) 0,
                 0x42, (byte) 6, 0x43, (byte) 2);
@@ -105,26 +101,26 @@ public class SplitOriginsTest extends AbstractCompilerTest {
         assertEquals((byte) 0xBB, memoryStub.read(0x34).byteValue());
         assertEquals(Integer.valueOf(0x10), programLocation);
 
-        assertEquals(List.of(10), sourceLinesAt(0x30));
-        assertEquals(List.of(8), sourceLinesAt(0x31));
-        assertEquals(List.of(8), sourceLinesAt(0x32));
-        assertEquals(List.of(3), sourceLinesAt(0x33));
+        assertEquals(List.of(11), sourceLinesAt(0x30));
+        assertEquals(List.of(9), sourceLinesAt(0x31));
+        assertEquals(List.of(9), sourceLinesAt(0x32));
+        assertEquals(List.of(2), sourceLinesAt(0x33));
         assertEquals(List.of(), sourceLinesAt(0x34));
         assertEquals(List.of(5), sourceLinesAt(0x41));
         assertEquals(Set.of("original", "replacement"), labelsAt(0x30));
         assertEquals(Set.of("patch_bytes"), labelsAt(0x31));
         assertEquals(Set.of("tail"), labelsAt(0x42));
-        assertEquals(Set.of(), labelsAt(0x200));
+        assertEquals(Set.of(), labelsAt(0x206));
     }
 
     @Test
     public void takenConditionalKeepsItsOriginAndBytesInSourceOrder() throws Exception {
         String source = String.join("\n",
                 "if 1",
-                "lorg 20h",
+                "org 20h",
                 "db 1",
                 "endif",
-                "lorg 20h",
+                "org 20h",
                 "db 2");
 
         IntelHEX output = IntelHEX.parse(compile(source));
@@ -135,30 +131,100 @@ public class SplitOriginsTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void macroExpansionPreservesTheLoadOriginDirective() throws Exception {
+    public void forwardConditionDeterminesWhetherLaterDispIsNested() throws Exception {
         String source = String.join("\n",
-                "load_at macro destination",
-                "lorg destination",
+                "org 20h",
+                "if enabled",
+                "disp 100h",
+                "endif",
+                "if 0",
+                "ent",
+                "endif",
+                "disp missing",
+                "dw $",
+                "ent",
+                "enabled equ 1");
+
+        IntelHEX output = IntelHEX.parse(compile(source));
+
+        assertEquals(Map.of(0x20, (byte) 0, 0x21, (byte) 1), output.getCode());
+    }
+
+    @Test
+    public void macroExpansionPreservesDisp() throws Exception {
+        String source = String.join("\n",
+                "relocate macro destination",
+                "disp destination",
                 "endm",
-                "org 200h",
-                "load_at 20h",
+                "org 20h",
+                "relocate 200h",
+                "dw $",
+                "ent",
                 "dw $");
 
         IntelHEX output = IntelHEX.parse(compile(source));
 
-        assertEquals(Map.of(0x20, (byte) 0, 0x21, (byte) 2), output.getCode());
+        assertEquals(Map.of(0x20, (byte) 0, 0x21, (byte) 2, 0x22, (byte) 0x22, 0x23, (byte) 0), output.getCode());
         assertEquals(Integer.valueOf(0x20), programLocation);
+    }
+
+    @Test
+    public void orgInsideDispWarnsAndNestedDispExpressionsAreIgnored() throws Exception {
+        String source = String.join("\n",
+                "org 20h",
+                "disp 200h",
+                "org $ + 100h",
+                "disp missing",
+                "disp 1 / 0",
+                "disp -1",
+                "dw $",
+                "ent",
+                "dw $");
+        List<String> warnings = new ArrayList<>();
+        compiler.addCompilerListener(message -> {
+            if (message.getType() == CompilerMessage.Type.WARNING) {
+                warnings.add(message.getMessage());
+            }
+        });
+
+        IntelHEX output = IntelHEX.parse(compile(source));
+
+        assertEquals(Map.of(0x20, (byte) 0, 0x21, (byte) 3, 0x22, (byte) 0x22, 0x23, (byte) 0), output.getCode());
+        assertEquals(4, warnings.size());
+        assertTrue(warnings.toString(), warnings.get(0).endsWith("ORG inside DISP changes only the logical address"));
+        assertTrue(warnings.toString(), warnings.subList(1, 4).stream().allMatch(w -> w.endsWith("Nested DISP ignored")));
+    }
+
+    @Test
+    public void entRequiresActiveDisplacement() throws IOException {
+        assertRejected("disp 200h\nent\nent\ndb 1", "ENT without an active DISP");
+    }
+
+    @Test
+    public void endOfSourceImplicitlyClosesDisplacement() throws Exception {
+        String source = "disp '0'\ndw $";
+
+        IntelHEX output = IntelHEX.parse(compile(source));
+
+        assertEquals(Map.of(0, (byte) 0x30, 1, (byte) 0), output.getCode());
+    }
+
+    @Test
+    public void endDirectiveImplicitlyClosesDisplacement() throws Exception {
+        String source = "org 20h\ndisp 200h\ndw $\nend";
+
+        IntelHEX output = IntelHEX.parse(compile(source));
+
+        assertEquals(Map.of(0x20, (byte) 0, 0x21, (byte) 2), output.getCode());
     }
 
     @Test
     public void ffffCanBeEmittedAndAOnePastEndLabelCanMeasureLength() throws Exception {
         String source = String.join("\n",
                 "org 0ffffh",
-                "lorg 0ffffh",
                 "last_byte: db 0a5h",
                 "past_end:",
-                "org 0",
-                "lorg 20h",
+                "org 20h",
                 "dw past_end - last_byte");
         memoryStub.setMemory(new byte[0x10000]);
 
@@ -167,43 +233,51 @@ public class SplitOriginsTest extends AbstractCompilerTest {
         assertEquals(Map.of(0x20, (byte) 1, 0x21, (byte) 0, 0xFFFF, (byte) 0xA5), output.getCode());
         assertEquals((byte) 0xA5, memoryStub.read(0xFFFF).byteValue());
         assertEquals(Integer.valueOf(0x20), programLocation);
-        assertEquals(List.of(3), sourceLinesAt(0xFFFF));
+        assertEquals(List.of(2), sourceLinesAt(0xFFFF));
         assertEquals(Set.of("last_byte"), labelsAt(0xFFFF));
         assertEquals(Set.of(), labelsAt(0x10000));
     }
 
     @Test
-    public void logicalOriginMustBeAnUnsigned16BitAddress() throws IOException {
+    public void orgMustSetAnUnsigned16BitAddress() throws IOException {
         assertRejected("org -1\ndb 1", "Value is out of bounds");
         assertRejected("org 10000h\ndb 1", "Value is out of bounds");
     }
 
     @Test
-    public void physicalOriginMustBeAnUnsigned16BitAddress() throws IOException {
-        assertRejected("lorg -1\ndb 1", "Value is out of bounds");
-        assertRejected("lorg 10000h\ndb 1", "Value is out of bounds");
+    public void dispMustSetAnUnsigned16BitAddress() throws IOException {
+        assertRejected("disp -1\ndb 1", "Value is out of bounds");
+        assertRejected("disp 10000h\ndb 1", "Value is out of bounds");
     }
 
     @Test
     public void emittingPastTheLogicalAddressSpaceRejectsTheProgram() throws IOException {
-        assertRejected("org 0ffffh\ndb 1,2", "logical address space");
+        assertRejected("disp 0ffffh\ndb 1,2", "logical address space");
     }
 
     @Test
     public void reservingPastThePhysicalAddressSpaceRejectsTheProgram() throws IOException {
-        assertRejected("lorg 0ffffh\nds 2", "physical address space");
+        assertRejected("org 0ffffh\ndisp 20h\nds 2", "physical address space");
     }
 
     @Test
-    public void relativeDisplacementUsesLogicalAddressesAcrossPhysicalGap() throws Exception {
-        String source = "org 200h\nlorg 20h\njr target\nlorg 100h\ntarget: halt";
+    public void hexPlacesPayloadAtItsPhysicalAddress() throws Exception {
+        String source = "org 8000h\ndisp 0f000h\njp 0f000h\nent\nnop";
+        memoryStub.setMemory(new byte[0x10000]);
+
+        Path hex = compile(source);
+
+        assertEquals(":04800000C300F000C9", Files.readAllLines(hex).get(0));
+    }
+
+    @Test
+    public void relativeBranchUsesLogicalDistanceWithinDisplacement() throws Exception {
+        String source = "org 20h\ndisp 200h\njr target\norg 208h\ntarget: halt\nent";
 
         IntelHEX output = IntelHEX.parse(compile(source));
 
-        assertEquals(Map.of(0x20, (byte) 0x18, 0x21, (byte) 0, 0x100, (byte) 0x76), output.getCode());
-        assertEquals((byte) 0, memoryStub.read(0x21).byteValue());
-        assertEquals((byte) 0x76, memoryStub.read(0x100).byteValue());
-        assertEquals(Set.of("target"), labelsAt(0x100));
+        assertEquals(Map.of(0x20, (byte) 0x18, 0x21, (byte) 6, 0x22, (byte) 0x76), output.getCode());
+        assertEquals(Set.of("target"), labelsAt(0x22));
     }
 
     private List<Integer> sourceLinesAt(int address) {

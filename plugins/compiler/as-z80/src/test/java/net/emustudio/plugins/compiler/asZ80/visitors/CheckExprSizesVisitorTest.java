@@ -187,7 +187,7 @@ public class CheckExprSizesVisitorTest {
     public void testPseudoOrgTwoBytes() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION, false).setSizeBytes(2)
+                .addChild(new PseudoOrg(POSITION).setSizeBytes(2)
                         .addChild(new Evaluated(POSITION, 0xFFFF).setSizeBytes(2)));
 
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
@@ -200,7 +200,7 @@ public class CheckExprSizesVisitorTest {
     public void orgRejectsAddressAboveFFFF() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION, false).setSizeBytes(2)
+                .addChild(new PseudoOrg(POSITION).setSizeBytes(2)
                         .addChild(new Evaluated(POSITION, 0x10000).setSizeBytes(2))); // bad size
 
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();

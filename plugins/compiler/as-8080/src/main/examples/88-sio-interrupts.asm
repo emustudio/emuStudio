@@ -13,7 +13,6 @@ jmp loop      ; do this forever (or until...)
 
 ; interrupt handler
 org 0x38      ; assuming interrupt vector is set to 7
-lorg 0x38
 in 0x11       ; read char from 88-SIO (and ignore it)
 lxi h, key    ; load address of 'key' label to HL
 call print    ; print "key pressed"

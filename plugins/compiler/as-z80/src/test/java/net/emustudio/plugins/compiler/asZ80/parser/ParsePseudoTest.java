@@ -49,7 +49,7 @@ public class ParsePseudoTest {
     public void testOrg() {
         Program program = parseProgram("org 55+88");
         assertTrees(new Program("")
-                        .addChild(new PseudoOrg(POSITION, false)
+                        .addChild(new PseudoOrg(POSITION)
                                 .addChild(new ExprInfix(POSITION, InfixOperator.ADD)
                                         .addChild(new ExprNumber(POSITION, 55))
                                         .addChild(new ExprNumber(POSITION, 88)))),

@@ -72,11 +72,11 @@ public class GenerateCodeVisitorTest {
     public void testLoadOriginSeeksOutputAddress() {
         Program program = new Program("");
         program
-                .addChild(new PseudoOrg(POSITION, true)
+                .addChild(new PseudoOrg(POSITION)
                         .addChild(new Evaluated(POSITION, 5)))
                 .addChild(new InstrExpr(POSITION, OPCODE_CNZ)
                         .addChild(new Evaluated(POSITION, 0x400)))
-                .addChild(new PseudoOrg(POSITION, true)
+                .addChild(new PseudoOrg(POSITION)
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new InstrNoArgs(POSITION, OPCODE_XCHG));
 

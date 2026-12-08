@@ -8,26 +8,34 @@ import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public class PseudoOrg extends Node {
 
-    public final boolean loadOrigin;
+    public enum Kind {
+        ORG, DISP, ENT
+    }
 
-    public PseudoOrg(SourceCodePosition position, boolean loadOrigin) {
+    public final Kind kind;
+
+    public PseudoOrg(SourceCodePosition position) {
+        this(position, Kind.ORG);
+    }
+
+    public PseudoOrg(SourceCodePosition position, Kind kind) {
         super(position);
-        this.loadOrigin = loadOrigin;
+        this.kind = kind;
     }
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof PseudoOrg && loadOrigin == ((PseudoOrg) other).loadOrigin;
+        return other instanceof PseudoOrg && kind == ((PseudoOrg) other).kind;
     }
 
     @Override
     public int hashCode() {
-        return Boolean.hashCode(loadOrigin);
+        return kind.hashCode();
     }
 
     @Override
     protected String toStringShallow() {
-        return loadOrigin ? "LORG" : "ORG";
+        return kind.name();
     }
 
     @Override
@@ -37,6 +45,6 @@ public class PseudoOrg extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoOrg(position, loadOrigin);
+        return new PseudoOrg(position, kind);
     }
 }

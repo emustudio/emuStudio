@@ -24,7 +24,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORGwithInclude() {
         compile(
-                "org 3\nlorg 3\n"
+                "org 3\n"
                         + "call sample\n"
                         + "include '" + sampleFile + "'\n"
         );
@@ -37,7 +37,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORGwithDoubleInclude() {
         compile(
-                "org 3\nlorg 3\n"
+                "org 3\n"
                         + "call sample\n"
                         + "include '" + sample2File + "'\n"
                         + "include '" + sampleFile + "'\n"
@@ -51,7 +51,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORGwithDoubleIncludeAndJMPafter() {
         compile(
-                "org 3\nlorg 3\n"
+                "org 3\n"
                         + "jp next\n"
                         + "include '" + sampleFile + "'\n"
                         + "include '" + sample2File + "'\n"
@@ -67,7 +67,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORGwithDB() {
         compile(
-                "org 3\nlorg 3\n"
+                "org 3\n"
                         + "ld HL, text\n"
                         + "text:\n"
                         + "db 'ahoj'"
@@ -81,7 +81,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORG() {
         compile(
-                "org 2\nlorg 2\n" +
+                "org 2\n" +
                         "now: ld a,b\n" +
                         "ds 2\n" +
                         "cp 'C'\n" +
@@ -98,7 +98,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     public void testORGwithJumpBackwards() {
         compile(
                 "sample:\n"
-                        + "org 2\nlorg 2\n"
+                        + "org 2\n"
                         + "jp sample"
         );
 
@@ -111,7 +111,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     public void testORGwithJumpForwards() {
         compile(
                 "jp sample\n"
-                        + "org 5\nlorg 5\n"
+                        + "org 5\n"
                         + "sample:\n"
                         + "ld a, b"
         );
@@ -127,7 +127,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
         memoryStub.write(1, (byte) 0x11);
 
         compile(
-                "org 2\nlorg 2\n" + "now: ld a,b\n"
+                "org 2\n" + "now: ld a,b\n"
         );
 
         assertProgram(
@@ -138,7 +138,7 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     @Test
     public void testORGthenDSdoNotOverlap() {
         compile(
-                "org 2\nlorg 2\nds 2\nld a,b"
+                "org 2\nds 2\nld a,b"
         );
         assertProgram(
                 0, 0, 0, 0, 0x78

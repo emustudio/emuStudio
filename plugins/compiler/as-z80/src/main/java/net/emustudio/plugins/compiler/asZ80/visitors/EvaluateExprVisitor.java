@@ -32,13 +32,18 @@ import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeI
  * - no PseudoIf
  */
 public class EvaluateExprVisitor extends NodeVisitor {
+    private enum Displacement {
+        INACTIVE, ACTIVE, UNKNOWN
+    }
+
     private final Set<String> doNotEvaluateVariables = new HashSet<>();
     private final Set<String> forwardReferences = new HashSet<>();
     private final Map<String, List<String>> macroArguments = new HashMap<>();
     private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
-    private int currentAddress = 0;
+    private Integer logicalAddress;
+    private Integer physicalAddress;
+    private Displacement displacement;
     private int sizeBytes = 0;
-    private boolean doNotEvaluateCurrentAddress = false;
     private Evaluated latestEval;
     // tracks unresolved nodes by identity: equal-looking nodes at different places must stay distinct
     private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -50,7 +55,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
             this.env = node.env();
         }
 
-        currentAddress = 0;
+        resetAddresses();
         visitChildren(node);
 
         Set<Node> oldNeedMorePass;
@@ -58,8 +63,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
             oldNeedMorePass = needMorePassThings;
             needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
 
-            currentAddress = 0;
-            doNotEvaluateCurrentAddress = false;
+            resetAddresses();
             doNotEvaluateVariables.clear();
             forwardReferences.clear();
 
@@ -86,27 +90,28 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 1;
         visitChildren(node);
     }
 
     @Override
     public void visit(DataDW node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 2;
         visitChildren(node);
     }
 
     @Override
     public void visit(DataDS node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         if (latestEval != null) {
-            currentAddress += latestEval.value;
+            advanceAddresses(latestEval.value);
         } else {
-            doNotEvaluateCurrentAddress = true;
+            logicalAddress = null;
+            physicalAddress = null;
         }
     }
 
@@ -144,7 +149,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     @Override
     public void visit(PseudoLabel node) {
         if (!evaluatedLabels.contains(node)) {
-            Evaluated eval = node.eval(getCurrentAddress(), env);
+            Evaluated eval = node.eval(logicalAddress, env);
             env.put(normalizeId(node.label), eval);
             if (eval == null) {
                 needMorePassThings.add(node);
@@ -157,15 +162,31 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoOrg node) {
-        node.setAddress(currentAddress);
-        sizeBytes = 0;
-        visitChildren(node);
-        if (node.loadOrigin) {
+        setAddress(node);
+        if (node.kind == PseudoOrg.Kind.ENT) {
+            logicalAddress = physicalAddress;
+            displacement = Displacement.INACTIVE;
             return;
         }
-        Optional<Evaluated> origin = node.collectChild(Evaluated.class);
-        doNotEvaluateCurrentAddress = origin.isEmpty();
-        origin.ifPresent(value -> currentAddress = value.value);
+
+        if (node.kind == PseudoOrg.Kind.DISP) {
+            if (displacement == Displacement.ACTIVE) {
+                return;
+            }
+            if (displacement == Displacement.UNKNOWN) {
+                needMorePassThings.add(node);
+                logicalAddress = null;
+                return;
+            }
+            displacement = Displacement.ACTIVE;
+        }
+
+        sizeBytes = 0;
+        visitChildren(node);
+        logicalAddress = node.collectChild(Evaluated.class).map(origin -> origin.value).orElse(null);
+        if (node.kind == PseudoOrg.Kind.ORG && displacement == Displacement.INACTIVE) {
+            physicalAddress = logicalAddress;
+        }
     }
 
     @Override
@@ -180,7 +201,11 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         if (expr.isEmpty()) {
             // Until the condition resolves, this block's size is unknown.
-            doNotEvaluateCurrentAddress = true;
+            logicalAddress = null;
+            physicalAddress = null;
+            if (canChangeDisplacement(node)) {
+                displacement = Displacement.UNKNOWN;
+            }
         } else if (expr.get().value == 0) {
             node.remove();
         } else {
@@ -192,56 +217,56 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(Instr node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         Integer sb = node.getSizeBytes();
         if (sb != null) {
-            currentAddress += sb;
+            advanceAddresses(sb);
         }
     }
 
     @Override
     public void visit(InstrCB node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         Integer sb = node.getSizeBytes();
         if (sb != null) {
-            currentAddress += sb;
+            advanceAddresses(sb);
         }
     }
 
     @Override
     public void visit(InstrED node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         Integer sb = node.getSizeBytes();
         if (sb != null) {
-            currentAddress += sb;
+            advanceAddresses(sb);
         }
     }
 
     @Override
     public void visit(InstrXD node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         Integer sb = node.getSizeBytes();
         if (sb != null) {
-            currentAddress += sb;
+            advanceAddresses(sb);
         }
     }
 
     @Override
     public void visit(InstrXDCB node) {
-        node.setAddress(currentAddress);
+        setAddress(node);
         sizeBytes = 0;
         visitChildren(node);
         Integer sb = node.getSizeBytes();
         if (sb != null) {
-            currentAddress += sb;
+            advanceAddresses(sb);
         }
     }
 
@@ -287,7 +312,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     @Override
     public void visit(Evaluated node) {
         latestEval = node;
-        currentAddress += sizeBytes;
+        advanceAddresses(sizeBytes);
     }
 
     @Override
@@ -328,7 +353,6 @@ public class EvaluateExprVisitor extends NodeVisitor {
         // hopefully this covers all cases.
 
         int strLen = node.string.length();
-        Optional<Node> parent = node.getParent();
         if (sizeBytes == 2) {
             if (strLen > sizeBytes) {
                 error(expressionIsBiggerThanExpected(node, sizeBytes, strLen));
@@ -338,8 +362,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
                 result |= (node.string.charAt(1) << 8);
             }
             Node evaluated = new Evaluated(node.position, result).setSizeBytes(2);
-            parent.ifPresent(p -> p.addChild(evaluated));
-            currentAddress += sizeBytes;
+            node.addChild(evaluated);
+            advanceAddresses(sizeBytes);
         } else {
             Integer maxValue = node.getMaxValue();
             if (maxValue != null) {
@@ -353,21 +377,45 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
             for (int i = 0; i < strLen; i++) {
                 Node evaluated = new Evaluated(node.position, node.string.charAt(i)).setMaxValue(maxValue);
-                parent.ifPresent(p -> p.addChild(evaluated));
+                node.addChild(evaluated);
             }
             if (sizeBytes != 0) {
-                currentAddress += strLen;
+                advanceAddresses(strLen);
             }
         }
-        node.remove();
+        node.exclude();
     }
 
-    private Integer getCurrentAddress() {
-        return doNotEvaluateCurrentAddress ? null : currentAddress;
+    private void resetAddresses() {
+        logicalAddress = 0;
+        physicalAddress = 0;
+        displacement = Displacement.INACTIVE;
+    }
+
+    private void setAddress(Node node) {
+        if (logicalAddress != null) {
+            node.setAddress(logicalAddress);
+        }
+    }
+
+    private void advanceAddresses(int size) {
+        if (logicalAddress != null) {
+            logicalAddress += size;
+        }
+        if (physicalAddress != null) {
+            physicalAddress += size;
+        }
+    }
+
+    private static boolean canChangeDisplacement(Node node) {
+        if (node instanceof PseudoOrg && ((PseudoOrg) node).kind != PseudoOrg.Kind.ORG) {
+            return true;
+        }
+        return node.getChildren().stream().anyMatch(EvaluateExprVisitor::canChangeDisplacement);
     }
 
     private void evalExpr(Node node) {
-        latestEval = node.eval(getCurrentAddress(), env);
+        latestEval = node.eval(logicalAddress, env);
         if (latestEval != null) {
             // Defensive copy: env may return the same Evaluated object for different references to the same label.
             // Without copying, setMaxValue on one reference (e.g. from CALL with sizeBytes=2) would mutate the
@@ -377,10 +425,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
             if (maxVal != null) {
                 latestEval.setMaxValue(maxVal);
             }
-            node.remove().ifPresent(p -> p.addChild(latestEval));
+            node.replaceWith(latestEval);
         } else {
             needMorePassThings.add(node);
         }
-        currentAddress += sizeBytes;
+        advanceAddresses(sizeBytes);
     }
 }

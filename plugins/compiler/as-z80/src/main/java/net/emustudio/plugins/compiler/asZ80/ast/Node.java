@@ -84,6 +84,14 @@ public abstract class Node {
     }
 
     public void exclude() {
+        replaceWith(children);
+    }
+
+    public void replaceWith(Node replacement) {
+        replaceWith(List.of(replacement));
+    }
+
+    private void replaceWith(List<Node> replacements) {
         Node parentNode = parent;
         if (parentNode == null) {
             return;
@@ -91,8 +99,8 @@ public abstract class Node {
         for (int index = 0; index < parentNode.children.size(); index++) {
             if (parentNode.children.get(index) == this) {
                 parentNode.children.remove(index);
-                parentNode.children.addAll(index, children);
-                children.forEach(child -> child.parent = parentNode);
+                parentNode.children.addAll(index, replacements);
+                replacements.forEach(child -> child.parent = parentNode);
                 parent = null;
                 return;
             }

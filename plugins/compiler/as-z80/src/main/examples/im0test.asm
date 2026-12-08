@@ -21,7 +21,6 @@ include 'include/putstr.inc'
 
 ; timer interrupt handler
 org 0xFC00
-lorg 0xFC00
 
   ld hl, i1
   call putstr

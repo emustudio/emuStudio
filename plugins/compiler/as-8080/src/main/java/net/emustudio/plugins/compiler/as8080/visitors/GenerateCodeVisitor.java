@@ -13,10 +13,12 @@ import net.emustudio.plugins.compiler.as8080.ast.instr.*;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoLabel;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoOrg;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.addressSpaceExceeded;
+import static net.emustudio.plugins.compiler.as8080.CompileError.unmatchedEnt;
 import static net.emustudio.plugins.compiler.as8080.CompileError.valueMustBePositive;
 import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBounds;
 
@@ -25,6 +27,8 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     private final IntelHEX hex;
     private final SourceCodeAnnotations annotations = new SourceCodeAnnotations();
+    private final List<String> warnings = new ArrayList<>();
+    private boolean displaced;
     private int logicalAddress;
     private int loadAddress;
     private int expectedBytes;
@@ -35,6 +39,10 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     public List<Entry> annotations(long pluginId) {
         return annotations.entries(pluginId);
+    }
+
+    public List<String> warnings() {
+        return List.copyOf(warnings);
     }
 
     @Override
@@ -116,17 +124,49 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoOrg node) {
+        switch (node.kind) {
+            case ENT:
+                if (!displaced) {
+                    error(unmatchedEnt(node));
+                } else {
+                    logicalAddress = loadAddress;
+                    displaced = false;
+                }
+                break;
+            case DISP:
+                if (displaced) {
+                    warn(node, "Nested DISP ignored");
+                } else {
+                    displaced = true;
+                    setOrigin(node);
+                }
+                break;
+            case ORG:
+                if (displaced) {
+                    warn(node, "ORG inside DISP changes only the logical address");
+                }
+                setOrigin(node);
+                break;
+        }
+    }
+
+    private void setOrigin(PseudoOrg node) {
         node.collectChild(Evaluated.class).ifPresent(value -> {
             int address = value.value;
             if (address < 0 || address >= ADDRESS_SPACE_SIZE) {
                 error(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
-            } else if (node.loadOrigin) {
+                return;
+            }
+            logicalAddress = address;
+            if (!displaced) {
                 loadAddress = address;
                 hex.setNextAddress(address);
-            } else {
-                logicalAddress = address;
             }
         });
+    }
+
+    private void warn(PseudoOrg node, String message) {
+        warnings.add(node.position + " " + message);
     }
 
     @Override

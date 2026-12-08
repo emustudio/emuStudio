@@ -5,7 +5,6 @@
 ; Assemble at 8000H and run from BASIC with: RANDOMIZE USR 32768
 
 org 8000H
-lorg 8000H
 
 start:
     ld a, 1                 ; blue border

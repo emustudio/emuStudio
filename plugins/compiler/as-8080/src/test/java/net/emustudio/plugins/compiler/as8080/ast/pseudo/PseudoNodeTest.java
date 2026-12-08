@@ -240,7 +240,7 @@ public class PseudoNodeTest {
 
     @Test
     public void testOrgCopy() {
-        PseudoOrg original = new PseudoOrg(POS, false);
+        PseudoOrg original = new PseudoOrg(POS);
         Node copy = original.copy();
         assertTrue(copy instanceof PseudoOrg);
     }

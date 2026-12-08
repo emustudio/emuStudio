@@ -306,9 +306,9 @@ public class PackagedAutomationTest {
     @Test
     public void altairPresetsInterruptWhenTheTransmitterIsEnabledWhileReady() throws Exception {
         writeSource("tx-ready-8080.asm", "lxi sp,0ff00h\nmvi a,31h\nei\nout 10h\nhlt\n"
-                + "org 38h\nlorg 38h\nxra a\nout 10h\nmvi a,'T'\nout 11h\nhlt\n");
+                + "org 38h\nxra a\nout 10h\nmvi a,'T'\nout 11h\nhlt\n");
         writeSource("tx-ready-z80.asm", "ld sp,0ff00h\nld a,31h\nim 1\nei\nout (10h),a\nhalt\n"
-                + "org 38h\nlorg 38h\nxor a\nout (10h),a\nld a,'T'\nout (11h),a\nhalt\n");
+                + "org 38h\nxor a\nout (10h),a\nld a,'T'\nout (11h),a\nhalt\n");
         Files.write(runDir.resolve("adm3A-terminal.in"), new byte[0]);
 
         normal("--computer-name", ALTAIR, "--input-file", "tx-ready-8080.asm",
@@ -422,7 +422,7 @@ public class PackagedAutomationTest {
     }
 
     private void checkBankedMemory() throws Exception {
-        writeSource("banks.asm", "org 0c000h\nlorg 0c000h\nld a,(9000h)\nout (11h),a\n"
+        writeSource("banks.asm", "org 0c000h\nld a,(9000h)\nout (11h),a\n"
                 + "ld a,12\nout (0feh),a\nld a,1\nout (0feh),a\nld a,(9000h)\nout (11h),a\nhalt\n");
         Files.write(runDir.resolve("bank0.bin"), new byte[]{0x12});
         Files.write(runDir.resolve("bank1.bin"), new byte[]{0x34});
@@ -589,7 +589,6 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("basic.rom"), rom1);
         writeSource("paging.asm", String.join("\n",
                 "org 8000h",
-                "lorg 8000h",
                 "di",
                 "ld sp,0b000h",
                 "ld a,(100h)",

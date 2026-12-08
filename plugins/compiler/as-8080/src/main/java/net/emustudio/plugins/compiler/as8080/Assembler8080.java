@@ -104,6 +104,7 @@ public class Assembler8080 extends AbstractCompiler {
 
         if (program.env().hasNoErrors()) {
             generator.visit(program);
+            generator.warnings().forEach(this::warning);
         }
 
         if (!program.env().hasNoErrors()) {
