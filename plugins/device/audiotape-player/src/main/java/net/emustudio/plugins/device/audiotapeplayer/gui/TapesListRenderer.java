@@ -6,7 +6,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Objects;
 
-import static net.emustudio.emulib.ui.Constants.*;
+import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 public class TapesListRenderer extends JLabel implements ListCellRenderer<String> {
 
@@ -19,11 +19,11 @@ public class TapesListRenderer extends JLabel implements ListCellRenderer<String
     @Override
     public Component getListCellRendererComponent(JList<? extends String> list, String value, int index, boolean isSelected, boolean cellHasFocus) {
         if (isSelected) {
-            setBackground(UIManager.getColor("List.selectionBackground"));
-            setForeground(UIManager.getColor("List.selectionForeground"));
+            setBackground(list.getSelectionBackground());
+            setForeground(list.getSelectionForeground());
         } else {
-            setBackground((index % 2 == 0) ? TABLE_COLOR_ROW_ODD : TABLE_COLOR_ROW_EVEN);
-            setForeground(Color.BLACK);
+            setBackground(list.getBackground());
+            setForeground(list.getForeground());
         }
         String val = Objects.requireNonNullElse(value, "");
         if (val.toLowerCase().endsWith(".tap") || val.toLowerCase().endsWith(".tzx")) {

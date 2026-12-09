@@ -92,6 +92,11 @@ public class Assembler8086 extends AbstractCompiler {
     }
 
     @Override
+    public List<FileType> getOutputFileTypes() {
+        return List.of(new FileType("Intel HEX", getOutputExtension()));
+    }
+
+    @Override
     public List<FileType> getSourceFileTypes() {
         return List.of(new FileType("Assembler source file", "asm"));
     }

@@ -7,6 +7,7 @@ import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -15,6 +16,7 @@ import java.util.List;
  */
 public class DataDS extends Node {
     private byte[] initializers = new byte[0];
+    private final BitSet relocations = new BitSet();
     private final List<SourceCodePosition> unknownEscapes = new ArrayList<>();
 
     public void addUnknownEscape(SourceCodePosition position) {
@@ -27,6 +29,18 @@ public class DataDS extends Node {
 
     public byte[] initializers() {
         return initializers;
+    }
+
+    public void relocateInitializer(int index) {
+        relocations.set(index);
+    }
+
+    public boolean hasRelocatableInitializers() {
+        return !relocations.isEmpty();
+    }
+
+    public boolean relocatesInitializer(int index) {
+        return relocations.get(index);
     }
 
     public void setInitializers(byte[] initializers) {

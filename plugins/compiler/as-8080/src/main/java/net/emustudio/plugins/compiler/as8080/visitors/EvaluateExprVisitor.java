@@ -121,7 +121,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         if (result == null) {
             unresolved.put(operand, operand);
         } else {
-            result = new Evaluated(operand.position, result.value, result.isAddress);
+            result = new Evaluated(operand.position, result.value, result.isAddress, result.relocation);
             node.replaceChild(operand, List.of(result));
         }
         return result;

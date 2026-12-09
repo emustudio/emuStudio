@@ -27,7 +27,11 @@ public class ExprUnary extends Node {
     @Override
     public Evaluated eval(Integer currentAddress, NameSpace env) {
         Evaluated childEval = getChild(0).eval(currentAddress, env);
-        return childEval != null ? new Evaluated(position, operation.apply(childEval.value)) : null;
+        if (childEval == null) {
+            return null;
+        }
+        return new Evaluated(position, operation.apply(childEval.value),
+                operation == UnaryOperator.ADD ? childEval.relocation : childEval.relocation.invariantOperation());
     }
 
     @Override
