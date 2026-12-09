@@ -163,12 +163,15 @@ final class SourceExports {
             try {
                 if (save.kind == SaveRequest.Kind.EMPTY) {
                     Files.write(path, new byte[0]);
-                } else if (save.kind == SaveRequest.Kind.BIN) {
-                    Files.write(path, image.range(start, length));
+                    return;
+                }
+                byte[] payload = image.range(start, length);
+                if (save.kind == SaveRequest.Kind.BIN) {
+                    Files.write(path, payload);
                 } else {
                     int flag = save.kind == SaveRequest.Kind.HEADLESS ? parameter2 : DATA_FLAG;
                     byte[] data = SpectrumTape.encodeTapBlock(save.kind.headerType, save.tapeName, parameter2,
-                            parameter3, flag, image.range(start, length));
+                            parameter3, flag, payload);
                     Files.write(path, data, CREATE, APPEND);
                 }
             } catch (IOException failure) {
