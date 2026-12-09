@@ -14,6 +14,7 @@ import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -47,7 +48,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    public void dialogUsesApplicationIconAtBothResolutions() {
+    public void dialogUsesApplicationIconAtBothResolutions() throws IOException {
         OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
 
         assertEquals(List.of(22, 44), onEdt(() -> dialog.getIconImages().stream()
@@ -56,7 +57,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void openButtonRequiresSelectedComputer() {
+    public void openButtonRequiresSelectedComputer() throws IOException {
         Dialogs dialogs = mock(Dialogs.class);
         Consumer<ComputerConfig> selectComputer = mock(Consumer.class);
         OpenComputerDialog dialog = createDialog(dialogs, selectComputer);
@@ -83,7 +84,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
                     UIManager.setLookAndFeel(theme);
                     AppSettings settings = new AppSettings(Config.inMemory(), false);
                     OpenComputerDialog dialog = new OpenComputerDialog(settings, mock(Dialogs.class),
-                            mock(Consumer.class), gui);
+                            mock(Consumer.class), gui, List.of());
                     try {
                         JButton button = dialog.getRootPane().getDefaultButton();
                         var style = (FlatStylingSupport.StyleableUI) button.getUI();
@@ -113,7 +114,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void exitButtonClosesDialog() {
+    public void exitButtonClosesDialog() throws IOException {
         OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
 
         showDialog(dialog);
@@ -123,7 +124,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void tallWindowsGiveConfigurationMoreOfThePreviewHeight() throws InterruptedException {
+    public void tallWindowsGiveConfigurationMoreOfThePreviewHeight() throws IOException, InterruptedException {
         for (Dimension size : List.of(new Dimension(900, 650), new Dimension(1400, 1600))) {
             OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
             showDialog(dialog);
@@ -186,7 +187,7 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
     }
 
     @Test
-    public void configurationIsBelowSchemaWithMovableDivider() {
+    public void configurationIsBelowSchemaWithMovableDivider() throws IOException {
         OpenComputerDialog dialog = createDialog(mock(Dialogs.class), mock(Consumer.class));
         showDialog(dialog);
 
@@ -322,10 +323,11 @@ public class OpenComputerDialogTest extends AbstractSwingTest {
         assertEquals(value, onEdt(() -> table.getValueAt(row, 1)));
     }
 
-    private OpenComputerDialog createDialog(Dialogs dialogs, Consumer<ComputerConfig> selectComputer) {
+    private OpenComputerDialog createDialog(Dialogs dialogs, Consumer<ComputerConfig> selectComputer) throws IOException {
         AppSettings appSettings = new AppSettings(Config.inMemory(), false);
+        List<ComputerConfig> configurations = ConfigFiles.loadConfigurations();
         return onEdt(() -> {
-            OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, selectComputer, new EmuStudioGui());
+            OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, selectComputer, new EmuStudioGui(), configurations);
             dialog.setModal(false);
             return dialog;
         });

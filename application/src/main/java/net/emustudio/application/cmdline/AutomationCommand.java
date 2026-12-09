@@ -8,6 +8,7 @@ import net.emustudio.application.gui.dialogs.AutoDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.framework.DialogsNoGui;
+import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
@@ -79,8 +80,7 @@ public class AutomationCommand implements Callable<Integer> {
             AppSettings appConfig = AppSettings.load(this.gui);
             EmuStudioGui gui = null;
             if (this.gui) {
-                gui = new EmuStudioGui();
-                gui.initialize(appConfig);
+                gui = Utils.initializeGui(appConfig);
                 guiDialogs = new DialogsGui(gui);
                 dialogs = guiDialogs;
             }
@@ -126,14 +126,15 @@ public class AutomationCommand implements Callable<Integer> {
                 );
                 splash.ifPresent(Window::dispose);
                 if (this.gui) {
-                    AutoDialog progress = new AutoDialog(automation::cancel, gui);
+                    EmuStudioGui framework = gui;
+                    AutoDialog progress = SwingEdt.call(() -> new AutoDialog(automation::cancel, framework));
                     automation.setProgressListener((action, enableStop) ->
                             EventQueue.invokeLater(() -> progress.setAction(action, enableStop)));
                     try {
-                        progress.setVisible(true);
+                        SwingEdt.run(() -> progress.setVisible(true));
                         automation.run();
                     } finally {
-                        progress.dispose();
+                        SwingEdt.run(progress::dispose);
                     }
                 } else {
                     runHeadless(automation);
@@ -143,7 +144,7 @@ public class AutomationCommand implements Callable<Integer> {
                 splash.ifPresent(Window::dispose);
                 if (this.gui) {
                     // All automation dialogs use Swing's shared owner when opened without a parent.
-                    EventQueue.invokeAndWait(() -> JOptionPane.getRootFrame().dispose());
+                    SwingEdt.run(() -> JOptionPane.getRootFrame().dispose());
                 }
             }
             return 0;

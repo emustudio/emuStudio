@@ -27,7 +27,6 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,7 +45,6 @@ public class OpenComputerDialog extends DialogBase {
     private final ConfigurationsListModel configurationsModel;
     private final SchemaPreviewPanel preview;
     private final AppSettings appSettings;
-    private final Dialogs dialogs;
     private final EmuStudioGui gui;
 
     private final AddNewComputerAction addNewComputerAction;
@@ -59,11 +57,12 @@ public class OpenComputerDialog extends DialogBase {
     private final JList<ComputerConfig> lstConfig = new JList<>();
     private JPanel configurationPanel;
 
-    public OpenComputerDialog(AppSettings appSettings, Dialogs dialogs, Consumer<ComputerConfig> selectComputer, EmuStudioGui gui) {
+    public OpenComputerDialog(AppSettings appSettings, Dialogs dialogs, Consumer<ComputerConfig> selectComputer,
+                              EmuStudioGui gui, List<ComputerConfig> configurations) {
         super((java.awt.Frame) null, "emuStudio - Open virtual computer", true);
-        this.configurationsModel = new ConfigurationsListModel();
+        this.configurationsModel = new ConfigurationsListModel(configurations);
         this.appSettings = Objects.requireNonNull(appSettings);
-        this.dialogs = Objects.requireNonNull(dialogs);
+        Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
         gui.setWindowIcon(this);
         this.preview = new SchemaPreviewPanel(null, dialogs);
@@ -277,15 +276,10 @@ public class OpenComputerDialog extends DialogBase {
 
 
     private class ConfigurationsListModel extends AbstractListModel<ComputerConfig> {
-        private List<ComputerConfig> computerConfigs = Collections.emptyList();
+        private List<ComputerConfig> computerConfigs;
 
-        ConfigurationsListModel() {
-            try {
-                computerConfigs = loadConfigurations();
-            } catch (IOException e) {
-                LOGGER.error("Could not load computer configurations", e);
-                dialogs.showError("Could not load computer configurations. Please consult log file for details.", "Error");
-            }
+        ConfigurationsListModel(List<ComputerConfig> configurations) {
+            computerConfigs = List.copyOf(configurations);
         }
 
         @Override

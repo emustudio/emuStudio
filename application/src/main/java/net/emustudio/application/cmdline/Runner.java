@@ -154,8 +154,7 @@ public class Runner implements Callable<Integer> {
                 System.setProperty("sun.java2d.xrender", "false");
             }
             AppSettings appConfig = AppSettings.load(true);
-            EmuStudioGui gui = new EmuStudioGui();
-            gui.initialize(appConfig);
+            EmuStudioGui gui = Utils.initializeGui(appConfig);
             DialogsGui dialogs = new DialogsGui(gui);
             Optional<ComputerConfig> computerConfigOpt = hasComputerSelection() ?
                     loadConfiguration() :

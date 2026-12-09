@@ -15,13 +15,11 @@ import javax.swing.border.BevelBorder;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
-import java.io.IOException;
 
 final class DisplayWindow extends DialogBase {
     private static final ImageIcon VOLUME_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/volume.png", DisplayWindow.class);
     private static final ImageIcon RECORD_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/record.png", DisplayWindow.class);
     private static final ImageIcon STOP_ICON = GUI.loadIcon("/net/emustudio/plugins/device/spaceinvaders/icons/stop.png", DisplayWindow.class);
-    private static final System.Logger LOGGER = System.getLogger(DisplayWindow.class.getName());
     private static final int FRAME_RATE = 60;
     private static final int AUDIO_FRAMES_PER_VIDEO_FRAME = DeviceImpl.SOUND_SAMPLE_RATE / FRAME_RATE;
     private final DisplayPanel display;
@@ -131,15 +129,9 @@ final class DisplayWindow extends DialogBase {
     }
 
     private void startRecording() {
-        try {
-            // Encode game pixels; scaling the window adds no detail and makes H.264 much slower.
-            recordingSession = new RecordingSession(DisplayPanel.WIDTH, DisplayPanel.HEIGHT,
-                    1, FRAME_RATE, DeviceImpl.SOUND_SAMPLE_RATE);
-            recordingControls.recordingStarted();
-        } catch (IOException e) {
-            LOGGER.log(System.Logger.Level.ERROR, "Could not start Space Invaders recording", e);
-            dialogs.showError("Could not start recording. Please see log file for details.", "Recording");
-        }
+        // Encode game pixels; scaling the window adds no detail and makes H.264 much slower.
+        recordingControls.start(() -> new RecordingSession(DisplayPanel.WIDTH, DisplayPanel.HEIGHT,
+                1, FRAME_RATE, DeviceImpl.SOUND_SAMPLE_RATE), session -> recordingSession = session);
     }
 
     private void stopRecording(boolean saveToFile) {
@@ -157,6 +149,7 @@ final class DisplayWindow extends DialogBase {
             SwingUtilities.invokeLater(this::dispose);
             return;
         }
+        recordingControls.discardPendingStart();
         stopRecording(false);
         super.dispose();
     }
