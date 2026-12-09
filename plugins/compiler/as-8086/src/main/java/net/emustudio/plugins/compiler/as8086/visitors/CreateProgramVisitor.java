@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
+import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.upper;
 
 /**
@@ -30,16 +31,8 @@ import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.u
  * {@code .MODEL TINY} select the assembler's fixed target and add no nodes.
  */
 public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
-    private final CreateExprVisitor expressions;
+    private final CreateExprVisitor expressions = new CreateExprVisitor();
     private Program program;
-
-    /**
-     * Creates a visitor for one source file.
-     * @param file source name to attach to diagnostics and debugger mappings
-     */
-    public CreateProgramVisitor(String file) {
-        expressions = new CreateExprVisitor(file);
-    }
 
     /**
      * Builds a translation unit from the expanded source lines through the first {@code END} directive.
@@ -49,7 +42,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
      * @return the completed program AST
      */
     public Program createProgram(Token firstToken, List<LineContext> lines) {
-        program = new Program(expressions.position(firstToken));
+        program = new Program(position(firstToken));
         for (LineContext line : lines) {
             for (LabelContext label : line.label()) visit(label);
             if (line.statement() != null) {
@@ -79,7 +72,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
      */
     @Override
     public Program visitStatement(StatementContext context) {
-        SourceCodePosition position = expressions.position(context.start);
+        SourceCodePosition position = position(context.start);
         if (context.ORG() != null) {
             program.statements.add(new Directive.Origin(position, expressions.visit(context.expression())));
         } else if (context.EQU() != null) {
@@ -87,6 +80,12 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
         } else if (context.END() != null) {
             Expression entry = context.expression() == null ? null : expressions.visit(context.expression());
             program.statements.add(new Directive.End(position, entry));
+        } else if (context.CODE() != null || context.DATA() != null) {
+            program.statements.add(new Directive.Section(position, context.CODE() != null));
+        } else if (context.EVEN() != null) {
+            program.statements.add(new Directive.Even(position));
+        } else if (context.ERRNZ() != null) {
+            program.statements.add(new Directive.AssertZero(position, expressions.visit(context.expression())));
         } else if (context.dataWidth() != null) {
             int width = width(context.dataWidth().getText());
             if (context.ID() != null) declare(context.ID(), width, null);
@@ -106,13 +105,13 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     @Override
     public Program visitInstruction(InstructionContext context) {
         String prefix = context.PREFIX() == null ? "" : upper(context.PREFIX().getText());
-        program.statements.add(new Instruction(expressions.position(context.start), upper(context.mnemonic().getText()),
+        program.statements.add(new Instruction(position(context.start), upper(context.mnemonic().getText()),
                 prefix, context.operand().stream().map(this::operand).collect(Collectors.toList())));
         return program;
     }
 
     private void declare(TerminalNode name, int width, Expression constant) {
-        program.statements.add(new Declaration(expressions.position(name.getSymbol()), name.getText(), width, constant));
+        program.statements.add(new Declaration(position(name.getSymbol()), name.getText(), width, constant));
     }
 
     private Directive.Initializer initializer(InitializerContext context) {
@@ -127,7 +126,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
         Register segment = context.SEGREG() == null ? null : register(context.SEGREG().getText());
         if (context.register() != null) {
             if (width != 0 || segment != null) {
-                throw new CompileException(expressions.position(context.start), "Register cannot have a size or segment override");
+                throw new CompileException(position(context.start), "Register cannot have a size or segment override");
             }
             return new Operand(width, distance, null, register(context.register().getText()), null, null, null);
         }
@@ -148,7 +147,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
                 operator = child.getText();
             } else {
                 AddressTermContext term = (AddressTermContext) child;
-                SourceCodePosition position = expressions.position(term.start);
+                SourceCodePosition position = position(term.start);
                 if (term.register() != null) {
                     if (operator.equals("-")) throw new CompileException(position, "Cannot subtract an address register");
                     registers.add(register(term.register().getText()));
@@ -162,7 +161,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
                 }
             }
         }
-        if (displacement == null) displacement = new Expression.NumberLiteral(expressions.position(context.start), 0);
+        if (displacement == null) displacement = new Expression.NumberLiteral(position(context.start), 0);
         registers.sort(Register::compareTo);
         return new Operand(width, distance, segment, null, displacement, null, registers);
     }

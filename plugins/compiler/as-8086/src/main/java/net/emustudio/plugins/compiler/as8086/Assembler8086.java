@@ -10,16 +10,14 @@ import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.compiler.as8086.ast.Program;
 import net.emustudio.plugins.compiler.as8086.visitors.CheckDeclarationsVisitor;
 import net.emustudio.plugins.compiler.as8086.visitors.CreateProgramVisitor;
+import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor;
 import net.emustudio.plugins.compiler.as8086.visitors.ExpandMacrosVisitor;
 import net.emustudio.plugins.compiler.as8086.visitors.GenerateCodeVisitor;
 import net.emustudio.plugins.compiler.as8086.visitors.SourceCodeAnnotationsVisitor;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -59,20 +57,15 @@ public class Assembler8086 extends AbstractCompiler {
     }
 
     @Override
-    protected void compile(Path inputPath, Path outputPath) throws IOException {
-        String file = inputPath.toString();
-        ParserErrorListener errors = new ParserErrorListener(file);
-        As8086Lexer lexer = new As8086Lexer(CharStreams.fromString(readSource(inputPath), file));
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(errors);
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
-        As8086Parser parser = new As8086Parser(tokens);
-        parser.removeErrorListeners();
-        parser.addErrorListener(errors);
+    public List<IncludeReference> findIncludes(Path sourceFile, String text) {
+        return SourceAnalysis.findIncludes(sourceFile, text);
+    }
 
-        As8086Parser.ProgramContext parsed = parser.program();
-        ExpandMacrosVisitor macros = new ExpandMacrosVisitor(file, tokens);
-        Program program = new CreateProgramVisitor(file).createProgram(parsed.start, macros.expand(parsed));
+    @Override
+    protected void compile(Path inputPath, Path outputPath) throws IOException {
+        ExpandIncludesVisitor.SourceProgram source = new ExpandIncludesVisitor(this::readSource).expand(inputPath);
+        ExpandMacrosVisitor macros = new ExpandMacrosVisitor();
+        Program program = new CreateProgramVisitor().createProgram(source.firstToken, macros.expand(source));
         CheckDeclarationsVisitor declarations = new CheckDeclarationsVisitor(macros.names());
         program.accept(declarations);
         IntelHEX hex = new IntelHEX();
