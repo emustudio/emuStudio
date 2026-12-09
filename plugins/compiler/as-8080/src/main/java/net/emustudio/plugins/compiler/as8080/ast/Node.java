@@ -152,9 +152,8 @@ public abstract class Node {
 
     public Node copy() {
         Node copied = mkCopy();
-        if (maxValue != null) {
-            copied.setMaxValue(maxValue);
-        }
+        copied.maxValue = maxValue;
+        copied.sizeBytes = sizeBytes;
         for (Node child : children) {
             copied.addChild(child.copy());
         }

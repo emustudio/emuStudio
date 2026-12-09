@@ -8,11 +8,13 @@ import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public final class DataIncbin extends Node {
     public final String filename;
+    public final boolean angle;
     private byte[] bytes;
 
-    public DataIncbin(SourceCodePosition position, String filename) {
+    public DataIncbin(SourceCodePosition position, String filename, boolean angle) {
         super(position);
         this.filename = filename;
+        this.angle = angle;
     }
 
     public byte[] bytes() {
@@ -30,7 +32,7 @@ public final class DataIncbin extends Node {
 
     @Override
     protected Node mkCopy() {
-        DataIncbin copy = new DataIncbin(position, filename);
+        DataIncbin copy = new DataIncbin(position, filename, angle);
         copy.bytes = bytes;
         return copy;
     }

@@ -57,10 +57,6 @@ public class NodeVisitor {
         visitChildren(node);
     }
 
-    public void visit(ExprRepeatIndex node) {
-        visitChildren(node);
-    }
-
     public void visit(DataDB node) {
         visitChildren(node);
     }

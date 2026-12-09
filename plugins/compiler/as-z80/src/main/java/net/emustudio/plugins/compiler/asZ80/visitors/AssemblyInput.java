@@ -1,0 +1,72 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.compiler.asZ80.visitors;
+
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.IncludePaths;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.List;
+
+final class AssemblyInput {
+    private final List<Path> includePaths;
+
+    AssemblyInput(List<Path> includePaths) {
+        this.includePaths = List.copyOf(includePaths);
+    }
+
+    Path resolve(Path sourcePath, String filename, boolean angle) {
+        Path requested = Path.of(filename);
+        Path containing = IncludePaths.resolve(sourcePath, filename);
+        if (requested.isAbsolute() || (!angle && Files.isRegularFile(containing))) {
+            return containing;
+        }
+        for (int index = includePaths.size() - 1; index >= 0; index--) {
+            Path candidate = includePaths.get(index).resolve(requested);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+        return containing;
+    }
+
+    byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length, Integer address) {
+        try (SeekableByteChannel input = Files.newByteChannel(resolve(sourcePath, node.filename, node.angle))) {
+            long fileSize = input.size();
+            long first = offset < 0 ? fileSize + offset : offset;
+            long last = length == null || length == Integer.MAX_VALUE ? fileSize
+                    : (length < 0 ? fileSize + length : Math.addExact(first, length));
+            if (first < 0 || last < first || last > fileSize) {
+                throw new CompileException(node.position, "Invalid binary slice: " + node.filename);
+            }
+            long size = last - first;
+            if (size == 0) {
+                return new byte[0];
+            }
+            if (address == null) {
+                return null;
+            }
+            if (address < 0 || size > 0x10000L - address) {
+                throw new CompileException(node.position, "Emission exceeds address 0xFFFF");
+            }
+            ByteBuffer bytes = ByteBuffer.allocate((int) size);
+            input.position(first);
+            while (bytes.hasRemaining()) {
+                if (input.read(bytes) < 0) {
+                    throw new IOException("unexpected end of file");
+                }
+            }
+            return bytes.array();
+        } catch (ArithmeticException e) {
+            throw new CompileException(node.position, "Invalid binary slice: " + node.filename, e);
+        } catch (IOException | InvalidPathException e) {
+            throw new CompileException(node.position, "Could not read file: " + node.filename + " (" + e.getMessage() + ")", e);
+        }
+    }
+}

@@ -9,7 +9,7 @@ import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Lexer.*;
 
 public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
-    public static final int[] tokenMap = new int[AsZ80Lexer.EOL + 1];
+    public static final int[] tokenMap = new int[AsZ80Lexer.VOCABULARY.getMaxTokenType() + 1];
 
     static {
         tokenMap[COMMENT] = Token.COMMENT;
@@ -115,7 +115,10 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[PREP_INCBIN] = Token.PREPROCESSOR;
         tokenMap[PREP_REPEAT] = Token.BLOCK_START;
         tokenMap[PREP_ENDREP] = Token.BLOCK_END;
-        tokenMap[LIT_REPEAT_INDEX] = Token.LITERAL;
+        tokenMap[BINARY_QUOTED] = Token.LITERAL;
+        tokenMap[BINARY_ANGLE] = Token.LITERAL;
+        tokenMap[BINARY_BARE] = Token.LITERAL;
+        tokenMap[BINARY_WS] = Token.WHITESPACE;
         tokenMap[PREP_ADDR] = Token.PREPROCESSOR;
         tokenMap[PREP_END] = Token.PREPROCESSOR;
 
@@ -150,6 +153,9 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[OP_MULTIPLY] = Token.OPERATOR;
         tokenMap[OP_DIVIDE] = Token.OPERATOR;
         tokenMap[OP_EQUAL] = Token.OPERATOR;
+        tokenMap[OP_EQUAL_2] = Token.OPERATOR;
+        tokenMap[OP_CONCAT] = Token.OPERATOR;
+        tokenMap[OP_NOT_EQUAL] = Token.OPERATOR;
         tokenMap[OP_MOD] = Token.OPERATOR;
         tokenMap[OP_MOD_2] = Token.OPERATOR;
         tokenMap[OP_SHR] = Token.OPERATOR;
@@ -171,6 +177,8 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[LIT_HEXNUMBER_2] = Token.LITERAL;
         tokenMap[LIT_OCTNUMBER] = Token.LITERAL;
         tokenMap[LIT_BINNUMBER] = Token.LITERAL;
+        tokenMap[LIT_DS_STRING_1] = Token.LITERAL;
+        tokenMap[LIT_DS_STRING_2] = Token.LITERAL;
         tokenMap[LIT_STRING_1] = Token.LITERAL;
         tokenMap[LIT_STRING_2] = Token.LITERAL;
 

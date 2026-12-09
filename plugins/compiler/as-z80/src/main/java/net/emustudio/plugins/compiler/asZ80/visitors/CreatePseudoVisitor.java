@@ -9,11 +9,10 @@ import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.Objects;
-
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.parseLitString;
 
 public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
     private final String sourceFileName;
@@ -104,14 +103,22 @@ public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
 
     @Override
     public Node visitPseudoAssert(PseudoAssertContext ctx) {
-        String message = ctx.message == null ? "Assertion failed" : parseLitString(ctx.message);
+        String message = "Assertion failed";
+        if (ctx.comma != null) {
+            String detail = ctx.comma.getInputStream().getText(
+                    Interval.of(ctx.comma.getStopIndex() + 1, ctx.getStop().getStopIndex())).strip();
+            if (!detail.isEmpty()) {
+                message += ": " + detail;
+            }
+        }
         return new PseudoAssert(Node.positionFromToken(sourceFileName, ctx.getStart()), message)
                 .addChild(exprVisitor().visit(ctx.expr));
     }
 
     @Override
     public Node visitPseudoRepeat(PseudoRepeatContext ctx) {
-        PseudoRepeat repeat = new PseudoRepeat(Node.positionFromToken(sourceFileName, ctx.getStart()));
+        PseudoRepeat repeat = new PseudoRepeat(Node.positionFromToken(sourceFileName, ctx.getStart()),
+                ctx.counter == null ? null : ctx.counter.getText());
         repeat.addChild(exprVisitor().visit(ctx.count));
         CreateLineVisitor visitor = lineVisitor();
         for (RLineContext line : ctx.rLine()) {

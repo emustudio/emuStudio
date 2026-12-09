@@ -10,14 +10,38 @@ public class NameSpace {
     private final List<CompileError> errors = new ArrayList<>();
     private final Map<String, Evaluated> definitions = new HashMap<>();
 
-    private Integer repeatIndex;
+    private final Map<String, Evaluated> previousDefinitions;
+    private final Map<String, Evaluated> forwardReads = new HashMap<>();
+    private final Deque<Map<String, Evaluated>> arguments = new ArrayDeque<>();
 
-    public Integer getRepeatIndex() {
-        return repeatIndex;
+    public NameSpace() {
+        this(Map.of());
     }
 
-    public void setRepeatIndex(Integer repeatIndex) {
-        this.repeatIndex = repeatIndex;
+    public NameSpace(Map<String, Evaluated> previousDefinitions) {
+        this.previousDefinitions = previousDefinitions;
+    }
+
+    public void pushArguments(Map<String, Evaluated> scope) {
+        arguments.push(scope);
+    }
+
+    public void popArguments() {
+        arguments.pop();
+    }
+
+    public boolean isDefined(String id) {
+        return definitions.containsKey(id) || arguments.stream().anyMatch(scope -> scope.containsKey(id));
+    }
+
+    public boolean forwardValuesChanged(Map<String, Evaluated> newDefinitions) {
+        return forwardReads.entrySet().stream().anyMatch(entry ->
+                !sameValue(entry.getValue(), newDefinitions.get(entry.getKey())));
+    }
+
+    private static boolean sameValue(Evaluated previous, Evaluated current) {
+        return previous == current || (previous != null && current != null
+                && previous.value == current.value && previous.isAddress == current.isAddress);
     }
 
     public void error(CompileError error) {
@@ -41,7 +65,17 @@ public class NameSpace {
     }
 
     public Evaluated get(String id) {
-        return definitions.get(id);
+        for (Map<String, Evaluated> scope : arguments) {
+            if (scope.containsKey(id)) {
+                return scope.get(id);
+            }
+        }
+        if (definitions.containsKey(id)) {
+            return definitions.get(id);
+        }
+        Evaluated forward = previousDefinitions.get(id);
+        forwardReads.put(id, forward);
+        return forward;
     }
 
     public List<CompileError> getErrors() {

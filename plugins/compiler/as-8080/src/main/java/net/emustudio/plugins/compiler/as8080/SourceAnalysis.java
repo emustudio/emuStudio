@@ -87,6 +87,12 @@ final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
     }
 
     @Override
+    public Void visitPseudoRepeat(PseudoRepeatContext ctx) {
+        define(ctx.counter);
+        return visitChildren(ctx);
+    }
+
+    @Override
     public Void visitPseudoInclude(PseudoIncludeContext ctx) {
         if (ctx.filename == null || ctx.filename.getTokenIndex() < 0) return null;
         String text = ctx.filename.getText();

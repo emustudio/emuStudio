@@ -6,10 +6,32 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Reserves a byte count and accepts an optional one-byte fill.
  */
 public class DataDS extends Node {
+    private byte[] initializers = new byte[0];
+    private final List<SourceCodePosition> unknownEscapes = new ArrayList<>();
+
+    public void addUnknownEscape(SourceCodePosition position) {
+        unknownEscapes.add(position);
+    }
+
+    public List<SourceCodePosition> unknownEscapes() {
+        return List.copyOf(unknownEscapes);
+    }
+
+    public byte[] initializers() {
+        return initializers;
+    }
+
+    public void setInitializers(byte[] initializers) {
+        this.initializers = initializers;
+    }
+
 
     public DataDS(SourceCodePosition position) {
         super(position);
@@ -22,6 +44,8 @@ public class DataDS extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new DataDS(position);
+        DataDS copy = new DataDS(position);
+        copy.unknownEscapes.addAll(unknownEscapes);
+        return copy;
     }
 }

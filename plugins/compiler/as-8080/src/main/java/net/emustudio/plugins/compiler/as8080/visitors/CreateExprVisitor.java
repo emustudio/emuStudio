@@ -84,11 +84,6 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
     }
 
     @Override
-    public Node visitExprRepeatIndex(As8080Parser.ExprRepeatIndexContext ctx) {
-        return new ExprRepeatIndex(Node.positionFromToken(sourceFileName, ctx.getStart()));
-    }
-
-    @Override
     public Node visitExprCurrentAddress(As8080Parser.ExprCurrentAddressContext ctx) {
         Token start = ctx.getStart();
         return new ExprCurrentAddress(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
@@ -136,6 +131,9 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
             case As8080Parser.OP_SHR:
             case As8080Parser.OP_SHR_2:
                 return InfixOperator.SHR;
+            case As8080Parser.OP_NOT_EQUAL:
+                return InfixOperator.NOT_EQUAL;
+            case As8080Parser.OP_EQUAL_2:
             case As8080Parser.OP_EQUAL:
                 return InfixOperator.EQUAL;
             case As8080Parser.OP_LT:

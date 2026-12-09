@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.e2e;
 
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
@@ -23,48 +24,70 @@ import static org.junit.Assert.*;
 
 public class AssemblerDirectivesTest extends AbstractCompilerTest {
     private final List<CompilerMessage> errors = new ArrayList<>();
+    private final List<String> warnings = new ArrayList<>();
+    private final List<Path> reads = new ArrayList<>();
 
     @Before
-    public void captureErrors() {
-        compiler.addCompilerListener(message -> {
-            if (message.getType() == CompilerMessage.Type.ERROR) {
-                errors.add(message);
+    public void captureCompilation() {
+        compiler.addCompilerListener(new CompilerListener() {
+            @Override
+            public void onMessage(CompilerMessage message) {
+                if (message.getType() == CompilerMessage.Type.ERROR) {
+                    errors.add(message);
+                } else if (message.getType() == CompilerMessage.Type.WARNING) {
+                    warnings.add(message.getMessage());
+                }
+            }
+
+            @Override
+            public void onSourceRead(Path path, String text) {
+                reads.add(path);
             }
         });
     }
 
     @Test
-    public void resolvedAssertionsAcceptAnyNonzeroValueAndEmitNothing() throws IOException {
-        String source = lines("assert -7", "assert later = 1", "db 0FFh", "later: nop", "end");
+    public void matchesTheReferenceDirectivesFixture() throws IOException {
+        Path input = folder.newFile("directives.asm").toPath();
+        Files.write(input.resolveSibling("payload.bin"), new byte[]{9, 0x4F, 0x4B, 8});
+        String source = lines("org 23", ".align", ".block 5, \"AB\", -1", ".rept 3, item",
+                "db item", ".endr", "db item", ".incbin \"payload.bin\",1,-1",
+                ".assert 1 == 1, any punctuation: assert -7,");
 
-        NavigableMap<Integer, Byte> code = assemble(source);
+        NavigableMap<Integer, Byte> code = assemble(input, source);
 
-        assertEquals(List.of(255, 0), unsignedBytes(code));
-        assertEquals(3, annotations.at(0).get(0).source.line);
+        assertEquals(Integer.valueOf(23), code.firstKey());
+        assertEquals(List.of(0, 65, 66, 255, 255, 255, 0, 1, 2, 2, 79, 75), unsignedBytes(code));
+        assertEquals(2, annotations.at(23).get(0).source.line);
+        assertEquals(3, annotations.at(28).get(0).source.line);
+        assertEquals(8, annotations.at(34).get(0).source.line);
     }
 
     @Test
-    public void failedAssertionUsesItsMessageAndPosition() throws IOException {
+    public void assertionKeepsUnrestrictedTextAndItsSourceCoordinates() throws IOException {
         Path input = folder.newFile("assertions.asm").toPath();
-        String source = lines("db 1", "  assert $ = 0, \"Unexpected address\"");
+        String source = lines("db 1", "  assert $ == 0, your \"error: detail\" here && why? ; comment");
 
         CompilerMessage error = failAssembly(input, source);
 
-        assertEquals("Unexpected address", error.getMessage());
-        assertEquals(input.toString(), error.getPosition().orElseThrow().fileName);
-        assertEquals(2, error.getPosition().orElseThrow().line);
-        assertEquals(2, error.getPosition().orElseThrow().column);
+        assertEquals("Assertion failed: your \"error: detail\" here && why?", error.getMessage());
+        SourceCodePosition position = error.getPosition().orElseThrow();
+        assertEquals(input.toString(), position.fileName);
+        assertEquals(2, position.line);
+        assertEquals(2, position.column);
     }
 
     @Test
-    public void failedAssertionHasADefaultMessage() throws IOException {
-        CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("assert 0"));
+    public void assertionsUseForwardValuesAndStopTheirTextAtStatementSeparators() throws IOException {
+        String source = lines("assert later == 1,: db 0xff", "later: nop", "assert -1, # free text: db 0x42");
 
-        assertEquals("Assertion failed", error.getMessage());
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(255, 0, 66), unsignedBytes(code));
     }
 
     @Test
-    public void unresolvedAssertionReportsTheExpression() throws IOException {
+    public void undefinedAssertionReportsTheExpression() throws IOException {
         CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("  assert missing"));
 
         assertTrue(error.getMessage(), error.getMessage().contains("Ambiguous expression"));
@@ -72,62 +95,117 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void alignmentAndStorageFillTheirExactRanges() throws IOException {
-        String source = lines("org 23", "align 10, 0xAA", "align 10, 0xBB",
-                "ds 3, -1", "ds 2", "align 8", "ds 1, 'X'", "db 0x17");
+    public void alignmentRejectsInvalidBoundariesAndSignedFill() throws IOException {
+        for (String statement : List.of("align 0", "align -3", "align 10", "align 65536", "align 4,-1", "align 4,256")) {
+            CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("org 1", statement));
 
-        NavigableMap<Integer, Byte> code = assemble(source);
-
-        assertEquals(Integer.valueOf(23), code.firstKey());
-        assertEquals(List.of(170, 170, 170, 170, 170, 170, 170, 255, 255, 255,
-                0, 0, 0, 0, 0, 0, 0, 88, 23), unsignedBytes(code));
-        assertEquals(2, annotations.at(29).get(0).source.line);
-        assertEquals(4, annotations.at(30).get(0).source.line);
-        assertEquals(6, annotations.at(39).get(0).source.line);
-    }
-
-    @Test
-    public void invalidBoundarySizeAndFillAreSourceErrors() throws IOException {
-        Map<String, String> invalidStatements = Map.of(
-                "align 0", "positive", "align -3", "positive", "ds -1", "nonnegative",
-                "ds 1, -129", "out of bounds", "align 3, 256", "out of bounds",
-                "ds 1, 'Ā'", "out of bounds", "align 3, 'AB'", "single byte", "ds 1, ''", "single byte");
-
-        for (Map.Entry<String, String> statement : invalidStatements.entrySet()) {
-            CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("org 1", statement.getKey()));
-
-            assertTrue(statement.getKey() + " produced " + error, error.getMessage().contains(statement.getValue()));
+            assertTrue(statement + " produced " + error, error.getMessage().contains("ALIGN"));
             assertEquals(2, error.getPosition().orElseThrow().line);
         }
     }
 
     @Test
-    public void incbinUsesTheContainingSourceFileAndPreservesRawBytes() throws IOException {
+    public void storageUsesItsEntryAddressAndRepeatsTheLastByte() throws IOException {
+        String source = lines("org 5", ".defs 4, $, $", "ds 5, \"AB\"", "block 2, -256", "db 7");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(5, 5, 5, 5, 65, 66, 66, 66, 66, 0, 0, 7), unsignedBytes(code));
+        assertTrue(warnings.toString(), warnings.isEmpty());
+    }
+
+    @Test
+    public void storageStringsSupportEscapesTerminatorsAndConcatenation() throws IOException {
+        String source = lines("ds 4,\"\\n\"", "ds 4,'a''b'", "ds 5,\"AB\"C", "ds 5,\"A\" .. \"B\"Z");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(10, 10, 10, 10, 97, 39, 98, 98, 65, 194, 194, 194, 194, 65, 66, 0, 0, 0),
+                unsignedBytes(code));
+    }
+
+    @Test
+    public void storageRejectsMoreThan256InitializerBytes() throws IOException {
+        String source = lines("ds 257,\"" + "A".repeat(257) + "\"");
+
+        CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
+
+        assertTrue(error.getMessage(), error.getMessage().contains("Over 256 initializer bytes"));
+    }
+
+    @Test
+    public void storageTruncatesWithWarningsAndPermitsBackwardMovement() throws IOException {
+        String source = lines("org 5", "ds 2, 256, -257, 12", "ds -1", "db 0x44");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(0, 68), unsignedBytes(code));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("truncated to 8 bits")));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("Initializer bytes exceed BLOCK size")));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("Negative BLOCK moves PC backwards")));
+        assertEquals(4, annotations.at(6).get(0).source.line);
+    }
+
+    @Test
+    public void binaryAliasesUseSlicingAndResolveRelativeToTheNestedSource() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
         Path first = Files.createDirectory(input.resolveSibling("one")).resolve("part.inc");
         Path second = Files.createDirectory(first.resolveSibling("two")).resolve("data.inc");
         Files.writeString(first, lines("include \"two/data.inc\""));
-        Files.writeString(second, lines("incbin \"bytes.bin\""));
+        Files.writeString(second, lines("binary \"bytes.bin\",1,-1", "insert bytes.bin ,-1,1", "incbin 'bytes' .. '.bin',,1"));
         Files.write(second.resolveSibling("bytes.bin"), new byte[]{(byte) 255, 0, 10, (byte) 128});
         Files.write(input.resolveSibling("bytes.bin"), new byte[]{99});
 
         NavigableMap<Integer, Byte> code = assemble(input, lines("org 5", "include \"one/part.inc\"", "db 42"));
 
         assertEquals(Integer.valueOf(5), code.firstKey());
-        assertEquals(List.of(255, 0, 10, 128, 42), unsignedBytes(code));
-        assertEquals(second.toString(), annotations.at(8).get(0).source.fileName);
-        assertEquals(1, annotations.at(8).get(0).source.line);
+        assertEquals(List.of(0, 10, 128, 255, 42), unsignedBytes(code));
+        assertEquals(List.of(input, first, second), reads);
+        assertEquals(second.toString(), annotations.at(6).get(0).source.fileName);
     }
 
     @Test
-    public void missingActiveBinaryReportsTheDirectiveSourceFile() throws IOException {
+    public void includeBinaryReadsOnlyTheRequestedSliceOfALargeFile() throws IOException {
+        Path input = folder.newFile("main.asm").toPath();
+        byte[] binary = new byte[100_000];
+        binary[99_998] = 12;
+        binary[99_999] = 34;
+        Files.write(input.resolveSibling("large.bin"), binary);
+
+        NavigableMap<Integer, Byte> code = assemble(input,
+                lines("incbin <large.bin>,-2,amount", "incbin \"large.bin\",100000,0", "amount equ 2"));
+
+        assertEquals(List.of(12, 34), unsignedBytes(code));
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("length=0")));
+    }
+
+    @Test
+    public void binaryInsideAMacroUsesTheCallSiteForItsRelativePath() throws IOException {
+        Path input = folder.newFile("main.asm").toPath();
+        Path macroFile = Files.createDirectory(input.resolveSibling("definitions")).resolve("macro.inc");
+        Path invocation = Files.createDirectory(input.resolveSibling("calls")).resolve("call.inc");
+        Files.writeString(macroFile, lines("insert_payload macro", "incbin \"bytes.bin\"", "endm"));
+        Files.writeString(invocation, lines("insert_payload"));
+        Files.write(macroFile.resolveSibling("bytes.bin"), new byte[]{5});
+        Files.write(invocation.resolveSibling("bytes.bin"), new byte[]{9});
+
+        NavigableMap<Integer, Byte> code = assemble(input, lines("include \"definitions/macro.inc\"", "include \"calls/call.inc\""));
+
+        assertEquals(List.of(9), unsignedBytes(code));
+        assertEquals(macroFile.toString(), annotations.at(0).get(0).source.fileName);
+        assertEquals(2, annotations.at(0).get(0).source.line);
+    }
+
+    @Test
+    public void invalidBinarySliceReportsTheDirectiveSourceFile() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
         Path include = input.resolveSibling("part.inc");
-        Files.writeString(include, lines("", "  incbin \"missing.bin\""));
+        Files.write(input.resolveSibling("bytes.bin"), new byte[]{7, 9});
+        Files.writeString(include, lines("", "  incbin \"bytes.bin\",-3"));
 
         CompilerMessage error = failAssembly(input, lines("include \"part.inc\""));
 
-        assertTrue(error.getMessage(), error.getMessage().contains("Could not read file"));
+        assertTrue(error.getMessage(), error.getMessage().contains("Invalid binary slice"));
         SourceCodePosition position = error.getPosition().orElseThrow();
         assertEquals(include.toString(), position.fileName);
         assertEquals(2, position.line);
@@ -135,225 +213,274 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void inactiveBlocksAndUnusedMacrosSkipAssertionsAndBinaryReads() throws IOException {
+    public void activeTextIncludeCycleIsDiagnosedAtTheClosingInclude() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
-        Files.writeString(input.resolveSibling("inactive.inc"), lines("assert 0", "incbin \"missing.bin\""));
-        String source = lines("unused macro", "assert 0", "incbin \"missing.bin\"", "endm",
-                "if 0", "assert 0", "incbin \"missing.bin\"", "endif",
-                "repeat 0", "include \"inactive.inc\"", "assert missing", "endrep", "db 7");
+        Path include = input.resolveSibling("part.inc");
+        Files.writeString(include, "include \"main.asm\"");
+
+        CompilerMessage error = failAssembly(input, lines("dup 1", "include \"part.inc\"", "edup"));
+
+        assertTrue(error.getMessage(), error.getMessage().contains("Infinite include loop"));
+        assertEquals(include.toString(), error.getPosition().orElseThrow().fileName);
+    }
+
+    @Test
+    public void inactiveBlocksAndUnusedMacrosSkipInvalidSyntaxAndFileReads() throws IOException {
+        Path input = folder.newFile("main.asm").toPath();
+        String source = lines("unused macro", "include \"missing1.inc\"", "nonsense \"oops", "endm",
+                "if 0", "assert 0", "incbin \"missing2.bin\"", "this ??? isn't valid", "endif",
+                "dup 0", "include \"missing3.inc\"", "rept nonsense !!!!", "db ???", "endr", "edup", "db 7");
 
         NavigableMap<Integer, Byte> code = assemble(input, source);
 
         assertEquals(List.of(7), unsignedBytes(code));
+        assertEquals(List.of(input), reads);
     }
 
     @Test
-    public void textIncludeStillParsesInsideAZeroCountRepeat() throws IOException {
+    public void legacyMultilineDataStringsDoNotHideInactiveBlockClosers() throws IOException {
+        String source = lines("db \"A", "B\"", "if 0", "db \"unfinished", "endif", "db 7");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(65, 10, 66, 7), unsignedBytes(code));
+        assertEquals(6, annotations.at(3).get(0).source.line);
+    }
+
+    @Test
+    public void activeInvalidNestedSourceReportsItsPhysicalLocation() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
-        Path include = input.resolveSibling("part.inc");
-        Files.writeString(include, lines("align ,"));
+        Path included = input.resolveSibling("body.inc");
+        Files.writeString(included, lines("align ,"));
 
-        CompilerMessage error = failAssembly(input, lines("repeat 0", "include \"part.inc\"", "endrep"));
+        CompilerMessage error = failAssembly(input, lines("dup 1", "include \"body.inc\"", "edup"));
 
-        assertEquals(include.toString(), error.getPosition().orElseThrow().fileName);
+        assertEquals(included.toString(), error.getPosition().orElseThrow().fileName);
         assertEquals(1, error.getPosition().orElseThrow().line);
     }
 
     @Test
-    public void forwardLayoutOperandsCanUseAnIndependentOrigin() throws IOException {
-        String source = lines("org 23", "align boundary, marker", "ds amount, 0xAA",
-                "rept times", "db {#}", "endrep", "assert target = 64", "org 64", "target: db 0x76",
-                "boundary equ 10", "marker equ 0x55", "amount equ target / 32", "times equ 2");
+    public void zeroAndNestedRepeatsUsePersistentMutableNamedCounters() throws IOException {
+        String source = lines("item defl 9", "dup 0, item", "db 6", "edup", "db item",
+                "dup 2, item", "db item", "rept 3, item", "db item", "endr", "db item", "edup", "db item");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(List.of(85, 85, 85, 85, 85, 85, 85, 170, 170, 0, 1, 118), unsignedBytes(code));
-        assertEquals(Integer.valueOf(23), code.firstKey());
-        assertEquals(Integer.valueOf(64), code.lastKey());
-        assertEquals(2, annotations.at(29).get(0).source.line);
-        assertEquals(5, annotations.at(33).get(0).source.line);
+        assertEquals(List.of(9, 0, 0, 1, 2, 2, 1, 0, 1, 2, 2, 2), unsignedBytes(code));
     }
 
     @Test
-    public void compoundLayoutOperandUsesTheFirstForwardMutableAssignment() throws IOException {
-        String source = lines("ds count + 0, 7", "count var 1", "count var 2", "db 9");
+    public void counterCanUseTheNameOfARegisterInAnExpression() throws IOException {
+        String source = lines("dup 3, i", "db i", "edup", "db i");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(List.of(7, 9), unsignedBytes(code));
+        assertEquals(List.of(0, 1, 2, 2), unsignedBytes(code));
     }
 
     @Test
-    public void deferredRepeatUsesTheFirstOnlyForForwardMutableReferences() throws IOException {
-        String source = lines("rept times", "db value", "endrep",
-                "value var initial", "value var 2", "db value", "times equ 1", "initial equ 1");
+    public void forwardReferencesToRepeatCountersSeeTheirFinalValue() throws IOException {
+        String source = lines("db idx", "dup 2,idx", "db idx", "edup");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(List.of(1, 2), unsignedBytes(code));
+        assertEquals(List.of(1, 0, 1), unsignedBytes(code));
     }
 
     @Test
-    public void circularLayoutIsRejectedEvenWhenNumericalIterationWouldConverge() throws IOException {
-        for (String size : List.of("finish", "(finish / 2) + 1")) {
-            String source = lines("ds " + size, "finish: nop");
-
-            failAssembly(folder.newFile().toPath(), source);
-
-            assertTrue(errors.toString(), errors.stream().anyMatch(error ->
-                    error.getMessage().contains("Ambiguous expression")
-                            && error.getPosition().orElseThrow().line == 1));
-        }
-    }
-
-    @Test
-    public void repeatUsesTheRealAddressAndTheInnermostIndex() throws IOException {
-        String source = lines("emitbyte macro value", "db value", "endm",
-                "emitseries macro count", "rept count", "emitbyte {#}", "endrep", "endm",
-                "org 10", "repeat 3", "emitbyte {#}", "rept {#}", "db $", "endrep",
-                "if ($ = 13) & ({#} = 1)", "db 0xEE", "endif", "endrep", "emitseries 3");
+    public void counterIsVisibleInMacrosAndMutationsSurviveTheFinalIteration() throws IOException {
+        String source = lines("emitbyte macro", "db item", "endm", "rept 2, item",
+                "emitbyte", "item = item + 10", "endr", "db item");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(Integer.valueOf(10), code.firstKey());
-        assertEquals(List.of(0, 1, 12, 238, 2, 15, 16, 0, 1, 2), unsignedBytes(code));
-        assertEquals(2, annotations.at(14).get(0).source.line);
-        assertEquals(13, annotations.at(16).get(0).source.line);
+        assertEquals(List.of(0, 1, 11), unsignedBytes(code));
     }
 
     @Test
-    public void repeatedOperandsCanReferenceALabelAfterTheirFixedSizeOutput() throws IOException {
-        String source = lines("rept 2", "assert finish = 2", "db finish", "endrep", "finish: nop");
+    public void forwardMacroCallsAndNestedArgumentsPreserveCallerScope() throws IOException {
+        String source = lines("outer 4", "outer macro value", "inner value + 1", "db value", "endm",
+                "inner macro value", "db value", "endm", "outer 7");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(List.of(2, 2, 0), unsignedBytes(code));
-        assertEquals(3, annotations.at(1).get(0).source.line);
+        assertEquals(List.of(5, 4, 8, 7), unsignedBytes(code));
     }
 
     @Test
-    public void indexOnlyBelongsToTheLexicalRepeatBody() throws IOException {
-        String source = lines("emitbyte macro", "db {#}", "endm", "repeat 1", "emitbyte", "endrep");
+    public void recursiveMacroCallReportsTheActiveCall() throws IOException {
+        String source = lines("outer macro", "inner", "endm", "inner macro", "outer", "endm", "outer");
 
         CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
 
-        assertTrue(error.getMessage(), error.getMessage().contains("inside a repeat body"));
-        assertEquals(2, error.getPosition().orElseThrow().line);
+        assertTrue(error.getMessage(), error.getMessage().contains("Recursive macro call"));
+        assertEquals(5, error.getPosition().orElseThrow().line);
     }
 
     @Test
-    public void repeatRejectsDeclarationsAndOriginChanges() throws IOException {
-        for (String statement : List.of("label: nop", "value equ 1", "value var 1", "value set 1",
-                "subroutine macro\nendm", "org 1")) {
-            CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("repeat 1", statement, "endrep"));
+    public void macroParameterCannotBeRedeclaredAsAGlobalSymbol() throws IOException {
+        String source = lines("emitbyte macro value", "db value", "endm", "value equ 1");
 
-            assertTrue(statement + " produced " + error, error.getMessage().contains("inside a repeat"));
+        CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
+
+        assertTrue(error.getMessage(), error.getMessage().contains("Already declared"));
+        assertEquals(4, error.getPosition().orElseThrow().line);
+    }
+
+    @Test
+    public void repeatRetainsTheFinalOriginAndEmitsSparseOutput() throws IOException {
+        Path input = folder.newFile("main.asm").toPath();
+        Path body = input.resolveSibling("write.inc");
+        Files.writeString(body, lines("org 0x10 + item * 2", "db item"));
+
+        NavigableMap<Integer, Byte> code = assemble(input,
+                lines("org 0x10", "dup 2,item", "include \"write.inc\"", "edup", "db item"));
+
+        assertEquals(Map.of(0x10, (byte) 0, 0x12, (byte) 1, 0x13, (byte) 1), code);
+        assertEquals(body.toString(), annotations.at(0x12).get(0).source.fileName);
+        assertEquals(2, annotations.at(0x12).get(0).source.line);
+    }
+
+    @Test
+    public void labelsAndEquatesAreAvailableAfterOneIteration() throws IOException {
+        String source = lines("dup 1", "here: nop", "size equ 2", "edup", "dw here", "db size");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(0, 0, 0, 2), unsignedBytes(code));
+        assertTrue(annotations.at(0).stream().anyMatch(entry -> "here".equals(entry.text)));
+    }
+
+    @Test
+    public void repeatingAnImmutableDeclarationReportsItsSourceLine() throws IOException {
+        for (String declaration : List.of("here: nop", "value equ 1", "counter equ 3")) {
+            CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("dup 2", declaration, "edup"));
+
+            assertTrue(error.getMessage(), error.getMessage().contains("Already declared"));
             assertEquals(2, error.getPosition().orElseThrow().line);
         }
     }
 
     @Test
-    public void repeatRejectsAnOriginInAnIncludedFileEvenWhenInactive() throws IOException {
-        Path input = folder.newFile("main.asm").toPath();
-        Path include = input.resolveSibling("part.inc");
-        Files.writeString(include, lines("org 1"));
+    public void repeatRejectsMacroDefinitionsAndForwardUndeclaredCounts() throws IOException {
+        CompilerMessage definition = failAssembly(folder.newFile().toPath(),
+                lines("dup 1", "nested macro", "endm", "edup"));
+        CompilerMessage forward = failAssembly(folder.newFile().toPath(),
+                lines("dup amount", "db 1", "edup", "amount equ 1"));
 
-        CompilerMessage error = failAssembly(input, lines("repeat 0", "include \"part.inc\"", "endrep"));
-
-        assertTrue(error.getMessage(), error.getMessage().contains("ORG cannot appear inside a repeat"));
-        assertEquals(include.toString(), error.getPosition().orElseThrow().fileName);
+        assertTrue(definition.getMessage(), definition.getMessage().contains("Macro definitions"));
+        assertTrue(forward.getMessage(), forward.getMessage().contains("Forward reference"));
+        assertEquals(1, forward.getPosition().orElseThrow().line);
     }
 
     @Test
-    public void repeatRejectsANestedMacroDeclarationThroughATransitiveCall() throws IOException {
-        String source = lines("leaf macro", "nested macro", "endm", "endm", "wrapper macro", "leaf", "endm",
-                "repeat 1", "wrapper", "endrep");
+    public void repeatCanWaitForAValueOfAnAlreadyDeclaredCount() throws IOException {
+        String source = lines("amount equ later", "dup amount, item", "db item", "edup", "later equ 2");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(0, 1), unsignedBytes(code));
+    }
+
+    @Test
+    public void repeatAddressMayResolveAfterAForwardStorageOperand() throws IOException {
+        String source = lines("ds amount", "dup $,item", "db item", "edup", "amount equ 2");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(0, 0, 0, 1), unsignedBytes(code));
+    }
+
+    @Test
+    public void stagedSizeErrorsDoNotRejectAForwardOperandBeforeItsAssignmentStabilizes() throws IOException {
+        String source = lines("db value", "if cond", "value = 1", "endif", "value = 256", "cond equ 1");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(List.of(1), unsignedBytes(code));
+    }
+
+    @Test
+    public void forwardLayoutCanUseALabelAfterAnIndependentOrigin() throws IOException {
+        String source = lines("org 23", "align boundary, marker", "ds amount, 0xAA", "assert target == 64",
+                "org 64", "target: db 0x76", "boundary equ 8", "marker equ 0x55", "amount equ target / 32");
+
+        NavigableMap<Integer, Byte> code = assemble(source);
+
+        assertEquals(Map.of(23, (byte) 85, 24, (byte) 170, 25, (byte) 170, 64, (byte) 118), code);
+    }
+
+    @Test
+    public void circularLayoutIsRejectedEvenWhenNumericalIterationWouldConverge() throws IOException {
+        for (String size : List.of("finish", "(finish / 2) + 1")) {
+            CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("ds " + size, "finish: nop"));
+
+            assertTrue(error.getMessage(), error.getMessage().contains("circular layout"));
+            assertEquals(1, error.getPosition().orElseThrow().line);
+        }
+    }
+
+    @Test(timeout = 3000)
+    public void changingValuesAcrossPassesCannotKeepAssemblyRunning() throws IOException {
+        String source = lines("if gate", "xval var yval+1", "yval var xval+1", "endif",
+                "xval var 1", "yval var 1", "gate equ 1", "db xval");
 
         CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
 
-        assertTrue(error.getMessage(), error.getMessage().contains("Macro definitions cannot appear inside a repeat"));
-        assertEquals(2, error.getPosition().orElseThrow().line);
+        assertTrue(error.getPosition().isPresent());
+        assertTrue(error.getMessage(), error.getMessage().contains("circular layout"));
     }
 
     @Test
-    public void negativeRepeatCountAndEndInsideRepeatAreRejected() throws IOException {
-        CompilerMessage negative = failAssembly(folder.newFile().toPath(), lines("repeat -1", "db 0", "endrep"));
-        CompilerMessage nestedEnd = failAssembly(folder.newFile().toPath(), lines("repeat 1", "end", "endrep"));
+    public void equalityCannotBeUsedAsMutableAssignment() throws IOException {
+        CompilerMessage error = failAssembly(folder.newFile().toPath(), lines("value == 1"));
 
-        assertTrue(negative.getMessage(), negative.getMessage().contains("nonnegative"));
-        assertEquals(1, negative.getPosition().orElseThrow().line);
-        assertEquals(2, nestedEnd.getPosition().orElseThrow().line);
+        assertEquals(1, error.getPosition().orElseThrow().line);
+    }
+
+    @Test
+    public void activeEndStopsTheLoopAndSuppressesFollowingReads() throws IOException {
+        Path input = folder.newFile("main.asm").toPath();
+        String source = lines("dup 3, item", "db item", "end", "edup", "include \"missing.inc\"", "db 99");
+
+        NavigableMap<Integer, Byte> code = assemble(input, source);
+
+        assertEquals(List.of(0), unsignedBytes(code));
+        assertEquals(List.of(input), reads);
     }
 
     @Test
     public void storageCanFillTheWholeAddressSpaceAndOriginCanOverwriteTheLastByte() throws IOException {
         memoryStub.setMemory(new short[65536]);
-        String source = lines("ds 65536, 0x81", "assert $ = 0x10000", "org 0xFFFF", "db 0x42");
+        String source = lines("ds 65536, 0x81", "assert $ == 0x10000", "org 0xFFFF", "db 0x42");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
         assertEquals(65536, code.size());
-        assertEquals(Integer.valueOf(0), code.firstKey());
         assertEquals(Integer.valueOf(0xFFFF), code.lastKey());
         assertEquals(Byte.valueOf((byte) 0x81), code.get(0xFFFE));
         assertEquals(Byte.valueOf((byte) 0x42), code.lastEntry().getValue());
     }
 
     @Test
-    public void mutableAssignmentAfterTheLastByteDoesNotEmitData() throws IOException {
-        memoryStub.setMemory(new short[65536]);
-        String source = lines("org 0xFFFE", "db 1", "align 65536", "value var 1024", "assert value = 1024");
-
-        NavigableMap<Integer, Byte> code = assemble(source);
-
-        assertEquals(Integer.valueOf(0xFFFE), code.firstKey());
-        assertEquals(Integer.valueOf(0xFFFF), code.lastKey());
-        assertEquals(List.of(1, 0), unsignedBytes(code));
-        assertEquals(3, annotations.at(0xFFFF).get(0).source.line);
-    }
-
-    @Test
-    public void emittedSpansCannotWrapPastTheLastAddress() throws IOException {
+    public void outputAndMemoryAreUnchangedAfterAnInvalidEmission() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
-        Files.write(input.resolveSibling("bytes.bin"), new byte[]{1, 2});
+        assemble(input, lines("db 17"));
+        Path output = input.resolveSibling(input.getFileName() + ".hex");
+        byte[] priorOutput = Files.readAllBytes(output);
 
-        for (String statement : List.of("ds 2", "align 10", "db 1, 2", "dw 1",
-                "jmp 0", "incbin \"bytes.bin\"", "repeat 2\n  db 1\nendrep")) {
-            CompilerMessage error = failAssembly(input, lines("org 0xFFFF", statement));
+        compileAt(input, lines("org 0xFFFF", "dup 2", "db 1", "edup"));
 
-            assertTrue(statement + " produced " + error, error.getMessage().contains("address 0xFFFF"));
-            assertTrue(error.getPosition().orElseThrow().line >= 2);
-        }
-    }
-
-    @Test
-    public void repeatedEmptyDirectivesHaveNoSourceSpansAlongsideEmittedBytes() throws IOException {
-        Path input = folder.newFile("main.asm").toPath();
-        Files.createFile(input.resolveSibling("empty.bin"));
-        String source = lines("emitbyte macro", "ds 0", "align 1", "incbin \"empty.bin\"",
-                "db 0x55", "endm", "repeat 3", "emitbyte", "endrep");
-
-        NavigableMap<Integer, Byte> code = assemble(input, source);
-
-        assertEquals(List.of(85, 85, 85), unsignedBytes(code));
-        assertEquals(List.of(5, 5, 5), annotations.all().stream()
-                .map(entry -> entry.source.line).collect(Collectors.toList()));
-    }
-
-    @Test
-    public void zeroByteRepeatedStorageStillChecksItsFill() throws IOException {
-        String source = lines("repeat 1", "ds 0, missing", "db 0x55", "endrep");
-
-        CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
-
-        assertTrue(error.getMessage(), error.getMessage().contains("Ambiguous expression"));
-        assertEquals(2, error.getPosition().orElseThrow().line);
+        assertTrue(errors.toString(), errors.get(0).getMessage().contains("0xFFFF"));
+        assertArrayEquals(priorOutput, Files.readAllBytes(output));
+        assertEquals((byte) 17, memoryStub.read(0).byteValue());
+        assertEquals(1, annotations.at(0).get(0).source.line);
     }
 
     @Test
     public void zeroByteIterationsUseAFreshBudgetOnEveryLayoutPass() throws IOException {
-        String source = lines("repeat 99999", "assert 1", "endrep",
-                "repeat remaining", "repeat 0", "assert 0", "endrep", "endrep", "remaining equ 1", "db 7");
+        String source = lines("amount equ after", "dup 99999", "assert 1", "edup",
+                "dup amount", "dup 0", "assert 0", "edup", "edup", "after equ 1", "db 7");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
@@ -362,7 +489,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
     @Test
     public void nestedZeroByteIterationsShareTheSameBudget() throws IOException {
-        String source = lines("repeat 2", "rept 50000", "assert 1", "endrep", "endrep");
+        String source = lines("dup 2", "rept 50000", "assert 1", "endr", "edup");
 
         CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
 
@@ -371,11 +498,11 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void editorClassifiesTheDirectivesAndRepeatIndex() {
-        String source = lines("REPEAT 2", "ASSERT {#}", "ALIGN 10", "DS 1, 0", "INCBIN \"payload.bin\"", "ENDREP");
-        Map<String, Integer> expected = Map.of("REPEAT", Token.BLOCK_START, "ASSERT", Token.PREPROCESSOR,
-                "ALIGN", Token.PREPROCESSOR, "DS", Token.PREPROCESSOR, "INCBIN", Token.PREPROCESSOR,
-                "{#}", Token.LITERAL, "ENDREP", Token.BLOCK_END);
+    public void removedRepeatSyntaxIsRejectedAndEditorHighlightsTheNewTokens() throws IOException {
+        String source = lines(".DUP 2,item", "ASSERT item", "ALIGN 8", "BLOCK 1, 0", "BINARY <payload.bin>", "EDUP");
+        Map<String, Integer> expected = Map.of(".DUP", Token.BLOCK_START, "ASSERT", Token.PREPROCESSOR,
+                "ALIGN", Token.PREPROCESSOR, "BLOCK", Token.PREPROCESSOR, "BINARY", Token.PREPROCESSOR,
+                "EDUP", Token.BLOCK_END, "<payload.bin>", Token.LITERAL);
 
         List<Token> tokens = compiler.createLexer().analyze(source);
 
@@ -384,6 +511,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
                     token.getKey().equals(actual.getText()) && token.getValue() == actual.getType()));
         }
         assertFalse(tokens.stream().anyMatch(token -> token.getType() == Token.INCLUDE_PATH));
+        failAssembly(folder.newFile().toPath(), lines("repeat 1", "db {#}", "endrep"));
     }
 
     private NavigableMap<Integer, Byte> assemble(String source) throws IOException {
@@ -404,6 +532,8 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
     private Path compileAt(Path input, String source) throws IOException {
         errors.clear();
+        warnings.clear();
+        reads.clear();
         Files.writeString(input, source);
         Path output = input.resolveSibling(input.getFileName() + ".hex");
         compiler.compile(input, Optional.of(output));

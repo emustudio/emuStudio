@@ -7,7 +7,6 @@ import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
-import net.emustudio.plugins.compiler.asZ80.AsZ80Parser;
 import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import org.antlr.v4.runtime.Token;
 
@@ -86,11 +85,6 @@ public class CreateExprVisitor extends AsZ80ParserBaseVisitor<Node> {
     }
 
     @Override
-    public Node visitExprRepeatIndex(AsZ80Parser.ExprRepeatIndexContext ctx) {
-        return new ExprRepeatIndex(Node.positionFromToken(sourceFileName, ctx.getStart()));
-    }
-
-    @Override
     public Node visitExprCurrentAddress(ExprCurrentAddressContext ctx) {
         Token start = ctx.getStart();
         return new ExprCurrentAddress(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
@@ -135,6 +129,9 @@ public class CreateExprVisitor extends AsZ80ParserBaseVisitor<Node> {
             case OP_SHR:
             case OP_SHR_2:
                 return InfixOperator.SHR;
+            case OP_NOT_EQUAL:
+                return InfixOperator.NOT_EQUAL;
+            case OP_EQUAL_2:
             case OP_EQUAL:
                 return InfixOperator.EQUAL;
             case OP_LT:

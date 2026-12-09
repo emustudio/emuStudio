@@ -47,7 +47,12 @@ public class GenerateCodeVisitor extends NodeVisitor {
             if (size.value < 0) {
                 error(valueMustBePositive(size));
             } else {
-                emitPadding(node, size.value);
+                byte[] initializers = node.initializers();
+                hex.add(initializers);
+                byte fill = initializers.length == 0 ? 0 : initializers[initializers.length - 1];
+                for (int index = initializers.length; index < size.value; index++) {
+                    hex.add(fill);
+                }
             }
         });
     }
