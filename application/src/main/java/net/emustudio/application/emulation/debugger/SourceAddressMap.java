@@ -163,7 +163,8 @@ public final class SourceAddressMap {
             long currentMemoryRevision = session.memoryRevision();
             List<Entry> matches = new ArrayList<>();
             for (Entry entry : currentProjection().entries)
-                if (entry.location.address == address && live(entry, currentMemoryRevision)) matches.add(entry);
+                if (entry.annotation.start <= address && address < entry.annotation.end
+                        && live(entry, currentMemoryRevision)) matches.add(entry);
             if (currentMemoryRevision != session.memoryRevision()) return Optional.empty();
             if (annotations.revision() == annotationRevision)
                 return matches.size() == 1 ? Optional.of(matches.get(0).location) : Optional.empty();

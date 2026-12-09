@@ -24,6 +24,7 @@ import java.util.IdentityHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.Assert.*;
@@ -68,6 +69,28 @@ public class SourceAddressMapTest {
         assertEquals(2, map.sourceAt(2).orElseThrow().position.line);
         assertFalse(map.sourceAt(2).orElseThrow().instruction);
         assertTrue(map.sourceAt(3).isEmpty());
+    }
+
+    @Test
+    public void sourceRangesCoverEachByteAndNavigateBackToTheStatementStart() throws Exception {
+        String text = "DB 1,2\nDB 3,4\n";
+        Path source = source("ranges.asm", text);
+        MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of());
+        SourceCodePosition firstStatement = annotation(source, 1, 0);
+        SourceCodePosition secondStatement = annotation(source, 2, 0);
+        // The compiler maps each two-byte statement with one half-open range.
+        ENGINES.get(memory).replaceOwner(1, List.of(
+                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", firstStatement),
+                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", secondStatement)));
+
+        SourceAddressMap map = capture(compiler(), memory, Map.of(source, text));
+
+        assertEquals(Optional.of(firstStatement), map.sourceAt(2).map(location -> location.position));
+        assertEquals(Optional.of(secondStatement), map.sourceAt(3).map(location -> location.position));
+        assertEquals(Optional.of(secondStatement), map.sourceAt(4).map(location -> location.position));
+        assertEquals(Optional.of(1), map.addressOf(firstStatement).map(location -> location.address));
+        assertEquals(Optional.of(3), map.addressOf(secondStatement).map(location -> location.address));
+        assertTrue(map.sourceAt(5).isEmpty());
     }
 
     @Test

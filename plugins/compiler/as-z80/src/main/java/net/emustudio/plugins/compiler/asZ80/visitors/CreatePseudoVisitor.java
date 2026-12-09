@@ -13,6 +13,8 @@ import org.antlr.v4.runtime.tree.TerminalNode;
 
 import java.util.Objects;
 
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.PREP_DISP;
+
 public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
     private final String sourceFileName;
 
@@ -23,9 +25,16 @@ public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
     @Override
     public Node visitPseudoOrg(PseudoOrgContext ctx) {
         Token start = ctx.getStart();
-        Node pseudo = new PseudoOrg(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName)).setSizeBytes(2);
+        SourceCodePosition position = Node.positionFromToken(sourceFileName, start);
+        PseudoOrg.Kind kind = start.getType() == PREP_DISP ? PseudoOrg.Kind.DISP : PseudoOrg.Kind.ORG;
+        Node pseudo = new PseudoOrg(position, kind).setSizeBytes(2);
         pseudo.addChild(exprVisitor().visit(ctx.expr).setSizeBytes(2));
         return pseudo;
+    }
+
+    @Override
+    public Node visitPseudoEnt(PseudoEntContext ctx) {
+        return new PseudoOrg(Node.positionFromToken(sourceFileName, ctx.getStart()), PseudoOrg.Kind.ENT);
     }
 
     @Override

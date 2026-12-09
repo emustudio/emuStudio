@@ -23,6 +23,7 @@ public class CompileError {
     public static final int ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED = 9;
     public static final int ERROR_VALUE_MUST_BE_POSITIVE = 10;
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
+    public static final int ERROR_UNMATCHED_ENT = 12;
 
     public final String msg;
     public final int errorCode;
@@ -87,6 +88,14 @@ public class CompileError {
 
     public static CompileError valueMustBePositive(Node node) {
         return new CompileError(node, ERROR_VALUE_MUST_BE_POSITIVE, "Value must be positive");
+    }
+
+    public static CompileError unmatchedEnt(Node node) {
+        return new CompileError(node, ERROR_UNMATCHED_ENT, "ENT without an active DISP");
+    }
+
+    public static CompileError addressSpaceExceeded(Node node, String addressType) {
+        return new CompileError(node, ERROR_VALUE_OUT_OF_BOUNDS, "Statement exceeds 16-bit " + addressType + " address space");
     }
 
     public static CompileError valueOutOfBounds(Node node, int min, int max) {

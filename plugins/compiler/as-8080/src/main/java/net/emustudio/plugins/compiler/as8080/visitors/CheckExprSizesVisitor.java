@@ -13,6 +13,7 @@ import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoOrg;
 
 import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
+import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBounds;
 
 /**
  * Checks proper sizes of evaluated nodes
@@ -34,8 +35,8 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDS node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        node.collectChild(Evaluated.class).filter(size -> size.value > 0x10000)
+                .ifPresent(size -> error(valueOutOfBounds(size, 0, 0x10000)));
     }
 
     @Override
@@ -64,8 +65,8 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoOrg node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        node.collectChild(Evaluated.class).filter(origin -> origin.value < 0 || origin.value > 0xFFFF)
+                .ifPresent(origin -> error(valueOutOfBounds(node, 0, 0xFFFF)));
     }
 
     @Override

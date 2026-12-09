@@ -103,6 +103,8 @@ mode DEFAULT_MODE;
 
 // preprocessor
 PREP_ORG: 'org';
+PREP_DISP: 'disp';
+PREP_ENT: 'ent';
 PREP_EQU: 'equ';
 PREP_VAR: 'var';
 PREP_IF: 'if';

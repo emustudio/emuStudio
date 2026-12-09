@@ -73,7 +73,7 @@ public class GenerateCodeVisitorTest {
     }
 
     @Test
-    public void testPseudoOrg() {
+    public void orgCanSeekBackwardWithoutFillingTheGap() {
         Program program = new Program("");
         program
                 .addChild(new PseudoOrg(POSITION)
@@ -87,12 +87,9 @@ public class GenerateCodeVisitorTest {
 
         IntelHEX hex = new IntelHEX();
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
-        visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
 
-        assertEquals((byte) 0xeb, code.get(0).byteValue());
-        assertEquals((byte) 0xc4, code.get(5).byteValue());
-        assertEquals(0, code.get(6).byteValue());
-        assertEquals(4, code.get(7).byteValue());
+        visitor.visit(program);
+
+        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), hex.getCode());
     }
 }

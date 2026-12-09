@@ -341,7 +341,7 @@ public class EvaluateExprVisitorTest {
     }
 
     @Test
-    public void testEvaluateLABEL() {
+    public void forwardLabelResolvesInEachByteExpressionInSourceOrder() {
         Program program = new Program("");
         program
                 .addChild(new DataDB(POSITION)
@@ -355,8 +355,8 @@ public class EvaluateExprVisitorTest {
                                 .addChild(new ExprCurrentAddress(POSITION))
                                 .addChild(new ExprId(POSITION, "label"))))
                 .addChild(new PseudoLabel(POSITION, "label"));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
@@ -364,13 +364,14 @@ public class EvaluateExprVisitorTest {
                         .addChild(new DataDB(POSITION)
                                 .addChild(new Evaluated(POSITION, 3))
                                 .addChild(new Evaluated(POSITION, 4))
-                                .addChild(new Evaluated(POSITION, 5))),
+                                .addChild(new Evaluated(POSITION, 5)))
+                        .addChild(new PseudoLabel(POSITION, "label")),
                 program
         );
     }
 
     @Test
-    public void testEvaluateMacroCalls() {
+    public void macroInstructionUsesTheAddressOfTheLabelPassedAsArgument() {
         Program program = new Program("");
         program
                 .addChild(new PseudoLabel(POSITION, "label"))
@@ -380,12 +381,13 @@ public class EvaluateExprVisitorTest {
                                 .addChild(new ExprId(POSITION, "label")))
                         .addChild(new InstrRegPairExpr(POSITION, OPCODE_LXI, REG_B)
                                 .addChild(new ExprId(POSITION, "addr"))));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
                 new Program("")
+                        .addChild(new PseudoLabel(POSITION, "label"))
                         .addChild(new PseudoMacroCall(POSITION, "x")
                                 .addChild(new PseudoMacroArgument(POSITION)
                                         .addChild(new ExprId(POSITION, "addr"))
@@ -457,17 +459,18 @@ public class EvaluateExprVisitorTest {
     }
 
     @Test
-    public void testLabelKeepsChildren() {
+    public void evaluatedLabelKeepsItsInstruction() {
         Program program = new Program("");
         program
                 .addChild(new PseudoLabel(POSITION, "label")
                         .addChild(new InstrNoArgs(POSITION, OPCODE_RET)));
-
         EvaluateExprVisitor visitor = new EvaluateExprVisitor();
+
         visitor.visit(program);
 
         assertTrees(
-                new Program("").addChild(new InstrNoArgs(POSITION, OPCODE_RET)),
+                new Program("").addChild(new PseudoLabel(POSITION, "label")
+                        .addChild(new InstrNoArgs(POSITION, OPCODE_RET))),
                 program
         );
     }
