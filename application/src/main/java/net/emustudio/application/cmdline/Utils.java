@@ -17,6 +17,8 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
@@ -27,6 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class Utils {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Utils.class);
     public static final long EMUSTUDIO_ID = 0L;
 
     static EmuStudioGui initializeGui(AppSettings settings) {
@@ -61,8 +64,8 @@ public class Utils {
 
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
             AppSettings appSettings, DialogsGui dialogs, EmuStudioGui gui
-    ) throws IOException {
-        List<ComputerConfig> configurations = ConfigFiles.loadConfigurations();
+    ) {
+        List<ComputerConfig> configurations = loadConfigurationsForChooser(dialogs);
         return SwingEdt.call(() -> {
             AtomicReference<ComputerConfig> computerConfig = new AtomicReference<>();
             OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, computerConfig::set, gui, configurations);
@@ -74,6 +77,16 @@ public class Utils {
             }
             return Optional.ofNullable(computerConfig.get());
         });
+    }
+
+    private static List<ComputerConfig> loadConfigurationsForChooser(Dialogs dialogs) {
+        try {
+            return ConfigFiles.loadConfigurations();
+        } catch (IOException e) {
+            LOGGER.error("Could not load computer configurations", e);
+            dialogs.showError("Could not load computer configurations. Please consult log file for details.", "Error");
+            return List.of();
+        }
     }
 
     public static LoadingDialog showSplashScreen(GUI gui) {

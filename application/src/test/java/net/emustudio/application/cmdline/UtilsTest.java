@@ -18,15 +18,19 @@ import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -42,6 +46,8 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class UtilsTest extends AbstractSwingTest {
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test(timeout = 10000)
     public void mainThreadStartupInitializesDebuggerWithoutReadingMemory() throws Exception {
@@ -144,19 +150,49 @@ public class UtilsTest extends AbstractSwingTest {
 
     @Test
     public void loadComputerConfigFromGuiReturnsEmptyWhenDialogIsClosedWithoutSelection() throws Exception {
+        FutureTask<Optional<ComputerConfig>> task = openComputerChooser();
+
+        triggerButton(findButton(waitForComputerChooser(), "Exit"));
+
+        assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
+    }
+
+    @Test
+    public void configurationLoadFailureShowsErrorAndStillOpensChooser() throws Exception {
+        Path configFile = temporaryFolder.newFile("config").toPath();
+        Path workingDirectory = Path.of("").toAbsolutePath();
+        ConfigFiles.setBasePaths(configFile.getParent(), workingDirectory);
+        try {
+            FutureTask<Optional<ComputerConfig>> task = openComputerChooser();
+            JDialog error = waitForWindow(JDialog.class, window -> "Error".equals(window.getTitle()));
+            findLabel(error, "Could not load computer configurations. Please consult log file for details.");
+            triggerButton(findButton(error, "OK"));
+
+            JDialog chooser = waitForComputerChooser();
+            JList<?> configurations = findComponent(chooser, JList.class, list -> true);
+            assertTrue(onEdt(() -> configurations.getModel().getSize() == 0));
+            triggerButton(findButton(chooser, "Exit"));
+            assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
+        } finally {
+            ConfigFiles.setBasePaths(workingDirectory, workingDirectory);
+        }
+    }
+
+    private FutureTask<Optional<ComputerConfig>> openComputerChooser() {
         AppSettings appSettings = new AppSettings(Config.inMemory(), false);
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+        EmuStudioGui gui = new EmuStudioGui();
+        DialogsGui dialogs = new DialogsGui(gui);
 
         FutureTask<Optional<ComputerConfig>> task = new FutureTask<>(
-                () -> Utils.loadComputerConfigFromGui(appSettings, dialogs, new EmuStudioGui())
+                () -> Utils.loadComputerConfigFromGui(appSettings, dialogs, gui)
         );
         Thread thread = new Thread(task, "load-computer-config-test");
         thread.setDaemon(true);
         thread.start();
+        return task;
+    }
 
-        JDialog dialog = waitForWindow(JDialog.class, window -> "emuStudio - Open virtual computer".equals(window.getTitle()));
-        triggerButton(findButton(dialog, "Exit"));
-
-        assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
+    private JDialog waitForComputerChooser() {
+        return waitForWindow(JDialog.class, window -> "emuStudio - Open virtual computer".equals(window.getTitle()));
     }
 }
