@@ -8,9 +8,34 @@ import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public class PseudoOrg extends Node {
 
+    public enum Kind {
+        ORG, DISP, ENT
+    }
+
+    public final Kind kind;
+
     public PseudoOrg(SourceCodePosition position) {
+        this(position, Kind.ORG);
+    }
+
+    public PseudoOrg(SourceCodePosition position, Kind kind) {
         super(position);
-        // expr is the only child
+        this.kind = kind;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof PseudoOrg && kind == ((PseudoOrg) other).kind;
+    }
+
+    @Override
+    public int hashCode() {
+        return kind.hashCode();
+    }
+
+    @Override
+    protected String toStringShallow() {
+        return kind.name();
     }
 
     @Override
@@ -20,6 +45,6 @@ public class PseudoOrg extends Node {
 
     @Override
     protected Node mkCopy() {
-        return new PseudoOrg(position);
+        return new PseudoOrg(position, kind);
     }
 }

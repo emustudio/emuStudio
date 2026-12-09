@@ -108,6 +108,10 @@ public abstract class Node {
         parent.ifPresent(p -> p.replaceChild(this, getChildren()));
     }
 
+    public void replaceWith(Node replacement) {
+        getParent().ifPresent(p -> p.replaceChild(this, List.of(replacement)));
+    }
+
     public int getAddress() {
         return address;
     }

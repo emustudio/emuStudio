@@ -6,6 +6,8 @@ AI agents should make changes in the correct repository and preserve the intende
 
 Use the terms in the [emuStudio glossary](GLOSSARY.md) in documentation, code comments, GitHub issues, and pull requests.
 
+Keep `application/src/main/files/tools` out of the source tree, including when restoring files from older revisions.
+
 ## Architectural Direction
 
 emuStudio should evolve as a **modular monolith** with clear internal boundaries.

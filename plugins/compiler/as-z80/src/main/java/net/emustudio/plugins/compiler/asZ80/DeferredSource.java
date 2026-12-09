@@ -28,6 +28,8 @@ public final class DeferredSource {
     private static final Pattern LABEL = Pattern.compile("^\\s*" + IDENTIFIER + ":", Pattern.CASE_INSENSITIVE);
     private static final Pattern WORDS = Pattern.compile("^\\s*(" + IDENTIFIER + ")(?:\\s+(" + IDENTIFIER + "))?",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern STRING_TAIL = Pattern.compile(
+            "^\\s*(?:$|[,:);#/*%+<>=&|^!-]|(?:and|or|xor|mod|shl|shr)\\b)", Pattern.CASE_INSENSITIVE);
 
     private DeferredSource() {
     }
@@ -38,16 +40,20 @@ public final class DeferredSource {
         StringBuilder segment = new StringBuilder();
         boolean inComment = false;
         boolean assertionTail = false;
+        boolean continuesPastCloser = false;
         char quote = 0;
         int statementLine = 1;
         int column = 0;
         String[] lines = source.split("\\R", -1);
         for (int lineNumber = 0; lineNumber < lines.length; lineNumber++) {
             String line = lines[lineNumber];
-            if (quote != 0 && closesBlock(line, blocks)) {
-                add(result, blocks, new SourceStatement(file, statementLine, column, segment.toString()));
-                segment.setLength(0);
-                quote = 0;
+            if (quote != 0 && !continuesPastCloser && closesBlock(line, blocks)) {
+                continuesPastCloser = hasStringEnd(lines, lineNumber, quote);
+                if (!continuesPastCloser) {
+                    add(result, blocks, new SourceStatement(file, statementLine, column, segment.toString()));
+                    segment.setLength(0);
+                    quote = 0;
+                }
             }
             if (quote == 0) {
                 statementLine = lineNumber + 1;
@@ -72,6 +78,7 @@ public final class DeferredSource {
                         offset++;
                     } else if (next == quote) {
                         quote = 0;
+                        continuesPastCloser = false;
                     }
                 } else if (next == ';' || (!assertionTail && (next == '#'
                         || (next == '/' && following == '/') || (next == '-' && following == '-')))) {
@@ -118,6 +125,25 @@ public final class DeferredSource {
     private static boolean closesBlock(String line, Deque<SourceStatement> blocks) {
         Kind closer = Kind.identify(line).closes;
         return closer != null && blocks.stream().anyMatch(statement -> statement.kind == closer);
+    }
+
+    private static boolean hasStringEnd(String[] lines, int start, char quote) {
+        for (int lineNumber = start; lineNumber < lines.length; lineNumber++) {
+            String line = lines[lineNumber];
+            for (int offset = 0; offset < line.length(); offset++) {
+                char next = line.charAt(offset);
+                if (quote == '"' && next == '\\') {
+                    offset++;
+                } else if (next == quote) {
+                    if (quote == '\'' && offset + 1 < line.length() && line.charAt(offset + 1) == quote) {
+                        offset++;
+                    } else {
+                        return STRING_TAIL.matcher(line).region(offset + 1, line.length()).lookingAt();
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isLegacyDataString(CharSequence source) {

@@ -10,7 +10,7 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.i8086.api.Context8086;
+import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;

@@ -24,6 +24,10 @@ import java.nio.file.Path;
 import java.util.*;
 
 import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeId;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.addressSpaceExceeded;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.directiveError;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.unmatchedEnt;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds;
 
 /** Executes active source in order and stages one assembly pass at a time. */
 public final class SourceAssembler extends EvaluateExprVisitor {
@@ -46,7 +50,6 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private final Set<String> repeatCounters = new HashSet<>();
     private final Set<String> macroParameters = new HashSet<>();
     private final Set<String> definedParameterNames = new HashSet<>();
-    private final List<Map.Entry<Integer, String>> passLabels = new ArrayList<>();
     private final Set<String> warnings = new LinkedHashSet<>();
     private final Set<SourceCodePosition> pendingExpressions = new LinkedHashSet<>();
     private long deferred;
@@ -55,6 +58,8 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private int iterations;
     private int repeatDepth;
     private boolean ended;
+    private boolean displaced;
+    private Integer loadAddress;
     private CompileException failedAssertion;
     private AssemblyOutput output;
 
@@ -77,14 +82,11 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             boolean stable = !env.forwardValuesChanged(values) && forwardMacroReads.entrySet().stream()
                     .allMatch(entry -> entry.getValue().equals(macros.get(entry.getKey())));
             if (pendingExpressions.isEmpty() && stable) {
-                if (!env.hasNoErrors()) {
-                    var error = env.getErrors().get(0);
-                    throw new CompileException(error.position, error.msg);
-                }
+                checkPassErrors();
                 if (failedAssertion != null) {
                     throw failedAssertion;
                 }
-                return new Result(output.hex, output.annotations(pluginId, passLabels), List.copyOf(warnings));
+                return new Result(output.hex, output.annotations(pluginId), List.copyOf(warnings));
             }
             int resolvedSymbols = (int) values.values().stream().filter(Objects::nonNull).count() + macros.size();
             if (resolvedSymbols > knownSymbols) {
@@ -94,6 +96,9 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             // Each unresolved dependency can require a replay. Repeated execution of the same
             // source cannot keep adding passes when all the same sites have been visited.
             if (pass > executedSites.size() + 1 || !earlierSnapshots.add(snapshot())) {
+                if (stable) {
+                    checkPassErrors();
+                }
                 SourceCodePosition failure = pendingExpressions.stream()
                         .min(Comparator.comparing((SourceCodePosition position) -> position.fileName)
                                 .thenComparingInt(position -> position.line).thenComparingInt(position -> position.column))
@@ -112,6 +117,13 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         return List.of(symbols, Map.copyOf(macros));
     }
 
+    private void checkPassErrors() {
+        if (!env.hasNoErrors()) {
+            var error = env.getErrors().get(0);
+            throw new CompileException(error.position, error.msg);
+        }
+    }
+
     private void beginPass(Path input) {
         env = new NameSpace(previousValues);
         values.clear();
@@ -121,12 +133,13 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         repeatCounters.clear();
         macroParameters.clear();
         definedParameterNames.clear();
-        passLabels.clear();
         warnings.clear();
         pendingExpressions.clear();
         deferred = 0;
         sourcePath = input;
         currentAddress = 0;
+        loadAddress = 0;
+        displaced = false;
         doNotEvaluateCurrentAddress = false;
         iterations = 0;
         repeatDepth = 0;
@@ -156,22 +169,86 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     private void executeNode(Node node) {
-        Integer start = getCurrentAddress();
+        Integer start = loadAddress;
         long pending = deferred;
         node.accept(this);
-        if (start != null && !doNotEvaluateCurrentAddress && currentAddress > start
+        if (start != null && loadAddress != null && !doNotEvaluateCurrentAddress && loadAddress > start
                 && !(node instanceof PseudoLabel || node instanceof PseudoIf || node instanceof PseudoRepeat
                 || node instanceof PseudoMacroCall || node instanceof PseudoOrg || node instanceof PseudoInclude
                 || node instanceof PseudoMacroDef) && pending == deferred) {
-            output.emit(node, start, currentAddress);
+            output.emit(node, start, loadAddress);
         }
+    }
+
+    @Override
+    public void visit(PseudoOrg node) {
+        if (node.kind == PseudoOrg.Kind.ENT) {
+            if (!displaced) {
+                error(unmatchedEnt(node));
+                return;
+            }
+            displaced = false;
+            doNotEvaluateCurrentAddress = loadAddress == null;
+            if (loadAddress != null) {
+                currentAddress = loadAddress;
+            }
+            return;
+        }
+        if (node.kind == PseudoOrg.Kind.DISP && displaced) {
+            warn(node, "Nested DISP ignored");
+            return;
+        }
+        if (node.kind == PseudoOrg.Kind.ORG && displaced) {
+            warn(node, "ORG inside DISP changes only the logical address");
+        }
+        Evaluated origin = evaluate(node.getChild(0));
+        if (origin != null && (origin.value < 0 || origin.value >= ADDRESS_SPACE_SIZE)) {
+            error(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
+            origin = null;
+        }
+        displaced |= node.kind == PseudoOrg.Kind.DISP;
+        doNotEvaluateCurrentAddress = origin == null;
+        if (origin != null) {
+            currentAddress = origin.value;
+        }
+        if (!displaced) {
+            loadAddress = origin == null ? null : origin.value;
+        }
+    }
+
+    @Override
+    protected void advance(Node node, int bytes) {
+        if (bytes <= 0) {
+            return;
+        }
+        if (!doNotEvaluateCurrentAddress) {
+            if (currentAddress < 0 || bytes > ADDRESS_SPACE_SIZE - currentAddress) {
+                error(addressSpaceExceeded(node, "logical"));
+                doNotEvaluateCurrentAddress = true;
+            } else {
+                currentAddress += bytes;
+            }
+        }
+        if (loadAddress != null) {
+            if (loadAddress < 0 || bytes > ADDRESS_SPACE_SIZE - loadAddress) {
+                error(addressSpaceExceeded(node, "physical"));
+                loadAddress = null;
+            } else {
+                loadAddress += bytes;
+            }
+        }
+    }
+
+    private void deferLayout() {
+        doNotEvaluateCurrentAddress = true;
+        loadAddress = null;
     }
 
     @Override
     public void visit(PseudoIf node) {
         Evaluated value = evaluate(node.getChild(0).getChild(0));
         if (value == null) {
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
         } else if (value.value != 0) {
             execute(statement.body());
         }
@@ -185,11 +262,12 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                 throw new CompileException(operand.position, "Forward reference in DUP/REPT count");
             }
             defer(operand);
+            deferLayout();
             return;
         }
         Evaluated count = evaluate(operand);
         if (count == null) {
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
             return;
         }
         if (count.value < 0) {
@@ -225,8 +303,8 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     public void visit(PseudoLabel node) {
         Evaluated label = node.eval(getCurrentAddress(), env);
         define(node, node.label, label, false);
-        if (label != null && label.value >= 0 && label.value < ADDRESS_SPACE_SIZE) {
-            passLabels.add(Map.entry(label.value, node.label));
+        if (loadAddress != null && loadAddress >= 0 && loadAddress < ADDRESS_SPACE_SIZE) {
+            output.addLabel(loadAddress, node.label);
         }
         for (Node child : node.getChildren()) {
             executeNode(child);
@@ -288,7 +366,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         }
         if (macro == null) {
             defer(node);
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
             return;
         }
         if (macroCalls.contains(id)) {
@@ -356,15 +434,17 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         Evaluated boundary = evaluate(node.getChild(0));
         Evaluated fill = node.getChildrenCount() > 1 ? evaluate(node.getChild(1)) : new Evaluated(node.position, 0);
         if (boundary == null) {
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
             return;
         }
         int size = boundary.value;
         if (size < 1 || size > 32768 || (size & (size - 1)) != 0) {
-            throw new CompileException(node.position, "ALIGN boundary must be a power of two in 1..32768");
+            error(directiveError(node, "ALIGN boundary must be a power of two in 1..32768"));
+            deferLayout();
+            return;
         }
         if (fill != null && (fill.value < 0 || fill.value > 255)) {
-            throw new CompileException(node.getChild(1).position, "ALIGN fill must be an unsigned byte");
+            error(directiveError(node.getChild(1), "ALIGN fill must be an unsigned byte"));
         }
         if (!doNotEvaluateCurrentAddress) {
             node.setAddress(currentAddress);
@@ -374,6 +454,8 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                 node.replaceChild(node.getChild(1), List.of(fill));
             }
             advance(node, padding);
+        } else {
+            loadAddress = null;
         }
     }
 
@@ -381,7 +463,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     public void visit(DataDS node) {
         Evaluated size = evaluate(node.getChild(0));
         if (size == null) {
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
             return;
         }
         for (SourceCodePosition position : node.unknownEscapes()) {
@@ -438,6 +520,13 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                 }
                 currentAddress = (int) destination;
             }
+            if (loadAddress != null) {
+                long destination = (long) loadAddress + size.value;
+                if (destination < Integer.MIN_VALUE) {
+                    throw new CompileException(node.position, "BLOCK moves the address out of range");
+                }
+                loadAddress = (int) destination;
+            }
         } else {
             node.setAddress(currentAddress);
             node.replaceChild(node.getChild(0), List.of(size));
@@ -451,20 +540,16 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         Evaluated offset = evaluate(node.getChild(0));
         Evaluated length = node.getChildrenCount() == 2 ? evaluate(node.getChild(1)) : null;
         if (offset == null || (node.getChildrenCount() == 2 && length == null)) {
-            doNotEvaluateCurrentAddress = true;
+            deferLayout();
             return;
         }
-        byte[] bytes = input.readBinary(sourcePath, node, offset.value, length == null ? null : length.value,
-                getCurrentAddress());
-        if (bytes == null) {
-            return;
-        }
+        byte[] bytes = input.readBinary(sourcePath, node, offset.value, length == null ? null : length.value);
         if (bytes.length == 0) {
             warn(node, "Requested to include no data (length=0)");
         } else {
             node.setAddress(currentAddress);
             node.setBytes(bytes);
-            currentAddress += bytes.length;
+            advance(node, bytes.length);
         }
     }
 

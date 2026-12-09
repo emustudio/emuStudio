@@ -103,6 +103,8 @@ mode DEFAULT_MODE;
 
 // preprocessor
 PREP_ORG: 'org';
+PREP_DISP: 'disp';
+PREP_ENT: 'ent';
 PREP_EQU: 'equ';
 PREP_VAR: 'var' | '.'? 'defl';
 PREP_IF: 'if';
@@ -202,7 +204,7 @@ mode BINARY_PATH;
 BINARY_WS: [ \t\f]+ -> channel(HIDDEN);
 BINARY_QUOTED: ('"' ~["\r\n]* '"' | '\'' ~['\r\n]* '\'') -> mode(BINARY_TAIL);
 BINARY_ANGLE: '<' ~[>\r\n]* '>' -> mode(BINARY_TAIL);
-BINARY_BARE: ~[ \t\f\r\n"'<;]+ -> mode(BINARY_TAIL);
+BINARY_BARE: ~[ \t\f\r\n"'<;,]+ -> mode(BINARY_TAIL);
 BINARY_EOL: '\r'? '\n' -> type(EOL), popMode;
 BINARY_INVALID: . -> type(ERROR), popMode;
 

@@ -116,7 +116,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
     @Test
     public void storageStringsSupportEscapesTerminatorsAndConcatenation() throws IOException {
-        String source = lines("ds 4,\"\\n\"", "ds 4,'a''b'", "ds 5,\"AB\"C", "ds 5,\"A\" .. \"B\"Z");
+        String source = lines("ds 4,\"\\n\"", "ds 4,'a''b'", "ds 5,\"AB\"c", "ds 5,\"A\" .. \"B\"z");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
@@ -239,12 +239,21 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
     @Test
     public void legacyMultilineDataStringsDoNotHideInactiveBlockClosers() throws IOException {
-        String source = lines("db \"A", "B\"", "if 0", "db \"unfinished", "endif", "db 7");
+        String source = lines("db \"A", "B\"", "if 0", "db \"unfinished", "endif", "db \"G\"");
 
         NavigableMap<Integer, Byte> code = assemble(source);
 
-        assertEquals(List.of(65, 10, 66, 7), unsignedBytes(code));
+        assertEquals(List.of(65, 10, 66, 71), unsignedBytes(code));
         assertEquals(6, annotations.at(3).get(0).source.line);
+    }
+
+    @Test
+    public void blockDelimitersInsideMultilineStringsAreData() throws IOException {
+        String source = lines("if 1", "rept 1", "db \"A", "endr", "endif", "B\"", "endr", "endif", "db 7");
+
+        assertEquals(List.of(65, 10, 101, 110, 100, 114, 10, 101, 110, 100, 105, 102, 10, 66, 7),
+                unsignedBytes(assemble(source)));
+        assertEquals(9, annotations.at(14).get(0).source.line);
     }
 
     @Test
@@ -408,6 +417,37 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(source);
 
         assertEquals(Map.of(23, (byte) 85, 24, (byte) 170, 25, (byte) 170, 64, (byte) 118), code);
+    }
+
+    @Test
+    public void alignmentValidatesForwardBoundaryAndFillAfterReplay() throws IOException {
+        String source = lines("org 23", "align boundary, fill", "db 7", "if cond",
+                "boundary = 8", "fill = 0x55", "endif", "boundary = 3", "fill = 256", "cond equ 1");
+
+        assertEquals(Map.of(23, (byte) 0x55, 24, (byte) 7), assemble(source));
+    }
+
+    @Test
+    public void repeatDirectivesUseLogicalAddressesAndEmitAtTheLoadAddress() throws IOException {
+        Path input = folder.newFile("displaced.asm").toPath();
+        Files.write(input.resolveSibling("payload.bin"), new byte[]{1, 2, 3, 4});
+        String source = lines("org 0x21", "disp 0x101", "rept 2, item", "align 2, 0x55",
+                "incbin payload.bin,1,1", "ds 1, item", "endr", "ent", "db $");
+
+        assertEquals(Map.of(0x21, (byte) 0x55, 0x22, (byte) 2, 0x23, (byte) 0,
+                0x24, (byte) 2, 0x25, (byte) 1, 0x26, (byte) 0x26), assemble(input, source));
+        assertEquals(5, annotations.at(0x22).get(0).source.line);
+    }
+
+    @Test
+    public void binarySliceAdvancesTheLoadAddressBeforeTheLogicalOriginResolves() throws IOException {
+        Path input = folder.newFile("displaced.asm").toPath();
+        Files.write(input.resolveSibling("payload.bin"), new byte[]{1, 2, 3, 4});
+        String source = lines("org 0x20", "disp target", "incbin payload.bin,1,2",
+                "db $", "ent", "target: db $");
+
+        assertEquals(Map.of(0x20, (byte) 2, 0x21, (byte) 3, 0x22, (byte) 0x25, 0x23, (byte) 0x23),
+                assemble(input, source));
     }
 
     @Test

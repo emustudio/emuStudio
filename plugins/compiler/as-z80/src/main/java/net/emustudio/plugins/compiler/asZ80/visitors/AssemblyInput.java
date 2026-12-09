@@ -36,7 +36,7 @@ final class AssemblyInput {
         return containing;
     }
 
-    byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length, Integer address) {
+    byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length) {
         try (SeekableByteChannel input = Files.newByteChannel(resolve(sourcePath, node.filename, node.angle))) {
             long fileSize = input.size();
             long first = offset < 0 ? fileSize + offset : offset;
@@ -46,13 +46,7 @@ final class AssemblyInput {
                 throw new CompileException(node.position, "Invalid binary slice: " + node.filename);
             }
             long size = last - first;
-            if (size == 0) {
-                return new byte[0];
-            }
-            if (address == null) {
-                return null;
-            }
-            if (address < 0 || size > 0x10000L - address) {
+            if (size > 0x10000L) {
                 throw new CompileException(node.position, "Emission exceeds address 0xFFFF");
             }
             ByteBuffer bytes = ByteBuffer.allocate((int) size);

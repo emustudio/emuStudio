@@ -53,7 +53,7 @@ include ':plugins:compiler:ramc-ram'
 include ':plugins:compiler:raspc-rasp'
 
 include ':plugins:cpu:8080-cpu'
-include ':plugins:cpu:i8086-cpu'
+include ':plugins:cpu:8086-cpu'
 include ':plugins:cpu:brainduck-cpu'
 include ':plugins:cpu:ram-cpu'
 include ':plugins:cpu:rasp-cpu'

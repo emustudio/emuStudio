@@ -41,7 +41,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private final Map<String, Evaluated> firstVariableValues = new HashMap<>();
     private final Set<String> assignedVariables = new HashSet<>();
     private final Map<String, List<String>> macroArguments = new HashMap<>();
-    private final List<Map.Entry<Integer, String>> labels = new ArrayList<>();
+    private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
     protected int currentAddress = 0;
     private int sizeBytes = 0;
     protected boolean doNotEvaluateCurrentAddress = false;
@@ -49,8 +49,6 @@ public class EvaluateExprVisitor extends NodeVisitor {
     // Track unresolved nodes by identity and keep the underlying operand for repeat diagnostics.
     private Map<Node, Node> unresolved = new IdentityHashMap<>();
     private String currentMacroId;
-
-    public List<Map.Entry<Integer, String>> labels() { return List.copyOf(labels); }
 
     @Override
     public void visit(Program node) {
@@ -168,14 +166,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoLabel node) {
-        Evaluated eval = node.eval(getCurrentAddress(), env);
-        env.put(normalizeId(node.label), eval);
-        if (eval != null) {
-            labels.add(new AbstractMap.SimpleImmutableEntry<>(eval.value, node.label));
-            // we don't need to re-evaluate label
-            node.exclude();
-        } else {
-            defer(node);
+        if (!evaluatedLabels.contains(node)) {
+            Evaluated eval = node.eval(getCurrentAddress(), env);
+            env.put(normalizeId(node.label), eval);
+            if (eval == null) {
+                defer(node);
+            } else {
+                evaluatedLabels.add(node);
+            }
         }
         visitChildren(node);
     }
@@ -380,7 +378,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private void evalExpr(Node node) {
         latestEval = node.eval(getCurrentAddress(), env);
         if (latestEval != null) {
-            node.getParent().ifPresent(p -> p.replaceChild(node, List.of(latestEval)));
+            node.replaceWith(latestEval);
         } else {
             defer(node);
         }

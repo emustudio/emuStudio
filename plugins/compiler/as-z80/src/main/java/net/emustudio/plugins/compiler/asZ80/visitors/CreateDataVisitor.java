@@ -132,7 +132,7 @@ public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
             }
         }
         if (hasSuffix) {
-            char suffix = token.charAt(end);
+            char suffix = Character.toUpperCase(token.charAt(end));
             if (suffix != 'Z' && suffix != 'C') {
                 throw new CompileException(position, "Invalid BLOCK string suffix");
             }

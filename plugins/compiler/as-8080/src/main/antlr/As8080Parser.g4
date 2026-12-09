@@ -126,7 +126,8 @@ rRegister:
   ;
 
 rPseudoCode:
-  PREP_ORG expr=rExpression                                                                # pseudoOrg
+  directive=(PREP_ORG | PREP_DISP) expr=rExpression                                         # pseudoOrg
+  | PREP_ENT                                                                               # pseudoEnt
   | id=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_M|REG_PSW|REG_SP) PREP_EQU expr=rExpression                                             # pseudoEqu
   | id=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_M|REG_PSW|REG_SP) (PREP_SET|OP_EQUAL) expr=rExpression                                             # pseudoVar
   | PREP_IF expr=rExpression EOL (rLine EOL)* EOL* PREP_ENDIF                              # pseudoIf
