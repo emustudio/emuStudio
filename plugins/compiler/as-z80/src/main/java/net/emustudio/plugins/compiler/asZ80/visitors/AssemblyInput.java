@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 final class AssemblyInput {
     private final List<Path> includePaths;
@@ -36,8 +37,21 @@ final class AssemblyInput {
         return containing;
     }
 
-    byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length) {
-        try (SeekableByteChannel input = Files.newByteChannel(resolve(sourcePath, node.filename, node.angle))) {
+    byte[] readBinary(Path sourcePath, DataIncbin node, int offset, Integer length, Set<Path> inputFiles) {
+        try {
+            Path path = resolve(sourcePath, node.filename, node.angle);
+            byte[] data = readSlice(node, offset, length, path);
+            inputFiles.add(path);
+            return data;
+        } catch (ArithmeticException e) {
+            throw new CompileException(node.position, "Invalid binary slice: " + node.filename, e);
+        } catch (IOException | InvalidPathException e) {
+            throw new CompileException(node.position, "Could not read file: " + node.filename + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    private byte[] readSlice(DataIncbin node, int offset, Integer length, Path path) throws IOException {
+        try (SeekableByteChannel input = Files.newByteChannel(path)) {
             long fileSize = input.size();
             long first = offset < 0 ? fileSize + offset : offset;
             long last = length == null || length == Integer.MAX_VALUE ? fileSize
@@ -57,10 +71,6 @@ final class AssemblyInput {
                 }
             }
             return bytes.array();
-        } catch (ArithmeticException e) {
-            throw new CompileException(node.position, "Invalid binary slice: " + node.filename, e);
-        } catch (IOException | InvalidPathException e) {
-            throw new CompileException(node.position, "Could not read file: " + node.filename + " (" + e.getMessage() + ")", e);
         }
     }
 }

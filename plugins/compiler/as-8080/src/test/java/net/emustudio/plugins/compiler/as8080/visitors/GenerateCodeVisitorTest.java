@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
@@ -43,10 +43,10 @@ public class GenerateCodeVisitorTest {
                         .addChild(new InstrRegPairExpr(POSITION, OPCODE_LXI, REG_H)
                                 .addChild(new Evaluated(POSITION, 0x1234))));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(false);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
+        Map<Integer, Byte> code = image.getCode();
 
         assertEquals((byte) 255, code.get(0).byteValue());
         assertEquals((byte) 0xe7, code.get(1).byteValue());
@@ -80,12 +80,12 @@ public class GenerateCodeVisitorTest {
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new InstrNoArgs(POSITION, OPCODE_XCHG));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(false);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
 
         visitor.visit(program);
 
-        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), hex.getCode());
+        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), image.getCode());
     }
 
     @Test
@@ -389,10 +389,10 @@ public class GenerateCodeVisitorTest {
                 .addChild(new InstrExpr(POSITION, OPCODE_RST)
                         .addChild(new Evaluated(POSITION, 7)));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(false);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
+        Map<Integer, Byte> code = image.getCode();
 
         assertEquals(0, code.get(0).byteValue()); // NOP
         assertEquals(1, code.get(1).byteValue()); // LXI B,D16

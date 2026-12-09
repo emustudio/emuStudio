@@ -601,6 +601,7 @@ public class VirtualComputerTest {
         @Override public void compile(java.nio.file.Path inputPath, Optional<java.nio.file.Path> outputPath) {}
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
+        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
         @Override public void reset() {}
         @Override public void initialize() {}
         @Override public void destroy() { destroyedIds.add(pluginId); }
@@ -645,6 +646,7 @@ public class VirtualComputerTest {
         @Override public void compile(java.nio.file.Path inputPath, Optional<java.nio.file.Path> outputPath) {}
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
+        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
         @Override public void reset() {}
         @Override public void initialize() {}
         @Override public void destroy() {}

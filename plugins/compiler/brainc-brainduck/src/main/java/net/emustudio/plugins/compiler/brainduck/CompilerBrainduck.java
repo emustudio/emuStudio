@@ -95,6 +95,11 @@ public class CompilerBrainduck extends AbstractCompiler {
     }
 
     @Override
+    public List<FileType> getOutputFileTypes() {
+        return List.of(new FileType("Intel HEX", getOutputExtension()));
+    }
+
+    @Override
     public List<FileType> getSourceFileTypes() {
         return SOURCE_FILE_TYPES;
     }

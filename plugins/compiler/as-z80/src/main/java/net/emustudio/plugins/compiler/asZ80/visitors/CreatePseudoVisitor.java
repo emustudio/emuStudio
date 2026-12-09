@@ -2,9 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.asm.SaveRequest;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprString;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
@@ -12,6 +15,8 @@ import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.PREP_DISP;
@@ -108,6 +113,36 @@ public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
     @Override
     public Node visitPseudoInclude(PseudoIncludeContext ctx) {
         return new PseudoInclude(sourceFileName, ctx.filename);
+    }
+
+    @Override
+    public Node visitPseudoSave(PseudoSaveContext ctx) {
+        SourceCodePosition position = Node.positionFromToken(sourceFileName, ctx.getStart());
+        String filename = new ExprString(sourceFileName, ctx.filename).string;
+        List<Node> operands = new ArrayList<>();
+        CreateExprVisitor expressions = exprVisitor();
+        ctx.rExpression().forEach(expression -> operands.add(expressions.visit(expression)));
+        String format = ctx.format.getText();
+        String block = null;
+        if ("tap".equalsIgnoreCase(format)) {
+            Node type = operands.remove(0);
+            if (!(type instanceof ExprId)) {
+                throw new CompileException(type.position, "Expected a SAVE TAP block type");
+            }
+            block = ((ExprId) type).id;
+        }
+        SaveRequest.Kind kind = SaveRequest.Kind.parse(format, block, position);
+        String tapeName = null;
+        if (kind.hasHeader()) {
+            if (operands.isEmpty() || !(operands.get(0) instanceof ExprString)) {
+                throw new CompileException(position, "Expected a quoted tape header name");
+            }
+            tapeName = ((ExprString) operands.remove(0)).string;
+        }
+        kind.checkOperandCount(operands.size(), position);
+        Node save = new PseudoSave(position, kind, filename, tapeName);
+        operands.forEach(save::addChild);
+        return save;
     }
 
     @Override

@@ -134,6 +134,7 @@ rPseudoCode:
   | id=ID_IDENTIFIER PREP_MACRO params=rMacroParameters? EOL (rLine EOL)* EOL* PREP_ENDM   # pseudoMacroDef
   | id=ID_IDENTIFIER args=rMacroArguments?                                                 # pseudoMacroCall
   | PREP_INCLUDE filename=(LIT_STRING_1|LIT_STRING_2)                                      # pseudoInclude
+  | PREP_SAVE format=ID_IDENTIFIER filename=(LIT_STRING_1|LIT_STRING_2) SEP_COMMA rExpression (SEP_COMMA rExpression)* # pseudoSave
   | PREP_ASSERT expr=rExpression (comma=SEP_COMMA (~EOL)*)?                       # pseudoAssert
   | PREP_REPEAT count=rExpression (SEP_COMMA counter=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_M|REG_PSW|REG_SP))? EOL (rLine EOL)* EOL* PREP_ENDREP                       # pseudoRepeat
   ;

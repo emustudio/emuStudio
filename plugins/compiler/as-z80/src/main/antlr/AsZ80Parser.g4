@@ -155,6 +155,7 @@ rPseudoCode:
   | id=ID_IDENTIFIER PREP_MACRO params=rMacroParameters? EOL (rLine EOL)* EOL* PREP_ENDM   # pseudoMacroDef
   | id=ID_IDENTIFIER args=rMacroArguments?                                                 # pseudoMacroCall
   | PREP_INCLUDE filename=(LIT_STRING_1|LIT_STRING_2)                                      # pseudoInclude
+  | PREP_SAVE format=ID_IDENTIFIER filename=(LIT_STRING_1|LIT_STRING_2) SEP_COMMA rExpression (SEP_COMMA rExpression)* # pseudoSave
   | PREP_ASSERT expr=rExpression (comma=SEP_COMMA (~EOL)*)?                       # pseudoAssert
   | PREP_REPEAT count=rExpression (SEP_COMMA counter=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_IX|REG_IXH|REG_IXL|REG_IY|REG_IYH|REG_IYL|REG_BC|REG_DE|REG_HL|REG_SP|REG_AF|REG_AFF|REG_I|REG_R))? EOL (rLine EOL)* EOL* PREP_ENDREP                       # pseudoRepeat
   ;

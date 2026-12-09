@@ -11,15 +11,17 @@ public class NameSpace {
     private final Map<String, Evaluated> definitions = new HashMap<>();
 
     private final Map<String, Evaluated> previousDefinitions;
+    private final boolean trackRelocation;
     private final Map<String, Evaluated> forwardReads = new HashMap<>();
     private final Deque<Map<String, Evaluated>> arguments = new ArrayDeque<>();
 
     public NameSpace() {
-        this(Map.of());
+        this(Map.of(), false);
     }
 
-    public NameSpace(Map<String, Evaluated> previousDefinitions) {
+    public NameSpace(Map<String, Evaluated> previousDefinitions, boolean trackRelocation) {
         this.previousDefinitions = previousDefinitions;
+        this.trackRelocation = trackRelocation;
     }
 
     public void pushArguments(Map<String, Evaluated> scope) {
@@ -39,9 +41,10 @@ public class NameSpace {
                 !sameValue(entry.getValue(), newDefinitions.get(entry.getKey())));
     }
 
-    private static boolean sameValue(Evaluated previous, Evaluated current) {
+    private boolean sameValue(Evaluated previous, Evaluated current) {
         return previous == current || (previous != null && current != null
-                && previous.value == current.value && previous.isAddress == current.isAddress);
+                && previous.value == current.value && previous.isAddress == current.isAddress
+                && (!trackRelocation || previous.relocation.equals(current.relocation)));
     }
 
     public void error(CompileError error) {

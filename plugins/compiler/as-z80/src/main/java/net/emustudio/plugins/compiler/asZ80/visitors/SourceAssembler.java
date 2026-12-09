@@ -3,7 +3,8 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
-import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
+import net.emustudio.plugins.compiler.asm.SaveRequest;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.DeferredSource;
@@ -36,6 +37,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
 
     private final SourceReader readSource;
     private final AssemblyInput input;
+    private final boolean prl;
     private final Map<Path, List<SourceStatement>> sources = new HashMap<>();
     private final Set<SourceStatement> executedSites = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Deque<Path> includedFiles = new ArrayDeque<>();
@@ -52,6 +54,8 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private final Set<String> definedParameterNames = new HashSet<>();
     private final Set<String> warnings = new LinkedHashSet<>();
     private final Set<SourceCodePosition> pendingExpressions = new LinkedHashSet<>();
+    private final List<SaveRequest> saves = new ArrayList<>();
+    private final Set<Path> inputFiles = new HashSet<>();
     private long deferred;
     private SourceStatement statement;
     private Path sourcePath;
@@ -63,9 +67,10 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private CompileException failedAssertion;
     private AssemblyOutput output;
 
-    public SourceAssembler(SourceReader readSource, List<Path> includePaths) {
+    public SourceAssembler(SourceReader readSource, List<Path> includePaths, boolean prl) {
         this.readSource = readSource;
         this.input = new AssemblyInput(includePaths);
+        this.prl = prl;
     }
 
     public Result assemble(Path input, String text, long pluginId) throws IOException {
@@ -83,10 +88,12 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                     .allMatch(entry -> entry.getValue().equals(macros.get(entry.getKey())));
             if (pendingExpressions.isEmpty() && stable) {
                 checkPassErrors();
+                output.checkRelocation();
                 if (failedAssertion != null) {
                     throw failedAssertion;
                 }
-                return new Result(output.hex, output.annotations(pluginId), List.copyOf(warnings));
+                return new Result(output.image, output.annotations(pluginId), List.copyOf(warnings),
+                        List.copyOf(saves), Set.copyOf(inputFiles));
             }
             int resolvedSymbols = (int) values.values().stream().filter(Objects::nonNull).count() + macros.size();
             if (resolvedSymbols > knownSymbols) {
@@ -111,10 +118,17 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     private List<Map<String, ?>> snapshot() {
-        Map<String, Long> symbols = new HashMap<>();
-        values.forEach((name, value) -> symbols.put(name,
-                value == null ? null : ((long) value.value << 1) | (value.isAddress ? 1 : 0)));
+        Map<String, Object> symbols = new HashMap<>();
+        values.forEach((name, value) -> symbols.put(name, snapshotValue(value)));
         return List.of(symbols, Map.copyOf(macros));
+    }
+
+    private Object snapshotValue(Evaluated value) {
+        if (value == null) {
+            return null;
+        }
+        long numeric = ((long) value.value << 1) | (value.isAddress ? 1 : 0);
+        return prl ? List.of(numeric, value.relocation) : numeric;
     }
 
     private void checkPassErrors() {
@@ -125,7 +139,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     private void beginPass(Path input) {
-        env = new NameSpace(previousValues);
+        env = new NameSpace(previousValues, prl);
         values.clear();
         macros.clear();
         forwardMacroReads.clear();
@@ -134,6 +148,9 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         macroParameters.clear();
         definedParameterNames.clear();
         warnings.clear();
+        saves.clear();
+        inputFiles.clear();
+        inputFiles.add(input);
         pendingExpressions.clear();
         deferred = 0;
         sourcePath = input;
@@ -145,7 +162,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         repeatDepth = 0;
         ended = false;
         failedAssertion = null;
-        output = new AssemblyOutput(env);
+        output = new AssemblyOutput(env, prl);
     }
 
     private void execute(List<SourceStatement> statements) {
@@ -170,13 +187,14 @@ public final class SourceAssembler extends EvaluateExprVisitor {
 
     private void executeNode(Node node) {
         Integer start = loadAddress;
+        int logicalStart = currentAddress;
         long pending = deferred;
         node.accept(this);
         if (start != null && loadAddress != null && !doNotEvaluateCurrentAddress && loadAddress > start
                 && !(node instanceof PseudoLabel || node instanceof PseudoIf || node instanceof PseudoRepeat
                 || node instanceof PseudoMacroCall || node instanceof PseudoOrg || node instanceof PseudoInclude
                 || node instanceof PseudoMacroDef) && pending == deferred) {
-            output.emit(node, start, loadAddress);
+            output.emit(node, start, logicalStart, loadAddress);
         }
     }
 
@@ -202,6 +220,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             warn(node, "ORG inside DISP changes only the logical address");
         }
         Evaluated origin = evaluate(node.getChild(0));
+        output.requireInvariant(origin, "origin");
         if (origin != null && (origin.value < 0 || origin.value >= ADDRESS_SPACE_SIZE)) {
             error(valueOutOfBounds(node, 0, ADDRESS_SPACE_SIZE - 1));
             origin = null;
@@ -247,6 +266,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     @Override
     public void visit(PseudoIf node) {
         Evaluated value = evaluate(node.getChild(0).getChild(0));
+        output.requireInvariant(value, "IF condition");
         if (value == null) {
             deferLayout();
         } else if (value.value != 0) {
@@ -266,6 +286,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             return;
         }
         Evaluated count = evaluate(operand);
+        output.requireInvariant(count, "repeat count");
         if (count == null) {
             deferLayout();
             return;
@@ -401,6 +422,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         try {
             Path resolved = input.resolve(sourcePath, node.filename, false);
             Path identity = resolved.toRealPath();
+            inputFiles.add(resolved);
             if (includedFiles.contains(identity)) {
                 throw new CompileException(node.position, "Infinite include loop detected: " + resolved);
             }
@@ -424,6 +446,19 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     @Override
+    public void visit(PseudoSave node) {
+        int[] operands = new int[node.getChildrenCount()];
+        for (int index = 0; index < operands.length; index++) {
+            Evaluated value = evaluate(node.getChild(index));
+            if (value == null) {
+                return;
+            }
+            operands[index] = value.value;
+        }
+        saves.add(new SaveRequest(node.position, node.kind, node.filename, node.tapeName, operands));
+    }
+
+    @Override
     public void visit(PseudoAssert node) {
         Evaluated value = evaluate(node.getChild(0));
         if (value != null && value.value == 0 && failedAssertion == null) {
@@ -434,12 +469,17 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     @Override
     public void visit(DataAlign node) {
         Evaluated boundary = evaluate(node.getChild(0));
+        output.requireInvariant(boundary, "ALIGN boundary");
         Evaluated fill = node.getChildrenCount() > 1 ? evaluate(node.getChild(1)) : new Evaluated(node.position, 0);
         if (boundary == null) {
             deferLayout();
             return;
         }
         int size = boundary.value;
+        if (prl && size > 256) {
+            output.recordRelocationFailure(new CompileException(node.position,
+                    "PRL alignment cannot exceed one page"));
+        }
         if (size < 1 || size > 32768 || (size & (size - 1)) != 0) {
             error(directiveError(node, "ALIGN boundary must be a power of two in 1..32768"));
             deferLayout();
@@ -464,6 +504,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     @Override
     public void visit(DataDS node) {
         Evaluated size = evaluate(node.getChild(0));
+        output.requireInvariant(size, "reserve size");
         if (size == null) {
             deferLayout();
             return;
@@ -502,6 +543,9 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                             initializers = Arrays.copyOf(initializers, Math.min(capacity, Math.max(1, fillCount * 2)));
                         }
                         initializers[fillCount] = (byte) value.value;
+                        if (output.relocatesByte(value)) {
+                            node.relocateInitializer(fillCount);
+                        }
                     }
                     fillCount++;
                 }
@@ -541,11 +585,13 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     public void visit(DataIncbin node) {
         Evaluated offset = evaluate(node.getChild(0));
         Evaluated length = node.getChildrenCount() == 2 ? evaluate(node.getChild(1)) : null;
+        output.requireInvariant(offset, "INCBIN offset");
+        output.requireInvariant(length, "INCBIN length");
         if (offset == null || (node.getChildrenCount() == 2 && length == null)) {
             deferLayout();
             return;
         }
-        byte[] bytes = input.readBinary(sourcePath, node, offset.value, length == null ? null : length.value);
+        byte[] bytes = input.readBinary(sourcePath, node, offset.value, length == null ? null : length.value, inputFiles);
         if (bytes.length == 0) {
             warn(node, "Requested to include no data (length=0)");
         } else {
@@ -599,14 +645,20 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     public static final class Result {
-        public final IntelHEX hex;
+        public final ProgramImage image;
         public final List<Entry> annotations;
         public final List<String> warnings;
 
-        Result(IntelHEX hex, List<Entry> annotations, List<String> warnings) {
-            this.hex = hex;
+        public final List<SaveRequest> saves;
+        public final Set<Path> inputFiles;
+
+        Result(ProgramImage image, List<Entry> annotations, List<String> warnings, List<SaveRequest> saves,
+               Set<Path> inputFiles) {
+            this.image = image;
             this.annotations = annotations;
             this.warnings = warnings;
+            this.saves = saves;
+            this.inputFiles = inputFiles;
         }
     }
 }

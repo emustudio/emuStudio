@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
@@ -11,9 +10,10 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.asZ80.visitors.*;
+import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblerOutput;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 @SuppressWarnings("unused")
-public class AssemblerZ80 extends AbstractCompiler {
+public class AssemblerZ80 extends AssemblerCompiler {
     @Override
     public ColumnUnit getSourcePositionColumnUnit() {
         return ColumnUnit.CODE_POINT;
@@ -74,13 +74,12 @@ public class AssemblerZ80 extends AbstractCompiler {
 
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
-        SourceAssembler.Result result = new SourceAssembler(this::readSource, includePaths)
+        SourceAssembler.Result result = new SourceAssembler(this::readSource, includePaths, isPrlOutput(outputPath))
                 .assemble(inputPath, readSource(inputPath), pluginID);
-        IntelHEX hex = result.hex;
         result.warnings.forEach(this::warning);
 
-        hex.generate(outputPath);
-        int programLocation = hex.findProgramLocation();
+        AssemblerOutput.write(inputPath, outputPath, result.image, settings, result.saves, result.inputFiles);
+        int programLocation = result.image.findProgramLocation();
         applicationApi.setProgramLocation(programLocation);
 
         info(String.format(
@@ -89,7 +88,7 @@ public class AssemblerZ80 extends AbstractCompiler {
         ));
 
         if (memory != null) {
-            hex.loadIntoMemory(memory);
+            result.image.loadIntoMemory(memory);
             Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
                 annotations.replaceOwner(pluginID, result.annotations);
             });
@@ -97,11 +96,6 @@ public class AssemblerZ80 extends AbstractCompiler {
         } else {
             warning("Memory is not available.");
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "hex";
     }
 
     @Override

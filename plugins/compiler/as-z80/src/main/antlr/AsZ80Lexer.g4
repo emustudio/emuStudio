@@ -115,6 +115,7 @@ PREP_ENDM: 'endm';
 PREP_DB: 'db';
 PREP_DW: 'dw';
 PREP_DS: '.'? ('ds' | 'defs' | 'block');
+PREP_SAVE: '.'? 'save';
 PREP_ASSERT: '.'? 'assert';
 PREP_ALIGN: '.'? 'align';
 PREP_INCBIN: '.'? ('incbin' | 'binary' | 'insert') -> pushMode(BINARY_PATH);

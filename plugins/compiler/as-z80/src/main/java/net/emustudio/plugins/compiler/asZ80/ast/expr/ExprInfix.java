@@ -35,7 +35,8 @@ public class ExprInfix extends Node {
 
         if (left != null && right != null) {
             try {
-                return new Evaluated(position, operation.apply(left.value, right.value));
+                return new Evaluated(position, operation.apply(left.value, right.value),
+                        operation.relocation(left.relocation, left.value, right.relocation, right.value));
             } catch (ArithmeticException e) {
                 throw new CompileException(position, "Arithmetic error: " + e.getMessage());
             }

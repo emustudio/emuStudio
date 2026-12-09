@@ -48,6 +48,10 @@ public class BaseNodeVisitor {
         visitChildren(node);
     }
 
+    public void visit(PseudoSave node) {
+        visitChildren(node);
+    }
+
     public void visit(PseudoAssert node) {
         visitChildren(node);
     }

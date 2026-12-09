@@ -87,6 +87,60 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void assemblerFormatAppliesToOneRun() throws Exception {
+        writeSource("override.asm", "hlt\n");
+        writeSource("default.asm", "hlt\n");
+        Path config = runDir.resolve("format.toml");
+        String configuration = Files.readString(installation.resolve("config/MITSAltair8800.toml"));
+        Files.writeString(config, configuration);
+
+        normal("--computer-file", "format.toml", "--input-file", "override.asm", "--format", "bin");
+        normal("--computer-file", "format.toml", "--input-file", "default.asm");
+
+        assertArrayEquals(new byte[]{0x76}, read("override.bin"));
+        assertFalse(Files.exists(runDir.resolve("override.hex")));
+        assertEquals(List.of(":010000007689", ":00000001FF"), Files.readAllLines(runDir.resolve("default.hex")));
+        assertEquals(configuration, Files.readString(config));
+    }
+
+    @Test
+    public void automationUsesThePreferredRsxExtensionForPrl() throws Exception {
+        writeSource("module.asm", "org 0100h\nhlt\n");
+
+        normal("--computer-name", ALTAIR, "--input-file", "module.asm", "--format", "prl");
+
+        byte[] rsx = read("module.rsx");
+        assertEquals(1, rsx[1]);
+        assertArrayEquals(new byte[]{0x76, 0}, Arrays.copyOfRange(rsx, 256, rsx.length));
+        assertFalse(Files.exists(runDir.resolve("module.prl")));
+    }
+
+    @Test
+    public void automationPassesCustomTzxTimingToThePackagedAssembler() throws Exception {
+        writeSource("turbo.asm", "org 08000h\nhalt\n");
+
+        normal("--computer-name", ALTAIR_Z80, "--input-file", "turbo.asm", "--format", "tzx",
+                "--set", "compiler.tzxTurbo=true", "--set", "compiler.tzxPilotPulse=800",
+                "--set", "compiler.tzxTonePulses=10", "--set", "compiler.tzxPauseMs=250");
+
+        byte[] tape = read("turbo.tzx");
+        assertArrayEquals(new byte[]{0x10, (byte) 250, 0, 19, 0, 0, 3}, Arrays.copyOfRange(tape, 10, 17));
+        assertArrayEquals(new byte[]{0x12, 0x78, 0x08, 10, 0, 0x11, 0x20, 0x03}, Arrays.copyOfRange(tape, 34, 42));
+        assertArrayEquals(new byte[]{(byte) 0xff, 0x76, (byte) 0x89}, Arrays.copyOfRange(tape, tape.length - 3, tape.length));
+    }
+
+    @Test
+    public void automationRejectsUnknownFormatsAndUnsupportedCompilers() throws Exception {
+        writeSource("program.b", "+.");
+
+        fails("Compiler does not support output format wav", "--computer-name", BRAIN_DUCK,
+                "--input-file", "program.b", "--format", "wav");
+        fails("Compiler does not support output format bin", "--computer-name", BRAIN_DUCK,
+                "--input-file", "program.b", "--format", "bin");
+        assertFalse(Files.exists(runDir.resolve("program.bin")));
+    }
+
+    @Test
     public void shipsExamplesAndMediaByVirtualComputer() {
         List<String> installedFiles = List.of(
                 "examples/altair8800/8080/reverse.asm",
