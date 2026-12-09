@@ -17,6 +17,7 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -51,9 +52,27 @@ public class AutomationCommand implements Callable<Integer> {
     @CommandLine.Option(names = {"-p", "--program-location"}, description = "program start location", paramLabel = "LOCATION")
     private String programLocation = "-1";
 
+    @CommandLine.Option(names = "--format", paramLabel = "FORMAT", converter = OutputFormatConverter.class,
+            description = "select compiler output for this run (hex, bin, tap, tzx, prl)")
+    private OutputFormat outputFormat;
+
     @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
             description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
     private List<String> overrides = List.of();
+
+    static final class OutputFormatConverter implements CommandLine.ITypeConverter<OutputFormat> {
+        @Override
+        public OutputFormat convert(String value) {
+            try {
+                return OutputFormat.parse(value);
+            } catch (IllegalArgumentException failure) {
+                CommandLine.TypeConversionException invalidFormat =
+                        new CommandLine.TypeConversionException("Expected hex, bin, tap, tzx or prl");
+                invalidFormat.initCause(failure);
+                throw invalidFormat;
+            }
+        }
+    }
 
     boolean opensGui() {
         return gui;
@@ -80,6 +99,9 @@ public class AutomationCommand implements Callable<Integer> {
 
             if (waitForFinishMillis < Automation.DONT_WAIT) {
                 throw new IllegalArgumentException("--waitmax must be -1 or a nonnegative millisecond count");
+            }
+            if (outputFormat != null && runner.inputFile == null) {
+                throw new IllegalArgumentException("--format requires --input-file");
             }
             if (runner.inputFile != null && (!Files.isRegularFile(runner.inputFile) || !Files.isReadable(runner.inputFile))) {
                 throw new IOException("Cannot read --input-file " + runner.inputFile);
@@ -111,7 +133,8 @@ public class AutomationCommand implements Callable<Integer> {
                         appConfig,
                         dialogs,
                         waitForFinishMillis,
-                        programLocation
+                        programLocation,
+                        outputFormat
                 );
                 splash.ifPresent(Window::dispose);
                 if (this.gui) {

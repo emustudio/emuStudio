@@ -44,6 +44,7 @@ public class Automation implements Runnable {
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
     private final Integer programLocation;
+    private final Compiler.OutputFormat outputFormat;
     private final CompletableFuture<Reason> termination = new CompletableFuture<>();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private BiConsumer<String, Boolean> progressListener;
@@ -69,11 +70,18 @@ public class Automation implements Runnable {
 
     public Automation(VirtualComputer computer, Path inputFile, AppSettings appSettings,
                       Dialogs dialogs, int waitForFinishMillis, Integer programLocation) throws AutomationException {
+        this(computer, inputFile, appSettings, dialogs, waitForFinishMillis, programLocation, null);
+    }
+
+    public Automation(VirtualComputer computer, Path inputFile, AppSettings appSettings, Dialogs dialogs,
+                      int waitForFinishMillis, Integer programLocation, Compiler.OutputFormat outputFormat)
+            throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.waitForFinishMillis = waitForFinishMillis;
         this.programLocation = programLocation;
+        this.outputFormat = outputFormat;
 
         if (inputFile != null) {
             this.inputFile = inputFile.toFile();
@@ -260,7 +268,11 @@ public class Automation implements Runnable {
         CompilerListener reporter = compilationReporter(errors);
         compiler.addCompilerListener(reporter);
         Runnable compilation = () -> {
-            compiler.compile(inputFile.toPath(), Optional.empty());
+            if (outputFormat == null) {
+                compiler.compile(inputFile.toPath(), Optional.empty());
+            } else {
+                compiler.compile(inputFile.toPath(), Optional.empty(), outputFormat);
+            }
             if (errors.get() > 0) throw new IllegalStateException("Compilation failed");
         };
         try {

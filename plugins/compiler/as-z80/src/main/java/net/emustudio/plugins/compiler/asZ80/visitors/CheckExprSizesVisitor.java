@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
@@ -17,10 +18,18 @@ import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds
  * Checks proper sizes of evaluated nodes
  */
 public class CheckExprSizesVisitor extends NodeVisitor {
+    private final ProgramImage image;
     private int expectedBytes;
     private boolean isRelative; // if we should treat Evaluated value as "relative address"
     private int currentAddress; // for computing relative address
 
+    public CheckExprSizesVisitor() {
+        this(null);
+    }
+
+    public CheckExprSizesVisitor(ProgramImage image) {
+        this.image = image;
+    }
 
     @Override
     public void visit(DataDB node) {
@@ -88,6 +97,10 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(Evaluated node) {
+        if (isRelative && image != null && image.isPrl()) {
+            checkPrlDisplacement(node);
+            return;
+        }
         int value;
         if (isRelative && node.isAddress) {
             value = (node.value - currentAddress - 2);
@@ -108,6 +121,18 @@ public class CheckExprSizesVisitor extends NodeVisitor {
                     error(valueOutOfBounds(node, 0, maxValue));
                 }
             }
+        }
+    }
+
+    private void checkPrlDisplacement(Evaluated node) {
+        boolean address = node.relocation.isAddress();
+        if (!address) {
+            image.requireInvariant(node.relocation, node.position, "relative operand");
+        }
+        int value = address ? node.value - currentAddress - 2 : node.value;
+        int maximum = address ? 127 : 255;
+        if (value < -128 || value > maximum) {
+            error(valueOutOfBounds(node, -128, maximum));
         }
     }
 }

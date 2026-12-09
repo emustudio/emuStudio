@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.InstrCB;
@@ -17,16 +18,22 @@ public class CollectExprsInOpcodeVisitor extends NodeVisitor {
     private final static Set<Integer> allowedRstValues = Set.of(
             0, 0x8, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38
     );
+    private final ProgramImage image;
+
+    public CollectExprsInOpcodeVisitor() {
+        this(null);
+    }
+
+    public CollectExprsInOpcodeVisitor(ProgramImage image) {
+        this.image = image;
+    }
 
     @Override
     public void visit(Instr node) {
         if (node.opcode == OPCODE_RST) {
             node
                     .collectChild(Evaluated.class)
-                    .map(e -> {
-                        e.remove();
-                        return e.value;
-                    })
+                    .map(this::extractOpcodeOperand)
                     .filter(allowedRstValues::contains)
                     .map(v -> v / 8)
                     .ifPresentOrElse(node::setY, () -> error(valueOutOfBounds(node, allowedRstValues)));
@@ -42,10 +49,7 @@ public class CollectExprsInOpcodeVisitor extends NodeVisitor {
             case OPCODE_BIT:
                 node
                         .collectChild(Evaluated.class)
-                        .map(e -> {
-                            e.remove();
-                            return e.value;
-                        })
+                        .map(this::extractOpcodeOperand)
                         .ifPresent(node::setY);
         }
     }
@@ -59,10 +63,7 @@ public class CollectExprsInOpcodeVisitor extends NodeVisitor {
             case OPCODE_BIT:
                 node
                         .collectChild(Evaluated.class)
-                        .map(e -> {
-                            e.remove();
-                            return e.value;
-                        })
+                        .map(this::extractOpcodeOperand)
                         .ifPresent(node::setY);
         }
     }
@@ -71,5 +72,13 @@ public class CollectExprsInOpcodeVisitor extends NodeVisitor {
     public void visit(PseudoVar node) {
         // remove useless VAR node before it gets evaluated in code generator...
         node.remove();
+    }
+
+    private int extractOpcodeOperand(Evaluated operand) {
+        if (image != null) {
+            image.requireInvariant(operand.relocation, operand.position, "opcode operand");
+        }
+        operand.remove();
+        return operand.value;
     }
 }

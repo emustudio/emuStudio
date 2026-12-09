@@ -3,7 +3,8 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
@@ -47,10 +48,10 @@ public class GenerateCodeVisitorTest {
                                 .setSizeBytes(3)
                                 .addChild(new Evaluated(POSITION, 0x1234).setSizeBytes(2))));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
-        Map<Integer, Byte> code = hex.getCode();
+        Map<Integer, Byte> code = image.getCode();
 
         assertEquals((byte) 255, code.get(0).byteValue());
         assertEquals((byte) 0xc7, code.get(1).byteValue());
@@ -85,11 +86,11 @@ public class GenerateCodeVisitorTest {
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new Instr(POSITION, OPCODE_EX, 3, 5, 3));
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor visitor = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
 
         visitor.visit(program);
 
-        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), hex.getCode());
+        assertEquals(Map.of(0, (byte) 0xEB, 5, (byte) 0xC4, 6, (byte) 0, 7, (byte) 4), image.getCode());
     }
 }

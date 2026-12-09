@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.expr;
 
+import net.emustudio.plugins.compiler.asm.Relocation;
+
 import java.util.function.BiFunction;
 
 public enum InfixOperator {
@@ -25,6 +27,21 @@ public enum InfixOperator {
 
     InfixOperator(BiFunction<Integer, Integer, Integer> operation) {
         this.operation = operation;
+    }
+
+    Relocation relocation(Relocation left, int leftValue, Relocation right, int rightValue) {
+        switch (this) {
+            case ADD:
+                return left.add(right);
+            case SUBTRACT:
+                return left.subtract(right);
+            case SHR:
+                return left.shiftRight(right, rightValue);
+            case AND:
+                return left.and(leftValue, right, rightValue);
+            default:
+                return left.invariantOperation(right);
+        }
     }
 
     int apply(int left, int right) {

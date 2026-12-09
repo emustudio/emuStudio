@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
@@ -36,6 +37,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         INACTIVE, ACTIVE, UNKNOWN
     }
 
+    private final ProgramImage image;
     private final Set<String> doNotEvaluateVariables = new HashSet<>();
     private final Set<String> forwardReferences = new HashSet<>();
     private final Map<String, List<String>> macroArguments = new HashMap<>();
@@ -48,6 +50,14 @@ public class EvaluateExprVisitor extends NodeVisitor {
     // tracks unresolved nodes by identity: equal-looking nodes at different places must stay distinct
     private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
     private String currentMacroId;
+
+    public EvaluateExprVisitor() {
+        this(null);
+    }
+
+    public EvaluateExprVisitor(ProgramImage image) {
+        this.image = image;
+    }
 
     @Override
     public void visit(Program node) {
@@ -108,6 +118,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         sizeBytes = 0;
         visitChildren(node);
         if (latestEval != null) {
+            requireInvariant(latestEval, node, "DS count");
             advanceAddresses(latestEval.value);
         } else {
             logicalAddress = null;
@@ -183,7 +194,9 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         sizeBytes = 0;
         visitChildren(node);
-        logicalAddress = node.collectChild(Evaluated.class).map(origin -> origin.value).orElse(null);
+        Optional<Evaluated> origin = node.collectChild(Evaluated.class);
+        origin.ifPresent(value -> requireInvariant(value, node, "origin"));
+        logicalAddress = origin.map(value -> value.value).orElse(null);
         if (node.kind == PseudoOrg.Kind.ORG && displacement == Displacement.INACTIVE) {
             physicalAddress = logicalAddress;
         }
@@ -206,7 +219,10 @@ public class EvaluateExprVisitor extends NodeVisitor {
             if (canChangeDisplacement(node)) {
                 displacement = Displacement.UNKNOWN;
             }
-        } else if (expr.get().value == 0) {
+            return;
+        }
+        requireInvariant(expr.get(), node, "IF condition");
+        if (expr.get().value == 0) {
             node.remove();
         } else {
             node.getChild(0).remove();
@@ -412,6 +428,12 @@ public class EvaluateExprVisitor extends NodeVisitor {
             return true;
         }
         return node.getChildren().stream().anyMatch(EvaluateExprVisitor::canChangeDisplacement);
+    }
+
+    private void requireInvariant(Evaluated value, Node node, String operand) {
+        if (image != null) {
+            image.requireInvariant(value.relocation, node.position, operand);
+        }
     }
 
     private void evalExpr(Node node) {

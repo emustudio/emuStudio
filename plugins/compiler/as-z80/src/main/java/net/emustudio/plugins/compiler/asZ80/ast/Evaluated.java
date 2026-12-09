@@ -3,25 +3,36 @@
 package net.emustudio.plugins.compiler.asZ80.ast;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.asm.Relocation;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 
 public class Evaluated extends Node {
     public final int value;
     public final boolean isAddress;
+    public final Relocation relocation;
 
     public Evaluated(SourceCodePosition position, int value, boolean isAddress) {
+        this(position, value, isAddress, isAddress ? Relocation.address(value) : Relocation.FIXED);
+    }
+
+    private Evaluated(SourceCodePosition position, int value, boolean isAddress, Relocation relocation) {
         super(position);
         this.value = value;
         this.isAddress = isAddress;
+        this.relocation = relocation;
     }
 
     public Evaluated(SourceCodePosition position, int value) {
         this(position, value, false);
     }
 
+    public Evaluated(SourceCodePosition position, int value, Relocation relocation) {
+        this(position, value, false, relocation);
+    }
+
     @Override
     protected Node mkCopy() {
-        return new Evaluated(position, value, isAddress);
+        return new Evaluated(position, value, isAddress, relocation);
     }
 
     @Override

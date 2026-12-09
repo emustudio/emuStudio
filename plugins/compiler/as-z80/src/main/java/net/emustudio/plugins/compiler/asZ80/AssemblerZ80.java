@@ -2,7 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblerOutput;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
@@ -12,7 +14,6 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.visitors.*;
@@ -29,7 +30,7 @@ import java.util.List;
 import java.util.Optional;
 
 @SuppressWarnings("unused")
-public class AssemblerZ80 extends AbstractCompiler {
+public class AssemblerZ80 extends AssemblerCompiler {
     @Override
     public ColumnUnit getSourcePositionColumnUnit() {
         return ColumnUnit.CODE_POINT;
@@ -71,7 +72,7 @@ public class AssemblerZ80 extends AbstractCompiler {
     }
 
     @Override
-    protected void compile(Path inputPath, Path outputPath) throws IOException {
+    protected void compile(Path inputPath, Path outputPath, OutputFormat format) throws IOException {
         String fileName = inputPath.toString();
         AsZ80Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
         lexer.addErrorListener(new ParserErrorListener(fileName));
@@ -83,8 +84,8 @@ public class AssemblerZ80 extends AbstractCompiler {
         Program program = new Program(fileName);
         new CreateProgramVisitor(program).visit(parser.rStart());
 
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor generator = new GenerateCodeVisitor(hex);
+        ProgramImage image = new ProgramImage(format);
+        GenerateCodeVisitor generator = new GenerateCodeVisitor(image);
         NodeVisitor[] visitors =
                 new NodeVisitor[]{
                 new ExpandIncludesVisitor(this::readSource),
@@ -94,9 +95,9 @@ public class AssemblerZ80 extends AbstractCompiler {
                 // macro expansion could bring re-definition of declarations, but we cannot check declarations again
                 // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
                 new CheckDeclarationsVisitor(),
-                new EvaluateExprVisitor(),
-                new CheckExprSizesVisitor(),
-                new CollectExprsInOpcodeVisitor()
+                new EvaluateExprVisitor(image),
+                new CheckExprSizesVisitor(image),
+                new CollectExprsInOpcodeVisitor(image)
         };
 
         for (NodeVisitor visitor : visitors) {
@@ -115,8 +116,8 @@ public class AssemblerZ80 extends AbstractCompiler {
             return;
         }
 
-        hex.generate(outputPath);
-        int programLocation = hex.findProgramLocation();
+        AssemblerOutput.write(outputPath, format, image, settings);
+        int programLocation = image.findProgramLocation();
         applicationApi.setProgramLocation(programLocation);
 
         info(String.format(
@@ -125,18 +126,13 @@ public class AssemblerZ80 extends AbstractCompiler {
         ));
 
         if (memory != null) {
-            hex.loadIntoMemory(memory);
+            image.loadIntoMemory(memory);
             Optional.ofNullable(applicationApi.getAnnotations())
                     .ifPresent(annotations -> annotations.replaceOwner(pluginID, generator.annotations(pluginID)));
             info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "hex";
     }
 
     @Override

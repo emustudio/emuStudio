@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
-import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
@@ -25,7 +25,7 @@ import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBound
 public class GenerateCodeVisitor extends NodeVisitor {
     private static final int ADDRESS_SPACE_SIZE = 0x10000;
 
-    private final IntelHEX hex;
+    private final ProgramImage image;
     private final SourceCodeAnnotations annotations = new SourceCodeAnnotations();
     private final List<String> warnings = new ArrayList<>();
     private boolean displaced;
@@ -33,8 +33,8 @@ public class GenerateCodeVisitor extends NodeVisitor {
     private int loadAddress;
     private int expectedBytes;
 
-    public GenerateCodeVisitor(IntelHEX hex) {
-        this.hex = Objects.requireNonNull(hex);
+    public GenerateCodeVisitor(ProgramImage image) {
+        this.image = Objects.requireNonNull(image);
     }
 
     public List<Entry> annotations(long pluginId) {
@@ -64,13 +64,17 @@ public class GenerateCodeVisitor extends NodeVisitor {
                     if (e.value < 0) {
                         error(valueMustBePositive(e));
                     } else if (reserve(node, e.value)) {
-                        hex.add(new byte[e.value]);
+                        image.add(loadAddress - e.value, logicalAddress - e.value, new byte[e.value]);
                     }
                 });
     }
 
     @Override
     public void visit(InstrExpr node) {
+        if (node.getExprSizeBytes() == 0) {
+            node.collectChild(Evaluated.class)
+                    .ifPresent(value -> image.requireInvariant(value.relocation, node.position, "RST operand"));
+        }
         node.eval()
                 .ifPresentOrElse(
                         opcode -> emit(node, opcode),
@@ -155,7 +159,6 @@ public class GenerateCodeVisitor extends NodeVisitor {
             logicalAddress = origin.value;
             if (!displaced) {
                 loadAddress = origin.value;
-                hex.setNextAddress(loadAddress);
             }
         });
     }
@@ -167,16 +170,28 @@ public class GenerateCodeVisitor extends NodeVisitor {
     @Override
     public void visit(Evaluated node) {
         Node statement = node.getParent().orElse(node);
+        if (expectedBytes == 0) {
+            return;
+        }
+        int relocation = -1;
+        if (image.isPrl()) {
+            image.recordReferences(node.relocation);
+            relocation = node.relocation.byteOffset(expectedBytes, statement.position);
+        }
         if (expectedBytes == 1) {
-            emit(statement, (byte) node.value);
+            emitWithRelocation(statement, relocation, (byte) node.value);
         } else if (expectedBytes == 2) {
-            emit(statement, (byte) node.value, (byte) (node.value >>> 8));
+            emitWithRelocation(statement, relocation, (byte) node.value, (byte) (node.value >>> 8));
         }
     }
 
     private void emit(Node statement, byte... bytes) {
+        emitWithRelocation(statement, -1, bytes);
+    }
+
+    private void emitWithRelocation(Node statement, int relocationOffset, byte... bytes) {
         if (reserve(statement, bytes.length)) {
-            hex.add(bytes);
+            image.add(loadAddress - bytes.length, logicalAddress - bytes.length, relocationOffset, bytes);
         }
     }
 
