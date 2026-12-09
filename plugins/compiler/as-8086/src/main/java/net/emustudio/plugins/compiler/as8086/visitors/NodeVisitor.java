@@ -39,6 +39,15 @@ public abstract class NodeVisitor {
      */
     public void visit(Directive.End node) { }
 
+    /** Visits a marker that selects whether padding uses code or data bytes. */
+    public void visit(Directive.Section node) { }
+
+    /** Visits a directive that aligns the current address. */
+    public void visit(Directive.Even node) { }
+
+    /** Visits an assertion that emits no bytes. */
+    public void visit(Directive.AssertZero node) { }
+
     /**
      * Visits a data directive. The pass that handles it decides how to traverse nested initializers.
      * @param node data directive with its element size and initializers

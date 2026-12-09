@@ -37,6 +37,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     private int address;
     private Integer entry;
     private boolean emit;
+    private boolean codeSection = true;
 
     /**
      * Creates a code generation pass for one program.
@@ -76,6 +77,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
         super.visit(program);
         emit = true;
         address = 0;
+        codeSection = true;
         super.visit(program);
     }
 
@@ -108,6 +110,27 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     @Override
     public void visit(Directive.End node) {
         if (emit && node.entry != null) entry = checkedAddress(node.entry);
+    }
+
+    @Override
+    public void visit(Directive.Section node) {
+        codeSection = node.code;
+    }
+
+    @Override
+    public void visit(Directive.Even node) {
+        if ((address & 1) == 0) return;
+        int start = address;
+        write(node, new byte[]{(byte) (codeSection ? 0x90 : 0x00)});
+        if (emit) emittedAddresses.put(node, start);
+    }
+
+    @Override
+    public void visit(Directive.AssertZero node) {
+        if (emit) {
+            long value = node.expression.accept(evaluator, address);
+            if (value != 0) throw node.error(".ERRNZ expression evaluated to " + value);
+        }
     }
 
     /**

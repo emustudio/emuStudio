@@ -60,6 +60,11 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
         source(node);
     }
 
+    @Override
+    public void visit(Directive.Even node) {
+        source(node);
+    }
+
     /**
      * Maps an instruction to its starting address, including any prefix bytes.
      * @param node instruction to map

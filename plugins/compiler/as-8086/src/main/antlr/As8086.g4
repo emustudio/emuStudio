@@ -4,10 +4,30 @@ grammar As8086;
 
 options { caseInsensitive = true; }
 
+@lexer::members {
+    private boolean expectingIncludeFilename;
+
+    @Override
+    public Token emit() {
+        Token token = super.emit();
+        if (token.getChannel() == Token.DEFAULT_CHANNEL) {
+            expectingIncludeFilename = token.getType() == INCLUDE;
+        }
+        return token;
+    }
+
+    @Override
+    public void reset() {
+        super.reset();
+        expectingIncludeFilename = false;
+    }
+}
+
 program: (topLevel? EOL)* topLevel? EOF;
 topLevel: macroDefinition | line;
-line: label+ (statement | macroCall)? | statement | macroCall;
+line: label+ (statement | macroCall | includeDirective)? | statement | macroCall | includeDirective;
 label: ID COLON;
+includeDirective: INCLUDE (STRING | INCLUDE_FILENAME);
 
 macroDefinition: ID MACRO macroNames? EOL (macroLocal? EOL)* (macroBodyLine? EOL)* ENDM;
 macroLocal: LOCAL macroNames;
@@ -29,6 +49,8 @@ statement
     | ID EQU expression
     | ID? dataWidth initializer (COMMA initializer)*
     | END expression?
+    | EVEN
+    | ERRNZ expression
     | MODEL TINY
     | CODE | DATA | CPU_8086 | MASM
     | instruction
@@ -56,6 +78,8 @@ product: unary ((STAR | SLASH | MOD | SHL | SHR) unary)*;
 unary: (PLUS | MINUS | OFFSET | HIGH | LOW) unary | atom;
 atom: NUMBER | STRING | ID | DOLLAR | LPAREN expression RPAREN;
 
+INCLUDE_FILENAME: {expectingIncludeFilename}? ~[ \t\f\r\n;"']+;
+INCLUDE: 'include';
 ORG: 'org';
 EQU: 'equ';
 DB: 'db';
@@ -63,6 +87,8 @@ DW: 'dw';
 DD: 'dd';
 DUP: 'dup';
 END: 'end';
+EVEN: 'even';
+ERRNZ: '.errnz';
 CPU_8086: '.8086';
 MODEL: '.model';
 TINY: 'tiny';

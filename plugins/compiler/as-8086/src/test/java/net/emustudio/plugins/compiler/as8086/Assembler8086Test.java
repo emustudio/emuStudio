@@ -3,10 +3,15 @@
 package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
@@ -30,23 +35,162 @@ public class Assembler8086Test {
 
     @Test
     public void assemblesBootSectorWithForwardBranchAndPadding() throws IOException {
-        TestCompilation compilation = compile(
-                ".8086\r\n.model tiny\r\n.code\r\norg 7c00h\r\n"
-                        + "boot: jmp short Start ; forward, case-insensitive\r\n"
-                        + "Signature EQU 0AA55h\r\n"
-                        + "msg DB 'XT', 0\r\n"
-                        + "start: cli\r\n"
-                        + "mov si, OFFSET msg\r\n"
-                        + "hlt\r\n"
-                        + "db 510 - ($ - boot) DUP (?)\r\n"
-                        + "dw Signature\r\n"
-                        + "END boot");
+        String source = ".8086\r\n.model tiny\r\n.code\r\norg 7c00h\r\n"
+                + "boot: jmp short Start ; forward, case-insensitive\r\n"
+                + "Signature EQU 0AA55h\r\n"
+                + "msg DB 'XT', 0\r\n"
+                + "start: cli\r\n"
+                + "mov si, OFFSET msg\r\n"
+                + "hlt\r\n"
+                + "db 510 - ($ - boot) DUP (?)\r\n"
+                + "dw Signature\r\n"
+                + ".ERRNZ ($ - boot) - 512\r\n"
+                + "END boot";
+
+        TestCompilation compilation = compile(source);
 
         NavigableMap<Integer, Byte> code = compilation.code();
         assertEquals(512, code.size());
         assertBytes(code, 0x7c00, 0xeb, 3, 'X', 'T', 0, 0xfa, 0xbe, 2, 0x7c, 0xf4);
         assertBytes(code, 0x7dfe, 0x55, 0xaa);
         assertEquals(Integer.valueOf(0x7c00), compilation.location.getValue());
+    }
+
+    @Test
+    public void includesNestedFilesInOrderAndMapsTheirEmittedAddresses() throws IOException, ContextNotFoundException {
+        Path directory = temp.newFolder().toPath();
+        Path sections = Files.createDirectory(directory.resolve("Sections"));
+        Path outer = Files.writeString(sections.resolve("Outer.inc"),
+                ".data\neven\ndb 22h\ninclude \"Nested File.inc\"\neven\ndb 33h\n");
+        Path nested = Files.writeString(sections.resolve("Nested File.inc"), "even\n.code\nnested_label: nop");
+        Path tail = Files.writeString(sections.resolve("Tail.inc"), "db 55h");
+        Path input = Files.writeString(directory.resolve("program.asm"),
+                "org 100h\ndb 11h\nbefore_include: INCLUDE Sections\\Outer.inc ; bare filename\n"
+                        + "mov ax, OFFSET nested_label\ninclude Sections/Tail.inc\ninclude \"Sections/Tail.inc\"\n"
+                        + "dw before_include\nhlt\n");
+        MemoryAnnotations annotations = new MemoryAnnotations();
+
+        TestCompilation compilation = compileWithAnnotations(input, annotations);
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertBytes(code, 0x100, 0x11, 0, 0x22, 0, 0x90, 0x90, 0x33, 0xb8, 0x04, 0x01,
+                0x55, 0x55, 0x01, 0x01, 0xf4);
+        assertSourceAt(annotations, 0x101, new SourceCodePosition(2, 0, outer.toString()));
+        assertSourceAt(annotations, 0x103, new SourceCodePosition(1, 0, nested.toString()));
+        assertSourceAt(annotations, 0x104, new SourceCodePosition(3, 14, nested.toString()));
+        assertSourceAt(annotations, 0x105, new SourceCodePosition(5, 0, outer.toString()));
+        assertSourceAt(annotations, 0x107, new SourceCodePosition(4, 0, input.toString()));
+        assertSourceAt(annotations, 0x10a, new SourceCodePosition(1, 0, tail.toString()));
+        assertSourceAt(annotations, 0x10b, new SourceCodePosition(1, 0, tail.toString()));
+    }
+
+    @Test
+    public void mapsAnExpandedMacroToItsCallInAnIncludedFile() throws IOException, ContextNotFoundException {
+        Path directory = temp.newFolder().toPath();
+        Path caller = Files.writeString(directory.resolve("Caller.inc"), "; use the main source macro\nemit_byte 12h\n");
+        Path input = Files.writeString(directory.resolve("program.asm"),
+                "include Caller.inc\nemit_byte macro value\n  db value\nendm\nhlt\n");
+        MemoryAnnotations annotations = new MemoryAnnotations();
+
+        TestCompilation compilation = compileWithAnnotations(input, annotations);
+
+        assertBytes(compilation.code(), 0, 0x12, 0xf4);
+        assertSourceAt(annotations, 0, new SourceCodePosition(2, 0, caller.toString()));
+    }
+
+    @Test
+    public void reportsMissingNestedIncludeAtTheDirective() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path outer = Files.writeString(directory.resolve("Outer.inc"), "; nested reference\n  include Missing.inc");
+        Path input = Files.writeString(directory.resolve("program.asm"), "include Outer.inc");
+
+        TestCompilation compilation = compile(input);
+
+        assertEquals(new SourceCodePosition(2, 2, outer.toString()),
+                assertError(compilation, "Could not read include file Missing.inc", 2));
+    }
+
+    @Test
+    public void reportsIncludeCycleAtTheClosingDirective() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path sections = Files.createDirectory(directory.resolve("Sections"));
+        Path outer = Files.writeString(sections.resolve("Outer.inc"), "db 1\ninclude ../program.asm");
+        Path input = Files.writeString(directory.resolve("program.asm"), "include Sections/Outer.inc");
+
+        TestCompilation compilation = compile(input);
+
+        assertEquals(new SourceCodePosition(2, 0, outer.toString()),
+                assertError(compilation, "Include cycle involving ../program.asm", 2));
+    }
+
+    @Test
+    public void reportsSyntaxErrorsOnTheIncludedSourceLine() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path included = Files.writeString(directory.resolve("Broken.inc"), "nop\nmov ax,\n");
+        Path input = Files.writeString(directory.resolve("program.asm"), "include Broken.inc");
+
+        TestCompilation compilation = compile(input);
+
+        SourceCodePosition error = assertError(compilation, "", 2);
+        assertEquals(included.toString(), error.fileName);
+    }
+
+    @Test
+    public void stopsAtEndInAnIncludedFile() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Files.writeString(directory.resolve("Stop.inc"), "db 7\nend\n");
+        Path input = Files.writeString(directory.resolve("program.asm"), "include Stop.inc\ninclude Missing.inc\n");
+
+        TestCompilation compilation = compile(input);
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertEquals(1, code.size());
+        assertBytes(code, 0, 7);
+    }
+
+    @Test
+    public void padsOnlyOddAddressesWithTheActiveSectionByte() throws IOException {
+        String source = "org 101h\neven\neven\ndb 11h\n.data\neven\n.code\ndb 22h\neven\n.data\n";
+
+        TestCompilation compilation = compile(source);
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertEquals(5, code.size());
+        assertBytes(code, 0x101, 0x90, 0x11, 0, 0x22, 0x90);
+    }
+
+    @Test
+    public void padsTheFinalAddressAndLeavesTheFollowingEvenLocationUnchanged() throws IOException {
+        String source = "org 0ffffh\neven\neven\n.errnz $ - 10000h\n";
+
+        TestCompilation compilation = compile(source);
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertEquals(1, code.size());
+        assertBytes(code, 0xffff, 0x90);
+    }
+
+    @Test
+    public void evaluatesForwardLabelsAfterAlignmentWithoutEmittingAssertionBytes() throws IOException {
+        String source = "org 100h\n.errnz aligned - $ - 2\ndb 11h\neven\naligned: hlt";
+
+        TestCompilation compilation = compile(source);
+
+        NavigableMap<Integer, Byte> code = compilation.code();
+        assertEquals(3, code.size());
+        assertBytes(code, 0x100, 0x11, 0x90, 0xf4);
+    }
+
+    @Test
+    public void reportsTheNonzeroAssertionAtTheDirectiveInAnIncludedFile() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path included = Files.writeString(directory.resolve("Size.inc"), "db 0\n   .ERRNZ ($ - boot) - 512");
+        Path input = Files.writeString(directory.resolve("program.asm"), "org 7c00h\nboot:\ninclude Size.inc");
+
+        TestCompilation compilation = compile(input);
+
+        assertEquals(new SourceCodePosition(2, 3, included.toString()),
+                assertError(compilation, ".ERRNZ expression evaluated to -511", 2));
     }
 
     @Test
@@ -245,19 +389,43 @@ public class Assembler8086Test {
     }
 
     private void assertError(String source, String problem, int line) throws IOException {
-        TestCompilation compilation = compile(source);
+        assertError(compile(source), problem, line);
+    }
+
+    private static SourceCodePosition assertError(TestCompilation compilation, String problem, int line) {
         CompilerMessage error = compilation.errors.get(0);
         assertTrue(error.getFormattedMessage(), error.getFormattedMessage().contains(problem));
-        assertEquals(line, error.getPosition().orElseThrow().getLine());
+        SourceCodePosition position = error.getPosition().orElseThrow();
+        assertEquals(line, position.line);
         assertFalse(Files.exists(compilation.output));
         assertFalse(compilation.location.hasCaptured());
+        return position;
     }
 
     private TestCompilation compile(String source) throws IOException {
         Path directory = temp.newFolder().toPath();
         Path input = Files.writeString(directory.resolve("program.asm"), source);
+        return compile(input);
+    }
+
+    private TestCompilation compile(Path input) {
+        return compile(input, null, null);
+    }
+
+    private TestCompilation compileWithAnnotations(Path input, MemoryAnnotations annotations) throws ContextNotFoundException {
+        MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
+        replay(memory);
+        ContextPool contexts = createMock(ContextPool.class);
+        expect(contexts.getMemory(1, Byte.class)).andReturn(memory);
+        replay(contexts);
+        return compile(input, contexts, annotations);
+    }
+
+    private TestCompilation compile(Path input, ContextPool contexts, MemoryAnnotations annotations) {
         ApplicationApi api = createMock(ApplicationApi.class);
         Capture<Integer> location = newCapture();
+        expect(api.getContextPool()).andReturn(contexts).anyTimes();
+        expect(api.getAnnotations()).andReturn(annotations).anyTimes();
         api.setProgramLocation(captureInt(location));
         expectLastCall().anyTimes();
         replay(api);
@@ -266,8 +434,15 @@ public class Assembler8086Test {
         compiler.addCompilerListener(message -> {
             if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message);
         });
+        compiler.initialize();
         compiler.compile(input, Optional.empty());
-        return new TestCompilation(location, directory.resolve("program.hex"), errors);
+        return new TestCompilation(location, input.resolveSibling("program.hex"), errors);
+    }
+
+    private static void assertSourceAt(MemoryAnnotations annotations, int address, SourceCodePosition expected) {
+        List<SourceCodePosition> sources = annotations.at(address).stream().filter(entry -> entry.kind.equals("source"))
+                .map(entry -> entry.source).collect(Collectors.toList());
+        assertEquals(Integer.toHexString(address), List.of(expected), sources);
     }
 
     private static void assertBytes(NavigableMap<Integer, Byte> code, int address, int... expected) {

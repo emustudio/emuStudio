@@ -3,10 +3,11 @@
 package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
 import net.emustudio.plugins.compiler.as8086.As8086Parser;
+import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.SourceItem;
+import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.SourceProgram;
 import org.antlr.v4.runtime.CommonToken;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.ListTokenSource;
@@ -23,7 +24,9 @@ import java.util.Map;
 import java.util.Set;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
+import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.upper;
+import static net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.isEnd;
 
 /**
  * Collects macro definitions before expanding calls in source order. Each expanded line is parsed
@@ -31,34 +34,35 @@ import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.u
  * of data initializers. The resulting lines go through the normal declaration and code generation passes.
  */
 public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
-    private final String file;
-    private final CommonTokenStream source;
-    private final ParserErrorListener errors;
     private final Map<String, Macro> macros = new HashMap<>();
     private final Set<String> occupiedNames = new HashSet<>();
     private final Set<String> activeMacros = new HashSet<>();
     private final List<LineContext> expanded = new ArrayList<>();
+    private CommonTokenStream source;
     private int nextLocal;
     private boolean ended;
 
     /**
-     * Creates an expansion pass for a single source file.
-     * @param file source name to attach to diagnostics and emitted instructions
-     * @param source token stream used to parse the source file
-     */
-    public ExpandMacrosVisitor(String file, CommonTokenStream source) {
-        this.file = file;
-        this.source = source;
-        this.errors = new ParserErrorListener(file);
-    }
-
-    /**
      * Expands the parsed program through the first effective {@code END}.
-     * @param program parsed source file
+     * @param program parsed source with includes already expanded
      * @return ordinary source lines and expanded macro bodies in emission order
      */
-    public List<LineContext> expand(ProgramContext program) {
-        visit(program);
+    public List<LineContext> expand(SourceProgram program) {
+        Set<CommonTokenStream> sources = new HashSet<>();
+        for (SourceItem item : program.items) {
+            source = item.tokens;
+            if (sources.add(source)) {
+                for (Token token : source.getTokens()) {
+                    if (token.getType() == ID) occupiedNames.add(upper(token.getText()));
+                }
+            }
+            if (item.tree.macroDefinition() != null) visit(item.tree.macroDefinition());
+        }
+        for (SourceItem item : program.items) {
+            source = item.tokens;
+            if (item.tree.line() != null) visit(item.tree.line());
+            if (ended) break;
+        }
         return List.copyOf(expanded);
     }
 
@@ -70,36 +74,7 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         return Set.copyOf(macros.keySet());
     }
 
-    /**
-     * Collects definitions through the top-level {@code END}, then visits executable lines.
-     * Collecting first lets a call refer to a definition later in the file.
-     * @param program parsed source file
-     * @return no result
-     */
-    @Override
-    public Void visitProgram(ProgramContext program) {
-        for (Token token : source.getTokens()) {
-            if (token.getType() == ID) occupiedNames.add(upper(token.getText()));
-        }
-        for (TopLevelContext item : program.topLevel()) {
-            if (item.macroDefinition() != null) {
-                visit(item.macroDefinition());
-            } else if (isEnd(item.line())) {
-                break;
-            }
-        }
-        for (TopLevelContext item : program.topLevel()) {
-            if (item.line() != null) visit(item.line());
-            if (ended) break;
-        }
-        return null;
-    }
-
-    /**
-     * Records the ordered parameter names, local declarations, and body tokens for one macro.
-     * @param definition parsed definition
-     * @return no result
-     */
+    /** Records the ordered parameter names, local declarations, and body tokens for one macro. */
     @Override
     public Void visitMacroDefinition(MacroDefinitionContext definition) {
         List<String> parameters = new ArrayList<>();
@@ -125,11 +100,6 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         return null;
     }
 
-    /**
-     * Visits a top-level line, preserving its labels even if the macro call emits no bytes.
-     * @param line parsed line
-     * @return no result
-     */
     @Override
     public Void visitLine(LineContext line) {
         expandLine(line, source);
@@ -161,14 +131,20 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
                 replacements.put(macro.parameters.get(i), tokens(input, argument, argument.macroText() == null ? 0 : 1));
             }
             macro.locals.forEach((local, token) -> replacements.put(local, List.of(localName(token))));
+            String sourceName = invocation.getInputStream().getSourceName();
+            ParserErrorListener errors = new ParserErrorListener(sourceName);
             for (List<Token> lineTokens : macro.body) {
                 List<Token> substituted = substitute(lineTokens, replacements, invocation);
                 if (!substituted.isEmpty()) {
-                    CommonTokenStream expandedTokens = new CommonTokenStream(new ListTokenSource(substituted, file));
+                    CommonTokenStream expandedTokens = new CommonTokenStream(new ListTokenSource(substituted, sourceName));
                     As8086Parser parser = new As8086Parser(expandedTokens);
                     parser.removeErrorListeners();
                     parser.addErrorListener(errors);
-                    expandLine(parser.expandedLine().line(), expandedTokens);
+                    LineContext expandedLine = parser.expandedLine().line();
+                    if (expandedLine.includeDirective() != null) {
+                        throw error(invocation, "INCLUDE is only allowed in source lines outside macro definitions");
+                    }
+                    expandLine(expandedLine, expandedTokens);
                 }
                 if (ended) break;
             }
@@ -182,9 +158,9 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         for (Token token : body) {
             List<Token> replacement = token.getType() == ID ? replacements.get(upper(token.getText())) : null;
             for (Token original : replacement == null ? List.of(token) : replacement) {
-                CommonToken copy = new CommonToken(original);
-                copy.setLine(invocation.getLine());
-                copy.setCharPositionInLine(invocation.getCharPositionInLine());
+                CommonToken copy = new CommonToken(invocation);
+                copy.setType(original.getType());
+                copy.setText(original.getText());
                 result.add(copy);
             }
         }
@@ -216,12 +192,8 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         return name;
     }
 
-    private static boolean isEnd(LineContext line) {
-        return line.statement() != null && line.statement().END() != null;
-    }
-
-    private CompileException error(Token token, String message) {
-        return new CompileException(new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), file), message);
+    private static CompileException error(Token token, String message) {
+        return new CompileException(position(token), message);
     }
 
     private static final class Macro {

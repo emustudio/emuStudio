@@ -59,6 +59,51 @@ public final class Directive {
         }
     }
 
+    /** A {@code .CODE} or {@code .DATA} marker that selects the padding byte. */
+    public static final class Section extends Node {
+        public final boolean code;
+
+        public Section(SourceCodePosition position, boolean code) {
+            super(position);
+            this.code = code;
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public void accept(NodeVisitor visitor) {
+            visitor.visit(this);
+        }
+    }
+
+    /** An {@code EVEN} directive that aligns the flat location counter to the next even address. */
+    public static final class Even extends Node {
+        public Even(SourceCodePosition position) {
+            super(position);
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public void accept(NodeVisitor visitor) {
+            visitor.visit(this);
+        }
+    }
+
+    /** An {@code .ERRNZ} directive that requires its expression to evaluate to zero. */
+    public static final class AssertZero extends Node {
+        public final Expression expression;
+
+        public AssertZero(SourceCodePosition position, Expression expression) {
+            super(position);
+            this.expression = expression;
+        }
+
+        /** {@inheritDoc} */
+        @Override
+        public void accept(NodeVisitor visitor) {
+            visitor.visit(this);
+        }
+    }
+
     /**
      * A {@code DB}, {@code DW}, or {@code DD} directive. Each initializer uses the directive's
      * element width. Byte strings expand into individual bytes in source order.

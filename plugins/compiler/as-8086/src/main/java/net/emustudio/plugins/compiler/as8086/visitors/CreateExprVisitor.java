@@ -20,12 +20,6 @@ import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
  * within each binary precedence level.
  */
 final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
-    private final String file;
-
-    CreateExprVisitor(String file) {
-        this.file = file;
-    }
-
     /**
      * Folds a grammar rule containing operands and binary operators at one precedence level.
      * A rule with a single child returns that child's expression directly.
@@ -81,8 +75,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
         if (context.DOLLAR() != null) return new Expression.Location(position);
         String text = context.getText();
         if (context.STRING() != null) {
-            String quote = text.substring(0, 1);
-            return new Expression.Text(position, text.substring(1, text.length() - 1).replace(quote + quote, quote));
+            return new Expression.Text(position, unquote(text));
         }
         try {
             return new Expression.NumberLiteral(position, number(upper(text)));
@@ -91,8 +84,13 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
         }
     }
 
-    SourceCodePosition position(Token token) {
-        return new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), file);
+    static SourceCodePosition position(Token token) {
+        return new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
+    }
+
+    static String unquote(String text) {
+        String quote = text.substring(0, 1);
+        return text.substring(1, text.length() - 1).replace(quote + quote, quote);
     }
 
     static String upper(String text) {

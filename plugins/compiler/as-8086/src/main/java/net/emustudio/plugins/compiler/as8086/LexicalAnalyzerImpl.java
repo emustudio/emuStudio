@@ -14,7 +14,8 @@ final class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
     private static final int[] TYPES = new int[ERROR + 1];
 
     static {
-        map(Token.PREPROCESSOR, ORG, EQU, DB, DW, DD, DUP, END, CPU_8086, MODEL, TINY, CODE, DATA, MASM, LOCAL);
+        map(Token.PREPROCESSOR, ORG, EQU, DB, DW, DD, DUP, END, CPU_8086, MODEL, TINY, CODE, DATA, MASM, LOCAL,
+                INCLUDE, EVEN, ERRNZ);
         map(Token.BLOCK_START, MACRO);
         map(Token.BLOCK_END, ENDM);
         map(Token.RESERVED, PREFIX, MNEMONIC, BYTE, WORD, DWORD, PTR, SHORT, NEAR, FAR,
@@ -23,7 +24,7 @@ final class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         map(Token.OPERATOR, PLUS, MINUS, STAR, SLASH, MOD, OFFSET, HIGH, LOW, DOLLAR);
         map(Token.SEPARATOR, COLON, COMMA, LBRACK, RBRACK, LPAREN, RPAREN, LT, GT);
         map(Token.IDENTIFIER, ID);
-        map(Token.LITERAL, NUMBER, STRING, QUESTION);
+        map(Token.LITERAL, NUMBER, STRING, QUESTION, INCLUDE_FILENAME);
         map(Token.COMMENT, COMMENT);
         map(Token.WHITESPACE, WS, EOL);
         map(Token.ERROR, ERROR);

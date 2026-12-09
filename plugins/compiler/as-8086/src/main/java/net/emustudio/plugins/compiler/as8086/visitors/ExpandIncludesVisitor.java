@@ -1,0 +1,133 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.plugins.compiler.as8086.visitors;
+
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.IncludePaths;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
+import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
+import net.emustudio.plugins.compiler.as8086.As8086Lexer;
+import net.emustudio.plugins.compiler.as8086.As8086Parser;
+import net.emustudio.plugins.compiler.as8086.As8086Parser.IncludeDirectiveContext;
+import net.emustudio.plugins.compiler.as8086.As8086Parser.LineContext;
+import net.emustudio.plugins.compiler.as8086.As8086Parser.ProgramContext;
+import net.emustudio.plugins.compiler.as8086.As8086Parser.TopLevelContext;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.Token;
+
+import java.io.IOException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
+import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.unquote;
+
+/** Reads included files at their directive while retaining each file's tokens and source positions. */
+public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
+    private final SourceReader reader;
+    private final Set<Path> activeFiles = new HashSet<>();
+    private final List<SourceItem> items = new ArrayList<>();
+    private CommonTokenStream tokens;
+    private boolean ended;
+
+    public ExpandIncludesVisitor(SourceReader reader) {
+        this.reader = reader;
+    }
+
+    public SourceProgram expand(Path input) throws IOException {
+        activeFiles.add(input.toRealPath());
+        Token firstToken = expandFile(input);
+        return new SourceProgram(firstToken, List.copyOf(items));
+    }
+
+    @Override
+    public Void visitProgram(ProgramContext program) {
+        for (TopLevelContext item : program.topLevel()) {
+            LineContext line = item.line();
+            IncludeDirectiveContext include = line == null ? null : line.includeDirective();
+            if (include == null || !line.label().isEmpty()) items.add(new SourceItem(item, tokens));
+            if (include != null) visit(include);
+            if (ended || isEnd(line)) {
+                ended = true;
+                break;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public Void visitIncludeDirective(IncludeDirectiveContext include) {
+        SourceCodePosition directive = position(include.start);
+        String filename = include.INCLUDE_FILENAME() != null
+                ? include.INCLUDE_FILENAME().getText()
+                : unquote(include.STRING().getText());
+        try {
+            Path file = IncludePaths.resolve(Path.of(directive.fileName), filename);
+            Path identity = file.toRealPath();
+            if (!activeFiles.add(identity)) throw new CompileException(directive, "Include cycle involving " + filename);
+            try {
+                expandFile(file);
+            } finally {
+                activeFiles.remove(identity);
+            }
+        } catch (IOException | InvalidPathException e) {
+            throw new CompileException(directive, "Could not read include file " + filename + ": " + e.getMessage(), e);
+        }
+        return null;
+    }
+
+    private Token expandFile(Path file) throws IOException {
+        String sourceName = file.toString();
+        ParserErrorListener errors = new ParserErrorListener(sourceName);
+        As8086Lexer lexer = new As8086Lexer(CharStreams.fromString(reader.read(file), sourceName));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
+        CommonTokenStream parentTokens = tokens;
+        tokens = new CommonTokenStream(lexer);
+        try {
+            As8086Parser parser = new As8086Parser(tokens);
+            parser.removeErrorListeners();
+            parser.addErrorListener(errors);
+            ProgramContext program = parser.program();
+            visit(program);
+            return program.start;
+        } finally {
+            tokens = parentTokens;
+        }
+    }
+
+    static boolean isEnd(LineContext line) {
+        return line != null && line.statement() != null && line.statement().END() != null;
+    }
+
+    @FunctionalInterface
+    public interface SourceReader {
+        String read(Path file) throws IOException;
+    }
+
+    public static final class SourceProgram {
+        public final Token firstToken;
+        final List<SourceItem> items;
+
+        private SourceProgram(Token firstToken, List<SourceItem> items) {
+            this.firstToken = firstToken;
+            this.items = items;
+        }
+    }
+
+    static final class SourceItem {
+        final TopLevelContext tree;
+        final CommonTokenStream tokens;
+
+        private SourceItem(TopLevelContext tree, CommonTokenStream tokens) {
+            this.tree = tree;
+            this.tokens = tokens;
+        }
+    }
+}
