@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.expr;
 
+import net.emustudio.plugins.compiler.asm.Relocation;
+
 import java.util.function.BiFunction;
 
 public enum InfixOperator {
@@ -16,6 +18,7 @@ public enum InfixOperator {
     SHL((x, y) -> x << y),
     SHR((x, y) -> x >>> y),
     EQUAL((x, y) -> x.equals(y) ? 1 : 0),
+    NOT_EQUAL((a, b) -> a.intValue() != b.intValue() ? 1 : 0),
     LT((x, y) -> x < y ? 1 : 0),
     LTE((x, y) -> x <= y ? 1 : 0),
     GT((x, y) -> x > y ? 1 : 0),
@@ -25,6 +28,21 @@ public enum InfixOperator {
 
     InfixOperator(BiFunction<Integer, Integer, Integer> operation) {
         this.operation = operation;
+    }
+
+    Relocation relocation(Relocation left, int leftValue, Relocation right, int rightValue) {
+        switch (this) {
+            case ADD:
+                return left.add(right);
+            case SUBTRACT:
+                return left.subtract(right);
+            case SHR:
+                return left.shiftRight(right, rightValue);
+            case AND:
+                return left.and(leftValue, right, rightValue);
+            default:
+                return left.invariantOperation(right);
+        }
     }
 
     int apply(int left, int right) {

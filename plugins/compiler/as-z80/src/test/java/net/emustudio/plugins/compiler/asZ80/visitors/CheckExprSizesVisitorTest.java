@@ -93,7 +93,7 @@ public class CheckExprSizesVisitorTest {
     }
 
     @Test
-    public void testDSthreeBytes() {
+    public void testDSCanReserveTheFullAddressSpace() {
         Program program = new Program("");
         program
                 .addChild(new DataDS(POSITION)
@@ -102,7 +102,17 @@ public class CheckExprSizesVisitorTest {
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
         visitor.visit(program);
 
-        assertTrue(program.env().hasError(ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED));
+        assertTrue(program.env().hasNoErrors());
+    }
+
+    @Test
+    public void dsRejectsOneByteMoreThanTheAddressSpace() {
+        Program program = new Program("");
+        program.addChild(new DataDS(POSITION).addChild(new Evaluated(POSITION, 0x10001)));
+
+        new CheckExprSizesVisitor().visit(program);
+
+        assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));
     }
 
     @Test
@@ -197,16 +207,16 @@ public class CheckExprSizesVisitorTest {
     }
 
     @Test
-    public void testPseudoOrgThreeBytes() {
+    public void originRejectsAddressesAboveFFFF() {
         Program program = new Program("");
         program
                 .addChild(new PseudoOrg(POSITION).setSizeBytes(2)
-                        .addChild(new Evaluated(POSITION, 0x10000).setSizeBytes(2))); // bad size
+                        .addChild(new Evaluated(POSITION, 0x10000).setSizeBytes(2)));
 
         CheckExprSizesVisitor visitor = new CheckExprSizesVisitor();
         visitor.visit(program);
 
-        assertTrue(program.env().hasError(ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED));
+        assertTrue(program.env().hasError(ERROR_VALUE_OUT_OF_BOUNDS));
     }
 
     @Test

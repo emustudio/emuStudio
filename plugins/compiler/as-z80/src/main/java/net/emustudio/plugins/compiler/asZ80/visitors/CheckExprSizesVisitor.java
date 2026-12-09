@@ -2,12 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
+import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoVar;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 
 import static net.emustudio.plugins.compiler.asZ80.CompileError.expressionIsBiggerThanExpected;
@@ -17,15 +21,25 @@ import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds
  * Checks proper sizes of evaluated nodes
  */
 public class CheckExprSizesVisitor extends NodeVisitor {
+    private final ProgramImage image;
     private int expectedBytes;
     private boolean isRelative; // if we should treat Evaluated value as "relative address"
     private int currentAddress; // for computing relative address
 
+    public CheckExprSizesVisitor() {
+        this(null);
+    }
+
+    public CheckExprSizesVisitor(ProgramImage image) {
+        this.image = image;
+    }
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            expectedBytes = 1;
+            operand.accept(this);
+        }
     }
 
     @Override
@@ -36,8 +50,13 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDS node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        node.collectChild(Evaluated.class).filter(size -> size.value > 0x10000)
+                .ifPresent(size -> error(valueOutOfBounds(size, 0, 0x10000)));
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        // Layout validates the span and fill independently.
     }
 
     @Override
@@ -77,8 +96,13 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(PseudoOrg node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        node.collectChild(Evaluated.class).filter(origin -> origin.value < 0 || origin.value > 0xFFFF)
+                .ifPresent(origin -> error(valueOutOfBounds(node, 0, 0xFFFF)));
+    }
+
+    @Override
+    public void visit(PseudoVar node) {
+        // Assignments have no instruction or data operand width.
     }
 
     @Override
@@ -88,6 +112,10 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(Evaluated node) {
+        if (isRelative && image != null && image.isPrl()) {
+            checkPrlDisplacement(node);
+            return;
+        }
         int value;
         if (isRelative && node.isAddress) {
             value = (node.value - currentAddress - 2);
@@ -108,6 +136,18 @@ public class CheckExprSizesVisitor extends NodeVisitor {
                     error(valueOutOfBounds(node, 0, maxValue));
                 }
             }
+        }
+    }
+
+    private void checkPrlDisplacement(Evaluated node) {
+        boolean address = node.relocation.isAddress();
+        if (!address) {
+            image.requireInvariant(node.relocation, node.position, "relative operand");
+        }
+        int value = address ? node.value - currentAddress - 2 : node.value;
+        int maximum = address ? 127 : 255;
+        if (value < -128 || value > maximum) {
+            error(valueOutOfBounds(node, -128, maximum));
         }
     }
 }

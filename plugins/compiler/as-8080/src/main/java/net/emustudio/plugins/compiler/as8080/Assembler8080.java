@@ -2,22 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080;
 
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.visitors.*;
+import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblerOutput;
 import org.antlr.v4.runtime.CharStream;
-import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
 import org.slf4j.Logger;
@@ -29,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 @SuppressWarnings("unused")
-public class Assembler8080 extends AbstractCompiler {
+public class Assembler8080 extends AssemblerCompiler {
     @Override
     public ColumnUnit getSourcePositionColumnUnit() {
         return ColumnUnit.CODE_POINT;
@@ -42,6 +39,11 @@ public class Assembler8080 extends AbstractCompiler {
     );
 
     private MemoryContext<Byte> memory;
+    private List<Path> includePaths = List.of(Path.of("."));
+
+    void setIncludePaths(List<Path> includePaths) {
+        this.includePaths = List.copyOf(includePaths);
+    }
 
     public Assembler8080(long pluginID, ApplicationApi applicationApi, PluginSettings pluginSettings) {
         super(pluginID, applicationApi, pluginSettings);
@@ -72,46 +74,12 @@ public class Assembler8080 extends AbstractCompiler {
 
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
-        String fileName = inputPath.toString();
-        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
-        lexer.addErrorListener(new ParserErrorListener(fileName));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        SourceAssembler.Result result = new SourceAssembler(this::readSource, includePaths, isPrlOutput(outputPath))
+                .assemble(inputPath, readSource(inputPath), pluginID);
+        result.warnings.forEach(this::warning);
 
-        As8080Parser parser = createParser(tokens);
-        parser.addErrorListener(new ParserErrorListener(fileName));
-
-        Program program = new Program(fileName);
-        new CreateProgramVisitor(program).visit(parser.rStart());
-
-        IntelHEX hex = new IntelHEX();
-        EvaluateExprVisitor evaluator = new EvaluateExprVisitor();
-        BaseNodeVisitor[] visitors =
-                new BaseNodeVisitor[]{
-                new ExpandIncludesVisitor(this::readSource),
-                new CheckDeclarationsVisitor(),
-                new ExpandMacrosVisitor(),
-                new SortMacroArgumentsVisitor(),
-                // macro expansion could bring re-definition of declarations, but we cannot check declarations again
-                // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
-                new CheckDeclarationsVisitor(),
-                evaluator,
-                new CheckExprSizesVisitor(),
-                new GenerateCodeVisitor(hex)
-        };
-
-        for (BaseNodeVisitor visitor : visitors) {
-            visitor.visit(program);
-        }
-
-        if (!program.env().hasNoErrors()) {
-            for (CompileError error : program.env().getErrors()) {
-                error(error.position, error.msg);
-            }
-            return;
-        }
-
-        hex.generate(outputPath);
-        int programLocation = hex.findProgramLocation();
+        AssemblerOutput.write(inputPath, outputPath, result.image, settings, result.saves, result.inputFiles);
+        int programLocation = result.image.findProgramLocation();
         applicationApi.setProgramLocation(programLocation);
 
         info(String.format(
@@ -120,22 +88,14 @@ public class Assembler8080 extends AbstractCompiler {
         ));
 
         if (memory != null) {
-            hex.loadIntoMemory(memory);
+            result.image.loadIntoMemory(memory);
             Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
-                SourceCodeAnnotationsVisitor sourceMappings = new SourceCodeAnnotationsVisitor(pluginID);
-                sourceMappings.visit(program);
-                evaluator.labels().forEach(label -> sourceMappings.addLabel(label.getKey(), label.getValue()));
-                annotations.replaceOwner(pluginID, sourceMappings.annotations());
+                annotations.replaceOwner(pluginID, result.annotations);
             });
             info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "hex";
     }
 
     @Override

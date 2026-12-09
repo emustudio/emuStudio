@@ -9,6 +9,8 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rtextarea.RTextArea;
@@ -26,6 +28,8 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -470,10 +474,49 @@ public class EditorPanelTest extends AbstractSwingTest {
         }
     }
 
+    @Test
+    public void outputFormatBesideCompileUsesTheSelectedFileTypesPreferredExtension() {
+        Compiler compiler = mock(Compiler.class);
+        FileType hex = new FileType("Intel HEX", "hex");
+        FileType prl = new FileType("CP/M Plus page-relocatable RSX", "rsx", "prl");
+        when(compiler.getOutputFileTypes()).thenReturn(List.of(
+                hex, new FileType("Raw binary", "bin"), new FileType("ZX Spectrum TAP", "tap"),
+                new FileType("ZX Spectrum TZX", "tzx"), prl));
+        when(compiler.getSourceFileTypes()).thenReturn(List.of(new FileType("Assembly source", "asm")));
+        Editor editor = createEditor(false, true);
+        when(editor.getCurrentFile()).thenReturn(Optional.of(new File("module.asm")));
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+        EditorPanel panel = createPanel(mock(Dialogs.class), editor, computer);
+
+        try {
+            runOnEdt(() -> {
+                JButton compile = findComponent(panel, JButton.class, button ->
+                        "Save & Compile source file".equals(button.getAccessibleContext().getAccessibleName()));
+                JToolBar toolbar = (JToolBar) compile.getParent();
+                JComboBox<?> formats = (JComboBox<?>) toolbar.getComponent(toolbar.getComponentIndex(compile) + 1);
+                assertEquals(5, formats.getItemCount());
+                assertEquals(hex, formats.getSelectedItem());
+                assertEquals("Intel HEX", formats.getToolTipText());
+
+                formats.setSelectedIndex(4);
+                assertEquals("CP/M Plus page-relocatable RSX", formats.getToolTipText());
+                compile.doClick(0);
+            });
+
+            verify(compiler, timeout(2000)).compile(Path.of("module.asm"), Optional.of(Path.of("module.rsx")));
+        } finally {
+            runOnEdt(panel::dispose);
+        }
+    }
+
     private EditorPanel createPanel(Dialogs dialogs, Editor editor) {
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.getCompiler()).thenReturn(Optional.empty());
+        return createPanel(dialogs, editor, computer);
+    }
 
+    private EditorPanel createPanel(Dialogs dialogs, Editor editor, VirtualComputer computer) {
         onEdt(RTextArea::new);
 
         return onEdt(() -> new EditorPanel(

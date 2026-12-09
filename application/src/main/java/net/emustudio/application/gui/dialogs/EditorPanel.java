@@ -9,6 +9,8 @@ import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.InlineSearchBar;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -18,10 +20,12 @@ import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.HierarchyEvent;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -101,7 +105,7 @@ public class EditorPanel extends JPanel {
             }
         });
 
-        JToolBar mainToolBar = setupMainToolbar();
+        JToolBar mainToolBar = setupMainToolbar(computer.getCompiler().map(Compiler::getOutputFileTypes).orElseGet(List::of));
 
         setLayout(new net.miginfocom.swing.MigLayout("insets 0, fill", "[grow]", ""));
         add(mainToolBar, "growx, wrap");
@@ -188,7 +192,35 @@ public class EditorPanel extends JPanel {
                 (String) action.getValue(Action.SHORT_DESCRIPTION));
     }
 
-    private JToolBar setupMainToolbar() {
+    private JComboBox<FileType> outputFormats(List<FileType> fileTypes) {
+        JComboBox<FileType> formats = new JComboBox<>(fileTypes.toArray(new FileType[0]));
+        formats.getAccessibleContext().setAccessibleName("Compiler output format");
+        formats.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean hasFocus) {
+                FileType type = (FileType) value;
+                super.getListCellRendererComponent(list,
+                        type == null ? "" : type.getExtensions().get(0), index, selected, hasFocus);
+                setToolTipText(type == null ? null : type.getDescription());
+                if (index >= 0 && list.getToolTipText() == null) {
+                    list.setToolTipText("Compiler output format");
+                }
+                return this;
+            }
+        });
+        Runnable updateFormat = () -> {
+            FileType type = (FileType) formats.getSelectedItem();
+            compileAction.setOutputFileType(type);
+            formats.setToolTipText(type == null ? null : type.getDescription());
+        };
+        formats.addActionListener(event -> updateFormat.run());
+        updateFormat.run();
+        formats.setMaximumSize(formats.getPreferredSize());
+        return formats;
+    }
+
+    private JToolBar setupMainToolbar(List<FileType> outputFileTypes) {
         JToolBar mainToolBar = gui.toolBar();
 
         mainToolBar.add(editorToolbarButton(newFileAction, "new-file.png"));
@@ -211,6 +243,9 @@ public class EditorPanel extends JPanel {
         JButton compileButton = editorToolbarButton(compileAction, "compiler.png");
         compileButton.getAccessibleContext().setAccessibleName("Save & Compile source file");
         mainToolBar.add(compileButton);
+        if (!outputFileTypes.isEmpty()) {
+            mainToolBar.add(outputFormats(outputFileTypes));
+        }
         mainToolBar.addSeparator();
 
         JComboBox<String> fontZoom = new JComboBox<>(new String[]{

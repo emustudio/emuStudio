@@ -18,6 +18,8 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -26,6 +28,7 @@ import javax.swing.JOptionPane;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -51,6 +54,10 @@ public class AutomationCommand implements Callable<Integer> {
 
     @CommandLine.Option(names = {"-p", "--program-location"}, description = "program start location", paramLabel = "LOCATION")
     private String programLocation = "-1";
+
+    @CommandLine.Option(names = "--format", paramLabel = "FORMAT",
+            description = "select compiler output for this run (hex, bin, tap, tzx, prl)")
+    private String outputFormat;
 
     @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
             description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
@@ -80,6 +87,9 @@ public class AutomationCommand implements Callable<Integer> {
 
             if (waitForFinishMillis < Automation.DONT_WAIT) {
                 throw new IllegalArgumentException("--waitmax must be -1 or a nonnegative millisecond count");
+            }
+            if (outputFormat != null && runner.inputFile == null) {
+                throw new IllegalArgumentException("--format requires --input-file");
             }
             if (runner.inputFile != null && (!Files.isRegularFile(runner.inputFile) || !Files.isReadable(runner.inputFile))) {
                 throw new IOException("Cannot read --input-file " + runner.inputFile);
@@ -111,7 +121,8 @@ public class AutomationCommand implements Callable<Integer> {
                         appConfig,
                         dialogs,
                         waitForFinishMillis,
-                        programLocation
+                        programLocation,
+                        outputPath(computer)
                 );
                 splash.ifPresent(Window::dispose);
                 if (this.gui) {
@@ -142,6 +153,18 @@ public class AutomationCommand implements Callable<Integer> {
             dialogs.showError(e.getMessage(), "Automation failed");
             return 1;
         }
+    }
+
+    private Path outputPath(VirtualComputer computer) {
+        if (outputFormat == null) {
+            return null;
+        }
+        Compiler compiler = computer.getCompiler().orElseThrow();
+        FileType type = compiler.getOutputFileTypes().stream()
+                .filter(candidate -> candidate.getExtensions().stream().anyMatch(outputFormat::equalsIgnoreCase))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Compiler does not support output format " + outputFormat));
+        return FileType.replaceExtension(runner.inputFile, compiler.getSourceFileTypes(), type.getExtensions().get(0));
     }
 
     private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) throws IOException {
