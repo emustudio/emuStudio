@@ -40,8 +40,10 @@ public final class Relocation {
     }
 
     public Relocation add(Relocation right) {
-        Kind result = kind == Kind.FIXED ? right.kind : right.kind == Kind.FIXED ? kind : Kind.UNSUPPORTED;
-        return combine(right, result);
+        if (kind == Kind.FIXED) {
+            return combine(right, right.kind);
+        }
+        return combine(right, right.kind == Kind.FIXED ? kind : Kind.UNSUPPORTED);
     }
 
     public Relocation subtract(Relocation right) {

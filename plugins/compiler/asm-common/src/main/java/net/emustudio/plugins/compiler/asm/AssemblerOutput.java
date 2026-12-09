@@ -26,19 +26,22 @@ public final class AssemblerOutput {
             image.writeHex(path);
             return;
         }
-        byte[] bytes = binaryImage(image.getCode());
+        NavigableMap<Integer, Byte> code = image.getCode();
+        byte[] bytes = binaryImage(code);
+        if (format == OutputFormat.BIN) {
+            Files.write(path, bytes);
+            return;
+        }
+        if (bytes.length == 0 || code.size() != bytes.length) {
+            throw new IllegalArgumentException(format + " requires a nonempty contiguous program");
+        }
         switch (format) {
-            case BIN:
-                Files.write(path, bytes);
-                break;
             case TAP:
             case TZX:
-                requireContiguous(format, image, bytes.length);
                 Files.write(path, SpectrumTape.encodeCode(image.findProgramLocation(), bytes, tapeName(path, settings),
                         format == OutputFormat.TZX ? TzxTiming.read(settings) : null));
                 break;
             case PRL:
-                requireContiguous(format, image, bytes.length);
                 Files.write(path, prl(image, bytes));
                 break;
             default:
@@ -56,12 +59,6 @@ public final class AssemblerOutput {
             bytes[entry.getKey() - start] = entry.getValue();
         }
         return bytes;
-    }
-
-    private static void requireContiguous(OutputFormat format, ProgramImage image, int length) {
-        if (length == 0 || image.getCode().size() != length) {
-            throw new IllegalArgumentException(format + " requires a nonempty contiguous program");
-        }
     }
 
     private static String tapeName(Path path, PluginSettings settings) {
