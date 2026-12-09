@@ -3,22 +3,20 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
-import java.util.TreeMap;
 
 final class SourceCodeAnnotations {
-    private final NavigableMap<Integer, Node> sources = new TreeMap<>();
+    private final SourceCodePosition[] sources = new SourceCodePosition[0x10000];
     private final List<Map.Entry<Integer, String>> labels = new ArrayList<>();
 
     void addSource(Node statement, int start, int count) {
-        for (int address = start; address < start + count; address++) {
-            sources.put(address, statement);
-        }
+        Arrays.fill(sources, start, start + count, statement.position);
     }
 
     void addLabel(int address, String label) {
@@ -27,22 +25,16 @@ final class SourceCodeAnnotations {
 
     List<Entry> entries(long pluginId) {
         List<Entry> entries = new ArrayList<>();
-        Node statement = null;
-        int start = 0;
-        int end = 0;
-        for (Map.Entry<Integer, Node> source : sources.entrySet()) {
-            int address = source.getKey();
-            if (address != end || statement != source.getValue()) {
-                if (statement != null) {
-                    entries.add(new Entry(pluginId, entries.size(), start, end, "source", "", statement.position));
-                }
-                statement = source.getValue();
-                start = address;
+        for (int start = 0; start < sources.length; ) {
+            SourceCodePosition position = sources[start];
+            int end = start + 1;
+            while (end < sources.length && sources[end] == position) {
+                end++;
             }
-            end = address + 1;
-        }
-        if (statement != null) {
-            entries.add(new Entry(pluginId, entries.size(), start, end, "source", "", statement.position));
+            if (position != null) {
+                entries.add(new Entry(pluginId, entries.size(), start, end, "source", "", position));
+            }
+            start = end;
         }
         for (Map.Entry<Integer, String> label : labels) {
             int address = label.getKey();

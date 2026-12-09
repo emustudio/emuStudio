@@ -16,6 +16,7 @@ public enum InfixOperator {
     SHL((x, y) -> x << y),
     SHR((x, y) -> x >>> y),
     EQUAL((x, y) -> x.equals(y) ? 1 : 0),
+    NOT_EQUAL((a, b) -> a.intValue() != b.intValue() ? 1 : 0),
     LT((x, y) -> x < y ? 1 : 0),
     LTE((x, y) -> x <= y ? 1 : 0),
     GT((x, y) -> x > y ? 1 : 0),

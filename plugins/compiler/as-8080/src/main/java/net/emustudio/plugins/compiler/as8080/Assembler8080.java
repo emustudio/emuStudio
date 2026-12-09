@@ -6,7 +6,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
@@ -14,10 +13,8 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.visitors.*;
 import org.antlr.v4.runtime.CharStream;
-import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
 import org.slf4j.Logger;
@@ -42,6 +39,11 @@ public class Assembler8080 extends AbstractCompiler {
     );
 
     private MemoryContext<Byte> memory;
+    private List<Path> includePaths = List.of(Path.of("."));
+
+    void setIncludePaths(List<Path> includePaths) {
+        this.includePaths = List.copyOf(includePaths);
+    }
 
     public Assembler8080(long pluginID, ApplicationApi applicationApi, PluginSettings pluginSettings) {
         super(pluginID, applicationApi, pluginSettings);
@@ -72,47 +74,10 @@ public class Assembler8080 extends AbstractCompiler {
 
     @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
-        String fileName = inputPath.toString();
-        org.antlr.v4.runtime.Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
-        lexer.addErrorListener(new ParserErrorListener(fileName));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
-
-        As8080Parser parser = createParser(tokens);
-        parser.addErrorListener(new ParserErrorListener(fileName));
-
-        Program program = new Program(fileName);
-        new CreateProgramVisitor(program).visit(parser.rStart());
-
-        IntelHEX hex = new IntelHEX();
-        GenerateCodeVisitor generator = new GenerateCodeVisitor(hex);
-        BaseNodeVisitor[] visitors =
-                new BaseNodeVisitor[]{
-                new ExpandIncludesVisitor(this::readSource),
-                new CheckDeclarationsVisitor(),
-                new ExpandMacrosVisitor(),
-                new SortMacroArgumentsVisitor(),
-                // macro expansion could bring re-definition of declarations, but we cannot check declarations again
-                // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
-                new CheckDeclarationsVisitor(),
-                new EvaluateExprVisitor(),
-                new CheckExprSizesVisitor()
-        };
-
-        for (BaseNodeVisitor visitor : visitors) {
-            visitor.visit(program);
-        }
-
-        if (program.env().hasNoErrors()) {
-            generator.visit(program);
-            generator.warnings().forEach(this::warning);
-        }
-
-        if (!program.env().hasNoErrors()) {
-            for (CompileError error : program.env().getErrors()) {
-                error(error.position, error.msg);
-            }
-            return;
-        }
+        SourceAssembler.Result result = new SourceAssembler(this::readSource, includePaths)
+                .assemble(inputPath, readSource(inputPath), pluginID);
+        IntelHEX hex = result.hex;
+        result.warnings.forEach(this::warning);
 
         hex.generate(outputPath);
         int programLocation = hex.findProgramLocation();
@@ -125,8 +90,9 @@ public class Assembler8080 extends AbstractCompiler {
 
         if (memory != null) {
             hex.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations())
-                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, generator.annotations(pluginID)));
+            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
+                annotations.replaceOwner(pluginID, result.annotations);
+            });
             info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");

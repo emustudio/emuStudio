@@ -129,6 +129,9 @@ public class CreateExprVisitor extends AsZ80ParserBaseVisitor<Node> {
             case OP_SHR:
             case OP_SHR_2:
                 return InfixOperator.SHR;
+            case OP_NOT_EQUAL:
+                return InfixOperator.NOT_EQUAL;
+            case OP_EQUAL_2:
             case OP_EQUAL:
                 return InfixOperator.EQUAL;
             case OP_LT:
