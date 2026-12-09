@@ -57,6 +57,11 @@ public class Assembler8086 extends AbstractCompiler {
     }
 
     @Override
+    public List<IncludeReference> findIncludes(Path sourceFile, String text) {
+        return SourceAnalysis.findIncludes(sourceFile, text);
+    }
+
+    @Override
     protected void compile(Path inputPath, Path outputPath) throws IOException {
         ExpandIncludesVisitor.SourceProgram source = new ExpandIncludesVisitor(this::readSource).expand(inputPath);
         ExpandMacrosVisitor macros = new ExpandMacrosVisitor();

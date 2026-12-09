@@ -27,7 +27,9 @@ program: (topLevel? EOL)* topLevel? EOF;
 topLevel: macroDefinition | line;
 line: label+ (statement | macroCall | includeDirective)? | statement | macroCall | includeDirective;
 label: ID COLON;
-includeDirective: INCLUDE (STRING | INCLUDE_FILENAME);
+includeDirective
+    : INCLUDE (filename=(STRING | INCLUDE_FILENAME) | {notifyErrorListeners($start, "Expected include filename", null);})
+    ;
 
 macroDefinition: ID MACRO macroNames? EOL (macroLocal? EOL)* (macroBodyLine? EOL)* ENDM;
 macroLocal: LOCAL macroNames;

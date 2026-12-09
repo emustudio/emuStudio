@@ -64,9 +64,7 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
     @Override
     public Void visitIncludeDirective(IncludeDirectiveContext include) {
         SourceCodePosition directive = position(include.start);
-        String filename = include.INCLUDE_FILENAME() != null
-                ? include.INCLUDE_FILENAME().getText()
-                : unquote(include.STRING().getText());
+        String filename = includeFilename(include.filename);
         try {
             Path file = IncludePaths.resolve(Path.of(directive.fileName), filename);
             Path identity = file.toRealPath();
@@ -80,6 +78,10 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
             throw new CompileException(directive, "Could not read include file " + filename + ": " + e.getMessage(), e);
         }
         return null;
+    }
+
+    public static String includeFilename(Token token) {
+        return token.getType() == As8086Lexer.STRING ? unquote(token.getText()) : token.getText();
     }
 
     private Token expandFile(Path file) throws IOException {

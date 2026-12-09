@@ -8,6 +8,7 @@ import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
@@ -255,6 +256,7 @@ public class Assembler8086Test {
 
     @Test
     public void rejectsInvalidProgramsWithSourcePositionsAndNoOutput() throws IOException {
+        assertError("include \nnop", "Expected include filename", 1);
         assertError("org 100h\nmov [bx], 1", "Specify BYTE PTR", 2);
         assertError("org 100h\nmov al, 256", "Value out of range", 2);
         assertError("org 100h\nmov ax, [sp]", "Invalid 8086 address registers", 2);
@@ -372,6 +374,46 @@ public class Assembler8086Test {
         assertEquals("start:", declarations.get(0).getText());
         assertEquals(source.indexOf("start"), declarations.get(0).getOffset());
         assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.COMMENT));
+    }
+
+    @Test
+    public void editorLinksBareAndQuotedIncludesAtUtf16Offsets() throws IOException {
+        Path directory = temp.newFolder().toPath();
+        Path sourceFile = directory.resolve("code/program.asm");
+        String source = "; \uD83D\uDCBE\r\n"
+                + "start: INCLUDE ..\\Parts\\Boot.inc ; bare path\r\n"
+                + "include \"Parts/Double Space.inc\"\r\n"
+                + "include 'Parts/It''s Here.inc'\r\n"
+                + "db 'plain literal'\r\n";
+        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+
+        List<IncludeReference> links = compiler.findIncludes(sourceFile, source);
+        assertEquals(List.of(directory.resolve("Parts/Boot.inc"),
+                        sourceFile.resolveSibling("Parts/Double Space.inc"),
+                        sourceFile.resolveSibling("Parts/It's Here.inc")),
+                links.stream().map(link -> link.target).collect(Collectors.toList()));
+        assertEquals(List.of("..\\Parts\\Boot.inc", "Parts/Double Space.inc", "Parts/It''s Here.inc"),
+                links.stream().map(link -> source.substring(link.startOffset, link.endOffset))
+                        .collect(Collectors.toList()));
+
+        List<Token> tokens = compiler.createLexer().analyze(source);
+        assertEquals(List.of("..\\Parts\\Boot.inc", "Parts/Double Space.inc", "Parts/It's Here.inc"),
+                tokens.stream().filter(token -> token.getType() == Token.INCLUDE_PATH)
+                        .map(Token::getReferencedFile).collect(Collectors.toList()));
+        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.LITERAL
+                && token.getText().equals("'plain literal'")));
+    }
+
+    @Test
+    public void editorSkipsInvalidIncludeLinks() throws IOException {
+        Path sourceFile = temp.newFolder().toPath().resolve("program.asm");
+        String source = "include \ninclude ''\ninclude bad\0path\ninclude Working.inc\n";
+        Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+
+        List<IncludeReference> links = compiler.findIncludes(sourceFile, source);
+
+        assertEquals(1, links.size());
+        assertEquals(sourceFile.resolveSibling("Working.inc"), links.get(0).target);
     }
 
     @Test
