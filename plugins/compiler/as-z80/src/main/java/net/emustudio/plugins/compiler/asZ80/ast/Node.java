@@ -73,8 +73,28 @@ public abstract class Node {
     }
 
     public void removeChild(Node node) {
-        node.parent = null;
-        children.removeIf(child -> child == node);
+        replaceChild(node, List.of());
+    }
+
+    public void replaceChild(Node node, List<Node> replacements) {
+        for (int index = 0; index < children.size(); index++) {
+            if (children.get(index) == node) {
+                children.remove(index);
+                node.parent = null;
+                for (Node replacement : replacements) {
+                    replacement.parent = this;
+                }
+                children.addAll(index, replacements);
+                return;
+            }
+        }
+    }
+
+    protected void clearChildren() {
+        for (Node child : children) {
+            child.parent = null;
+        }
+        children.clear();
     }
 
     public Optional<Node> remove() {
@@ -84,27 +104,12 @@ public abstract class Node {
     }
 
     public void exclude() {
-        replaceWith(children);
+        Optional<Node> parent = getParent();
+        parent.ifPresent(p -> p.replaceChild(this, getChildren()));
     }
 
     public void replaceWith(Node replacement) {
-        replaceWith(List.of(replacement));
-    }
-
-    private void replaceWith(List<Node> replacements) {
-        Node parentNode = parent;
-        if (parentNode == null) {
-            return;
-        }
-        for (int index = 0; index < parentNode.children.size(); index++) {
-            if (parentNode.children.get(index) == this) {
-                parentNode.children.remove(index);
-                parentNode.children.addAll(index, replacements);
-                replacements.forEach(child -> child.parent = parentNode);
-                parent = null;
-                return;
-            }
-        }
+        getParent().ifPresent(p -> p.replaceChild(this, List.of(replacement)));
     }
 
     public int getAddress() {
@@ -151,9 +156,8 @@ public abstract class Node {
 
     public Node copy() {
         Node copied = mkCopy();
-        if (maxValue != null) {
-            copied.setMaxValue(maxValue);
-        }
+        copied.maxValue = maxValue;
+        copied.sizeBytes = sizeBytes;
         for (Node child : children) {
             copied.addChild(child.copy());
         }

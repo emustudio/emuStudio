@@ -25,6 +25,8 @@ public class CompileError {
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
     public static final int ERROR_UNMATCHED_ENT = 12;
 
+    public static final int ERROR_INVALID_DIRECTIVE = 12;
+
     public final String msg;
     public final int errorCode;
     public final SourceCodePosition position;
@@ -56,6 +58,10 @@ public class CompileError {
 
     public static CompileError notDefined(Node node, String what) {
         return new CompileError(node, ERROR_NOT_DEFINED, "Not defined: " + what);
+    }
+
+    public static CompileError directiveError(Node node, String message) {
+        return new CompileError(node, ERROR_INVALID_DIRECTIVE, message);
     }
 
     public static CompileError ambiguousExpression(Node node) {
@@ -95,7 +101,8 @@ public class CompileError {
     }
 
     public static CompileError addressSpaceExceeded(Node node, String addressType) {
-        return new CompileError(node, ERROR_VALUE_OUT_OF_BOUNDS, "Statement exceeds 16-bit " + addressType + " address space");
+        return new CompileError(node, ERROR_VALUE_OUT_OF_BOUNDS,
+                "Statement exceeds 16-bit " + addressType + " address space (0xFFFF)");
     }
 
     public static CompileError valueOutOfBounds(Node node, int min, int max) {

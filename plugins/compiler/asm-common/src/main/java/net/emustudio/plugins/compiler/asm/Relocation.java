@@ -5,6 +5,8 @@ package net.emustudio.plugins.compiler.asm;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
+import java.util.Objects;
+
 /** Describes how an expression changes when its image moves by whole pages. */
 public final class Relocation {
     enum Kind { FIXED, ADDRESS, HIGH_BYTE, UNSUPPORTED }
@@ -37,6 +39,20 @@ public final class Relocation {
 
     public boolean isAddress() {
         return kind == Kind.ADDRESS;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (!(other instanceof Relocation)) {
+            return false;
+        }
+        Relocation value = (Relocation) other;
+        return kind == value.kind && firstReference == value.firstReference && lastReference == value.lastReference;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(kind, firstReference, lastReference);
     }
 
     public Relocation add(Relocation right) {

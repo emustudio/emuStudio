@@ -46,4 +46,9 @@ final class CompilerStub implements Compiler {
     public List<FileType> getSourceFileTypes() {
         return fileTypes;
     }
+
+    @Override
+    public List<FileType> getOutputFileTypes() {
+        return List.of(new FileType("Intel HEX", "hex"));
+    }
 }

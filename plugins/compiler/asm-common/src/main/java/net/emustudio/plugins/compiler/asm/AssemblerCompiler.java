@@ -4,35 +4,30 @@ package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 
 import javax.swing.JFrame;
-import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Optional;
+import java.util.List;
 
 public abstract class AssemblerCompiler extends AbstractCompiler {
     protected AssemblerCompiler(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
     }
 
-    @Override
-    protected final Optional<OutputFormat> selectOutputFormat(Optional<OutputFormat> requestedFormat) {
-        Optional<String> setting = settings.getString(AssemblerOutput.FORMAT_KEY);
-        return requestedFormat.or(() -> setting.map(OutputFormat::parse)).or(() -> Optional.of(OutputFormat.HEX));
+    protected final boolean isPrlOutput(Path output) {
+        return OutputFormat.forPath(output) == OutputFormat.PRL;
     }
 
     @Override
-    protected final void compile(Path input, Path output) throws IOException {
-        compile(input, output, selectOutputFormat(Optional.empty()).orElseThrow());
+    public final List<FileType> getOutputFileTypes() {
+        return OutputFormat.FILE_TYPES;
     }
-
-    @Override
-    protected abstract void compile(Path input, Path output, OutputFormat format) throws IOException;
 
     @Override
     protected final String getOutputExtension() {
-        return OutputFormat.HEX.extension();
+        return OutputFormat.HEX.fileType.getExtensions().get(0);
     }
 
     @Override

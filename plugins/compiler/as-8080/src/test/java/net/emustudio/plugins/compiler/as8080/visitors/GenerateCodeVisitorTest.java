@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
@@ -44,7 +43,7 @@ public class GenerateCodeVisitorTest {
                         .addChild(new InstrRegPairExpr(POSITION, OPCODE_LXI, REG_H)
                                 .addChild(new Evaluated(POSITION, 0x1234))));
 
-        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        ProgramImage image = new ProgramImage(false);
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
         Map<Integer, Byte> code = image.getCode();
@@ -81,7 +80,7 @@ public class GenerateCodeVisitorTest {
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new InstrNoArgs(POSITION, OPCODE_XCHG));
 
-        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        ProgramImage image = new ProgramImage(false);
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
 
         visitor.visit(program);
@@ -390,7 +389,7 @@ public class GenerateCodeVisitorTest {
                 .addChild(new InstrExpr(POSITION, OPCODE_RST)
                         .addChild(new Evaluated(POSITION, 7)));
 
-        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        ProgramImage image = new ProgramImage(false);
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
         Map<Integer, Byte> code = image.getCode();

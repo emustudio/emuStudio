@@ -20,7 +20,7 @@ final class SpectrumTape {
         if (code.length > (turbo ? WORD_MAX : WORD_MAX - 2)) {
             throw new IllegalArgumentException("The program is too large for one Spectrum tape CODE block");
         }
-        byte[] header = codeHeader(name, loadAddress, code.length);
+        byte[] header = headerPacket(3, name, code.length, loadAddress, 0x8000);
         byte[] data = packet(0xff, code);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         if (timing == null) {
@@ -40,9 +40,19 @@ final class SpectrumTape {
         return bytes.toByteArray();
     }
 
-    private static byte[] codeHeader(String name, int loadAddress, int size) {
+    static byte[] encodeTapBlock(int headerType, String name, int parameter2, int parameter3,
+                                 int dataFlag, byte[] payload) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        if (headerType >= 0) {
+            writeTapBlock(bytes, headerPacket(headerType, name, payload.length, parameter2, parameter3));
+        }
+        writeTapBlock(bytes, packet(dataFlag, payload));
+        return bytes.toByteArray();
+    }
+
+    private static byte[] headerPacket(int type, String name, int size, int parameter2, int parameter3) {
         ByteArrayOutputStream header = new ByteArrayOutputStream(17);
-        header.write(3);
+        header.write(type);
         byte[] tapeName = new byte[10];
         Arrays.fill(tapeName, (byte) ' ');
         int[] characters = name.codePoints().limit(tapeName.length).toArray();
@@ -52,8 +62,8 @@ final class SpectrumTape {
         }
         header.writeBytes(tapeName);
         writeWord(header, size);
-        writeWord(header, loadAddress);
-        writeWord(header, 0x8000);
+        writeWord(header, parameter2);
+        writeWord(header, parameter3);
         return packet(0, header.toByteArray());
     }
 

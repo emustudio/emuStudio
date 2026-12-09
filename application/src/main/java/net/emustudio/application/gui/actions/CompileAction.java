@@ -5,6 +5,7 @@ package net.emustudio.application.gui.actions;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -31,6 +32,7 @@ public class CompileAction extends AbstractAction {
     private final Supplier<CPU.RunState> runState;
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
+    private FileType outputFileType;
     private Runnable compilationFinished = () -> {};
 
     public CompileAction(VirtualComputer computer, Dialogs dialogs, Editor editor, Supplier<CPU.RunState> runState,
@@ -54,6 +56,10 @@ public class CompileAction extends AbstractAction {
         compilationFinished = Objects.requireNonNull(listener);
     }
 
+    public void setOutputFileType(FileType outputFileType) {
+        this.outputFileType = outputFileType;
+    }
+
     @Override
     public void actionPerformed(ActionEvent actionEvent) {
         computer.getCompiler().ifPresentOrElse(compiler -> {
@@ -65,6 +71,8 @@ public class CompileAction extends AbstractAction {
 
                 editor.getCurrentFile().ifPresent(file -> {
                     Path source = file.toPath();
+                    Optional<Path> output = Optional.ofNullable(outputFileType).map(type ->
+                            FileType.replaceExtension(source, compiler.getSourceFileTypes(), type.getExtensions().get(0)));
                     compilerOutput.begin(source);
                     AtomicBoolean failed = new AtomicBoolean();
 
@@ -75,7 +83,7 @@ public class CompileAction extends AbstractAction {
                         };
                         compiler.addCompilerListener(listener);
                         try {
-                            compiler.compile(source, Optional.empty());
+                            compiler.compile(source, output);
                             if (failed.get()) throw new IllegalStateException("Compilation failed");
                         } finally {
                             compiler.removeCompilerListener(listener);

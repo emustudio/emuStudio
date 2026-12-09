@@ -3,16 +3,15 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
+import java.util.List;
 import java.util.NavigableMap;
+import java.util.Set;
 
 public final class AssemblerOutput {
-    static final String FORMAT_KEY = "outputFormat";
     static final String TAPE_NAME_KEY = "tapeName";
     private static final int PRL_ORIGIN = 0x100;
     private static final int PRL_HEADER_SIZE = 256;
@@ -20,45 +19,39 @@ public final class AssemblerOutput {
     private AssemblerOutput() {
     }
 
-    public static void write(Path path, OutputFormat format, ProgramImage image, PluginSettings settings)
-            throws IOException {
+    public static void write(Path source, Path path, ProgramImage image, PluginSettings settings,
+                             List<SaveRequest> saves, Set<Path> inputs) throws IOException {
+        OutputFormat format = OutputFormat.forPath(path);
+        List<SourceExports.Export> exports = SourceExports.prepare(source, path, image, saves, inputs);
         if (format == OutputFormat.HEX) {
             image.writeHex(path);
-            return;
+        } else {
+            Files.write(path, encode(path, format, image, settings));
         }
+        exports.forEach(export -> export.write(image));
+    }
+
+    private static byte[] encode(Path path, OutputFormat format, ProgramImage image, PluginSettings settings) {
         NavigableMap<Integer, Byte> code = image.getCode();
-        byte[] bytes = binaryImage(code);
+        int start = image.findProgramLocation();
+        int length = image.lengthFrom(start);
         if (format == OutputFormat.BIN) {
-            Files.write(path, bytes);
-            return;
+            return image.range(start, length);
         }
-        if (bytes.length == 0 || code.size() != bytes.length) {
+        if (length == 0 || code.size() != length) {
             throw new IllegalArgumentException(format + " requires a nonempty contiguous program");
         }
+        byte[] bytes = image.range(start, length);
         switch (format) {
             case TAP:
             case TZX:
-                Files.write(path, SpectrumTape.encodeCode(image.findProgramLocation(), bytes, tapeName(path, settings),
-                        format == OutputFormat.TZX ? TzxTiming.read(settings) : null));
-                break;
+                return SpectrumTape.encodeCode(start, bytes, tapeName(path, settings),
+                        format == OutputFormat.TZX ? TzxTiming.read(settings) : null);
             case PRL:
-                Files.write(path, prl(image, bytes));
-                break;
+                return prl(image, bytes);
             default:
                 throw new IllegalArgumentException("Unsupported assembler output format " + format);
         }
-    }
-
-    private static byte[] binaryImage(NavigableMap<Integer, Byte> code) {
-        if (code.isEmpty()) {
-            return new byte[0];
-        }
-        int start = code.firstKey();
-        byte[] bytes = new byte[code.lastKey() - start + 1];
-        for (Map.Entry<Integer, Byte> entry : code.entrySet()) {
-            bytes[entry.getKey() - start] = entry.getValue();
-        }
-        return bytes;
     }
 
     private static String tapeName(Path path, PluginSettings settings) {

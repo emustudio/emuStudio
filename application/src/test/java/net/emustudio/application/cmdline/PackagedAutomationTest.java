@@ -87,28 +87,32 @@ public class PackagedAutomationTest {
     }
 
     @Test
-    public void assemblerFormatOverrideTakesPrecedenceForOneRun() throws Exception {
-        writeSource("default.asm", "hlt\n");
+    public void assemblerFormatAppliesToOneRun() throws Exception {
         writeSource("override.asm", "hlt\n");
-        writeSource("configured.asm", "hlt\n");
+        writeSource("default.asm", "hlt\n");
         Path config = runDir.resolve("format.toml");
-        String configuration = Files.readString(installation.resolve("config/MITSAltair8800.toml"))
-                .replace("path = \"as-8080.jar\"\nsettings = { }",
-                        "path = \"as-8080.jar\"\nsettings = { outputFormat = \"tap\" }");
+        String configuration = Files.readString(installation.resolve("config/MITSAltair8800.toml"));
         Files.writeString(config, configuration);
 
-        normal("--computer-name", ALTAIR, "--input-file", "default.asm");
-        normal("--computer-file", "format.toml", "--input-file", "override.asm", "--format", "bin",
-                "--set", "compiler.outputFormat=\"hex\"");
-        normal("--computer-file", "format.toml", "--input-file", "configured.asm");
+        normal("--computer-file", "format.toml", "--input-file", "override.asm", "--format", "bin");
+        normal("--computer-file", "format.toml", "--input-file", "default.asm");
 
-        assertEquals(List.of(":010000007689", ":00000001FF"), Files.readAllLines(runDir.resolve("default.hex")));
         assertArrayEquals(new byte[]{0x76}, read("override.bin"));
         assertFalse(Files.exists(runDir.resolve("override.hex")));
-        assertFalse(Files.exists(runDir.resolve("override.tap")));
-        byte[] tape = read("configured.tap");
-        assertArrayEquals(new byte[]{3, 0, (byte) 0xff, 0x76, (byte) 0x89}, Arrays.copyOfRange(tape, 21, tape.length));
+        assertEquals(List.of(":010000007689", ":00000001FF"), Files.readAllLines(runDir.resolve("default.hex")));
         assertEquals(configuration, Files.readString(config));
+    }
+
+    @Test
+    public void automationUsesThePreferredRsxExtensionForPrl() throws Exception {
+        writeSource("module.asm", "org 0100h\nhlt\n");
+
+        normal("--computer-name", ALTAIR, "--input-file", "module.asm", "--format", "prl");
+
+        byte[] rsx = read("module.rsx");
+        assertEquals(1, rsx[1]);
+        assertArrayEquals(new byte[]{0x76, 0}, Arrays.copyOfRange(rsx, 256, rsx.length));
+        assertFalse(Files.exists(runDir.resolve("module.prl")));
     }
 
     @Test
@@ -129,10 +133,9 @@ public class PackagedAutomationTest {
     public void automationRejectsUnknownFormatsAndUnsupportedCompilers() throws Exception {
         writeSource("program.b", "+.");
 
-        int unknown = run("--computer-name", BRAIN_DUCK, "--input-file", "program.b", "--format", "wav");
-        assertEquals(console(), 2, unknown);
-        assertTrue(console(), console().contains("Expected hex, bin, tap, tzx or prl"));
-        fails("Compiler does not support output format BIN", "--computer-name", BRAIN_DUCK,
+        fails("Compiler does not support output format wav", "--computer-name", BRAIN_DUCK,
+                "--input-file", "program.b", "--format", "wav");
+        fails("Compiler does not support output format bin", "--computer-name", BRAIN_DUCK,
                 "--input-file", "program.b", "--format", "bin");
         assertFalse(Files.exists(runDir.resolve("program.bin")));
     }

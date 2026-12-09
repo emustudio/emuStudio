@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.e2e;
 
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Test;
 
@@ -17,6 +16,22 @@ import static org.junit.Assert.*;
 
 public class OutputFormatsTest extends AbstractCompilerTest {
     @Test
+    public void prlPreservesRelocationThroughForwardEquatesAndNestedMacroExpressions() throws Exception {
+        Path source = folder.newFile("macro.asm").toPath();
+        Path output = source.resolveSibling("macro.rsx");
+        Files.writeString(source, String.join("\n", "org 0100h",
+                "emit macro address", "dw address + 1", "db (address - (anchor - anchor)) >> 8", "endm",
+                "emit alias", "call 5", "anchor: nop", "alias equ anchor"));
+
+        compiler.compile(source, Optional.of(output));
+
+        byte[] file = Files.readAllBytes(output);
+        assertEquals(7, file[1]);
+        assertArrayEquals(new byte[]{7, 1, 1, (byte) 0xcd, 5, 0, 0, 0x60},
+                Arrays.copyOfRange(file, 256, file.length));
+    }
+
+    @Test
     public void prlRelocatesReferencesWithoutChangingConstantsAndLabelDifferences() throws Exception {
         Path source = folder.newFile("example.asm").toPath();
         Files.writeString(source, String.join("\n", "org 0100h", "start: call 5",
@@ -24,7 +39,7 @@ public class OutputFormatsTest extends AbstractCompilerTest {
                 "dw alias", "dw 010ch", "target: nop", "alias equ target - 1"));
         Path output = source.resolveSibling("example.rsx");
 
-        compiler.compile(source, Optional.empty(), OutputFormat.PRL);
+        compiler.compile(source, Optional.of(output));
 
         byte[] file = Files.readAllBytes(output);
         byte[] expectedHeader = new byte[256];
@@ -57,7 +72,7 @@ public class OutputFormatsTest extends AbstractCompilerTest {
             }
         });
 
-        compiler.compile(source, Optional.of(output), OutputFormat.PRL);
+        compiler.compile(source, Optional.of(output));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).contains("page-invariant RST operand"));

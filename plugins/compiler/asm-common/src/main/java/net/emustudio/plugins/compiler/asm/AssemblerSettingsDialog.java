@@ -7,20 +7,16 @@ import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
-import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.Locale;
 import java.util.Map;
 
 final class AssemblerSettingsDialog extends DialogBase {
     private final PluginSettings settings;
     private final Dialogs dialogs;
     private final GUI gui;
-    private final JComboBox<OutputFormat> formats = new JComboBox<>(OutputFormat.values());
     private final JTextField tapeName;
     private final JCheckBox turbo = new JCheckBox("Use custom data timings");
     private final Map<TzxTiming.Field, JTextField> timingInputs = new EnumMap<>(TzxTiming.Field.class);
@@ -30,9 +26,6 @@ final class AssemblerSettingsDialog extends DialogBase {
         this.settings = settings;
         dialogs = application.getDialogs();
         gui = application.getGUI();
-        String saved = settings.getString(AssemblerOutput.FORMAT_KEY).orElse(OutputFormat.HEX.name());
-        formats.setSelectedItem(Arrays.stream(OutputFormat.values())
-                .filter(format -> format.name().equalsIgnoreCase(saved)).findFirst().orElse(null));
         tapeName = gui.textField(settings.getString(AssemblerOutput.TAPE_NAME_KEY).orElse(""), 14);
         tapeName.setToolTipText("Leave blank to use the output filename.");
         turbo.setSelected(settings.getBoolean(TzxTiming.TURBO_KEY).orElse(false));
@@ -46,8 +39,6 @@ final class AssemblerSettingsDialog extends DialogBase {
     @Override
     protected JComponent initializeComponents() {
         JPanel content = gui.panel("insets dialog, wrap 2", "[][grow,fill]", "");
-        content.add(gui.label("Output format"));
-        content.add(formats);
         content.add(gui.label("Tape name"));
         content.add(tapeName);
         JPanel timing = gui.section("TZX timings", "wrap 2", "[][grow,fill]", "");
@@ -66,21 +57,13 @@ final class AssemblerSettingsDialog extends DialogBase {
         content.add(cancel, "span 2, split 2, align right, gaptop 12");
         content.add(save);
 
-        save.setEnabled(formats.getSelectedIndex() >= 0);
-        formats.addActionListener(event -> {
-            save.setEnabled(formats.getSelectedIndex() >= 0);
-            updateFields();
-        });
         turbo.addActionListener(event -> updateFields());
         updateFields();
         return content;
     }
 
     private void updateFields() {
-        boolean tzx = formats.getSelectedItem() == OutputFormat.TZX;
-        tapeName.setEnabled(tzx || formats.getSelectedItem() == OutputFormat.TAP);
-        turbo.setEnabled(tzx);
-        timingInputs.forEach((field, input) -> input.setEnabled(tzx && (turbo.isSelected() || field == TzxTiming.Field.PAUSE)));
+        timingInputs.forEach((field, input) -> input.setEnabled(turbo.isSelected() || field == TzxTiming.Field.PAUSE));
     }
 
     private void saveSettings() {
@@ -88,8 +71,6 @@ final class AssemblerSettingsDialog extends DialogBase {
             Map<TzxTiming.Field, Integer> values = new EnumMap<>(TzxTiming.Field.class);
             timingInputs.forEach((field, input) -> values.put(field, readTiming(field, input)));
             TzxTiming timing = new TzxTiming(turbo.isSelected(), values);
-            OutputFormat format = formats.getItemAt(formats.getSelectedIndex());
-            settings.set(AssemblerOutput.FORMAT_KEY, format.name().toLowerCase(Locale.ROOT));
             settings.set(AssemblerOutput.TAPE_NAME_KEY, tapeName.getText());
             settings.set(TzxTiming.TURBO_KEY, timing.turbo);
             values.forEach((field, value) -> settings.set(field.key, value));

@@ -3,9 +3,9 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.io.TapeListener;
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -15,7 +15,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
+import static java.util.Optional.empty;
 import static java.util.Optional.of;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
@@ -26,25 +28,25 @@ public class AssemblerOutputTest {
 
     @Test
     public void binPadsBetweenPhysicalWritesWithoutLeadingPadding() throws Exception {
-        ProgramImage image = new ProgramImage(OutputFormat.BIN);
+        ProgramImage image = new ProgramImage(false);
         image.add(0x8123, 0x100, (byte) 0xf3);
         image.add(0x8126, 0x103, (byte) 0x76);
         Path output = folder.getRoot().toPath().resolve("program.bin");
 
-        AssemblerOutput.write(output, OutputFormat.BIN, image, PluginSettings.UNAVAILABLE);
+        writeProgram(output, image, PluginSettings.UNAVAILABLE);
 
         assertArrayEquals(new byte[]{(byte) 0xf3, 0, 0, 0x76}, Files.readAllBytes(output));
     }
 
     @Test
     public void standardTapeFilesEncodeTheSameSpectrumCodePackets() throws Exception {
-        ProgramImage image = new ProgramImage(OutputFormat.TAP);
+        ProgramImage image = new ProgramImage(false);
         image.add(0x8123, 0x100, (byte) 0x80, (byte) 0x7f, (byte) 0);
         Path tap = folder.getRoot().toPath().resolve("Demo.tap");
         Path tzx = folder.getRoot().toPath().resolve("Demo.tzx");
 
-        AssemblerOutput.write(tap, OutputFormat.TAP, image, PluginSettings.UNAVAILABLE);
-        AssemblerOutput.write(tzx, OutputFormat.TZX, image, PluginSettings.UNAVAILABLE);
+        writeProgram(tap, image, PluginSettings.UNAVAILABLE);
+        writeProgram(tzx, image, PluginSettings.UNAVAILABLE);
 
         assertArrayEquals(new byte[]{
                 19, 0, 0, 3, 'D', 'e', 'm', 'o', ' ', ' ', ' ', ' ', ' ', ' ',
@@ -74,11 +76,11 @@ public class AssemblerOutputTest {
         expect(settings.getInt("tzxTonePulse")).andReturn(of(800));
         expect(settings.getInt("tzxTonePulses")).andReturn(of(900));
         replay(settings);
-        ProgramImage image = new ProgramImage(OutputFormat.TZX);
+        ProgramImage image = new ProgramImage(false);
         image.add(0x8000, 0x8000, (byte) 0x3e, (byte) 0x40);
         Path tzx = folder.getRoot().toPath().resolve("custom.tzx");
 
-        AssemblerOutput.write(tzx, OutputFormat.TZX, image, settings);
+        writeProgram(tzx, image, settings);
         List<String> playback = playbackEvents(tzx);
 
         assertArrayEquals(new byte[]{
@@ -95,16 +97,67 @@ public class AssemblerOutputTest {
     }
 
     @Test
+    public void customTzxCanOmitThePureToneBlock() throws Exception {
+        PluginSettings settings = createNiceMock(PluginSettings.class);
+        expect(settings.getBoolean("tzxTurbo")).andReturn(of(true));
+        expect(settings.getString("tapeName")).andReturn(empty());
+        expect(settings.getInt(anyString())).andStubReturn(empty());
+        replay(settings);
+        ProgramImage image = new ProgramImage(false);
+        image.add(0x8000, 0x8000, (byte) 0x3e, (byte) 0x40);
+        Path output = folder.getRoot().toPath().resolve("without-tone.tzx");
+
+        writeProgram(output, image, settings);
+
+        byte[] tape = Files.readAllBytes(output);
+        assertEquals(0x10, tape[10]);
+        assertEquals(0x11, tape[34]);
+        assertArrayEquals(new byte[]{(byte) 0xff, 0x3e, 0x40, (byte) 0x81},
+                Arrays.copyOfRange(tape, tape.length - 4, tape.length));
+        assertEquals(List.of("MEMORY BLOCK", "header:19", "pause:1000",
+                "pulses:3225/2168/667/735", "data:855/1710/8/[-1, 62, 64, -127]", "pause:1000"),
+                playbackEvents(output));
+    }
+
+    @Test
+    public void sourceTapeBlocksUseTheStandardHeaderAndFlagDefaults() throws Exception {
+        Path source = folder.getRoot().toPath().resolve("program.asm");
+        Path tape = source.resolveSibling("defaults.tap");
+        ProgramImage image = new ProgramImage(false);
+        image.add(0x8123, 0x100, (byte) 0x12, (byte) 0x34);
+        SourceCodePosition site = SourceCodePosition.of(1, 0, source.toString());
+        List<SaveRequest> saves = List.of(
+                new SaveRequest(site, SaveRequest.Kind.BASIC, "defaults.tap", "A", new int[]{0x8123, 2}),
+                new SaveRequest(site, SaveRequest.Kind.CODE, "defaults.tap", "B", new int[]{0x8123, 2}),
+                new SaveRequest(site, SaveRequest.Kind.NUMBERS, "defaults.tap", "C", new int[]{0x8123, 2}),
+                new SaveRequest(site, SaveRequest.Kind.HEADLESS, "defaults.tap", null, new int[]{0x8123, 2}));
+
+        AssemblerOutput.write(source, source.resolveSibling("program.hex"), image, PluginSettings.UNAVAILABLE,
+                saves, Set.of(source));
+
+        byte[] file = Files.readAllBytes(tape);
+        assertArrayEquals(new byte[]{0, (byte) 0x80, 2, 0}, Arrays.copyOfRange(file, 16, 20));
+        assertArrayEquals(new byte[]{0x23, (byte) 0x81, 0, (byte) 0x80}, Arrays.copyOfRange(file, 43, 47));
+        assertArrayEquals(new byte[]{0, (byte) 0x81, 0, (byte) 0x80}, Arrays.copyOfRange(file, 70, 74));
+        assertArrayEquals(new byte[]{4, 0, (byte) 0xff, 0x12, 0x34, (byte) 0xd9},
+                Arrays.copyOfRange(file, 81, file.length));
+    }
+
+    @Test
     public void tapePacketLengthCannotOverflowItsField() throws Exception {
-        ProgramImage image = new ProgramImage(OutputFormat.TAP);
+        ProgramImage image = new ProgramImage(false);
         image.add(0, 0, new byte[65534]);
         Path output = folder.getRoot().toPath().resolve("large.tap");
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> AssemblerOutput.write(output, OutputFormat.TAP, image, PluginSettings.UNAVAILABLE));
+                () -> writeProgram(output, image, PluginSettings.UNAVAILABLE));
 
         assertTrue(error.getMessage().contains("too large"));
         assertFalse(Files.exists(output));
+    }
+
+    private void writeProgram(Path output, ProgramImage image, PluginSettings settings) throws Exception {
+        AssemblerOutput.write(output.resolveSibling("program.asm"), output, image, settings, List.of(), Set.of());
     }
 
     private List<String> playbackEvents(Path path) throws Exception {

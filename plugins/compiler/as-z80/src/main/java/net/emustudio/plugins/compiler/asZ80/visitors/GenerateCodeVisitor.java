@@ -2,54 +2,44 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
-import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
 import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
-import static net.emustudio.plugins.compiler.asZ80.CompileError.addressSpaceExceeded;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.unmatchedEnt;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.valueMustBePositive;
 
 public class GenerateCodeVisitor extends NodeVisitor {
-    private static final int ADDRESS_SPACE_SIZE = 0x10000;
-
     private final ProgramImage image;
-    private final SourceCodeAnnotations annotations = new SourceCodeAnnotations();
-    private final List<String> warnings = new ArrayList<>();
-    private boolean displaced;
-    private int logicalAddress;
     private int loadAddress;
+    private int logicalAddress;
     private int expectedBytes;
     private boolean isRelative; // if we should treat Evaluated value as "relative address"
-    private int instructionAddress; // for computing relative address
+    private int currentAddress; // for computing relative address
 
     public GenerateCodeVisitor(ProgramImage image) {
         this.image = Objects.requireNonNull(image);
     }
 
-    public List<Entry> annotations(long pluginId) {
-        return annotations.entries(pluginId);
-    }
-
-    public List<String> warnings() {
-        return List.copyOf(warnings);
+    void moveTo(int loadAddress, int logicalAddress) {
+        this.loadAddress = loadAddress;
+        this.logicalAddress = logicalAddress;
     }
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            expectedBytes = 1;
+            operand.accept(this);
+        }
     }
 
     @Override
@@ -60,23 +50,59 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDS node) {
-        node.collectChild(Evaluated.class)
-                .ifPresent(e -> {
-                    if (e.value < 0) {
-                        error(valueMustBePositive(e));
-                    } else if (reserve(node, e.value)) {
-                        image.add(loadAddress - e.value, logicalAddress - e.value, new byte[e.value]);
-                    }
-                });
+        node.collectChild(Evaluated.class).ifPresent(size -> {
+            if (size.value < 0) {
+                error(valueMustBePositive(size));
+            } else {
+                byte[] initializers = node.initializers();
+                if (node.hasRelocatableInitializers()) {
+                    emitRelocatableStorage(node, size.value, initializers);
+                    return;
+                }
+                emit(initializers);
+                byte fill = initializers.length == 0 ? 0 : initializers[initializers.length - 1];
+                for (int index = initializers.length; index < size.value; index++) {
+                    emit(fill);
+                }
+            }
+        });
+    }
+
+    private void emitRelocatableStorage(DataDS node, int size, byte[] initializers) {
+        for (int index = 0; index < size; index++) {
+            int initializer = Math.min(index, initializers.length - 1);
+            emitWithRelocation(node.relocatesInitializer(initializer) ? 0 : -1, initializers[initializer]);
+        }
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        emitPadding(node, node.padding());
+    }
+
+    @Override
+    public void visit(DataIncbin node) {
+        emit(node.bytes());
+    }
+
+    private void emitPadding(Node node, int count) {
+        Evaluated fill = node.getChildrenCount() == 2 ? (Evaluated) node.getChild(1) : null;
+        for (int i = 0; i < count; i++) {
+            if (fill == null) {
+                emit((byte) 0);
+            } else {
+                emitOperand(fill, fill.value, 1, false);
+            }
+        }
     }
 
     @Override
     public void visit(Instr node) {
         boolean oldIsRelative = isRelative;
         isRelative = node.hasRelativeAddress();
-        instructionAddress = node.getAddress();
+        currentAddress = node.getAddress();
 
-        emit(node, node.eval());
+        emit(node.eval());
         Integer sb = node.getSizeBytes();
         int instrSize = sb != null ? sb : 1;
         if (instrSize > 1) {
@@ -88,21 +114,27 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(InstrCB node) {
-        emit(node, node.eval());
+        for (byte b : node.eval()) {
+            emit(b);
+        }
         expectedBytes = 0;
         visitChildren(node);
     }
 
     @Override
     public void visit(InstrED node) {
-        emit(node, node.eval());
+        for (byte b : node.eval()) {
+            emit(b);
+        }
         expectedBytes = 0;
         visitChildren(node);
     }
 
     @Override
     public void visit(InstrXD node) {
-        emit(node, node.eval());
+        for (byte b : node.eval()) {
+            emit(b);
+        }
         expectedBytes = 0;
         visitChildren(node);
     }
@@ -112,109 +144,61 @@ public class GenerateCodeVisitor extends NodeVisitor {
         byte[] eval = node.eval();
         for (int i = 0; i < eval.length - 1; i++) {
             // opcode goes after displacement
-            emit(node, eval[i]);
+            emit(eval[i]);
         }
         expectedBytes = 0;
         visitChildren(node);
-        emit(node, eval[eval.length - 1]); // opcode
-    }
-
-    @Override
-    public void visit(PseudoLabel node) {
-        if (loadAddress < ADDRESS_SPACE_SIZE) {
-            annotations.addLabel(loadAddress, node.label);
-        }
-        visitChildren(node);
+        emit(eval[eval.length - 1]); // opcode
     }
 
     @Override
     public void visit(PseudoOrg node) {
-        switch (node.kind) {
-            case ENT:
-                if (!displaced) {
-                    error(unmatchedEnt(node));
-                } else {
-                    logicalAddress = loadAddress;
-                    displaced = false;
-                }
-                break;
-            case DISP:
-                if (displaced) {
-                    warn(node, "Nested DISP ignored");
-                } else {
-                    displaced = true;
-                    setOrigin(node);
-                }
-                break;
-            case ORG:
-                if (displaced) {
-                    warn(node, "ORG inside DISP changes only the logical address");
-                }
-                setOrigin(node);
-                break;
-        }
-    }
-
-    private void setOrigin(PseudoOrg node) {
-        node.collectChild(Evaluated.class).ifPresent(origin -> {
-            logicalAddress = origin.value;
-            if (!displaced) {
-                loadAddress = origin.value;
-            }
-        });
-    }
-
-    private void warn(PseudoOrg node, String message) {
-        warnings.add(node.position + " " + message);
+        node.collectChild(Evaluated.class)
+                .ifPresent(e -> {
+                    if (e.value < 0) {
+                        error(valueMustBePositive(node));
+                    } else {
+                        moveTo(e.value, e.value);
+                    }
+                });
     }
 
     @Override
     public void visit(Evaluated node) {
-        boolean address = image.isPrl() ? node.relocation.isAddress() : node.isAddress;
-        int value = (isRelative && address) ? (node.value - instructionAddress - 2) : node.value;
-        Node statement = node.getParent().orElse(node);
         Integer size = expectedBytes == 0 ? node.getSizeBytes() : Integer.valueOf(expectedBytes);
         if (size == null) {
             return;
         }
+        boolean address = image.isPrl() ? node.relocation.isAddress() : node.isAddress;
+        int value = isRelative && address ? node.value - currentAddress - 2 : node.value;
+        if (image.isPrl() && isRelative) {
+            image.recordBranchTarget(currentAddress + 2 + (byte) value);
+        }
+        emitOperand(node, value, size, isRelative);
+    }
+
+    private void emitOperand(Evaluated node, int value, int size, boolean relative) {
         int relocation = -1;
         if (image.isPrl()) {
             image.recordReferences(node.relocation);
-            if (!isRelative) {
-                relocation = node.relocation.byteOffset(size, statement.position);
+            if (!relative) {
+                relocation = node.relocation.byteOffset(size, node.position);
             }
         }
         if (size == 1) {
-            emitWithRelocation(statement, relocation, (byte) value);
+            emitWithRelocation(relocation, (byte) value);
         } else if (size == 2) {
-            emitWithRelocation(statement, relocation, (byte) value, (byte) (value >>> 8));
+            emitWithRelocation(relocation, (byte) value, (byte) (value >>> 8));
         }
     }
 
-    private void emit(Node statement, byte... bytes) {
-        emitWithRelocation(statement, -1, bytes);
+    private void emit(byte... bytes) {
+        emitWithRelocation(-1, bytes);
     }
 
-    private void emitWithRelocation(Node statement, int relocationOffset, byte... bytes) {
-        if (reserve(statement, bytes.length)) {
-            image.add(loadAddress - bytes.length, logicalAddress - bytes.length, relocationOffset, bytes);
-        }
-    }
-
-    private boolean reserve(Node statement, int count) {
-        if (count > ADDRESS_SPACE_SIZE - logicalAddress) {
-            error(addressSpaceExceeded(statement, "logical"));
-            return false;
-        }
-        if (count > ADDRESS_SPACE_SIZE - loadAddress) {
-            error(addressSpaceExceeded(statement, "physical"));
-            return false;
-        }
-
-        Node source = statement.getParent().filter(DataDB.class::isInstance).orElse(statement);
-        annotations.addSource(source, loadAddress, count);
-        logicalAddress += count;
-        loadAddress += count;
-        return true;
+    private void emitWithRelocation(int relocation, byte... bytes) {
+        image.add(loadAddress, logicalAddress, relocation, bytes);
+        loadAddress += bytes.length;
+        logicalAddress += bytes.length;
     }
 }

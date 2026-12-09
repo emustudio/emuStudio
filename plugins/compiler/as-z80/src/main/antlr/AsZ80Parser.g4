@@ -10,6 +10,10 @@ rStart:
  (rLine EOL)* rLine? (PREP_END comment (EOL comment)*)? EOF
  ;
 
+rSingleLine: rLine EOF;
+
+rSingleEnd: label=ID_LABEL? PREP_END comment EOF;
+
 rLine:
   label=ID_LABEL? statement=rStatement comment
   | label=ID_LABEL comment
@@ -143,14 +147,17 @@ rII_HL: REG_IXH | REG_IYH | REG_IXL | REG_IYL;
 rDisplacement: SEP_LPAR ii=rII op=(OP_ADD|OP_SUBTRACT) n=rExpression SEP_RPAR;
 
 rPseudoCode:
-  directive=(PREP_ORG | PREP_DISP) expr=rExpression                                     # pseudoOrg
-  | PREP_ENT                                                                            # pseudoEnt
-  | id=ID_IDENTIFIER PREP_EQU expr=rExpression                                             # pseudoEqu
-  | id=ID_IDENTIFIER PREP_VAR expr=rExpression                                             # pseudoVar
+  directive=(PREP_ORG | PREP_DISP) expr=rExpression                                         # pseudoOrg
+  | PREP_ENT                                                                               # pseudoEnt
+  | id=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_IX|REG_IXH|REG_IXL|REG_IY|REG_IYH|REG_IYL|REG_BC|REG_DE|REG_HL|REG_SP|REG_AF|REG_AFF|REG_I|REG_R) PREP_EQU expr=rExpression                                             # pseudoEqu
+  | id=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_IX|REG_IXH|REG_IXL|REG_IY|REG_IYH|REG_IYL|REG_BC|REG_DE|REG_HL|REG_SP|REG_AF|REG_AFF|REG_I|REG_R) (PREP_VAR|OP_EQUAL) expr=rExpression                                             # pseudoVar
   | PREP_IF expr=rExpression EOL (rLine EOL)* EOL* PREP_ENDIF                              # pseudoIf
   | id=ID_IDENTIFIER PREP_MACRO params=rMacroParameters? EOL (rLine EOL)* EOL* PREP_ENDM   # pseudoMacroDef
   | id=ID_IDENTIFIER args=rMacroArguments?                                                 # pseudoMacroCall
   | PREP_INCLUDE filename=(LIT_STRING_1|LIT_STRING_2)                                      # pseudoInclude
+  | PREP_SAVE format=ID_IDENTIFIER filename=(LIT_STRING_1|LIT_STRING_2) SEP_COMMA rExpression (SEP_COMMA rExpression)* # pseudoSave
+  | PREP_ASSERT expr=rExpression (comma=SEP_COMMA (~EOL)*)?                       # pseudoAssert
+  | PREP_REPEAT count=rExpression (SEP_COMMA counter=(ID_IDENTIFIER|REG_A|REG_B|REG_C|REG_D|REG_E|REG_H|REG_L|REG_IX|REG_IXH|REG_IXL|REG_IY|REG_IYH|REG_IYL|REG_BC|REG_DE|REG_HL|REG_SP|REG_AF|REG_AFF|REG_I|REG_R))? EOL (rLine EOL)* EOL* PREP_ENDREP                       # pseudoRepeat
   ;
 
 rMacroParameters:
@@ -164,7 +171,18 @@ rMacroArguments:
 rData:
   PREP_DB rDBdata (SEP_COMMA rDBdata)*    # dataDB
   | PREP_DW rDWdata (SEP_COMMA rDWdata)*  # dataDW
-  | PREP_DS data=rExpression              # dataDS
+  | PREP_DS data=rExpression (SEP_COMMA rDSInitializer)*      # dataDS
+  | PREP_ALIGN (boundary=rExpression (SEP_COMMA fill=rExpression)?)? # dataAlign
+  | PREP_INCBIN filename=(BINARY_QUOTED|BINARY_ANGLE|BINARY_BARE) (OP_CONCAT filenameParts+=(BINARY_QUOTED|BINARY_ANGLE|BINARY_BARE))* (SEP_COMMA (offset=rExpression (SEP_COMMA length=rExpression)? | SEP_COMMA length=rExpression))?                            # dataIncbin
+  ;
+
+rDSInitializer:
+  rDSString (OP_CONCAT rDSString)*
+  | expr=rExpression
+  ;
+
+rDSString:
+  text=(LIT_STRING_1|LIT_STRING_2|LIT_DS_STRING_1|LIT_DS_STRING_2)
   ;
 
 rDBdata:
@@ -183,7 +201,7 @@ rExpression:
  | <assoc=left> expr1=rExpression op=(OP_ADD|OP_SUBTRACT) expr2=rExpression                      # exprInfix
  | <assoc=left> expr1=rExpression op=(OP_SHL|OP_SHR|OP_SHR_2|OP_SHL_2) expr2=rExpression         # exprInfix
  | <assoc=right> expr1=rExpression op=(OP_GT|OP_GTE|OP_LT|OP_LTE) expr2=rExpression              # exprInfix
- | <assoc=right> expr1=rExpression op=OP_EQUAL expr2=rExpression                                 # exprInfix
+ | <assoc=right> expr1=rExpression op=(OP_EQUAL|OP_EQUAL_2|OP_NOT_EQUAL) expr2=rExpression                                 # exprInfix
  | <assoc=left> expr1=rExpression op=OP_AND expr2=rExpression                                    # exprInfix
  | <assoc=left> expr1=rExpression op=OP_XOR expr2=rExpression                                    # exprInfix
  | <assoc=left> expr1=rExpression op=OP_OR expr2=rExpression                                     # exprInfix
@@ -193,6 +211,6 @@ rExpression:
  | num=LIT_OCTNUMBER                                                                             # exprOct
  | num=LIT_BINNUMBER                                                                             # exprBin
  | PREP_ADDR                                                                                     # exprCurrentAddress
- | id=ID_IDENTIFIER                                                                              # exprId
+ | id=ID_IDENTIFIER # exprId
  | str=(LIT_STRING_1|LIT_STRING_2)                                                               # exprString
  ;

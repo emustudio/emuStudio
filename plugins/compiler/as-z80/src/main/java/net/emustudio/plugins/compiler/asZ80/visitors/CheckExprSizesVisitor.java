@@ -4,11 +4,14 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
+import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoVar;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 
 import static net.emustudio.plugins.compiler.asZ80.CompileError.expressionIsBiggerThanExpected;
@@ -33,8 +36,10 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        for (Node operand : node.getChildren()) {
+            expectedBytes = 1;
+            operand.accept(this);
+        }
     }
 
     @Override
@@ -47,6 +52,11 @@ public class CheckExprSizesVisitor extends NodeVisitor {
     public void visit(DataDS node) {
         node.collectChild(Evaluated.class).filter(size -> size.value > 0x10000)
                 .ifPresent(size -> error(valueOutOfBounds(size, 0, 0x10000)));
+    }
+
+    @Override
+    public void visit(DataAlign node) {
+        // Layout validates the span and fill independently.
     }
 
     @Override
@@ -88,6 +98,11 @@ public class CheckExprSizesVisitor extends NodeVisitor {
     public void visit(PseudoOrg node) {
         node.collectChild(Evaluated.class).filter(origin -> origin.value < 0 || origin.value > 0xFFFF)
                 .ifPresent(origin -> error(valueOutOfBounds(node, 0, 0xFFFF)));
+    }
+
+    @Override
+    public void visit(PseudoVar node) {
+        // Assignments have no instruction or data operand width.
     }
 
     @Override

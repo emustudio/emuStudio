@@ -137,11 +137,11 @@ public class DataTest extends AbstractCompilerTest {
         );
     }
 
-    @Test(expected = Exception.class)
-    public void testDSwithNegativeValueDoesNotWork() {
-        compile(
-                "ds -1"
-        );
+    @Test
+    public void negativeStorageMovesTheAddressBackWithoutEmitting() {
+        compile("db 4, 5\nds -1\ndb 6");
+
+        assertProgram(4, 6);
     }
 
     @Test

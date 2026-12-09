@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Compiler.OutputFormat;
 import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
@@ -48,7 +47,7 @@ public class GenerateCodeVisitorTest {
                                 .setSizeBytes(3)
                                 .addChild(new Evaluated(POSITION, 0x1234).setSizeBytes(2))));
 
-        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        ProgramImage image = new ProgramImage(false);
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
         visitor.visit(program);
         Map<Integer, Byte> code = image.getCode();
@@ -86,7 +85,7 @@ public class GenerateCodeVisitorTest {
                         .addChild(new Evaluated(POSITION, 0)))
                 .addChild(new Instr(POSITION, OPCODE_EX, 3, 5, 3));
 
-        ProgramImage image = new ProgramImage(OutputFormat.HEX);
+        ProgramImage image = new ProgramImage(false);
         GenerateCodeVisitor visitor = new GenerateCodeVisitor(image);
 
         visitor.visit(program);

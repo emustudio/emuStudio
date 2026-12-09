@@ -7,7 +7,9 @@ import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
+import net.emustudio.plugins.compiler.as8080.ast.data.DataAlign;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
+import net.emustudio.plugins.compiler.as8080.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
 import net.emustudio.plugins.compiler.as8080.ast.expr.*;
@@ -35,6 +37,26 @@ public class BaseNodeVisitor {
         if (env == null) {
             this.env = node.env();
         }
+        visitChildren(node);
+    }
+
+    public void visit(DataAlign node) {
+        visitChildren(node);
+    }
+
+    public void visit(DataIncbin node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoSave node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoAssert node) {
+        visitChildren(node);
+    }
+
+    public void visit(PseudoRepeat node) {
         visitChildren(node);
     }
 

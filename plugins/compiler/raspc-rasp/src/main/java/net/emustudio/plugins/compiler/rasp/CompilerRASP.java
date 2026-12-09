@@ -109,6 +109,11 @@ public class CompilerRASP extends AbstractCompiler {
     }
 
     @Override
+    public List<FileType> getOutputFileTypes() {
+        return List.of(new FileType("RASP binary program", getOutputExtension()));
+    }
+
+    @Override
     public List<FileType> getSourceFileTypes() {
         return SOURCE_FILE_TYPES;
     }

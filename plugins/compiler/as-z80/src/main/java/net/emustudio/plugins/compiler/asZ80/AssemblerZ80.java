@@ -2,23 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
-import net.emustudio.plugins.compiler.asm.AssemblerOutput;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
-import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.visitors.*;
+import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.asm.AssemblerOutput;
 import org.antlr.v4.runtime.CharStream;
-import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
 import org.slf4j.Logger;
@@ -43,6 +39,11 @@ public class AssemblerZ80 extends AssemblerCompiler {
     );
 
     private MemoryContext<Byte> memory;
+    private List<Path> includePaths = List.of(Path.of("."));
+
+    void setIncludePaths(List<Path> includePaths) {
+        this.includePaths = List.copyOf(includePaths);
+    }
 
     public AssemblerZ80(long pluginID, ApplicationApi applicationApi, PluginSettings pluginSettings) {
         super(pluginID, applicationApi, pluginSettings);
@@ -72,52 +73,13 @@ public class AssemblerZ80 extends AssemblerCompiler {
     }
 
     @Override
-    protected void compile(Path inputPath, Path outputPath, OutputFormat format) throws IOException {
-        String fileName = inputPath.toString();
-        AsZ80Lexer lexer = createLexer(CharStreams.fromString(readSource(inputPath), fileName));
-        lexer.addErrorListener(new ParserErrorListener(fileName));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
+    protected void compile(Path inputPath, Path outputPath) throws IOException {
+        SourceAssembler.Result result = new SourceAssembler(this::readSource, includePaths, isPrlOutput(outputPath))
+                .assemble(inputPath, readSource(inputPath), pluginID);
+        result.warnings.forEach(this::warning);
 
-        AsZ80Parser parser = createParser(tokens);
-        parser.addErrorListener(new ParserErrorListener(fileName));
-
-        Program program = new Program(fileName);
-        new CreateProgramVisitor(program).visit(parser.rStart());
-
-        ProgramImage image = new ProgramImage(format);
-        GenerateCodeVisitor generator = new GenerateCodeVisitor(image);
-        NodeVisitor[] visitors =
-                new NodeVisitor[]{
-                new ExpandIncludesVisitor(this::readSource),
-                new CheckDeclarationsVisitor(),
-                new ExpandMacrosVisitor(),
-                new SortMacroArgumentsVisitor(),
-                // macro expansion could bring re-definition of declarations, but we cannot check declarations again
-                // until the macro is properly integrated (b/c we could see multiple macro defs on multiple calls)
-                new CheckDeclarationsVisitor(),
-                new EvaluateExprVisitor(image),
-                new CheckExprSizesVisitor(image),
-                new CollectExprsInOpcodeVisitor(image)
-        };
-
-        for (NodeVisitor visitor : visitors) {
-            visitor.visit(program);
-        }
-
-        if (program.env().hasNoErrors()) {
-            generator.visit(program);
-            generator.warnings().forEach(this::warning);
-        }
-
-        if (!program.env().hasNoErrors()) {
-            for (CompileError error : program.env().getErrors()) {
-                error(error.position, error.msg);
-            }
-            return;
-        }
-
-        AssemblerOutput.write(outputPath, format, image, settings);
-        int programLocation = image.findProgramLocation();
+        AssemblerOutput.write(inputPath, outputPath, result.image, settings, result.saves, result.inputFiles);
+        int programLocation = result.image.findProgramLocation();
         applicationApi.setProgramLocation(programLocation);
 
         info(String.format(
@@ -126,9 +88,10 @@ public class AssemblerZ80 extends AssemblerCompiler {
         ));
 
         if (memory != null) {
-            image.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations())
-                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, generator.annotations(pluginID)));
+            result.image.loadIntoMemory(memory);
+            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
+                annotations.replaceOwner(pluginID, result.annotations);
+            });
             info("Compiled file was loaded into memory.");
         } else {
             warning("Memory is not available.");

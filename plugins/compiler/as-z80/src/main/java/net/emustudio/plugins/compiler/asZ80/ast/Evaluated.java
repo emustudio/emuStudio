@@ -15,7 +15,7 @@ public class Evaluated extends Node {
         this(position, value, isAddress, isAddress ? Relocation.address(value) : Relocation.FIXED);
     }
 
-    private Evaluated(SourceCodePosition position, int value, boolean isAddress, Relocation relocation) {
+    public Evaluated(SourceCodePosition position, int value, boolean isAddress, Relocation relocation) {
         super(position);
         this.value = value;
         this.isAddress = isAddress;
