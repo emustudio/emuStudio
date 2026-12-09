@@ -7,8 +7,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 
 import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
-import static net.emustudio.emulib.ui.Constants.TABLE_COLOR_ROW_EVEN;
-import static net.emustudio.emulib.ui.Constants.TABLE_COLOR_ROW_ODD;
 
 class BooleanCellRenderer extends DefaultTableCellRenderer {
     private static final Icon BOOLEAN_ICON = loadIcon("/net/emustudio/application/gui/icons/breakpoint.png");
@@ -21,7 +19,6 @@ class BooleanCellRenderer extends DefaultTableCellRenderer {
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                    boolean hasFocus, int row, int column) {
 
-        setBackground((row % 2 == 0) ? TABLE_COLOR_ROW_ODD : TABLE_COLOR_ROW_EVEN);
         super.getTableCellRendererComponent(table, null, isSelected, hasFocus, row, column);
         setIcon((value != null && (Boolean) value) ? BOOLEAN_ICON : null);
         return this;

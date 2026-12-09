@@ -11,8 +11,6 @@ import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.ula.ULA;
 import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import javax.swing.border.BevelBorder;
@@ -21,7 +19,6 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.io.IOException;
 import java.util.Objects;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
@@ -35,8 +32,6 @@ public class DisplayWindow extends DialogBase {
     private final static ImageIcon JOYSTICK_ICON = GUI.loadIcon("icons/joystick.png", DisplayWindow.class);
 
     public final static int MARGIN = 30;
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(DisplayWindow.class);
 
     private final DisplayCanvas canvas;
     private final ULA ula;
@@ -94,8 +89,22 @@ public class DisplayWindow extends DialogBase {
     }
 
     public void destroy() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::destroy);
+            return;
+        }
         closeResources();
         dispose();
+    }
+
+    @Override
+    public void dispose() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::dispose);
+            return;
+        }
+        recordingControls.discardPendingStart();
+        super.dispose();
     }
 
     private void closeResources() {
@@ -221,18 +230,12 @@ public class DisplayWindow extends DialogBase {
     }
 
     private void startRecording() {
-        try {
-            Dimension recordingSize = canvas.getRecordingSize();
-            RecordingSession session = new RecordingSession(
-                    recordingSize.width,
-                    recordingSize.height,
-                    profile.displayFrameTstates,
-                    // Sample CPU frequency at recording-start so the muxer's frame-rate metadata
-                    // matches the clock the user is currently running. RecordingSession expects an
-                    // int (T-states/sec); cast is safe for any sane Spectrum-class clock (<2 GHz).
-                    (int) Math.min(Integer.MAX_VALUE, ula.getCpuFrequencyHz()),
-                    ula.getAudioSampleRate()
-            );
+        Dimension recordingSize = canvas.getRecordingSize();
+        // Sample the CPU frequency when the user requests recording.
+        int cpuFrequency = (int) Math.min(Integer.MAX_VALUE, ula.getCpuFrequencyHz());
+        int sampleRate = ula.getAudioSampleRate();
+        recordingControls.start(() -> new RecordingSession(recordingSize.width, recordingSize.height,
+                profile.displayFrameTstates, cpuFrequency, sampleRate), session -> {
             recordingSession = session;
             canvas.setFrameListener(frame -> {
                 session.captureVideo(frame);
@@ -242,11 +245,7 @@ public class DisplayWindow extends DialogBase {
                 session.captureAudio(pcm, length);
                 checkRecordingFailure(session);
             });
-            recordingControls.recordingStarted();
-        } catch (IOException e) {
-            LOGGER.error("Could not start ZX Spectrum recording", e);
-            dialogs.showError("Could not start recording. Please see log file for details.", "Recording");
-        }
+        });
     }
 
     private void checkRecordingFailure(RecordingSession session) {

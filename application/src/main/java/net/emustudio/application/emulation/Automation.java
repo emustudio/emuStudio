@@ -3,6 +3,7 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Unchecked.RunnableWhichCanThrow;
@@ -311,10 +312,12 @@ public class Automation implements Runnable {
 
     private void showDevices(List<Device> devices) {
         if (appSettings.noGUI) return;
-        for (Device device : devices) {
-            if (termination.isDone()) break;
-            if (device.isGuiSupported()) device.showGUI(null);
-        }
+        SwingEdt.run(() -> {
+            for (Device device : devices) {
+                if (termination.isDone()) break;
+                if (device.isGuiSupported()) device.showGUI(null);
+            }
+        });
     }
 
     private static Reason reasonFor(CPU.RunState state) {

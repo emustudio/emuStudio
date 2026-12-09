@@ -31,17 +31,17 @@ public class DialogsGui implements Dialogs {
     }
 
     public void setParent(Component parent) {
-        this.parent = parent;
+        SwingEdt.run(() -> this.parent = parent);
     }
 
     @Override
     public void showError(String message, String title) {
-        JOptionPane.showMessageDialog(parent, message, title, JOptionPane.ERROR_MESSAGE);
+        SwingEdt.run(() -> JOptionPane.showMessageDialog(parent, message, title, JOptionPane.ERROR_MESSAGE));
     }
 
     @Override
     public void showInfo(String message, String title) {
-        JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
+        SwingEdt.run(() -> JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE));
     }
 
     @Override
@@ -52,7 +52,7 @@ public class DialogsGui implements Dialogs {
 
     @Override
     public Optional<String> readString(String message, String title, String initial) {
-        return InputDialog.showInputDialog(parent, message, title, initial == null ? "" : initial, gui);
+        return SwingEdt.call(() -> InputDialog.showInputDialog(parent, message, title, initial == null ? "" : initial, gui));
     }
 
     @Override
@@ -63,10 +63,12 @@ public class DialogsGui implements Dialogs {
 
     @Override
     public Answer ask(String message, String title, Answer... buttons) {
-        AnswerOption[] choices = answerOptions(buttons);
-        int selected = JOptionPane.showOptionDialog(parent, message, title, JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
-        return selected < 0 ? Answer.CANCEL : choices[selected].answer;
+        return SwingEdt.call(() -> {
+            AnswerOption[] choices = answerOptions(buttons);
+            int selected = JOptionPane.showOptionDialog(parent, message, title, JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
+            return selected < 0 ? Answer.CANCEL : choices[selected].answer;
+        });
     }
 
     private static AnswerOption[] answerOptions(Answer[] buttons) {
@@ -90,7 +92,11 @@ public class DialogsGui implements Dialogs {
     @Override
     public Optional<Path> chooseFile(String title, String approveButtonText, Path baseDirectory,
                                      boolean appendMissingExtension, List<FileType> fileTypes) {
+        return SwingEdt.call(() -> chooseFileOnEdt(title, approveButtonText, baseDirectory, appendMissingExtension, fileTypes));
+    }
 
+    private Optional<Path> chooseFileOnEdt(String title, String approveButtonText, Path baseDirectory,
+                                           boolean appendMissingExtension, List<FileType> fileTypes) {
         UIManager.put("FileChooser.readOnly", Boolean.TRUE);
         JFileChooser fileChooser = new JFileChooser();
         fileChooser.setDialogTitle(title);
@@ -147,6 +153,10 @@ public class DialogsGui implements Dialogs {
 
     @Override
     public Optional<Path> chooseDirectory(String title, String approveButtonText, Path baseDirectory) {
+        return SwingEdt.call(() -> chooseDirectoryOnEdt(title, approveButtonText, baseDirectory));
+    }
+
+    private Optional<Path> chooseDirectoryOnEdt(String title, String approveButtonText, Path baseDirectory) {
         UIManager.put("FileChooser.readOnly", Boolean.TRUE);
         JFileChooser fileChooser = new JFileChooser();
         fileChooser.setDialogTitle(title);

@@ -170,6 +170,7 @@ public class AutomationTest {
         CountDownLatch showingWindow = new CountDownLatch(1);
         CountDownLatch releaseWindow = new CountDownLatch(1);
         doAnswer(inv -> {
+            assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
             showingWindow.countDown();
             assertTrue(releaseWindow.await(2, TimeUnit.SECONDS));
             return null;

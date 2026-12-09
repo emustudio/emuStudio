@@ -7,8 +7,10 @@ import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
 import net.emustudio.application.gui.dialogs.StudioFrame;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -20,11 +22,20 @@ import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class Utils {
     public static final long EMUSTUDIO_ID = 0L;
+
+    static EmuStudioGui initializeGui(AppSettings settings) {
+        return SwingEdt.call(() -> {
+            EmuStudioGui gui = new EmuStudioGui();
+            gui.initialize(settings);
+            return gui;
+        });
+    }
 
     public static VirtualComputer loadComputer(
             AppSettings appConfig,
@@ -50,19 +61,27 @@ public class Utils {
 
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
             AppSettings appSettings, DialogsGui dialogs, EmuStudioGui gui
-    ) {
-        final AtomicReference<ComputerConfig> computerConfig = new AtomicReference<>();
-        OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, computerConfig::set, gui);
-        dialogs.setParent(dialog);
-        dialog.setVisible(true);
-        dialogs.setParent(null);
-        return Optional.ofNullable(computerConfig.get());
+    ) throws IOException {
+        List<ComputerConfig> configurations = ConfigFiles.loadConfigurations();
+        return SwingEdt.call(() -> {
+            AtomicReference<ComputerConfig> computerConfig = new AtomicReference<>();
+            OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, computerConfig::set, gui, configurations);
+            dialogs.setParent(dialog);
+            try {
+                dialog.setVisible(true);
+            } finally {
+                dialogs.setParent(null);
+            }
+            return Optional.ofNullable(computerConfig.get());
+        });
     }
 
     public static LoadingDialog showSplashScreen(GUI gui) {
-        LoadingDialog splash = new LoadingDialog(gui);
-        splash.setVisible(true);
-        return splash;
+        return SwingEdt.call(() -> {
+            LoadingDialog splash = new LoadingDialog(gui);
+            splash.setVisible(true);
+            return splash;
+        });
     }
 
     public static void showMainWindow(VirtualComputer computer, AppSettings appSettings, DialogsGui dialogs,
