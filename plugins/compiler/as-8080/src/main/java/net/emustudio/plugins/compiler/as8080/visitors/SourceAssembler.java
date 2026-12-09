@@ -271,7 +271,9 @@ public final class SourceAssembler extends EvaluateExprVisitor {
             return;
         }
         if (count.value < 0) {
-            throw new CompileException(node.position, "Repeat count must be nonnegative");
+            error(directiveError(node, "Repeat count must be nonnegative"));
+            deferLayout();
+            return;
         }
         List<SourceStatement> body = statement.body();
         repeatDepth++;

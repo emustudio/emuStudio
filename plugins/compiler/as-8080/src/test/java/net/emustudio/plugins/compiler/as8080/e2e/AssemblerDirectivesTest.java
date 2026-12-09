@@ -392,6 +392,24 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     @Test
+    public void repeatValidatesForwardCountAfterReplay() throws IOException {
+        String source = lines("amount equ later", "rept amount", "db 7", "endr",
+                "if cond", "later = 2", "endif", "later = -1", "cond equ 1");
+
+        assertEquals(List.of(7, 7), unsignedBytes(assemble(source)));
+    }
+
+    @Test
+    public void repeatRejectsAStableNegativeCount() throws IOException {
+        String source = lines("amount equ later", "rept amount", "db 7", "endr", "later equ -1");
+
+        CompilerMessage error = failAssembly(folder.newFile().toPath(), source);
+
+        assertEquals("Repeat count must be nonnegative", error.getMessage());
+        assertEquals(2, error.getPosition().orElseThrow().line);
+    }
+
+    @Test
     public void repeatAddressMayResolveAfterAForwardStorageOperand() throws IOException {
         String source = lines("ds amount", "dup $,item", "db item", "edup", "amount equ 2");
 
