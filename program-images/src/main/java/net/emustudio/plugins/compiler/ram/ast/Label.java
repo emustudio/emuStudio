@@ -4,7 +4,9 @@ package net.emustudio.plugins.compiler.ram.ast;
 
 import net.emustudio.plugins.memory.ram.api.RamLabel;
 
-public class Label implements RamLabel {
+public final class Label implements RamLabel {
+    private static final long serialVersionUID = 533026915093532942L;
+
     public final int line;
     public final int column;
 

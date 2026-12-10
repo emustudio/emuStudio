@@ -9,7 +9,7 @@ import org.junit.Test;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
+import static net.emustudio.programs.RaspOpcodes.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 

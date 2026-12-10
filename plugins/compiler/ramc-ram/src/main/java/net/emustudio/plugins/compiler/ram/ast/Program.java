@@ -49,10 +49,11 @@ public class Program {
     }
 
     public void assignLabels() {
-        for (Instruction instruction : instructions) {
+        for (var iterator = instructions.listIterator(); iterator.hasNext();) {
+            Instruction instruction = iterator.next();
             RamValue operand = instruction.getOperand();
             if (operand != null && operand.getType() == RamValue.Type.ID) {
-                getLabel(operand.getStringValue()).ifPresent(instruction::setLabel);
+                getLabel(operand.getStringValue()).ifPresent(label -> iterator.set(instruction.withLabel(label)));
             }
         }
     }

@@ -8,7 +8,9 @@ import net.emustudio.plugins.memory.ram.api.RamValue;
 
 import java.util.Objects;
 
-public class Instruction implements RamInstruction {
+public final class Instruction implements RamInstruction {
+    private static final long serialVersionUID = 4992897198656598192L;
+
     public final int line;
     public final int column;
 
@@ -16,15 +18,15 @@ public class Instruction implements RamInstruction {
     private final Opcode opcode;
     private final Direction direction;
     private final RamValue operand;
-    private RamLabel label;
+    private final RamLabel label;
 
     public Instruction(int line, int column, Opcode opcode, Direction direction,
-                       int address, RamValue operand) {
+                       int address, Value operand) {
         this(line, column, opcode, direction, address, operand, null);
     }
 
     public Instruction(int line, int column, Opcode opcode, Direction direction,
-                       int address, RamValue operand, RamLabel label) {
+                       int address, Value operand, Label label) {
         this.opcode = opcode;
         this.direction = direction;
         this.address = address;
@@ -35,7 +37,7 @@ public class Instruction implements RamInstruction {
     }
 
     public Instruction(Opcode opcode, Direction direction,
-                       int address, RamValue operand, RamLabel label) {
+                       int address, Value operand, Label label) {
         this(0, 0, opcode, direction, address, operand, label);
     }
 
@@ -64,8 +66,8 @@ public class Instruction implements RamInstruction {
         return label;
     }
 
-    public void setLabel(RamLabel label) {
-        this.label = label;
+    public Instruction withLabel(Label label) {
+        return new Instruction(line, column, opcode, direction, address, (Value) operand, label);
     }
 
     @Override

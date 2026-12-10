@@ -9,7 +9,7 @@ import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import org.junit.Test;
 import java.util.*;
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
+import static net.emustudio.programs.RaspOpcodes.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 

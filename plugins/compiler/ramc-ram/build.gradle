@@ -16,6 +16,7 @@ dependencies {
   antlr libs.antlr
   implementation libs.antlrRuntime
 
+  implementation project(':program-images')
   toolPluginLib project(":plugins:memory:ram-mem")
 }
 
