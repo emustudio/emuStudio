@@ -164,7 +164,7 @@ public class AutomationCommand implements Callable<Integer> {
                 .filter(candidate -> candidate.getExtensions().stream().anyMatch(outputFormat::equalsIgnoreCase))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Compiler does not support output format " + outputFormat));
-        return FileType.replaceExtension(runner.inputFile, compiler.getSourceFileTypes(), type.getExtensions().get(0));
+        return compiler.outputPath(runner.inputFile, type);
     }
 
     private ComputerConfig configure(ComputerConfig selected, AppSettings appSettings) throws IOException {

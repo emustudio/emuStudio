@@ -87,6 +87,20 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void programLocationOverridesTheCpuStartForOnlyOneRun() throws Exception {
+        writeSource("two-entry-points.asm", "org 0100h\nmvi a,31h\nout 11h\nhlt\n"
+                + "org 0200h\nmvi a,32h\nout 11h\nhlt\n");
+
+        normal("--computer-name", ALTAIR, "--input-file", "two-entry-points.asm", "--program-location", "0x200",
+                "--set", file("device:adm3A-terminal.outputFileName", "override.out"));
+        normal("--computer-name", ALTAIR, "--input-file", "two-entry-points.asm",
+                "--set", file("device:adm3A-terminal.outputFileName", "default.out"));
+
+        assertArrayEquals(new byte[] {0x32}, read("override.out"));
+        assertArrayEquals(new byte[] {0x31}, read("default.out"));
+    }
+
+    @Test
     public void assemblerFormatAppliesToOneRun() throws Exception {
         writeSource("override.asm", "hlt\n");
         writeSource("default.asm", "hlt\n");
@@ -624,6 +638,24 @@ public class PackagedAutomationTest {
     }
 
     @Test
+    public void compiledSpectrumProgramLoadsIntoTheRamPageSelectedByTheGuest() throws Exception {
+        byte[] rom = new byte[16384];
+        // Three ROM entry points select pages 7, 0, and 3 through the Spectrum paging port.
+        byte[] selectPage = {0x01, (byte) 0xfd, 0x7f, 0x3e, 7, (byte) 0xed, 0x79};
+        System.arraycopy(selectPage, 0, rom, 0x10, selectPage.length);
+        selectPage[4] = 0;
+        System.arraycopy(selectPage, 0, rom, 0x20, selectPage.length);
+        selectPage[4] = 3;
+        System.arraycopy(selectPage, 0, rom, 0x30, selectPage.length);
+        Path firmware = Files.write(runDir.resolve("paging.rom"), rom);
+        Path source = Files.writeString(runDir.resolve("page.asm"), "org 0c000h\ndb 0a5h,05ah\n");
+
+        int exitCode = runPackagedProbe(PackagedSpectrumLoadProbe.class, firmware, source);
+
+        assertEquals(console(), 0, exitCode);
+    }
+
+    @Test
     public void spectrumReportsMissingAndInvalidRomBeforeRunning() throws Exception {
         fails("Cannot read ROM 0:", "--computer-name", SPECTRUM_128,
                 "--set", file("device:zxspectrum-bus.rom0FileName", "missing.rom"));
@@ -713,11 +745,9 @@ public class PackagedAutomationTest {
     public void ibmXtStepsFromResetAndStopsAtPhysicalBreakpointsOnBothCpuModels() throws Exception {
         Path rom = Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
         Path floppy = Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
-        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Path probeClasses = Path.of(PackagedIbmXtDebuggerProbe.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        String classpath = probeClasses + File.pathSeparator + installation.resolve("lib/*");
-        int exitCode = await(start(List.of(java, "-Djava.awt.headless=true", "-ea", "-cp", classpath,
-                PackagedIbmXtDebuggerProbe.class.getName(), installation.toString(), rom.toString(), floppy.toString())));
+
+        int exitCode = runPackagedProbe(PackagedIbmXtDebuggerProbe.class, rom, floppy);
+
         assertEquals(console(), 0, exitCode);
     }
 
@@ -1025,6 +1055,16 @@ public class PackagedAutomationTest {
 
     private byte[] read(String file) throws Exception {
         return Files.readAllBytes(runDir.resolve(file));
+    }
+
+    private int runPackagedProbe(Class<?> probe, Path... files) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Path probeClasses = Path.of(probe.getProtectionDomain().getCodeSource().getLocation().toURI());
+        String classpath = probeClasses + File.pathSeparator + installation.resolve("lib/*");
+        List<String> command = new ArrayList<>(List.of(java, "-Djava.awt.headless=true", "-ea", "-cp", classpath,
+                probe.getName(), installation.toString()));
+        for (Path file : files) command.add(file.toString());
+        return await(start(command));
     }
 
     private void writeSource(String name, String content) throws Exception {

@@ -46,6 +46,15 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
         notifyMemoryContentChanged(-1);
     }
 
+    public void clearWritable() {
+        Byte[][] banks = mem;
+        for (int address = 0; address < banks[0].length; address++) {
+            if (isReadOnly(address)) continue;
+            for (Byte[] bank : banks) bank[address] = 0;
+        }
+        notifyMemoryContentChanged(-1);
+    }
+
     void destroy() {
         clear();
         mem = null;

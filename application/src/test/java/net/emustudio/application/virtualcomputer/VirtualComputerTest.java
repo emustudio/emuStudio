@@ -19,10 +19,16 @@ import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.application.virtualcomputer.VirtualComputer.PluginMeta;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
@@ -30,6 +36,7 @@ import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Rule;
@@ -41,6 +48,10 @@ import javax.swing.*;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -482,6 +493,143 @@ public class VirtualComputerTest {
     }
 
     @Test
+    public void closingWaitsForCompilationBeforeDestroyingTheCompilerAndItsClassLoader() throws Exception {
+        Compiler compiler = mock(Compiler.class);
+        AutoCloseable classLoader = mock(AutoCloseable.class);
+        CountDownLatch buildStarted = new CountDownLatch(1);
+        CountDownLatch finishBuild = new CountDownLatch(1);
+        CountDownLatch closeStarted = new CountDownLatch(1);
+        VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), plugins(
+                plugin(1, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler)), classLoader);
+
+        CompletableFuture<Optional<VirtualComputer.PublishedProgram>> compilation = computer.compileAsync(() -> {
+            buildStarted.countDown();
+            try {
+                if (!finishBuild.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to finish the build");
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(stopped);
+            }
+        });
+        try {
+            assertTrue(buildStarted.await(2, TimeUnit.SECONDS));
+            CompletableFuture<Void> closed = CompletableFuture.runAsync(() -> {
+                closeStarted.countDown();
+                computer.close();
+            });
+            assertTrue(closeStarted.await(2, TimeUnit.SECONDS));
+
+            assertThrows(TimeoutException.class, () -> closed.get(100, TimeUnit.MILLISECONDS));
+            verify(compiler, never()).destroy();
+            verify(classLoader, never()).close();
+
+            finishBuild.countDown();
+            assertTrue(compilation.get(2, TimeUnit.SECONDS).isEmpty());
+            closed.get(2, TimeUnit.SECONDS);
+            verify(compiler).destroy();
+            verify(classLoader).close();
+        } finally {
+            finishBuild.countDown();
+            computer.close();
+        }
+    }
+
+    @Test
+    public void queuedLoadUsesTheOriginallyAcceptedSnapshotAfterAnotherBuild() throws Exception {
+        CompiledProgram<ByteCode> original = compiledProgramAt(0x10);
+        CompiledProgram<ByteCode> next = compiledProgramAt(0x20);
+        PublishingCompiler compiler = new PublishingCompiler();
+        CPU cpu = mockCpu();
+        CountDownLatch resetStarted = new CountDownLatch(1);
+        CountDownLatch finishReset = new CountDownLatch(1);
+        doAnswer(call -> {
+            resetStarted.countDown();
+            assertTrue(finishReset.await(2, TimeUnit.SECONDS));
+            return null;
+        }).when(cpu).reset(0x10);
+        AbstractCompilerContext<ByteCode> compilerOutput = new AbstractCompilerContext<>(ByteCode.class) {
+            @Override
+            public String getName() {
+                return "Compiler program";
+            }
+
+        };
+        List<CompiledProgram<ByteCode>> loaded = new ArrayList<>();
+        compilerOutput.addCompiledProgramListener(new CompilerContext.CompiledProgramListener<>() {
+            @Override
+            public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
+                return true;
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<ByteCode> program) {
+                loaded.add(program);
+            }
+        });
+        AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>(String.class) {
+            @Override
+            public String getName() {
+                return "Text program";
+            }
+        };
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.register(1, textOutput, CompilerContext.class);
+        contexts.register(1, compilerOutput, CompilerContext.class);
+        contexts.register(2, context(cpu), CPUContext.class);
+
+        try (VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), plugins(
+                plugin(1, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler),
+                plugin(2, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu)))) {
+            computer.initialize(contexts);
+            VirtualComputer.PublishedProgram build = computer.compileAsync(() -> {
+                compiler.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
+                        Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of()));
+                compiler.publish(compilerOutput, original);
+            }).get(2, TimeUnit.SECONDS).orElseThrow();
+            assertSame(original, build.getProgram());
+            assertTrue(build.isLoadable());
+            assertTrue(computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).isEmpty());
+            var firstLoad = computer.loadProgram(build, null);
+            try {
+                assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
+
+                var queuedLoad = computer.loadProgram(build, null);
+                VirtualComputer.PublishedProgram nextBuild = computer.compileAsync(() -> compiler.publish(compilerOutput, next))
+                        .get(2, TimeUnit.SECONDS).orElseThrow();
+                finishReset.countDown();
+                firstLoad.get(2, TimeUnit.SECONDS);
+                queuedLoad.get(2, TimeUnit.SECONDS);
+
+                assertEquals(List.of(original, original), loaded);
+                assertSame(next, nextBuild.getProgram());
+                assertTrue(nextBuild.isLoadable());
+            } finally {
+                finishReset.countDown();
+            }
+        }
+    }
+
+    private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
+                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+    }
+
+    private static final class PublishingCompiler extends AbstractCompiler {
+        private PublishingCompiler() {
+            super(1L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        }
+
+        private <C> void publish(AbstractCompilerContext<C> context, CompiledProgram<C> program) {
+            publishProgram(context, program);
+        }
+
+        @Override protected void compile(Path inputPath, Path outputPath) {}
+        @Override public LexicalAnalyzer createLexer() { return null; }
+        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
+        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
+    }
+
+    @Test
     public void closeDestroysPluginsInReverseOrderAndClosesClassLoader() throws Exception {
         Compiler compiler = mock(Compiler.class);
         Memory memory = mock(Memory.class);
@@ -598,7 +746,8 @@ public class VirtualComputerTest {
 
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
-        @Override public void compile(java.nio.file.Path inputPath, Optional<java.nio.file.Path> outputPath) {}
+        @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
+        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }
@@ -643,7 +792,8 @@ public class VirtualComputerTest {
 
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
-        @Override public void compile(java.nio.file.Path inputPath, Optional<java.nio.file.Path> outputPath) {}
+        @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
+        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }

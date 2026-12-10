@@ -13,7 +13,7 @@ import java.util.Objects;
 
 import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.*;
 import static net.emustudio.plugins.compiler.rasp.RASPParser.*;
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.HALT;
+import static net.emustudio.programs.RaspOpcodes.HALT;
 
 
 public class ProgramParser extends RASPParserBaseVisitor<Program> {

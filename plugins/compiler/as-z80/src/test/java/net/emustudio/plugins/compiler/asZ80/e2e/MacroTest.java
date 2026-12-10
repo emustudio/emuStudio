@@ -44,7 +44,7 @@ public class MacroTest extends AbstractCompilerTest {
         );
 
         assertProgram(
-                0x0F, 0xE6, 0x7F
+                0x0F, 0xE6, 0x7F, 0x00
         );
     }
 

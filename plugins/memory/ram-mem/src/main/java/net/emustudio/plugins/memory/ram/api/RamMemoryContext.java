@@ -5,9 +5,8 @@ package net.emustudio.plugins.memory.ram.api;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import javax.annotation.concurrent.ThreadSafe;
 
-import java.io.*;
-import java.nio.file.Path;
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
 
 @ThreadSafe
 public interface RamMemoryContext extends MemoryContext<RamInstruction> {
@@ -25,21 +24,4 @@ public interface RamMemoryContext extends MemoryContext<RamInstruction> {
 
     /** Immutable list of the program's configured input values. */
     List<RamValue> getInputs();
-
-    static void serialize(Path filename, Collection<? extends RamLabel> programLabels,
-                          Map<Integer, RamInstruction> programMemory, List<? extends RamValue> inputs) throws IOException {
-        Map<Integer, String> labels = new HashMap<>();
-        for (RamLabel label : programLabels) {
-            labels.put(label.getAddress(), label.getLabel());
-        }
-
-        OutputStream file = new FileOutputStream(filename.toFile());
-        OutputStream buffer = new BufferedOutputStream(file);
-        try (ObjectOutput output = new ObjectOutputStream(buffer)) {
-            output.writeObject(labels);
-            output.writeObject(inputs);
-            output.writeObject(programMemory);
-        }
-    }
-
 }

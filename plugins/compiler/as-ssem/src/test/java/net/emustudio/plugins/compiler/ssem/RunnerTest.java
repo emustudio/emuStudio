@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -19,7 +18,7 @@ public class RunnerTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     private static int run(String... args) {
-        return AbstractCompiler.runCommandLine("as-ssem", args, SSEMCompiler::new);
+        return Runner.run(args);
     }
 
     @Test

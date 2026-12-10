@@ -5,10 +5,6 @@ type = "compiler"
 title = "8086 ASM"
 description = "Assembles flat 8086 and 8088 programs using Turbo Assembler's MASM syntax."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/as-8086"
-provides = []
-
-[[requires]]
-interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
-cellType = "java.lang.Byte"
-optional = true
+[[provides]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+index = 0

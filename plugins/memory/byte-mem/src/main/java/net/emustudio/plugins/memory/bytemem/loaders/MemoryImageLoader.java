@@ -2,8 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.loaders;
 
-import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.io.FileLoader;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
 import java.io.IOException;
@@ -26,14 +29,13 @@ public final class MemoryImageLoader {
         int oldBank = memory.getSelectedBank();
         try {
             memory.selectBank(bank.bank);
-            if (bank.address < 0) throw new IllegalArgumentException("Negative load address");
             FileLoader.load(path, formatOf(path), new FileLoader.Listener() {
                 private FileLoader.SpectrumHeader header;
 
                 @Override
                 public void onBlock(FileLoader.Block block) throws IOException {
                     if (!block.getFormat().isTape()) {
-                        write(block.getAddress().orElse(bank.address), block.getData());
+                        place(memory, block.getAddress().orElse(bank.address), block.getData());
                         return;
                     }
                     if (block.getId() != 0x10 && block.getId() != 0x11) {
@@ -56,31 +58,43 @@ public final class MemoryImageLoader {
                             throw new IOException("Tape data length does not match preceding header");
                         }
                         int address = header.getParameter1();
-                        if (data.length > memory.getSize() - address) {
-                            throw new IOException("Tape CODE block exceeds memory bank size");
-                        }
-                        write(address, data);
+                        place(memory, address, data);
                         header = null;
-                    }
-                }
-
-                private void write(int address, byte[] bytes) throws IOException {
-                    int boundary = bank.bank == 0 ? 0 : memory.getCommonBoundary();
-                    if (bank.bank != 0 && address < boundary && bytes.length > boundary - address) {
-                        if (bytes.length > memory.getSize() - address) {
-                            throw new IOException("Image data at address " + address + " exceeds memory size");
-                        }
-                        int split = boundary - address;
-                        memory.write(address, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, 0, split)));
-                        memory.write(boundary, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, split, bytes.length)));
-                    } else {
-                        memory.write(address, Numbers.nativeBytesToBytes(bytes));
                     }
                 }
             });
         } catch (IOException | RuntimeException e) {
             memory.selectBank(oldBank);
             throw e;
+        }
+    }
+
+    public static void load(ByteCode code, MemoryContext<?> memory) {
+        if (memory.getCellTypeClass() != Byte.class) {
+            throw new IllegalArgumentException("Expected byte-wide memory");
+        }
+        if (code.replacesMemory()) clearWritable(memory);
+        for (ByteBlock block : code.getBlocks()) {
+            place(memory, block.getAddress(), block.getData());
+        }
+    }
+
+    private static <Cell> void clearWritable(MemoryContext<Cell> memory) {
+        if (memory instanceof MemoryContextImpl) {
+            ((MemoryContextImpl) memory).clearWritable();
+            return;
+        }
+        Cell zero = memory.getCellTypeClass().cast((byte) 0);
+        int size = memory.getSize();
+        for (int address = 0; address < size; address++) memory.write(address, zero);
+    }
+
+    private static <Cell> void place(MemoryContext<Cell> memory, int address, byte[] data) {
+        Class<Cell> cellType = memory.getCellTypeClass();
+        int from = (int) Math.min(data.length, Math.max(0, -(long) address));
+        long end = Math.min(data.length, (long) memory.getSize() - address);
+        for (int index = from; index < end; index++) {
+            memory.write(address + index, cellType.cast(data[index]));
         }
     }
 

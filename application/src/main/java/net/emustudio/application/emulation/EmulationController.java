@@ -7,11 +7,14 @@ import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 
 import java.io.Closeable;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
@@ -41,14 +44,15 @@ public final class EmulationController implements Closeable, MachineControl {
     private volatile Task active;
     private volatile Pending pending;
     // Remaining fields belong exclusively to the command thread.
+    private final Deque<Runnable> queuedLoads = new ArrayDeque<>();
     private ScheduledFuture<?> tick;
     private long timerGeneration;
 
     private enum Operation {
-        CONTINUOUS, SINGLE_STEP, MUTATION, COMPILATION;
+        CONTINUOUS, SINGLE_STEP, MUTATION, LOAD_RESET;
 
         boolean isMutation() {
-            return this == MUTATION || this == COMPILATION;
+            return this == MUTATION || this == LOAD_RESET;
         }
     }
 
@@ -88,14 +92,19 @@ public final class EmulationController implements Closeable, MachineControl {
         }
     }
 
+    public enum LoadOutcome { LOADED, SOURCE_STEPPING_UNAVAILABLE }
+
     private static final class Pending {
         final CPU.RunState targetState;
+        final Operation operation;
         final Runnable reset;
         final boolean executing;
         final CompletableFuture<CPU.RunState> result;
 
-        Pending(CPU.RunState targetState, Runnable reset, CompletableFuture<CPU.RunState> result, boolean executing) {
+        Pending(CPU.RunState targetState, Operation operation, Runnable reset, CompletableFuture<CPU.RunState> result,
+                boolean executing) {
             this.targetState = targetState;
+            this.operation = operation;
             this.reset = reset;
             this.result = result;
             this.executing = executing;
@@ -322,6 +331,10 @@ public final class EmulationController implements Closeable, MachineControl {
 
     @Override
     public CompletableFuture<CPU.RunState> resetCpu(int location) {
+        return prepareCpu(location);
+    }
+
+    public CompletableFuture<CPU.RunState> prepareCpu(Integer location) {
         return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpuOnWorker(location));
     }
 
@@ -337,8 +350,13 @@ public final class EmulationController implements Closeable, MachineControl {
     private void requestStop(CPU.RunState targetState, Runnable reset, CompletableFuture<CPU.RunState> result) {
         if (pending != null || (active != null && active.operation.isMutation()))
             throw new IllegalStateException("Machine command is pending");
+        stopAndRun(targetState, Operation.MUTATION, reset, result);
+    }
+
+    private void stopAndRun(CPU.RunState targetState, Operation operation, Runnable reset,
+                            CompletableFuture<CPU.RunState> result) {
         cancelTimer();
-        pending = new Pending(targetState, reset, result, active != null);
+        pending = new Pending(targetState, operation, reset, result, active != null);
         publish(state);
         if (active != null) active.requestStop();
         else finishPending();
@@ -351,7 +369,7 @@ public final class EmulationController implements Closeable, MachineControl {
             return;
         }
         if (operation.reset != null) {
-            launch(Operation.MUTATION, operation.result, () -> {
+            launch(operation.operation, operation.result, () -> {
                 operation.reset.run();
                 return operation.targetState;
             });
@@ -362,6 +380,7 @@ public final class EmulationController implements Closeable, MachineControl {
             pending = null;
             publish(nextState);
             operation.result.complete(state);
+            drainLoads();
             finishClose();
         }
     }
@@ -389,37 +408,40 @@ public final class EmulationController implements Closeable, MachineControl {
         }).thenApply(ignored -> null);
     }
 
-    /**
-     * Compiles on the worker without resetting memory, then resets only CPU execution position.
-     */
-    public CompletableFuture<CPU.RunState> compile(Runnable compilation) {
-        return compile(compilation, null);
-    }
-
-    public CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location) {
-        return compile(compilation, location, null);
-    }
-
-    /** Compiles the editor's saved source and publishes its mappings before completing the command. */
-    public CompletableFuture<CPU.RunState> compileSource(Runnable compilation) {
-        return compile(compilation, null, compiler);
-    }
-
-    private CompletableFuture<CPU.RunState> compile(Runnable compilation, Integer location, Compiler mappingCompiler) {
-        Objects.requireNonNull(compilation);
+    public CompletableFuture<LoadOutcome> loadProgram(CompiledProgram<?> program, Integer startOverride) {
+        Objects.requireNonNull(program);
+        Objects.requireNonNull(compiler);
         return command(result -> {
-            requirePaused();
-            cancelTimer();
-            launch(Operation.COMPILATION, result, () -> {
-                Runnable compileAndReset = () -> {
-                    compilation.run();
-                    resetCpuOnWorker(location);
-                };
-                if (debugger == null) compileAndReset.run();
-                else debugger.runCompilation(compileAndReset, mappingCompiler);
-                return CPU.RunState.STATE_STOPPED_BREAK;
-            });
+            queuedLoads.add(() -> loadAndReset(program, startOverride, result));
+            drainLoads();
         });
+    }
+
+    private void drainLoads() {
+        if (pending == null && (active == null || !active.operation.isMutation()) && !queuedLoads.isEmpty()) {
+            queuedLoads.removeFirst().run();
+        }
+    }
+
+    private void loadAndReset(CompiledProgram<?> program, Integer startOverride, CompletableFuture<LoadOutcome> result) {
+        int start = startOverride == null ? program.getEntryPoint().orElse(0) : startOverride;
+        CompletableFuture<CPU.RunState> reset = new CompletableFuture<>();
+        LoadOutcome[] outcome = {LoadOutcome.LOADED};
+        reset.whenComplete((state, failure) -> {
+            if (failure == null) result.complete(outcome[0]);
+            else result.completeExceptionally(failure);
+        });
+        stopAndRun(CPU.RunState.STATE_STOPPED_BREAK, Operation.LOAD_RESET, () -> {
+            compiler.loadProgram(program);
+            if (debugger == null) {
+                resetCpuOnWorker(start);
+            } else {
+                debugger.runMutation(() -> resetCpuOnWorker(start));
+                if (!debugger.installCompiledProgram(compiler, program)) {
+                    outcome[0] = LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
+                }
+            }
+        }, reset);
     }
 
     private void resetCpuOnWorker(Integer location) {
@@ -475,7 +497,7 @@ public final class EmulationController implements Closeable, MachineControl {
                 throw new CompletionException(problem);
             }
         };
-        if (debugger == null || task.operation == Operation.COMPILATION) action.run();
+        if (debugger == null || task.operation == Operation.LOAD_RESET) action.run();
         else if (task.operation.isMutation()) debugger.runMutation(action);
         else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action);
         else debugger.runExecution(action);
@@ -496,7 +518,10 @@ public final class EmulationController implements Closeable, MachineControl {
         if (failure == null) task.result.complete(state);
         else task.result.completeExceptionally(failure);
         if (pending != null) finishPending();
-        else finishClose();
+        else {
+            drainLoads();
+            finishClose();
+        }
     }
 
     private void publish(CPU.RunState value) {

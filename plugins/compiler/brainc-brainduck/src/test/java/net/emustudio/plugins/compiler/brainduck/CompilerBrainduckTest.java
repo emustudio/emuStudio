@@ -2,11 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.brainduck;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.Rule;
@@ -15,12 +14,12 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompilerBrainduckTest {
@@ -52,34 +51,26 @@ public class CompilerBrainduckTest {
     }
 
     @Test
-    public void testCompileWithNoMemory() throws Exception {
+    public void standaloneCompilationWritesAnExplicitOutputFile() throws Exception {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        Path source = Files.writeString(folder.newFile("program.b").toPath(), ">>");
+        Path output = source.resolveSibling("explicit.hex");
 
-        List<CompilerMessage> messages = new ArrayList<>();
-        compiler.addCompilerListener(messages::add);
-        compiler.initialize();
+        compiler.compile(source, Optional.of(output));
 
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), ">>".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
-
-        compiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
-
-        // Should have a warning about memory not available
-        boolean hasMemoryWarning = messages.stream()
-                .anyMatch(m -> m.getFormattedMessage().contains("Memory is not available"));
-        assertTrue("Expected warning about memory not available", hasMemoryWarning);
+        assertEquals(List.of(":020000000101FC", ":00000001FF"), Files.readAllLines(output));
     }
 
     @Test
-    public void testCompileNonexistentFileDoesNotThrow() throws Exception {
+    public void compilingMissingFileReportsAnError() {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
 
         List<CompilerMessage> messages = new ArrayList<>();
         compiler.addCompilerListener(messages::add);
-        compiler.initialize();
 
-        compiler.compile(java.nio.file.Path.of("nonexistent-file.b"), Optional.empty());
+        Path missing = folder.getRoot().toPath().resolve("missing.b");
+
+        assertThrows(CompileException.class, () -> compiler.compile(missing, Optional.empty()));
 
         boolean hasError = messages.stream()
                 .anyMatch(m -> m.getType() == CompilerMessage.Type.ERROR);
@@ -87,24 +78,8 @@ public class CompilerBrainduckTest {
     }
 
     @Test
-    public void testInitializeWithInvalidMemoryCellType() throws Exception {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.getMemory(0, Byte.class)).andThrow(new ContextNotFoundException("Unexpected memory cell type")).anyTimes();
-        replay(pool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
-        replay(applicationApi);
-
-        CompilerBrainduck compiler = new CompilerBrainduck(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        // Should not throw, just log a warning
-        compiler.initialize();
-    }
-
-    @Test
     public void testCompileWithDefaultOutputPath() throws Exception {
         CompilerBrainduck compiler = new CompilerBrainduck(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
-        compiler.initialize();
 
         File sourceFile = folder.newFile("test.b");
         Files.write(sourceFile.toPath(), ">".getBytes(), StandardOpenOption.WRITE);

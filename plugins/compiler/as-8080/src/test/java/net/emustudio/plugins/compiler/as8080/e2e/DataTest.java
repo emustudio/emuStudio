@@ -4,6 +4,10 @@ package net.emustudio.plugins.compiler.as8080.e2e;
 
 import org.junit.Test;
 
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+
 public class DataTest extends AbstractCompilerTest {
 
     @Test
@@ -102,12 +106,9 @@ public class DataTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testDSbreaksPreviousMemoryContent() {
-        memoryStub.write(0, (byte) 0x10);
-        memoryStub.write(1, (byte) 0x11);
-
+    public void storagePublishesExplicitZeroBytes() {
         compile("ds 2\n" + "now: mov a,b\n");
-        assertProgram(0x0, 0x0, 0x78);
+        assertEquals(Map.of(0, (byte) 0, 1, (byte) 0, 2, (byte) 0x78), compiledBytes());
     }
 
     @Test

@@ -2,83 +2,71 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.rasp;
 
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.programs.RaspProgram;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 public abstract class AbstractCompilerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerRASP compiler;
-    protected MemoryStub memoryStub;
-    protected final MemoryAnnotations annotations = new MemoryAnnotations();
-    private int errorCount;
+    protected CompilerContext<RaspProgram> compilerContext;
+    protected Optional<CompiledProgram<RaspProgram>> publishedProgram = Optional.empty();
 
     @Before
-    public void setUp() throws Exception {
-        memoryStub = new MemoryStub();
-
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.get(0, RaspMemoryContext.class)).andReturn(memoryStub).anyTimes();
+    public void setUp() {
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(0L), anyObject(), eq(CompilerContext.class));
+        expectLastCall().andAnswer(() -> {
+            compilerContext = getCurrentArgument(1);
+            return null;
+        });
         replay(pool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
-        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
-
-        errorCount = 0;
         compiler = new CompilerRASP(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        compiler.addCompilerListener(message -> {
-            System.out.println(message);
-            if (message.getType() == CompilerMessage.Type.ERROR) {
-                errorCount++;
-            }
-        });
-        compiler.initialize();
+        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
     }
 
     protected Path compile(String content) throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
+        Path sourceFile = folder.newFile().toPath();
+        Files.writeString(sourceFile, content);
+        Path outputFile = folder.newFile().toPath();
 
-        File outputFile = folder.newFile();
-        compiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
-        if (errorCount > 0) {
-            throw new Exception("Compilation failed with " + errorCount + " errors");
-        }
-        return sourceFile.toPath();
+        compiler.compile(sourceFile, Optional.of(outputFile));
+        return sourceFile;
+    }
+
+    protected CompiledProgram<RaspProgram> latestProgram() {
+        return publishedProgram.orElseThrow();
+    }
+
+    protected RaspProgram latestPayload() {
+        return latestProgram().getPayload();
     }
 
     protected void assertProgram(Integer... program) {
-        int memStart = 20;
+        Map<Integer, Integer> expected = new HashMap<>();
         for (int i = 0; i < program.length; i++) {
-            assertEquals(
-                    String.format("%d. expected=%s, but was=%s", i, program[i], memoryStub.read(memStart + i)),
-                    program[i], memoryStub.read(memStart + i)
-            );
+            if (program[i] != null) expected.put(20 + i, program[i]);
         }
-        for (int i = program.length + memStart; i < memoryStub.getSize(); i++) {
-            assertNull(
-                    String.format("%d. expected=null, but was=%s", i, memoryStub.read(i)),
-                    memoryStub.read(i)
-            );
-        }
+        assertEquals(expected, latestPayload().cells);
     }
 }

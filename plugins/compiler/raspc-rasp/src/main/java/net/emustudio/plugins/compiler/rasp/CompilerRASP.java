@@ -2,55 +2,57 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.rasp;
 
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.rasp.ast.Program;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.programs.RaspProgram;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
 public class CompilerRASP extends AbstractCompiler {
-    private final static Logger LOGGER = LoggerFactory.getLogger(CompilerRASP.class);
     private static final List<FileType> SOURCE_FILE_TYPES = List.of(
             new FileType("RASP source file", "rasp")
     );
 
-    private RaspMemoryContext memory;
+    private final AbstractCompilerContext<RaspProgram> compilerContext;
 
     public CompilerRASP(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
-    }
-
-    @Override
-    public void initialize() {
-        Optional.ofNullable(applicationApi.getContextPool()).ifPresent(pool -> {
-            try {
-                memory = pool.get(pluginID, RaspMemoryContext.class);
-            } catch (ContextNotFoundException e) {
-                LOGGER.warn("Memory is not available", e);
-            }
-        });
+        ContextPool pool = applicationApi.getContextPool();
+        if (pool == null) {
+            compilerContext = null;
+        } else {
+            compilerContext = new AbstractCompilerContext<>(RaspProgram.class) {
+                @Override
+                public String getName() {
+                    return "Compiler program";
+                }
+            };
+            pool.register(pluginID, compilerContext, CompilerContext.class);
+        }
     }
 
     @Override
@@ -68,34 +70,26 @@ public class CompilerRASP extends AbstractCompiler {
 
         Map<Integer, SourceCodePosition> sourcePositions = new HashMap<>();
         Map<Integer, Integer> compiled = program.compile(sourcePositions);
-        program.saveToFile(outputPath, compiled);
+        RaspProgram payload = program.toProgram(compiled);
+        payload.write(outputPath);
 
-        int programLocation = program.getProgramLocation(compiled);
-        applicationApi.setProgramLocation(programLocation);
+        int programLocation = payload.programLocation;
 
         info(String.format(
                 "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
                 outputPath, Numbers.formatHex(programLocation, 4)
         ));
 
-        if (memory != null) {
-            memory.clear();
-            program.loadIntoMemory(memory, compiled);
-            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations ->
-                    annotations.replaceOwner(pluginID, sourcePositions.entrySet().stream()
-                            .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
-                            .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
-                                    entry.getKey() + 1, "source", "", entry.getValue()))
-                            .collect(Collectors.toList())));
-            info("Compiled file was loaded into program memory.");
-        } else {
-            warning("Memory is not available");
+        OptionalInt entryPoint = compiled.isEmpty() ? OptionalInt.empty() : OptionalInt.of(programLocation);
+        List<MemoryAnnotations.Entry> mappings = sourcePositions.entrySet().stream()
+                .filter(entry -> entry.getKey() >= 0 && entry.getKey() < Integer.MAX_VALUE)
+                .map(entry -> new MemoryAnnotations.Entry(pluginID, entry.getKey(), entry.getKey(),
+                        entry.getKey() + 1, "source", "", entry.getValue()))
+                .collect(Collectors.toList());
+        if (compilerContext != null) {
+            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(), getSourcePositionColumnUnit(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "brasp";
     }
 
     @Override
@@ -110,7 +104,7 @@ public class CompilerRASP extends AbstractCompiler {
 
     @Override
     public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("RASP binary program", getOutputExtension()));
+        return List.of(new FileType("RASP binary program", "brasp"));
     }
 
     @Override

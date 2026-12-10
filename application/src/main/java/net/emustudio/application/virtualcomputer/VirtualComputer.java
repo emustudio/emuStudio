@@ -20,7 +20,9 @@ import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
@@ -36,6 +38,8 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,7 +56,10 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     private final Map<PLUGIN_TYPE, List<Plugin>> pluginsByType = new EnumMap<>(PLUGIN_TYPE.class);
     private final MemoryAnnotations annotations = new MemoryAnnotations();
     private volatile boolean destroyed;
+    private CompletableFuture<Void> compilationFinished = CompletableFuture.completedFuture(null);
+    private ApplicationApi applicationApi;
     private MemoryContext<?> inspectionMemory;
+    private List<CompilerContext<?>> compilerContexts = List.of();
     private DebuggerSession debugger;
     private volatile EmulationController execution;
 
@@ -110,9 +117,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 }
             }
             VirtualComputer computer = new VirtualComputer(computerConfig, classLoader);
-            ApplicationApi applicationApi = new ApplicationApiImpl(contextPool, dialogs, gui, computer);
+            computer.applicationApi = new ApplicationApiImpl(contextPool, dialogs, gui, computer);
             plugins = constructPlugins(
-                    loaded, pluginConfigs, applicationApi, appSettings, computerConfig::save,
+                    loaded, pluginConfigs, computer.applicationApi, appSettings, computerConfig::save,
                     computerConfig::getOverriddenSettings
             );
             computer.addPlugins(plugins);
@@ -225,6 +232,10 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                         plugin.initialize();
                     }
                 }
+                compilerContexts = getCompiler().stream()
+                        .flatMap(compiler -> contextPool.ownedContexts(pluginId(compiler), CompilerContext.class))
+                        .<CompilerContext<?>>map(context -> context)
+                        .collect(Collectors.toUnmodifiableList());
                 connections = report.describe();
             }
             CPU cpu = getCPU().orElse(null);
@@ -257,6 +268,58 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             if (controller != null && controller != execution) closeAfterFailure(controller, failure);
             closeAfterFailure(this, failure);
             throw failure;
+        }
+    }
+
+    /** Runs a compiler operation independently of the CPU and keeps the compiler alive until completion. */
+    public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
+        if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
+        CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
+            List<PublishedProgram> publications = new CopyOnWriteArrayList<>();
+            List<Runnable> unsubscribe = new ArrayList<>();
+            try {
+                for (CompilerContext<?> context : compilerContexts) {
+                    unsubscribe.add(context.addPublicationListener((program, loadable) ->
+                            publications.add(new PublishedProgram(program, loadable))));
+                }
+                compilation.run();
+            } finally {
+                unsubscribe.forEach(Runnable::run);
+            }
+            return publications.stream().filter(PublishedProgram::isLoadable).findFirst()
+                    .or(() -> publications.stream().findFirst());
+        });
+        compilationFinished = result.handle((outcome, failure) -> null);
+        return result.copy();
+    }
+
+    public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
+        if (!publication.isLoadable()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Memory does not support this compiled program"));
+        }
+        CompiledProgram<?> program = publication.getProgram();
+        return getExecution().orElseThrow().loadProgram(program, startOverride)
+                .thenApply(outcome -> {
+                    if (applicationApi != null) applicationApi.setProgramLocation(program.getEntryPoint().orElse(0));
+                    return outcome;
+                });
+    }
+
+    public static final class PublishedProgram {
+        private final CompiledProgram<?> program;
+        private final boolean loadable;
+
+        public PublishedProgram(CompiledProgram<?> program, boolean loadable) {
+            this.program = Objects.requireNonNull(program);
+            this.loadable = loadable;
+        }
+
+        public CompiledProgram<?> getProgram() {
+            return program;
+        }
+
+        public boolean isLoadable() {
+            return loadable;
         }
     }
 
@@ -369,10 +432,13 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     /** Closes the virtual computer and returns any failures encountered while releasing its resources. */
     public List<Throwable> closeAndReportFailures() {
-        if (destroyed) {
-            return List.of();
+        CompletableFuture<Void> finished;
+        synchronized (this) {
+            if (destroyed) return List.of();
+            destroyed = true;
+            finished = compilationFinished;
         }
-        destroyed = true;
+        finished.join();
         if (execution != null) execution.close();
         List<Throwable> failures = new ArrayList<>();
         if (debugger != null) closeResource(failures, debugger::close);

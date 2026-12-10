@@ -3,16 +3,17 @@
 package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import org.easymock.Capture;
 import org.junit.Rule;
 import org.junit.Test;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.easymock.EasyMock.*;
@@ -54,11 +56,11 @@ public class Assembler8086Test {
         assertEquals(512, code.size());
         assertBytes(code, 0x7c00, 0xeb, 3, 'X', 'T', 0, 0xfa, 0xbe, 2, 0x7c, 0xf4);
         assertBytes(code, 0x7dfe, 0x55, 0xaa);
-        assertEquals(Integer.valueOf(0x7c00), compilation.location.getValue());
+        assertEquals(0x7c00, compilation.program.orElseThrow().getEntryPoint().orElseThrow());
     }
 
     @Test
-    public void includesNestedFilesInOrderAndMapsTheirEmittedAddresses() throws IOException, ContextNotFoundException {
+    public void includesNestedFilesInOrderAndMapsTheirEmittedAddresses() throws IOException {
         Path directory = temp.newFolder().toPath();
         Path sections = Files.createDirectory(directory.resolve("Sections"));
         Path outer = Files.writeString(sections.resolve("Outer.inc"),
@@ -69,34 +71,32 @@ public class Assembler8086Test {
                 "org 100h\ndb 11h\nbefore_include: INCLUDE Sections\\Outer.inc ; bare filename\n"
                         + "mov ax, OFFSET nested_label\ninclude Sections/Tail.inc\ninclude \"Sections/Tail.inc\"\n"
                         + "dw before_include\nhlt\n");
-        MemoryAnnotations annotations = new MemoryAnnotations();
 
-        TestCompilation compilation = compileWithAnnotations(input, annotations);
+        TestCompilation compilation = compile(input);
 
         NavigableMap<Integer, Byte> code = compilation.code();
         assertBytes(code, 0x100, 0x11, 0, 0x22, 0, 0x90, 0x90, 0x33, 0xb8, 0x04, 0x01,
                 0x55, 0x55, 0x01, 0x01, 0xf4);
-        assertSourceAt(annotations, 0x101, new SourceCodePosition(2, 0, outer.toString()));
-        assertSourceAt(annotations, 0x103, new SourceCodePosition(1, 0, nested.toString()));
-        assertSourceAt(annotations, 0x104, new SourceCodePosition(3, 14, nested.toString()));
-        assertSourceAt(annotations, 0x105, new SourceCodePosition(5, 0, outer.toString()));
-        assertSourceAt(annotations, 0x107, new SourceCodePosition(4, 0, input.toString()));
-        assertSourceAt(annotations, 0x10a, new SourceCodePosition(1, 0, tail.toString()));
-        assertSourceAt(annotations, 0x10b, new SourceCodePosition(1, 0, tail.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x101, new SourceCodePosition(2, 0, outer.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x103, new SourceCodePosition(1, 0, nested.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x104, new SourceCodePosition(3, 14, nested.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x105, new SourceCodePosition(5, 0, outer.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x107, new SourceCodePosition(4, 0, input.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x10a, new SourceCodePosition(1, 0, tail.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x10b, new SourceCodePosition(1, 0, tail.toString()));
     }
 
     @Test
-    public void mapsAnExpandedMacroToItsCallInAnIncludedFile() throws IOException, ContextNotFoundException {
+    public void mapsAnExpandedMacroToItsCallInAnIncludedFile() throws IOException {
         Path directory = temp.newFolder().toPath();
         Path caller = Files.writeString(directory.resolve("Caller.inc"), "; use the main source macro\nemit_byte 12h\n");
         Path input = Files.writeString(directory.resolve("program.asm"),
                 "include Caller.inc\nemit_byte macro value\n  db value\nendm\nhlt\n");
-        MemoryAnnotations annotations = new MemoryAnnotations();
 
-        TestCompilation compilation = compileWithAnnotations(input, annotations);
+        TestCompilation compilation = compile(input);
 
         assertBytes(compilation.code(), 0, 0x12, 0xf4);
-        assertSourceAt(annotations, 0, new SourceCodePosition(2, 0, caller.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0, new SourceCodePosition(2, 0, caller.toString()));
     }
 
     @Test
@@ -234,7 +234,7 @@ public class Assembler8086Test {
         assertBytes(compilation.code(), 0x200,
                 0xe8, 0x09, 0, 0x75, 0xfb, 0xea, 0xf0, 0xff, 0x00, 0xf0, 0xff, 0x1f,
                 0x1e, 0xe4, 0x60, 0xef, 0xf3, 0xa5, 0xf0, 0x31, 0x07, 0xd2, 0x04, 0xc2, 2, 0);
-        assertEquals(Integer.valueOf(0x20c), compilation.location.getValue());
+        assertEquals(0x20c, compilation.program.orElseThrow().getEntryPoint().orElseThrow());
     }
 
     @Test
@@ -301,7 +301,7 @@ public class Assembler8086Test {
         NavigableMap<Integer, Byte> code = compilation.code();
         assertBytes(code, 0x100, 0x26, 0xc7, 0x40, 4, 20, 0, 0x31, 0xd2, 0xbe, 0x0b, 1, 'X');
         assertEquals(Integer.valueOf(0x10b), code.lastKey());
-        assertEquals(Integer.valueOf(0x100), compilation.location.getValue());
+        assertEquals(0x100, compilation.program.orElseThrow().getEntryPoint().orElseThrow());
     }
 
     @Test
@@ -343,7 +343,7 @@ public class Assembler8086Test {
                         + "emit_offset start\n"
                         + "end start\n");
         assertBytes(compilation.code(), 0x100, 0, 1);
-        assertEquals(Integer.valueOf(0x100), compilation.location.getValue());
+        assertEquals(0x100, compilation.program.orElseThrow().getEntryPoint().orElseThrow());
     }
 
     @Test
@@ -440,7 +440,8 @@ public class Assembler8086Test {
         SourceCodePosition position = error.getPosition().orElseThrow();
         assertEquals(line, position.line);
         assertFalse(Files.exists(compilation.output));
-        assertFalse(compilation.location.hasCaptured());
+        assertNotNull(compilation.failure);
+        assertTrue(compilation.program.isEmpty());
         return position;
     }
 
@@ -451,38 +452,34 @@ public class Assembler8086Test {
     }
 
     private TestCompilation compile(Path input) {
-        return compile(input, null, null);
-    }
-
-    private TestCompilation compileWithAnnotations(Path input, MemoryAnnotations annotations) throws ContextNotFoundException {
-        MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
-        replay(memory);
+        Capture<CompilerContext<ByteCode>> registered = newCapture();
         ContextPool contexts = createMock(ContextPool.class);
-        expect(contexts.getMemory(1, Byte.class)).andReturn(memory);
+        contexts.register(eq(1L), capture(registered), eq(CompilerContext.class));
         replay(contexts);
-        return compile(input, contexts, annotations);
-    }
-
-    private TestCompilation compile(Path input, ContextPool contexts, MemoryAnnotations annotations) {
         ApplicationApi api = createMock(ApplicationApi.class);
-        Capture<Integer> location = newCapture();
         expect(api.getContextPool()).andReturn(contexts).anyTimes();
-        expect(api.getAnnotations()).andReturn(annotations).anyTimes();
-        api.setProgramLocation(captureInt(location));
-        expectLastCall().anyTimes();
         replay(api);
         Assembler8086 compiler = new Assembler8086(1, api, PluginSettings.UNAVAILABLE);
         List<CompilerMessage> errors = new ArrayList<>();
         compiler.addCompilerListener(message -> {
             if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message);
         });
-        compiler.initialize();
-        compiler.compile(input, Optional.empty());
-        return new TestCompilation(location, input.resolveSibling("program.hex"), errors);
+
+        Path output = input.resolveSibling("program.hex");
+        CompilerContext<ByteCode> context = registered.getValue();
+        AtomicReference<CompiledProgram<ByteCode>> published = new AtomicReference<>();
+        context.addPublicationListener((program, loadable) -> published.set(program));
+        try {
+            compiler.compile(input, Optional.empty());
+            return new TestCompilation(null, Optional.ofNullable(published.get()), output, errors);
+        } catch (CompileException failure) {
+            return new TestCompilation(failure, Optional.ofNullable(published.get()), output, errors);
+        }
     }
 
-    private static void assertSourceAt(MemoryAnnotations annotations, int address, SourceCodePosition expected) {
-        List<SourceCodePosition> sources = annotations.at(address).stream().filter(entry -> entry.kind.equals("source"))
+    private static void assertSourceAt(CompiledProgram<ByteCode> program, int address, SourceCodePosition expected) {
+        List<SourceCodePosition> sources = program.getSourceMappings().stream()
+                .filter(entry -> entry.start <= address && address < entry.end && entry.kind.equals("source"))
                 .map(entry -> entry.source).collect(Collectors.toList());
         assertEquals(Integer.toHexString(address), List.of(expected), sources);
     }
@@ -494,18 +491,21 @@ public class Assembler8086Test {
     }
 
     private static final class TestCompilation {
-        final Capture<Integer> location;
+        final CompileException failure;
+        final Optional<CompiledProgram<ByteCode>> program;
         final Path output;
         final List<CompilerMessage> errors;
 
-        TestCompilation(Capture<Integer> location, Path output, List<CompilerMessage> errors) {
-            this.location = location;
+        TestCompilation(CompileException failure, Optional<CompiledProgram<ByteCode>> program, Path output,
+                        List<CompilerMessage> errors) {
+            this.failure = failure;
+            this.program = program;
             this.output = output;
             this.errors = errors;
         }
 
         NavigableMap<Integer, Byte> code() throws IOException {
-            assertTrue(errors.toString(), errors.isEmpty());
+            assertNull(errors.toString(), failure);
             return IntelHEX.parse(output).getCode();
         }
     }

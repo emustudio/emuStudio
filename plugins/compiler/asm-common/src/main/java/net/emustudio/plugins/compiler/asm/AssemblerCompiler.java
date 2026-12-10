@@ -3,13 +3,20 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 
 import javax.swing.JFrame;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.OptionalInt;
+import java.util.Set;
 
 public abstract class AssemblerCompiler extends AbstractCompiler {
     protected AssemblerCompiler(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -25,9 +32,14 @@ public abstract class AssemblerCompiler extends AbstractCompiler {
         return OutputFormat.FILE_TYPES;
     }
 
-    @Override
-    protected final String getOutputExtension() {
-        return OutputFormat.HEX.fileType.getExtensions().get(0);
+    protected final CompiledProgram<ByteCode> writeProgram(Path input, Path output, ProgramImage image, List<SaveRequest> saves,
+                                                 Set<Path> inputs, List<MemoryAnnotations.Entry> mappings) throws IOException {
+        List<Artifact> artifacts = AssemblerOutput.write(input, output, image, settings, saves, inputs);
+        OptionalInt entry = image.getCode().isEmpty() ? OptionalInt.empty() : OptionalInt.of(image.findProgramLocation());
+        info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",
+                output, entry.orElse(0)));
+        return new CompiledProgram<>(new ByteCode(image.getCode()), entry, mappings,
+                sourceTexts(), getSourcePositionColumnUnit(), artifacts);
     }
 
     @Override

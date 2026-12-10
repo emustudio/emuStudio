@@ -199,14 +199,14 @@ name = "IBM PC/XT (5160)"
 
 [[connections]]
     bidirectional = false
-    from = "550e350c-37da-4c94-98ae-f39c70eedb6f"
-    to = "b328217a-a415-4967-853b-57adf1bfab9b"
+    from = "b328217a-a415-4967-853b-57adf1bfab9b"
+    to = "550e350c-37da-4c94-98ae-f39c70eedb6f"
     points = []
 
 [[connections]]
-    bidirectional = true
-    from = "b328217a-a415-4967-853b-57adf1bfab9b"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    bidirectional = false
+    from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    to = "b328217a-a415-4967-853b-57adf1bfab9b"
     points = []
 
 [[connections]]

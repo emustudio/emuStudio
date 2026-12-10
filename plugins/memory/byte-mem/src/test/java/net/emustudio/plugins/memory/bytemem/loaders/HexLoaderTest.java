@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.loaders;
 
+import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.Before;
 import org.junit.Rule;
@@ -12,10 +13,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class HexLoaderTest {
@@ -24,30 +22,10 @@ public class HexLoaderTest {
     public TemporaryFolder tmpFolder = new TemporaryFolder();
 
     private ByteMemoryContext memory;
-    private int selectedBank;
-    private final Map<Integer, Byte> memoryData = new HashMap<>();
 
     @Before
     public void setUp() {
-        selectedBank = 0;
-        memoryData.clear();
-        memory = createNiceMock(ByteMemoryContext.class);
-
-        expect(memory.getSelectedBank()).andAnswer(() -> selectedBank).anyTimes();
-        memory.selectBank(anyInt());
-        expectLastCall().andAnswer(() -> {
-            selectedBank = (int) getCurrentArguments()[0];
-            return null;
-        }).anyTimes();
-        memory.write(anyInt(), anyObject(Byte[].class));
-        expectLastCall().andAnswer(() -> {
-            int addr = (int) getCurrentArguments()[0];
-            Byte[] data = (Byte[]) getCurrentArguments()[1];
-            for (int i = 0; i < data.length; i++) memoryData.put(addr + i, data[i]);
-            return null;
-        }).anyTimes();
-
-        replay(memory);
+        memory = TestMemoryContextFactory.create(65536, 4, 65536);
     }
 
     private File createHexFile(String name, String... lines) throws IOException {
@@ -75,9 +53,9 @@ public class HexLoaderTest {
 
         MemoryImageLoader.load(hexFile.toPath(), memory, MemoryImageLoader.MemoryBank.of(0, 0));
 
-        assertEquals(Byte.valueOf((byte) 0x01), memoryData.get(0));
-        assertEquals(Byte.valueOf((byte) 0x02), memoryData.get(1));
-        assertEquals(Byte.valueOf((byte) 0x03), memoryData.get(2));
+        assertEquals(Byte.valueOf((byte) 0x01), memory.read(0));
+        assertEquals(Byte.valueOf((byte) 0x02), memory.read(1));
+        assertEquals(Byte.valueOf((byte) 0x03), memory.read(2));
     }
 
     @Test
@@ -88,26 +66,22 @@ public class HexLoaderTest {
 
         MemoryImageLoader.load(hexFile.toPath(), memory, MemoryImageLoader.MemoryBank.of(2, 0));
 
-        assertEquals(2, selectedBank);
+        assertEquals(2, memory.getSelectedBank());
     }
 
     @Test
     public void testLoadRestoresBankOnError() throws IOException {
-        selectedBank = 3;
+        memory.selectBank(3);
         File hexFile = tmpFolder.newFile("bad.hex");
         // Write invalid content that will cause IOException during parsing
         try (FileWriter writer = new FileWriter(hexFile)) {
             writer.write("not a hex file\n");
         }
 
-        try {
-            MemoryImageLoader.load(hexFile.toPath(), memory, MemoryImageLoader.MemoryBank.of(1, 0));
-        } catch (IOException e) {
-            // expected - bank should be restored to old value
-            assertEquals(3, selectedBank);
-            return;
-        }
-        fail("Invalid HEX must fail");
+        assertThrows(IOException.class, () -> MemoryImageLoader.load(
+                hexFile.toPath(), memory, MemoryImageLoader.MemoryBank.of(1, 0)));
+
+        assertEquals(3, memory.getSelectedBank());
     }
 
     @Test(expected = IOException.class)
@@ -125,8 +99,8 @@ public class HexLoaderTest {
 
         MemoryImageLoader.load(hexFile.toPath(), memory, MemoryImageLoader.MemoryBank.of(0, 0));
 
-        assertEquals(Byte.valueOf((byte) 0x41), memoryData.get(0x10));
-        assertEquals(Byte.valueOf((byte) 0x42), memoryData.get(0x11));
+        assertEquals(Byte.valueOf((byte) 0x41), memory.read(0x10));
+        assertEquals(Byte.valueOf((byte) 0x42), memory.read(0x11));
     }
 }
 

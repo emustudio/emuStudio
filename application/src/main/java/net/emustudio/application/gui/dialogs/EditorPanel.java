@@ -12,7 +12,6 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import org.fife.rsta.ui.search.FindDialog;
@@ -55,7 +54,7 @@ public class EditorPanel extends JPanel {
     private boolean dividerInitialized;
 
     public EditorPanel(JFrame parent, Dialogs dialogs, Editor editor, VirtualComputer computer, Runnable updateTitle,
-                       Supplier<CPU.RunState> runState, Consumer<SourceCodePosition> navigateToSource, EmuStudioGui gui) {
+                       Consumer<SourceCodePosition> navigateToSource, EmuStudioGui gui) {
 
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -83,7 +82,7 @@ public class EditorPanel extends JPanel {
         this.newFileAction = new NewFileAction(confirmReplace, editor, compilerOutput::clear, updateTitle);
         this.openFileAction = new OpenFileAction(confirmReplace, editor, compilerOutput::clear, updateTitle);
         this.compileAction = new CompileAction(
-                computer, dialogs, editor, runState, compilerOutput, updateTitle
+                computer, dialogs, editor, compilerOutput, updateTitle
         );
 
         splitSource = gui.splitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(), compilerOutput, 1.0);

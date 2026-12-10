@@ -3,14 +3,18 @@
 package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.IntelHEX;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.compiler.as8086.ast.Program;
 import net.emustudio.plugins.compiler.as8086.visitors.CheckDeclarationsVisitor;
 import net.emustudio.plugins.compiler.as8086.visitors.CreateProgramVisitor;
@@ -22,25 +26,25 @@ import net.emustudio.plugins.compiler.as8086.visitors.SourceCodeAnnotationsVisit
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
+import java.util.OptionalInt;
 
 @SuppressWarnings("unused")
 public class Assembler8086 extends AbstractCompiler {
-    private MemoryContext<Byte> memory;
+    private final AbstractCompilerContext<ByteCode> compilerContext;
 
     public Assembler8086(long pluginID, ApplicationApi applicationApi, PluginSettings pluginSettings) {
         super(pluginID, applicationApi, pluginSettings);
-    }
-
-    @Override
-    public void initialize() {
-        if (applicationApi.getContextPool() != null) {
-            try {
-                memory = applicationApi.getContextPool().getMemory(pluginID, Byte.class);
-            } catch (ContextNotFoundException e) {
-                // Standalone assembly uses the same compiler without a memory context.
-                return;
-            }
+        ContextPool pool = applicationApi.getContextPool();
+        if (pool == null) {
+            compilerContext = null;
+        } else {
+            compilerContext = new AbstractCompilerContext<>(ByteCode.class) {
+                @Override
+                public String getName() {
+                    return "Compiler program";
+                }
+            };
+            pool.register(pluginID, compilerContext, CompilerContext.class);
         }
     }
 
@@ -72,28 +76,21 @@ public class Assembler8086 extends AbstractCompiler {
         GenerateCodeVisitor code = new GenerateCodeVisitor(declarations, hex);
         program.accept(code);
         hex.generate(outputPath);
-        if (memory != null) {
-            hex.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations()).ifPresent(annotations -> {
-                SourceCodeAnnotationsVisitor sources = new SourceCodeAnnotationsVisitor(pluginID, code);
-                program.accept(sources);
-                annotations.replaceOwner(pluginID, sources.annotations());
-            });
-            info("Compiled file was loaded into memory.");
-        }
-        applicationApi.setProgramLocation(code.programLocation());
+        SourceCodeAnnotationsVisitor sources = new SourceCodeAnnotationsVisitor(pluginID, code);
+        program.accept(sources);
+        OptionalInt entry = code.programLocation();
         info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",
-                outputPath, code.programLocation()));
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "hex";
+                outputPath, entry.orElse(0)));
+        if (compilerContext != null) {
+            publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(hex.getCode()), entry, sources.annotations(),
+                    sourceTexts(), getSourcePositionColumnUnit(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+        }
     }
 
     @Override
     public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("Intel HEX", getOutputExtension()));
+        return List.of(new FileType("Intel HEX", "hex"));
     }
 
     @Override

@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.io.FileType;
@@ -35,6 +36,11 @@ final class CompilerStub implements Compiler {
 
     @Override
     public void compile(Path inputPath, Optional<Path> outputPath) {
+    }
+
+    @Override
+    public void loadProgram(CompiledProgram<?> program) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

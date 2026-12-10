@@ -5,20 +5,19 @@ package net.emustudio.plugins.compiler.rasp;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.Optional;
+import java.util.OptionalInt;
 
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
-import static org.easymock.EasyMock.*;
+import static net.emustudio.programs.RaspOpcodes.*;
 import static org.junit.Assert.*;
 
 public class CompilerTest extends AbstractCompilerTest {
@@ -27,13 +26,13 @@ public class CompilerTest extends AbstractCompilerTest {
     public void mapsTheLastInstructionWrittenAtEachOpcodeAddress() throws Exception {
         Path source = compile("org 21\nHALT\norg 20\n    LOAD =2\norg 22\nHALT\norg 22\n  HALT\n");
 
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
+        var program = latestProgram();
+        Map<Integer, SourceCodePosition> mappings = program.getSourceMappings().stream()
+                .collect(Collectors.toMap(entry -> entry.start, entry -> entry.source));
+        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, program.getSourcePositionColumnUnit());
         assertProgram(4, 2, HALT);
-        assertEquals(2, annotations.all().size());
-        assertEquals("source", annotations.at(20).get(0).kind);
-        assertEquals(SourceCodePosition.of(4, 4, source.toString()), annotations.at(20).get(0).source);
-        assertTrue(annotations.at(21).isEmpty());
-        assertEquals(SourceCodePosition.of(8, 2, source.toString()), annotations.at(22).get(0).source);
+        assertEquals(Map.of(20, SourceCodePosition.of(4, 4, source.toString()),
+                22, SourceCodePosition.of(8, 2, source.toString())), mappings);
     }
 
     @Test
@@ -221,9 +220,15 @@ public class CompilerTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testInputDirective() throws Exception {
-        compile("<INPUT> 1 2 3\nHALT");
-        assertProgram(HALT);
+    public void publishesTypedWordsInputsLabelAndEntryPoint() throws Exception {
+        String source = "<INPUT> 1 2 3\norg 30\nstart: HALT";
+
+        compile(source);
+
+        assertEquals(Map.of(30, HALT), latestPayload().cells);
+        assertEquals(List.of(1, 2, 3), latestPayload().inputs);
+        assertEquals("START", latestPayload().labels.get(30));
+        assertEquals(OptionalInt.of(30), latestProgram().getEntryPoint());
     }
 
     @Test
@@ -315,44 +320,31 @@ public class CompilerTest extends AbstractCompilerTest {
 
     @Test
     public void testCompileWithoutSpecifyingOutput() throws Exception {
-        ContextPool tmpContextPool = createMock(ContextPool.class);
-        expect(tmpContextPool.get(0L, RaspMemoryContext.class)).andReturn(memoryStub).anyTimes();
-        replay(tmpContextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(tmpContextPool).anyTimes();
-        replay(applicationApi);
-
-        CompilerRASP tmpCompiler = new CompilerRASP(0L, applicationApi, PluginSettings.UNAVAILABLE);
-
         File sourceFile = folder.newFile("test-rasp.rasp");
-        Files.write(sourceFile.toPath(), "HALT".getBytes(), StandardOpenOption.WRITE);
+        Files.writeString(sourceFile.toPath(), "HALT");
 
-        tmpCompiler.compile(sourceFile.toPath(), Optional.empty());
+        compiler.compile(sourceFile.toPath(), Optional.empty());
 
         assertTrue(sourceFile.getParentFile().toPath().resolve("test-rasp.brasp").toFile().exists());
     }
 
     @Test
-    public void testCompileWithoutMemory() throws Exception {
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(null).anyTimes();
-        replay(applicationApi);
+    public void createsAnArtifactWithoutAnApplicationContext() throws Exception {
+        CompilerRASP standalone = new CompilerRASP(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        Path source = folder.newFile("standalone.rasp").toPath();
+        Path output = folder.newFile().toPath();
+        Files.writeString(source, "HALT");
 
-        CompilerRASP tmpCompiler = new CompilerRASP(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        tmpCompiler.initialize();
+        standalone.compile(source, Optional.of(output));
 
-        File sourceFile = folder.newFile("test-no-mem.rasp");
-        Files.write(sourceFile.toPath(), "HALT".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
-        tmpCompiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
+        assertTrue(Files.size(output) > 0);
     }
 
     @Test
     public void testOrgDirective() throws Exception {
         compile("org 30\nHALT");
         // HALT should be at address 30, so relative to memStart=20, it's at offset 10
-        assertEquals(Integer.valueOf(HALT), memoryStub.read(30));
+        assertEquals(Integer.valueOf(HALT), latestPayload().cells.get(30));
     }
 
     @Test

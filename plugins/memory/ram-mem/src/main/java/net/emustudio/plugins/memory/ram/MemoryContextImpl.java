@@ -9,23 +9,14 @@ import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamValue;
 
-import java.io.*;
+import net.emustudio.programs.RamProgram;
+
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> implements RamMemoryContext {
-    private static final ObjectInputFilter IMAGE_FILTER = ObjectInputFilter.Config.createFilter(
-            "maxdepth=16;maxrefs=2097152;maxarray=1048576;maxbytes=67108864;"
-                    + "java.lang.Object;java.lang.Integer;java.lang.Number;java.lang.String;java.lang.Enum;"
-                    + "java.util.HashMap;java.util.LinkedHashMap;java.util.Map$Entry;java.util.ArrayList;"
-                    + "java.util.CollSer;java.util.ImmutableCollections$List12;java.util.ImmutableCollections$ListN;"
-                    + "java.util.ImmutableCollections$Map1;java.util.ImmutableCollections$MapN;"
-                    + "net.emustudio.plugins.compiler.ram.ast.Instruction;net.emustudio.plugins.compiler.ram.ast.Label;"
-                    + "net.emustudio.plugins.compiler.ram.ast.Value;"
-                    + RamInstruction.Opcode.class.getName() + ";" + RamInstruction.Direction.class.getName() + ";"
-                    + RamValue.Type.class.getName() + ";!*"
-    );
-
     @Override
     public String getName() {
         return "RAM program memory";
@@ -124,61 +115,31 @@ public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> imp
         });
     }
 
-    public void deserialize(String filename) throws IOException, ClassNotFoundException {
-        Map<Integer, RamLabel> imageLabels = new HashMap<>();
-        List<RamValue> imageInputs = new ArrayList<>();
-        Map<Integer, RamInstruction> imageMemory = new HashMap<>();
-        try (InputStream file = new FileInputStream(filename);
-             InputStream buffer = new BufferedInputStream(file);
-             ImageInputStream input = new ImageInputStream(buffer)) {
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) input.readObject()).entrySet()) {
-                int address = (Integer) entry.getKey();
-                String label = Objects.requireNonNull((String) entry.getValue());
-                imageLabels.put(address, new RamLabel() {
-                    @Override
-                    public int getAddress() {
-                        return address;
-                    }
-
-                    @Override
-                    public String getLabel() {
-                        return label;
-                    }
-                });
-            }
-            for (Object value : (List<?>) input.readObject()) {
-                imageInputs.add(Objects.requireNonNull((RamValue) value));
-            }
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) input.readObject()).entrySet()) {
-                int address = (Integer) entry.getKey();
-                imageMemory.put(address, Objects.requireNonNull((RamInstruction) entry.getValue()));
-            }
-        } catch (ClassCastException | NullPointerException malformedImage) {
-            InvalidObjectException failure = new InvalidObjectException("Invalid RAM memory image contents");
-            failure.initCause(malformedImage);
-            throw failure;
-        }
-
+    void replaceProgram(RamProgram program) {
         rwl.lockWrite(() -> {
             labels.clear();
-            labels.putAll(imageLabels);
+            program.labels.forEach((address, name) -> labels.put(address, new RamLabel() {
+                @Override
+                public int getAddress() {
+                    return address;
+                }
+
+                @Override
+                public String getLabel() {
+                    return name;
+                }
+            }));
             inputs.clear();
-            inputs.addAll(imageInputs);
+            inputs.addAll(program.inputs);
             memory.clear();
-            memory.putAll(imageMemory);
+            memory.putAll(program.cells);
         });
         notifyMemoryContentChanged(-1);
         notifyMemorySizeChanged();
     }
 
-    private static final class ImageInputStream extends ObjectInputStream {
-        private ImageInputStream(InputStream stream) throws IOException {
-            super(stream);
-            ObjectInputFilter configuredFilter = getObjectInputFilter();
-            setObjectInputFilter(info -> configuredFilter != null
-                    && configuredFilter.checkInput(info) == ObjectInputFilter.Status.REJECTED
-                    ? ObjectInputFilter.Status.REJECTED : IMAGE_FILTER.checkInput(info));
-        }
+    public void deserialize(String filename) throws IOException, ClassNotFoundException {
+        replaceProgram(RamProgram.read(Path.of(filename)));
     }
 
     public void destroy() {

@@ -4,7 +4,6 @@ package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -89,10 +88,6 @@ public final class ProgramImage {
         getCode().subMap(start, true, start + length, false)
                 .forEach((address, value) -> bytes[address - start] = value);
         return bytes;
-    }
-
-    public void loadIntoMemory(MemoryContext<Byte> memory) {
-        physicalBytes.loadIntoMemory(memory);
     }
 
     boolean addressesMatch() {

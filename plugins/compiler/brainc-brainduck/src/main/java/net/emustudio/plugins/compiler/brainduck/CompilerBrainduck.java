@@ -2,13 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.brainduck;
 
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.emulib.application.settings.PluginSettings;
@@ -18,38 +22,34 @@ import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
-
-import static net.emustudio.emulib.Numbers.formatHex;
+import java.util.OptionalInt;
 
 @SuppressWarnings("unused")
 public class CompilerBrainduck extends AbstractCompiler {
-    private final static Logger LOGGER = LoggerFactory.getLogger(CompilerBrainduck.class);
     private final static List<FileType> SOURCE_FILE_TYPES = List.of(
             new FileType("brainfuck language source", "b")
     );
 
-    private MemoryContext<Byte> memory;
+    private final AbstractCompilerContext<ByteCode> compilerContext;
 
     public CompilerBrainduck(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
-    }
-
-    @Override
-    public void initialize() {
-        Optional.ofNullable(applicationApi.getContextPool()).ifPresent(pool -> {
-            try {
-                memory = pool.getMemory(pluginID, Byte.class);
-            } catch (ContextNotFoundException e) {
-                LOGGER.warn("Memory is not available", e);
-            }
-        });
+        ContextPool pool = applicationApi.getContextPool();
+        if (pool == null) {
+            compilerContext = null;
+        } else {
+            compilerContext = new AbstractCompilerContext<>(ByteCode.class) {
+                @Override
+                public String getName() {
+                    return "Compiler program";
+                }
+            };
+            pool.register(pluginID, compilerContext, CompilerContext.class);
+        }
     }
 
     @Override
@@ -64,29 +64,14 @@ public class CompilerBrainduck extends AbstractCompiler {
         program.generateCode(hex);
 
         hex.generate(outputPath);
-        int programLocation = hex.findProgramLocation();
-        applicationApi.setProgramLocation(programLocation);
-
-        info(String.format(
-                "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                outputPath, formatHex(programLocation, 4)
-        ));
-
-        if (memory != null) {
-            memory.clear();
-            info("Memory has been cleared.");
-            hex.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations())
-                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
-            info("Compiled file was loaded into operating memory.");
-        } else {
-            warning("Memory is not available.");
+        OptionalInt entry = hex.getCode().isEmpty() ? OptionalInt.empty() : OptionalInt.of(hex.findProgramLocation());
+        info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",
+                outputPath, entry.orElse(0)));
+        if (compilerContext != null) {
+            publishProgram(compilerContext, new CompiledProgram<>(ByteCode.replacing(hex.getCode()), entry,
+                    program.sourceAnnotations(pluginID), sourceTexts(), getSourcePositionColumnUnit(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "hex";
     }
 
     @Override
@@ -96,7 +81,7 @@ public class CompilerBrainduck extends AbstractCompiler {
 
     @Override
     public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("Intel HEX", getOutputExtension()));
+        return List.of(new FileType("Intel HEX", "hex"));
     }
 
     @Override

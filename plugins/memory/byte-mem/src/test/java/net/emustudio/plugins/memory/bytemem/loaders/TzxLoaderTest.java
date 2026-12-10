@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.loaders;
 
+import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.Before;
 import org.junit.Rule;
@@ -13,10 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.HashMap;
-import java.util.Map;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 
 public class TzxLoaderTest {
@@ -24,28 +22,10 @@ public class TzxLoaderTest {
     public TemporaryFolder tmpFolder = new TemporaryFolder();
 
     private ByteMemoryContext memory;
-    private final Map<Integer, Byte> memoryData = new HashMap<>();
 
     @Before
     public void setUp() {
-        memoryData.clear();
-        memory = createNiceMock(ByteMemoryContext.class);
-
-        expect(memory.getSelectedBank()).andReturn(0).anyTimes();
-        expect(memory.getSize()).andReturn(65536).anyTimes();
-        memory.selectBank(anyInt());
-        expectLastCall().anyTimes();
-        memory.write(anyInt(), anyObject(Byte[].class));
-        expectLastCall().andAnswer(() -> {
-            int address = (int) getCurrentArguments()[0];
-            Byte[] data = (Byte[]) getCurrentArguments()[1];
-            for (int i = 0; i < data.length; i++) {
-                memoryData.put(address + i, data[i]);
-            }
-            return null;
-        }).anyTimes();
-
-        replay(memory);
+        memory = TestMemoryContextFactory.create(65536, 1, 0);
     }
 
     @Test
@@ -56,9 +36,9 @@ public class TzxLoaderTest {
 
         MemoryImageLoader.load(writeFile("test.tzx", buffer).toPath(), memory, MemoryImageLoader.MemoryBank.of(0, 0));
 
-        assertEquals(Byte.valueOf((byte) 0x44), memoryData.get(0x5000));
-        assertEquals(Byte.valueOf((byte) 0x55), memoryData.get(0x5001));
-        assertEquals(Byte.valueOf((byte) 0x66), memoryData.get(0x5002));
+        assertEquals(Byte.valueOf((byte) 0x44), memory.read(0x5000));
+        assertEquals(Byte.valueOf((byte) 0x55), memory.read(0x5001));
+        assertEquals(Byte.valueOf((byte) 0x66), memory.read(0x5002));
     }
 
     @Test
@@ -69,8 +49,8 @@ public class TzxLoaderTest {
 
         MemoryImageLoader.load(writeFile("turbo.tzx", buffer).toPath(), memory, MemoryImageLoader.MemoryBank.of(0, 0));
 
-        assertEquals(Byte.valueOf((byte) 0x12), memoryData.get(0x6000));
-        assertEquals(Byte.valueOf((byte) 0x34), memoryData.get(0x6001));
+        assertEquals(Byte.valueOf((byte) 0x12), memory.read(0x6000));
+        assertEquals(Byte.valueOf((byte) 0x34), memory.read(0x6001));
     }
 
     @Test(expected = IOException.class)

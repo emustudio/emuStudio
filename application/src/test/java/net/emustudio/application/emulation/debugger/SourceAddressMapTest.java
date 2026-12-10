@@ -441,7 +441,7 @@ public class SourceAddressMapTest {
         IOException failure = assertThrows(IOException.class,
                 () -> capture(null, null, Map.of(source, "NOP\n")));
 
-        assertTrue(failure.getMessage().contains("Source changed during compilation"));
+        assertTrue(failure.getMessage().contains("Source changed since compilation"));
     }
 
     @Test
@@ -454,7 +454,7 @@ public class SourceAddressMapTest {
         IOException failure = assertThrows(IOException.class,
                 () -> capture(null, memory, Map.of(source, "NOP\n")));
 
-        assertTrue(failure.getMessage().contains("Source was not captured before compilation"));
+        assertTrue(failure.getMessage().contains("Source was not captured during compilation"));
     }
 
     @Test

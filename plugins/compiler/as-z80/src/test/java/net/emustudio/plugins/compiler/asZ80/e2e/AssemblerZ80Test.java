@@ -2,17 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.e2e;
 
-import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +18,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class AssemblerZ80Test extends AbstractCompilerTest {
 
@@ -42,25 +41,13 @@ public class AssemblerZ80Test extends AbstractCompilerTest {
         Files.writeString(first, firstText);
         Files.writeString(second, secondText);
         Files.writeString(absolute, absoluteText);
-        Map<Path, String> reads = new LinkedHashMap<>();
-        List<String> errors = new ArrayList<>();
-        compiler.addCompilerListener(new CompilerListener() {
-            @Override
-            public void onSourceRead(Path path, String text) {
-                reads.put(path, text);
-            }
 
-            @Override
-            public void onMessage(CompilerMessage message) {
-                if (message.getType() == CompilerMessage.Type.ERROR) errors.add(message.getFormattedMessage());
-            }
-        });
         compiler.compile(root, Optional.empty());
 
-        assertEquals(List.of(), errors);
-        assertEquals(List.of(root, first, second, absolute), List.copyOf(reads.keySet()));
+        CompiledProgram<ByteCode> program = compiledProgram();
+        Map<Path, String> reads = program.getSourceTexts();
         assertEquals(Map.of(root, rootText, first, firstText, second, secondText, absolute, absoluteText), reads);
-        assertEquals(absolute.toString(), annotations.at(0).get(0).source.fileName);
+        assertEquals(absolute.toString(), mappingsAt(0).get(0).source.fileName);
     }
 
     private void assertInclude(Path source, String text, String filename, Path target) {
@@ -85,52 +72,44 @@ public class AssemblerZ80Test extends AbstractCompilerTest {
     public void testCompilationAddsSourceCodeAnnotations() {
         compile("nop\nld a,b");
 
-        assertEquals(1, annotations.at(0).get(0).source.line);
-        assertEquals(2, annotations.at(1).get(0).source.line);
+        assertEquals(1, mappingsAt(0).get(0).source.line);
+        assertEquals(2, mappingsAt(1).get(0).source.line);
     }
 
     @Test
     public void compilationPublishesResolvedLabelsAlongsideMappings() {
         compile("constant equ 1\nstart:\nnop\nnext: ld a,b");
 
-        assertEquals("start", annotations.at(0).stream().filter(entry -> entry.kind.equals("label"))
+        assertEquals("start", mappingsAt(0).stream().filter(entry -> entry.kind.equals("label"))
                 .findFirst().orElseThrow().text);
-        assertEquals("next", annotations.at(1).stream().filter(entry -> entry.kind.equals("label"))
+        assertEquals("next", mappingsAt(1).stream().filter(entry -> entry.kind.equals("label"))
                 .findFirst().orElseThrow().text);
-        assertEquals(2, annotations.all().stream().filter(entry -> entry.kind.equals("label")).count());
-        assertEquals(2, annotations.all().stream().filter(entry -> entry.kind.equals("source")).count());
+        assertEquals(2, mappings().stream().filter(entry -> entry.kind.equals("label")).count());
+        assertEquals(2, mappings().stream().filter(entry -> entry.kind.equals("source")).count());
     }
 
     @Test
-    public void compilesWithoutAnnotationService() {
-        annotations = null;
-
+    public void successiveCompilationsPublishIndependentMappings() {
         compile("first: nop\nld a,b");
-
-        assertProgram(0x00, 0x78);
-    }
-
-    @Test
-    public void recompilationReplacesCompilerMappingsAndKeepsUserAnnotations() {
-        annotations.put(new Entry(-1, 1, 1, 2, "label", "user", null));
-        compile("nop\nld a,b");
+        CompiledProgram<ByteCode> first = compiledProgram();
 
         compile("nop");
 
-        assertEquals(1, annotations.at(0).size());
-        assertEquals("user", annotations.at(1).get(0).text);
-        assertEquals(1, annotations.at(1).size());
+        assertEquals(1, mappingsAt(0).size());
+        assertTrue(mappingsAt(1).isEmpty());
+        assertTrue(first.getSourceMappings().stream().anyMatch(entry -> "first".equals(entry.text)));
+        assertTrue(first.getSourceMappings().stream().anyMatch(entry -> entry.start == 1 && entry.source.line == 2));
     }
 
     @Test
-    public void failedCompilationKeepsPreviousMappings() {
+    public void failedCompilationClearsThePublishedBuild() {
         compile("first: nop\nld a,b");
+        CompiledProgram<ByteCode> first = compiledProgram();
 
-        assertThrows(RuntimeException.class, () -> compile("rst 10"));
+        assertThrows(CompileException.class, () -> compile("rst 10"));
 
-        assertEquals(2, annotations.at(1).get(0).source.line);
-        assertEquals("first", annotations.at(0).stream().filter(entry -> entry.kind.equals("label"))
-                .findFirst().orElseThrow().text);
+        assertTrue(publishedProgram.isEmpty());
+        assertTrue(first.getSourceMappings().stream().anyMatch(entry -> "first".equals(entry.text)));
     }
 
     @Test

@@ -2,12 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.CompileException;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 public class Runner {
 
@@ -44,11 +48,37 @@ public class Runner {
             System.err.println("Error: invalid include path: " + e.getInput());
             return 1;
         }
-        return AbstractCompiler.runCommandLine("as-z80", compilerArgs.toArray(String[]::new),
-                (id, api, settings) -> {
-                    AssemblerZ80 assembler = new AssemblerZ80(id, api, settings);
-                    assembler.setIncludePaths(includePaths);
-                    return assembler;
-                });
+        AssemblerZ80 assembler = new AssemblerZ80(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        assembler.setIncludePaths(includePaths);
+        String outputFile = null;
+        int i = 0;
+        for (; i < compilerArgs.size(); i++) {
+            String arg = compilerArgs.get(i).toLowerCase(Locale.ROOT);
+            if ((arg.equals("--output") || arg.equals("-o")) && i + 1 < compilerArgs.size()) {
+                outputFile = compilerArgs.get(++i);
+            } else if (arg.equals("--help") || arg.equals("-h")) {
+                System.out.println("Syntax: java -jar as-z80.jar [-o outputFile] inputFile\nOptions:\n" +
+                        "\t--output, -o\tfile: name of the output file\n" +
+                        "\t--version, -v\t: print version\n" +
+                        "\t--help, -h\t: this help");
+                return 0;
+            } else if (arg.equals("--version") || arg.equals("-v")) {
+                System.out.println(assembler.getPluginDescriptor().version());
+                return 0;
+            } else {
+                break;
+            }
+        }
+        if (i >= compilerArgs.size()) {
+            System.err.println("Error: expected input file name");
+            return 1;
+        }
+        assembler.addCompilerListener(message -> System.err.println(message.getFormattedMessage()));
+        try {
+            assembler.compile(Path.of(compilerArgs.get(i)), Optional.ofNullable(outputFile).map(Path::of));
+            return 0;
+        } catch (CompileException failure) {
+            return 1;
+        }
     }
 }

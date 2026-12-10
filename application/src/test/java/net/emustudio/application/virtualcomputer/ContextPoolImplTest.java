@@ -3,6 +3,8 @@
 package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -42,6 +44,90 @@ public class ContextPoolImplTest {
 
         contextPool = new ContextPoolImpl(emuStudioId);
         contextPool.setComputer(connectedComputer(true));
+    }
+
+    @Test
+    public void otherPluginsNeedAConnectionToAccessCompilerOutput() throws Exception {
+        CompilerContext<?> compilerOutput = mock(CompilerContext.class);
+        when(compilerOutput.getName()).thenReturn("Compiler program");
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.isConnected(41L, 9L)).thenReturn(true);
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.setComputer(computer);
+        contexts.register(9L, compilerOutput, CompilerContext.class);
+
+        CompilerContext<?> connectedResult = contexts.get(41L, CompilerContext.class);
+
+        assertSame(compilerOutput, connectedResult);
+        assertThrows(ContextNotFoundException.class, () -> contexts.get(42L, CompilerContext.class));
+    }
+
+    @Test
+    public void getResolvesTheRequestersRegistrationWithoutASelfConnection() throws Exception {
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        CompilerContext<?> anotherOutput = mock(CompilerContext.class);
+        CompilerContext<?> ownedOutput = mock(CompilerContext.class);
+        contexts.register(9L, anotherOutput, CompilerContext.class);
+        contexts.register(21L, ownedOutput, CompilerContext.class);
+
+        CompilerContext<?> result = contexts.get(21L, CompilerContext.class);
+
+        assertSame(ownedOutput, result);
+    }
+
+    @Test
+    public void selectsAnAccessibleCompilerContextByPayloadType() throws Exception {
+        long compilerId = 9L;
+        long consumerId = 41L;
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.setComputer((requester, provider) -> requester == consumerId && provider == compilerId);
+        CompilerContext<String> textOutput = compilerOutput(String.class);
+        CompilerContext<Integer> integerOutput = compilerOutput(Integer.class);
+        contexts.register(10L, compilerOutput(Integer.class), CompilerContext.class);
+        contexts.register(compilerId, textOutput, CompilerContext.class);
+        contexts.register(compilerId, integerOutput, CompilerContext.class);
+
+        CompilerContext<Integer> connected = contexts.getCompiler(consumerId, Integer.class);
+        CompilerContext<Integer> owned = contexts.getCompiler(compilerId, Integer.class);
+
+        assertSame(integerOutput, connected);
+        assertSame(integerOutput, owned);
+        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(consumerId, Double.class));
+        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(42L, Integer.class));
+    }
+
+    @Test
+    public void rejectsDuplicatePayloadRegistrationByTheSameCompiler() {
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.register(9L, compilerOutput(String.class), CompilerContext.class);
+
+        assertThrows(IllegalStateException.class,
+                () -> contexts.register(9L, compilerOutput(String.class), CompilerContext.class));
+    }
+
+    private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {
+        return new AbstractCompilerContext<>(payloadClass) {
+            @Override
+            public String getName() {
+                return payloadClass.getSimpleName() + " program";
+            }
+        };
+    }
+
+    @Test
+    public void getPrefersConnectedMemoryToTheRequestersRegistration() throws Exception {
+        long backingMemoryId = 21L;
+        long busId = 9L;
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.isConnected(backingMemoryId, busId)).thenReturn(true);
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.setComputer(computer);
+        contexts.register(backingMemoryId, shortMemoryContextMock, MemoryContext.class);
+        contexts.register(busId, shortMemoryContextMockAnother, MemoryContext.class);
+
+        MemoryContext<?> destination = contexts.get(backingMemoryId, MemoryContext.class);
+
+        assertSame(shortMemoryContextMockAnother, destination);
     }
 
     @Test
@@ -260,30 +346,36 @@ public class ContextPoolImplTest {
 
     //
 
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnconnectedCompiler() throws Exception {
+    @Test
+    public void rejectsCompilerLookupFromAnUnconnectedPlugin() {
+        contextPool.setComputer(connectedComputer(false));
         contextPool.register(1, compilerContextMock, OtherContext.class);
-        contextPool.get(1, OtherContext.class);
+
+        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, OtherContext.class));
     }
 
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnconnectedCPU() throws Exception {
+    @Test
+    public void rejectsCpuLookupFromAnUnconnectedPlugin() {
+        contextPool.setComputer(connectedComputer(false));
         contextPool.register(1, cpuContextMock, CPUContext.class);
-        contextPool.get(1, CPUContext.class);
+
+        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, CPUContext.class));
     }
 
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnconnectedMemory() throws Exception {
+    @Test
+    public void rejectsMemoryLookupFromAnUnconnectedPlugin() {
+        contextPool.setComputer(connectedComputer(false));
         contextPool.register(1, shortMemoryContextMock, MemoryContext.class);
-        contextPool.get(1, MemoryContext.class);
+
+        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, MemoryContext.class));
     }
 
-    @SuppressWarnings("unchecked")
-    @Test(expected = ContextNotFoundException.class)
-    public void testCannotGetUnconnectedDevice() throws Exception {
+    @Test
+    public void rejectsDeviceLookupFromAnUnconnectedPlugin() {
+        contextPool.setComputer(connectedComputer(false));
         contextPool.register(1, shortDeviceContextMock, DeviceContext.class);
-        contextPool.get(1, DeviceContext.class);
+
+        assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, DeviceContext.class));
     }
 
     //

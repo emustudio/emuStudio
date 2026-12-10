@@ -2,249 +2,336 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.actions;
 
-
-import static net.emustudio.application.TestCpu.mockCpu;
-
+import net.emustudio.application.TestCpu;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.KeyEvent;
-import java.io.File;
+import java.beans.PropertyChangeListener;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.OptionalInt;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class CompileActionTest {
+    private static final Path SOURCE = Path.of("program.asm");
+    private static final FileType HEX = new FileType("Intel HEX", "hex");
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
     private VirtualComputer computer;
     private Dialogs dialogs;
     private Editor editor;
     private Compiler compiler;
     private CompilerOutputPanel compilerOutput;
+    private AtomicInteger titleUpdates;
+    private final AtomicReference<VirtualComputer.PublishedProgram> publishedBuild = new AtomicReference<>();
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         computer = mock(VirtualComputer.class);
         dialogs = mock(Dialogs.class);
         editor = mock(Editor.class);
         compiler = mock(Compiler.class);
-        compilerOutput = new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition);
-        EmulationController execution = mock(EmulationController.class);
-        when(computer.getExecution()).thenReturn(Optional.of(execution));
-        when(execution.compileSource(any())).thenAnswer(call -> {
-            CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
-            try {
-                call.<Runnable>getArgument(0).run();
-                computer.getCPU().ifPresent(CPU::reset);
-                result.complete(CPU.RunState.STATE_STOPPED_BREAK);
-            } catch (RuntimeException failure) { result.completeExceptionally(failure); }
-            return result;
-        });
+        compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
+        titleUpdates = new AtomicInteger();
+
+        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+        when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+                .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))));
+        when(editor.saveFile()).thenReturn(true);
+        when(editor.getCurrentFile()).thenReturn(Optional.of(SOURCE.toFile()));
     }
 
     @Test
-    public void actionIsDisabledAndShowsErrorWhenCompilerIsMissing() {
+    public void actionIsDisabledAndShowsErrorWhenCompilerIsMissing() throws Exception {
         when(computer.getCompiler()).thenReturn(Optional.empty());
+        CompileAction action = newAction();
 
-        CompileAction action = new CompileAction(
-                computer, dialogs, editor, () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput, () -> {}
-        );
-        action.actionPerformed(null);
+        onEdt(() -> action.actionPerformed(null));
 
-        assertFalse(action.isEnabled());
+        assertFalse(onEdt(action::isEnabled));
         verify(dialogs).showError("Compiler is not set", "Compile");
     }
 
     @Test
     public void diagnosticsKeepTheirPositionsAndOnlyNavigateOnActivation() throws Exception {
         SourceCodePosition position = SourceCodePosition.of(1, 2, "include.asm");
-        compileWithMessages(
-                new CompilerMessage(CompilerMessage.Type.ERROR, "First error", position),
-                new CompilerMessage(CompilerMessage.Type.ERROR, "Second error", SourceCodePosition.of(4, 0, "program.asm")),
-                new CompilerMessage(CompilerMessage.Type.ERROR, "No source location", null)
-        );
+        AtomicReference<CompilerListener> listener = new AtomicReference<>();
+        doAnswer(call -> {
+            listener.set(call.getArgument(0));
+            return null;
+        }).when(compiler).addCompilerListener(any());
+        doAnswer(call -> {
+            CompletableFuture<Void> compiled = CompletableFuture.runAsync(call.getArgument(0));
+            // Queue diagnostics while the EDT is still attaching the completion callback.
+            compiled.handle((program, failure) -> null).get(5, TimeUnit.SECONDS);
+            return compiled.thenApply(ignored -> Optional.empty());
+        }).when(computer).compileAsync(any());
+        doAnswer(call -> {
+            listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "First error", position));
+            listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "Second error",
+                    SourceCodePosition.of(4, 0, "program.asm")));
+            listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "No source location", null));
+            throw new CompileException(SourceCodePosition.of(1, 0, SOURCE.toString()), "Build failed");
+        }).when(compiler).compile(SOURCE, Optional.empty());
+        CompileAction action = newAction();
 
-        JTextArea log = components(compilerOutput, JTextArea.class).get(0);
-        assertTrue(log.getText().contains("ERROR  include.asm:1:3  First error"));
+        compileAndWait(action);
+
+        assertTrue(outputText().contains("ERROR  include.asm:1:3  First error"));
+        assertFalse(outputText().contains("Build failed"));
+        assertTrue(labels().contains("Compilation failed"));
         verify(editor, never()).setPosition(any());
-        SwingUtilities.invokeAndWait(() -> {
+
+        onEdt(() -> {
+            JTextArea log = components(compilerOutput, JTextArea.class).get(0);
             Object enter = log.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
             log.setCaretPosition(log.getText().indexOf("First error"));
             log.getActionMap().get(enter).actionPerformed(null);
             log.setCaretPosition(log.getText().indexOf("No source location"));
             log.getActionMap().get(enter).actionPerformed(null);
         });
+
         verify(editor).setPosition(position);
         verify(editor, times(1)).setPosition(any());
-        assertTrue(labels().contains("Compilation failed"));
     }
 
     @Test
-    public void resultDistinguishesConfirmedLoadFromAnUnavailableMemory() throws Exception {
-        CompilerMessage output = new CompilerMessage(CompilerMessage.Type.INFO,
-                "Compile was successful.\n\tOutput: /example/program.hex\n\tProgram starts at 0x03E8", null);
-        compileWithMessages(output, new CompilerMessage(CompilerMessage.Type.INFO,
-                "Compiled file was loaded into memory.", null));
+    public void loadsTheDisplayedSnapshotAndKeepsItAvailableAfterAnError() throws Exception {
+        Path output = folder.newFile("program.hex").toPath();
+        Path export = folder.newFile("tape.tap").toPath();
+        CompiledProgram<?> snapshot = program(0x03E8, List.of(new Artifact(output, HEX),
+                new Artifact(export, new FileType("Spectrum tape", "tap"))));
+        VirtualComputer.PublishedProgram publication = new VirtualComputer.PublishedProgram(snapshot, true);
+        publishedBuild.set(publication);
+        CompletableFuture<EmulationController.LoadOutcome> firstLoad = new CompletableFuture<>();
+        when(computer.loadProgram(same(publication), isNull())).thenReturn(firstLoad)
+                .thenReturn(CompletableFuture.completedFuture(EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE));
+        CompileAction action = newAction();
+        AtomicInteger completedLoads = new AtomicInteger();
+        onEdt(() -> action.setProgramLoaded(completedLoads::incrementAndGet));
 
-        assertTrue(labels().contains("Compiled and loaded"));
+        compileAndWait(action);
+
+        assertTrue(labels().contains("Compiled"));
         assertTrue(labels().stream().anyMatch(text -> text.contains("program.hex") && text.contains("0x03E8")));
-        JTextArea log = components(compilerOutput, JTextArea.class).get(0);
-        assertTrue(log.getText().contains("/example/program.hex"));
-        assertEquals(EmuStudioGui.FONT_MONOSPACED, log.getFont());
+        assertTrue(outputText().contains("Output  " + output + " (Intel HEX)"));
+        assertTrue(outputText().contains("Export  " + export + " (Spectrum tape)"));
+        assertEquals(EmuStudioGui.FONT_MONOSPACED,
+                onEdt(() -> components(compilerOutput, JTextArea.class).get(0).getFont()));
+        assertTrue(loadIsAvailable());
+        verify(computer, never()).loadProgram(any(), any());
 
-        compileWithMessages(output, new CompilerMessage(CompilerMessage.Type.WARNING, "Memory is not available.", null));
-        assertTrue(labels().contains("Compiled · memory unavailable"));
-        assertFalse(labels().contains("Compiled and loaded"));
+        Files.delete(output);
+        Files.writeString(export, "changed");
+        onEdt(() -> loadButton().doClick(0));
 
-        compileWithMessages(output, new CompilerMessage(CompilerMessage.Type.ERROR, "Memory write failed", null));
-        assertTrue(labels().contains("Compiled · load unconfirmed"));
+        assertTrue(labels().contains("Loading…"));
+        assertFalse(loadIsAvailable());
+
+        firstLoad.completeExceptionally(new IllegalStateException("Write failed"));
+
+        assertTrue(labels().contains("Load failed"));
+        assertTrue(outputText().contains("Could not load to memory. Write failed"));
+        assertTrue(loadIsAvailable());
+        assertEquals(0, completedLoads.get());
+
+        onEdt(() -> loadButton().doClick(0));
+
+        assertTrue(labels().contains("Loaded to memory"));
+        assertTrue(outputText().contains("You can still step by instruction."));
+        assertEquals(1, completedLoads.get());
+        verify(computer, times(2)).loadProgram(same(publication), isNull());
     }
 
     @Test
-    public void actionShowsErrorWhenEmulationIsRunning() {
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+    public void startingAnotherBuildWithdrawsThePreviousLoadAction() throws Exception {
+        CompiledProgram<?> snapshot = program(0x0200, List.of());
+        CountDownLatch finishRebuild = new CountDownLatch(1);
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, true));
+        doNothing().doAnswer(call -> {
+            assertTrue(finishRebuild.await(5, TimeUnit.SECONDS));
+            throw new CompileException(SourceCodePosition.of(1, 0, SOURCE.toString()), "Build failed");
+        }).when(compiler).compile(SOURCE, Optional.empty());
+        CompileAction action = newAction();
+        compileAndWait(action);
+        assertTrue(loadIsAvailable());
 
-        CompileAction action = new CompileAction(
-                computer, dialogs, editor, () -> CPU.RunState.STATE_RUNNING, compilerOutput, () -> {}
-        );
-        action.actionPerformed(null);
+        CountDownLatch rebuilt = new CountDownLatch(1);
+        PropertyChangeListener completion = enabledListener(rebuilt);
+        try {
+            onEdt(() -> {
+                action.addPropertyChangeListener(completion);
+                action.actionPerformed(null);
+            });
 
-        verify(dialogs).showError("Emulation must be stopped first.", "Compile");
+            assertTrue(labels().contains("Compiling…"));
+            assertFalse(loadIsAvailable());
+        } finally {
+            finishRebuild.countDown();
+        }
+
+        assertTrue(rebuilt.await(5, TimeUnit.SECONDS));
+        onEdt(() -> action.removePropertyChangeListener(completion));
+        assertTrue(labels().contains("Compilation failed"));
+        assertFalse(loadIsAvailable());
     }
 
     @Test
-    public void actionDoesNotCompileWhenSaveFails() {
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+    public void successfulBuildDoesNotOfferLoadWithoutCompatibleMemory() throws Exception {
+        CompiledProgram<?> snapshot = program(0, List.of());
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, false));
+        CompileAction action = newAction();
+
+        compileAndWait(action);
+
+        assertTrue(labels().contains("Compiled"));
+        assertFalse(loadIsAvailable());
+    }
+
+    @Test
+    public void actionDoesNotCompileWhenSaveFails() throws Exception {
         when(editor.saveFile()).thenReturn(false);
-        AtomicInteger titleUpdates = new AtomicInteger();
+        CompileAction action = newAction();
 
-        CompileAction action = new CompileAction(
-                computer, dialogs, editor, () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput,
-                titleUpdates::incrementAndGet
-        );
-        action.actionPerformed(null);
+        onEdt(() -> action.actionPerformed(null));
 
-        verify(editor).saveFile();
         assertEquals(0, titleUpdates.get());
+        verify(compiler, never()).compile(any(), any());
     }
 
     @Test
-    public void actionCompilesCurrentFileAndResetsCpuWithoutResettingMemory() throws Exception {
+    public void compilesTheCurrentFileWhileCpuKeepsRunning() throws Exception {
         Memory memory = mock(Memory.class);
-        CPU cpu = mockCpu();
-        File file = new File("program.asm");
-        AtomicInteger titleUpdates = new AtomicInteger();
-        JTextArea log = components(compilerOutput, JTextArea.class).get(0);
-        log.setText("old");
-
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+        CPU cpu = TestCpu.mockCpu();
+        CountDownLatch finishRunning = new CountDownLatch(1);
+        when(cpu.execute()).thenAnswer(call -> {
+            assertTrue(finishRunning.await(5, TimeUnit.SECONDS));
+            return CPU.RunState.STATE_STOPPED_BREAK;
+        });
         when(computer.getMemory()).thenReturn(Optional.of(memory));
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
-        when(editor.saveFile()).thenReturn(true);
-        when(editor.getCurrentFile()).thenReturn(Optional.of(file));
+        CompileAction action = newAction();
 
-        CompileAction action = new CompileAction(
-                computer, dialogs, editor, () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput,
-                titleUpdates::incrementAndGet
-        );
-        action.actionPerformed(null);
+        try (EmulationController execution = new EmulationController(cpu, TestCpu.context(cpu), memory, List.of())) {
+            try {
+                when(computer.getExecution()).thenReturn(Optional.of(execution));
+                assertEquals(CPU.RunState.STATE_RUNNING, execution.start().get(5, TimeUnit.SECONDS));
 
-        assertEquals("", log.getText());
-        assertEquals(1, titleUpdates.get());
-        verify(memory, never()).reset();
-        verify(compiler).compile(Path.of("program.asm"), Optional.empty());
-        verify(cpu).reset();
+                compileAndWait(action);
+
+                assertTrue(labels().contains("Compiled"));
+                assertEquals(1, titleUpdates.get());
+                assertEquals(CPU.RunState.STATE_RUNNING, execution.getRunState());
+                verify(compiler).compile(SOURCE, Optional.empty());
+                verify(memory, never()).reset();
+                verify(cpu, never()).reset();
+                verify(cpu, never()).reset(anyInt());
+            } finally {
+                finishRunning.countDown();
+            }
+        }
     }
 
     @Test
-    public void failedCompilationDoesNotResetMemoryOrCpu() {
-        Memory memory = mock(Memory.class);
-        CPU cpu = mockCpu();
-        List<CompilerListener> listeners = new ArrayList<>();
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-        when(computer.getMemory()).thenReturn(Optional.of(memory));
-        when(computer.getCPU()).thenReturn(Optional.of(cpu));
-        when(computer.getDebugger()).thenReturn(Optional.empty());
-        when(editor.saveFile()).thenReturn(true);
-        when(editor.getCurrentFile()).thenReturn(Optional.of(new File("program.asm")));
-        doAnswer(call -> { listeners.add(call.getArgument(0)); return null; }).when(compiler).addCompilerListener(any());
-        doAnswer(call -> {
-            CompilerMessage error = new CompilerMessage(CompilerMessage.Type.ERROR, "invalid", null);
-            List.copyOf(listeners).forEach(listener -> listener.onMessage(error));
-            return null;
-        }).when(compiler).compile(any(), any());
-        CompileAction action = new CompileAction(computer, dialogs, editor,
-                () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput, () -> {});
+    public void actionAppendsUnexpectedCompilationFailureToOutput() throws Exception {
+        doThrow(new IllegalStateException("compile failed")).when(compiler).compile(SOURCE, Optional.empty());
+        CompileAction action = newAction();
 
-        action.actionPerformed(null);
-
-        verify(compiler).compile(any(), any());
-        verify(memory, never()).reset();
-        verify(cpu, never()).reset();
-    }
-
-    @Test
-    public void actionAppendsCompilationFailureToOutput() throws Exception {
-        File file = new File("program.asm");
-
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-        when(computer.getMemory()).thenReturn(Optional.empty());
-        when(computer.getCPU()).thenReturn(Optional.empty());
-        when(editor.saveFile()).thenReturn(true);
-        when(editor.getCurrentFile()).thenReturn(Optional.of(file));
-        doThrow(new RuntimeException("compile failed")).when(compiler).compile(Path.of("program.asm"), Optional.empty());
-
-        CompileAction action = new CompileAction(
-                computer, dialogs, editor, () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput, () -> {}
-        );
-        action.actionPerformed(null);
-        flushEdt();
+        compileAndWait(action);
 
         assertTrue(labels().contains("Compilation failed"));
-        assertTrue(components(compilerOutput, JTextArea.class).get(0).getText().contains("ERROR  compile failed"));
+        assertTrue(outputText().contains("ERROR  compile failed"));
+        assertFalse(loadIsAvailable());
     }
 
-    private void compileWithMessages(CompilerMessage... messages) throws Exception {
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-        when(editor.saveFile()).thenReturn(true);
-        when(editor.getCurrentFile()).thenReturn(Optional.of(new File("program.asm")));
-        List<CompilerListener> listeners = new ArrayList<>();
-        doAnswer(call -> { listeners.add(call.getArgument(0)); return null; }).when(compiler).addCompilerListener(any());
-        doAnswer(call -> { listeners.remove(call.getArgument(0)); return null; }).when(compiler).removeCompilerListener(any());
-        doAnswer(call -> {
-            for (CompilerMessage message : messages) listeners.forEach(listener -> listener.onMessage(message));
-            return null;
-        }).when(compiler).compile(any(), any());
-        CompileAction action = new CompileAction(computer, dialogs, editor,
-                () -> CPU.RunState.STATE_STOPPED_BREAK, compilerOutput, () -> {});
-        SwingUtilities.invokeAndWait(() -> action.actionPerformed(null));
-        assertTrue(listeners.isEmpty());
+    private CompileAction newAction() throws Exception {
+        return onEdt(() -> new CompileAction(computer, dialogs, editor, compilerOutput, titleUpdates::incrementAndGet));
     }
 
-    private List<String> labels() {
-        List<String> labels = new ArrayList<>();
-        components(compilerOutput, JLabel.class).forEach(label -> labels.add(label.getText()));
-        return labels;
+    private void compileAndWait(CompileAction action) throws Exception {
+        CountDownLatch completed = new CountDownLatch(1);
+        PropertyChangeListener listener = enabledListener(completed);
+        try {
+            onEdt(() -> {
+                action.addPropertyChangeListener(listener);
+                action.actionPerformed(null);
+            });
+            assertTrue("Compile action did not complete", completed.await(5, TimeUnit.SECONDS));
+        } finally {
+            onEdt(() -> action.removePropertyChangeListener(listener));
+        }
+    }
+
+    private static PropertyChangeListener enabledListener(CountDownLatch completed) {
+        return change -> {
+            if ("enabled".equals(change.getPropertyName()) && Boolean.TRUE.equals(change.getNewValue())) {
+                completed.countDown();
+            }
+        };
+    }
+
+    private static CompiledProgram<?> program(int entryPoint, List<Artifact> artifacts) {
+        return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
+                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, artifacts);
+    }
+
+    private JButton loadButton() {
+        return components(compilerOutput, JButton.class).stream()
+                .filter(button -> "Load to memory".equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private boolean loadIsAvailable() throws Exception {
+        return onEdt(() -> loadButton().isVisible() && loadButton().isEnabled());
+    }
+
+    private List<String> labels() throws Exception {
+        return onEdt(() -> {
+            List<String> labels = new ArrayList<>();
+            components(compilerOutput, JLabel.class).forEach(label -> labels.add(label.getText()));
+            return labels;
+        });
+    }
+
+    private String outputText() throws Exception {
+        return onEdt(() -> components(compilerOutput, JTextArea.class).get(0).getText());
     }
 
     private static <T extends Component> List<T> components(Container parent, Class<T> type) {
@@ -256,9 +343,13 @@ public class CompileActionTest {
         return matches;
     }
 
-    private static void flushEdt() {
-        try { SwingUtilities.invokeAndWait(() -> {}); }
-        catch (Exception failure) { throw new AssertionError(failure); }
+    private static void onEdt(Runnable task) throws Exception {
+        SwingUtilities.invokeAndWait(task);
     }
 
+    private static <T> T onEdt(Callable<T> task) throws Exception {
+        FutureTask<T> result = new FutureTask<>(task);
+        SwingUtilities.invokeAndWait(result);
+        return result.get();
+    }
 }

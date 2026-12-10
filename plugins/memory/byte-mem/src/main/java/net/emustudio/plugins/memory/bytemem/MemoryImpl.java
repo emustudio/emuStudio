@@ -2,6 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem;
 
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import net.emustudio.emulib.plugin.AbstractPlugin;
@@ -9,6 +12,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -30,6 +34,8 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
 
     private final MemoryContextImpl context;
     private final boolean guiNotSupported;
+    private CompilerContext<ByteCode> compiler;
+    private CompilerContext.CompiledProgramListener<ByteCode> programListener;
     private MemoryGui gui;
 
     public MemoryImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
@@ -44,6 +50,11 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
 
     @Override
     public void destroy() {
+        if (compiler != null) {
+            compiler.removeCompiledProgramListener(programListener);
+            compiler = null;
+            programListener = null;
+        }
         if (this.gui != null) {
             gui.dispose();
             this.gui = null;
@@ -75,6 +86,43 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         loadImages();
         loadRomRanges();
         logMemoryMap();
+        connectCompiler();
+    }
+
+    private void connectCompiler() {
+        ContextPool pool = applicationApi.getContextPool();
+        CompilerContext<ByteCode> connectedCompiler;
+        try {
+            connectedCompiler = pool.getCompiler(pluginID, ByteCode.class);
+        } catch (ContextNotFoundException absent) {
+            return;
+        }
+        MemoryContext<?> destination = findLoadDestination(pool);
+        if (destination.getCellTypeClass() != Byte.class) {
+            LOGGER.warn("Cannot load compiled programs through non-byte memory {}", destination.getName());
+            return;
+        }
+        programListener = new CompilerContext.CompiledProgramListener<>() {
+            @Override
+            public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
+                return true;
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<ByteCode> program) {
+                MemoryImageLoader.load(program.getPayload(), destination);
+            }
+        };
+        compiler = connectedCompiler;
+        compiler.addCompiledProgramListener(programListener);
+    }
+
+    private MemoryContext<?> findLoadDestination(ContextPool pool) {
+        try {
+            return pool.get(pluginID, MemoryContext.class);
+        } catch (ContextNotFoundException absent) {
+            return context;
+        }
     }
 
     private void logMemoryMap() {
@@ -253,7 +301,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     private CPUContext findCPUContext() {
         try {
             return applicationApi.getContextPool().get(pluginID, CPUContext.class);
-        } catch (net.emustudio.emulib.application.ContextNotFoundException absent) {
+        } catch (ContextNotFoundException absent) {
             return null;
         }
     }

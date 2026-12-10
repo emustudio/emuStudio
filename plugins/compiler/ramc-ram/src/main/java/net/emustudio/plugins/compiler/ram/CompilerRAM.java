@@ -2,50 +2,52 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram;
 
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.ram.ast.Program;
-import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.programs.RamProgram;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
+import java.util.OptionalInt;
 
 @SuppressWarnings("unused")
 public class CompilerRAM extends AbstractCompiler {
-    private final static Logger LOGGER = LoggerFactory.getLogger(CompilerRAM.class);
     private static final List<FileType> SOURCE_FILE_TYPES = List.of(
             new FileType("Random Access Machine source", "ram")
     );
 
-    private RamMemoryContext memory;
+    private final AbstractCompilerContext<RamProgram> compilerContext;
 
     public CompilerRAM(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
-    }
-
-    @Override
-    public void initialize() {
-        Optional.ofNullable(applicationApi.getContextPool()).ifPresent(pool -> {
-            try {
-                memory = pool.get(pluginID, RamMemoryContext.class);
-            } catch (ContextNotFoundException e) {
-                LOGGER.warn("Memory is not available", e);
-            }
-        });
+        ContextPool pool = applicationApi.getContextPool();
+        if (pool == null) {
+            compilerContext = null;
+        } else {
+            compilerContext = new AbstractCompilerContext<>(RamProgram.class) {
+                @Override
+                public String getName() {
+                    return "Compiler program";
+                }
+            };
+            pool.register(pluginID, compilerContext, CompilerContext.class);
+        }
     }
 
     @Override
@@ -63,24 +65,16 @@ public class CompilerRAM extends AbstractCompiler {
 
         program.assignLabels();
         program.check();
-        program.saveToFile(outputPath);
+        RamProgram payload = program.toProgram();
+        payload.write(outputPath);
 
         info(String.format("Compile was successful.\n\tOutput: %s", outputPath));
 
-        if (memory != null) {
-            memory.clear();
-            program.loadIntoMemory(memory);
-            Optional.ofNullable(applicationApi.getAnnotations())
-                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
-            info("Compiled file was loaded into program memory.");
-        } else {
-            warning("Memory is not available");
+        if (compilerContext != null) {
+            publishProgram(compilerContext, new CompiledProgram<>(payload, OptionalInt.empty(), program.sourceAnnotations(pluginID),
+                    sourceTexts(), getSourcePositionColumnUnit(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "bram";
     }
 
     @Override
@@ -95,7 +89,7 @@ public class CompilerRAM extends AbstractCompiler {
 
     @Override
     public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("RAM binary program", getOutputExtension()));
+        return List.of(new FileType("RAM binary program", "bram"));
     }
 
     @Override

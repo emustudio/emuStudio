@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.e2e;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Test;
 
@@ -58,30 +59,26 @@ public class OutputFormatsTest extends AbstractCompilerTest {
                 Arrays.copyOfRange(file, 256, 265));
         assertArrayEquals(new byte[]{0x28, 0}, Arrays.copyOfRange(file, 265, file.length));
         assertFalse(Files.exists(source.resolveSibling("branches.rsx")));
-        assertEquals(Integer.valueOf(0x100), programLocation);
-        assertEquals(Byte.valueOf((byte) 0x18), memoryStub.read(0x100));
-        assertTrue(annotations.at(0x105).stream().anyMatch(entry -> "target".equals(entry.text)));
+        assertEquals(Integer.valueOf(0x100), programLocation());
+        assertEquals(Byte.valueOf((byte) 0x18), compiledBytes().get(0x100));
+        assertTrue(mappingsAt(0x105).stream().anyMatch(entry -> "target".equals(entry.text)));
     }
 
     @Test
-    public void eachFormatLoadsTheSamePhysicalBytesAndSourceMappings() throws Exception {
+    public void eachFormatPublishesTheSamePhysicalBytesAndSourceMappings() throws Exception {
         Path source = folder.newFile("program.asm").toPath();
         Files.writeString(source, "org 0100h\nentry: nop\nret\n");
 
         for (String extension : List.of("hex", "bin", "tap", "tzx", "rsx")) {
             Path output = source.resolveSibling("program." + extension);
-            programLocation = null;
-            memoryStub.write(0x100, (byte) 0xff);
-            memoryStub.write(0x101, (byte) 0xff);
-            annotations.replaceOwner(0, List.of());
 
             compiler.compile(source, Optional.of(output));
 
             assertTrue(extension, Files.isRegularFile(output));
-            assertEquals(Integer.valueOf(0x100), programLocation);
-            assertEquals(Byte.valueOf((byte) 0x00), memoryStub.read(0x100));
-            assertEquals(Byte.valueOf((byte) 0xc9), memoryStub.read(0x101));
-            assertTrue(annotations.at(0x100).stream().anyMatch(entry -> "entry".equals(entry.text)));
+            assertEquals(Integer.valueOf(0x100), programLocation());
+            assertEquals(Byte.valueOf((byte) 0x00), compiledBytes().get(0x100));
+            assertEquals(Byte.valueOf((byte) 0xc9), compiledBytes().get(0x101));
+            assertTrue(mappingsAt(0x100).stream().anyMatch(entry -> "entry".equals(entry.text)));
         }
     }
 
@@ -94,12 +91,12 @@ public class OutputFormatsTest extends AbstractCompilerTest {
         Files.write(output, original);
         List<String> errors = captureErrors();
 
-        compiler.compile(source, Optional.of(output));
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.of(output)));
 
         assertTrue(errors.toString(), errors.get(0).contains("contiguous program"));
         assertArrayEquals(original, Files.readAllBytes(output));
-        assertNull(programLocation);
-        assertTrue(annotations.all().isEmpty());
+        assertNull(programLocation());
+        assertTrue(mappings().isEmpty());
     }
 
     @Test
@@ -109,12 +106,12 @@ public class OutputFormatsTest extends AbstractCompilerTest {
         Path output = source.resolveSibling("displaced.rsx");
         List<String> errors = captureErrors();
 
-        compiler.compile(source, Optional.of(output));
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.of(output)));
 
         assertTrue(errors.toString(), errors.get(0).contains("matching assembly and load addresses"));
         assertFalse(Files.exists(output));
-        assertNull(programLocation);
-        assertTrue(annotations.all().isEmpty());
+        assertNull(programLocation());
+        assertTrue(mappings().isEmpty());
     }
 
     @Test
@@ -124,11 +121,11 @@ public class OutputFormatsTest extends AbstractCompilerTest {
         Path output = source.resolveSibling("nonlinear.rsx");
         List<String> errors = captureErrors();
 
-        compiler.compile(source, Optional.of(output));
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.of(output)));
 
         assertTrue(errors.toString(), errors.get(0).contains("cannot be represented by PRL"));
         assertFalse(Files.exists(output));
-        assertNull(programLocation);
+        assertNull(programLocation());
     }
 
     private List<String> captureErrors() {

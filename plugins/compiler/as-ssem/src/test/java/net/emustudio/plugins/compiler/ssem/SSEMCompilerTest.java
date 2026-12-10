@@ -2,25 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.cpu.testsuite.memory.MemoryStub;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import org.easymock.Capture;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -32,63 +33,48 @@ public class SSEMCompilerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
     private SSEMCompiler compiler;
-    private MemoryStub<Byte> memoryStub;
-    private final MemoryAnnotations annotations = new MemoryAnnotations();
-    private int errorCount;
+    private CompilerContext<ByteCode> compilerContext;
+    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
-    public void setUp() throws Exception {
-        memoryStub = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
-
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.getMemory(0, Byte.class)).andReturn(memoryStub).anyTimes();
+    public void setUp() {
+        Capture<CompilerContext<ByteCode>> registered = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(0L), capture(registered), eq(CompilerContext.class));
         replay(pool);
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
+        ApplicationApi applicationApi = createMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
-        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
 
-        errorCount = 0;
         compiler = new SSEMCompiler(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        compiler.addCompilerListener(compilerMessage -> {
-            if (compilerMessage.getType() == CompilerMessage.Type.ERROR) {
-                errorCount++;
-            }
-        });
-        compiler.initialize();
+        compilerContext = registered.getValue();
+        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
     }
 
-    private Path compile(String content) throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
+    private Path compile(String content) throws IOException {
+        Path sourceFile = Files.writeString(folder.newFile().toPath(), content);
+        Path outputFile = folder.newFile().toPath();
 
-        File outputFile = folder.newFile();
-        compiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
-        if (errorCount > 0) {
-            throw new Exception("Compilation failed with " + errorCount + " errors");
-        }
-        return sourceFile.toPath();
+        compiler.compile(sourceFile, Optional.of(outputFile));
+        return sourceFile;
+    }
+
+    private CompiledProgram<ByteCode> compiledProgram() {
+        return publishedProgram.orElseThrow();
     }
 
     private void assertProgram(int... bytes) {
-        Byte[] value = memoryStub.read(0, bytes.length);
+        ByteCode byteCode = compiledProgram().getPayload();
+        List<ByteBlock> blocks = byteCode.getBlocks();
         byte[] expected = new byte[bytes.length];
-        byte[] actual = new byte[value.length];
-        for (int i = 0; i < bytes.length; i++) {
-            expected[i] = (byte) bytes[i];
+        for (int offset = 0; offset < bytes.length; offset++) {
+            expected[offset] = (byte) bytes[offset];
         }
-        for (int i = 0; i < value.length; i++) {
-            actual[i] = value[i];
-        }
-
-        assertArrayEquals(
-                String.format(
-                        "Expected=%x, but was=%x",
-                        Numbers.readInt(Arrays.stream(bytes).boxed().toArray(Integer[]::new), Numbers.Strategy.BIG_ENDIAN),
-                        Numbers.readInt(value, Numbers.Strategy.BIG_ENDIAN)
-                ),
-                expected, actual
-        );
+        assertEquals(1, blocks.size());
+        assertEquals(0, blocks.get(0).getAddress());
+        byte[] actual = blocks.get(0).getData();
+        assertEquals(128, actual.length);
+        assertArrayEquals(expected, Arrays.copyOf(actual, bytes.length));
     }
 
     @Test
@@ -112,15 +98,19 @@ public class SSEMCompilerTest {
         Path source = compile("02 start\n01 NUM 5\n02   STP\n03 BNUM 10\n");
 
         assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
-        assertEquals(1, annotations.all().size());
-        MemoryAnnotations.Entry stop = annotations.at(8).get(0);
+        List<MemoryAnnotations.Entry> mappings = compiledProgram().getSourceMappings();
+        assertEquals(1, mappings.size());
+        MemoryAnnotations.Entry stop = mappings.get(0);
+        assertEquals(8, stop.start);
         assertEquals("source", stop.kind);
         assertEquals(SourceCodePosition.of(3, 5, source.toString()), stop.source);
 
         compile("00 STP");
 
-        assertTrue(annotations.at(8).isEmpty());
-        assertEquals(1, annotations.at(0).size());
+        List<MemoryAnnotations.Entry> nextMappings = compiledProgram().getSourceMappings();
+        assertEquals(1, nextMappings.size());
+        assertEquals(0, nextMappings.get(0).start);
+        assertEquals(8, mappings.get(0).start);
     }
 
     @Test
@@ -183,6 +173,8 @@ public class SSEMCompilerTest {
     @Test
     public void testStartLine() throws Exception {
         compile("02 start\n00 STP");
+
+        assertEquals(8, compiledProgram().getEntryPoint().orElseThrow());
         assertProgram(0, 0x7, 0, 0);
     }
 
@@ -242,41 +234,32 @@ public class SSEMCompilerTest {
     }
 
     @Test
-    public void testCompileWithoutMemory() throws Exception {
-        // Create compiler without memory
-        ApplicationApi noMemApi = createNiceMock(ApplicationApi.class);
-        expect(noMemApi.getContextPool()).andReturn(null).anyTimes();
-        replay(noMemApi);
+    public void standaloneCompilationKeepsTheEntryWordInTheArtifact() throws Exception {
+        SSEMCompiler standalone = new SSEMCompiler(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        Path source = Files.writeString(folder.newFile("program.ssem").toPath(), "02 start\n00 STP");
+        Path output = source.resolveSibling("explicit.bssem");
 
-        SSEMCompiler noMemCompiler = new SSEMCompiler(0L, noMemApi, PluginSettings.UNAVAILABLE);
-        noMemCompiler.initialize();
+        standalone.compile(source, Optional.of(output));
 
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), "00 STP\n".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
-        noMemCompiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
+        byte[] image = Files.readAllBytes(output);
+        assertEquals(132, image.length);
+        ByteBuffer words = ByteBuffer.wrap(image);
+        assertEquals(2, words.getInt());
+        assertEquals(0x00070000, words.getInt());
     }
 
     @Test
-    public void testCompileWithDefaultOutputPath() throws Exception {
-        File sourceFile = folder.newFile("test.ssem");
-        Files.write(sourceFile.toPath(), "00 STP\n".getBytes(), StandardOpenOption.WRITE);
-        compiler.compile(sourceFile.toPath(), Optional.empty());
-    }
+    public void defaultOutputIsPublishedWithTheSsemFormat() throws Exception {
+        Path source = Files.writeString(folder.newFile("program.ssem").toPath(), "00 STP\n");
 
-    @Test
-    public void testInitializeWithContextNotFoundException() throws Exception {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.getMemory(0, Byte.class))
-                .andThrow(new ContextNotFoundException("Memory not found"))
-                .anyTimes();
-        replay(pool);
-        ApplicationApi appApi = createNiceMock(ApplicationApi.class);
-        expect(appApi.getContextPool()).andReturn(pool).anyTimes();
-        replay(appApi);
+        compiler.compile(source, Optional.empty());
 
-        SSEMCompiler noCtxCompiler = new SSEMCompiler(0L, appApi, PluginSettings.UNAVAILABLE);
-        // Should not throw - just logs a warning
-        noCtxCompiler.initialize();
+        CompiledProgram<ByteCode> program = compiledProgram();
+        assertTrue(program.getEntryPoint().isEmpty());
+        List<Artifact> artifacts = program.getArtifacts();
+        assertEquals(1, artifacts.size());
+        assertEquals(source.resolveSibling("program.bssem"), artifacts.get(0).getPath());
+        assertEquals(List.of("bssem"), artifacts.get(0).getFormat().getExtensions());
+        assertTrue(Files.isRegularFile(artifacts.get(0).getPath()));
     }
 }
