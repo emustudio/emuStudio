@@ -68,7 +68,7 @@ public final class SourceAddressMap {
             // Stamp before reading, so a write racing this check always changes the stamp.
             FileStamp stamp = FileStamp.of(input.path);
             if (!Files.readString(input.path).equals(input.text))
-                throw new IOException("Source changed during compilation: " + input.path);
+                throw new IOException("Source changed since compilation: " + input.path);
             result.sources.put(input.path, new Source(input, stamp));
         }
         result.cachedProjection = result.project(true);
@@ -107,7 +107,7 @@ public final class SourceAddressMap {
         for (MemoryAnnotations.Entry annotation : mapped) {
             Path path = SourceInputs.normalize(Path.of(annotation.source.fileName));
             if (strict && !sources.containsKey(path))
-                throw new IOException("Source was not captured before compilation: " + path);
+                throw new IOException("Source was not captured during compilation: " + path);
         }
         return mapped;
     }

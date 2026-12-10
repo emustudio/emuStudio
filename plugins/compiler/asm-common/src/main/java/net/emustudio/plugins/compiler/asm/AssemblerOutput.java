@@ -3,11 +3,14 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 
@@ -19,8 +22,8 @@ public final class AssemblerOutput {
     private AssemblerOutput() {
     }
 
-    public static void write(Path source, Path path, ProgramImage image, PluginSettings settings,
-                             List<SaveRequest> saves, Set<Path> inputs) throws IOException {
+    public static List<Artifact> write(Path source, Path path, ProgramImage image, PluginSettings settings,
+                                       List<SaveRequest> saves, Set<Path> inputs) throws IOException {
         OutputFormat format = OutputFormat.forPath(path);
         List<SourceExports.Export> exports = SourceExports.prepare(source, path, image, saves, inputs);
         if (format == OutputFormat.HEX) {
@@ -28,7 +31,13 @@ public final class AssemblerOutput {
         } else {
             Files.write(path, encode(path, format, image, settings));
         }
-        exports.forEach(export -> export.write(image));
+        Map<Path, Artifact> artifacts = new LinkedHashMap<>();
+        artifacts.put(path, new Artifact(path, format.fileType));
+        for (SourceExports.Export export : exports) {
+            Artifact artifact = export.write(image);
+            artifacts.putIfAbsent(artifact.getPath(), artifact);
+        }
+        return List.copyOf(artifacts.values());
     }
 
     private static byte[] encode(Path path, OutputFormat format, ProgramImage image, PluginSettings settings) {

@@ -42,27 +42,10 @@ public class MemoryImplTest {
     }
 
     @Test
-    public void testMemoryContextIsRegisteredInContextPool() throws Exception {
-        ContextPool contextPool = createMock(ContextPool.class);
-        contextPool.register(eq(0L), anyObject(), same(MemoryContext.class));
-        expectLastCall().once();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        new MemoryImpl(0L, applicationApi, PluginSettings.UNAVAILABLE);
-
-        verify(contextPool);
-    }
-
-    @Test
     public void testRegisteredContextSizeIsNumberOfCells() {
         Capture<MemoryContext> context = newCapture();
         ContextPool contextPool = createMock(ContextPool.class);
         contextPool.register(eq(0L), capture(context), same(MemoryContext.class));
-        expectLastCall().once();
         replay(contextPool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);

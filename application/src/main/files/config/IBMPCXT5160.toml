@@ -30,7 +30,7 @@ name = "IBM PC/XT (5160)"
         frequency_khz = 4773
 
 [[DEVICE]]
-    schemaPoint = "140,500"
+    schemaPoint = "160,500"
     path = "pc-pic.jar"
     name = "pc-pic"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
@@ -144,7 +144,7 @@ name = "IBM PC/XT (5160)"
         enabled278 = true
 
 [[DEVICE]]
-    schemaPoint = "440,630"
+    schemaPoint = "370,630"
     path = "pc-serial.jar"
     name = "pc-serial-com1"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
@@ -156,7 +156,7 @@ name = "IBM PC/XT (5160)"
         mode = "TERMINAL"
 
 [[DEVICE]]
-    schemaPoint = "710,630"
+    schemaPoint = "700,630"
     path = "pc-serial.jar"
     name = "pc-serial-com2"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
@@ -168,7 +168,7 @@ name = "IBM PC/XT (5160)"
         mode = "TERMINAL"
 
 [[DEVICE]]
-    schemaPoint = "440,760"
+    schemaPoint = "535,630"
     path = "vt100-terminal.jar"
     name = "vt100-com1"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
@@ -180,7 +180,7 @@ name = "IBM PC/XT (5160)"
         outputFileName = ""
 
 [[DEVICE]]
-    schemaPoint = "710,760"
+    schemaPoint = "865,630"
     path = "vt100-terminal.jar"
     name = "vt100-com2"
     id = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
@@ -199,14 +199,14 @@ name = "IBM PC/XT (5160)"
 
 [[connections]]
     bidirectional = false
-    from = "550e350c-37da-4c94-98ae-f39c70eedb6f"
-    to = "b328217a-a415-4967-853b-57adf1bfab9b"
+    from = "b328217a-a415-4967-853b-57adf1bfab9b"
+    to = "550e350c-37da-4c94-98ae-f39c70eedb6f"
     points = []
 
 [[connections]]
-    bidirectional = true
-    from = "b328217a-a415-4967-853b-57adf1bfab9b"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    bidirectional = false
+    from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+    to = "b328217a-a415-4967-853b-57adf1bfab9b"
     points = []
 
 [[connections]]
@@ -219,7 +219,7 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["40,500", "40,280", "390,280"]
+    points = ["75,500", "75,296", "422,296"]
 
 [[connections]]
     bidirectional = true
@@ -243,7 +243,7 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["270,310", "420,310"]
+    points = ["270,310", "440,310"]
 
 [[connections]]
     bidirectional = true
@@ -273,7 +273,7 @@ name = "IBM PC/XT (5160)"
     bidirectional = true
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    points = ["140,440", "270,440"]
+    points = ["160,440", "270,440"]
 
 [[connections]]
     bidirectional = true
@@ -285,37 +285,37 @@ name = "IBM PC/XT (5160)"
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["185,550", "440,550"]
+    points = ["180,690", "60,690", "60,283", "409,283"]
 
 [[connections]]
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+    points = ["370,720", "40,720", "40,270", "397,270"]
 
 [[connections]]
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
     to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["710,550", "480,550"]
+    points = ["700,750", "20,750", "20,257", "385,257"]
 
 [[connections]]
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = []
+    points = ["180,580", "120,580"]
 
 [[connections]]
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = ["480,585", "160,585"]
+    points = ["370,565", "155,565"]
 
 [[connections]]
     bidirectional = false
     from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
     to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = ["745,595", "160,595"]
+    points = ["700,550", "190,550"]
 
 [[connections]]
     bidirectional = true

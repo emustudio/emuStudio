@@ -3,6 +3,7 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.After;
 import org.junit.Before;
@@ -64,6 +65,60 @@ public class ComputerConfigTest {
         SchemaPoint newSchemaPoint = SchemaPoint.of(20, 30);
         cpu.setSchemaPoint(newSchemaPoint);
         assertEquals(cpu.getSchemaPoint(), newSchemaPoint);
+    }
+
+    @Test
+    public void openingSavedPcXtReversesCompilerAndBoardConnections() throws IOException {
+        var bend = SchemaPoint.of(30, 40);
+        config.setCompiler(plugin("compiler", PLUGIN_TYPE.COMPILER, "as-8086.jar"));
+        config.setMemory(plugin("memory", PLUGIN_TYPE.MEMORY, "byte-mem.jar"));
+        config.setDevices(List.of(plugin("board", PLUGIN_TYPE.DEVICE, "ibm-xt-board.jar")));
+        config.setConnections(List.of(
+                PluginConnection.create("compiler", "memory", false, List.of()),
+                PluginConnection.create("memory", "board", true, List.of(bend))));
+        String original = Files.readString(config.getPath());
+
+        try (ComputerConfig opened = ComputerConfig.load(config.getPath())) {
+            List<PluginConnection> connections = opened.getConnections();
+            assertConnection(connections.get(0), "memory", "compiler", false, List.of());
+            assertConnection(connections.get(1), "board", "memory", false, List.of(bend));
+            assertEquals(original, Files.readString(config.getPath()));
+            opened.setConnections(connections);
+        }
+        try (FileConfig saved = FileConfig.of(config.getPath())) {
+            saved.load();
+            List<Config> connections = saved.get("connections");
+            assertEquals("memory", connections.get(0).get("from"));
+        }
+    }
+
+    @Test
+    public void openingSavedSpectrumForAutomationRoutesLoadingThroughTheBus() throws IOException {
+        config.setCompiler(plugin("compiler", PLUGIN_TYPE.COMPILER, "as-z80.jar"));
+        config.setMemory(plugin("memory", PLUGIN_TYPE.MEMORY, "byte-mem.jar"));
+        config.setDevices(List.of(plugin("bus", PLUGIN_TYPE.DEVICE, "zxspectrum-bus.jar")));
+        config.setConnections(List.of(
+                PluginConnection.create("compiler", "bus", false, List.of(SchemaPoint.of(30, 40))),
+                PluginConnection.create("memory", "bus", true, List.of())));
+        String original = Files.readString(config.getPath());
+
+        try (ComputerConfig opened = ComputerConfig.loadForAutomation(config.getPath())) {
+            assertConnection(opened.getConnections().get(0), "memory", "compiler", false, List.of());
+            assertConnection(opened.getConnections().get(1), "memory", "bus", true, List.of());
+        }
+        assertEquals(original, Files.readString(config.getPath()));
+    }
+
+    private static PluginConfig plugin(String id, PLUGIN_TYPE type, String file) {
+        return PluginConfig.create(id, type, id, file, SchemaPoint.of(0, 0), Config.inMemory());
+    }
+
+    private static void assertConnection(PluginConnection connection, String from, String to, boolean bidirectional,
+                                         List<SchemaPoint> points) {
+        assertEquals(from, connection.getFromPluginId());
+        assertEquals(to, connection.getToPluginId());
+        assertEquals(bidirectional, connection.isBidirectional());
+        assertEquals(points, connection.getSchemaPoints());
     }
 
     @Test

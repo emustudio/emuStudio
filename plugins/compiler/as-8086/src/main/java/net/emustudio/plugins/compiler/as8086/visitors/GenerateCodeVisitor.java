@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 /**
  * Lays out and emits a flat 16-bit program. The layout walk records label addresses using the
@@ -52,10 +53,13 @@ public final class GenerateCodeVisitor extends NodeVisitor {
 
     /**
      * Returns the entry specified by {@code END}, or the lowest emitted address.
-     * @return the entry address, with zero used for an empty image without an explicit entry
+     * @return the entry address if specified or emitted
      */
-    public int programLocation() {
-        return entry == null ? hex.findProgramLocation() : entry;
+    public OptionalInt programLocation() {
+        if (entry != null) {
+            return OptionalInt.of(entry);
+        }
+        return hex.getCode().isEmpty() ? OptionalInt.empty() : OptionalInt.of(hex.findProgramLocation());
     }
 
     /**

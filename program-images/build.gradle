@@ -1,0 +1,12 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+plugins {
+  id 'java'
+}
+
+dependencies {
+  implementation libs.emuLib
+}
+
+apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

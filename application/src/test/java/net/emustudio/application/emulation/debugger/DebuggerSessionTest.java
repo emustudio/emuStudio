@@ -5,6 +5,7 @@ package net.emustudio.application.emulation.debugger;
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.io.IoUtils;
 import com.electronwill.nightconfig.core.io.WritingException;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -14,7 +15,10 @@ import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import org.junit.Rule;
 import org.junit.Test;
@@ -23,10 +27,12 @@ import org.junit.rules.TemporaryFolder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -363,46 +369,67 @@ public class DebuggerSessionTest {
     }
 
     @Test
-    public void compilationWithoutWritesPreservesMemoryRevision() throws Exception {
+    public void loadingWithoutAnEntryPointStartsAtZeroAndPreservesUserAnnotations() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            long before = session.memoryRevision();
+        CompiledProgram<?> program = byteProgramWithoutEntryPoint();
+        Compiler compiler = mock(Compiler.class);
+        MemoryAnnotations.Entry userNote = new MemoryAnnotations.Entry(5, 0, 1, 2, "note", "user note", null);
+        try (DebuggerSession session = machine.session(null, true, compiler);
+             EmulationController machineExecution = machine.execution) {
+            session.annotationEngine.put(userNote);
 
-            machineExecution.compile(() -> {}).join();
+            EmulationController.LoadOutcome outcome = machineExecution.loadProgram(program, null).join();
 
-            assertEquals(before, session.memoryRevision());
+            assertEquals(EmulationController.LoadOutcome.LOADED, outcome);
+            verify(machine.cpu).reset(0);
+            assertSame(userNote, session.annotationEngine.get(5, 0));
         }
     }
 
     @Test
-    public void compilationWritesInvalidateMemoryRevision() throws Exception {
+    public void loadingInvalidatesCapturedMemoryRevision() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
+        CompiledProgram<?> program = byteProgramWithoutEntryPoint();
+        Compiler compiler = mock(Compiler.class);
+        doAnswer(call -> {
+            machine.memoryChanged(1);
+            return null;
+        }).when(compiler).loadProgram(program);
+        try (DebuggerSession session = machine.session(null, true, compiler);
+             EmulationController machineExecution = machine.execution) {
             long before = session.memoryRevision();
 
-            machineExecution.compile(() -> machine.memoryChanged(1)).join();
+            machineExecution.loadProgram(program, null).join();
 
             assertTrue(session.memoryRevision() > before);
         }
     }
 
     @Test
-    public void compilationRestoresDisabledNotificationsAfterFailure() throws Exception {
+    public void failedMemoryLoadLeavesTheCpuUnresetAndAllowsRetry() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
-        when(machine.memory.areMemoryNotificationsEnabled()).thenReturn(false);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            IllegalStateException failure = new IllegalStateException("compile failed");
+        CompiledProgram<?> program = byteProgramWithoutEntryPoint();
+        IllegalStateException failure = new IllegalStateException("load failed");
+        Compiler compiler = mock(Compiler.class);
+        doThrow(failure).doNothing().when(compiler).loadProgram(program);
+        try (DebuggerSession session = machine.session(null, true, compiler);
+             EmulationController machineExecution = machine.execution) {
+            CompletionException result = assertThrows(CompletionException.class,
+                    () -> machineExecution.loadProgram(program, null).join());
 
-            assertSame(failure, assertThrows(IllegalStateException.class,
-                    () -> session.runCompilation(() -> { throw failure; }, null)));
+            assertSame(failure, result.getCause());
+            verify(machine.cpu, never()).reset(anyInt());
 
-            org.mockito.InOrder notifications = inOrder(machine.memory);
-            notifications.verify(machine.memory).setMemoryNotificationsEnabled(true);
-            notifications.verify(machine.memory).setMemoryNotificationsEnabled(false);
+            EmulationController.LoadOutcome retried = machineExecution.loadProgram(program, null).join();
+
+            assertEquals(EmulationController.LoadOutcome.LOADED, retried);
+            verify(machine.cpu).reset(0);
         }
+    }
+
+    private static CompiledProgram<?> byteProgramWithoutEntryPoint() {
+        return new CompiledProgram<>(new ByteCode(1, new byte[] {0x07}), OptionalInt.empty(), List.of(),
+                Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
     }
 
     @Test

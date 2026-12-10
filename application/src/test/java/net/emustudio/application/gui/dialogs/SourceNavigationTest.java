@@ -17,6 +17,8 @@ import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
@@ -24,6 +26,7 @@ import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.junit.Rule;
 import org.junit.Test;
@@ -35,11 +38,14 @@ import javax.swing.event.PopupMenuEvent;
 import java.awt.BorderLayout;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
+import java.beans.PropertyChangeListener;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
@@ -57,7 +63,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void clearingSessionMappingsAlsoClearsNavigationAndCompiledLabels() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             assertTrue(f.session.sourceMappings().isPresent());
             assertEquals("first", onEdt(() -> f.table.getValueAt(0, 0)));
 
@@ -77,7 +83,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void compilerLabelsAppearInFirstColumnAndDisappearWhenSourceChanges() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             JTabbedPane tabs = findComponent(f.debugger, JTabbedPane.class, pane -> true);
             assertEquals(-1, onEdt(() -> tabs.indexOfTab("Symbols")).intValue());
@@ -104,7 +110,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void replacingMemoryLayoutRejectsOldSourceNavigationInBothDirections() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
@@ -124,7 +130,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void sourceNavigationRejectsCapturedMappingAfterMemoryMutation() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             assertTrue(f.session.sourceAt(2).isPresent());
 
             f.session.runMutation(() -> {});
@@ -135,15 +141,18 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
-    public void failedCompilationPreservesCapturedSourceMapping() throws Exception {
+    public void failedBuildWithdrawsTheLoadActionAndKeepsTheLoadedSourceMapping() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
-            assertTrue(f.session.sourceAt(2).isPresent());
+            f.loadBuild();
+            SourceAddressMap loadedSources = f.session.sourceMappings().orElseThrow();
+            f.publishWhenCompiled(f.build());
+            f.compileInEditor();
+            assertTrue(onEdt(() -> f.loadButton().isVisible()));
 
-            var previous = f.session.sourceMappings().orElseThrow();
-            f.compile(true);
+            f.failBuildInEditor();
 
-            assertSame(previous, f.session.sourceMappings().orElseThrow());
+            assertFalse(onEdt(() -> f.loadButton().isVisible()));
+            assertSame(loadedSources, f.session.sourceMappings().orElseThrow());
             assertTrue(f.session.sourceAt(2).isPresent());
         }
     }
@@ -151,29 +160,31 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void cpuResetFailureDoesNotPublishCompilerAnnotations() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
+            MemoryAnnotations.Entry loadedAnnotation = f.annotations.get(7, 1);
             IllegalStateException failure = new IllegalStateException("CPU reset failed");
-            doThrow(failure).when(f.cpu).reset();
+            doThrow(failure).when(f.cpu).reset(0);
 
             CompletionException result = assertThrows(CompletionException.class,
-                    () -> f.execution.compileSource(f::publishCompilation).join());
+                    () -> f.load(f.build()).join());
 
             assertSame(failure, result.getCause());
-            assertTrue(f.session.sourceMappings().isEmpty());
+            assertSame(loadedAnnotation, f.annotations.get(7, 1));
             assertTrue(f.session.sourceAt(2).isEmpty());
         }
     }
 
     @Test(timeout = 10000)
-    public void stepBeforeQueuedSwingUpdatesKeepsCompiledSourceMappings() throws Exception {
+    public void stepBeforeQueuedSwingUpdatesKeepsLoadedSourceMappings() throws Exception {
         try (Fixture f = new Fixture()) {
+            CompiledProgram<?> program = f.build();
+            when(f.cpu.step()).thenReturn(CPU.RunState.STATE_STOPPED_BREAK);
+
             onEdt(() -> {
-                when(f.cpu.step()).thenReturn(CPU.RunState.STATE_STOPPED_BREAK);
-                f.execution.compileSource(f::publishCompilation).join();
+                f.load(program).join();
                 f.execution.step().join();
 
-                assertTrue("Compilation must publish mappings before a later step can overtake them",
-                        f.session.sourceAt(2).isPresent());
+                assertTrue(f.session.sourceAt(2).isPresent());
                 return null;
             });
             f.sourceLine(2);
@@ -182,41 +193,48 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
-    public void runBeforeQueuedSwingUpdatesKeepsCompiledSourceMappings() throws Exception {
+    public void runBeforeQueuedSwingUpdatesKeepsLoadedSourceMappings() throws Exception {
         try (Fixture f = new Fixture()) {
+            CompiledProgram<?> program = f.build();
+
             runOnEdt(() -> {
-                f.execution.compileSource(f::publishCompilation).join();
+                f.load(program).join();
                 f.execution.start().join();
 
-                assertTrue("Compilation must publish mappings before Run can overtake them",
-                        f.session.sourceAt(2).isPresent());
+                assertTrue(f.session.sourceAt(2).isPresent());
             });
             f.execution.pause().join();
         }
     }
 
     @Test(timeout = 10000)
-    public void memoryMutationBeforeMappingCaptureRejectsStaleCompilation() throws Exception {
+    public void loadFromCompilerOutputUsesTheOfferedBuildWithoutItsFile() throws Exception {
         try (Fixture f = new Fixture()) {
-            when(f.memory.areMemoryNotificationsEnabled()).thenReturn(false);
-            doAnswer(call -> {
-                f.session.runMutation(() -> {});
-                return null;
-            }).when(f.memory).setMemoryNotificationsEnabled(false);
+            CompiledProgram<?> program = f.build();
+            Path artifact = program.getArtifacts().get(0).getPath();
+            Files.writeString(artifact, "original artifact");
+            f.publishWhenCompiled(program);
+            f.running(true);
 
-            f.compile(false);
+            f.compileInEditor();
 
+            assertTrue(onEdt(() -> f.loadButton().isEnabled()));
+            assertNull(f.loadedBuild.get());
+            verify(f.cpu, never()).reset(anyInt());
             assertTrue(f.session.sourceMappings().isEmpty());
-            runOnEdt(() -> { f.debugger.showInstructions(); f.table.setRowSelectionInterval(0, 0); });
-            f.sourceLine(2);
-            assertEquals(0, onEdt(f.table::getSelectedRow).intValue());
+
+            Files.delete(artifact);
+            f.loadFromCompilerOutput();
+
+            assertSame(program, f.loadedBuild.get());
+            assertTrue(f.session.sourceAt(2).isPresent());
         }
     }
 
     @Test(timeout = 10000)
     public void editsWhileRunningStillExposeStaleSourcesWithoutMovingInspection() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             f.running(true);
@@ -232,14 +250,14 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void staleSourcesStopAutomaticFollowing() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             runOnEdt(() -> f.pane.insert("; edited\n", 0));
             f.sourceLine(3);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
             runOnEdt(() -> { f.pane.setText(f.text); assertTrue(f.editor.saveFile()); });
-            f.compile(false);
+            f.loadBuild();
             f.sourceLine(2);
             verify(f.cpu, never()).setInstructionLocation(anyInt());
         }
@@ -248,7 +266,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void sourceAndInstructionListingStaySynchronized() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
@@ -267,7 +285,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void sourceLinesFollowAddresses() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(3);
             assertEquals(2, onEdt(f.table::getSelectedRow).intValue());
@@ -282,7 +300,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void instructionSelectionSurvivesViewSwitchAndRowCountRefresh() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(3);
             runOnEdt(f.debugger::showInstructions);
@@ -298,7 +316,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void genericInstructionsFollowPcDuringStepping() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(3);
             clearInvocations(f.original);
@@ -311,33 +329,20 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
-    public void workerCompilationMapsTheFileSelectedWhenCompileWasPressed() throws Exception {
+    public void loadingMapsTheSourceSelectedWhenCompileWasPressed() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.session.clearSourceMappings();
             Path otherSource = files.newFile("other.asm").toPath();
             Files.writeString(otherSource, f.text);
-            VirtualComputer computer = mock(VirtualComputer.class);
-            when(computer.getCompiler()).thenReturn(Optional.of(f.compiler));
-            when(computer.getExecution()).thenReturn(Optional.of(f.execution));
+            CompiledProgram<?> buildFromFirstEditor = f.build();
             doAnswer(call -> {
                 runOnEdt(() -> assertTrue(f.editor.openFile(otherSource)));
-                f.publishCompilation();
+                f.publishedBuild.set(buildFromFirstEditor);
                 return null;
             }).when(f.compiler).compile(eq(f.path), eq(Optional.empty()));
 
-            CountDownLatch compiled = new CountDownLatch(1);
-            runOnEdt(() -> {
-                f.compileAction = new CompileAction(computer, mock(Dialogs.class), f.editor,
-                        () -> CPU.RunState.STATE_STOPPED_BREAK,
-                        new CompilerOutputPanel(new EmuStudioGui(), f.editor::setPosition), () -> {});
-                f.compileAction.setCompilationFinished(f.navigation::compilationFinished);
-                f.compileAction.addPropertyChangeListener(event -> {
-                    if ("enabled".equals(event.getPropertyName()) && f.compileAction.isEnabled()) compiled.countDown();
-                });
-                f.compileAction.actionPerformed(null);
-            });
+            f.compileInEditor();
+            f.loadFromCompilerOutput();
 
-            assertTrue(compiled.await(2, TimeUnit.SECONDS));
             runOnEdt(() -> {
                 f.debugger.showInstructions();
                 JPopupMenu popup = f.table.getComponentPopupMenu();
@@ -360,7 +365,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void explicitSourceJumpsRejectUnsavedEditorChanges() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             VirtualComputer computer = mock(VirtualComputer.class);
             when(computer.getDebugger()).thenReturn(Optional.of(f.session));
             when(computer.getCPU()).thenReturn(Optional.of(f.cpu));
@@ -410,27 +415,28 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
-    public void workerCompilationPublishesSourcesAfterCpuResetAndBeforeCommandCompletion() throws Exception {
+    public void loadPublishesSourcesAfterCpuResetAndBeforeCommandCompletion() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             CountDownLatch resetting = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             doAnswer(call -> {
                 resetting.countDown();
                 assertTrue(release.await(2, TimeUnit.SECONDS));
                 return null;
-            }).when(f.cpu).reset();
-            CompletableFuture<CPU.RunState> compilation = f.execution.compileSource(f::publishCompilation);
+            }).when(f.cpu).reset(0);
+            CompiledProgram<?> program = f.build();
+
+            CompletableFuture<EmulationController.LoadOutcome> loading = f.load(program);
             try {
                 assertTrue(resetting.await(2, TimeUnit.SECONDS));
-                assertTrue(f.session.sourceMappings().isEmpty());
                 assertTrue(f.session.sourceAt(2).isEmpty());
-                assertFalse(compilation.isDone());
+                assertFalse(loading.isDone());
             } finally { release.countDown(); }
 
-            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, compilation.get(2, TimeUnit.SECONDS));
+            assertEquals(EmulationController.LoadOutcome.LOADED, loading.get(2, TimeUnit.SECONDS));
             assertTrue(f.session.sourceAt(2).isPresent());
-            runOnEdt(f.navigation::compilationFinished);
+            runOnEdt(f.navigation::programLoaded);
             f.sourceLine(2);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
             assertEquals("second", onEdt(() -> f.table.getValueAt(1, 0)));
@@ -440,7 +446,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void failedCompilationPreservesMappingsWhileDirtyEditsAndRunningCpuBlockNavigation() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
@@ -453,10 +459,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
             runOnEdt(() -> f.pane.setText(f.text));
             runOnEdt(() -> assertTrue(f.editor.saveFile()));
             f.sourceLine(2);
-            f.compile(true);
+            f.failBuildInEditor();
             f.sourceLine(3);
             assertEquals(2, onEdt(f.table::getSelectedRow).intValue());
-            f.compile(false);
+            f.loadBuild();
             f.sourceLine(2);
             f.running(true);
             f.sourceLine(3);
@@ -468,7 +474,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Test(timeout = 10000)
     public void savedExternalEditsCannotHideBehindAnUnchangedOpenBuffer() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             Files.writeString(f.path, "; externally saved\n" + f.text);
@@ -487,17 +493,15 @@ public class SourceNavigationTest extends AbstractSwingTest {
             String nestedText = "nop\n";
             Files.writeString(include, includeText);
             Files.writeString(nested, nestedText);
-            f.execution.compileSource(() -> {
-                f.sourceRead(f.path, f.text);
-                f.sourceRead(include, includeText);
-                f.sourceRead(nested, nestedText);
-                f.annotations.replaceOwner(7, List.of(
-                        new MemoryAnnotations.Entry(7, 0, 0, 1, "source", "",
-                                SourceCodePosition.of(1, 7, f.path.toString())),
-                        new MemoryAnnotations.Entry(7, 1, 2, 3, "source", "",
-                                SourceCodePosition.of(1, 0, nested.toString()))));
-            }).join();
-            runOnEdt(f.navigation::compilationFinished);
+            CompiledProgram<?> program = f.build(Map.of(f.path, f.text, include, includeText, nested, nestedText), List.of(
+                    new MemoryAnnotations.Entry(7, 0, 0, 1, "source", "",
+                            SourceCodePosition.of(1, 7, f.path.toString())),
+                    new MemoryAnnotations.Entry(7, 1, 2, 3, "source", "",
+                            SourceCodePosition.of(1, 0, nested.toString()))));
+
+            f.load(program).join();
+            runOnEdt(f.navigation::programLoaded);
+
             SourceAddressMap snapshot = f.session.sourceMappings().orElseThrow();
             assertEquals(Set.of(f.path, include, nested), snapshot.sourceFiles());
             assertTrue(snapshot.inputsUnchanged());
@@ -532,37 +536,44 @@ public class SourceNavigationTest extends AbstractSwingTest {
     }
 
     @Test(timeout = 10000)
-    public void conflictingCompilerReadsInvalidatePreviousMappings() throws Exception {
+    public void editedIncludeDisablesSourceSteppingButStillLoadsTheProgram() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
-            assertTrue(f.session.sourceAt(2).isPresent());
+            Path include = Files.writeString(f.path.resolveSibling("body.inc"), "nop\n");
+            CompiledProgram<?> program = f.build(Map.of(f.path, f.text, include, "nop\n"), List.of(
+                    new MemoryAnnotations.Entry(7, 0, 2, 3, "source", "",
+                            SourceCodePosition.of(1, 0, include.toString()))));
+            Files.writeString(include, "hlt\n");
+            when(f.cpu.step()).thenReturn(CPU.RunState.STATE_STOPPED_BREAK);
 
-            f.execution.compileSource(() -> {
-                f.sourceRead(f.path, f.text);
-                f.sourceRead(f.path, "; changed between reads\n" + f.text);
-            }).join();
+            EmulationController.LoadOutcome outcome = f.load(program).join();
+            CPU.RunState step = f.execution.step().join();
 
-            assertTrue(f.compilerListeners.isEmpty());
+            assertEquals(EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE, outcome);
+            assertSame(program, f.loadedBuild.get());
             assertTrue(f.session.sourceMappings().isEmpty());
             assertTrue(f.session.sourceAt(2).isEmpty());
+            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, step);
         }
     }
 
     @Test(timeout = 10000)
     public void changesDuringCompilationNeverBindNewSourceToOldAddresses() throws Exception {
         try (Fixture f = new Fixture()) {
-            f.compile(false);
+            f.loadBuild();
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(2);
             String changed = "third: nop\nfirst: nop\nsecond: nop\n";
-            f.compile(false, () -> {
-                try {
-                    Files.writeString(f.path, changed);
-                } catch (java.io.IOException failure) {
-                    throw new java.io.UncheckedIOException(failure);
-                }
+            doAnswer(call -> {
+                CompiledProgram<?> previousSources = f.build();
+                Files.writeString(f.path, changed);
                 runOnEdt(() -> f.pane.setText(changed));
-            });
+                f.publishedBuild.set(previousSources);
+                return null;
+            }).when(f.compiler).compile(eq(f.path), eq(Optional.empty()));
+
+            f.compileInEditor();
+            f.loadFromCompilerOutput();
+
             assertTrue(f.session.sourceAt(2).isEmpty());
             f.sourceLine(3);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
@@ -573,7 +584,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
     public void closingSourceNavigationDetachesSelectionListener() throws Exception {
         try (Fixture f = new Fixture()) {
             f.bank.set(1);
-            f.compile(false); // Fixture resets selected CPU bank before queued UI work.
+            f.loadBuild(); // The fixture loader selects bank zero before queued UI work.
             runOnEdt(f.debugger::showInstructions);
             f.sourceLine(3);
             assertEquals(2, onEdt(f.table::getSelectedRow).intValue());
@@ -589,7 +600,6 @@ public class SourceNavigationTest extends AbstractSwingTest {
         final Path path;
         final CPU cpu = mockCpu();
         final Compiler compiler = mock(Compiler.class);
-        final List<CompilerListener> compilerListeners = new ArrayList<>();
         final MemoryContext<Byte> memory;
         final MemoryAnnotations annotations = new MemoryAnnotations();
         final AtomicInteger bank = new AtomicInteger();
@@ -602,7 +612,11 @@ public class SourceNavigationTest extends AbstractSwingTest {
         final SourceNavigation navigation;
         final DebugTableModel original;
         final AtomicReference<SourceCodePosition> shownSource = new AtomicReference<>();
-        CompileAction compileAction;
+        final AtomicReference<CompiledProgram<?>> loadedBuild = new AtomicReference<>();
+        final AtomicReference<CompiledProgram<?>> publishedBuild = new AtomicReference<>();
+        final AtomicReference<CountDownLatch> loadFinished = new AtomicReference<>();
+        final CompilerOutputPanel compilerOutput;
+        final CompileAction compileAction;
 
         Fixture() throws Exception { this("first: nop\nsecond: nop\nthird: nop\n"); }
         @SuppressWarnings({"unchecked", "rawtypes"})
@@ -629,14 +643,6 @@ public class SourceNavigationTest extends AbstractSwingTest {
             LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
             when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
             when(compiler.createLexer()).thenReturn(lexer);
-            doAnswer(call -> {
-                compilerListeners.add(call.getArgument(0));
-                return null;
-            }).when(compiler).addCompilerListener(any());
-            doAnswer(call -> {
-                compilerListeners.remove(call.getArgument(0));
-                return null;
-            }).when(compiler).removeCompilerListener(any());
             java.util.List<Token> tokens = new java.util.ArrayList<>();
             for (String name : List.of("first:", "second:", "third:")) {
                 int start = text.indexOf(name), end = text.indexOf('\n', start);
@@ -680,41 +686,92 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }));
             navigation = onEdt(() -> new SourceNavigation(session, editor, debugger));
             showInFrame(debugger);
+            VirtualComputer computer = mock(VirtualComputer.class);
+            when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+            when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+                    .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
+                            .map(published -> new VirtualComputer.PublishedProgram(published, true))));
+            doAnswer(call -> {
+                loadedBuild.set(call.getArgument(0));
+                bank.set(0);
+                return null;
+            }).when(compiler).loadProgram(any(CompiledProgram.class));
+            when(computer.loadProgram(any(VirtualComputer.PublishedProgram.class), isNull()))
+                    .thenAnswer(call -> load(call.<VirtualComputer.PublishedProgram>getArgument(0).getProgram()));
+            compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
+            compileAction = onEdt(() -> {
+                CompileAction action = new CompileAction(computer, mock(Dialogs.class), editor, compilerOutput, () -> {});
+                action.setProgramLoaded(() -> {
+                    navigation.programLoaded();
+                    loadFinished.getAndSet(null).countDown();
+                });
+                return action;
+            });
         }
 
-        void compile(boolean fail) {
-            compile(fail, () -> {});
+        void failBuildInEditor() throws InterruptedException {
+            doThrow(new CompileException(SourceCodePosition.of(1, 0, path.toString()), "Build failed"))
+                    .when(compiler).compile(eq(path), eq(Optional.empty()));
+            compileInEditor();
         }
 
-        void compile(boolean fail, Runnable afterCompilation) {
-            Runnable compilation = () -> {
-                if (fail) throw new IllegalStateException("bad source");
-                publishCompilation();
-                afterCompilation.run();
+        void publishWhenCompiled(CompiledProgram<?> program) {
+            doAnswer(call -> {
+                publishedBuild.set(program);
+                return null;
+            }).when(compiler).compile(eq(path), eq(Optional.empty()));
+        }
+
+        void compileInEditor() throws InterruptedException {
+            CountDownLatch compiled = new CountDownLatch(1);
+            PropertyChangeListener notifyWhenCompiled = event -> {
+                if ("enabled".equals(event.getPropertyName()) && compileAction.isEnabled()) compiled.countDown();
             };
-            if (fail) {
-                assertThrows(CompletionException.class, () -> execution.compileSource(compilation).join());
-            } else {
-                execution.compileSource(compilation).join();
+            try {
+                runOnEdt(() -> {
+                    compileAction.addPropertyChangeListener(notifyWhenCompiled);
+                    compileAction.actionPerformed(null);
+                });
+                assertTrue("Compile did not finish", compiled.await(2, TimeUnit.SECONDS));
+            } finally {
+                runOnEdt(() -> compileAction.removePropertyChangeListener(notifyWhenCompiled));
             }
-            assertTrue(compilerListeners.isEmpty());
-            runOnEdt(navigation::compilationFinished);
         }
 
-        void publishCompilation() {
-            sourceRead(path, text);
-            java.util.List<MemoryAnnotations.Entry> mappings = new java.util.ArrayList<>();
+        void loadFromCompilerOutput() throws InterruptedException {
+            CountDownLatch finished = new CountDownLatch(1);
+            loadFinished.set(finished);
+            runOnEdt(() -> loadButton().doClick(0));
+            assertTrue("Load did not finish", finished.await(2, TimeUnit.SECONDS));
+        }
+
+        JButton loadButton() {
+            return findComponent(compilerOutput, JButton.class, button -> "Load to memory".equals(button.getText()));
+        }
+
+        void loadBuild() {
+            load(build()).join();
+            runOnEdt(navigation::programLoaded);
+        }
+
+        CompletableFuture<EmulationController.LoadOutcome> load(CompiledProgram<?> program) {
+            return execution.loadProgram(program, null);
+        }
+
+        CompiledProgram<?> build() {
+            List<MemoryAnnotations.Entry> mappings = new ArrayList<>();
             for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
                     "source", "", SourceCodePosition.of(i + 1,
                     text.lines().toArray(String[]::new)[i].indexOf(' ') + 1, path.toString())));
             for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i + 3,
                     i * 2, i * 2 + 1, "label", List.of("first", "second", "third").get(i), null));
-            annotations.replaceOwner(7, mappings);
-            bank.set(0);
+            return build(Map.of(path, text), mappings);
         }
 
-        void sourceRead(Path source, String content) {
-            compilerListeners.forEach(listener -> listener.onSourceRead(source, content));
+        CompiledProgram<?> build(Map<Path, String> sourceTexts, List<MemoryAnnotations.Entry> mappings) {
+            return new CompiledProgram<>(new ByteCode(0, new byte[5]), OptionalInt.of(0), mappings,
+                    sourceTexts, SourceCodePosition.ColumnUnit.CODE_POINT,
+                    List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
         }
 
         void sourceLine(int line) {

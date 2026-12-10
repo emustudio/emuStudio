@@ -11,7 +11,6 @@ import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
@@ -30,6 +29,7 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -483,10 +483,13 @@ public class EditorPanelTest extends AbstractSwingTest {
                 hex, new FileType("Raw binary", "bin"), new FileType("ZX Spectrum TAP", "tap"),
                 new FileType("ZX Spectrum TZX", "tzx"), prl));
         when(compiler.getSourceFileTypes()).thenReturn(List.of(new FileType("Assembly source", "asm")));
+        when(compiler.outputPath(Path.of("module.asm"), prl)).thenCallRealMethod();
         Editor editor = createEditor(false, true);
         when(editor.getCurrentFile()).thenReturn(Optional.of(new File("module.asm")));
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.getCompiler()).thenReturn(Optional.of(compiler));
+        when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+                .thenApply(ignored -> Optional.empty()));
         EditorPanel panel = createPanel(mock(Dialogs.class), editor, computer);
 
         try {
@@ -526,7 +529,6 @@ public class EditorPanelTest extends AbstractSwingTest {
                 computer,
                 () -> {
                 },
-                () -> CPU.RunState.STATE_STOPPED_BREAK,
                 editor::setPosition,
                 new EmuStudioGui()
         ));

@@ -2,6 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem;
 
+import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 
 import java.util.Arrays;
@@ -19,6 +22,21 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> {
 
     public MemoryContextImpl() {
         Arrays.fill(memory, (byte) 0);
+    }
+
+    void replaceProgram(ByteCode program) {
+        var blocks = program.getBlocks();
+        for (ByteBlock block : blocks) {
+            int address = block.getAddress();
+            int length = block.getData().length;
+            if (address < 0 || address % 4 != 0 || length % 4 != 0 || length > getSize() - address) {
+                throw new IllegalArgumentException("SSEM program must contain whole words within memory");
+            }
+        }
+        clear();
+        for (ByteBlock block : blocks) {
+            write(block.getAddress(), Numbers.nativeBytesToBytes(block.getData()));
+        }
     }
 
     @Override

@@ -5,9 +5,13 @@ type = "memory"
 title = "SSEM Memory"
 description = "Emulates the Manchester Baby's 32-word Williams–Kilburn store. The CPU uses this store for both instructions and data. Use the memory window to inspect and edit words."
 documentationUrl = "https://www.emustudio.net/documentation/user/ssem/ssem-mem"
-requires = []
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = 0
 cellType = "java.lang.Byte"
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+index = 0
+optional = true

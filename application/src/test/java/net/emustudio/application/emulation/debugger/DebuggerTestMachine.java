@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
@@ -146,8 +147,14 @@ public final class DebuggerTestMachine {
     public DebuggerSession session(Config settings) { return session(settings, true); }
 
     public DebuggerSession session(Config settings, boolean withMemory) {
+        return session(settings, withMemory, null);
+    }
+
+    DebuggerSession session(Config settings, boolean withMemory, Compiler compiler) {
         session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings);
-        execution = net.emustudio.application.TestCpu.execution(session);
+        execution = new net.emustudio.application.emulation.EmulationController(
+                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler);
+        execution.attachDebugger(session);
         return session;
     }
 

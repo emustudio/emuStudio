@@ -5,10 +5,6 @@ type = "compiler"
 title = "Z80 ASM"
 description = "Assembles Zilog Z80 source for computers such as the Altair and ZX Spectrum. Supports labels, expressions, macros, and include files. Use it from the source editor or the command line."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-z80"
-provides = []
-
-[[requires]]
-interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
-cellType = "java.lang.Byte"
-optional = true
+[[provides]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+index = 0

@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.e2e;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Before;
 import org.junit.Test;
@@ -109,7 +110,7 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
                 "save tap \"game.tap\", empty", "save tap \"game.tap\", code, \"BAD\", 0200h, 3",
                 "org 0200h", "db 1", "org 0202h", "db 3"));
 
-        compiler.compile(source, Optional.empty());
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.empty()));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("missing physical bytes"));
@@ -126,7 +127,7 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
         Files.write(output, previousOutput);
         Files.writeString(source, lines("save bin \"program.hex\", 0", "db 9"));
 
-        compiler.compile(source, Optional.empty());
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.empty()));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("also names the compiler output"));

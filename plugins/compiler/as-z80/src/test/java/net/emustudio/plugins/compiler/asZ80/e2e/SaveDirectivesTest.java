@@ -2,7 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.e2e;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -11,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 
@@ -43,6 +46,11 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
         assertArrayEquals(new byte[]{0x11, 0x22, 0, 0}, Files.readAllBytes(source.resolveSibling("boot.com")));
         assertArrayEquals(new byte[]{0x11, 0x22, 0, 0, 0x44}, Files.readAllBytes(source.resolveSibling("full.bin")));
         assertFalse(Files.exists(included.resolveSibling("boot.com")));
+        List<Artifact> artifacts = compiledProgram().getArtifacts();
+        assertEquals(List.of(source.resolveSibling("program.hex"), source.resolveSibling("boot.com").toRealPath(),
+                        source.resolveSibling("full.bin").toRealPath()),
+                artifacts.stream().map(Artifact::getPath).collect(Collectors.toList()));
+        assertEquals(List.of("hex", "bin", "bin"), artifactExtensions(artifacts));
     }
 
     @Test
@@ -97,6 +105,10 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
         assertArrayEquals(new byte[]{3, 0, 0x20, 0x30, 0x10, 3, 0, 0, 0x41, 0x41, 3, 0, 1, 0x42, 0x43},
                 Files.readAllBytes(tape));
         assertFalse(Files.exists(source.resolveSibling("ignored.tap")));
+        List<Artifact> artifacts = compiledProgram().getArtifacts();
+        assertEquals(List.of(source.resolveSibling("program.hex"), tape.toRealPath()),
+                artifacts.stream().map(Artifact::getPath).collect(Collectors.toList()));
+        assertEquals(List.of("hex", "tap"), artifactExtensions(artifacts));
     }
 
     @Test
@@ -109,7 +121,7 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
                 "save tap \"game.tap\", empty", "save tap \"game.tap\", code, \"BAD\", 0200h, 3",
                 "org 0200h", "db 1", "org 0202h", "db 3"));
 
-        compiler.compile(source, Optional.empty());
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.empty()));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("missing physical bytes"));
@@ -126,11 +138,16 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
         Files.write(output, previousOutput);
         Files.writeString(source, lines("save bin \"program.hex\", 0", "db 9"));
 
-        compiler.compile(source, Optional.empty());
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.empty()));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("also names the compiler output"));
         assertArrayEquals(previousOutput, Files.readAllBytes(output));
+    }
+
+    private static List<String> artifactExtensions(List<Artifact> artifacts) {
+        return artifacts.stream().map(artifact -> artifact.getFormat().getExtensions().get(0))
+                .collect(Collectors.toList());
     }
 
     private static String lines(String... source) {

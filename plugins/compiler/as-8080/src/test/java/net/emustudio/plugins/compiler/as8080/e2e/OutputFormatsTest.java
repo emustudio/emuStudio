@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.e2e;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Test;
 
@@ -55,9 +56,9 @@ public class OutputFormatsTest extends AbstractCompilerTest {
             }
         }
         assertArrayEquals(new byte[]{(byte) 0xcd, 5, 0, 0x0d, 0x24, 0x24, 0x0c, 0, 0x0b, 0x24, 0x0c, 1, 0}, body);
-        assertEquals(Integer.valueOf(0x100), programLocation);
-        assertEquals(Byte.valueOf((byte) 1), memoryStub.read(0x104));
-        assertTrue(annotations.at(0x10c).stream().anyMatch(entry -> "target".equals(entry.text)));
+        assertEquals(Integer.valueOf(0x100), programLocation());
+        assertEquals(Byte.valueOf((byte) 1), compiledBytes().get(0x104));
+        assertTrue(mappingsAt(0x10c).stream().anyMatch(entry -> "target".equals(entry.text)));
     }
 
     @Test
@@ -72,12 +73,12 @@ public class OutputFormatsTest extends AbstractCompilerTest {
             }
         });
 
-        compiler.compile(source, Optional.of(output));
+        assertThrows(CompileException.class, () -> compiler.compile(source, Optional.of(output)));
 
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).contains("page-invariant RST operand"));
         assertFalse(Files.exists(output));
-        assertNull(programLocation);
-        assertTrue(annotations.all().isEmpty());
+        assertNull(programLocation());
+        assertTrue(mappings().isEmpty());
     }
 }

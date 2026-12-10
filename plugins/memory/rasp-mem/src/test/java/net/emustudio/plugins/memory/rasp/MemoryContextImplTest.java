@@ -3,7 +3,7 @@
 package net.emustudio.plugins.memory.rasp;
 
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.programs.RaspProgram;
 import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 
@@ -111,16 +111,35 @@ public class MemoryContextImplTest {
         context.setLabels(List.of(label(100, "OLD")));
         context.setInputs(List.of(9));
         File file = tmp.newFile("memory.rasp");
-        RaspMemoryContext.serialize(file.toPath(), 99,
-                List.of(label(0, "START"), label(2, "DATA")), Map.of(0, 1, 1, 15, 2, 100), List.of(42, 43));
+        new RaspProgram(Map.of(0, 1, 1, 15, 2, 100), Map.of(0, "START", 2, "DATA"),
+                List.of(42, 43), 99).write(file.toPath());
         AtomicInteger programLocation = new AtomicInteger(-1);
+
         context.deserialize(file.getAbsolutePath(), programLocation::set);
+
         assertEquals(99, programLocation.get());
         assertArrayEquals(new Integer[]{1, 15, 100}, context.read(0, 3));
         assertEquals("START", context.getLabel(0).get().getLabel());
         assertEquals("DATA", context.getLabel(2).get().getLabel());
         assertFalse(context.getLabel(100).isPresent());
         assertEquals(Integer.valueOf(0), context.read(100));
+        assertEquals(List.of(42, 43), context.getInputs());
+    }
+
+    @Test
+    public void loadsSparseWordsLabelsAndInputsFromProgram() {
+        context.write(4, 17);
+        context.setLabels(List.of(label(4, "OLD")));
+        context.setInputs(List.of(23));
+        var program = new RaspProgram(Map.of(20, 1, 21, 100), Map.of(20, "START"),
+                List.of(42, 43), 20);
+
+        context.replaceProgram(program);
+
+        assertEquals(Integer.valueOf(0), context.read(4));
+        assertTrue(context.getLabel(4).isEmpty());
+        assertArrayEquals(new Integer[]{1, 100}, context.read(20, 2));
+        assertEquals("START", context.getLabel(20).orElseThrow().getLabel());
         assertEquals(List.of(42, 43), context.getInputs());
     }
 

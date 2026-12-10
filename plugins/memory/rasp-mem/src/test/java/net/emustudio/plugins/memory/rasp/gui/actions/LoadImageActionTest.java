@@ -6,7 +6,7 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.plugins.memory.rasp.MemoryContextImpl;
 import net.emustudio.plugins.memory.rasp.MemoryContextImplFactory;
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.programs.RaspProgram;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -91,8 +91,8 @@ public class LoadImageActionTest {
         context.setInputs(List.of(42));
 
         File imageFile = tmpFolder.newFile("test.brasp");
-        RaspMemoryContext.serialize(imageFile.toPath(), 7, List.of(createLabel(0, "START")),
-                java.util.Map.of(0, 1, 1, 15), List.of(42));
+        new RaspProgram(java.util.Map.of(0, 1, 1, 15), java.util.Map.of(0, "START"), List.of(42), 7)
+                .write(imageFile.toPath());
 
         // Clear context to verify loading works
         context.clear();
@@ -168,13 +168,13 @@ public class LoadImageActionTest {
         // First call - creates and loads an image
         context.write(0, 1);
         File imageFile1 = tmpFolder.newFile("first.brasp");
-        RaspMemoryContext.serialize(imageFile1.toPath(), 0, List.of(), java.util.Map.of(0, 1), List.of());
+        new RaspProgram(java.util.Map.of(0, 1), java.util.Map.of(), List.of(), 0).write(imageFile1.toPath());
         context.clear();
 
         // Second call
         context.write(0, 2);
         File imageFile2 = tmpFolder.newFile("second.brasp");
-        RaspMemoryContext.serialize(imageFile2.toPath(), 1, List.of(), java.util.Map.of(0, 2), List.of());
+        new RaspProgram(java.util.Map.of(0, 2), java.util.Map.of(), List.of(), 1).write(imageFile2.toPath());
         context.clear();
 
         // First call returns imageFile1

@@ -12,7 +12,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
+import static net.emustudio.programs.RaspOpcodes.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 

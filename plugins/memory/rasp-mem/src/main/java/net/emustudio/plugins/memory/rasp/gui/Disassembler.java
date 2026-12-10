@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.*;
+import static net.emustudio.programs.RaspOpcodes.*;
 
 public class Disassembler {
     private final static Map<Integer, String> instructions = new HashMap<>();

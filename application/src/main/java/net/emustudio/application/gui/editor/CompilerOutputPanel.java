@@ -3,8 +3,10 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -16,31 +18,22 @@ import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.Set;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
 import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
 
 public final class CompilerOutputPanel extends JPanel {
-    private static final String OUTPUT_PREFIX = "Compile was successful.\n\tOutput: ";
-    private static final String ENTRY_PREFIX = "\n\tProgram starts at ";
-    private static final Set<String> LOAD_CONFIRMATIONS = Set.of(
-            "Compiled file was loaded into memory.",
-            "Compiled file was loaded into program memory.",
-            "Compiled file was loaded into operating memory."
-    );
-
     private final JLabel status;
     private final JLabel details;
     private final JTextArea log;
     private final JButton goToSource;
+    private final JButton loadToMemory;
     private final NavigableMap<Integer, Diagnostic> diagnostics = new TreeMap<>();
     private boolean compiling;
-    private String outputPath;
-    private String entryAddress;
-    private boolean loaded;
-    private boolean memoryUnavailable;
+    private CompiledProgram<?> displayedProgram;
+    private Runnable loadProgram;
     private int firstIssue;
     private int firstError;
 
@@ -52,6 +45,12 @@ public final class CompilerOutputPanel extends JPanel {
         details = gui.label("");
         details.setFont(FONT_MONOSPACED);
         goToSource = gui.button("Go to source");
+        loadToMemory = gui.button("Load to memory");
+        loadToMemory.addActionListener(event -> {
+            loadToMemory.setEnabled(false);
+            status.setText("Loading…");
+            loadProgram.run();
+        });
 
         log = gui.textAreaReadOnly(3, 20);
         log.setFont(FONT_MONOSPACED);
@@ -79,10 +78,11 @@ public final class CompilerOutputPanel extends JPanel {
             }
         });
 
-        JPanel header = new JPanel(new MigLayout("insets 4 8, hidemode 3", "[][grow,fill][right]", ""));
+        JPanel header = new JPanel(new MigLayout("insets 4 8, hidemode 3", "[][grow,fill][right][right]", ""));
         header.add(title);
         header.add(status, "gapleft 6");
         header.add(goToSource);
+        header.add(loadToMemory);
         header.add(details, "cell 0 1, span, growx, wmin 0");
         add(header, "growx, wrap");
         add(gui.scrollPane(log), "grow");
@@ -101,10 +101,10 @@ public final class CompilerOutputPanel extends JPanel {
         details.setText("");
         details.setVisible(false);
         details.setToolTipText(null);
-        outputPath = null;
-        entryAddress = null;
-        loaded = false;
-        memoryUnavailable = false;
+        displayedProgram = null;
+        loadProgram = null;
+        loadToMemory.setVisible(false);
+        loadToMemory.setEnabled(false);
         firstIssue = -1;
         firstError = -1;
     }
@@ -120,15 +120,8 @@ public final class CompilerOutputPanel extends JPanel {
 
     public void append(CompilerMessage message) {
         int start = log.getDocument().getLength();
-        if (message.getType() == CompilerMessage.Type.INFO) {
-            readBuildDetails(message.getMessage());
-        } else {
-            if (firstIssue == -1) firstIssue = start;
-            if (message.getType() == CompilerMessage.Type.WARNING) {
-                memoryUnavailable |= message.getMessage().equals("Memory is not available.")
-                        || message.getMessage().equals("Memory is not available");
-            } else if (firstError == -1) firstError = start;
-        }
+        if (message.getType() != CompilerMessage.Type.INFO && firstIssue == -1) firstIssue = start;
+        if (message.getType() == CompilerMessage.Type.ERROR && firstError == -1) firstError = start;
 
         SourceCodePosition position = message.getPosition().orElse(null);
         String text = message.getMessage();
@@ -154,35 +147,57 @@ public final class CompilerOutputPanel extends JPanel {
         }
     }
 
-    public void finish(boolean failed) {
+    public void appendFailure(String reason) {
+        if (firstError < 0) append(new CompilerMessage(CompilerMessage.Type.ERROR, reason, null));
+    }
+
+    public void finish(boolean successful, Optional<CompiledProgram<?>> program, Runnable load) {
         compiling = false;
-        if (failed) {
-            if (loaded) status.setText("Compiled and loaded · setup failed");
-            else if (outputPath != null) status.setText("Compiled · load unconfirmed");
-            else status.setText("Compilation failed");
-        } else {
-            if (loaded) status.setText("Compiled and loaded");
-            else if (memoryUnavailable) status.setText("Compiled · memory unavailable");
-            else status.setText("Compiled");
-        }
-        if (outputPath != null) {
-            String filename = basename(outputPath);
-            details.setText(entryAddress == null ? filename : filename + "   ·   Entry point " + entryAddress);
-            details.setToolTipText(outputPath);
-        }
+        status.setText(successful ? "Compiled" : "Compilation failed");
+        program.ifPresent(this::showProgram);
+        loadProgram = load;
+        loadToMemory.setVisible(load != null);
+        loadToMemory.setEnabled(load != null);
         int offset = firstError >= 0 ? firstError : firstIssue;
         if (offset >= 0 && !log.hasFocus()) log.setCaretPosition(offset);
     }
 
-    // The compiler API carries artifact and memory-load results in the bundled compilers' messages.
-    private void readBuildDetails(String message) {
-        loaded |= LOAD_CONFIRMATIONS.contains(message);
-        if (message.startsWith(OUTPUT_PREFIX)) {
-            int entry = message.lastIndexOf(ENTRY_PREFIX);
-            outputPath = entry < 0 ? message.substring(OUTPUT_PREFIX.length())
-                    : message.substring(OUTPUT_PREFIX.length(), entry);
-            entryAddress = entry < 0 ? null : message.substring(entry + ENTRY_PREFIX.length());
+    private void showProgram(CompiledProgram<?> program) {
+        displayedProgram = program;
+        var artifacts = program.getArtifacts();
+        String entry = program.getEntryPoint().isPresent()
+                ? String.format("Entry point 0x%04X", program.getEntryPoint().getAsInt()) : "No entry point";
+        if (!artifacts.isEmpty()) {
+            Artifact primary = artifacts.get(0);
+            details.setText(primary.getPath().getFileName() + "   ·   " + entry);
+            details.setToolTipText(primary.getPath().toString());
+            log.append("Output  " + artifactText(primary) + "\n");
+        } else {
+            details.setText(entry);
+            details.setToolTipText(null);
         }
+        for (int i = 1; i < artifacts.size(); i++) {
+            log.append("Export  " + artifactText(artifacts.get(i)) + "\n");
+        }
+    }
+
+    private static String artifactText(Artifact artifact) {
+        return artifact.getPath() + " (" + artifact.getFormat().getDescription() + ")";
+    }
+
+    public void loadFinished(CompiledProgram<?> program, boolean sourceUnavailable, String error) {
+        if (displayedProgram != program) return;
+        loadToMemory.setEnabled(true);
+        if (error != null) {
+            status.setText("Load failed");
+            log.append("Could not load to memory. " + error + "\n");
+        } else {
+            status.setText("Loaded to memory");
+            if (sourceUnavailable) {
+                log.append("Source stepping is unavailable. You can still step by instruction.\n");
+            }
+        }
+        log.setCaretPosition(log.getDocument().getLength());
     }
 
     private Diagnostic diagnosticAt(int offset) {

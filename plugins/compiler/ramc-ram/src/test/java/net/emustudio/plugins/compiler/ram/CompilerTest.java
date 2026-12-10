@@ -2,29 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram;
 
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Label;
 import net.emustudio.plugins.compiler.ram.ast.Value;
-import net.emustudio.plugins.memory.ram.MemoryContextImpl;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
-import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.programs.RamProgram;
 import org.junit.Test;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
 
 import static net.emustudio.plugins.memory.ram.api.RamInstruction.Opcode.*;
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompilerTest extends AbstractCompilerTest {
@@ -59,40 +56,39 @@ public class CompilerTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void reversePublishesInstructionPositionsAndRecompilingReplacesThem() throws Exception {
+    public void publishesIndependentSourceMappingsForEachBuild() throws Exception {
         Path source = Path.of("src/main/examples/reverse.ram").toAbsolutePath();
         Path output = folder.newFile("reverse.bram").toPath();
+
         compiler.compile(source, Optional.of(output));
 
-        assertEquals(RamInstruction.Opcode.JZ, memoryStub.read(4).getOpcode());
-        assertEquals(1, annotations.at(4).size());
-        MemoryAnnotations.Entry jump = annotations.at(4).get(0);
-        assertEquals("source", jump.kind);
+        CompiledProgram<RamProgram> reverse = latestProgram();
+        assertEquals(RamInstruction.Opcode.JZ, (reverse.getPayload()).cells.get(4).getOpcode());
+        MemoryAnnotations.Entry jump = reverse.getSourceMappings().stream()
+                .filter(entry -> entry.start == 4).findFirst().orElseThrow();
         assertEquals(SourceCodePosition.of(13, 2, source.toString()), jump.source);
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
+        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, reverse.getSourcePositionColumnUnit());
 
-        annotations.put(new MemoryAnnotations.Entry(1, 0, 4, 5, "CODE", "user annotation", null));
         compile("HALT");
 
-        assertEquals("source", annotations.at(0).get(0).kind);
-        assertEquals(1, annotations.at(4).size());
-        assertEquals("user annotation", annotations.at(4).get(0).text);
+        assertEquals(1, latestProgram().getSourceMappings().size());
+        assertEquals(0, latestProgram().getSourceMappings().get(0).start);
+        assertTrue(reverse.getSourceMappings().contains(jump));
     }
 
     @Test
-    public void loadsCompiledMemoryImageWithInputsAndLabels() throws Exception {
+    public void compiledImagePreservesInstructionsLabelsAndTypedInputs() throws Exception {
         Path source = Path.of("src/main/examples/reverse.ram").toAbsolutePath();
         Path output = folder.newFile("reverse.bram").toPath();
+
         compiler.compile(source, Optional.of(output));
+        RamProgram program = RamProgram.read(output);
 
-        MemoryContextImpl memory = new MemoryContextImpl() {};
-        memory.deserialize(output.toString());
-
-        assertEquals(10, memory.read(0).getOperand().getNumberValue());
-        assertEquals("PRINT", memory.read(4).getLabel().getLabel());
-        assertEquals("PRINT", memory.getLabel(memory.read(4).getLabel().getAddress()).get().getLabel());
-        assertEquals(1, memory.getInputs().get(0).getNumberValue());
-        assertEquals("5.5", memory.getInputs().get(8).getStringValue());
+        assertEquals(10, program.cells.get(0).getOperand().getNumberValue());
+        assertEquals("PRINT", program.cells.get(4).getLabel().getLabel());
+        assertEquals("PRINT", program.labels.get(program.cells.get(4).getLabel().getAddress()));
+        assertEquals(1, program.inputs.get(0).getNumberValue());
+        assertEquals("5.5", program.inputs.get(8).getStringValue());
     }
 
     @Test
@@ -190,7 +186,7 @@ public class CompilerTest extends AbstractCompilerTest {
                 new Value("here", true),
                 new Label(0, 0, "here", 0)
         ));
-        assertEquals(0, memoryStub.read(0).getLabel().getAddress());
+        assertEquals(0, latestPayload().cells.get(0).getLabel().getAddress());
     }
 
     @Test
@@ -204,7 +200,7 @@ public class CompilerTest extends AbstractCompilerTest {
                         new Label(0, 0, "here", 1)),
                 new Instruction(0, 0, HALT, RamInstruction.Direction.DIRECT, 1, null)
         );
-        assertEquals(1, memoryStub.read(0).getLabel().getAddress());
+        assertEquals(1, latestPayload().cells.get(0).getLabel().getAddress());
     }
 
     @Test
@@ -218,7 +214,7 @@ public class CompilerTest extends AbstractCompilerTest {
                         new Label(0, 0, "here", 1)),
                 new Instruction(0, 0, HALT, RamInstruction.Direction.DIRECT, 1, null)
         );
-        assertEquals(1, memoryStub.read(0).getLabel().getAddress());
+        assertEquals(1, latestPayload().cells.get(0).getLabel().getAddress());
     }
 
     @Test
@@ -232,7 +228,7 @@ public class CompilerTest extends AbstractCompilerTest {
                         new Label(0, 0, "here", 1)),
                 new Instruction(0, 0, HALT, RamInstruction.Direction.DIRECT, 1, null)
         );
-        assertEquals(1, memoryStub.read(0).getLabel().getAddress());
+        assertEquals(1, latestPayload().cells.get(0).getLabel().getAddress());
     }
 
     @Test
@@ -251,20 +247,10 @@ public class CompilerTest extends AbstractCompilerTest {
 
     @Test
     public void testCompileWithoutSpecifyingOutputDoesNotOverwriteSource() throws Exception {
-        ContextPool tmpContextPool = createMock(ContextPool.class);
-        expect(tmpContextPool.get(0L, RamMemoryContext.class)).andReturn(memoryStub).anyTimes();
-        replay(tmpContextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(tmpContextPool).anyTimes();
-        replay(applicationApi);
-
-        CompilerRAM tmpCompiler = new CompilerRAM(0L, applicationApi, PluginSettings.UNAVAILABLE);
-
         File sourceFile = folder.newFile("test-ram.ram");
-        Files.write(sourceFile.toPath(), "HALT".getBytes(), StandardOpenOption.WRITE);
+        Files.writeString(sourceFile.toPath(), "HALT");
 
-        tmpCompiler.compile(sourceFile.toPath(), Optional.empty());
+        compiler.compile(sourceFile.toPath(), Optional.empty());
 
         assertTrue(sourceFile.getParentFile().toPath().resolve("test-ram.bram").toFile().exists());
     }
@@ -431,19 +417,15 @@ public class CompilerTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testCompileWithoutMemory() throws Exception {
-        // Create a compiler without memory context
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(null).anyTimes();
-        replay(applicationApi);
+    public void createsAnArtifactWithoutAnApplicationContext() throws Exception {
+        CompilerRAM standalone = new CompilerRAM(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        Path source = folder.newFile("standalone.ram").toPath();
+        Path output = folder.newFile().toPath();
+        Files.writeString(source, "HALT");
 
-        CompilerRAM tmpCompiler = new CompilerRAM(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        tmpCompiler.initialize();
+        standalone.compile(source, Optional.of(output));
 
-        File sourceFile = folder.newFile("test-no-mem.ram");
-        Files.write(sourceFile.toPath(), "HALT".getBytes(), StandardOpenOption.WRITE);
-        File outputFile = folder.newFile();
-        tmpCompiler.compile(sourceFile.toPath(), Optional.of(outputFile.toPath()));
+        assertTrue(Files.size(output) > 0);
     }
 
     @Test

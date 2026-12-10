@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.e2e;
 
 import net.emustudio.emulib.io.IntelHEX;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
@@ -25,23 +26,14 @@ import static org.junit.Assert.*;
 public class AssemblerDirectivesTest extends AbstractCompilerTest {
     private final List<CompilerMessage> errors = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
-    private final List<Path> reads = new ArrayList<>();
 
     @Before
     public void captureCompilation() {
-        compiler.addCompilerListener(new CompilerListener() {
-            @Override
-            public void onMessage(CompilerMessage message) {
-                if (message.getType() == CompilerMessage.Type.ERROR) {
-                    errors.add(message);
-                } else if (message.getType() == CompilerMessage.Type.WARNING) {
-                    warnings.add(message.getMessage());
-                }
-            }
-
-            @Override
-            public void onSourceRead(Path path, String text) {
-                reads.add(path);
+        compiler.addCompilerListener(message -> {
+            if (message.getType() == CompilerMessage.Type.ERROR) {
+                errors.add(message);
+            } else if (message.getType() == CompilerMessage.Type.WARNING) {
+                warnings.add(message.getMessage());
             }
         });
     }
@@ -58,9 +50,9 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertEquals(Integer.valueOf(23), code.firstKey());
         assertEquals(List.of(0, 65, 66, 255, 255, 255, 0, 1, 2, 2, 79, 75), unsignedBytes(code));
-        assertEquals(2, annotations.at(23).get(0).source.line);
-        assertEquals(3, annotations.at(28).get(0).source.line);
-        assertEquals(8, annotations.at(34).get(0).source.line);
+        assertEquals(2, mappingsAt(23).get(0).source.line);
+        assertEquals(3, mappingsAt(28).get(0).source.line);
+        assertEquals(8, mappingsAt(34).get(0).source.line);
     }
 
     @Test
@@ -143,7 +135,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         assertTrue(warnings.stream().anyMatch(warning -> warning.contains("truncated to 8 bits")));
         assertTrue(warnings.stream().anyMatch(warning -> warning.contains("Initializer bytes exceed BLOCK size")));
         assertTrue(warnings.stream().anyMatch(warning -> warning.contains("Negative BLOCK moves PC backwards")));
-        assertEquals(4, annotations.at(6).get(0).source.line);
+        assertEquals(4, mappingsAt(6).get(0).source.line);
     }
 
     @Test
@@ -160,8 +152,8 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertEquals(Integer.valueOf(5), code.firstKey());
         assertEquals(List.of(0, 10, 128, 255, 42), unsignedBytes(code));
-        assertEquals(List.of(input, first, second), reads);
-        assertEquals(second.toString(), annotations.at(6).get(0).source.fileName);
+        assertEquals(Set.of(input, first, second), compiledProgram().getSourceTexts().keySet());
+        assertEquals(second.toString(), mappingsAt(6).get(0).source.fileName);
     }
 
     @Test
@@ -192,8 +184,8 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(input, lines("include \"definitions/macro.inc\"", "include \"calls/call.inc\""));
 
         assertEquals(List.of(9), unsignedBytes(code));
-        assertEquals(macroFile.toString(), annotations.at(0).get(0).source.fileName);
-        assertEquals(2, annotations.at(0).get(0).source.line);
+        assertEquals(macroFile.toString(), mappingsAt(0).get(0).source.fileName);
+        assertEquals(2, mappingsAt(0).get(0).source.line);
     }
 
     @Test
@@ -234,7 +226,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(input, source);
 
         assertEquals(List.of(7), unsignedBytes(code));
-        assertEquals(List.of(input), reads);
+        assertEquals(Set.of(input), compiledProgram().getSourceTexts().keySet());
     }
 
     @Test
@@ -244,7 +236,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(source);
 
         assertEquals(List.of(65, 10, 66, 71), unsignedBytes(code));
-        assertEquals(6, annotations.at(3).get(0).source.line);
+        assertEquals(6, mappingsAt(3).get(0).source.line);
     }
 
     @Test
@@ -253,7 +245,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertEquals(List.of(65, 10, 101, 110, 100, 114, 10, 101, 110, 100, 105, 102, 10, 66, 7),
                 unsignedBytes(assemble(source)));
-        assertEquals(9, annotations.at(14).get(0).source.line);
+        assertEquals(9, mappingsAt(14).get(0).source.line);
     }
 
     @Test
@@ -346,8 +338,8 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
                 lines("org 0x10", "dup 2,item", "include \"write.inc\"", "edup", "db item"));
 
         assertEquals(Map.of(0x10, (byte) 0, 0x12, (byte) 1, 0x13, (byte) 1), code);
-        assertEquals(body.toString(), annotations.at(0x12).get(0).source.fileName);
-        assertEquals(2, annotations.at(0x12).get(0).source.line);
+        assertEquals(body.toString(), mappingsAt(0x12).get(0).source.fileName);
+        assertEquals(2, mappingsAt(0x12).get(0).source.line);
     }
 
     @Test
@@ -357,7 +349,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(source);
 
         assertEquals(List.of(0, 0, 0, 2), unsignedBytes(code));
-        assertTrue(annotations.at(0).stream().anyMatch(entry -> "here".equals(entry.text)));
+        assertTrue(mappingsAt(0).stream().anyMatch(entry -> "here".equals(entry.text)));
     }
 
     @Test
@@ -454,7 +446,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertEquals(Map.of(0x21, (byte) 0x55, 0x22, (byte) 2, 0x23, (byte) 0,
                 0x24, (byte) 2, 0x25, (byte) 1, 0x26, (byte) 0x26), assemble(input, source));
-        assertEquals(5, annotations.at(0x22).get(0).source.line);
+        assertEquals(5, mappingsAt(0x22).get(0).source.line);
     }
 
     @Test
@@ -504,12 +496,11 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
         NavigableMap<Integer, Byte> code = assemble(input, source);
 
         assertEquals(List.of(0), unsignedBytes(code));
-        assertEquals(List.of(input), reads);
+        assertEquals(Set.of(input), compiledProgram().getSourceTexts().keySet());
     }
 
     @Test
     public void storageCanFillTheWholeAddressSpaceAndOriginCanOverwriteTheLastByte() throws IOException {
-        memoryStub.setMemory(new short[65536]);
         String source = lines("ds 65536, 0x81", "assert $ == 0x10000", "org 0xFFFF", "db 0x42");
 
         NavigableMap<Integer, Byte> code = assemble(source);
@@ -521,18 +512,19 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void outputAndMemoryAreUnchangedAfterAnInvalidEmission() throws IOException {
+    public void invalidEmissionKeepsTheArtifactAndClearsThePublishedBuild() throws IOException {
         Path input = folder.newFile("main.asm").toPath();
         assemble(input, lines("db 17"));
         Path output = input.resolveSibling(input.getFileName() + ".hex");
         byte[] priorOutput = Files.readAllBytes(output);
+        var previousBuild = compiledProgram();
 
-        compileAt(input, lines("org 0xFFFF", "dup 2", "db 1", "edup"));
+        assertThrows(CompileException.class, () -> compileAt(input, lines("org 0xFFFF", "dup 2", "db 1", "edup")));
 
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("0xFFFF"));
         assertArrayEquals(priorOutput, Files.readAllBytes(output));
-        assertEquals((byte) 17, memoryStub.read(0).byteValue());
-        assertEquals(1, annotations.at(0).get(0).source.line);
+        assertTrue(publishedProgram.isEmpty());
+        assertEquals(1, previousBuild.getSourceMappings().get(0).source.line);
     }
 
     @Test
@@ -583,19 +575,25 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
     }
 
     private CompilerMessage failAssembly(Path input, String source) throws IOException {
-        Path output = compileAt(input, source);
+        Path output = prepareAssembly(input, source);
+
+        assertThrows(CompileException.class, () -> compiler.compile(input, Optional.of(output)));
+
         assertFalse("Unexpected Intel HEX output", Files.exists(output));
         return errors.stream().findFirst().orElseThrow(() -> new AssertionError("Expected a compiler error"));
     }
 
     private Path compileAt(Path input, String source) throws IOException {
-        errors.clear();
-        warnings.clear();
-        reads.clear();
-        Files.writeString(input, source);
-        Path output = input.resolveSibling(input.getFileName() + ".hex");
+        Path output = prepareAssembly(input, source);
         compiler.compile(input, Optional.of(output));
         return output;
+    }
+
+    private Path prepareAssembly(Path input, String source) throws IOException {
+        errors.clear();
+        warnings.clear();
+        Files.writeString(input, source);
+        return input.resolveSibling(input.getFileName() + ".hex");
     }
 
     private static String lines(String... source) {

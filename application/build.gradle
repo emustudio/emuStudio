@@ -19,6 +19,7 @@ configurations {
 
 dependencies {
   extraLibs libs.emuLib
+  extraLibs project(':program-images')
 
   implementation libs.jsr305
   implementation libs.antlrRuntime

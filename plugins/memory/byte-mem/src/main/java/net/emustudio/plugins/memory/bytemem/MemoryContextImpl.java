@@ -46,6 +46,15 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
         notifyMemoryContentChanged(-1);
     }
 
+    public void clearWritable() {
+        Byte[][] banks = mem;
+        for (int address = 0; address < banks[0].length; address++) {
+            if (isReadOnly(address)) continue;
+            for (Byte[] bank : banks) bank[address] = 0;
+        }
+        notifyMemoryContentChanged(-1);
+    }
+
     void destroy() {
         clear();
         mem = null;
@@ -120,6 +129,22 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
 
             notifyMemoryContentChanged(to, to + count - 1);
         }
+    }
+
+    /** Loads writable cells across bank boundaries and reports one changed range. */
+    public void writeImage(int to, byte[] values, int offset, int count) {
+        Objects.checkFromIndexSize(to, count, getSize());
+        Objects.checkFromIndexSize(offset, count, values.length);
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < count; i++) {
+            int address = to + i;
+            if (isReadOnly(address)) continue;
+            mem[bank(address)][address] = values[offset + i];
+            if (first < 0) first = address;
+            last = address;
+        }
+        if (first >= 0) notifyMemoryContentChanged(first, last);
     }
 
     @Override

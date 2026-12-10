@@ -48,12 +48,15 @@ public class InstructionTest {
     }
 
     @Test
-    public void testSetLabel() {
-        Instruction instruction = new Instruction(1, 0, RamInstruction.Opcode.JMP, RamInstruction.Direction.DIRECT, 0, new Value("here", true));
+    public void resolvesLabelWithoutChangingOriginalInstruction() {
+        Instruction instruction = new Instruction(1, 0, RamInstruction.Opcode.JMP,
+                RamInstruction.Direction.DIRECT, 0, new Value("here", true));
         Label label = new Label(1, 0, "here", 0);
-        instruction.setLabel(label);
-        assertNotNull(instruction.getLabel());
-        assertEquals(label, instruction.getLabel());
+
+        Instruction resolved = instruction.withLabel(label);
+
+        assertEquals(label, resolved.getLabel());
+        assertNull(instruction.getLabel());
     }
 
     @Test

@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -159,21 +160,22 @@ final class SourceExports {
             this.parameter3 = parameter3;
         }
 
-        void write(ProgramImage image) {
+        Artifact write(ProgramImage image) {
             try {
                 if (save.kind == SaveRequest.Kind.EMPTY) {
                     Files.write(path, new byte[0]);
-                    return;
+                    return new Artifact(path, OutputFormat.TAP.fileType);
                 }
                 byte[] payload = image.range(start, length);
                 if (save.kind == SaveRequest.Kind.BIN) {
                     Files.write(path, payload);
-                } else {
-                    int flag = save.kind == SaveRequest.Kind.HEADLESS ? parameter2 : DATA_FLAG;
-                    byte[] data = SpectrumTape.encodeTapBlock(save.kind.headerType, save.tapeName, parameter2,
-                            parameter3, flag, payload);
-                    Files.write(path, data, CREATE, APPEND);
+                    return new Artifact(path, OutputFormat.BIN.fileType);
                 }
+                int flag = save.kind == SaveRequest.Kind.HEADLESS ? parameter2 : DATA_FLAG;
+                byte[] data = SpectrumTape.encodeTapBlock(save.kind.headerType, save.tapeName, parameter2,
+                        parameter3, flag, payload);
+                Files.write(path, data, CREATE, APPEND);
+                return new Artifact(path, OutputFormat.TAP.fileType);
             } catch (IOException failure) {
                 throw new CompileException(save.position, "Could not write SAVE target " + path + ": "
                         + failure.getMessage(), failure);

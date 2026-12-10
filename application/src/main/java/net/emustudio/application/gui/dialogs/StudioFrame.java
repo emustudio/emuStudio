@@ -80,7 +80,7 @@ public class StudioFrame extends JFrame {
                 this::navigateToSource, gui
         );
         this.editorPanel = new EditorPanel(
-                this, dialogs, editor, computer, this::updateWindowTitle, emulatorPanel::getRunState,
+                this, dialogs, editor, computer, this::updateWindowTitle,
                 position -> navigateToSource(position, true), gui
         );
         this.sourceNavigation = emulatorPanel.getDebuggerPanel()
@@ -88,7 +88,7 @@ public class StudioFrame extends JFrame {
                         new SourceNavigation(session, editor, panel)))
                 .orElse(null);
         if (sourceNavigation != null) {
-            editorPanel.getCompileAction().setCompilationFinished(sourceNavigation::compilationFinished);
+            editorPanel.getCompileAction().setProgramLoaded(sourceNavigation::programLoaded);
         }
 
         this.saveFileAsAction = new SaveFileAsAction(editor, this::updateWindowTitle);

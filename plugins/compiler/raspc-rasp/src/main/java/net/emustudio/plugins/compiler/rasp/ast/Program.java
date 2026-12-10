@@ -5,13 +5,11 @@ package net.emustudio.plugins.compiler.rasp.ast;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
-import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.programs.RaspProgram;
 
-import java.io.*;
-import java.nio.file.Path;
 import java.util.*;
 
-import static net.emustudio.plugins.memory.rasp.api.RaspMemoryContext.READ;
+import static net.emustudio.programs.RaspOpcodes.READ;
 
 public class Program {
     private final static Set<Integer> nonNegative = Set.of(READ, 3, 5, 6, 8, 10, 12, 14);
@@ -64,20 +62,13 @@ public class Program {
         return compiled;
     }
 
-    public void loadIntoMemory(RaspMemoryContext memory, Map<Integer, Integer> compiled) {
-        memory.setLabels(new ArrayList<>(labels.values()));
-        memory.setInputs(new ArrayList<>(inputs));
-        for (Map.Entry<Integer, Integer> cell : compiled.entrySet()) {
-            memory.write(cell.getKey(), cell.getValue());
+    public RaspProgram toProgram(Map<Integer, Integer> compiled) {
+        Map<Integer, String> programLabels = new HashMap<>();
+        for (Label label : labels.values()) {
+            programLabels.put(label.getAddress(), label.getLabel());
         }
-    }
-
-    public void saveToFile(Path filename, Map<Integer, Integer> compiled) throws IOException {
-        RaspMemoryContext.serialize(filename, getProgramLocation(compiled), labels.values(), compiled, inputs);
-    }
-
-    public int getProgramLocation(Map<Integer, Integer> compiled) {
-        return compiled.keySet().stream().min(Comparator.naturalOrder()).orElse(0);
+        int programLocation = compiled.keySet().stream().min(Comparator.naturalOrder()).orElse(0);
+        return new RaspProgram(compiled, programLabels, inputs, programLocation);
     }
 
     private Optional<Label> getLabel(String name) {

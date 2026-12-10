@@ -5,9 +5,13 @@ package net.emustudio.plugins.memory.ssem;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.memory.ssem.gui.MemoryGui;
 
@@ -19,9 +23,10 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 @SuppressWarnings("unused")
-public class MemoryImpl extends AbstractPlugin implements Memory {
+public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContext.CompiledProgramListener<ByteCode> {
     private final MemoryContextImpl context;
     private final boolean guiNotSupported;
+    private CompilerContext<ByteCode> compiler;
     private MemoryGui memoryGUI;
 
     public MemoryImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
@@ -30,6 +35,16 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         this.context = new MemoryContextImpl();
         this.guiNotSupported = settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
         applicationApi.getContextPool().register(pluginID, context, MemoryContext.class);
+    }
+
+    @Override
+    public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
+        return true;
+    }
+
+    @Override
+    public void loadProgram(CompiledProgram<ByteCode> program) {
+        context.replaceProgram(program.getPayload());
     }
 
     @Override
@@ -42,6 +57,12 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
                 throw new PluginInitializationException("Cannot load SSEM image " + image.get(), e);
             }
         }
+        try {
+            compiler = applicationApi.getContextPool().getCompiler(pluginID, ByteCode.class);
+        } catch (ContextNotFoundException absent) {
+            return;
+        }
+        compiler.addCompiledProgramListener(this);
     }
 
     public static int loadImage(Path path, MemoryContext<Byte> memory) throws IOException {
@@ -76,6 +97,14 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             return CompletableFuture.completedFuture(null);
         } catch (IOException | RuntimeException e) {
             return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    @Override
+    public void destroy() {
+        if (compiler != null) {
+            compiler.removeCompiledProgramListener(this);
+            compiler = null;
         }
     }
 

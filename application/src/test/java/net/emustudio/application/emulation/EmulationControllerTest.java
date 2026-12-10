@@ -4,6 +4,10 @@ package net.emustudio.application.emulation;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -17,6 +21,8 @@ import org.junit.Test;
 import javax.swing.JPanel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -461,6 +467,81 @@ public class EmulationControllerTest {
             gate.release.countDown();
             await(controller.closeAsync());
         }
+    }
+
+    @Test(timeout = 5000)
+    public void loadWaitsForExecutionExitBeforeWritingMemory() throws Exception {
+        CPU cpu = mockCpu();
+        RunGate gate = new RunGate(STATE_RUNNING);
+        when(cpu.execute()).thenAnswer(call -> gate.run());
+        CompiledProgram<?> program = compiledProgramAt(0xc000);
+        Compiler compiler = mock(Compiler.class);
+
+        try (EmulationController controller = new EmulationController(
+                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler)) {
+            try {
+                await(controller.start());
+                gate.awaitEntered();
+                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, null);
+                gate.awaitInterrupted();
+                assertPending(load);
+                verifyNoInteractions(compiler);
+
+                gate.release.countDown();
+                assertEquals(EmulationController.LoadOutcome.LOADED, await(load));
+                var order = inOrder(compiler, cpu);
+                order.verify(compiler).loadProgram(program);
+                order.verify(cpu).reset(0xc000);
+            } finally {
+                gate.release.countDown();
+            }
+        }
+    }
+
+    @Test(timeout = 5000)
+    public void recoverableFailureInAQueuedLoadAllowsRetryForTheSameSnapshot() throws Exception {
+        CPU cpu = mockCpu();
+        CompiledProgram<?> firstProgram = compiledProgramAt(0x10);
+        CompiledProgram<?> retryProgram = compiledProgramAt(0x20);
+        CountDownLatch resetStarted = new CountDownLatch(1);
+        CountDownLatch finishReset = new CountDownLatch(1);
+        doAnswer(call -> {
+            resetStarted.countDown();
+            assertTrue(finishReset.await(2, TimeUnit.SECONDS));
+            return null;
+        }).when(cpu).reset(0x10);
+        LinkageError failure = new LinkageError("Memory plugin load failed");
+        Compiler compiler = mock(Compiler.class);
+        doThrow(failure).doNothing().when(compiler).loadProgram(retryProgram);
+
+        try (EmulationController controller = new EmulationController(
+                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler)) {
+            CompletableFuture<EmulationController.LoadOutcome> firstLoad = controller.loadProgram(firstProgram, null);
+            try {
+                assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
+                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, null);
+
+                // This command executes after the second load request has reached the queue.
+                assertThrows(ExecutionException.class, () -> await(controller.start()));
+                finishReset.countDown();
+
+                assertEquals(EmulationController.LoadOutcome.LOADED, await(firstLoad));
+                assertSame(failure, assertThrows(ExecutionException.class, () -> await(queued)).getCause());
+                verify(cpu, never()).reset(0x20);
+
+                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, null));
+
+                assertEquals(EmulationController.LoadOutcome.LOADED, retried);
+                verify(cpu).reset(0x20);
+            } finally {
+                finishReset.countDown();
+            }
+        }
+    }
+
+    private static CompiledProgram<?> compiledProgramAt(int address) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
+                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
     }
 
     static EmulationController controller(CPU cpu) {

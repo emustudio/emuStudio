@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
@@ -29,6 +30,10 @@ public class Program {
 
     public int getStartLine() {
         return startLine;
+    }
+
+    public OptionalInt getEntryPoint() {
+        return startLineDefined ? OptionalInt.of(startLine * Integer.BYTES) : OptionalInt.empty();
     }
 
     public void add(int line, Instruction instruction, SourceCodePosition position) {

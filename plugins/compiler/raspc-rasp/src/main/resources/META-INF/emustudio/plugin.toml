@@ -5,9 +5,8 @@ type = "compiler"
 title = "RASP ASM"
 description = "Assembles programs for the abstract Random Access Stored Program (RASP) machine. Use labels and directives to place instructions and data in shared memory, or assemble from the command line to create a program image."
 documentationUrl = "https://www.emustudio.net/documentation/user/rasp/raspc-rasp"
-provides = []
+requires = []
 
-[[requires]]
-interface = "net.emustudio.plugins.memory.rasp.api.RaspMemoryContext"
-index = -1
-optional = true
+[[provides]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+index = 0

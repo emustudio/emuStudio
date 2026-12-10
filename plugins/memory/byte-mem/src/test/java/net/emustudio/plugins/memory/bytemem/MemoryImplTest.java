@@ -4,9 +4,19 @@ package net.emustudio.plugins.memory.bytemem;
 
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -17,10 +27,12 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
@@ -28,6 +40,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.Assert.*;
 
 public class MemoryImplTest {
+    private static final long PROGRAM_MEMORY_ID = 17L;
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
@@ -59,6 +72,86 @@ public class MemoryImplTest {
         assertInitialization(settings().set("banksCount", 0), 1, 0);
         assertInitialization(settings().set("banksCount", 3).set("commonBoundary", 128), 3, 128);
         assertInitialization(settings().set("commonBoundary", -5), 1, 0);
+    }
+
+    @Test
+    public void loadsAnEarlierBuildExplicitlyIntoNativeMemory() throws Exception {
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class))
+                .andThrow(new ContextNotFoundException("No connected memory view"));
+        CompilerBuilds compiler = new CompilerBuilds();
+        MemoryImpl memory = connectProgramCompiler(pool, compiler);
+        CompiledProgram<ByteCode> first = programAt(4, (byte) 42);
+        CompiledProgram<ByteCode> next = programAt(4, (byte) 10);
+        List<Boolean> loadAvailability = new ArrayList<>();
+        compiler.output.addPublicationListener((program, loadable) -> loadAvailability.add(loadable));
+
+        try {
+            memory.initialize();
+            compiler.publish(first);
+            compiler.publish(next);
+
+            assertEquals(List.of(true, true), loadAvailability);
+            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
+
+            compiler.loadProgram(first);
+
+            assertEquals(Byte.valueOf((byte) 42), context(memory).read(4));
+        } finally {
+            memory.destroy();
+        }
+
+        CompiledProgram<ByteCode> afterDestroy = programAt(4, (byte) 8);
+        compiler.publish(afterDestroy);
+
+        assertEquals(List.of(true, true, false), loadAvailability);
+    }
+
+    @Test
+    public void loadsThroughConnectedByteMemoryView() throws Exception {
+        MemoryContextImpl addressView = new MemoryContextImpl();
+        addressView.init(16, 1, 0);
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class)).andReturn(addressView);
+        CompilerBuilds compiler = new CompilerBuilds();
+        MemoryImpl memory = connectProgramCompiler(pool, compiler);
+        CompiledProgram<ByteCode> program = programAt(4, (byte) 42);
+
+        try {
+            memory.initialize();
+            compiler.publish(program);
+            compiler.loadProgram(program);
+
+            assertEquals(Byte.valueOf((byte) 42), addressView.read(4));
+            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
+        } finally {
+            memory.destroy();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void connectedNonByteMemoryCannotLoadCompiledBytes() throws Exception {
+        MemoryContext<Integer> addressView = createNiceMock(MemoryContext.class);
+        expect(addressView.getCellTypeClass()).andReturn(Integer.class);
+        replay(addressView);
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(PROGRAM_MEMORY_ID, MemoryContext.class)).andReturn(addressView);
+        CompilerBuilds compiler = new CompilerBuilds();
+        MemoryImpl memory = connectProgramCompiler(pool, compiler);
+        CompiledProgram<ByteCode> program = programAt(4, (byte) 42);
+        List<Boolean> loadAvailability = new ArrayList<>();
+        compiler.output.addPublicationListener((published, loadable) -> loadAvailability.add(loadable));
+
+        try {
+            memory.initialize();
+            compiler.publish(program);
+
+            assertEquals(List.of(false), loadAvailability);
+            assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
+        } finally {
+            memory.destroy();
+        }
     }
 
     @Test
@@ -152,10 +245,10 @@ public class MemoryImplTest {
     }
 
     @Test
-    public void overflowingTapBlockRestoresBankAndKeepsEarlierWrites() throws Exception {
+    public void tapeFileClipsCodeAtTheEndOfMemoryAndKeepsEarlierWrites() throws Exception {
         byte[] validBlock = {
                 0x13, 0, 0, 3, 0x51, 0x41, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
-                1, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 0x12,
+                1, 0, (byte) 0xFE, (byte) 0xFF, 0, 0, 0x13,
                 3, 0, (byte) 0xFF, 0x5A, (byte) 0xA5
         };
         byte[] overflowingBlock = {
@@ -163,24 +256,23 @@ public class MemoryImplTest {
                 2, 0, (byte) 0xFF, (byte) 0xFF, 0, 0, 0x11,
                 4, 0, (byte) 0xFF, (byte) 0xAA, (byte) 0xBB, (byte) 0xEE
         };
-        Path failingImage = image("overflow.tap", validBlock);
-        Files.write(failingImage, overflowingBlock, StandardOpenOption.APPEND);
-        Path validImage = image("valid.tap", validBlock);
+        byte[] tape = new byte[validBlock.length + overflowingBlock.length];
+        System.arraycopy(validBlock, 0, tape, 0, validBlock.length);
+        System.arraycopy(overflowingBlock, 0, tape, validBlock.length, overflowingBlock.length);
+        Path image = image("overflow.tap", tape);
         MemoryImpl mem = createMemory(settings()
                 .set("size", "64K").set("banksCount", 2).set("commonBoundary", 65536).mock());
         try {
             mem.initialize();
             MemoryContextImpl context = context(mem);
 
-            IOException failure = assertThrows(IOException.class, () -> mem.loadImage(failingImage, 0, 1));
-            assertTrue(failure.getMessage(), failure.getMessage().contains("exceeds memory bank"));
-            assertEquals(0, context.getSelectedBank());
-            assertEquals(Byte.valueOf((byte) 0), context.read(0xFFFF));
-            assertEquals(Byte.valueOf((byte) 0x5A), context.readBank(0xFFFF, 1));
+            mem.loadImage(image, 0, 1);
 
-            mem.loadImage(validImage, 0, 1);
             assertEquals(1, context.getSelectedBank());
-            assertEquals(Byte.valueOf((byte) 0x5A), context.read(0xFFFF));
+            assertEquals(Byte.valueOf((byte) 0), context.readBank(0xFFFE, 0));
+            assertEquals(Byte.valueOf((byte) 0), context.readBank(0xFFFF, 0));
+            assertEquals(Byte.valueOf((byte) 0x5A), context.read(0xFFFE));
+            assertEquals(Byte.valueOf((byte) 0xAA), context.read(0xFFFF));
         } finally {
             mem.destroy();
         }
@@ -277,14 +369,58 @@ public class MemoryImplTest {
         return Files.write(tempFolder.newFile(name).toPath(), bytes);
     }
 
-    static MemoryImpl createMemory(PluginSettings settings) {
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        replay(contextPool);
+    private static MemoryImpl createMemory(PluginSettings settings) {
+        ContextPool pool = createNiceMock(ContextPool.class);
+        try {
+            expect(pool.getCompiler(0L, ByteCode.class))
+                    .andThrow(new ContextNotFoundException("No compiler is configured")).anyTimes();
+        } catch (ContextNotFoundException failure) {
+            throw new AssertionError(failure);
+        }
+        replay(pool);
+        return createMemory(0L, settings, pool);
+    }
+
+    private static MemoryImpl connectProgramCompiler(ContextPool pool, CompilerBuilds compiler)
+            throws ContextNotFoundException {
+        expect(pool.getCompiler(PROGRAM_MEMORY_ID, ByteCode.class)).andReturn(compiler.output);
+        replay(pool);
+        return createMemory(PROGRAM_MEMORY_ID, settings().mock(), pool);
+    }
+
+    private static MemoryImpl createMemory(long pluginId, PluginSettings settings, ContextPool pool) {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
+        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         expect(applicationApi.getDialogs()).andReturn(createNiceMock(Dialogs.class)).anyTimes();
         replay(applicationApi);
-        return new MemoryImpl(0, applicationApi, settings);
+        return new MemoryImpl(pluginId, applicationApi, settings);
+    }
+
+    private static CompiledProgram<ByteCode> programAt(int address, byte value) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
+                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+    }
+
+    private static final class CompilerBuilds extends AbstractCompiler {
+        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>(ByteCode.class) {
+            @Override
+            public String getName() {
+                return "Test compiler";
+            }
+        };
+
+        private CompilerBuilds() {
+            super(1L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
+        }
+
+        void publish(CompiledProgram<ByteCode> program) {
+            publishProgram(output, program);
+        }
+
+        @Override protected void compile(Path inputPath, Path outputPath) {}
+        @Override public LexicalAnalyzer createLexer() { return null; }
+        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
+        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
     }
 
     static MemoryContextImpl context(MemoryImpl memory) {

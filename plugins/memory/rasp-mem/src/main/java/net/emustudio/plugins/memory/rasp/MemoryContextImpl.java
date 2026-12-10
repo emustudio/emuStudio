@@ -7,20 +7,15 @@ import net.emustudio.emulib.ReadWriteLockSupport;
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 
-import java.io.*;
+import net.emustudio.programs.RaspProgram;
+
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
-    private static final ObjectInputFilter IMAGE_FILTER = ObjectInputFilter.Config.createFilter(
-            "maxdepth=16;maxrefs=2097152;maxarray=1048576;maxbytes=67108864;"
-                    + "java.lang.Object;java.lang.Integer;java.lang.Number;java.lang.String;"
-                    + "java.util.HashMap;java.util.LinkedHashMap;java.util.Map$Entry;java.util.ArrayList;"
-                    + "java.util.CollSer;java.util.ImmutableCollections$List12;java.util.ImmutableCollections$ListN;"
-                    + "java.util.ImmutableCollections$Map1;java.util.ImmutableCollections$MapN;!*"
-    );
-
     @Override
     public String getName() {
         return "RASP program memory";
@@ -124,64 +119,33 @@ public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements
         return rwl.lockRead(() -> List.copyOf(inputs));
     }
 
-    public void deserialize(String filename, Consumer<Integer> setProgramLocation) throws IOException, ClassNotFoundException {
-        int programLocation;
-        Map<Integer, RaspLabel> imageLabels = new HashMap<>();
-        List<Integer> imageInputs = new ArrayList<>();
-        Map<Integer, Integer> imageMemory = new HashMap<>();
-        try (InputStream file = new FileInputStream(filename);
-             InputStream buffer = new BufferedInputStream(file);
-             ImageInputStream input = new ImageInputStream(buffer)) {
-            programLocation = (Integer) input.readObject();
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) input.readObject()).entrySet()) {
-                int address = (Integer) entry.getKey();
-                String label = Objects.requireNonNull((String) entry.getValue());
-                imageLabels.put(address, new RaspLabel() {
-                    @Override
-                    public int getAddress() {
-                        return address;
-                    }
-
-                    @Override
-                    public String getLabel() {
-                        return label;
-                    }
-                });
-            }
-            for (Object value : (List<?>) input.readObject()) {
-                imageInputs.add(Objects.requireNonNull((Integer) value));
-            }
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) input.readObject()).entrySet()) {
-                int address = (Integer) entry.getKey();
-                imageMemory.put(address, Objects.requireNonNull((Integer) entry.getValue()));
-            }
-        } catch (ClassCastException | NullPointerException malformedImage) {
-            InvalidObjectException failure = new InvalidObjectException("Invalid RASP memory image contents");
-            failure.initCause(malformedImage);
-            throw failure;
-        }
-
+    void replaceProgram(RaspProgram program) {
         rwl.lockWrite(() -> {
-            setProgramLocation.accept(programLocation);
             labels.clear();
-            labels.putAll(imageLabels);
+            program.labels.forEach((address, name) -> labels.put(address, new RaspLabel() {
+                @Override
+                public int getAddress() {
+                    return address;
+                }
+
+                @Override
+                public String getLabel() {
+                    return name;
+                }
+            }));
             inputs.clear();
-            inputs.addAll(imageInputs);
+            inputs.addAll(program.inputs);
             memory.clear();
-            memory.putAll(imageMemory);
+            memory.putAll(program.cells);
         });
-        notifyMemorySizeChanged();
         notifyMemoryContentChanged(-1);
+        notifyMemorySizeChanged();
     }
 
-    private static final class ImageInputStream extends ObjectInputStream {
-        private ImageInputStream(InputStream stream) throws IOException {
-            super(stream);
-            ObjectInputFilter configuredFilter = getObjectInputFilter();
-            setObjectInputFilter(info -> configuredFilter != null
-                    && configuredFilter.checkInput(info) == ObjectInputFilter.Status.REJECTED
-                    ? ObjectInputFilter.Status.REJECTED : IMAGE_FILTER.checkInput(info));
-        }
+    public void deserialize(String filename, Consumer<Integer> setProgramLocation) throws IOException, ClassNotFoundException {
+        RaspProgram program = RaspProgram.read(Path.of(filename));
+        setProgramLocation.accept(program.programLocation);
+        replaceProgram(program);
     }
 
     public void destroy() {

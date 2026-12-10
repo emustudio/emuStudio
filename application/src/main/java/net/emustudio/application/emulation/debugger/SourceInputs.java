@@ -3,8 +3,6 @@ SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -35,21 +33,4 @@ final class SourceInputs {
 
     static Path normalize(Path path) { return path.toAbsolutePath().normalize(); }
 
-    /** Collects inputs reported synchronously by one compilation on its worker. */
-    static final class Collector implements CompilerListener {
-        private final Map<Path, String> texts = new LinkedHashMap<>();
-        private Path changedPath;
-
-        @Override public void onMessage(CompilerMessage message) { }
-
-        @Override public void onSourceRead(Path path, String text) {
-            String previous = texts.putIfAbsent(path, text);
-            if (previous != null && !previous.equals(text)) changedPath = path;
-        }
-
-        SourceInputs snapshot(Compiler compiler) {
-            if (changedPath != null) throw new IllegalArgumentException("Conflicting source inputs: " + changedPath);
-            return of(compiler, texts);
-        }
-    }
 }

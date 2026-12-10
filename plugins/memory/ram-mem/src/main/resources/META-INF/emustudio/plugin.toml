@@ -5,7 +5,6 @@ type = "memory"
 title = "RAM Tape"
 description = "Stores the compiled instruction tape for the abstract RAM machine. Inspect instruction addresses and labels in the memory window, or load a compiled program image. The CPU accesses data registers through a separate storage tape."
 documentationUrl = "https://www.emustudio.net/documentation/user/ram/ram-mem"
-requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.memory.ram.api.RamMemoryContext"
@@ -15,3 +14,8 @@ index = 0
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 index = 0
 cellType = "net.emustudio.plugins.memory.ram.api.RamInstruction"
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+index = 0
+optional = true

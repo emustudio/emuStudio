@@ -31,7 +31,7 @@ final class SourceNavigation implements AutoCloseable {
         debugger.setSymbols(() -> session.sourceMappings().map(SourceAddressMap::symbols).orElseGet(List::of));
     }
 
-    void compilationFinished() {
+    void programLoaded() {
         if (!closed) editor.currentSourcePosition().ifPresentOrElse(this::sourceSelected, this::current);
     }
 

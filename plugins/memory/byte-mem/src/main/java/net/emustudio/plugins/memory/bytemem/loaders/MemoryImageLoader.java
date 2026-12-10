@@ -2,8 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.loaders;
 
-import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.io.FileLoader;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
 import java.io.IOException;
@@ -26,14 +29,13 @@ public final class MemoryImageLoader {
         int oldBank = memory.getSelectedBank();
         try {
             memory.selectBank(bank.bank);
-            if (bank.address < 0) throw new IllegalArgumentException("Negative load address");
             FileLoader.load(path, formatOf(path), new FileLoader.Listener() {
                 private FileLoader.SpectrumHeader header;
 
                 @Override
                 public void onBlock(FileLoader.Block block) throws IOException {
                     if (!block.getFormat().isTape()) {
-                        write(block.getAddress().orElse(bank.address), block.getData());
+                        place(memory, block.getAddress().orElse(bank.address), block.getData());
                         return;
                     }
                     if (block.getId() != 0x10 && block.getId() != 0x11) {
@@ -56,25 +58,8 @@ public final class MemoryImageLoader {
                             throw new IOException("Tape data length does not match preceding header");
                         }
                         int address = header.getParameter1();
-                        if (data.length > memory.getSize() - address) {
-                            throw new IOException("Tape CODE block exceeds memory bank size");
-                        }
-                        write(address, data);
+                        place(memory, address, data);
                         header = null;
-                    }
-                }
-
-                private void write(int address, byte[] bytes) throws IOException {
-                    int boundary = bank.bank == 0 ? 0 : memory.getCommonBoundary();
-                    if (bank.bank != 0 && address < boundary && bytes.length > boundary - address) {
-                        if (bytes.length > memory.getSize() - address) {
-                            throw new IOException("Image data at address " + address + " exceeds memory size");
-                        }
-                        int split = boundary - address;
-                        memory.write(address, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, 0, split)));
-                        memory.write(boundary, Numbers.nativeBytesToBytes(Arrays.copyOfRange(bytes, split, bytes.length)));
-                    } else {
-                        memory.write(address, Numbers.nativeBytesToBytes(bytes));
                     }
                 }
             });
@@ -82,6 +67,41 @@ public final class MemoryImageLoader {
             memory.selectBank(oldBank);
             throw e;
         }
+    }
+
+    public static void load(ByteCode code, MemoryContext<?> memory) {
+        if (memory.getCellTypeClass() != Byte.class) {
+            throw new IllegalArgumentException("Expected byte-wide memory");
+        }
+        @SuppressWarnings("unchecked")
+        MemoryContext<Byte> destination = (MemoryContext<Byte>) memory;
+        if (code.replacesMemory()) clearWritable(destination);
+        for (ByteBlock block : code.getBlocks()) {
+            place(destination, block.getAddress(), block.getData());
+        }
+    }
+
+    private static void clearWritable(MemoryContext<Byte> memory) {
+        if (memory instanceof MemoryContextImpl) {
+            ((MemoryContextImpl) memory).clearWritable();
+            return;
+        }
+        place(memory, 0, new byte[memory.getSize()]);
+    }
+
+    private static void place(MemoryContext<Byte> memory, int address, byte[] data) {
+        int from = (int) Math.min(data.length, Math.max(0, -(long) address));
+        long end = Math.min(data.length, (long) memory.getSize() - address);
+        if (from >= end) return;
+
+        int count = (int) end - from;
+        if (memory instanceof MemoryContextImpl) {
+            ((MemoryContextImpl) memory).writeImage(address + from, data, from, count);
+            return;
+        }
+        Byte[] values = new Byte[count];
+        for (int i = 0; i < count; i++) values[i] = data[from + i];
+        memory.write(address + from, values, count);
     }
 
     public static final class MemoryBank {

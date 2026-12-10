@@ -10,7 +10,9 @@ import java.util.Objects;
  * The "Value" is a polymorphic value.
  * It has the type defined in compile time, but it can be integer or a String.
  */
-public class Value implements RamValue {
+public final class Value implements RamValue {
+    private static final long serialVersionUID = -3759963725239792712L;
+
     public final Type type;
     private final int intValue;
     private final String stringValue;

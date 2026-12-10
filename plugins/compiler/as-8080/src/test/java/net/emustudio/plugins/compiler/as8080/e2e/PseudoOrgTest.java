@@ -5,6 +5,10 @@ package net.emustudio.plugins.compiler.as8080.e2e;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+
 import java.io.File;
 import java.net.URISyntaxException;
 import java.util.Objects;
@@ -101,12 +105,9 @@ public class PseudoOrgTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testORGdoesNotBreakPreviousMemoryContent() {
-        memoryStub.write(0, (byte) 0x10);
-        memoryStub.write(1, (byte) 0x11);
-
+    public void originLeavesSkippedAddressesOutOfTheBuild() {
         compile("org 2\n" + "now: mov a,b\n");
-        assertProgram(0x10, 0x11, 0x78);
+        assertEquals(Map.of(2, (byte) 0x78), compiledBytes());
     }
 
     @Test

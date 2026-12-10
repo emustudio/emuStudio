@@ -16,7 +16,6 @@ dependencies {
   antlr libs.antlr
   implementation libs.antlrRuntime
 
-  testImplementation libs.cpuTestSuite
 }
 
 apply from: "$rootDir/gradle/conventions/antlr-compiler-conventions.gradle"

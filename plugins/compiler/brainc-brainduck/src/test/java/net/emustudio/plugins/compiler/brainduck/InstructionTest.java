@@ -2,18 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.brainduck;
 
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import org.junit.Test;
 
 import java.nio.file.Path;
 import java.util.Optional;
 
-import static org.easymock.EasyMock.*;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class InstructionTest extends AbstractCompilerTest {
@@ -45,14 +46,14 @@ public class InstructionTest extends AbstractCompilerTest {
 
         assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
         assertProgram(1, 3, 5, 0);
-        assertEquals(4, annotations.all().size());
-        assertEquals("source", annotations.at(1).get(0).kind);
-        assertEquals(SourceCodePosition.of(2, 3, source.toString()), annotations.at(1).get(0).source);
-        assertEquals(SourceCodePosition.of(3, 2, source.toString()), annotations.at(2).get(0).source);
+        assertEquals(4, compiledProgram().getSourceMappings().size());
+        assertEquals("source", mappingsAt(1).get(0).kind);
+        assertEquals(SourceCodePosition.of(2, 3, source.toString()), mappingsAt(1).get(0).source);
+        assertEquals(SourceCodePosition.of(3, 2, source.toString()), mappingsAt(2).get(0).source);
 
         compile(";");
 
-        assertTrue(annotations.at(1).isEmpty());
+        assertTrue(mappingsAt(1).isEmpty());
     }
 
     @Test
@@ -76,11 +77,13 @@ public class InstructionTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testProgramAfterCommentDoesNotWork() throws Exception {
-        compile(
-                "So this is the comment and program >>\n"
-        );
-        assertProgram(0);
+    public void commentOnlyProgramPublishesNoInstructionBytes() throws Exception {
+        compile("So this is the comment and program >>\n");
+
+        CompiledProgram<ByteCode> program = compiledProgram();
+        ByteCode byteCode = program.getPayload();
+        assertTrue(byteCode.getBlocks().isEmpty());
+        assertTrue(program.getEntryPoint().isEmpty());
     }
 
     @Test
@@ -95,21 +98,16 @@ public class InstructionTest extends AbstractCompilerTest {
     }
 
     @Test
-    public void testNullProgramDoesNotChangeMemory() throws Exception {
+    public void failedCompilationWithdrawsThePriorReplacementImage() throws Exception {
         compile(">>");
+        CompiledProgram<ByteCode> original = compiledProgram();
+        Path missing = folder.getRoot().toPath().resolve("missing.b");
 
-        ContextPool contextPool = createMock(ContextPool.class);
-        expect(contextPool.getMemory(0L, Byte.class)).andReturn(memoryStub).anyTimes();
-        replay(contextPool);
+        assertThrows(CompileException.class, () -> compiler.compile(missing, Optional.empty()));
 
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        new CompilerBrainduck(0L, applicationApi, PluginSettings.UNAVAILABLE).compile(Path.of("nonexistant"), Optional.empty());
-
-        assertProgram(
-                1, 1
-        );
+        assertTrue(publishedProgram.isEmpty());
+        ByteCode byteCode = original.getPayload();
+        assertTrue(byteCode.replacesMemory());
+        assertArrayEquals(new byte[]{1, 1}, byteCode.getBlocks().get(0).getData());
     }
 }

@@ -2,52 +2,51 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import net.emustudio.plugins.compiler.ssem.ast.ProgramParser;
 import org.antlr.v4.runtime.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
-
-import static net.emustudio.emulib.Numbers.formatHex;
+import java.util.OptionalInt;
 
 @SuppressWarnings("unused")
 public class SSEMCompiler extends AbstractCompiler {
-    private static final Logger LOGGER = LoggerFactory.getLogger(SSEMCompiler.class);
     private static final List<FileType> SOURCE_FILE_TYPES = List.of(
             new FileType("SSEM source file", "ssem")
     );
-    private MemoryContext<Byte> memory;
+    private final AbstractCompilerContext<ByteCode> compilerContext;
 
     public SSEMCompiler(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
-    }
-
-    @Override
-    public void initialize() {
-        Optional.ofNullable(applicationApi.getContextPool()).ifPresent(pool -> {
-            try {
-                memory = pool.getMemory(pluginID, Byte.class);
-            } catch (ContextNotFoundException e) {
-                LOGGER.warn("Memory is not available", e);
-            }
-        });
+        ContextPool pool = applicationApi.getContextPool();
+        if (pool == null) {
+            compilerContext = null;
+        } else {
+            compilerContext = new AbstractCompilerContext<>(ByteCode.class) {
+                @Override
+                public String getName() {
+                    return "Compiler program";
+                }
+            };
+            pool.register(pluginID, compilerContext, CompilerContext.class);
+        }
     }
 
     @Override
@@ -63,24 +62,17 @@ public class SSEMCompiler extends AbstractCompiler {
         programParser.visit(parser.start());
 
         Program program = programParser.getProgram();
-        CodeGenerator codeGenerator = new CodeGenerator();
-        ByteBuffer code = codeGenerator.generateCode(program);
-
-        int programLocation = program.getStartLine() * 4;
-        if (code.hasRemaining()) {
-            writeToFile(code, outputPath);
-            info(String.format(
-                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                    outputPath, formatHex(programLocation, 4)
-            ));
-            writeToMemory(code, program);
+        byte[] image = new CodeGenerator().generateCode(program).array();
+        Files.write(outputPath, image);
+        OptionalInt entry = program.getEntryPoint();
+        byte[] code = Arrays.copyOfRange(image, Integer.BYTES, image.length);
+        info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",
+                outputPath, entry.orElse(0)));
+        if (compilerContext != null) {
+            publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(0, code), entry, program.sourceAnnotations(pluginID),
+                    sourceTexts(), getSourcePositionColumnUnit(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-        applicationApi.setProgramLocation(programLocation);
-    }
-
-    @Override
-    protected String getOutputExtension() {
-        return "bssem";
     }
 
     @Override
@@ -95,7 +87,7 @@ public class SSEMCompiler extends AbstractCompiler {
 
     @Override
     public List<FileType> getOutputFileTypes() {
-        return List.of(new FileType("SSEM binary program", getOutputExtension()));
+        return List.of(new FileType("SSEM binary program", "bssem"));
     }
 
     @Override
@@ -113,30 +105,5 @@ public class SSEMCompiler extends AbstractCompiler {
         SSEMParser parser = new SSEMParser(tokenStream);
         parser.removeErrorListeners();
         return parser;
-    }
-
-    private void writeToFile(ByteBuffer code, Path outputPath) throws IOException {
-        code.rewind();
-        try (FileOutputStream fos = new FileOutputStream(outputPath.toFile(), false)) {
-            while (code.hasRemaining()) {
-                fos.getChannel().write(code);
-            }
-        }
-    }
-
-    private void writeToMemory(ByteBuffer code, Program program) {
-        if (memory != null) {
-            code.rewind();
-            code.position(4); // First 4 bytes is start line
-            byte[] data = new byte[code.remaining()];
-            code.get(data);
-            memory.clear();
-            memory.write(0, Numbers.nativeBytesToBytes(data));
-            Optional.ofNullable(applicationApi.getAnnotations())
-                    .ifPresent(annotations -> annotations.replaceOwner(pluginID, program.sourceAnnotations(pluginID)));
-            info("Compiled file was loaded into memory.");
-        } else {
-            warning("Memory is not available.");
-        }
     }
 }

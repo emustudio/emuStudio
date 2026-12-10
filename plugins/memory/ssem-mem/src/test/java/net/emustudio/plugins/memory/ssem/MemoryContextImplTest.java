@@ -2,13 +2,41 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem;
 
+import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.Test;
+
+import java.util.List;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class MemoryContextImplTest {
+
+    @Test
+    public void loadingProgramReplacesThePreviousWords() {
+        MemoryContextImpl memory = new MemoryContextImpl();
+        memory.write(0, new Byte[]{11, 12, 13, 14, 15, 16, 17, 18});
+        ByteCode program = new ByteCode(4, new byte[]{1, 2, 3, 4});
+
+        memory.replaceProgram(program);
+
+        assertArrayEquals(new Byte[]{0, 0, 0, 0, 1, 2, 3, 4}, memory.read(0, 8));
+    }
+
+    @Test
+    public void invalidWordBlockIsRejectedBeforeReplacingThePreviousImage() {
+        MemoryContextImpl memory = new MemoryContextImpl();
+        memory.write(0, new Byte[]{11, 12, 13, 14, 15, 16, 17, 18});
+        ByteCode program = new ByteCode(List.of(
+                new ByteBlock(0, new byte[]{1, 2, 3, 4}),
+                new ByteBlock(5, new byte[]{5, 6, 7, 8})));
+
+        assertThrows(IllegalArgumentException.class, () -> memory.replaceProgram(program));
+
+        assertArrayEquals(new Byte[]{11, 12, 13, 14, 15, 16, 17, 18}, memory.read(0, 8));
+    }
 
     @Test
     public void testAfterClearObserversAreNotified() {

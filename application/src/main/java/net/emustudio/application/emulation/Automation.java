@@ -10,6 +10,7 @@ import net.emustudio.emulib.Unchecked.RunnableWhichCanThrow;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -28,7 +29,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 
 /**
@@ -117,13 +117,14 @@ public class Automation implements Runnable {
         try {
             logComputer();
             Compiler compiler = computer.getCompiler().orElse(null);
-            if (!termination.isDone() && compiler != null) {
+            if (!termination.isDone() && inputFile != null) {
+                if (compiler == null) throw new AutomationException("No compiler is configured for the input file.");
                 autoCompile(compiler);
             }
             CPU cpu = computer.getCPU().orElse(null);
             if (!termination.isDone() && cpu != null) {
                 execution = computer.getExecution().orElseThrow();
-                prepareCpu(execution, compiler);
+                if (inputFile == null) prepareCpu(execution);
                 List<Device> devices = computer.getDevices();
                 if (compiler != null) plugins.add(compiler);
                 computer.getMemory().ifPresent(plugins::add);
@@ -245,14 +246,12 @@ public class Automation implements Runnable {
                 LOGGER.info("{}: {}, version {}", type, descriptor.title(), descriptor.version()));
     }
 
-    private void prepareCpu(EmulationController execution, Compiler compiler) {
+    private void prepareCpu(EmulationController execution) {
         setProgress("Resetting CPU...", false);
         if (programLocation != null) {
             setProgress("Program start location: " + String.format("%04Xh", programLocation), false);
         }
-        if (inputFile == null || compiler == null) {
-            execution.compile(() -> {}, programLocation).join();
-        }
+        execution.prepareCpu(programLocation).join();
     }
 
     private void setProgress(String msg, boolean stopEnabled) {
@@ -261,30 +260,34 @@ public class Automation implements Runnable {
     }
 
     private void autoCompile(Compiler compiler) throws AutomationException {
-        if (inputFile == null) {
-            return;
-        }
         setProgress("Compiling input file: " + inputFile, false);
-        AtomicInteger errors = new AtomicInteger();
-        CompilerListener reporter = compilationReporter(errors);
-        compiler.addCompilerListener(reporter);
-        Runnable compilation = () -> {
-            compiler.compile(inputFile.toPath(), outputPath);
-            if (errors.get() > 0) throw new IllegalStateException("Compilation failed");
-        };
+        VirtualComputer.PublishedProgram program;
         try {
-            computer.getExecution().ifPresentOrElse(
-                    execution -> execution.compile(compilation, programLocation).join(), compilation);
-        } finally {
-            compiler.removeCompilerListener(reporter);
+            program = computer.compileAsync(() -> {
+                CompilerListener reporter = compilationReporter();
+                compiler.addCompilerListener(reporter);
+                try {
+                    compiler.compile(inputFile.toPath(), outputPath);
+                } finally {
+                    compiler.removeCompilerListener(reporter);
+                }
+            }).join().orElseThrow(() -> new AutomationException("Compiler did not publish a program."));
+        } catch (CompletionException failure) {
+            if (failure.getCause() instanceof CompileException) {
+                throw new AutomationException("Compilation failed. Automation cannot continue.");
+            }
+            throw failure;
         }
-
-        if (errors.get() > 0) {
-            throw new AutomationException("Compilation failed. Automation cannot continue.");
+        if (!program.isLoadable()) {
+            throw new AutomationException("Memory does not support this compiled program");
+        }
+        setProgress("Loading compiled program...", false);
+        if (computer.loadProgram(program, programLocation).join() == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE) {
+            LOGGER.info("Source stepping is unavailable for the loaded program.");
         }
     }
 
-    private CompilerListener compilationReporter(AtomicInteger errors) {
+    private CompilerListener compilationReporter() {
         return new CompilerListener() {
             @Override
             public void onStart() {
@@ -293,7 +296,17 @@ public class Automation implements Runnable {
 
             @Override
             public void onMessage(CompilerMessage message) {
-                reportCompilerMessage(message, errors);
+                switch (message.getType()) {
+                    case ERROR:
+                        LOGGER.error(message.getFormattedMessage());
+                        break;
+                    case WARNING:
+                        LOGGER.warn(message.getFormattedMessage());
+                        break;
+                    default:
+                        LOGGER.info(message.getFormattedMessage());
+                        break;
+                }
             }
 
             @Override
@@ -301,21 +314,6 @@ public class Automation implements Runnable {
                 LOGGER.info("Compilation finished.");
             }
         };
-    }
-
-    private void reportCompilerMessage(CompilerMessage message, AtomicInteger errors) {
-        switch (message.getType()) {
-            case ERROR:
-                errors.incrementAndGet();
-                LOGGER.error(message.getFormattedMessage());
-                break;
-            case WARNING:
-                LOGGER.warn(message.getFormattedMessage());
-                break;
-            default:
-                LOGGER.info(message.getFormattedMessage());
-                break;
-        }
     }
 
     private void showDevices(List<Device> devices) {
