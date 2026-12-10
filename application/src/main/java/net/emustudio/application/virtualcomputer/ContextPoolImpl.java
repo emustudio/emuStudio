@@ -34,41 +34,19 @@ public class ContextPoolImpl implements ContextPool {
     }
 
     @Override
-    public void register(long pluginID, Context context, Class<? extends Context> contextInterface) {
-        register(pluginID, DEFAULT_PORT, context, contextInterface, false);
-    }
-
-    @Override
     public void register(long pluginID, String portID, Context context, Class<? extends Context> contextInterface) {
-        register(pluginID, ContextPool.requirePortId(portID), context, contextInterface, true);
-    }
-
-    private void register(long pluginID, String portId, Context context, Class<? extends Context> contextInterface,
-                          boolean explicitPort) {
+        String port = ContextPool.requirePortId(portID);
         verifyContextInterface(contextInterface);
         if (!contextInterface.isInstance(context)) {
             throw new IllegalArgumentException("Context does not implement context interface");
         }
 
         List<Registration> registrations = contexts.computeIfAbsent(contextInterface, key -> new ArrayList<>());
-        if (!explicitPort && registrations.stream().anyMatch(entry -> context.equals(entry.context))) {
-            throw new IllegalStateException("Context is already registered");
+        if (registrations.stream().anyMatch(entry -> entry.owner == pluginID && entry.port.equals(port))) {
+            throw new IllegalStateException("Plugin " + pluginID + " already registers "
+                    + contextInterface.getName() + " on port " + port);
         }
-        for (Registration entry : registrations) {
-            if (entry.owner != pluginID || !entry.port.equals(portId)) {
-                continue;
-            }
-            if (explicitPort || entry.explicitPort) {
-                throw new IllegalStateException("Plugin " + pluginID + " already registers "
-                        + contextInterface.getName() + " on port " + portId);
-            }
-            if (contextInterface == CompilerContext.class
-                    && ((CompilerContext<?>) entry.context).getPayloadClass() == ((CompilerContext<?>) context).getPayloadClass()) {
-                throw new IllegalStateException("Compiler context is already registered for "
-                        + ((CompilerContext<?>) context).getPayloadClass());
-            }
-        }
-        registrations.add(new Registration(pluginID, portId, context, explicitPort));
+        registrations.add(new Registration(pluginID, port, context));
     }
 
     @Override
@@ -86,10 +64,8 @@ public class ContextPoolImpl implements ContextPool {
     }
 
     @Override
-    @Deprecated
-    public <T extends Context> T get(long pluginID, Class<T> contextInterface, int index)
-            throws ContextNotFoundException {
-        return get(pluginID, contextInterface, index, context -> { });
+    public <T extends Context> T get(long pluginID, Class<T> contextInterface) throws ContextNotFoundException {
+        return get(pluginID, contextInterface, context -> { });
     }
 
     @Override
@@ -120,7 +96,7 @@ public class ContextPoolImpl implements ContextPool {
     @Override
     @SuppressWarnings("unchecked")
     public <C> MemoryContext<C> getMemory(long pluginID, Class<C> cellType) throws ContextNotFoundException {
-        return get(pluginID, MemoryContext.class, -1,
+        return get(pluginID, MemoryContext.class,
                 memory -> checkDataType("memory cell", cellType, memory.getCellTypeClass()));
     }
 
@@ -128,30 +104,29 @@ public class ContextPoolImpl implements ContextPool {
     @SuppressWarnings("unchecked")
     public <C> CompilerContext<C> getCompiler(long pluginID, Class<C> payloadClass) throws ContextNotFoundException {
         Objects.requireNonNull(payloadClass);
-        CompilerContext<?> compiler = get(pluginID, CompilerContext.class, -1,
+        CompilerContext<?> compiler = get(pluginID, CompilerContext.class,
                 candidate -> candidate.getPayloadClass() == payloadClass, context -> { });
         return (CompilerContext<C>) compiler;
     }
 
     @Override
-    @Deprecated
     @SuppressWarnings("unchecked")
-    public <R, W> DeviceContext<R, W> getDevice(long pluginID, Class<R> readType, Class<W> writeType, int index)
+    public <R, W> DeviceContext<R, W> getDevice(long pluginID, Class<R> readType, Class<W> writeType)
             throws ContextNotFoundException {
         Objects.requireNonNull(readType);
         Objects.requireNonNull(writeType);
-        return get(pluginID, DeviceContext.class, index, device -> {
+        return get(pluginID, DeviceContext.class, device -> {
             checkDataType("device read", readType, device.getReadType());
             checkDataType("device write", writeType, device.getWriteType());
         });
     }
 
-    private <T extends Context> T get(long pluginID, Class<T> contextInterface, int index, ContextCheck<T> check)
+    private <T extends Context> T get(long pluginID, Class<T> contextInterface, ContextCheck<T> check)
             throws ContextNotFoundException {
-        return get(pluginID, contextInterface, index, context -> true, check);
+        return get(pluginID, contextInterface, context -> true, check);
     }
 
-    private <T extends Context> T get(long pluginID, Class<T> contextInterface, int index,
+    private <T extends Context> T get(long pluginID, Class<T> contextInterface,
                                       Predicate<T> matches, ContextCheck<T> check)
             throws ContextNotFoundException {
 
@@ -168,30 +143,22 @@ public class ContextPoolImpl implements ContextPool {
         }
         LOGGER.debug("Matching context {} from {} option(s)", contextInterface, registrations.size());
 
-        int currentIndex = -1;
         for (Registration entry : registrations) {
-            if (!DEFAULT_PORT.equals(entry.port)) {
-                continue;
+            if (DEFAULT_PORT.equals(entry.port)
+                    && (privileged || (connections != null && connections.isConnected(pluginID, entry.owner)))
+                    && matches.test(contextInterface.cast(entry.context))) {
+                return resolve(pluginID, contextInterface, check, privileged ? null : startup, entry);
             }
-            currentIndex++;
-            if ((!privileged && (connections == null || !connections.isConnected(pluginID, entry.owner)))
-                    || (index != -1 && index != currentIndex) || !matches.test(contextInterface.cast(entry.context))) {
-                continue;
-            }
-            LOGGER.debug("Found context with index {}", currentIndex);
-            return resolve(pluginID, contextInterface, check, privileged ? null : startup, entry);
         }
-        if (index == -1) {
-            for (Registration entry : registrations) {
-                if (entry.owner == pluginID && DEFAULT_PORT.equals(entry.port) && matches.test(contextInterface.cast(entry.context))) {
-                    return resolve(pluginID, contextInterface, check, startup, entry);
-                }
+        for (Registration entry : registrations) {
+            if (entry.owner == pluginID && DEFAULT_PORT.equals(entry.port)
+                    && matches.test(contextInterface.cast(entry.context))) {
+                return resolve(pluginID, contextInterface, check, startup, entry);
             }
         }
         throw new ContextNotFoundException(
-                "Plugin " + pluginName(pluginID, startup) + " has either no permission to access context " + contextInterface.getName() +
-                        " or index is out of bounds"
-        );
+                "Plugin " + pluginName(pluginID, startup) + " has no accessible registration of " + contextInterface.getName()
+                        + " on the default port");
     }
 
     private <T extends Context> T resolve(long requester, Class<T> contextInterface, ContextCheck<T> check,
@@ -248,13 +215,11 @@ public class ContextPoolImpl implements ContextPool {
         private final long owner;
         private final String port;
         private final Context context;
-        private final boolean explicitPort;
 
-        private Registration(long owner, String port, Context context, boolean explicitPort) {
+        private Registration(long owner, String port, Context context) {
             this.owner = owner;
             this.port = port;
             this.context = context;
-            this.explicitPort = explicitPort;
         }
     }
 

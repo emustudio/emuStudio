@@ -11,7 +11,6 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,7 +26,6 @@ import static java.util.stream.Collectors.toList;
 public class ComputerConfig implements Closeable {
     private final FileConfig config;
     private final boolean persistent;
-    private List<PluginConnection> migratedTapeConnections;
     private final Map<String, Set<String>> overriddenSettings = new HashMap<>();
 
     public ComputerConfig(FileConfig config) {
@@ -46,9 +44,7 @@ public class ComputerConfig implements Closeable {
         FileConfig config = FileConfig.builder(path).sync().build();
         try {
             config.load();
-            ComputerConfig computer = new ComputerConfig(config, false);
-            computer.migrateTapeConnections();
-            return computer;
+            return new ComputerConfig(config, false);
         } catch (RuntimeException e) {
             config.close();
             throw new IOException("Cannot load computer configuration " + path, e);
@@ -70,15 +66,9 @@ public class ComputerConfig implements Closeable {
 
     public static ComputerConfig load(Path configurationFile) {
         FileConfig config = autosavingConfig(configurationFile);
-        try {
-            config.load();
-            ComputerConfig computer = new ComputerConfig(config);
-            computer.migrateTapeConnections();
-            return computer;
-        } catch (RuntimeException e) {
-            config.close();
-            throw e;
-        }
+        config.load();
+
+        return new ComputerConfig(config);
     }
 
     public static ComputerConfig create(String computerName, Path configurationFile) throws IOException {
@@ -173,29 +163,17 @@ public class ComputerConfig implements Closeable {
     }
 
     public List<PluginConnection> getConnections() {
-        List<PluginConnection> connections = new ArrayList<>(
-                migratedTapeConnections == null ? readConnections() : migratedTapeConnections);
+        Optional<List<Config>> rawConnections = config.getOptional("connections");
+
+        List<PluginConnection> connections = rawConnections
+                .map(entries -> entries.stream().map(PluginConnection::new).collect(toList()))
+                .orElse(Collections.emptyList());
         CompilerConnectionMigration.migrate(this, connections);
         return connections;
     }
 
-    private List<PluginConnection> readConnections() {
-        Optional<List<Config>> rawConnections = config.getOptional("connections");
-        return rawConnections.map(entries -> entries.stream().map(PluginConnection::new).collect(toList()))
-                .orElse(Collections.emptyList());
-    }
-
-    private void migrateTapeConnections() {
-        List<PluginConnection> connections = readConnections();
-        List<PluginConnection> migrated = TapeConnectionMigration.migrate(this, connections);
-        if (migrated != connections) {
-            migratedTapeConnections = migrated;
-        }
-    }
-
     public void setConnections(List<PluginConnection> connections) {
         setConnections(config, connections);
-        migratedTapeConnections = null;
     }
 
     private static void setConnections(Config root, List<PluginConnection> connections) {
@@ -221,11 +199,10 @@ public class ComputerConfig implements Closeable {
                 setPlugin(root, PLUGIN_TYPE.CPU, cpu);
                 setPlugin(root, PLUGIN_TYPE.MEMORY, memory);
                 setDevices(root, devices);
-                setConnections(root, TapeConnectionMigration.preserveExplicitDefaults(cpu, devices, connections));
+                setConnections(root, connections);
                 // Night Config's Function overload triggers the autosave after the transaction.
                 return null;
             });
-            migratedTapeConnections = null;
         } catch (RuntimeException failure) {
             if (persistent) {
                 try {

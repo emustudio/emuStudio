@@ -66,10 +66,6 @@ public class PluginConnection {
         return getPort("to_port");
     }
 
-    public boolean hasConfiguredPorts() {
-        return config.contains("from_port") || config.contains("to_port");
-    }
-
     public boolean isOrdinary() {
         return DEFAULT_PORT.equals(getFromPort()) && DEFAULT_PORT.equals(getToPort());
     }

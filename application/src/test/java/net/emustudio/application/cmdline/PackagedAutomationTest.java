@@ -3,7 +3,6 @@
 package net.emustudio.application.cmdline;
 
 import com.electronwill.nightconfig.core.Config;
-import com.electronwill.nightconfig.core.file.FileConfig;
 import com.electronwill.nightconfig.core.file.FileNotFoundAction;
 import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.application.gui.schema.Schema;
@@ -199,51 +198,6 @@ public class PackagedAutomationTest {
     @Test
     public void raspTapeBindingsSurviveDeviceReorderingAndSchemaSave() throws Exception {
         Path config = saveWithReversedDevices("RandomAccessStoredProgramRASP.toml");
-        runRaspWithLoggedTapes(config);
-    }
-
-    @Test
-    public void oldRaspNumericTapeAssignmentsSurviveDifferentDeviceOrder() throws Exception {
-        Path config = runDir.resolve("numeric-rasp.toml");
-        String source = Files.readString(installation.resolve("config/RandomAccessStoredProgramRASP.toml"));
-        String legacy = source.replace("to_port = \"input\"", numericTapeBinding(0))
-                .replace("to_port = \"output\"", numericTapeBinding(1));
-        Files.writeString(config, legacy);
-        try (FileConfig saved = FileConfig.of(config)) {
-            saved.load();
-            List<Config> devices = new ArrayList<>(saved.get("DEVICE"));
-            Collections.reverse(devices);
-            saved.set("DEVICE", devices);
-            saved.save();
-        }
-        String beforeAutomation = Files.readString(config);
-
-        runRaspWithLoggedTapes(config);
-
-        assertEquals(beforeAutomation, Files.readString(config));
-    }
-
-    @Test
-    public void oldRaspImplicitTapeAssignmentsSurviveSchemaSaveAndDeviceReordering() throws Exception {
-        Path config = runDir.resolve("implicit-rasp.toml");
-        String source = Files.readString(installation.resolve("config/RandomAccessStoredProgramRASP.toml"));
-        Files.writeString(config, source.replace("to_port = \"input\"\n", "").replace("to_port = \"output\"\n", ""));
-
-        reverseDevicesAndSaveSchema(config);
-        runRaspWithLoggedTapes(config);
-
-        String saved = Files.readString(config);
-        assertTrue(saved.contains("to_port = \"input\""));
-        assertTrue(saved.contains("to_port = \"output\""));
-    }
-
-    private static String numericTapeBinding(int requiredIndex) {
-        return "context_bindings = [{ requester = \"to\", interface = "
-                + "\"net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext\", required_index = "
-                + requiredIndex + ", provided_index = 0 }]";
-    }
-
-    private void runRaspWithLoggedTapes(Path config) throws Exception {
         String source = Files.readString(installation.resolve("examples/rasp/factorial.rasp"));
         writeSource("factorial.rasp", source.replaceFirst("(?im)^org\\s+5\\b", "<input> 5\n$0"));
 
@@ -268,17 +222,14 @@ public class PackagedAutomationTest {
 
     private Path saveWithReversedDevices(String configName) throws Exception {
         Path configPath = Files.copy(installation.resolve("config").resolve(configName), runDir.resolve(configName));
-        reverseDevicesAndSaveSchema(configPath);
-        return configPath;
-    }
 
-    private static void reverseDevicesAndSaveSchema(Path configPath) throws Exception {
         try (ComputerConfig config = ComputerConfig.load(configPath)) {
             var devices = new ArrayList<>(config.getDevices());
             Collections.reverse(devices);
             config.setDevices(devices);
             new Schema(config, new AppSettings(Config.inMemory(), false)).save();
         }
+        return configPath;
     }
 
     @Test
