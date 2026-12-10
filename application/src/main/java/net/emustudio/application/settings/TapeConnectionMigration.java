@@ -53,8 +53,7 @@ final class TapeConnectionMigration {
                 String role = roles.get(index);
                 if (!legacy.containsKey(role)) {
                     String tape = tapes.get(index);
-                    connections.stream().filter(PluginConnection::isOrdinary)
-                            .filter(connection -> allowsLookup(connection, cpuId, tape)).findFirst()
+                    connections.stream().filter(connection -> connection.allowsOrdinaryLookup(cpuId, tape)).findFirst()
                             .ifPresent(connection -> legacy.put(role, connection));
                 }
             }
@@ -166,7 +165,7 @@ final class TapeConnectionMigration {
             }
             String role = roles.get(index);
             if (!tapes.contains(provider) || readIndex(binding, "provided_index") != 0
-                    || !allowsLookup(connection, consumer, provider)) {
+                    || !connection.allowsLookup(consumer, provider)) {
                 throw new IllegalArgumentException("Cannot migrate tape port " + role + " from " + consumer + " to " + provider);
             }
             if (explicit.contains(role)) {
@@ -185,11 +184,6 @@ final class TapeConnectionMigration {
             throw new IllegalArgumentException("Context binding " + key + " must be a nonnegative integer");
         }
         return ((Number) value).intValue();
-    }
-
-    private static boolean allowsLookup(PluginConnection connection, String consumer, String provider) {
-        return PluginConnection.allowsLookup(connection.getFromPluginId(), connection.getToPluginId(),
-                connection.isBidirectional(), consumer, provider);
     }
 
     private static boolean hasBindings(PluginConnection connection) {

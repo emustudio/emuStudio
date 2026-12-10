@@ -74,6 +74,14 @@ public class PluginConnection {
         return DEFAULT_PORT.equals(getFromPort()) && DEFAULT_PORT.equals(getToPort());
     }
 
+    public boolean allowsOrdinaryLookup(String requester, String provider) {
+        return isOrdinary() && allowsLookup(requester, provider);
+    }
+
+    boolean allowsLookup(String requester, String provider) {
+        return allowsLookup(getFromPluginId(), getToPluginId(), isBidirectional(), requester, provider);
+    }
+
     public Optional<Endpoint> connectedPort(String requester, String localPort) {
         if (getFromPluginId().equals(requester) && getFromPort().equals(localPort)) {
             return Optional.of(new Endpoint(getToPluginId(), getToPort()));

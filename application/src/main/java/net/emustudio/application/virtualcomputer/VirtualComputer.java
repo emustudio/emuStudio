@@ -8,7 +8,6 @@ import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.emulib.application.ContextPool;
@@ -366,9 +365,8 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         String fst = from.pluginConfig.getPluginId();
         String snd = to.pluginConfig.getPluginId();
 
-        return computerConfig.getConnections().stream().filter(PluginConnection::isOrdinary)
-                .anyMatch(connection -> PluginConnection.allowsLookup(
-                        connection.getFromPluginId(), connection.getToPluginId(), connection.isBidirectional(), fst, snd));
+        return computerConfig.getConnections().stream()
+                .anyMatch(connection -> connection.allowsOrdinaryLookup(fst, snd));
     }
 
     @Override
