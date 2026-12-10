@@ -131,6 +131,22 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
         }
     }
 
+    /** Loads writable cells across bank boundaries and reports one changed range. */
+    public void writeImage(int to, byte[] values, int offset, int count) {
+        Objects.checkFromIndexSize(to, count, getSize());
+        Objects.checkFromIndexSize(offset, count, values.length);
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < count; i++) {
+            int address = to + i;
+            if (isReadOnly(address)) continue;
+            mem[bank(address)][address] = values[offset + i];
+            if (first < 0) first = address;
+            last = address;
+        }
+        if (first >= 0) notifyMemoryContentChanged(first, last);
+    }
+
     @Override
     public Class<Byte> getCellTypeClass() {
         return Byte.class;

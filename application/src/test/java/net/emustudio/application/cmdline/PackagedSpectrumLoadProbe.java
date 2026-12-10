@@ -13,7 +13,9 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -45,8 +47,24 @@ public class PackagedSpectrumLoadProbe {
         selectPage(execution, 0x10);
         assert Arrays.equals(empty, addressView.read(programAddress, 2)) : "Page 7 starts empty";
 
-        computer.loadProgram(program, null).get(5, TimeUnit.SECONDS);
+        List<List<Integer>> changes = new ArrayList<>();
+        MemoryContext.MemoryListener listener = new MemoryContext.MemoryListener() {
+            @Override
+            public void memoryContentChanged(int from, int to) {
+                changes.add(List.of(from, to));
+            }
 
+            @Override
+            public void memorySizeChanged() { }
+        };
+        addressView.addMemoryListener(listener);
+        try {
+            computer.loadProgram(program, null).get(5, TimeUnit.SECONDS);
+        } finally {
+            addressView.removeMemoryListener(listener);
+        }
+
+        assert changes.equals(List.of(List.of(programAddress, programAddress + 1))) : "Load notifications: " + changes;
         assert execution.getInstructionLocation() == programAddress : "Expected CPU at the loaded entry";
         Byte[] expected = {(byte) 0xa5, 0x5a};
         assert Arrays.equals(expected, addressView.read(programAddress, 2)) : "Expected bytes in page 7";

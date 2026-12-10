@@ -397,12 +397,22 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         applyMemoryContention(location);
         if (mappedMemory == null) {
             memory.write(location, data, count);
-        } else {
-            Objects.checkFromIndexSize(location, count, getSize());
-            Objects.checkFromIndexSize(0, count, data.length);
+            return;
+        }
+        Objects.checkFromIndexSize(location, count, getSize());
+        Objects.checkFromIndexSize(0, count, data.length);
+        int first = -1;
+        int last = -1;
+        try {
             for (int i = 0; i < count; i++) {
-                writeMemoryNotContended(location + i, data[i]);
+                int address = location + i;
+                if (mappedMemory.write(address, data[i])) {
+                    if (first < 0) first = address;
+                    last = address;
+                }
             }
+        } finally {
+            if (first >= 0) notifyMemoryContentChanged(first, last);
         }
     }
 

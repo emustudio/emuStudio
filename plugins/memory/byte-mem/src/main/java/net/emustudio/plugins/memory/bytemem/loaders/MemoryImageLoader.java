@@ -73,29 +73,35 @@ public final class MemoryImageLoader {
         if (memory.getCellTypeClass() != Byte.class) {
             throw new IllegalArgumentException("Expected byte-wide memory");
         }
-        if (code.replacesMemory()) clearWritable(memory);
+        @SuppressWarnings("unchecked")
+        MemoryContext<Byte> destination = (MemoryContext<Byte>) memory;
+        if (code.replacesMemory()) clearWritable(destination);
         for (ByteBlock block : code.getBlocks()) {
-            place(memory, block.getAddress(), block.getData());
+            place(destination, block.getAddress(), block.getData());
         }
     }
 
-    private static <Cell> void clearWritable(MemoryContext<Cell> memory) {
+    private static void clearWritable(MemoryContext<Byte> memory) {
         if (memory instanceof MemoryContextImpl) {
             ((MemoryContextImpl) memory).clearWritable();
             return;
         }
-        Cell zero = memory.getCellTypeClass().cast((byte) 0);
-        int size = memory.getSize();
-        for (int address = 0; address < size; address++) memory.write(address, zero);
+        place(memory, 0, new byte[memory.getSize()]);
     }
 
-    private static <Cell> void place(MemoryContext<Cell> memory, int address, byte[] data) {
-        Class<Cell> cellType = memory.getCellTypeClass();
+    private static void place(MemoryContext<Byte> memory, int address, byte[] data) {
         int from = (int) Math.min(data.length, Math.max(0, -(long) address));
         long end = Math.min(data.length, (long) memory.getSize() - address);
-        for (int index = from; index < end; index++) {
-            memory.write(address + index, cellType.cast(data[index]));
+        if (from >= end) return;
+
+        int count = (int) end - from;
+        if (memory instanceof MemoryContextImpl) {
+            ((MemoryContextImpl) memory).writeImage(address + from, data, from, count);
+            return;
         }
+        Byte[] values = new Byte[count];
+        for (int i = 0; i < count; i++) values[i] = data[from + i];
+        memory.write(address + from, values, count);
     }
 
     public static final class MemoryBank {

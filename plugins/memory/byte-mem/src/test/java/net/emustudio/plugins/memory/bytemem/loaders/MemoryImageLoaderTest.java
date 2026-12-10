@@ -4,6 +4,7 @@ package net.emustudio.plugins.memory.bytemem.loaders;
 
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.bytemem.RangeTree;
 import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -14,6 +15,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,9 +63,11 @@ public class MemoryImageLoaderTest {
         memory.write(4, (byte) 0x70);
         memory.setReadOnly(new RangeTree.Range(4, 4));
         Path file = Files.write(folder.newFile("image.bin").toPath(), new byte[]{1, 2, 3, 4, 5, 6});
+        List<List<Integer>> changes = recordChanges(memory);
 
         MemoryImageLoader.load(file, memory, MemoryImageLoader.MemoryBank.of(1, 3));
 
+        assertEquals(List.of(List.of(3, 7)), changes);
         assertEquals(1, memory.getSelectedBank());
         assertEquals(Byte.valueOf((byte) 0), memory.readBank(3, 0));
         assertEquals(Byte.valueOf((byte) 1), memory.readBank(3, 1));
@@ -82,9 +86,11 @@ public class MemoryImageLoaderTest {
         ByteCode program = new ByteCode(List.of(
                 new ByteBlock(-1, new byte[]{9, 8}),
                 new ByteBlock(3, new byte[]{1, 2, 3, 4, 5, 6})));
+        List<List<Integer>> changes = recordChanges(memory);
 
         MemoryImageLoader.load(program, memory);
 
+        assertEquals(List.of(List.of(0, 0), List.of(3, 7)), changes);
         assertEquals(1, memory.getSelectedBank());
         assertEquals(Byte.valueOf((byte) 8), memory.readBank(0, 1));
         assertEquals(Byte.valueOf((byte) 0), memory.readBank(3, 0));
@@ -108,5 +114,19 @@ public class MemoryImageLoaderTest {
         assertEquals(List.of((byte) 42, (byte) 0, (byte) 13, (byte) 0), List.of(memory.read(0, 4)));
         assertEquals(Byte.valueOf((byte) 0), memory.readBank(1, 0));
         assertEquals(Byte.valueOf((byte) 3), memory.readBank(2, 0));
+    }
+
+    private static List<List<Integer>> recordChanges(MemoryContext<?> memory) {
+        List<List<Integer>> changes = new ArrayList<>();
+        memory.addMemoryListener(new MemoryContext.MemoryListener() {
+            @Override
+            public void memoryContentChanged(int from, int to) {
+                changes.add(List.of(from, to));
+            }
+
+            @Override
+            public void memorySizeChanged() { }
+        });
+        return changes;
     }
 }
