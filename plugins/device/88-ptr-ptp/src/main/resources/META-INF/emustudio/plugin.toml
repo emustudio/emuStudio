@@ -10,11 +10,9 @@ tags = ["storage","input","output"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.mits88tap.api.PaperTapeContext"
-index = 0
 
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
-index = -1
 
 [settings]
 inputFileName = { label = "Reader tape image", type = "string" }

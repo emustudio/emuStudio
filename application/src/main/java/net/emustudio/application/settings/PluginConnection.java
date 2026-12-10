@@ -3,12 +3,14 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import net.emustudio.emulib.application.ContextPool;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+
+import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
 
 public class PluginConnection {
 
@@ -19,20 +21,18 @@ public class PluginConnection {
     }
 
     public static PluginConnection create(String fromPluginId, String toPluginId, boolean bidirectional, List<SchemaPoint> schemaPoints) {
-        return create(fromPluginId, toPluginId, bidirectional, schemaPoints, List.of());
+        return create(fromPluginId, toPluginId, bidirectional, schemaPoints, DEFAULT_PORT, DEFAULT_PORT);
     }
 
     public static PluginConnection create(String fromPluginId, String toPluginId, boolean bidirectional,
-                                          List<SchemaPoint> schemaPoints, List<ContextBinding> bindings) {
+                                          List<SchemaPoint> schemaPoints, String fromPort, String toPort) {
         Config config = Config.inMemory();
         config.set("from", Objects.requireNonNull(fromPluginId));
         config.set("to", Objects.requireNonNull(toPluginId));
         config.set("bidirectional", bidirectional);
         config.set("points", schemaPoints.stream().map(SchemaPoint::toString).collect(Collectors.toList()));
-        if (!bindings.isEmpty()) {
-            config.set("context_bindings", bindings.stream().map(ContextBinding::toConfig).collect(Collectors.toList()));
-        }
-
+        setPort(config, "from_port", fromPort);
+        setPort(config, "to_port", toPort);
         return new PluginConnection(config);
     }
 
@@ -58,105 +58,56 @@ public class PluginConnection {
         return points.stream().map(SchemaPoint::parse).collect(Collectors.toList());
     }
 
-    public List<ContextBinding> getContextBindings() {
-        Object bindings = config.get("context_bindings");
-        if (bindings == null) {
-            return List.of();
-        }
-        if (!(bindings instanceof List<?>)) {
-            throw new IllegalArgumentException("Expected context_bindings to be a list of tables");
-        }
-        return ((List<?>) bindings).stream().map(ContextBinding::fromConfig).collect(Collectors.toList());
+    public String getFromPort() {
+        return getPort("from_port");
     }
 
-    public static Optional<ContextTarget<String>> findContextTarget(List<PluginConnection> connections, String requester,
-                                                                    String interfaceName, int requiredIndex) {
-        if (requiredIndex < 0) {
-            return Optional.empty();
-        }
-        ContextTarget<String> target = null;
-        for (PluginConnection connection : connections) {
-            String from = connection.getFromPluginId();
-            String to = connection.getToPluginId();
-            if (!requester.equals(from) && !requester.equals(to)) {
-                continue;
-            }
-            for (ContextBinding binding : connection.getContextBindings()) {
-                String consumer = binding.requesterIsFrom ? from : to;
-                if (!requester.equals(consumer) || !interfaceName.equals(binding.interfaceName)
-                        || requiredIndex != binding.requiredIndex) {
-                    continue;
-                }
-                String provider = binding.requesterIsFrom ? to : from;
-                String lookup = requester + " requesting " + interfaceName + " at index " + requiredIndex;
-                if (!allowsLookup(from, to, connection.isBidirectional(), requester, provider)) {
-                    throw new IllegalArgumentException("Connection direction blocks context binding for " + lookup);
-                }
-                if (target != null) {
-                    throw new IllegalArgumentException("Multiple context bindings for " + lookup);
-                }
-                target = new ContextTarget<>(provider, binding.providedIndex);
-            }
-        }
-        return Optional.ofNullable(target);
+    public String getToPort() {
+        return getPort("to_port");
     }
 
-    public static final class ContextBinding {
-        private final boolean requesterIsFrom;
-        private final String interfaceName;
-        private final int requiredIndex;
-        private final int providedIndex;
+    public boolean hasConfiguredPorts() {
+        return config.contains("from_port") || config.contains("to_port");
+    }
 
-        private ContextBinding(boolean requesterIsFrom, String interfaceName, int requiredIndex, int providedIndex) {
-            this.requesterIsFrom = requesterIsFrom;
-            this.interfaceName = interfaceName;
-            this.requiredIndex = requiredIndex;
-            this.providedIndex = providedIndex;
+    public boolean isOrdinary() {
+        return DEFAULT_PORT.equals(getFromPort()) && DEFAULT_PORT.equals(getToPort());
+    }
+
+    public Optional<Endpoint> connectedPort(String requester, String localPort) {
+        if (getFromPluginId().equals(requester) && getFromPort().equals(localPort)) {
+            return Optional.of(new Endpoint(getToPluginId(), getToPort()));
         }
-
-        private static ContextBinding fromConfig(Object entry) {
-            if (!(entry instanceof UnmodifiableConfig)) {
-                throw new IllegalArgumentException("Expected a context binding table");
-            }
-            UnmodifiableConfig config = (UnmodifiableConfig) entry;
-            Object requester = config.get("requester");
-            if (!"from".equals(requester) && !"to".equals(requester)) {
-                throw new IllegalArgumentException("Context binding requester must be 'from' or 'to'");
-            }
-            Object interfaceName = config.get("interface");
-            if (!(interfaceName instanceof String) || ((String) interfaceName).isBlank()) {
-                throw new IllegalArgumentException("Context binding requires an interface name");
-            }
-            return new ContextBinding("from".equals(requester), (String) interfaceName,
-                    readIndex(config, "required_index"), readIndex(config, "provided_index"));
+        if (isBidirectional() && getToPluginId().equals(requester) && getToPort().equals(localPort)) {
+            return Optional.of(new Endpoint(getFromPluginId(), getFromPort()));
         }
+        return Optional.empty();
+    }
 
-        private static int readIndex(UnmodifiableConfig config, String key) {
-            Object value = config.get(key);
-            if (!(value instanceof Integer || value instanceof Long)
-                    || ((Number) value).longValue() < 0 || ((Number) value).longValue() > Integer.MAX_VALUE) {
-                throw new IllegalArgumentException("Context binding " + key + " must be a nonnegative integer");
-            }
-            return ((Number) value).intValue();
+    private String getPort(String field) {
+        Object value = config.get(field);
+        if (value == null) {
+            return DEFAULT_PORT;
         }
+        if (!(value instanceof String)) {
+            throw new IllegalArgumentException("Expected a text context port ID for " + field);
+        }
+        return ContextPool.requirePortId((String) value);
+    }
 
-        private Config toConfig() {
-            Config config = Config.inMemory();
-            config.set("requester", requesterIsFrom ? "from" : "to");
-            config.set("interface", interfaceName);
-            config.set("required_index", requiredIndex);
-            config.set("provided_index", providedIndex);
-            return config;
+    private static void setPort(Config config, String field, String id) {
+        if (!DEFAULT_PORT.equals(ContextPool.requirePortId(id))) {
+            config.set(field, id);
         }
     }
 
-    public static final class ContextTarget<ID> {
-        public final ID providerId;
-        public final int providedIndex;
+    public static final class Endpoint {
+        public final String pluginId;
+        public final String portId;
 
-        public ContextTarget(ID providerId, int providedIndex) {
-            this.providerId = providerId;
-            this.providedIndex = providedIndex;
+        private Endpoint(String pluginId, String portId) {
+            this.pluginId = pluginId;
+            this.portId = portId;
         }
     }
 

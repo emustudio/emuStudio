@@ -10,65 +10,50 @@ tags = ["bus","keyboard","isa","ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = 0
 cellType = "java.lang.Byte"
 
 [[provides]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtCheckContext"
-index = 0
 
 [[provides]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
-index = 0
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
-index = 0
 
 [[provides]]
 interface = 'net.emustudio.plugins.cpu.intel8086.api.Context8086$Bus'
-index = 0
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
 cellType = "java.lang.Byte"
 
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8086.api.Context8086"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcdisk.api.PcDiskContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcvideo.api.VideoContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcpit.api.PitContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcfloppy.api.FloppyContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcspeaker.api.SpeakerContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.i8087.api.Coprocessor8087"
-index = -1
 optional = true
 
 [settings]

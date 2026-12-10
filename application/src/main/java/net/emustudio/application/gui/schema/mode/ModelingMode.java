@@ -143,7 +143,7 @@ class ModelingMode extends AbstractMode {
             }
             if ((drawingModel.tmpElem1 != null) && (drawingModel.tmpElem2 != null)) {
                 // check if the connection exists already, or if there is a self-connection
-                boolean alreadyConnected = schema.isConnected(drawingModel.tmpElem1, drawingModel.tmpElem2);
+                boolean alreadyConnected = schema.hasOrdinaryConnection(drawingModel.tmpElem1, drawingModel.tmpElem2);
                 if (!alreadyConnected && (drawingModel.tmpElem1 != drawingModel.tmpElem2)) {
                     schema.addConnectionLine(
                             drawingModel.tmpElem1, drawingModel.tmpElem2, drawingModel.tmpPoints, drawingModel.bidirectional

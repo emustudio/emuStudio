@@ -6,6 +6,7 @@ import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.application.settings.SchemaPoint;
 
 import java.awt.*;
@@ -30,7 +31,8 @@ public class ConnectionLine {
     private final static BasicStroke thickLine = new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
     private final List<P> points;
-    private final List<PluginConnection.ContextBinding> contextBindings;
+    private String fromPort;
+    private String toPort;
     private boolean bidirectional;
     private Element elementFrom;
     private Element elementTo;
@@ -38,16 +40,16 @@ public class ConnectionLine {
 
 
     public ConnectionLine(Element from, Element to, List<P> points, boolean bidirectional) {
-        this(from, to, points, bidirectional, List.of());
+        this(from, to, points, bidirectional, ContextPool.DEFAULT_PORT, ContextPool.DEFAULT_PORT);
     }
 
     public ConnectionLine(Element from, Element to, List<P> points, boolean bidirectional,
-                          List<PluginConnection.ContextBinding> contextBindings) {
+                          String fromPort, String toPort) {
         this.elementFrom = Objects.requireNonNull(from);
         this.elementTo = Objects.requireNonNull(to);
         this.points = new ArrayList<>(Objects.requireNonNull(points));
         this.bidirectional = bidirectional;
-        this.contextBindings = List.copyOf(contextBindings);
+        setPorts(fromPort, toPort);
     }
 
     private static P intersection(P l1s, P l1e, P l2s, P l2e) {
@@ -605,6 +607,25 @@ public class ConnectionLine {
         this.bidirectional = bidirectional;
     }
 
+    public String fromPort() {
+        return fromPort;
+    }
+
+    public String toPort() {
+        return toPort;
+    }
+
+    public void setPorts(String fromPort, String toPort) {
+        ContextPool.requirePortId(fromPort);
+        ContextPool.requirePortId(toPort);
+        this.fromPort = fromPort;
+        this.toPort = toPort;
+    }
+
+    public boolean isOrdinary() {
+        return ContextPool.DEFAULT_PORT.equals(fromPort) && ContextPool.DEFAULT_PORT.equals(toPort);
+    }
+
     public boolean allowsLookup(String requester, String provider) {
         return PluginConnection.allowsLookup(elementFrom.getPluginId(), elementTo.getPluginId(),
                 bidirectional, requester, provider);
@@ -676,7 +697,8 @@ public class ConnectionLine {
                 elementTo.getPluginId(),
                 bidirectional,
                 schemaPoints,
-                contextBindings
+                fromPort,
+                toPort
         );
     }
 }

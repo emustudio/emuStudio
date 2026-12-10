@@ -11,4 +11,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext"
-index = 0

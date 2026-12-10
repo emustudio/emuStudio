@@ -7,4 +7,3 @@ description = "Translates brainfuck source into instructions for the BrainDuck C
 documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/compiler"
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

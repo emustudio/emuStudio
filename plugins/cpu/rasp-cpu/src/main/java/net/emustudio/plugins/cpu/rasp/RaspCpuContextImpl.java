@@ -35,7 +35,7 @@ public class RaspCpuContextImpl extends AbstractCPUContext implements RaspCpuCon
     private AbstractTapeContext outputTape;
 
     public void init(long pluginID, ContextPool contextPool) throws PluginInitializationException {
-        inputTape = contextPool.get(pluginID, AbstractTapeContext.class, 0);
+        inputTape = contextPool.get(pluginID, AbstractTapeContext.class, "input");
         inputTape.setLeftBounded(true);
         inputTape.setEditable(true);
         inputTape.setHighlightHeadPosition(true);
@@ -43,7 +43,7 @@ public class RaspCpuContextImpl extends AbstractCPUContext implements RaspCpuCon
         inputTape.setTitle("Input tape");
         inputTape.setAcceptTypes(TapeSymbol.Type.NUMBER);
 
-        outputTape = contextPool.get(pluginID, AbstractTapeContext.class, 1);
+        outputTape = contextPool.get(pluginID, AbstractTapeContext.class, "output");
         outputTape.setLeftBounded(true);
         outputTape.setEditable(false);
         outputTape.setHighlightHeadPosition(true);

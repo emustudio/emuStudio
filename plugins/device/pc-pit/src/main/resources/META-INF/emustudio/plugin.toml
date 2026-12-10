@@ -11,4 +11,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcpit.api.PitContext"
-index = 0

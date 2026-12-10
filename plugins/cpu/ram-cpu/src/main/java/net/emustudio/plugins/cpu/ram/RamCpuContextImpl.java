@@ -41,16 +41,16 @@ public class RamCpuContextImpl extends AbstractCPUContext implements RamCpuConte
     }
 
     public void init(long pluginID) throws PluginInitializationException {
-        storageTape = setupTape(pluginID, "Storage", true, false, true, 0);
-        inputTape = setupTape(pluginID, "Input tape", false, true, true, 1);
-        outputTape = setupTape(pluginID, "Output tape", true, true, false, 2);
+        storageTape = setupTape(pluginID, "Storage", true, false, true, "storage");
+        inputTape = setupTape(pluginID, "Input tape", false, true, true, "input");
+        outputTape = setupTape(pluginID, "Output tape", true, true, false, "output");
     }
 
     private AbstractTapeContext setupTape(long pluginID, String title, boolean clearAfterReset, boolean posVisible,
-                                          boolean editable, int index)
+                                          boolean editable, String port)
             throws PluginInitializationException {
 
-        AbstractTapeContext tape = contextPool.get(pluginID, AbstractTapeContext.class, index);
+        AbstractTapeContext tape = contextPool.get(pluginID, AbstractTapeContext.class, port);
         if (tape == null) {
             throw new PluginInitializationException("Could not get tape: \"" + title + "\"");
         }

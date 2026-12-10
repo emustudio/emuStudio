@@ -9,6 +9,7 @@ import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.virtualcomputer.ContextResolver;
 import net.emustudio.application.virtualcomputer.ContextResolver.Status;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
@@ -41,6 +42,7 @@ import java.util.concurrent.ExecutionException;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toList;
 import static net.emustudio.application.gui.dialogs.PluginLibraryPanel.heading;
+import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
 
 public class SchemaEditorDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
@@ -66,6 +68,7 @@ public class SchemaEditorDialog extends DialogBase {
     private PluginCatalog catalog;
     private Element selected;
     private ConnectionLine selectedConnection;
+    private SchemaConnectionsTable connectionTable;
     private Element editedSettings;
     private Lookup providerRequest;
     private Preview preview;
@@ -110,7 +113,7 @@ public class SchemaEditorDialog extends DialogBase {
         canvas.getAccessibleContext().setAccessibleName("Computer schema canvas");
         canvas.addMouseListener(canvas);
         canvas.addMouseMotionListener(canvas);
-        canvas.setInteractionGuard(settings::commitEditing);
+        canvas.setInteractionGuard(this::commitEditing);
         canvas.onInteraction(this::canvasChanged);
         canvas.addToolListener(this::clearTool);
         canvas.setTransferHandler(new CanvasDrop());
@@ -160,7 +163,7 @@ public class SchemaEditorDialog extends DialogBase {
         bindKey(root, KeyEvent.VK_DELETE, "deleteSchemaSelection", () -> {
             Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
             if (!(focus instanceof JTextComponent) && (focus == null || !settings.isAncestorOf(focus))
-                    && settings.commitEditing()) {
+                    && commitEditing()) {
                 clearTool();
                 schema.deleteSelected();
                 canvasChanged();
@@ -295,6 +298,7 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void updateDetails() {
+        connectionTable = null;
         detailsContents.removeAll();
         if (selected == null) {
             editedSettings = null;
@@ -334,7 +338,8 @@ public class SchemaEditorDialog extends DialogBase {
                 continue;
             }
             JPanel report = check.provider == null ? detailsContents
-                    : connections.getOrDefault(check.provider.id, detailsContents);
+                    : connections.getOrDefault(connectionKey(check.provider.id,
+                    requirement.port().orElse(DEFAULT_PORT), check.providerPort), detailsContents);
             if (check.status == Status.MATCH) {
                 report.add(text(requirement.lookupDescription() + " → " + check.provider.title));
             } else {
@@ -353,10 +358,11 @@ public class SchemaEditorDialog extends DialogBase {
             return;
         }
 
-        var table = new SchemaConnectionsTable(lines, this::connectionsChanged, line -> {
+        var table = new SchemaConnectionsTable(gui, lines, this::connectionsChanged, line -> {
             schema.removeConnectionLine(line);
             connectionsChanged();
         });
+        connectionTable = table;
         JPanel tablePanel = new JPanel(new BorderLayout());
         tablePanel.setBorder(BorderFactory.createLineBorder(separatorColor()));
         tablePanel.add(table.getTableHeader(), BorderLayout.NORTH);
@@ -371,9 +377,13 @@ public class SchemaEditorDialog extends DialogBase {
         for (ConnectionLine line : lines) {
             JPanel report = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 2", "[0, grow, fill]", "[]"));
             reports.add(report);
-            String peer = (line.from() == selected ? line.to() : line.from()).getPluginId();
-            if (line.allowsLookup(requester, peer)) {
-                connections.putIfAbsent(peer, report);
+            String port = line.from() == selected ? line.fromPort() : line.toPort();
+            PluginConnection connection = line.toPluginConnection();
+            connection.connectedPort(requester, port).ifPresent(endpoint ->
+                    connections.putIfAbsent(connectionKey(endpoint.pluginId, port, endpoint.portId), report));
+            if (!line.isOrdinary()) {
+                describePort(line.from(), line.fromPort()).ifPresent(message -> report.add(text(message)));
+                describePort(line.to(), line.toPort()).ifPresent(message -> report.add(text(message)));
             }
         }
         descriptor.ifPresent(value -> showLookups(value, connections));
@@ -399,6 +409,26 @@ public class SchemaEditorDialog extends DialogBase {
         table.setRowSelectionInterval(initialRow, initialRow);
     }
 
+    private Optional<String> describePort(Element element, String port) {
+        if (DEFAULT_PORT.equals(port)) {
+            return Optional.empty();
+        }
+        Optional<PluginDescriptor> descriptor = entry(element).descriptor();
+        if (descriptor.isEmpty()) {
+            return Optional.empty();
+        }
+        PluginDescriptor metadata = descriptor.get();
+        boolean declared = java.util.stream.Stream.concat(
+                metadata.provides().orElse(List.of()).stream(), metadata.requires().orElse(List.of()).stream())
+                .anyMatch(context -> context.port().filter(port::equals).isPresent());
+        return !declared && metadata.provides().isPresent() && metadata.requires().isPresent()
+                ? Optional.of(element.displayTitle() + " does not declare port " + port + ".") : Optional.empty();
+    }
+
+    private static String connectionKey(String peerId, String localPort, String remotePort) {
+        return peerId + "/" + localPort + "/" + remotePort;
+    }
+
     private void offerProvider(Lookup lookup, JPanel report, Map<String, JPanel> connections) {
         if (preview != null && preview.lookup.same(lookup)) {
             report.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.provider.displayTitle()));
@@ -420,7 +450,8 @@ public class SchemaEditorDialog extends DialogBase {
             if (result.status == Status.MATCH) {
                 candidates.add(provider);
             } else if (result.status == Status.MISMATCH) {
-                JPanel connection = connections.get(provider.getPluginId());
+                JPanel connection = connections.get(connectionKey(provider.getPluginId(),
+                        lookup.requirement.port().orElse(DEFAULT_PORT), result.providerPort));
                 if (connection != null) {
                     connection.add(text(result.reason));
                 }
@@ -479,7 +510,7 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void place(PluginCatalog.Entry entry, Point point) {
-        if (!library.canPlace(entry) || !settings.commitEditing()) {
+        if (!library.canPlace(entry) || !commitEditing()) {
             return;
         }
         Lookup request = providerRequest;
@@ -491,7 +522,8 @@ public class SchemaEditorDialog extends DialogBase {
         updateFeedback();
         if (request != null) {
             var result = resolver.candidate(request.consumer.getPluginId(), request.requirement, node(placed));
-            if (result.status == Status.MATCH && !schema.allowsLookup(request.consumer.getPluginId(), placed.getPluginId())) {
+            if (result.status == Status.MATCH && (request.requirement.port().isPresent()
+                    || !schema.allowsLookup(request.consumer.getPluginId(), placed.getPluginId()))) {
                 preview(request, placed);
             }
         }
@@ -507,7 +539,8 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void preview(Lookup lookup, Element provider) {
-        preview = new Preview(lookup, provider);
+        var candidate = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, node(provider));
+        preview = new Preview(lookup, provider, candidate.providerPort);
         canvas.showPreview(lookup.consumer, provider);
         canvas.scrollRectToVisible(canvas.viewBounds(provider.getRectangle()));
         updateDetails();
@@ -518,7 +551,8 @@ public class SchemaEditorDialog extends DialogBase {
         if (active == null) {
             return;
         }
-        schema.connectRequirement(active.lookup.consumer, active.provider);
+        schema.connectRequirement(active.lookup.consumer, active.provider,
+                active.lookup.requirement.port().orElse(DEFAULT_PORT), active.providerPort);
         connectionsChanged();
     }
 
@@ -537,7 +571,7 @@ public class SchemaEditorDialog extends DialogBase {
     private void canvasChanged() {
         Element selection = schema.getAllElements().stream().filter(Element::isSelected).findFirst().orElse(null);
         if (selected != selection) {
-            if (!settings.commitEditing()) {
+            if (!commitEditing()) {
                 select(selected);
                 return;
             }
@@ -551,7 +585,7 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void selectTool(DrawingPanel.Tool tool) {
-        if (!settings.commitEditing()) {
+        if (!commitEditing()) {
             modes.clearSelection();
             return;
         }
@@ -575,8 +609,13 @@ public class SchemaEditorDialog extends DialogBase {
         }
     }
 
+    private boolean commitEditing() {
+        return (connectionTable == null || !connectionTable.isEditing() || connectionTable.getCellEditor().stopCellEditing())
+                && settings.commitEditing();
+    }
+
     private void save() {
-        if (!settings.commitEditing()) {
+        if (!commitEditing()) {
             return;
         }
         try {
@@ -771,10 +810,12 @@ public class SchemaEditorDialog extends DialogBase {
     private static final class Preview {
         final Lookup lookup;
         final Element provider;
+        final String providerPort;
 
-        Preview(Lookup lookup, Element provider) {
+        Preview(Lookup lookup, Element provider, String providerPort) {
             this.lookup = lookup;
             this.provider = provider;
+            this.providerPort = providerPort;
         }
     }
 }

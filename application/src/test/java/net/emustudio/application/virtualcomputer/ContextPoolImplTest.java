@@ -8,9 +8,12 @@ import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.application.AmbiguousContextException;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import org.junit.Before;
 import org.junit.Test;
+
+import java.util.List;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.doReturn;
@@ -103,6 +106,87 @@ public class ContextPoolImplTest {
 
         assertThrows(IllegalStateException.class,
                 () -> contexts.register(9L, compilerOutput(String.class), CompilerContext.class));
+    }
+
+    @Test
+    public void namedLookupSelectsTheConnectedInstancePortAndExactInterface() throws Exception {
+        long requester = 41L;
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.findConnectedPorts(requester, "input"))
+                .thenReturn(List.of(new PluginConnections.Port(9L, "source")));
+        contexts.setComputer(computer);
+        contexts.register(10L, "source", cpuContextMockAnother, CPUContext.class);
+        contexts.register(9L, "source", compilerContextMock, OtherContext.class);
+        contexts.register(9L, "output", mock(CPUContext.class), CPUContext.class);
+        contexts.register(9L, "source", cpuContextMock, CPUContext.class);
+
+        CPUContext connected = contexts.get(requester, CPUContext.class, "input");
+
+        assertSame(cpuContextMock, connected);
+        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class));
+        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class, "output"));
+
+        assertTrue(contexts.unregister(9L, CPUContext.class));
+        assertThrows(ContextNotFoundException.class, () -> contexts.get(requester, CPUContext.class, "input"));
+        assertSame(compilerContextMock, contexts.get(requester, OtherContext.class, "input"));
+    }
+
+    @Test
+    public void explicitDefaultReportsAnAmbiguousLegacyRegistration() throws Exception {
+        long provider = 9L;
+        long requester = 41L;
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.isConnected(requester, provider)).thenReturn(true);
+        when(computer.findConnectedPorts(requester, "default"))
+                .thenReturn(List.of(new PluginConnections.Port(provider, "default")));
+        contexts.setComputer(computer);
+        contexts.register(provider, cpuContextMock, CPUContext.class);
+        contexts.register(provider, cpuContextMockAnother, CPUContext.class);
+
+        var ambiguous = assertThrows(AmbiguousContextException.class, () -> contexts.get(requester, CPUContext.class, "default"));
+
+        assertTrue(ambiguous.getMessage().contains("Plugin 41"));
+        assertTrue(ambiguous.getMessage().contains(CPUContext.class.getName() + " on port default"));
+        assertTrue(ambiguous.getMessage().contains("9:default"));
+        assertSame(cpuContextMock, contexts.get(requester, CPUContext.class));
+        assertSame(cpuContextMockAnother, contexts.get(requester, CPUContext.class, 1));
+    }
+
+    @Test
+    public void oneContextCanBeRegisteredOnTwoExplicitPorts() throws Exception {
+        long provider = 9L;
+        long requester = 41L;
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        VirtualComputer computer = mock(VirtualComputer.class);
+        when(computer.findConnectedPorts(requester, "input"))
+                .thenReturn(List.of(new PluginConnections.Port(provider, "left")));
+        when(computer.findConnectedPorts(requester, "output"))
+                .thenReturn(List.of(new PluginConnections.Port(provider, "right")));
+        contexts.setComputer(computer);
+        contexts.register(provider, "left", cpuContextMock, CPUContext.class);
+        contexts.register(provider, "right", cpuContextMock, CPUContext.class);
+
+        CPUContext input = contexts.get(requester, CPUContext.class, "input");
+        CPUContext output = contexts.get(requester, CPUContext.class, "output");
+
+        assertSame(cpuContextMock, input);
+        assertSame(cpuContextMock, output);
+        assertThrows(IllegalStateException.class, () -> contexts.register(provider, cpuContextMock, CPUContext.class));
+    }
+
+    @Test
+    public void explicitRegistrationRejectsDuplicateAndInvalidPortIds() {
+        long provider = 9L;
+        ContextPoolImpl contexts = new ContextPoolImpl(0);
+        contexts.register(provider, "input", cpuContextMock, CPUContext.class);
+        contexts.register(provider, compilerContextMock, OtherContext.class);
+
+        assertThrows(IllegalStateException.class, () -> contexts.register(provider, "input", cpuContextMockAnother, CPUContext.class));
+        assertThrows(IllegalStateException.class, () -> contexts.register(provider, "default", compilerContextMockAnother, OtherContext.class));
+        assertThrows(IllegalArgumentException.class, () -> contexts.register(provider, "Input tape", cpuContextMockAnother, CPUContext.class));
+        assertThrows(IllegalArgumentException.class, () -> contexts.get(provider, CPUContext.class, ""));
     }
 
     private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {

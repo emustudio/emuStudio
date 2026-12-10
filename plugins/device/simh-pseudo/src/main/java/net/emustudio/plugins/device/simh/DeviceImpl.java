@@ -30,7 +30,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         cpu = contextPool.get(pluginID, Context8080.class);
         ByteMemoryContext mem = contextPool.get(pluginID, ByteMemoryContext.class);
-        PaperTapeContext paperTape = contextPool.get(pluginID, PaperTapeContext.class, 0);
+        PaperTapeContext paperTape = contextPool.get(pluginID, PaperTapeContext.class);
 
         context.setMemory(mem);
         context.setCpu(cpu);

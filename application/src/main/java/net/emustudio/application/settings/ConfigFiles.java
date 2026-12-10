@@ -3,6 +3,9 @@
 package net.emustudio.application.settings;
 
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.annotation.concurrent.NotThreadSafe;
 
 import java.io.IOException;
@@ -14,6 +17,7 @@ import java.util.stream.Stream;
 
 @NotThreadSafe
 public class ConfigFiles {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConfigFiles.class);
     private final static String DIR_CONFIG = "config";
     private final static String DIR_CPU = "cpu";
     private final static String DIR_COMPILER = "compiler";
@@ -73,6 +77,7 @@ public class ConfigFiles {
                         try {
                             return Stream.of(ComputerConfig.load(p));
                         } catch (Exception e) {
+                            LOGGER.warn("Could not load computer configuration {}", p, e);
                             return Stream.empty();
                         }
                     })

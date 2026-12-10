@@ -11,5 +11,4 @@ provides = []
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
 cellType = "java.lang.Byte"

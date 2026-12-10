@@ -47,7 +47,7 @@ final class CompilerConnectionMigration {
     }
 
     private static boolean allowsLookup(PluginConnection connection, String requester, String provider) {
-        return PluginConnection.allowsLookup(connection.getFromPluginId(), connection.getToPluginId(),
+        return connection.isOrdinary() && PluginConnection.allowsLookup(connection.getFromPluginId(), connection.getToPluginId(),
                 connection.isBidirectional(), requester, provider);
     }
 
@@ -55,7 +55,7 @@ final class CompilerConnectionMigration {
                                                                    String to) {
         return connections.stream()
                 .filter(connection -> from.equals(connection.getFromPluginId()) && to.equals(connection.getToPluginId())
-                        && connection.getContextBindings().isEmpty())
+                        && connection.isOrdinary())
                 .findFirst();
     }
 

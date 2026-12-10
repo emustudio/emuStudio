@@ -2,10 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.application.settings.PluginConnection.ContextTarget;
-import net.emustudio.emulib.application.ContextNotFoundException;
-
-import java.util.Optional;
+import java.util.List;
 
 /**
  * Represents connections between plugins in a virtual computer.
@@ -33,9 +30,18 @@ public interface PluginConnections {
      */
     boolean isConnected(long pluginA, long pluginB);
 
-    /** Finds the authorized provider and its local registration index for an explicitly bound lookup. */
-    default Optional<ContextTarget<Long>> findContextTarget(long requester, String interfaceName, int requiredIndex)
-            throws ContextNotFoundException {
-        return Optional.empty();
+    /** Returns the remote endpoints accessible from the specified local port. */
+    default List<Port> findConnectedPorts(long requester, String localPort) {
+        return List.of();
+    }
+
+    final class Port {
+        public final long pluginId;
+        public final String portId;
+
+        public Port(long pluginId, String portId) {
+            this.pluginId = pluginId;
+            this.portId = portId;
+        }
     }
 }
