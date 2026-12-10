@@ -76,6 +76,7 @@ public class ContextPoolImpl implements ContextPool {
         PluginConnections connections = computer.get();
         List<PluginConnections.Port> remotePorts = connections == null ? List.of() : connections.findConnectedPorts(pluginID, port);
         List<Registration> matches = contexts.getOrDefault(contextInterface, List.of()).stream()
+                .filter(entry -> entry.owner != pluginID)
                 .filter(entry -> remotePorts.stream().anyMatch(remote -> remote.pluginId == entry.owner
                         && remote.portId.equals(entry.port)))
                 .collect(Collectors.toList());
@@ -144,16 +145,10 @@ public class ContextPoolImpl implements ContextPool {
         LOGGER.debug("Matching context {} from {} option(s)", contextInterface, registrations.size());
 
         for (Registration entry : registrations) {
-            if (DEFAULT_PORT.equals(entry.port)
+            if (entry.owner != pluginID && DEFAULT_PORT.equals(entry.port)
                     && (privileged || (connections != null && connections.isConnected(pluginID, entry.owner)))
                     && matches.test(contextInterface.cast(entry.context))) {
                 return resolve(pluginID, contextInterface, check, privileged ? null : startup, entry);
-            }
-        }
-        for (Registration entry : registrations) {
-            if (entry.owner == pluginID && DEFAULT_PORT.equals(entry.port)
-                    && matches.test(contextInterface.cast(entry.context))) {
-                return resolve(pluginID, contextInterface, check, startup, entry);
             }
         }
         throw new ContextNotFoundException(
@@ -166,7 +161,7 @@ public class ContextPoolImpl implements ContextPool {
             throws ContextNotFoundException {
         T resolved = contextInterface.cast(registration.context);
         check.validate(resolved);
-        if (startup != null && registration.owner != requester) {
+        if (startup != null) {
             startup.add(requester, registration.owner, contextInterface, resolved.getName());
         }
         return resolved;

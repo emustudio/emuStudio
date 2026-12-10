@@ -71,7 +71,7 @@ public class SchemaEditorDialog extends DialogBase {
     private SchemaConnectionsTable connectionTable;
     private Element editedSettings;
     private Lookup providerRequest;
-    private Preview preview;
+    private ProviderChoice preview;
     private List<Element> registrationOrder = List.of();
     private Map<String, ContextResolver.Node> nodes = Map.of();
     private ContextResolver resolver = new ContextResolver(List.of(), (from, to) -> false);
@@ -431,7 +431,7 @@ public class SchemaEditorDialog extends DialogBase {
 
     private void offerProvider(Lookup lookup, JPanel report, Map<String, JPanel> connections) {
         if (preview != null && preview.lookup.same(lookup)) {
-            report.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.provider.displayTitle()));
+            report.add(text("Preview " + lookup.consumer.displayTitle() + " → " + preview.label()));
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
             actions.add(button("Apply connection", "Apply the previewed connection", this::applyPreview));
             actions.add(button("Cancel", "Cancel the connection preview", () -> {
@@ -441,19 +441,20 @@ public class SchemaEditorDialog extends DialogBase {
             report.add(actions);
             return;
         }
-        List<Element> candidates = new ArrayList<>();
+        List<ProviderChoice> candidates = new ArrayList<>();
         for (Element provider : registrationOrder) {
             if (provider == lookup.consumer) {
                 continue;
             }
-            var result = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, node(provider));
-            if (result.status == Status.MATCH) {
-                candidates.add(provider);
-            } else if (result.status == Status.MISMATCH) {
-                JPanel connection = connections.get(connectionKey(provider.getPluginId(),
-                        lookup.requirement.port().orElse(DEFAULT_PORT), result.providerPort));
-                if (connection != null) {
-                    connection.add(text(result.reason));
+            for (var result : resolver.candidates(lookup.consumer.getPluginId(), lookup.requirement, node(provider))) {
+                if (result.status == Status.MATCH) {
+                    candidates.add(new ProviderChoice(lookup, provider, result.providerPort));
+                } else if (result.status == Status.MISMATCH) {
+                    JPanel connection = connections.get(connectionKey(provider.getPluginId(),
+                            lookup.requirement.port().orElse(DEFAULT_PORT), result.providerPort));
+                    if (connection != null) {
+                        connection.add(text(result.reason));
+                    }
                 }
             }
         }
@@ -461,12 +462,13 @@ public class SchemaEditorDialog extends DialogBase {
             report.add(button("Find provider…", "Show library choices for this requirement", () -> findProvider(lookup)),
                     "align left");
         } else {
-            JComboBox<String> choices = new JComboBox<>(candidates.stream().map(Element::displayTitle).toArray(String[]::new));
+            JComboBox<String> choices = new JComboBox<>(candidates.stream().map(ProviderChoice::label).toArray(String[]::new));
+            choices.getAccessibleContext().setAccessibleName("Provider for " + lookup.requirement.label());
             if (candidates.size() > 1) {
                 report.add(choices, "growx");
             }
             report.add(button("Preview connection", "Highlight the provider and preview the connection",
-                    () -> preview(lookup, candidates.get(choices.getSelectedIndex()))), "align left");
+                    () -> preview(candidates.get(choices.getSelectedIndex()))), "align left");
         }
     }
 
@@ -492,7 +494,7 @@ public class SchemaEditorDialog extends DialogBase {
             projected.add(index, candidate);
         }
         return new ContextResolver(projected, schema::allowsLookup, schema.getConnections())
-                .candidate(lookup.consumer.getPluginId(), lookup.requirement, candidate);
+                .candidates(lookup.consumer.getPluginId(), lookup.requirement, candidate).get(0);
     }
 
     private void clearScope() {
@@ -521,10 +523,10 @@ public class SchemaEditorDialog extends DialogBase {
         select(request == null ? placed : request.consumer);
         updateFeedback();
         if (request != null) {
-            var result = resolver.candidate(request.consumer.getPluginId(), request.requirement, node(placed));
-            if (result.status == Status.MATCH && (request.requirement.port().isPresent()
+            var candidates = resolver.candidates(request.consumer.getPluginId(), request.requirement, node(placed));
+            if (candidates.size() == 1 && candidates.get(0).status == Status.MATCH && (request.requirement.port().isPresent()
                     || !schema.allowsLookup(request.consumer.getPluginId(), placed.getPluginId()))) {
-                preview(request, placed);
+                preview(new ProviderChoice(request, placed, candidates.get(0).providerPort));
             }
         }
         canvas.repaint();
@@ -538,11 +540,10 @@ public class SchemaEditorDialog extends DialogBase {
         }
     }
 
-    private void preview(Lookup lookup, Element provider) {
-        var candidate = resolver.candidate(lookup.consumer.getPluginId(), lookup.requirement, node(provider));
-        preview = new Preview(lookup, provider, candidate.providerPort);
-        canvas.showPreview(lookup.consumer, provider);
-        canvas.scrollRectToVisible(canvas.viewBounds(provider.getRectangle()));
+    private void preview(ProviderChoice choice) {
+        preview = choice;
+        canvas.showPreview(choice.lookup.consumer, choice.provider);
+        canvas.scrollRectToVisible(canvas.viewBounds(choice.provider.getRectangle()));
         updateDetails();
     }
 
@@ -807,15 +808,20 @@ public class SchemaEditorDialog extends DialogBase {
         }
     }
 
-    private static final class Preview {
+    private static final class ProviderChoice {
         final Lookup lookup;
         final Element provider;
         final String providerPort;
 
-        Preview(Lookup lookup, Element provider, String providerPort) {
+        ProviderChoice(Lookup lookup, Element provider, String providerPort) {
             this.lookup = lookup;
             this.provider = provider;
             this.providerPort = providerPort;
+        }
+
+        String label() {
+            return lookup.requirement.port().isPresent()
+                    ? provider.displayTitle() + " · " + providerPort : provider.displayTitle();
         }
     }
 }

@@ -63,6 +63,19 @@ public class ContextResolverTest {
     }
 
     @Test
+    public void doesNotResolveTheRequestersOwnDefaultOrNamedPort() throws Exception {
+        var consumer = node("consumer", entry("provides", DEVICE, null), entry("provides", DEVICE, "source"));
+        var selfWire = PluginConnection.create("consumer", "consumer", false, List.of(), "input", "source");
+        var resolver = new ContextResolver(List.of(consumer), (from, to) -> true, List.of(selfWire));
+
+        var ordinary = resolver.lookup("consumer", requirement(DEVICE, null, ""));
+        var named = resolver.lookup("consumer", requirement(DEVICE, "input", ""));
+
+        assertEquals(MISSING, ordinary.status);
+        assertEquals(MISSING, named.status);
+    }
+
+    @Test
     public void namedLookupCountsExactRegistrationsBeforeCheckingDeclaredTypes() throws Exception {
         var integer = node("integer", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Integer\"");
         var bytes = node("bytes", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Byte\"");
@@ -101,7 +114,7 @@ public class ContextResolverTest {
         var cpu = node("cpu", entry("provides", CPU8080, null));
         var resolver = new ContextResolver(List.of(unknown, cpu), (from, to) -> to.equals("cpu"));
         assertEquals(MATCH, resolver.lookup("consumer", requirement(CPU8080, null, "")).status);
-        assertEquals(UNVERIFIED, resolver.candidate("consumer", requirement(CPU8080, null, ""), unknown).status);
+        assertEquals(UNVERIFIED, resolver.candidates("consumer", requirement(CPU8080, null, ""), unknown).get(0).status);
 
         var bothAccessible = new ContextResolver(List.of(unknown, cpu), (from, to) -> true);
         assertEquals(UNVERIFIED, bothAccessible.lookup("consumer", requirement(CPU8080, null, "")).status);
@@ -116,8 +129,8 @@ public class ContextResolverTest {
         var resolver = new ContextResolver(List.of(cpu, checked), (from, to) -> false);
         var lookup = requirement(CPU8080, null, "");
         assertEquals(MISSING, resolver.lookup("consumer", lookup).status);
-        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, cpu).status);
-        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, checked).status);
+        assertEquals(MISMATCH, resolver.candidates("consumer", lookup, cpu).get(0).status);
+        assertEquals(MISMATCH, resolver.candidates("consumer", lookup, checked).get(0).status);
     }
 
     @Test

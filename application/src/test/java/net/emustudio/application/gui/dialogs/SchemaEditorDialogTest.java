@@ -196,6 +196,44 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
     }
 
     @Test
+    public void previewsAndConnectsTheSelectedPortOfAMultiPortProvider() throws Exception {
+        String classPath = "dependencies/APluginDependsOnB.class";
+        File classFile = new File(getClass().getClassLoader().getResource(classPath).toURI());
+        File jar = temporary.newFile("multi-port-tape.jar");
+        String tapeContext = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext";
+        new JarCreator().createJar(jar, classPath, classFile, String.join("\n",
+                "pluginClass = \"dependencies.APluginDependsOnB\"", "type = \"device\"", "title = \"Tape bank\"",
+                "[[provides]]", "interface = \"" + tapeContext + "\"", "port = \"first\"",
+                "[[provides]]", "interface = \"" + tapeContext + "\"", "port = \"second\""), "device:abstract-tape");
+        try (ComputerConfig config = createComputer("Multi-port tape wiring")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", jar.getAbsolutePath(), Config.inMemory())));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element cpu = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+
+            select(dialog, cpu);
+            var choices = findComponent(dialog, JComboBox.class,
+                    box -> "Provider for Input tape".equals(box.getAccessibleContext().getAccessibleName()));
+            runOnEdt(() -> {
+                assertEquals(2, choices.getItemCount());
+                assertEquals("Tape bank · first", choices.getItemAt(0));
+                assertEquals("Tape bank · second", choices.getItemAt(1));
+                choices.setSelectedIndex(1);
+            });
+            triggerButton(findButton(dialog, "Preview connection"));
+            findComponent(dialog, JTextArea.class, text -> text.getText().equals("Preview RASP CPU → Tape bank · second"));
+            triggerButton(findButton(dialog, "Apply connection"));
+
+            var connections = onEdt(() -> dialog.getSchema().getConnections());
+            assertEquals(1, connections.size());
+            assertEquals("input", connections.get(0).getFromPort());
+            assertEquals("second", connections.get(0).getToPort());
+        }
+    }
+
+    @Test
     public void editsBothConnectionPortsAndSavesThem() throws Exception {
         try (ComputerConfig config = createComputer("Named tape wiring")) {
             config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",

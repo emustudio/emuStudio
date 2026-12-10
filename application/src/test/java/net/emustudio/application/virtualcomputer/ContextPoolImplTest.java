@@ -64,16 +64,17 @@ public class ContextPoolImplTest {
     }
 
     @Test
-    public void getResolvesTheRequestersRegistrationWithoutASelfConnection() throws Exception {
+    public void ordinaryLookupNeverReturnsTheRequestersDevice() {
         ContextPoolImpl contexts = new ContextPoolImpl(0);
-        CompilerContext<?> anotherOutput = mock(CompilerContext.class);
-        CompilerContext<?> ownedOutput = mock(CompilerContext.class);
-        contexts.register(9L, anotherOutput, CompilerContext.class);
-        contexts.register(21L, ownedOutput, CompilerContext.class);
+        doReturn(Short.class).when(shortDeviceContextMock).getReadType();
+        doReturn(Short.class).when(shortDeviceContextMock).getWriteType();
+        contexts.register(21L, shortDeviceContextMock, DeviceContext.class);
 
-        CompilerContext<?> result = contexts.get(21L, CompilerContext.class);
+        assertThrows(ContextNotFoundException.class, () -> contexts.getDevice(21L, Short.class, Short.class));
 
-        assertSame(ownedOutput, result);
+        contexts.setComputer((requester, provider) -> requester == provider);
+
+        assertThrows(ContextNotFoundException.class, () -> contexts.get(21L, DeviceContext.class));
     }
 
     @Test
@@ -90,10 +91,9 @@ public class ContextPoolImplTest {
         contexts.register(integerCompiler, integerOutput, CompilerContext.class);
 
         CompilerContext<Integer> connected = contexts.getCompiler(consumer, Integer.class);
-        CompilerContext<Integer> owned = contexts.getCompiler(integerCompiler, Integer.class);
 
         assertSame(integerOutput, connected);
-        assertSame(integerOutput, owned);
+        assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(integerCompiler, Integer.class));
         assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(consumer, Double.class));
         assertThrows(ContextNotFoundException.class, () -> contexts.getCompiler(42L, Integer.class));
     }
@@ -104,8 +104,10 @@ public class ContextPoolImplTest {
         ContextPoolImpl contexts = new ContextPoolImpl(0);
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.findConnectedPorts(requester, "input"))
-                .thenReturn(List.of(new PluginConnections.Port(9L, "source")));
+                .thenReturn(List.of(new PluginConnections.Port(requester, "source"),
+                        new PluginConnections.Port(9L, "source")));
         contexts.setComputer(computer);
+        contexts.register(requester, "source", mock(CPUContext.class), CPUContext.class);
         contexts.register(10L, "source", cpuContextMockAnother, CPUContext.class);
         contexts.register(9L, "source", compilerContextMock, OtherContext.class);
         contexts.register(9L, "output", mock(CPUContext.class), CPUContext.class);
