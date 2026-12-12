@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import com.electronwill.nightconfig.toml.TomlParser;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.PluginContext;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -23,55 +22,114 @@ public class ContextResolverTest {
     private static final String DEVICE = "net.emustudio.emulib.plugin.device.DeviceContext";
 
     @Test
-    public void explicitIndexCountsDisconnectedRegistrations() throws Exception {
-        var first = node("first", entry("provides", CPU8080, 0), entry("provides", CPU8080, 1));
-        var second = node("second", entry("provides", CPU8080, 0));
-        var lookup = requirement(CPU8080, 2, "");
-        var wrongDirection = new ContextResolver(List.of(first, second),
-                (from, to) -> from.equals("second") && to.equals("consumer"));
-        assertEquals(MISSING, wrongDirection.lookup("consumer", lookup).status);
-        assertSame(second, wrongDirection.lookup("consumer", lookup).provider);
-        assertEquals(MISMATCH, wrongDirection.candidate("consumer", lookup, first).status);
-        assertEquals(MATCH, wrongDirection.candidate("consumer", lookup, second).status);
+    public void namedLookupUsesTheConfiguredProviderPortAndDirection() throws Exception {
+        var bound = node("bound", entry("provides", CPU8080, "api"));
+        var other = node("other", entry("provides", CPU8080, "api"));
+        var lookup = requirement(CPU8080, "input", "");
+        var connection = PluginConnection.create("bound", "consumer", true, List.of(), "api", "input");
+        var blocked = PluginConnection.create("bound", "consumer", false, List.of(), "api", "input");
+        var missing = PluginConnection.create("consumer", "bound", false, List.of(), "input", "wrong");
 
-        var accessible = new ContextResolver(List.of(first, second),
-                (from, to) -> from.equals("consumer") && to.equals("second"));
-        assertSame(second, accessible.lookup("consumer", lookup).provider);
-        assertEquals(MATCH, accessible.lookup("consumer", lookup).status);
+        var connected = new ContextResolver(List.of(other, bound), (from, to) -> false, List.of(connection))
+                .lookup("consumer", lookup);
+        var wrongDirection = new ContextResolver(List.of(bound), (from, to) -> false, List.of(blocked))
+                .lookup("consumer", lookup);
+        var incompatible = new ContextResolver(List.of(bound), (from, to) -> false, List.of(missing))
+                .lookup("consumer", lookup);
+
+        assertEquals(MATCH, connected.status);
+        assertSame(bound, connected.provider);
+        assertEquals("api", connected.providerPort);
+        assertEquals(MISSING, wrongDirection.status);
+        assertEquals(MISMATCH, incompatible.status);
+        assertTrue(incompatible.reason.contains("port wrong"));
     }
 
     @Test
-    public void explicitBindingUsesTheProvidersLocalIndex() throws Exception {
-        var bound = node("bound", entry("provides", CPU8080, 0));
-        var other = node("other", entry("provides", CPU8080, 0));
-        var lookup = requirement(CPU8080, 1, "");
-        var connection = binding(true, 0);
-        var resolver = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(connection));
+    public void explicitDefaultReportsAmbiguityWhileOrdinaryLookupUsesFirstAccessible() throws Exception {
+        var first = node("first", entry("provides", CPU8080, null));
+        var second = node("second", entry("provides", CPU8080, null));
+        var firstWire = PluginConnection.create("consumer", "first", false, List.of());
+        var secondWire = PluginConnection.create("consumer", "second", false, List.of());
+        var resolver = new ContextResolver(List.of(first, second), (from, to) -> true, List.of(firstWire, secondWire));
 
-        assertEquals(MATCH, resolver.lookup("consumer", lookup).status);
-        assertSame(bound, resolver.lookup("consumer", lookup).provider);
-        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, other).status);
+        var explicit = resolver.lookup("consumer", requirement(CPU8080, "default", ""));
+        var ordinary = resolver.lookup("consumer", requirement(CPU8080, null, ""));
 
-        var wrongDirection = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(binding(false, 0)));
-        assertEquals(MISMATCH, wrongDirection.lookup("consumer", lookup).status);
-        var missingIndex = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(binding(true, 1)));
-        assertEquals(MISMATCH, missingIndex.lookup("consumer", lookup).status);
-        var duplicate = new ContextResolver(List.of(bound, other), (from, to) -> true, List.of(connection, connection));
-        assertEquals(MISMATCH, duplicate.lookup("consumer", lookup).status);
+        assertEquals(AMBIGUOUS, explicit.status);
+        assertTrue(explicit.reason.contains("first · default, second · default"));
+        assertEquals(MATCH, ordinary.status);
+        assertSame(first, ordinary.provider);
     }
 
-    private static PluginConnection binding(boolean bidirectional, int providerIndex) {
-        return new PluginConnection(new TomlParser().parse(new StringReader(
-                "from = \"bound\"\nto = \"consumer\"\nbidirectional = " + bidirectional + "\n"
-                        + "[[context_bindings]]\nrequester = \"to\"\ninterface = \"" + CPU8080 + "\"\n"
-                        + "required_index = 1\nprovided_index = " + providerIndex)));
+    @Test
+    public void doesNotResolveTheRequestersOwnDefaultOrNamedPort() throws Exception {
+        var consumer = node("consumer", entry("provides", DEVICE, null), entry("provides", DEVICE, "source"));
+        var selfWire = PluginConnection.create("consumer", "consumer", false, List.of(), "input", "source");
+        var resolver = new ContextResolver(List.of(consumer), (from, to) -> true, List.of(selfWire));
+
+        var ordinary = resolver.lookup("consumer", requirement(DEVICE, null, ""));
+        var named = resolver.lookup("consumer", requirement(DEVICE, "input", ""));
+
+        assertEquals(MISSING, ordinary.status);
+        assertEquals(MISSING, named.status);
+    }
+
+    @Test
+    public void namedLookupCountsExactRegistrationsBeforeCheckingDeclaredTypes() throws Exception {
+        var integer = node("integer", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Integer\"");
+        var bytes = node("bytes", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Byte\"");
+        var request = requirement(MEMORY, "memory", "cellType = \"java.lang.Byte\"");
+        var integerWire = PluginConnection.create("cpu", "integer", false, List.of(), "memory", "default");
+        var bytesWire = PluginConnection.create("cpu", "bytes", false, List.of(), "memory", "default");
+
+        var oneRegistration = new ContextResolver(List.of(integer), (from, to) -> false, List.of(integerWire))
+                .lookup("cpu", request);
+        var twoRegistrations = new ContextResolver(List.of(integer, bytes), (from, to) -> false, List.of(integerWire, bytesWire))
+                .lookup("cpu", request);
+
+        assertEquals(MISMATCH, oneRegistration.status);
+        assertTrue(oneRegistration.reason.contains("cell type"));
+        assertEquals(AMBIGUOUS, twoRegistrations.status);
+        assertTrue(twoRegistrations.reason.contains("integer · default, bytes · default"));
+    }
+
+    @Test
+    public void namedCandidatesReportAmbiguityWhenTwoProvidersAlreadyMatch() throws Exception {
+        var first = node("first", entry("provides", DEVICE, null));
+        var second = node("second", entry("provides", DEVICE, null));
+        var candidate = node("candidate", entry("provides", DEVICE, null));
+        var lookup = requirement(DEVICE, "input", "");
+        var firstWire = PluginConnection.create("consumer", "first", false, List.of(), "input", "default");
+        var secondWire = PluginConnection.create("consumer", "second", false, List.of(), "input", "default");
+        var resolver = new ContextResolver(List.of(first, second), (from, to) -> false, List.of(firstWire, secondWire));
+
+        var choices = resolver.candidates("consumer", lookup, candidate);
+
+        assertEquals(1, choices.size());
+        assertEquals(AMBIGUOUS, choices.get(0).status);
+    }
+
+    @Test
+    public void namedCandidatesKeepTheConnectedEndpointWithoutOfferingASecondMatch() throws Exception {
+        var provider = node("provider", entry("provides", DEVICE, "left"), entry("provides", DEVICE, "right"));
+        var lookup = requirement(DEVICE, "input", "");
+        var wire = PluginConnection.create("provider", "consumer", true, List.of(), "left", "input");
+        var resolver = new ContextResolver(List.of(provider), (from, to) -> false, List.of(wire));
+
+        var choices = resolver.candidates("consumer", lookup, provider);
+
+        assertEquals(1, choices.size());
+        assertEquals(MATCH, choices.get(0).status);
+        assertSame(provider, choices.get(0).provider);
+        assertEquals("left", choices.get(0).providerPort);
     }
 
     @Test
     public void firstAccessibleLookupChecksTypesAfterSelectingRegistration() throws Exception {
-        var integer = node("integer", entry("provides", MEMORY, 0) + "\ncellType = \"java.lang.Integer\"");
-        var bytes = node("byte", entry("provides", MEMORY, 0) + "\ncellType = \"java.lang.Byte\"");
-        var lookup = requirement(MEMORY, -1, "cellType = \"java.lang.Byte\"");
+        var integer = node("integer", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Integer\"");
+        var bytes = node("byte", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Byte\"");
+        var lookup = requirement(MEMORY, null, "cellType = \"java.lang.Byte\"");
         var bothAccessible = new ContextResolver(List.of(integer, bytes), (from, to) -> true);
         assertEquals(MISMATCH, bothAccessible.lookup("consumer", lookup).status);
         assertSame(integer, bothAccessible.lookup("consumer", lookup).provider);
@@ -84,34 +142,33 @@ public class ContextResolverTest {
     @Test
     public void unknownProvidersOnlyObscureSelectionsTheyCanAffect() throws Exception {
         var unknown = node("unknown");
-        var cpu = node("cpu", entry("provides", CPU8080, 0));
+        var cpu = node("cpu", entry("provides", CPU8080, null));
         var resolver = new ContextResolver(List.of(unknown, cpu), (from, to) -> to.equals("cpu"));
-        assertEquals(MATCH, resolver.lookup("consumer", requirement(CPU8080, -1, "")).status);
-        assertEquals(UNVERIFIED, resolver.lookup("consumer", requirement(CPU8080, 0, "")).status);
-        assertEquals(UNVERIFIED, resolver.candidate("consumer", requirement(CPU8080, -1, ""), unknown).status);
+        assertEquals(MATCH, resolver.lookup("consumer", requirement(CPU8080, null, "")).status);
+        assertEquals(UNVERIFIED, resolver.candidates("consumer", requirement(CPU8080, null, ""), unknown).get(0).status);
 
         var bothAccessible = new ContextResolver(List.of(unknown, cpu), (from, to) -> true);
-        assertEquals(UNVERIFIED, bothAccessible.lookup("consumer", requirement(CPU8080, -1, "")).status);
+        assertEquals(UNVERIFIED, bothAccessible.lookup("consumer", requirement(CPU8080, null, "")).status);
         var earlierMatch = new ContextResolver(List.of(cpu, unknown), (from, to) -> true);
-        assertEquals(MATCH, earlierMatch.lookup("consumer", requirement(CPU8080, 0, "")).status);
+        assertEquals(MATCH, earlierMatch.lookup("consumer", requirement(CPU8080, null, "")).status);
     }
 
     @Test
     public void aRelatedInterfaceDoesNotSubstituteForAnExactRegistration() throws Exception {
-        var cpu = node("cpu", entry("provides", Z80, 0));
+        var cpu = node("cpu", entry("provides", Z80, null));
         var checked = node("checked", "provides = []");
         var resolver = new ContextResolver(List.of(cpu, checked), (from, to) -> false);
-        var lookup = requirement(CPU8080, -1, "");
+        var lookup = requirement(CPU8080, null, "");
         assertEquals(MISSING, resolver.lookup("consumer", lookup).status);
-        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, cpu).status);
-        assertEquals(MISMATCH, resolver.candidate("consumer", lookup, checked).status);
+        assertEquals(MISMATCH, resolver.candidates("consumer", lookup, cpu).get(0).status);
+        assertEquals(MISMATCH, resolver.candidates("consumer", lookup, checked).get(0).status);
     }
 
     @Test
     public void aDeviceContextMustMatchEachDeclaredDataType() throws Exception {
-        var provider = node("serial", entry("provides", DEVICE, 0)
+        var provider = node("serial", entry("provides", DEVICE, null)
                 + "\nreadType = \"java.lang.Byte\"\nwriteType = \"java.lang.Integer\"");
-        var lookup = requirement(DEVICE, -1, "readType = \"java.lang.Byte\"\nwriteType = \"java.lang.Byte\"");
+        var lookup = requirement(DEVICE, null, "readType = \"java.lang.Byte\"\nwriteType = \"java.lang.Byte\"");
         var resolver = new ContextResolver(List.of(provider), (from, to) -> true);
         assertEquals(MISMATCH, resolver.lookup("consumer", lookup).status);
         assertTrue(resolver.lookup("consumer", lookup).reason.contains("write type"));
@@ -121,12 +178,13 @@ public class ContextResolverTest {
         return new ContextResolver.Node(title, title, Optional.of(parse(String.join("\n", declarations))));
     }
 
-    private static PluginContext requirement(String name, int index, String types) throws IOException {
-        return parse(entry("requires", name, index) + "\n" + types).requires().orElseThrow().get(0);
+    private static PluginContext requirement(String name, String port, String types) throws IOException {
+        return parse(entry("requires", name, port) + "\n" + types).requires().orElseThrow().get(0);
     }
 
-    private static String entry(String list, String name, int index) {
-        return "[[" + list + "]]\ninterface = \"" + name + "\"\nindex = " + index;
+    private static String entry(String list, String name, String port) {
+        return "[[" + list + "]]\ninterface = \"" + name + "\""
+                + (port == null ? "" : "\nport = \"" + port + "\"");
     }
 
     private static PluginDescriptor parse(String fields) throws IOException {

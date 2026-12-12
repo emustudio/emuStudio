@@ -40,7 +40,6 @@ public class TerminalSettingsTest {
         assertEquals(Path.of(TerminalSettings.DEFAULT_INPUT_FILE_NAME), settings.getInputPath());
         assertEquals(Path.of(TerminalSettings.DEFAULT_OUTPUT_FILE_NAME), settings.getOutputPath());
         assertEquals(0, settings.getInputReadDelayMillis());
-        assertEquals(0, settings.getDeviceIndex());
         assertEquals(TerminalSettings.TerminalFont.ORIGINAL, settings.getFont());
     }
 
@@ -95,12 +94,6 @@ public class TerminalSettingsTest {
     public void testSetInputReadDelayMillis() {
         settings.setInputReadDelayMillis(500);
         assertEquals(500, settings.getInputReadDelayMillis());
-    }
-
-    @Test
-    public void testSetDeviceIndex() {
-        settings.setDeviceIndex(3);
-        assertEquals(3, settings.getDeviceIndex());
     }
 
     @Test
@@ -187,22 +180,24 @@ public class TerminalSettingsTest {
     }
 
     @Test
-    public void testWriteCallsSettingsSetters() throws Exception {
-        PluginSettings writableSettings = createNiceMock(PluginSettings.class);
+    public void writesCurrentTerminalSettings() {
+        PluginSettings writableSettings = createMock(PluginSettings.class);
         expect(writableSettings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(false)).anyTimes();
         expect(writableSettings.getBoolean(anyString())).andReturn(Optional.empty()).anyTimes();
         expect(writableSettings.getString(anyString())).andReturn(Optional.empty()).anyTimes();
         expect(writableSettings.getInt(anyString())).andReturn(Optional.empty()).anyTimes();
-        // Expect write operations
-        writableSettings.set(anyString(), anyObject());
-        expectLastCall().times(7);
+        writableSettings.set("inputReadDelayMillis", 0);
+        writableSettings.set("halfDuplex", false);
+        writableSettings.set("alwaysOnTop", false);
+        writableSettings.set("outputFileName", TerminalSettings.DEFAULT_OUTPUT_FILE_NAME);
+        writableSettings.set("inputFileName", TerminalSettings.DEFAULT_INPUT_FILE_NAME);
+        writableSettings.set("font", "original");
         replay(writableSettings);
-
         Dialogs dialogs = createNiceMock(Dialogs.class);
         replay(dialogs);
+        TerminalSettings terminal = new TerminalSettings(writableSettings, dialogs);
 
-        TerminalSettings s = new TerminalSettings(writableSettings, dialogs);
-        s.write();
+        terminal.write();
 
         verify(writableSettings);
     }

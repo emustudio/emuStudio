@@ -11,4 +11,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
-index = 0

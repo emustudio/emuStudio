@@ -7,4 +7,3 @@ description = "Assembles Zilog Z80 source for computers such as the Altair and Z
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-z80"
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

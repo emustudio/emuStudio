@@ -49,9 +49,9 @@ public class CpuImplTest {
         expect(storageTape.readData(anyInt())).andStubReturn(java.util.Optional.empty());
 
         expect(contextPool.get(eq(0L), eq(RamMemoryContext.class))).andReturn(memory).anyTimes();
-        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq(0))).andReturn(storageTape).anyTimes();
-        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq(1))).andReturn(inputTape).anyTimes();
-        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq(2))).andReturn(outputTape).anyTimes();
+        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("storage"))).andReturn(storageTape).anyTimes();
+        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("input"))).andReturn(inputTape).anyTimes();
+        expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("output"))).andReturn(outputTape).anyTimes();
 
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
         expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();

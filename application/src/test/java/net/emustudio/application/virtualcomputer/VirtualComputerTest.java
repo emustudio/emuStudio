@@ -573,7 +573,7 @@ public class VirtualComputerTest {
             }
         };
         ContextPoolImpl contexts = new ContextPoolImpl(0);
-        contexts.register(1, textOutput, CompilerContext.class);
+        contexts.register(1, "listing", textOutput, CompilerContext.class);
         contexts.register(1, compilerOutput, CompilerContext.class);
         contexts.register(2, context(cpu), CPUContext.class);
 

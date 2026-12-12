@@ -101,7 +101,7 @@ public class PluginLoaderTest {
     @Test
     public void rejectsDeclarationsThatNameClassesInsteadOfContextInterfaces() throws Exception {
         File jar = createJar("device/wrong-context.jar", PLUGIN_CLASS, DESCRIPTOR + "type = \"device\"\n"
-                + "[[provides]]\ninterface = \"java.lang.String\"\nindex = 0");
+                + "[[provides]]\ninterface = \"java.lang.String\"");
         var failure = assertThrows(InvalidPluginException.class, () -> pluginLoader.loadPlugins(List.of(jar)));
         assertTrue(failure.getMessage().contains("java.lang.String is not a context interface"));
     }

@@ -24,7 +24,6 @@ public class TerminalSettings {
     private final static String INPUT_FILE_NAME = "inputFileName";
     private final static String OUTPUT_FILE_NAME = "outputFileName";
     private final static String INPUT_READ_DELAY_MILLIS = "inputReadDelayMillis";
-    private final static String DEVICE_INDEX = "deviceIndex";
     private final static String FONT = "font";
     private final Dialogs dialogs;
     private final PluginSettings settings;
@@ -35,7 +34,6 @@ public class TerminalSettings {
     private volatile Path inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
     private volatile Path outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);
     private int inputReadDelayMillis = 0;
-    private int deviceIndex = 0;
     private TerminalFont font = TerminalFont.ORIGINAL;
 
     TerminalSettings(PluginSettings settings, Dialogs dialogs) {
@@ -107,14 +105,6 @@ public class TerminalSettings {
         notifyObserversAndIgnoreError();
     }
 
-    public int getDeviceIndex() {
-        return deviceIndex;
-    }
-
-    public void setDeviceIndex(int deviceIndex) {
-        this.deviceIndex = deviceIndex;
-    }
-
     public TerminalFont getFont() {
         return font;
     }
@@ -130,7 +120,6 @@ public class TerminalSettings {
             settings.set(ALWAYS_ON_TOP, alwaysOnTop);
             settings.set(OUTPUT_FILE_NAME, outputPath.toString());
             settings.set(INPUT_FILE_NAME, inputPath.toString());
-            settings.set(DEVICE_INDEX, deviceIndex);
             settings.set(FONT, font.name);
         } catch (CannotUpdateSettingException e) {
             LOGGER.error("Could not update settings", e);
@@ -145,7 +134,6 @@ public class TerminalSettings {
         alwaysOnTop = settings.getBoolean(ALWAYS_ON_TOP).orElse(false);
         inputPath = Path.of(settings.getString(INPUT_FILE_NAME).orElse(DEFAULT_INPUT_FILE_NAME));
         outputPath = Path.of(settings.getString(OUTPUT_FILE_NAME).orElse(DEFAULT_OUTPUT_FILE_NAME));
-        deviceIndex = settings.getInt(DEVICE_INDEX).orElse(0);
         try {
             inputReadDelayMillis = settings.getInt(INPUT_READ_DELAY_MILLIS).orElse(0);
         } catch (NumberFormatException e) {

@@ -11,7 +11,6 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcspeaker.api.SpeakerContext"
-index = 0
 
 [settings]
 enabled = { label = "Enabled", type = "boolean", default = true }

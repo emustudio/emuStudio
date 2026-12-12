@@ -11,7 +11,6 @@ provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus"
-index = -1
 
 [settings]
 audioOutputFileName = { label = "Beeper audio output file", type = "string" }

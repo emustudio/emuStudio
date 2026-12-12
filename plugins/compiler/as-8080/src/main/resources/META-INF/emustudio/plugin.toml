@@ -7,4 +7,3 @@ description = "Assembles Intel 8080 source for the Altair and other 8080 compute
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-8080"
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

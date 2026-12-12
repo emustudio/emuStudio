@@ -7,4 +7,3 @@ description = "Assembles flat 8086 and 8088 programs using Turbo Assembler's MAS
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/as-8086"
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

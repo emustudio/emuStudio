@@ -11,4 +11,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
-index = 0

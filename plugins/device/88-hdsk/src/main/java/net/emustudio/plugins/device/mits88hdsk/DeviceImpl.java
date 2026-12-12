@@ -62,7 +62,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     private void initializeMits() throws PluginInitializationException {
-        PioContext pio = applicationApi.getContextPool().get(pluginID, PioContext.class, 0);
+        PioContext pio = applicationApi.getContextPool().get(pluginID, PioContext.class);
         try {
             mitsController = new MhdskController(pio);
             loadSettings();

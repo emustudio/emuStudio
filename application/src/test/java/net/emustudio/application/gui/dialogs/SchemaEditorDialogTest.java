@@ -169,12 +169,13 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             assertFalse(schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId()));
             var connections = connectionsTable(dialog);
             runOnEdt(() -> {
-                assertEquals(List.of("From", "To", "Both?", "Actions"), List.of(connections.getColumnName(0),
-                        connections.getColumnName(1), connections.getColumnName(2), connections.getColumnName(3)));
+                assertEquals(List.of("From", "To", "Both?", "From port", "To port", "Actions"),
+                        java.util.stream.IntStream.range(0, connections.getColumnCount())
+                                .mapToObj(connections::getColumnName).collect(java.util.stream.Collectors.toList()));
                 assertEquals("MITS 88-DCDD", connections.getValueAt(0, 0));
                 assertEquals("8080 CPU", connections.getValueAt(0, 1));
                 assertEquals(Boolean.FALSE, connections.getValueAt(0, 2));
-                var button = (JButton) connections.prepareRenderer(connections.getCellRenderer(0, 3), 0, 3);
+                var button = (JButton) connections.prepareRenderer(connections.getCellRenderer(0, 5), 0, 5);
                 assertNotNull(button.getIcon());
                 assertTrue(button.getText() == null || button.getText().isEmpty());
                 assertEquals("Delete this connection", button.getToolTipText());
@@ -184,13 +185,155 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             clickCell(connections, 0, 2);
             assertTrue(onEdt(() -> schema.allowsLookup(cpu.getPluginId(), dcdd.getPluginId())));
 
-            clickCell(connectionsTable(dialog), 0, 3);
+            clickCell(connectionsTable(dialog), 0, 5);
             findLabel(dialog, "⚠ Missing connection");
             triggerButton(findButton(dialog, "Preview connection"));
             assertTrue(schema.getConnectionLines().isEmpty());
             triggerButton(findButton(dialog, "Apply connection"));
             findComponent(dialog, JTextArea.class,
                     text -> text.getText().equals("Context8080 (first accessible) → 8080 CPU"));
+        }
+    }
+
+    @Test
+    public void previewsAndConnectsTheSelectedPortOfAMultiPortProvider() throws Exception {
+        String classPath = "dependencies/APluginDependsOnB.class";
+        File classFile = new File(getClass().getClassLoader().getResource(classPath).toURI());
+        File jar = temporary.newFile("multi-port-tape.jar");
+        String tapeContext = "net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext";
+        new JarCreator().createJar(jar, classPath, classFile, String.join("\n",
+                "pluginClass = \"dependencies.APluginDependsOnB\"", "type = \"device\"", "title = \"Tape bank\"",
+                "[[provides]]", "interface = \"" + tapeContext + "\"", "port = \"first\"",
+                "[[provides]]", "interface = \"" + tapeContext + "\"", "port = \"second\""), "device:abstract-tape");
+        try (ComputerConfig config = createComputer("Multi-port tape wiring")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", jar.getAbsolutePath(), Config.inMemory())));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element cpu = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+
+            select(dialog, cpu);
+            var choices = findComponent(dialog, JComboBox.class,
+                    box -> "Provider for Input tape".equals(box.getAccessibleContext().getAccessibleName()));
+            runOnEdt(() -> {
+                assertEquals(2, choices.getItemCount());
+                assertEquals("Tape bank · first", choices.getItemAt(0));
+                assertEquals("Tape bank · second", choices.getItemAt(1));
+                choices.setSelectedIndex(1);
+            });
+            triggerButton(findButton(dialog, "Preview connection"));
+            findComponent(dialog, JTextArea.class, text -> text.getText().equals("Preview RASP CPU → Tape bank · second"));
+            triggerButton(findButton(dialog, "Apply connection"));
+
+            var connections = onEdt(() -> dialog.getSchema().getConnections());
+            assertEquals(1, connections.size());
+            assertEquals("input", connections.get(0).getFromPort());
+            assertEquals("second", connections.get(0).getToPort());
+        }
+    }
+
+    @Test
+    public void previewKeepsAnInvalidPortEditOpenAndCommitsItAfterCorrection() throws Exception {
+        try (ComputerConfig config = createComputer("Editing before a connection preview")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", "abstract-tape.jar", Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+            SchemaEditorDialog dialog = openEditor(config);
+            Schema schema = dialog.getSchema();
+            Element cpu = schema.getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+            select(dialog, cpu);
+            var table = connectionsTable(dialog);
+            var preview = findButton(dialog, "Preview connection");
+            runOnEdt(() -> {
+                assertTrue(table.editCellAt(0, table.getColumnModel().getColumnIndex("From port")));
+                ((JTextField) table.getEditorComponent()).setText("Invalid port");
+            });
+
+            triggerButton(preview);
+
+            assertSame(table, connectionsTable(dialog));
+            assertTrue(onEdt(table::isEditing));
+            assertEquals("input", onEdt(() -> schema.getConnectionLines().get(0).fromPort()));
+
+            runOnEdt(() -> ((JTextField) table.getEditorComponent()).setText("spare"));
+
+            triggerButton(preview);
+
+            assertEquals("spare", onEdt(() -> schema.getConnectionLines().get(0).fromPort()));
+            assertEquals(1, onEdt(() -> schema.getConnectionLines().size()).intValue());
+            triggerButton(findButton(dialog, "Apply connection"));
+            assertEquals(List.of("spare", "output"), onEdt(() -> schema.getConnections().stream()
+                    .map(PluginConnection::getFromPort).collect(java.util.stream.Collectors.toList())));
+        }
+    }
+
+    @Test
+    public void editsBothConnectionPortsAndSavesThem() throws Exception {
+        try (ComputerConfig config = createComputer("Named tape wiring")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", "abstract-tape.jar", Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element cpu = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+            select(dialog, cpu);
+
+            var table = connectionsTable(dialog);
+            runOnEdt(() -> {
+                assertTrue(table.editCellAt(0, table.getColumnModel().getColumnIndex("From port")));
+                ((JTextField) table.getEditorComponent()).setText("output");
+                assertTrue(table.getCellEditor().stopCellEditing());
+            });
+            var refreshed = connectionsTable(dialog);
+            runOnEdt(() -> {
+                assertTrue(refreshed.editCellAt(0, refreshed.getColumnModel().getColumnIndex("To port")));
+                ((JTextField) refreshed.getEditorComponent()).setText("missing");
+                assertTrue(refreshed.getCellEditor().stopCellEditing());
+            });
+
+            findComponent(dialog, JTextArea.class, text -> text.getText().contains("on port missing"));
+            triggerButton(findButton(dialog, "Save & Close"));
+            try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+                PluginConnection connection = reopened.getConnections().get(0);
+                assertEquals("output", connection.getFromPort());
+                assertEquals("missing", connection.getToPort());
+            }
+        }
+    }
+
+    @Test
+    public void canvasCommitsValidPortEditsAndKeepsInvalidEditsOpen() throws Exception {
+        try (ComputerConfig config = createComputer("Editing tape ports")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", "abstract-tape.jar", Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+            SchemaEditorDialog dialog = openEditor(config);
+            Element cpu = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+            Element tape = dialog.getSchema().getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("tape")).findFirst().orElseThrow();
+            select(dialog, cpu);
+            var table = connectionsTable(dialog);
+            runOnEdt(() -> {
+                assertTrue(table.editCellAt(0, table.getColumnModel().getColumnIndex("From port")));
+                ((JTextField) table.getEditorComponent()).setText("Invalid port");
+            });
+
+            select(dialog, tape);
+
+            assertTrue(onEdt(table::isEditing));
+            assertEquals("input", onEdt(() -> dialog.getSchema().getConnectionLines().get(0).fromPort()));
+
+            runOnEdt(() -> ((JTextField) table.getEditorComponent()).setText("output"));
+            select(dialog, tape);
+
+            assertFalse(onEdt(table::isEditing));
+            assertEquals("output", onEdt(() -> dialog.getSchema().getConnectionLines().get(0).fromPort()));
         }
     }
 

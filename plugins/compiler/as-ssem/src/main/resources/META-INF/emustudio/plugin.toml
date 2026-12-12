@@ -7,4 +7,3 @@ description = "Assembles programs for the Manchester Small-Scale Experimental Ma
 documentationUrl = "https://www.emustudio.net/documentation/user/ssem/as-ssem"
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

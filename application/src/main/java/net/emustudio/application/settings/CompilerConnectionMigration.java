@@ -20,7 +20,7 @@ final class CompilerConnectionMigration {
 
         String compilerId = compiler.getPluginId();
         String memoryId = memory.getPluginId();
-        if (connections.stream().anyMatch(connection -> allowsLookup(connection, memoryId, compilerId))) {
+        if (connections.stream().anyMatch(connection -> connection.allowsOrdinaryLookup(memoryId, compilerId))) {
             return;
         }
 
@@ -35,7 +35,7 @@ final class CompilerConnectionMigration {
         } else if ("as-z80.jar".equals(compiler.getPluginFile())) {
             findDevice(computer, "zxspectrum-bus.jar")
                     .map(PluginConfig::getPluginId)
-                    .filter(busId -> connections.stream().anyMatch(connection -> allowsLookup(connection, memoryId, busId)))
+                    .filter(busId -> connections.stream().anyMatch(connection -> connection.allowsOrdinaryLookup(memoryId, busId)))
                     .flatMap(busId -> findUnboundConnection(connections, compilerId, busId))
                     .ifPresent(connection -> connections.set(connections.indexOf(connection),
                             PluginConnection.create(memoryId, compilerId, false, List.of())));
@@ -46,16 +46,11 @@ final class CompilerConnectionMigration {
         return computer.getDevices().stream().filter(device -> file.equals(device.getPluginFile())).findFirst();
     }
 
-    private static boolean allowsLookup(PluginConnection connection, String requester, String provider) {
-        return PluginConnection.allowsLookup(connection.getFromPluginId(), connection.getToPluginId(),
-                connection.isBidirectional(), requester, provider);
-    }
-
     private static Optional<PluginConnection> findUnboundConnection(List<PluginConnection> connections, String from,
                                                                    String to) {
         return connections.stream()
                 .filter(connection -> from.equals(connection.getFromPluginId()) && to.equals(connection.getToPluginId())
-                        && connection.getContextBindings().isEmpty())
+                        && connection.isOrdinary())
                 .findFirst();
     }
 

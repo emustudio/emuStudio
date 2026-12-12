@@ -63,10 +63,7 @@ public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettin
     @Override
     public void initialize() throws PluginInitializationException {
         try {
-            // get serial I/O board
-            context.setExternalDevice(applicationApi.getContextPool().getDevice(
-                    pluginID, Byte.class, Byte.class, terminalSettings.getDeviceIndex()
-            ));
+            context.setExternalDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
             context.setDisplay(display);
         } catch (ContextNotFoundException e) {
             LOGGER.warn("The terminal is not connected to any I/O device.", e);

@@ -9,17 +9,14 @@ tags = ["serial", "8250", "ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
-index = 0
 readType = "java.lang.Byte"
 writeType = "java.lang.Byte"
 
 [[requires]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
-index = -1
 
 [[contextNotes]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
