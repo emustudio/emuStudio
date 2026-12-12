@@ -28,7 +28,6 @@ mode = "Terminal"
 purpose = "Connects this COM port to a single byte-wide terminal."
 
 [settings]
-enabled = { label = "Serial port enabled", type = "boolean", default = true }
 port = { label = "Serial port", type = "string", default = "COM1", choices = ["COM1", "COM2"] }
 mode = { label = "Connection", type = "string", default = "TERMINAL", choices = ["TERMINAL", "FILES", "LOOPBACK"] }
 inputFileName = { label = "Raw input file", type = "string", default = "" }

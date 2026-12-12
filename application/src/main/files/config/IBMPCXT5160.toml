@@ -151,7 +151,6 @@ name = "IBM PC/XT (5160)"
     type = "DEVICE"
 
     [DEVICE.settings]
-        enabled = true
         port = "COM1"
         mode = "TERMINAL"
 
@@ -163,7 +162,6 @@ name = "IBM PC/XT (5160)"
     type = "DEVICE"
 
     [DEVICE.settings]
-        enabled = true
         port = "COM2"
         mode = "TERMINAL"
 
