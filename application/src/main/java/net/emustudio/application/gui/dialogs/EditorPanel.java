@@ -63,7 +63,7 @@ public class EditorPanel extends JPanel {
         this.replaceDialog = new ReplaceDialog(parent, editor);
         this.findDialog = new FindDialog(parent, editor);
 
-        CompilerOutputPanel compilerOutput = new CompilerOutputPanel(gui, navigateToSource);
+        CompilerOutputPanel compilerOutput = new CompilerOutputPanel(gui, navigateToSource, computer.getCompilerOutputContexts());
 
         this.saveFileAction = new SaveFileAction(editor, updateTitle);
         this.findAction = new FindAction(findDialog, replaceDialog) {

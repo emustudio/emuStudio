@@ -6,13 +6,16 @@ import net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.*;
 import javax.annotation.concurrent.NotThreadSafe;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.text.Format;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat.ENTRIES_PER_RECORD;
@@ -150,7 +153,42 @@ public class CpmFileSystem {
     }
 
     public void writeFileBytes(String fileName, byte[] content) throws IOException {
-        if (exists(fileName)) {
+        writeFileBytes(fileName, content, exists(fileName));
+    }
+
+    /** Saves new output in user area 0. Files with the same name in other user areas are unaffected. */
+    public void writeUserZeroFile(String fileName, byte[] content) throws IOException {
+        writeFileBytes(fileName, content, fileExists(0, fileName));
+    }
+
+    void validateDirectory() throws IOException {
+        boolean valid = readDirectoryBlocks().flatMap(block -> block.v.flatMap(this::getEntries))
+                .limit(cpmFormat.dpb.drm + 1).allMatch(CpmFileSystem::validDirectoryEntry);
+        Set<Integer> allocated = new HashSet<>();
+        if (!valid || !listValidFiles().flatMapToInt(this::allocationBlocks).allMatch(block ->
+                block <= cpmFormat.dpb.dsm && !cpmFormat.directoryBlocks.contains(block) && allocated.add(block))) {
+            throw new IOException("Image directory does not match the selected CP/M format");
+        }
+    }
+
+    private static boolean validDirectoryEntry(ByteBuffer entry) {
+        int status = CpmEntry.getStatus(entry) & 0xFF;
+        if (status > MAX_USER_NUMBER) return status <= 0x21 || status == STATUS_UNUSED;
+        int first = entry.get(1) & 0x7F;
+        if (first <= ' ' || first == 0x7F) return false;
+        for (int i = 2; i < 12; i++) {
+            int character = entry.get(i) & 0x7F;
+            if (character < ' ' || character == 0x7F) return false;
+        }
+        return true;
+    }
+
+    private boolean fileExists(int user, String fileName) {
+        return listValidFiles().anyMatch(file -> (file.status & 0xFF) == user && file.getFileName().equalsIgnoreCase(fileName));
+    }
+
+    private void writeFileBytes(String fileName, byte[] content, boolean exists) throws IOException {
+        if (exists) {
             throw new IOException("File cpm://" + fileName + " already exists. Overwrites are not supported");
         }
 
@@ -314,6 +352,16 @@ public class CpmFileSystem {
      * data in blocks untouched. Also clears associated SFCB timestamp slots for NATIVE/NATIVE2 formats.
      */
     public void removeFile(String fileName) {
+        removeFile(fileName, status -> status != STATUS_UNUSED);
+    }
+
+    /** Removes all extents for one file in the specified user area. */
+    public void removeFile(int user, String fileName) throws IOException {
+        if (!fileExists(user, fileName)) throw new IOException("File no longer exists in user area " + user);
+        removeFile(fileName, status -> status == user);
+    }
+
+    private void removeFile(String fileName, IntPredicate matchesStatus) {
         boolean hasTimestamps = (cpmFormat.dateFormat == NATIVE || cpmFormat.dateFormat == NATIVE2);
 
         readDirectoryBlocks()
@@ -328,9 +376,9 @@ public class CpmFileSystem {
                         if (hasTimestamps && j == 3) {
                             continue;
                         }
+                        if (!matchesStatus.test(CpmEntry.getStatus(e) & 0xFF)) continue;
                         CpmFile f = CpmFile.fromEntry(e, cpmFormat.dpb.exm);
-                        boolean nameMatch = f.getFileName().toUpperCase(Locale.ENGLISH).equals(fileName.toUpperCase(Locale.ENGLISH));
-                        if ((f.status & 0xFF) != STATUS_UNUSED && nameMatch) {
+                        if (f.getFileName().equalsIgnoreCase(fileName)) {
                             entryList.set(j, f.toEntry((byte) STATUS_UNUSED));
                             if (j < 3) {
                                 removedSlots[j] = true;
@@ -521,25 +569,21 @@ public class CpmFileSystem {
     }
 
     private Stream<Integer> findFreeBlocks() {
-        Set<Integer> reservedBlocks = listValidFiles()
-                .flatMap(f -> {
-                    List<Integer> extents = new ArrayList<>();
-                    if (cpmFormat.blockPointerIsWord) {
-                        for (int i = 0; i < RAW_BLOCK_POINTERS_COUNT; i += 2) {
-                            extents.add(((f.al.get(i + 1) & 0xFF) << 8) | (f.al.get(i) & 0xFF));
-                        }
-                    } else {
-                        extents.addAll(f.al.stream().mapToInt(b -> b & 0xFF).boxed().collect(Collectors.toList()));
-                    }
-                    return extents.stream();
-                }).filter(b -> b != 0)
-                .collect(Collectors.toSet());
+        Set<Integer> reservedBlocks = listValidFiles().flatMapToInt(this::allocationBlocks)
+                .boxed().collect(Collectors.toSet());
 
         // first data block is located after directory blocks
         int firstBlock = cpmFormat.directoryBlocks.stream().max(Comparator.naturalOrder()).orElse(0) + 1;
         return Stream.iterate(firstBlock, b -> b + 1)
                 .limit(cpmFormat.dpb.dsm + 1 - firstBlock)
                 .filter(b -> !reservedBlocks.contains(b));
+    }
+
+    private IntStream allocationBlocks(CpmFile file) {
+        return (cpmFormat.blockPointerIsWord
+                ? IntStream.range(0, RAW_BLOCK_POINTERS_COUNT / 2).map(i ->
+                        ((file.al.get(2 * i + 1) & 0xFF) << 8) | (file.al.get(2 * i) & 0xFF))
+                : file.al.stream().mapToInt(block -> block & 0xFF)).filter(block -> block != 0);
     }
 
     /**
@@ -614,7 +658,7 @@ public class CpmFileSystem {
                     try {
                         return new I<>(d, driveIO.readBlock(d).stream());
                     } catch (IOException e) {
-                        throw new IllegalStateException(e);
+                        throw new UncheckedIOException(e);
                     }
                 });
     }

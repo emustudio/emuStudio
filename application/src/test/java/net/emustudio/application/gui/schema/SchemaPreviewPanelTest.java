@@ -51,7 +51,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         try (ComputerConfig config = ComputerConfig.load(copy)) {
             savedConnections = connectionValues(config);
             savedPositions = positions(new Schema(config, SchemaTestSupport.createAppSettings(false, 10)));
-            assertEquals(11, savedConnections.size());
+            assertEquals(12, savedConnections.size());
             assertEquals(3, config.getConnections().stream().filter(line -> !line.getSchemaPoints().isEmpty()).count());
             new Schema(config, SchemaTestSupport.createAppSettings(true, 23)).save();
         }

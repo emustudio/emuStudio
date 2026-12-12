@@ -4,18 +4,15 @@ package net.emustudio.plugins.device.mits88dcdd.drive;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
 import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.SeekableByteChannel;
-import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -52,14 +49,15 @@ public class Drive {
     private final byte[] rstInterrupt;
     private final ReadWriteLock positionLock = new ReentrantReadWriteLock();
     private final List<DriveListener> listeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> mediaListeners = new CopyOnWriteArrayList<>();
     private final ByteBuffer byteBuffer = ByteBuffer.allocateDirect(1);
     private volatile boolean interruptsSupported;
     private int track;
     private int sector;
     private int sectorOffset;
+    private int writeBytesRemaining;
     private DiskSettings.DriveSettings driveSettings = DiskSettings.DriveSettings.DEFAULT;
-    private Path mountedImage = null;
-    private SeekableByteChannel imageChannel;
+    private volatile MountedImage mountedImage;
     private boolean selected = false;
     private boolean sectorTrue = true; // SR0 alternation
     private boolean signalInterrupts = false;
@@ -99,17 +97,24 @@ public class Drive {
     }
 
     public void setDriveSettings(DiskSettings.DriveSettings driveSettings) {
-        this.driveSettings = Objects.requireNonNull(driveSettings);
-        reset();
+        inWriteLock(() -> {
+            this.driveSettings = Objects.requireNonNull(driveSettings);
+            reset();
+        });
     }
 
     public void addDriveListener(DriveListener listener) {
         this.listeners.add(listener);
     }
 
+    public void addMediaListener(Runnable listener) {
+        mediaListeners.add(listener);
+    }
+
     public DriveParameters getDriveParameters() {
         return inReadLock(
-                () -> new DriveParameters(port1status, port2status, track, sector, getOffset(), mountedImage)
+                () -> new DriveParameters(port1status, port2status, track, sector, getOffset(),
+                        mountedImage == null ? null : mountedImage.path)
         );
     }
 
@@ -118,22 +123,14 @@ public class Drive {
     }
 
     public boolean isSelected() {
-        return selected;
+        return inReadLock(() -> selected);
     }
 
     public void select() {
-        if (mountedImage == null) {
-            LOGGER.warn("[drive={}] Could not select drive; image is not mounted", driveIndex);
-        } else {
-            selectInternal();
-            notifyDiskSelected();
-            notifyParamsChanged();
-        }
-    }
-
-    private void selectInternal() {
-        inWriteLock(() -> {
+        boolean didSelect = inWriteLock(() -> {
+            if (mountedImage == null) return false;
             selected = true;
+            writeBytesRemaining = 0;
             port1status = ALIVE_DRIVE;
             port2status = SECTOR0;
             sector = 0;
@@ -141,52 +138,114 @@ public class Drive {
             if (track == 0) {
                 port1status &= MASK_TRACK0;
             }
+            return true;
         });
+        if (didSelect) {
+            notifyDiskSelected();
+            notifyParamsChanged();
+        } else {
+            LOGGER.warn("[drive={}] Could not select drive; image is not mounted", driveIndex);
+        }
     }
 
     public void deselect() {
-        deselectInternal();
-        notifyDiskSelected();
-        notifyParamsChanged();
+        inWriteLock(this::deselectLocked);
+        notifyDeselected();
     }
 
-    private void deselectInternal() {
-        inWriteLock(() -> {
-            selected = false;
-            port1status = DEAD_DRIVE;
-        });
+    private void deselectLocked() {
+        selected = false;
+        writeBytesRemaining = 0;
+        port1status = DEAD_DRIVE;
     }
 
     public void mount(Path imagePath) throws IOException {
-        if (!Files.exists(imagePath) || Files.isDirectory(imagePath) || !Files.isReadable(imagePath)) {
-            throw new FileNotFoundException("Image file is not readable or does not exist");
+        mount(imagePath, null, false);
+    }
+
+    public void mount(Path imagePath, String format, boolean readOnly) throws IOException {
+        boolean wasSelected;
+        positionLock.writeLock().lock();
+        try {
+            MountedImage next = MountedImage.open(imagePath, format, readOnly,
+                    driveSettings.sectorSize, driveSettings.sectorsPerTrack);
+            wasSelected = closeImage();
+            mountedImage = next;
+        } finally {
+            positionLock.writeLock().unlock();
         }
+        if (wasSelected) notifyDeselected();
+        notifyMediaChanged();
+    }
 
-        umount();
-        Set<OpenOption> optionSet = new HashSet<>();
-        optionSet.add(StandardOpenOption.READ);
-        optionSet.add(StandardOpenOption.WRITE);
-
-        imageChannel = Files.newByteChannel(imagePath, optionSet);
-        this.mountedImage = imagePath;
+    public MountedImage getMountedImage() {
+        return mountedImage;
     }
 
     public boolean isMounted() {
         return mountedImage != null;
     }
 
+    public void setCpmFormat(Path imagePath, String format) {
+        boolean changed = inWriteLock(() -> {
+            MountedImage image = mountedImage;
+            if (image == null || !image.path.toAbsolutePath().normalize().equals(imagePath.toAbsolutePath().normalize())
+                    || Objects.equals(format, image.format)) return false;
+            mountedImage = image.withFormat(format);
+            return true;
+        });
+        if (changed) notifyMediaChanged();
+    }
+
     public void umount() {
-        if (inReadLock(() -> selected)) {
-            deselect();
-        }
+        boolean wasSelected = inWriteLock(this::closeImage);
+        if (wasSelected) notifyDeselected();
+        notifyMediaChanged();
+    }
+
+    private void notifyDeselected() {
+        notifyDiskSelected();
+        notifyParamsChanged();
+    }
+
+    private boolean closeImage() {
+        MountedImage removed = mountedImage;
+        boolean wasSelected = selected;
+        deselectLocked();
         mountedImage = null;
-        try {
-            if (imageChannel != null) {
-                imageChannel.close();
+        if (removed != null) {
+            try {
+                removed.channel.close();
+            } catch (IOException failure) {
+                LOGGER.error("[drive={}] Could not un-mount disk image", driveIndex, failure);
             }
-        } catch (IOException e) {
-            LOGGER.error("[drive={}] Could not un-mount disk image", driveIndex, e);
         }
+        return wasSelected;
+    }
+
+    private void notifyMediaChanged() {
+        mediaListeners.forEach(Runnable::run);
+    }
+
+    public boolean isGuestWriteInProgress() {
+        return inReadLock(() -> mountedImage != null && writeBytesRemaining > 0);
+    }
+
+    public <T> T accessCpmImage(MountedImage expected, CpmFormat format, boolean write, CpmOperation<T> operation)
+            throws IOException {
+        positionLock.writeLock().lock();
+        try {
+            if (expected == null || mountedImage != expected) throw new IOException("Drive image has changed");
+            if (write && isGuestWriteInProgress()) throw new IOException("Guest sector write is in progress");
+            return expected.accessCpm(format, write, operation);
+        } finally {
+            positionLock.writeLock().unlock();
+        }
+    }
+
+    @FunctionalInterface
+    public interface CpmOperation<T> {
+        T apply(CpmFileSystem files) throws IOException;
     }
 
     public byte getPort1status() {
@@ -207,6 +266,7 @@ public class Drive {
         inWriteLock(() -> {
             if ((val & 0x01) != 0) {
                 // Step head in
+                writeBytesRemaining = 0;
                 track++;
                 port1status |= ~MASK_TRACK0;
                 sector = 0;
@@ -215,6 +275,7 @@ public class Drive {
             }
             if ((val & 0x02) != 0) {
                 // Step head out
+                writeBytesRemaining = 0;
                 track = Math.max(0, track - 1);
                 if (track == 0) {
                     port1status &= MASK_TRACK0;
@@ -234,6 +295,7 @@ public class Drive {
             }
             if ((val & 0x08) != 0) {
                 // Head Unload
+                writeBytesRemaining = 0;
                 port1status |= (~MASK_HEAD_LOAD); // turn off 'head loaded'
                 port1status |= (~MASK_DATA_AVAILABLE); // turn off 'read data avail'
                 sector = 0;
@@ -250,6 +312,7 @@ public class Drive {
             }
             if ((val & 0x80) != 0) {
                 // write sequence start
+                writeBytesRemaining = driveSettings.sectorSize;
                 sectorOffset = 0;
                 port2status &= (byte) 0xFE; // SR0 = true
                 port1status &= (byte) 0xFE; // enter new write data on
@@ -262,6 +325,7 @@ public class Drive {
         inWriteLock(() -> {
             if (((~port1status) & (~MASK_HEAD_LOAD)) != 0) { // head loaded?
                 if (sectorTrue) {
+                    writeBytesRemaining = 0;
                     sector = (byte) ((sector + 1) % driveSettings.sectorsPerTrack);
                     sectorOffset = driveSettings.sectorSize;
                     if (signalInterrupts) {
@@ -277,11 +341,13 @@ public class Drive {
 
     public void writeData(int data) {
         inWriteLock(() -> {
+            if (mountedImage == null) return;
             byteBuffer.clear();
             byteBuffer.put((byte) (data & 0xFF));
             byteBuffer.flip();
 
             if (sectorOffset == driveSettings.sectorSize) {
+                writeBytesRemaining = 0;
                 port1status |= 1; // ENWD off
                 port2status &= (byte) 0xFE; // SR0 = TRUE
                 return;
@@ -289,12 +355,12 @@ public class Drive {
 
             int pos = driveSettings.sectorsPerTrack * driveSettings.sectorSize * track + driveSettings.sectorSize * sector + sectorOffset;
             try {
-                imageChannel.position(pos);
-                imageChannel.write(byteBuffer);
+                if (!mountedImage.readOnly) mountedImage.channel.write(byteBuffer, pos);
             } catch (IOException ex) {
                 throw new RuntimeException(ex);
             } finally {
-                sectorOffset = (sectorOffset == driveSettings.sectorSize) ? driveSettings.sectorSize : (sectorOffset + 1);
+                sectorOffset++;
+                if (writeBytesRemaining > 0) writeBytesRemaining--;
                 port2status |= 1;
             }
         });
@@ -302,15 +368,14 @@ public class Drive {
     }
 
     public byte readData() {
-        if (mountedImage == null) {
-            return 0;
-        }
         byte result = inWriteLock(() -> {
+            if (mountedImage == null) return (byte) 0;
             try {
                 int offset = (sectorOffset == driveSettings.sectorSize) ? 0 : sectorOffset;
-                imageChannel.position((long) driveSettings.sectorsPerTrack * driveSettings.sectorSize * track + (long) driveSettings.sectorSize * sector + offset);
+                long position = (long) driveSettings.sectorsPerTrack * driveSettings.sectorSize * track
+                        + (long) driveSettings.sectorSize * sector + offset;
                 byteBuffer.clear();
-                int bytesRead = imageChannel.read(byteBuffer);
+                int bytesRead = mountedImage.channel.read(byteBuffer, position);
                 if (bytesRead != byteBuffer.capacity()) {
                     throw new IOException("[drive=" + driveIndex + "] Could not read data from disk image");
                 }
@@ -347,6 +412,7 @@ public class Drive {
         inWriteLock(() -> {
             track = 0;
             sector = 0;
+            writeBytesRemaining = 0;
             sectorOffset = driveSettings.sectorSize;
             port1status = DEAD_DRIVE;
             port2status = SECTOR0;
