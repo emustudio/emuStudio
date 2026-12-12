@@ -86,7 +86,7 @@ public final class ContextResolver {
     }
 
     public Result lookup(String consumer, PluginContext requirement) {
-        return requirement.port().map(port -> lookupNamed(consumer, port, requirement))
+        return requirement.port().map(port -> lookupNamed(consumer, port, requirement, Optional.empty()))
                 .orElseGet(() -> lookupOrdinary(consumer, requirement, canAccess));
     }
 
@@ -97,13 +97,7 @@ public final class ContextResolver {
                     "Context registrations depend on runtime behavior or are unavailable."));
         }
         if (requirement.port().isPresent()) {
-            List<Result> matches = candidate.provides.get().stream()
-                    .filter(entry -> sameInterface(requirement, entry))
-                    .map(entry -> checkTypes(requirement, entry, candidate))
-                    .filter(result -> result.status == Status.MATCH).collect(Collectors.toList());
-            return matches.isEmpty()
-                    ? List.of(new Result(Status.MISMATCH, candidate, candidate.title + " has no compatible port."))
-                    : matches;
+            return namedCandidates(consumer, requirement.port().get(), requirement, candidate);
         }
         if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry) && isDefault(entry))) {
             return List.of(new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
@@ -117,6 +111,23 @@ public final class ContextResolver {
         String reason = result.provider == null ? result.reason
                 : "This lookup selects " + result.provider.title + ".";
         return List.of(new Result(Status.MISMATCH, candidate, reason));
+    }
+
+    private List<Result> namedCandidates(String consumer, String port, PluginContext requirement, Node candidate) {
+        if (candidate.id.equals(consumer)) {
+            return List.of(new Result(Status.MISMATCH, candidate, "A plugin cannot supply its own lookup."));
+        }
+        List<Result> projected = candidate.provides.orElseThrow().stream()
+                .filter(entry -> sameInterface(requirement, entry))
+                .map(entry -> checkTypes(requirement, entry, candidate))
+                .filter(result -> result.status == Status.MATCH)
+                .map(result -> lookupNamed(consumer, port, requirement, Optional.of(result)))
+                .collect(Collectors.toList());
+        if (projected.isEmpty()) {
+            return List.of(new Result(Status.MISMATCH, candidate, candidate.title + " has no compatible port."));
+        }
+        List<Result> matches = projected.stream().filter(result -> result.status == Status.MATCH).collect(Collectors.toList());
+        return matches.isEmpty() ? List.of(projected.get(0)) : matches;
     }
 
     private Result lookupOrdinary(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
@@ -137,8 +148,9 @@ public final class ContextResolver {
         return new Result(Status.MISSING, null, "No connected plugin registers this context.");
     }
 
-    private Result lookupNamed(String consumer, String port, PluginContext requirement) {
+    private Result lookupNamed(String consumer, String port, PluginContext requirement, Optional<Result> proposedRegistration) {
         List<Result> matches = new ArrayList<>();
+        proposedRegistration.ifPresent(matches::add);
         Result unresolved = null;
         for (PluginConnection connection : connections) {
             Optional<PluginConnection.Endpoint> target = connection.connectedPort(consumer, port);

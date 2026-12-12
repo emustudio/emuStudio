@@ -95,6 +95,37 @@ public class ContextResolverTest {
     }
 
     @Test
+    public void namedCandidatesReportAmbiguityWhenTwoProvidersAlreadyMatch() throws Exception {
+        var first = node("first", entry("provides", DEVICE, null));
+        var second = node("second", entry("provides", DEVICE, null));
+        var candidate = node("candidate", entry("provides", DEVICE, null));
+        var lookup = requirement(DEVICE, "input", "");
+        var firstWire = PluginConnection.create("consumer", "first", false, List.of(), "input", "default");
+        var secondWire = PluginConnection.create("consumer", "second", false, List.of(), "input", "default");
+        var resolver = new ContextResolver(List.of(first, second), (from, to) -> false, List.of(firstWire, secondWire));
+
+        var choices = resolver.candidates("consumer", lookup, candidate);
+
+        assertEquals(1, choices.size());
+        assertEquals(AMBIGUOUS, choices.get(0).status);
+    }
+
+    @Test
+    public void namedCandidatesKeepTheConnectedEndpointWithoutOfferingASecondMatch() throws Exception {
+        var provider = node("provider", entry("provides", DEVICE, "left"), entry("provides", DEVICE, "right"));
+        var lookup = requirement(DEVICE, "input", "");
+        var wire = PluginConnection.create("provider", "consumer", true, List.of(), "left", "input");
+        var resolver = new ContextResolver(List.of(provider), (from, to) -> false, List.of(wire));
+
+        var choices = resolver.candidates("consumer", lookup, provider);
+
+        assertEquals(1, choices.size());
+        assertEquals(MATCH, choices.get(0).status);
+        assertSame(provider, choices.get(0).provider);
+        assertEquals("left", choices.get(0).providerPort);
+    }
+
+    @Test
     public void firstAccessibleLookupChecksTypesAfterSelectingRegistration() throws Exception {
         var integer = node("integer", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Integer\"");
         var bytes = node("byte", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Byte\"");
