@@ -18,6 +18,7 @@ final class CpmFileBrowser {
     private final JList<FileEntry> list = new JList<>(entries);
     private final JPanel panel;
     private final JLabel status;
+    private final JButton refreshButton;
     private final JButton delete;
     private int driveIndex;
     private Target target;
@@ -29,15 +30,18 @@ final class CpmFileBrowser {
         list.setVisibleRowCount(5);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.getAccessibleContext().setAccessibleName("CP/M files by user area");
-        list.addListSelectionListener(event -> updateDelete());
         status = gui.label("");
+        refreshButton = gui.button("Refresh");
+        refreshButton.addActionListener(event -> refresh(null));
         delete = gui.button("Delete selected file");
         delete.addActionListener(event -> delete());
-        panel = gui.section("CP/M files", "insets dialog, fill", "[grow,fill][]", "[][grow,fill]");
+        list.addListSelectionListener(event -> updateButtons());
+        panel = gui.section("CP/M files", "insets dialog, fill", "[grow,fill][][]", "[][grow,fill]");
         panel.add(status, "growx");
+        panel.add(refreshButton);
         panel.add(delete, "wrap");
         panel.add(gui.scrollPane(list), "grow, span");
-        updateDelete();
+        updateButtons();
     }
 
     JPanel getPanel() {
@@ -52,9 +56,8 @@ final class CpmFileBrowser {
     private void refresh(String success) {
         long current = ++request;
         target = files.mounted(driveIndex).orElse(null);
-        deleting = false;
         entries.clear();
-        updateDelete();
+        updateButtons();
         if (target == null) {
             status.setText("No mounted image");
             return;
@@ -84,7 +87,8 @@ final class CpmFileBrowser {
         }));
     }
 
-    private void updateDelete() {
+    private void updateButtons() {
+        refreshButton.setEnabled(!deleting && target != null);
         delete.setEnabled(!deleting && target != null && !target.image.readOnly && !list.isSelectionEmpty());
     }
 
@@ -93,16 +97,19 @@ final class CpmFileBrowser {
         if (selected == null || deleting || target == null) return;
         long current = request;
         deleting = true;
-        updateDelete();
+        updateButtons();
         status.setText("Deleting " + selected.name + "…");
         files.delete(target, selected).whenComplete((ignored, failure) -> SwingUtilities.invokeLater(() -> {
-            if (request != current) return;
+            deleting = false;
+            if (request != current) {
+                updateButtons();
+                return;
+            }
             if (failure == null) {
                 refresh("Deleted " + selected.name + " from user area " + selected.user);
             } else {
-                deleting = false;
                 status.setText(CpmDiskFiles.errorMessage(failure));
-                updateDelete();
+                updateButtons();
             }
         }));
     }

@@ -10,6 +10,9 @@ import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.After;
 import org.junit.Before;
@@ -23,7 +26,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import static java.nio.file.StandardOpenOption.READ;
+import static java.nio.file.StandardOpenOption.WRITE;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -107,6 +114,44 @@ public class SettingsDialogTest extends AbstractSwingTest {
         assertEquals("existing contents", Files.readString(image));
         assertFalse(drives.get(0).isMounted());
         verify(dialogs);
+    }
+
+    @Test
+    public void refreshListsFilesAddedWhileSettingsAreOpen() throws Exception {
+        CpmFormat format = CpmFormat.load(CpmFormat.defaultPath()).stream()
+                .filter(candidate -> candidate.id.equals("cpm2-simh")).findFirst().orElseThrow();
+        Path image = temporary.getRoot().toPath().resolve("refresh.dsk");
+        DriveIO.format(image, format);
+        drives.setCpmFormat(image, format.id);
+        drives.mount(1, image, false);
+        replay(dialogs);
+        openSettings();
+        JButton refresh = findButton(window, "Refresh");
+        assertFalse(onEdt(refresh::isEnabled));
+        JLabel status = findLabel(window, "No mounted image");
+        CountDownLatch emptyDirectory = whenStatusIs(status, "No files on B: refresh.dsk");
+        clickToggle("B");
+        assertTrue("Empty directory was not displayed", emptyDirectory.await(5, TimeUnit.SECONDS));
+        try (DriveIO disk = new DriveIO(image, format, READ, WRITE)) {
+            new CpmFileSystem(disk).writeFileBytes("HELLO.COM", new byte[]{(byte) 0xC9});
+        }
+        CountDownLatch updatedDirectory = whenStatusIs(status, "B: refresh.dsk");
+
+        triggerButton(refresh);
+
+        assertTrue("Updated directory was not displayed", updatedDirectory.await(5, TimeUnit.SECONDS));
+        JList<?> files = findComponent(window, JList.class,
+                list -> "CP/M files by user area".equals(list.getAccessibleContext().getAccessibleName()));
+        assertEquals(new CpmDiskFiles.FileEntry(0, "HELLO.COM"), onEdt(() -> files.getModel().getElementAt(0)));
+        verify(dialogs);
+    }
+
+    private CountDownLatch whenStatusIs(JLabel status, String text) {
+        CountDownLatch reached = new CountDownLatch(1);
+        runOnEdt(() -> status.addPropertyChangeListener("text", event -> {
+            if (text.equals(event.getNewValue())) reached.countDown();
+        }));
+        return reached;
     }
 
     private void openSettings() {
