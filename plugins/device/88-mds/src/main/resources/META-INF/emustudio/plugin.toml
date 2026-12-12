@@ -11,4 +11,3 @@ provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
-index = -1

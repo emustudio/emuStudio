@@ -9,4 +9,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0

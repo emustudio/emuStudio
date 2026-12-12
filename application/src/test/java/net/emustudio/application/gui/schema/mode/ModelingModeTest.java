@@ -268,7 +268,7 @@ public class ModelingModeTest {
         Element first = mock(Element.class);
         Element second = mock(Element.class);
         when(schema.getCrossingElement(any(Point.class))).thenReturn(second);
-        when(schema.isConnected(first, second)).thenReturn(false);
+        when(schema.hasOrdinaryConnection(first, second)).thenReturn(false);
 
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();
@@ -340,7 +340,7 @@ public class ModelingModeTest {
         Element first = mock(Element.class);
         Element second = mock(Element.class);
         when(schema.getCrossingElement(any(Point.class))).thenReturn(second);
-        when(schema.isConnected(first, second)).thenReturn(true);
+        when(schema.hasOrdinaryConnection(first, second)).thenReturn(true);
 
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();

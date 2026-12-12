@@ -10,7 +10,6 @@ tags = ["display","input","serial"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
-index = 0
 writeType = "java.lang.Byte"
 readType = "java.lang.Byte"
 

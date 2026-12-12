@@ -105,7 +105,7 @@ public class DeviceImplTest {
     @Test public void mitsModeUsesPioOnlyAndDetachesItsOwnPeripheral() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         PioBoard pio = new PioBoard(0xA0, 2);
-        expect(pool.get(0, PioContext.class, 0)).andReturn(pio);
+        expect(pool.get(0, PioContext.class)).andReturn(pio);
         replay(pool);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
         device.initialize();
@@ -141,7 +141,7 @@ public class DeviceImplTest {
         PioBoard pio = new PioBoard(0xA0, 2);
         MhdskController existing = new MhdskController(pio);
         pio.attachPeripheral(existing);
-        expect(pool.get(0, PioContext.class, 0)).andReturn(pio);
+        expect(pool.get(0, PioContext.class)).andReturn(pio);
         replay(pool);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
         try { device.initialize(); fail("Connector conflict must fail initialization"); }
@@ -156,7 +156,7 @@ public class DeviceImplTest {
 
     @Test public void mitsRequiresTwoPias() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
-        expect(pool.get(0, PioContext.class, 0)).andReturn(new PioBoard(0xA0, 1));
+        expect(pool.get(0, PioContext.class)).andReturn(new PioBoard(0xA0, 1));
         replay(pool);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
         try { device.initialize(); fail("One PIA cannot connect MHDSK"); }
@@ -208,7 +208,7 @@ public class DeviceImplTest {
         expect(pio.getChannelCount()).andReturn(4).anyTimes();
         Capture<PioContext.Peripheral> captured = newCapture();
         pio.attachPeripheral(capture(captured));
-        expect(pool.get(0, PioContext.class, 0)).andReturn(pio);
+        expect(pool.get(0, PioContext.class)).andReturn(pio);
         replay(pool, pio);
         DeviceImpl device = new DeviceImpl(0, application(pool), mutableSettings(values));
         device.initialize();

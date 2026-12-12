@@ -10,19 +10,15 @@ tags = ["storage","floppy","ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcfloppy.api.FloppyContext"
-index = 0
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcdma.api.DmaContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
 cellType = "java.lang.Byte"
 
 [settings]

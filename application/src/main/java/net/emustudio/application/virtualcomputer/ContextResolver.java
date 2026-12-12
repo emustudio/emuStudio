@@ -6,9 +6,13 @@ import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.PluginContext;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
+
+import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
 
 /** Evaluates descriptor lookups using the context pool's registration and access rules. */
 public final class ContextResolver {
@@ -16,6 +20,7 @@ public final class ContextResolver {
         MATCH("Context match"),
         MISSING("Missing connection"),
         MISMATCH("Context mismatch"),
+        AMBIGUOUS("Ambiguous context"),
         UNVERIFIED("Unverified");
 
         private final String label;
@@ -45,11 +50,23 @@ public final class ContextResolver {
         public final Status status;
         public final Node provider;
         public final String reason;
+        public final String providerPort;
+        private final boolean declaredRegistration;
 
         public Result(Status status, Node provider, String reason) {
+            this(status, provider, reason, DEFAULT_PORT);
+        }
+
+        private Result(Status status, Node provider, String reason, String providerPort) {
+            this(status, provider, reason, providerPort, false);
+        }
+
+        private Result(Status status, Node provider, String reason, String providerPort, boolean declaredRegistration) {
             this.status = status;
             this.provider = provider;
             this.reason = reason;
+            this.providerPort = providerPort;
+            this.declaredRegistration = declaredRegistration;
         }
     }
 
@@ -69,84 +86,122 @@ public final class ContextResolver {
     }
 
     public Result lookup(String consumer, PluginContext requirement) {
-        return lookup(consumer, requirement, canAccess);
+        return requirement.port().map(port -> lookupNamed(consumer, port, requirement, Optional.empty()))
+                .orElseGet(() -> lookupOrdinary(consumer, requirement, canAccess));
     }
 
-    /** Evaluates a candidate if a wire from the consumer made it accessible. */
-    public Result candidate(String consumer, PluginContext requirement, Node candidate) {
+    /** Returns the compatible endpoints on a prospective provider, or one diagnostic if none are known to work. */
+    public List<Result> candidates(String consumer, PluginContext requirement, Node candidate) {
         if (candidate.provides.isEmpty()) {
-            return new Result(Status.UNVERIFIED, candidate,
-                    "Context registrations depend on runtime behavior or are unavailable.");
+            return List.of(new Result(Status.UNVERIFIED, candidate,
+                    "Context registrations depend on runtime behavior or are unavailable."));
         }
-        if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry))) {
-            return new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
-                    + requirement.interfaceName() + ".");
+        if (requirement.port().isPresent()) {
+            return namedCandidates(consumer, requirement.port().get(), requirement, candidate);
         }
-        Result result = lookup(consumer, requirement,
+        if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry) && isDefault(entry))) {
+            return List.of(new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
+                    + requirement.interfaceName() + " on its default port."));
+        }
+        Result result = lookupOrdinary(consumer, requirement,
                 (from, to) -> canAccess.test(from, to) || (from.equals(consumer) && to.equals(candidate.id)));
         if (result.status == Status.UNVERIFIED || result.provider == candidate) {
-            return result;
+            return List.of(result);
         }
         String reason = result.provider == null ? result.reason
                 : "This lookup selects " + result.provider.title + ".";
-        return new Result(Status.MISMATCH, candidate, reason);
+        return List.of(new Result(Status.MISMATCH, candidate, reason));
     }
 
-    private Result lookup(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
-        int wantedIndex = requirement.index();
-        PluginConnection.ContextTarget<String> target;
-        try {
-            target = PluginConnection.findContextTarget(connections, consumer, requirement.interfaceName(), wantedIndex)
-                    .orElse(null);
-        } catch (IllegalArgumentException ex) {
-            return new Result(Status.MISMATCH, null, ex.getMessage());
+    private List<Result> namedCandidates(String consumer, String port, PluginContext requirement, Node candidate) {
+        if (candidate.id.equals(consumer)) {
+            return List.of(new Result(Status.MISMATCH, candidate, "A plugin cannot supply its own lookup."));
         }
-        if (target != null) {
-            return lookupBound(requirement, target);
+        List<Result> projected = candidate.provides.orElseThrow().stream()
+                .filter(entry -> sameInterface(requirement, entry))
+                .map(entry -> checkTypes(requirement, entry, candidate))
+                .filter(result -> result.status == Status.MATCH)
+                .map(result -> lookupNamed(consumer, port, requirement, Optional.of(result)))
+                .collect(Collectors.toList());
+        if (projected.isEmpty()) {
+            return List.of(new Result(Status.MISMATCH, candidate, candidate.title + " has no compatible port."));
         }
-        boolean firstAccessible = wantedIndex == -1;
-        int index = 0;
+        List<Result> matches = projected.stream().filter(result -> result.status == Status.MATCH).collect(Collectors.toList());
+        return matches.isEmpty() ? List.of(projected.get(0)) : matches;
+    }
+
+    private Result lookupOrdinary(String consumer, PluginContext requirement, BiPredicate<String, String> access) {
         for (Node node : registrationOrder) {
-            boolean accessible = access.test(consumer, node.id);
-            if (node.provides.isEmpty()) {
-                if (wantedIndex >= 0 || accessible) {
-                    return new Result(Status.UNVERIFIED, node,
-                            "Registration order or availability depends on " + node.title + ".");
-                }
+            if (node.id.equals(consumer) || !access.test(consumer, node.id)) {
                 continue;
             }
-            for (PluginContext candidate : node.provides.get()) {
-                if (!sameInterface(requirement, candidate)) {
-                    continue;
-                }
-                int registeredIndex = index++;
-                if (firstAccessible ? !accessible : registeredIndex != wantedIndex) {
-                    continue;
-                }
-                return accessible ? checkTypes(requirement, candidate, node)
-                        : new Result(Status.MISSING, node, "Wire the requester to " + node.title
-                                + ", which holds registration " + registeredIndex + ".");
+            if (node.provides.isEmpty()) {
+                return new Result(Status.UNVERIFIED, node,
+                        "Registration availability depends on " + node.title + ".");
+            }
+            Optional<PluginContext> match = node.provides.get().stream()
+                    .filter(entry -> sameInterface(requirement, entry) && isDefault(entry)).findFirst();
+            if (match.isPresent()) {
+                return checkTypes(requirement, match.get(), node);
             }
         }
-        return new Result(Status.MISSING, null, firstAccessible
-                ? "No connected plugin registers this context."
-                : "No plugin declares this context at index " + wantedIndex + ".");
+        return new Result(Status.MISSING, null, "No connected plugin registers this context.");
     }
 
-    private Result lookupBound(PluginContext requirement, PluginConnection.ContextTarget<String> target) {
-        Node node = registrationOrder.stream().filter(candidate -> candidate.id.equals(target.providerId))
-                .findFirst().orElse(null);
+    private Result lookupNamed(String consumer, String port, PluginContext requirement, Optional<Result> proposedRegistration) {
+        List<Result> matches = new ArrayList<>();
+        proposedRegistration.ifPresent(matches::add);
+        Result unresolved = null;
+        for (PluginConnection connection : connections) {
+            Optional<PluginConnection.Endpoint> target = connection.connectedPort(consumer, port);
+            if (target.isEmpty() || target.get().pluginId.equals(consumer)) {
+                continue;
+            }
+            String providerId = target.get().pluginId;
+            String providerPort = target.get().portId;
+            if (matches.stream().anyMatch(match -> match.provider.id.equals(providerId)
+                    && match.providerPort.equals(providerPort))) {
+                continue;
+            }
+            Result result = checkEndpoint(requirement, providerId, providerPort);
+            if (result.declaredRegistration) {
+                matches.add(result);
+            } else if (unresolved == null || result.status == Status.UNVERIFIED) {
+                unresolved = result;
+            }
+        }
+        if (matches.size() > 1) {
+            return new Result(Status.AMBIGUOUS, null, "Port " + port + " matches "
+                    + matches.stream().map(result -> result.provider.title + " · " + result.providerPort)
+                    .collect(Collectors.joining(", ")) + ".");
+        }
+        if (unresolved != null && (matches.isEmpty() || unresolved.status == Status.UNVERIFIED)) {
+            return unresolved;
+        }
+        return matches.isEmpty()
+                ? new Result(Status.MISSING, null, "No accessible connection on port " + port + ".") : matches.get(0);
+    }
+
+    private Result checkEndpoint(PluginContext requirement, String providerId, String port) {
+        Node node = registrationOrder.stream().filter(candidate -> candidate.id.equals(providerId)).findFirst().orElse(null);
         if (node == null) {
-            return new Result(Status.MISSING, null, "Context binding refers to missing plugin " + target.providerId);
+            return new Result(Status.MISSING, null, "Port " + port + " refers to a missing plugin " + providerId + ".", port);
         }
         if (node.provides.isEmpty()) {
-            return new Result(Status.UNVERIFIED, node, node.title + " does not declare its context registrations.");
+            return new Result(Status.UNVERIFIED, node, node.title + " does not declare its context registrations.", port);
         }
-        return node.provides.get().stream()
-                .filter(context -> sameInterface(requirement, context) && context.index() == target.providedIndex)
-                .findFirst().map(context -> checkTypes(requirement, context, node))
+        return node.provides.get().stream().filter(entry -> sameInterface(requirement, entry) && portId(entry).equals(port))
+                .findFirst().map(entry -> checkTypes(requirement, entry, node))
                 .orElseGet(() -> new Result(Status.MISMATCH, node, node.title + " does not register "
-                        + requirement.interfaceName() + " at provider index " + target.providedIndex + "."));
+                        + requirement.interfaceName() + " on port " + port + ".", port));
+    }
+
+    private static boolean isDefault(PluginContext context) {
+        return DEFAULT_PORT.equals(portId(context));
+    }
+
+    private static String portId(PluginContext context) {
+        return context.port().orElse(DEFAULT_PORT);
     }
 
     private static boolean sameInterface(PluginContext lookup, PluginContext registration) {
@@ -168,10 +223,11 @@ public final class ContextResolver {
                 incomplete = true;
             } else if (!expectedType.equals(actualType)) {
                 return new Result(Status.MISMATCH, node, node.title + " supplies " + actualType
-                        + " as the " + use.get(i) + " type. The lookup needs " + expectedType + ".");
+                        + " as the " + use.get(i) + " type. The lookup needs " + expectedType + ".", portId(provided), true);
             }
         }
-        return incomplete ? new Result(Status.UNVERIFIED, node, node.title + " does not declare every requested data type.")
-                : new Result(Status.MATCH, node, "Resolves to " + node.title + ".");
+        return incomplete ? new Result(Status.UNVERIFIED, node,
+                node.title + " does not declare every requested data type.", portId(provided), true)
+                : new Result(Status.MATCH, node, "Resolves to " + node.title + ".", portId(provided), true);
     }
 }

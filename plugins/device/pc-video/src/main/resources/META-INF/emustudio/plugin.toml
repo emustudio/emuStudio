@@ -10,16 +10,13 @@ tags = ["display","output","cga","mda"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcvideo.api.VideoContext"
-index = 0
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = -1
 cellType = "java.lang.Byte"
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
-index = -1
 optional = true
 
 [settings]

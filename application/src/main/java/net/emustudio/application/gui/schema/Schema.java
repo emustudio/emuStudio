@@ -18,6 +18,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
+
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
@@ -149,17 +151,32 @@ public class Schema {
         return findConnection(e1, e2) != null;
     }
 
+    public boolean hasOrdinaryConnection(Element first, Element second) {
+        return lines.stream().filter(ConnectionLine::isOrdinary)
+                .anyMatch(line -> line.containsElement(first) && line.containsElement(second));
+    }
+
     public boolean allowsLookup(String requester, String provider) {
-        return lines.stream().anyMatch(line -> line.allowsLookup(requester, provider));
+        return lines.stream().filter(ConnectionLine::isOrdinary).anyMatch(line -> line.allowsLookup(requester, provider));
     }
 
     public void connectRequirement(Element requester, Element provider) {
-        ConnectionLine line = findConnection(requester, provider);
-        if (line == null) {
-            addConnectionLine(requester, provider, List.of(), false);
-        } else if (!line.allowsLookup(requester.getPluginId(), provider.getPluginId())) {
-            line.setBidirectional(true);
+        connectRequirement(requester, provider, DEFAULT_PORT, DEFAULT_PORT);
+    }
+
+    public void connectRequirement(Element requester, Element provider, String localPort, String remotePort) {
+        for (ConnectionLine line : lines) {
+            if (line.from() == requester && line.to() == provider
+                    && line.fromPort().equals(localPort) && line.toPort().equals(remotePort)) {
+                return;
+            }
+            if (line.from() == provider && line.to() == requester
+                    && line.fromPort().equals(remotePort) && line.toPort().equals(localPort)) {
+                line.setBidirectional(true);
+                return;
+            }
         }
+        lines.add(new ConnectionLine(requester, provider, List.of(), false, localPort, remotePort));
     }
 
     private ConnectionLine findConnection(Element first, Element second) {
@@ -460,7 +477,7 @@ public class Schema {
 
             if (from != null && to != null) {
                 List<P> points = c.getSchemaPoints().stream().map(P::of).collect(Collectors.toList());
-                ConnectionLine line = new ConnectionLine(from, to, points, c.isBidirectional(), c.getContextBindings());
+                ConnectionLine line = new ConnectionLine(from, to, points, c.isBidirectional(), c.getFromPort(), c.getToPort());
                 lines.add(line);
             }
         });

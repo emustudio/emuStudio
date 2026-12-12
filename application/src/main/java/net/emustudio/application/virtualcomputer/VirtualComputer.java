@@ -8,7 +8,6 @@ import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.emulib.application.ContextPool;
@@ -366,35 +365,23 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         String fst = from.pluginConfig.getPluginId();
         String snd = to.pluginConfig.getPluginId();
 
-        return computerConfig.getConnections().stream().anyMatch(connection -> PluginConnection.allowsLookup(
-                connection.getFromPluginId(), connection.getToPluginId(), connection.isBidirectional(), fst, snd));
+        return computerConfig.getConnections().stream()
+                .anyMatch(connection -> connection.allowsOrdinaryLookup(fst, snd));
     }
 
     @Override
-    public Optional<PluginConnection.ContextTarget<Long>> findContextTarget(long requester, String interfaceName,
-                                                                            int requiredIndex)
-            throws ContextNotFoundException {
+    public List<Port> findConnectedPorts(long requester, String localPort) {
         PluginMeta consumer = pluginsById.get(requester);
         if (consumer == null) {
-            return Optional.empty();
+            return List.of();
         }
-        PluginConnection.ContextTarget<String> target;
-        try {
-            target = PluginConnection.findContextTarget(computerConfig.getConnections(),
-                    consumer.pluginConfig.getPluginId(), interfaceName, requiredIndex).orElse(null);
-        } catch (IllegalArgumentException ex) {
-            throw new ContextNotFoundException(ex.getMessage());
-        }
-        if (target == null) {
-            return Optional.empty();
-        }
-        long provider = pluginsById.entrySet().stream()
-                .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(target.providerId))
-                .mapToLong(Map.Entry::getKey)
-                .findFirst().orElseThrow(() -> new ContextNotFoundException(
-                        "Context binding for " + interfaceName + " at index " + requiredIndex
-                                + " refers to missing plugin " + target.providerId));
-        return Optional.of(new PluginConnection.ContextTarget<>(provider, target.providedIndex));
+        String configId = consumer.pluginConfig.getPluginId();
+        return computerConfig.getConnections().stream()
+                .flatMap(connection -> connection.connectedPort(configId, localPort).stream())
+                .flatMap(endpoint -> pluginsById.entrySet().stream()
+                        .filter(entry -> entry.getValue().pluginConfig.getPluginId().equals(endpoint.pluginId))
+                        .map(entry -> new Port(entry.getKey(), endpoint.portId)))
+                .collect(Collectors.toList());
     }
 
     public Optional<Compiler> getCompiler() {

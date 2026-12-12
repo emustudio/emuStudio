@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ComputerConfigTest {
@@ -107,6 +108,28 @@ public class ComputerConfigTest {
             assertConnection(opened.getConnections().get(1), "memory", "bus", true, List.of());
         }
         assertEquals(original, Files.readString(config.getPath()));
+    }
+
+    @Test
+    public void savingAnOrdinaryConnectionOmitsDefaultPortIds() throws IOException {
+        var cpu = plugin("cpu", PLUGIN_TYPE.CPU, "rasp-cpu.jar");
+        var tape = plugin("tape", PLUGIN_TYPE.DEVICE, "abstract-tape.jar");
+        config.setCPU(cpu);
+        config.setDevices(List.of(tape));
+        config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+
+        try (ComputerConfig opened = ComputerConfig.load(config.getPath())) {
+            opened.setSchema(null, cpu, null, List.of(tape),
+                    List.of(PluginConnection.create("cpu", "tape", false, List.of())));
+        }
+
+        try (ComputerConfig reopened = ComputerConfig.load(config.getPath())) {
+            PluginConnection saved = reopened.getConnections().get(0);
+            assertTrue(saved.isOrdinary());
+            assertTrue(saved.connectedPort("cpu", "input").isEmpty());
+            assertFalse(saved.getConfig().contains("from_port"));
+            assertFalse(saved.getConfig().contains("to_port"));
+        }
     }
 
     private static PluginConfig plugin(String id, PLUGIN_TYPE type, String file) {

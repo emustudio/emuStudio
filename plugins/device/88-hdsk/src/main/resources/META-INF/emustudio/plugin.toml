@@ -13,8 +13,7 @@ provides = []
 interface = "net.emustudio.plugins.device.mits88pio.api.PioContext"
 direction = "requires"
 mode = "MITS"
-index = 0
-purpose = "Connects the disk controller to the 88-4PIO command interface at index 0."
+purpose = "Connects the disk controller to the accessible 88-4PIO command interface."
 
 [[contextNotes]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"

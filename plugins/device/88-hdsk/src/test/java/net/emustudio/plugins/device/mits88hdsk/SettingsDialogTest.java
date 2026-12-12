@@ -100,7 +100,7 @@ public class SettingsDialogTest {
                 PioContext pio = createNiceMock(PioContext.class);
                 expect(pio.getChannelCount()).andReturn(4).anyTimes();
                 pio.attachPeripheral(capture(physical));
-                expect(pool.get(0, PioContext.class, 0)).andReturn(pio);
+                expect(pool.get(0, PioContext.class)).andReturn(pio);
                 replay(pio);
             } else {
                 Context8080 cpu = createNiceMock(Context8080.class);

@@ -200,9 +200,11 @@ public class PackagedAutomationTest {
         Path config = saveWithReversedDevices("RandomAccessStoredProgramRASP.toml");
         String source = Files.readString(installation.resolve("examples/rasp/factorial.rasp"));
         writeSource("factorial.rasp", source.replaceFirst("(?im)^org\\s+5\\b", "<input> 5\n$0"));
+
         normal("--computer-file", config.toString(), "--input-file", "factorial.rasp",
                 "--set", file("device:d3ddf28a-b865-41af-986f-bd1b2584a1bc.outputFileName", "input.log"),
                 "--set", file("device:c6bbc8b5-fed7-4940-8d08-fb5ecd3f41bc.outputFileName", "output.log"));
+
         assertEquals("0 5\n", Files.readString(runDir.resolve("input.log")));
         assertEquals("0 120\n", Files.readString(runDir.resolve("output.log")));
     }
@@ -220,6 +222,7 @@ public class PackagedAutomationTest {
 
     private Path saveWithReversedDevices(String configName) throws Exception {
         Path configPath = Files.copy(installation.resolve("config").resolve(configName), runDir.resolve(configName));
+
         try (ComputerConfig config = ComputerConfig.load(configPath)) {
             var devices = new ArrayList<>(config.getDevices());
             Collections.reverse(devices);
@@ -277,14 +280,14 @@ public class PackagedAutomationTest {
             assertEquals("MITS 88-DCDD", descriptor.title());
             var requirement = descriptor.requires().orElseThrow().get(0);
             assertEquals(context, requirement.interfaceName());
-            assertEquals(-1, requirement.index());
+            assertTrue(requirement.port().isEmpty());
             assertEquals("cpu:8080-cpu", jar.getManifest().getMainAttributes().getValue("Plugin-Dependencies"));
         }
         for (String cpu : List.of("8080-cpu", "z80-cpu")) {
             try (JarFile jar = new JarFile(installation.resolve("cpu/" + cpu + ".jar").toFile())) {
                 var descriptor = PluginDescriptor.read(jar);
                 assertTrue(descriptor.provides().orElseThrow().stream().anyMatch(
-                        entry -> context.equals(entry.interfaceName()) && entry.index() == 0));
+                        entry -> context.equals(entry.interfaceName()) && entry.port().isEmpty()));
             }
         }
         altair(false);

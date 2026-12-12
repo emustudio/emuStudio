@@ -8,27 +8,22 @@ documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/byte
 
 [[provides]]
 interface = "net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext"
-index = 0
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = 0
 cellType = "java.lang.Byte"
 
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
-index = -1
 optional = true
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
-index = 0
 optional = true
 
 [[requires]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
-index = 0
 cellType = "java.lang.Byte"
 optional = true
 

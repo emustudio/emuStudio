@@ -4,6 +4,7 @@ package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
+import net.emustudio.emulib.application.ContextPool;
 
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
@@ -11,25 +12,30 @@ import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import java.awt.Component;
 import java.awt.Insets;
+import java.awt.Toolkit;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.function.Consumer;
 
 final class SchemaConnectionsTable extends JTable {
     private static final int BOTH = 2;
-    private static final int ACTIONS = 3;
+    private static final int FROM_PORT = 3;
+    private static final int TO_PORT = 4;
+    private static final int ACTIONS = 5;
     private static final String DELETE_TOOLTIP = "Delete this connection";
     private static final Icon DELETE_ICON = EmuStudioGui.loadIcon(
             "/net/emustudio/application/gui/icons/remove.png", SchemaConnectionsTable.class);
 
-    SchemaConnectionsTable(List<ConnectionLine> lines, Runnable directionsChanged, Consumer<ConnectionLine> delete) {
-        super(new ConnectionsModel(lines, directionsChanged));
+    SchemaConnectionsTable(EmuStudioGui gui, List<ConnectionLine> lines, Runnable changed, Consumer<ConnectionLine> delete) {
+        super(new ConnectionsModel(lines, changed));
         setName("schemaConnections");
         getAccessibleContext().setAccessibleName("Schema connections");
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         setSurrendersFocusOnKeystroke(true);
         setShowGrid(true);
         getTableHeader().setReorderingAllowed(false);
+        getColumnModel().getColumn(FROM_PORT).setCellEditor(portEditor(gui));
+        getColumnModel().getColumn(TO_PORT).setCellEditor(portEditor(gui));
 
         var actionCell = new DeleteCell(delete);
         var actions = getColumnModel().getColumn(ACTIONS);
@@ -54,6 +60,24 @@ final class SchemaConnectionsTable extends JTable {
         }
     }
 
+    private static TableCellEditor portEditor(EmuStudioGui gui) {
+        JTextField field = gui.textField("", 8);
+        return new DefaultCellEditor(field) {
+            @Override
+            public boolean stopCellEditing() {
+                try {
+                    ContextPool.requirePortId(field.getText());
+                } catch (IllegalArgumentException invalid) {
+                    field.setToolTipText("Enter up to 32 lowercase letters, digits or hyphens, starting with a letter.");
+                    Toolkit.getDefaultToolkit().beep();
+                    return false;
+                }
+                field.setToolTipText(null);
+                return super.stopCellEditing();
+            }
+        };
+    }
+
     private void sizeControlColumn(int index) {
         var column = getColumnModel().getColumn(index);
         var header = getTableHeader().getDefaultRenderer().getTableCellRendererComponent(
@@ -64,20 +88,20 @@ final class SchemaConnectionsTable extends JTable {
     }
 
     private static final class ConnectionsModel extends AbstractTableModel {
-        private static final List<String> HEADERS = List.of("From", "To", "Both?", "Actions");
+        private static final List<String> HEADERS = List.of("From", "To", "Both?", "From port", "To port", "Actions");
         private final List<ConnectionLine> lines;
-        private final Runnable directionsChanged;
+        private final Runnable changed;
 
-        ConnectionsModel(List<ConnectionLine> lines, Runnable directionsChanged) {
+        ConnectionsModel(List<ConnectionLine> lines, Runnable changed) {
             this.lines = lines;
-            this.directionsChanged = directionsChanged;
+            this.changed = changed;
         }
 
         @Override public int getRowCount() { return lines.size(); }
         @Override public int getColumnCount() { return HEADERS.size(); }
         @Override public String getColumnName(int column) { return HEADERS.get(column); }
         @Override public Class<?> getColumnClass(int column) { return column == BOTH ? Boolean.class : Object.class; }
-        @Override public boolean isCellEditable(int row, int column) { return column == BOTH || column == ACTIONS; }
+        @Override public boolean isCellEditable(int row, int column) { return column >= BOTH; }
 
         @Override
         public Object getValueAt(int row, int column) {
@@ -86,20 +110,32 @@ final class SchemaConnectionsTable extends JTable {
                 case 0: return line.from().displayTitle();
                 case 1: return line.to().displayTitle();
                 case BOTH: return line.isBidirectional();
+                case FROM_PORT: return line.fromPort();
+                case TO_PORT: return line.toPort();
                 default: return line;
             }
         }
 
         @Override
         public void setValueAt(Object value, int row, int column) {
-            if (column == BOTH) {
-                var line = lines.get(row);
-                boolean both = (Boolean) value;
-                if (line.isBidirectional() != both) {
-                    line.setBidirectional(both);
-                    directionsChanged.run();
-                }
+            var line = lines.get(row);
+            switch (column) {
+                case BOTH:
+                    if (line.isBidirectional() == (Boolean) value) return;
+                    line.setBidirectional((Boolean) value);
+                    break;
+                case FROM_PORT:
+                    if (line.fromPort().equals(value)) return;
+                    line.setPorts((String) value, line.toPort());
+                    break;
+                case TO_PORT:
+                    if (line.toPort().equals(value)) return;
+                    line.setPorts(line.fromPort(), (String) value);
+                    break;
+                default:
+                    return;
             }
+            changed.run();
         }
     }
 

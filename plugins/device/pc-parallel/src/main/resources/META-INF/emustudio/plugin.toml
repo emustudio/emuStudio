@@ -10,11 +10,9 @@ provides = []
 
 [[requires]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"
-index = -1
 
 [[requires]]
 interface = "net.emustudio.plugins.device.pcpic.api.PicContext"
-index = -1
 
 [settings]
 enabled3bc = { label = "Port 3BCh enabled", type = "boolean", default = true }
