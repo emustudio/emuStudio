@@ -60,6 +60,27 @@ public class DriveTest {
     }
 
     @Test
+    public void nextReadDoesNotRestartACompletedGuestWrite() throws IOException {
+        Drive drive = new Drive(0, mock(Context8080.class), () -> 0, true);
+        drive.setDriveSettings(new DiskSettings.DriveSettings(SECTOR_SIZE, SECTORS_PER_TRACK, null, false));
+        drive.mount(testImageFile);
+        try {
+            drive.select();
+            drive.writeToPort2((short) 0x80);
+            drive.writeData(0x41);
+            assertTrue(drive.isGuestWriteInProgress());
+
+            drive.writeData(0x42);
+            byte firstByte = drive.readData();
+
+            assertEquals(0x41, firstByte);
+            assertFalse(drive.isGuestWriteInProgress());
+        } finally {
+            drive.umount();
+        }
+    }
+
+    @Test
     public void testMountValidImage() throws IOException {
         new Drive(0, mock(Context8080.class), () -> 0, true).mount(testImageFile);
     }

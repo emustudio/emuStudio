@@ -698,7 +698,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }).when(compiler).loadProgram(any(CompiledProgram.class));
             when(computer.loadProgram(any(VirtualComputer.PublishedProgram.class), isNull()))
                     .thenAnswer(call -> load(call.<VirtualComputer.PublishedProgram>getArgument(0).getProgram()));
-            compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
+            compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of()));
             compileAction = onEdt(() -> {
                 CompileAction action = new CompileAction(computer, mock(Dialogs.class), editor, compilerOutput, () -> {});
                 action.setProgramLoaded(() -> {

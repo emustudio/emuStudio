@@ -13,6 +13,7 @@ import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.application.ui.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.Plugin;
@@ -59,6 +60,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     private ApplicationApi applicationApi;
     private MemoryContext<?> inspectionMemory;
     private List<CompilerContext<?>> compilerContexts = List.of();
+    private List<CompilerOutputContext> compilerOutputContexts = List.of();
     private DebuggerSession debugger;
     private volatile EmulationController execution;
 
@@ -235,6 +237,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                         .flatMap(compiler -> contextPool.ownedContexts(pluginId(compiler), CompilerContext.class))
                         .<CompilerContext<?>>map(context -> context)
                         .collect(Collectors.toUnmodifiableList());
+                compilerOutputContexts = getDevices().stream()
+                        .flatMap(device -> contextPool.ownedContexts(pluginId(device), CompilerOutputContext.class))
+                        .collect(Collectors.toUnmodifiableList());
                 connections = report.describe();
             }
             CPU cpu = getCPU().orElse(null);
@@ -268,6 +273,10 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             closeAfterFailure(this, failure);
             throw failure;
         }
+    }
+
+    public List<CompilerOutputContext> getCompilerOutputContexts() {
+        return compilerOutputContexts;
     }
 
     /** Runs a compiler operation independently of the CPU and keeps the compiler alive until completion. */

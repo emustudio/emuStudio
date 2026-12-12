@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.CompilerOutputContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -17,6 +18,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.List;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -30,15 +32,19 @@ public final class CompilerOutputPanel extends JPanel {
     private final JTextArea log;
     private final JButton goToSource;
     private final JButton loadToMemory;
+    private final List<CompilerOutputContext> contributions;
     private final NavigableMap<Integer, Diagnostic> diagnostics = new TreeMap<>();
     private boolean compiling;
+    private Path source;
     private CompiledProgram<?> displayedProgram;
     private Runnable loadProgram;
     private int firstIssue;
     private int firstError;
 
-    public CompilerOutputPanel(EmuStudioGui gui, Consumer<SourceCodePosition> navigateToSource) {
-        super(new MigLayout("insets 0, fill, hidemode 3", "[grow]", "[][grow]"));
+    public CompilerOutputPanel(EmuStudioGui gui, Consumer<SourceCodePosition> navigateToSource,
+                               List<CompilerOutputContext> contributions) {
+        super(new MigLayout("insets 0, fill, hidemode 3", "[grow]", ""));
+        this.contributions = List.copyOf(contributions);
 
         JLabel title = gui.label("Compiler output");
         status = gui.labelBold("");
@@ -83,14 +89,22 @@ public final class CompilerOutputPanel extends JPanel {
         header.add(status, "gapleft 6");
         header.add(goToSource);
         header.add(loadToMemory);
+        for (CompilerOutputContext contribution : contributions) {
+            header.add(contribution.getHeaderComponent(), "right");
+        }
         header.add(details, "cell 0 1, span, growx, wmin 0");
         add(header, "growx, wrap");
-        add(gui.scrollPane(log), "grow");
+        for (CompilerOutputContext contribution : contributions) {
+            add(contribution.getInlineComponent(), "growx, wrap");
+        }
+        add(gui.scrollPane(log), "grow, push");
         clear();
     }
 
     public void clear() {
         if (compiling) return;
+        contributions.forEach(CompilerOutputContext::clearBuild);
+        source = null;
         diagnostics.clear();
         log.setText("");
         log.setToolTipText(null);
@@ -112,6 +126,7 @@ public final class CompilerOutputPanel extends JPanel {
     public void begin(Path source) {
         clear();
         compiling = true;
+        this.source = source;
         status.setText("Compiling…");
         details.setText(source.getFileName().toString());
         details.setToolTipText(source.toString());
@@ -155,6 +170,7 @@ public final class CompilerOutputPanel extends JPanel {
         compiling = false;
         status.setText(successful ? "Compiled" : "Compilation failed");
         program.ifPresent(this::showProgram);
+        if (successful) program.ifPresent(build -> contributions.forEach(context -> context.showBuild(source, candidate -> candidate == build)));
         loadProgram = load;
         loadToMemory.setVisible(load != null);
         loadToMemory.setEnabled(load != null);

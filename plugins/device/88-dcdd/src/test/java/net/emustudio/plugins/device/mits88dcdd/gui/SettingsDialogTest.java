@@ -3,11 +3,13 @@
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
 import net.emustudio.application.gui.AbstractSwingTest;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.After;
 import org.junit.Before;
@@ -40,6 +42,7 @@ public class SettingsDialogTest extends AbstractSwingTest {
         expect(gui.section(anyString(), anyString(), anyString(), anyString())).andAnswer(JPanel::new).anyTimes();
         expect(gui.button(anyString())).andAnswer(() -> new JButton((String) getCurrentArgument(0))).anyTimes();
         expect(gui.label(anyString())).andAnswer(() -> new JLabel((String) getCurrentArgument(0))).anyTimes();
+        expect(gui.scrollPane(anyObject())).andAnswer(() -> new JScrollPane(getCurrentArgument(0))).anyTimes();
         replay(gui);
         settings.addObserver(drives::reset);
     }
@@ -107,7 +110,8 @@ public class SettingsDialogTest extends AbstractSwingTest {
     }
 
     private void openSettings() {
-        window = onEdt(() -> new SettingsDialog(null, settings, drives, dialogs, gui));
+        window = onEdt(() -> new SettingsDialog(null, settings, drives, dialogs, gui,
+                new CpmDiskFiles(drives, MachineControl.UNAVAILABLE)));
         showDialog(window);
     }
 

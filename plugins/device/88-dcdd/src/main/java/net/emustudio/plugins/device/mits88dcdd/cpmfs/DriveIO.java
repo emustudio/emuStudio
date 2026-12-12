@@ -12,7 +12,9 @@ import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
@@ -29,11 +31,22 @@ public class DriveIO implements AutoCloseable {
     public final SectorOps sectorOps;
 
     private final FileChannel channel;
+    private final Map<Long, ByteBuffer> pendingWrites;
 
     public DriveIO(Path imageFile, CpmFormat cpmFormat, OpenOption... openOptions) throws IOException {
-        this.cpmFormat = Objects.requireNonNull(cpmFormat, "CP/M format is required");
+        this(Objects.requireNonNull(cpmFormat, "CP/M format is required"), FileChannel.open(Objects.requireNonNull(imageFile, "Image file is not set"), openOptions), null);
+    }
+
+    private DriveIO(CpmFormat cpmFormat, FileChannel channel, Map<Long, ByteBuffer> pendingWrites) {
+        this.cpmFormat = cpmFormat;
         this.sectorOps = cpmFormat.sectorOps;
-        this.channel = FileChannel.open(Objects.requireNonNull(imageFile, "Image file is not set"), openOptions);
+        this.channel = channel;
+        this.pendingWrites = pendingWrites;
+    }
+
+    /** Stages writes against the channel owned and locked by the mounted drive. */
+    public static DriveIO forMountedImage(CpmFormat format, FileChannel channel) {
+        return new DriveIO(format, channel, new LinkedHashMap<>());
     }
 
     /**
@@ -85,12 +98,10 @@ public class DriveIO implements AutoCloseable {
      * @throws IOException on reading error
      */
     public ByteBuffer readRecord(Position position) throws IOException {
-        ByteBuffer buffer = ByteBuffer.allocateDirect(cpmFormat.sectorSize);
-        channel.position(cpmFormat.positionToOffset(position));
-        if (channel.read(buffer) != cpmFormat.sectorSize) {
-            throw new IOException("Could not read whole sector! (" + position + ")");
-        }
-        return sectorOps.toRecord(buffer.flip(), position);
+        long offset = cpmFormat.positionToOffset(position);
+        ByteBuffer staged = pendingWrites == null ? null : pendingWrites.get(offset);
+        ByteBuffer sector = staged == null ? readBytes(offset, cpmFormat.sectorSize) : staged.duplicate();
+        return sectorOps.toRecord(sector, position);
     }
 
     /**
@@ -102,12 +113,15 @@ public class DriveIO implements AutoCloseable {
      * @throws IllegalArgumentException if sector data does not have expected size (sector size)
      */
     public void writeRecord(Position position, ByteBuffer data) throws IOException {
+        long offset = cpmFormat.positionToOffset(position);
+        if (pendingWrites != null && (pendingWrites.containsKey(offset) || offset + cpmFormat.sectorSize <= channel.size())
+                && readRecord(position).equals(data)) return;
         int translatedSector = cpmFormat.sectorSkewTable[position.sector];
         ByteBuffer sector = sectorOps.toSector(data.duplicate(), position, translatedSector);
-        channel.position(cpmFormat.positionToOffset(position));
-        int expected = sector.remaining();
-        if (channel.write(sector) != expected) {
-            throw new IOException("Could not write whole sector! (" + position + ")");
+        if (pendingWrites == null) {
+            writeBytes(offset, sector);
+        } else {
+            pendingWrites.put(offset, sector);
         }
     }
 
@@ -147,8 +161,55 @@ public class DriveIO implements AutoCloseable {
         }
     }
 
+    /** Persists the staged sectors and restores their original contents if the write fails. */
+    public void commit() throws IOException {
+        if (pendingWrites == null || pendingWrites.isEmpty()) return;
+
+        long originalSize = channel.size();
+        Map<Long, ByteBuffer> originals = new LinkedHashMap<>();
+        for (var entry : pendingWrites.entrySet()) {
+            long offset = entry.getKey();
+            int count = (int) Math.min(entry.getValue().remaining(), Math.max(0, originalSize - offset));
+            if (count > 0) originals.put(offset, readBytes(offset, count));
+        }
+        try {
+            for (var entry : pendingWrites.entrySet()) writeBytes(entry.getKey(), entry.getValue().duplicate());
+            channel.force(true);
+        } catch (IOException failure) {
+            try {
+                for (var entry : originals.entrySet()) writeBytes(entry.getKey(), entry.getValue());
+                channel.truncate(originalSize);
+                channel.force(true);
+            } catch (IOException rollbackFailure) {
+                var uncertain = new IOException("Disk write failed and could not be rolled back", failure);
+                uncertain.addSuppressed(rollbackFailure);
+                throw uncertain;
+            }
+            throw failure;
+        }
+        pendingWrites.clear();
+    }
+
+    private ByteBuffer readBytes(long offset, int count) throws IOException {
+        ByteBuffer data = ByteBuffer.allocate(count);
+        while (data.hasRemaining()) {
+            if (channel.read(data, offset + data.position()) <= 0) {
+                throw new IOException("Could not read disk image at byte " + offset);
+            }
+        }
+        return data.flip();
+    }
+
+    private void writeBytes(long offset, ByteBuffer data) throws IOException {
+        while (data.hasRemaining()) {
+            int written = channel.write(data, offset);
+            if (written <= 0) throw new IOException("Could not write disk image at byte " + offset);
+            offset += written;
+        }
+    }
+
     @Override
-    public void close() throws Exception {
-        channel.close();
+    public void close() throws IOException {
+        if (pendingWrites == null) channel.close();
     }
 }

@@ -7,10 +7,16 @@ description = "Emulates the MITS 88-DCDD floppy controller for the Altair 8800. 
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-dcdd"
 category = "controller"
 tags = ["storage","floppy","s-100"]
-provides = []
+
+[[provides]]
+interface = "net.emustudio.emulib.application.ui.CompilerOutputContext"
 
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
+
+[[requires]]
+interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
+optional = true
 
 [settings]
 image0 = { label = "Disk image file 0", type = "string" }

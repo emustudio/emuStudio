@@ -8,6 +8,7 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -44,6 +45,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -69,7 +71,7 @@ public class CompileActionTest {
         dialogs = mock(Dialogs.class);
         editor = mock(Editor.class);
         compiler = mock(Compiler.class);
-        compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
+        compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of()));
         titleUpdates = new AtomicInteger();
 
         when(computer.getCompiler()).thenReturn(Optional.of(compiler));
@@ -212,6 +214,44 @@ public class CompileActionTest {
         onEdt(() -> action.removePropertyChangeListener(completion));
         assertTrue(labels().contains("Compilation failed"));
         assertFalse(loadIsAvailable());
+    }
+
+    @Test
+    public void compilerOutputContributionCanMatchOnlyTheDisplayedBuildAndClearsOnFailedRebuild() throws Exception {
+        CompiledProgram<?> displayed = program(0x0100, List.of());
+        CompiledProgram<?> otherBuild = program(0x0100, List.of());
+        CompilerOutputContext contribution = mock(CompilerOutputContext.class);
+        compilerOutput = onEdt(() -> {
+            JButton offer = new JButton("Save to CP/M disk");
+            JPanel row = new JPanel();
+            when(contribution.getHeaderComponent()).thenReturn(offer);
+            when(contribution.getInlineComponent()).thenReturn(row);
+            doAnswer(call -> {
+                Predicate<CompiledProgram<?>> matches = call.getArgument(1);
+                assertFalse(matches.test(otherBuild));
+                offer.setVisible(matches.test(displayed));
+                row.setVisible(matches.test(displayed));
+                return null;
+            }).when(contribution).showBuild(eq(SOURCE), any());
+            doAnswer(call -> {
+                offer.setVisible(false);
+                row.setVisible(false);
+                return null;
+            }).when(contribution).clearBuild();
+            return new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of(contribution));
+        });
+        publishedBuild.set(new VirtualComputer.PublishedProgram(displayed, true));
+        CompileAction action = newAction();
+        compileAndWait(action);
+        assertTrue(loadIsAvailable());
+        assertTrue(onEdt(() -> contribution.getHeaderComponent().isVisible()));
+
+        doThrow(new IllegalStateException("Build failed")).when(compiler).compile(SOURCE, Optional.empty());
+        compileAndWait(action);
+
+        assertFalse(loadIsAvailable());
+        assertFalse(onEdt(() -> contribution.getHeaderComponent().isVisible()));
+        assertFalse(onEdt(() -> contribution.getInlineComponent().isVisible()));
     }
 
     @Test

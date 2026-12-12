@@ -7,6 +7,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -20,6 +21,7 @@ public class DiskSettingsTest {
     @Before
     public void setUp() {
         PluginSettings pluginSettings = createNiceMock(PluginSettings.class);
+        expect(pluginSettings.getArray("cpmImageFormats")).andReturn(List.of()).anyTimes();
         // Empty settings make DiskSettings use its defaults
         expect(pluginSettings.getInt(anyString())).andReturn(Optional.empty()).anyTimes();
         expect(pluginSettings.getBoolean(anyString())).andReturn(Optional.empty()).anyTimes();
