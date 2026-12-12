@@ -37,7 +37,7 @@ public final class CpmDiskFiles {
     public List<Target> writableTargets() {
         List<Target> targets = new ArrayList<>();
         drives.foreach((index, drive) -> {
-            mounted(index).filter(target -> !target.image.readOnly && readable(target)).ifPresent(targets::add);
+            mounted(index).filter(this::isWritableCpmImage).ifPresent(targets::add);
             return null;
         });
         return targets;
@@ -48,17 +48,10 @@ public final class CpmDiskFiles {
         return Optional.ofNullable(drive.getMountedImage()).map(image -> new Target(index, drive, image));
     }
 
-    public boolean compatible(MountedImage image) {
-        return format(image).filter(profile -> image.matches(profile) && profile.hasDirectory(image.size)).isPresent();
-    }
-
-    private boolean readable(Target target) {
-        if (!compatible(target.image) || !Files.isWritable(target.image.path)) return false;
+    private boolean isWritableCpmImage(Target target) {
+        if (target.image.readOnly || !Files.isWritable(target.image.path)) return false;
         try {
-            target.drive.accessCpmImage(target.image, requireFormat(target.image), false, files -> {
-                files.validateDirectory();
-                return null;
-            });
+            access(target, false, files -> null);
             return true;
         } catch (IOException | UncheckedIOException | IllegalArgumentException excluded) {
             return false;
@@ -66,12 +59,11 @@ public final class CpmDiskFiles {
     }
 
     public List<FileEntry> list(Target target) throws IOException {
-        return target.drive.accessCpmImage(target.image, requireFormat(target.image), false, files -> {
-            files.validateDirectory();
-            return files.listValidFiles().map(file -> new FileEntry(file.status & 0xFF, file.getFileName()))
-                    .distinct().sorted(Comparator.comparingInt((FileEntry entry) -> entry.user).thenComparing(entry -> entry.name))
-                    .collect(Collectors.toList());
-        });
+        return access(target, false, files -> files.listValidFiles()
+                .map(file -> new FileEntry(file.status & 0xFF, file.getFileName()))
+                .distinct()
+                .sorted(Comparator.comparingInt((FileEntry entry) -> entry.user).thenComparing(entry -> entry.name))
+                .collect(Collectors.toList()));
     }
 
     public CompletableFuture<Void> save(Target target, String input, byte[] program) {
@@ -100,13 +92,17 @@ public final class CpmDiskFiles {
                 if (drives.getCurrentDrive().filter(Drive::isGuestWriteInProgress).isPresent()) {
                     throw new IOException("Guest sector write is in progress");
                 }
-                target.drive.accessCpmImage(target.image, requireFormat(target.image), true, files -> {
-                    files.validateDirectory();
-                    return operation.apply(files);
-                });
+                access(target, true, operation);
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure.getMessage(), failure);
             }
+        });
+    }
+
+    private <T> T access(Target target, boolean write, Drive.CpmOperation<T> operation) throws IOException {
+        return target.drive.accessCpmImage(target.image, requireFormat(target.image), write, files -> {
+            files.validateDirectory();
+            return operation.apply(files);
         });
     }
 

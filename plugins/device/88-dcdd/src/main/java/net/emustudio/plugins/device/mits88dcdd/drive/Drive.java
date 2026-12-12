@@ -129,7 +129,15 @@ public class Drive {
     public void select() {
         boolean didSelect = inWriteLock(() -> {
             if (mountedImage == null) return false;
-            selectInternal();
+            selected = true;
+            writeBytesRemaining = 0;
+            port1status = ALIVE_DRIVE;
+            port2status = SECTOR0;
+            sector = 0;
+            sectorOffset = driveSettings.sectorSize;
+            if (track == 0) {
+                port1status &= MASK_TRACK0;
+            }
             return true;
         });
         if (didSelect) {
@@ -140,32 +148,15 @@ public class Drive {
         }
     }
 
-    private void selectInternal() {
-        inWriteLock(() -> {
-            selected = true;
-            writeBytesRemaining = 0;
-            port1status = ALIVE_DRIVE;
-            port2status = SECTOR0;
-            sector = 0;
-            sectorOffset = driveSettings.sectorSize;
-            if (track == 0) {
-                port1status &= MASK_TRACK0;
-            }
-        });
-    }
-
     public void deselect() {
-        deselectInternal();
-        notifyDiskSelected();
-        notifyParamsChanged();
+        inWriteLock(this::deselectLocked);
+        notifyDeselected();
     }
 
-    private void deselectInternal() {
-        inWriteLock(() -> {
-            selected = false;
-            writeBytesRemaining = 0;
-            port1status = DEAD_DRIVE;
-        });
+    private void deselectLocked() {
+        selected = false;
+        writeBytesRemaining = 0;
+        port1status = DEAD_DRIVE;
     }
 
     public void mount(Path imagePath) throws IOException {
@@ -220,7 +211,7 @@ public class Drive {
     private boolean closeImage() {
         MountedImage removed = mountedImage;
         boolean wasSelected = selected;
-        deselectInternal();
+        deselectLocked();
         mountedImage = null;
         if (removed != null) {
             try {

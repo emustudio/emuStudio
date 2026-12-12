@@ -22,18 +22,16 @@ public final class MountedImage {
     public final Path path;
     public final String format;
     public final boolean readOnly;
-    public final long size;
     final FileChannel channel;
     private final Object fileKey;
     private final int sectorSize;
     private final int sectorsPerTrack;
 
-    private MountedImage(Path path, String format, boolean readOnly, long size, FileChannel channel, Object fileKey,
+    private MountedImage(Path path, String format, boolean readOnly, FileChannel channel, Object fileKey,
                          int sectorSize, int sectorsPerTrack) {
         this.path = path;
         this.format = format;
         this.readOnly = readOnly;
-        this.size = size;
         this.channel = channel;
         this.fileKey = fileKey;
         this.sectorSize = sectorSize;
@@ -58,24 +56,14 @@ public final class MountedImage {
                 effectiveReadOnly = true;
             }
         }
-        try {
-            return new MountedImage(path, format, effectiveReadOnly, opened.size(), opened, fileKey,
-                    sectorSize, sectorsPerTrack);
-        } catch (IOException | RuntimeException failure) {
-            try {
-                opened.close();
-            } catch (IOException closeFailure) {
-                failure.addSuppressed(closeFailure);
-            }
-            throw failure;
-        }
+        return new MountedImage(path, format, effectiveReadOnly, opened, fileKey, sectorSize, sectorsPerTrack);
     }
 
     MountedImage withFormat(String format) {
-        return new MountedImage(path, format, readOnly, size, channel, fileKey, sectorSize, sectorsPerTrack);
+        return new MountedImage(path, format, readOnly, channel, fileKey, sectorSize, sectorsPerTrack);
     }
 
-    public boolean matches(CpmFormat cpmFormat) {
+    private boolean matches(CpmFormat cpmFormat) {
         return cpmFormat.id.equals(format) && sectorSize == cpmFormat.sectorSize
                 && sectorsPerTrack == cpmFormat.dpb.driveSpt;
     }

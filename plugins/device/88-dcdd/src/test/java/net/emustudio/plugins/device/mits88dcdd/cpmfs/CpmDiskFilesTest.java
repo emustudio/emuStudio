@@ -183,6 +183,19 @@ public class CpmDiskFilesTest {
         assertArrayEquals(before, Files.readAllBytes(image));
     }
 
+    @Test
+    public void mountedImageBecomesAvailableWhenItsDirectoryIsWritten() throws IOException {
+        byte[] formatted = Files.readAllBytes(newImage("formatted.dsk", CPM_2));
+        Path image = temporary.newFile("partial.dsk").toPath();
+        Target mounted = mount(0, image, CPM_2, false);
+        assertTrue(files.writableTargets().isEmpty());
+
+        Files.write(image, formatted);
+
+        assertEquals(List.of(mounted), files.writableTargets());
+        assertTrue(files.list(mounted).isEmpty());
+    }
+
     private Target mount(int drive, Path image, String format, boolean readOnly) throws IOException {
         drives.get(drive).mount(image, format, readOnly);
         return files.mounted(drive).orElseThrow();
