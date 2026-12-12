@@ -435,8 +435,10 @@ public class SchemaEditorDialog extends DialogBase {
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
             actions.add(button("Apply connection", "Apply the previewed connection", this::applyPreview));
             actions.add(button("Cancel", "Cancel the connection preview", () -> {
-                clearPreview();
-                updateDetails();
+                if (commitEditing()) {
+                    clearPreview();
+                    updateDetails();
+                }
             }));
             report.add(actions);
             return;
@@ -541,6 +543,16 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void preview(ProviderChoice choice) {
+        if (!commitEditing()) {
+            return;
+        }
+        var lookup = choice.lookup;
+        String consumer = lookup.consumer.getPluginId();
+        if (resolver.lookup(consumer, lookup.requirement).status == Status.MATCH
+                || resolver.candidates(consumer, lookup.requirement, node(choice.provider)).stream()
+                .noneMatch(candidate -> candidate.status == Status.MATCH && choice.providerPort.equals(candidate.providerPort))) {
+            return;
+        }
         preview = choice;
         canvas.showPreview(choice.lookup.consumer, choice.provider);
         canvas.scrollRectToVisible(canvas.viewBounds(choice.provider.getRectangle()));
@@ -548,10 +560,10 @@ public class SchemaEditorDialog extends DialogBase {
     }
 
     private void applyPreview() {
-        var active = preview;
-        if (active == null) {
+        if (!commitEditing() || preview == null) {
             return;
         }
+        var active = preview;
         schema.connectRequirement(active.lookup.consumer, active.provider,
                 active.lookup.requirement.port().orElse(DEFAULT_PORT), active.providerPort);
         connectionsChanged();

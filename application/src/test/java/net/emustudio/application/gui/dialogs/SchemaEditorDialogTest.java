@@ -234,6 +234,43 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
     }
 
     @Test
+    public void previewKeepsAnInvalidPortEditOpenAndCommitsItAfterCorrection() throws Exception {
+        try (ComputerConfig config = createComputer("Editing before a connection preview")) {
+            config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
+                    SchemaPoint.of(380, 240), Config.inMemory()));
+            config.setDevices(List.of(device("tape", "abstract-tape.jar", Config.inMemory())));
+            config.setConnections(List.of(PluginConnection.create("cpu", "tape", false, List.of(), "input", "default")));
+            SchemaEditorDialog dialog = openEditor(config);
+            Schema schema = dialog.getSchema();
+            Element cpu = schema.getAllElements().stream()
+                    .filter(element -> element.getPluginId().equals("cpu")).findFirst().orElseThrow();
+            select(dialog, cpu);
+            var table = connectionsTable(dialog);
+            var preview = findButton(dialog, "Preview connection");
+            runOnEdt(() -> {
+                assertTrue(table.editCellAt(0, table.getColumnModel().getColumnIndex("From port")));
+                ((JTextField) table.getEditorComponent()).setText("Invalid port");
+            });
+
+            triggerButton(preview);
+
+            assertSame(table, connectionsTable(dialog));
+            assertTrue(onEdt(table::isEditing));
+            assertEquals("input", onEdt(() -> schema.getConnectionLines().get(0).fromPort()));
+
+            runOnEdt(() -> ((JTextField) table.getEditorComponent()).setText("spare"));
+
+            triggerButton(preview);
+
+            assertEquals("spare", onEdt(() -> schema.getConnectionLines().get(0).fromPort()));
+            assertEquals(1, onEdt(() -> schema.getConnectionLines().size()).intValue());
+            triggerButton(findButton(dialog, "Apply connection"));
+            assertEquals(List.of("spare", "output"), onEdt(() -> schema.getConnections().stream()
+                    .map(PluginConnection::getFromPort).collect(java.util.stream.Collectors.toList())));
+        }
+    }
+
+    @Test
     public void editsBothConnectionPortsAndSavesThem() throws Exception {
         try (ComputerConfig config = createComputer("Named tape wiring")) {
             config.setCPU(PluginConfig.create("cpu", PLUGIN_TYPE.CPU, "RASP CPU", "rasp-cpu.jar",
