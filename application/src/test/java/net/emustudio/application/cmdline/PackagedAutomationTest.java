@@ -828,7 +828,7 @@ public class PackagedAutomationTest {
     }
 
     @Test
-    public void ibmXtLeavesDisabledSerialAndPrinterPortsUndrivenAndStillBoots() throws Exception {
+    public void ibmXtDetectsBothComPortsAndBootsWithPrinterPortsDisabled() throws Exception {
         Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
         Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
         Files.writeString(runDir.resolve("keys.txt"), "\\n");
@@ -838,8 +838,6 @@ public class PackagedAutomationTest {
         List<String> options = List.of("--computer-name", IBM_XT,
                 "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
                 "--set", file("device:pc-video.display", "MDA"),
-                "--set", "device:pc-serial-com1.enabled=false",
-                "--set", "device:pc-serial-com2.enabled=false",
                 "--set", "device:pc-parallel.enabled3bc=false",
                 "--set", "device:pc-parallel.enabled378=false",
                 "--set", "device:pc-parallel.enabled278=false");

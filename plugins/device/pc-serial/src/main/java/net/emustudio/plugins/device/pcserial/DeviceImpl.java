@@ -72,7 +72,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void initialize() throws PluginInitializationException {
-        if (!settings.getBoolean("enabled").orElse(true)) return;
         try {
             Port port = Port.valueOf(settings.getString("port").orElse(Port.COM1.name()));
             mode = Mode.valueOf(settings.getString("mode").orElse(Mode.TERMINAL.name()));

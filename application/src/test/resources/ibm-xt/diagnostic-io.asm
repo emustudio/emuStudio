@@ -14,26 +14,36 @@ start:
     mov dx, 03fah
     in al, dx
     test al, 0f8h
-    jz enabled
-    call check_absent
-    jmp done
-enabled:
+    jnz failed
+    mov dx, 02fah
+    in al, dx
+    test al, 0f8h
+    jnz failed
+
+    ; A disabled printer port does not drive the data latch.
+    mov dx, 03bch
+    mov al, 0aah
+    out dx, al
+    in al, dx
+    cmp al, 0ffh
+    je printers_disabled
+
     call check_serial
     cmp al, 'F'
     je done
     call check_printers
+    jmp done
+printers_disabled:
+    call check_absent_printers
+    jmp done
+failed:
+    mov al, 'F'
 done:
     mov ah, 1fh
     mov es:[0], ax
     hlt
 
-check_absent:
-    cmp al, 0ffh
-    jne absent_failed
-    mov dx, 02fah
-    in al, dx
-    cmp al, 0ffh
-    jne absent_failed
+check_absent_printers:
     mov dx, 03bch
     in al, dx
     cmp al, 0ffh
@@ -53,10 +63,6 @@ absent_failed:
     ret
 
 check_serial:
-    mov dx, 02fah
-    in al, dx
-    test al, 0f8h
-    jnz serial_failed
     mov dx, 03f8h
     call setup_uart
     call receive

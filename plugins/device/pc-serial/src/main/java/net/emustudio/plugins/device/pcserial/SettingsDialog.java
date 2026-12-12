@@ -30,12 +30,10 @@ final class SettingsDialog extends DialogBase {
     @Override
     protected JComponent initializeComponents() {
         JPanel panel = gui.panel("insets dialog, fillx, wrap 3", "[][grow,fill][]", "");
-        var enabled = new JCheckBox("Enabled", settings.getBoolean("enabled").orElse(true));
         var port = new JComboBox<>(new String[]{"COM1", "COM2"});
         port.setSelectedItem(settings.getString("port").orElse("COM1"));
         var mode = new JComboBox<>(new String[]{"TERMINAL", "FILES", "LOOPBACK"});
         mode.setSelectedItem(settings.getString("mode").orElse("TERMINAL"));
-        panel.add(enabled, "span");
         panel.add(gui.label("Serial port"));
         panel.add(port, "span 2");
         panel.add(gui.label("Connection"));
@@ -49,7 +47,6 @@ final class SettingsDialog extends DialogBase {
         var save = gui.buttonMakePrimary(gui.button("Save"));
         save.addActionListener(event -> {
             try {
-                settings.set("enabled", enabled.isSelected());
                 settings.set("port", (String) port.getSelectedItem());
                 settings.set("mode", (String) mode.getSelectedItem());
                 settings.set("inputFileName", input.getText().trim());
