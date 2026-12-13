@@ -38,7 +38,7 @@ public class DiskSettings {
     private final PluginSettings settings;
     private final List<SettingsObserver> observers = new CopyOnWriteArrayList<>();
     private final DriveSettings[] driveSettings = new DriveSettings[16];
-    private final Map<String, String> cpmImageFormats = new LinkedHashMap<>();
+    private Map<String, String> cpmImageFormats = new LinkedHashMap<>();
     private volatile int port1CPU;
     private volatile int port2CPU;
     private volatile int port3CPU;
@@ -106,8 +106,7 @@ public class DiskSettings {
         else updated.put(key, format);
         settings.set(KEY_CPM_IMAGE_FORMATS, updated.entrySet().stream()
                 .flatMap(entry -> Stream.of(entry.getKey(), entry.getValue())).collect(Collectors.toList()));
-        cpmImageFormats.clear();
-        cpmImageFormats.putAll(updated);
+        cpmImageFormats = updated;
     }
 
     public int getPort1CPU() {

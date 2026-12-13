@@ -10,7 +10,7 @@ import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.Target;
+import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
 
 import javax.swing.*;
 import java.awt.KeyboardFocusManager;
@@ -42,7 +42,7 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
     @Override public void loadProgram(CompiledProgram<ByteCode> build) {
         byte[] program = comBytes(build);
         if (program == null) throw new IllegalArgumentException("The build cannot be saved as a CP/M program");
-        List<Target> targets = files.writableTargets();
+        List<MountedImage> targets = files.writableTargets();
         if (targets.isEmpty()) throw new IllegalStateException("No writable CP/M disk is mounted");
         String filename = build.getArtifacts().stream().findFirst().map(Artifact::getPath)
                 .map(CompilerSaveContext::suggestName).orElse("PROGRAM.COM");
@@ -51,7 +51,7 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
         saved.join();
     }
 
-    private void showDialog(byte[] program, List<Target> targets, String filename, CompletableFuture<Void> saved) {
+    private void showDialog(byte[] program, List<MountedImage> targets, String filename, CompletableFuture<Void> saved) {
         try {
             if (closed) throw new IllegalStateException("88-DCDD is closed");
             if (dialog != null && dialog.isDisplayable()) throw new IllegalStateException("A CP/M save is already open");
@@ -73,17 +73,17 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
     private final class SaveDialog extends DialogBase {
         private final byte[] program;
         private final CompletableFuture<Void> saved;
-        private final JComboBox<Target> drive;
+        private final JComboBox<MountedImage> drive;
         private final JTextField filename;
         private final JLabel status = gui.label("");
         private final JButton save = gui.button("Save");
         private final JButton cancel = gui.button("Cancel");
 
-        private SaveDialog(Window owner, byte[] program, List<Target> targets, String filename, CompletableFuture<Void> saved) {
+        private SaveDialog(Window owner, byte[] program, List<MountedImage> targets, String filename, CompletableFuture<Void> saved) {
             super(owner, "Save to CP/M disk", false);
             this.program = program;
             this.saved = saved;
-            this.drive = new JComboBox<>(targets.toArray(new Target[0]));
+            this.drive = new JComboBox<>(targets.toArray(new MountedImage[0]));
             this.filename = gui.textField(filename, 12);
             addWindowListener(new WindowAdapter() {
                 @Override public void windowClosed(WindowEvent event) {
@@ -120,7 +120,7 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
         }
 
         private void save() {
-            Target target = (Target) drive.getSelectedItem();
+            MountedImage target = (MountedImage) drive.getSelectedItem();
             setSaving(true);
             status.setText("Saving…");
             files.save(target, filename.getText(), program).whenComplete((ignored, failure) ->

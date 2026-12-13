@@ -19,6 +19,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 /** A drive's open image. Replacing the mount or its format invalidates existing file selections. */
 public final class MountedImage {
+    public final int driveIndex;
     public final Path path;
     public final String format;
     public final boolean readOnly;
@@ -27,8 +28,9 @@ public final class MountedImage {
     private final int sectorSize;
     private final int sectorsPerTrack;
 
-    private MountedImage(Path path, String format, boolean readOnly, FileChannel channel, Object fileKey,
+    private MountedImage(int driveIndex, Path path, String format, boolean readOnly, FileChannel channel, Object fileKey,
                          int sectorSize, int sectorsPerTrack) {
+        this.driveIndex = driveIndex;
         this.path = path;
         this.format = format;
         this.readOnly = readOnly;
@@ -38,7 +40,7 @@ public final class MountedImage {
         this.sectorsPerTrack = sectorsPerTrack;
     }
 
-    static MountedImage open(Path path, String format, boolean readOnly, int sectorSize, int sectorsPerTrack)
+    static MountedImage open(int driveIndex, Path path, String format, boolean readOnly, int sectorSize, int sectorsPerTrack)
             throws IOException {
         if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
             throw new FileNotFoundException("Image file is not readable or does not exist");
@@ -56,11 +58,15 @@ public final class MountedImage {
                 effectiveReadOnly = true;
             }
         }
-        return new MountedImage(path, format, effectiveReadOnly, opened, fileKey, sectorSize, sectorsPerTrack);
+        return new MountedImage(driveIndex, path, format, effectiveReadOnly, opened, fileKey, sectorSize, sectorsPerTrack);
     }
 
     MountedImage withFormat(String format) {
-        return new MountedImage(path, format, readOnly, channel, fileKey, sectorSize, sectorsPerTrack);
+        return new MountedImage(driveIndex, path, format, readOnly, channel, fileKey, sectorSize, sectorsPerTrack);
+    }
+
+    @Override public String toString() {
+        return (char) ('A' + driveIndex) + ": " + path.getFileName();
     }
 
     private boolean matches(CpmFormat cpmFormat) {

@@ -5,7 +5,7 @@ package net.emustudio.plugins.device.mits88dcdd.gui;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.FileEntry;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.Target;
+import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
 
 import javax.swing.*;
 import java.io.IOException;
@@ -21,7 +21,7 @@ final class CpmFileBrowser {
     private final JButton refreshButton;
     private final JButton delete;
     private int driveIndex;
-    private Target target;
+    private MountedImage target;
     private long request;
     private boolean deleting;
 
@@ -55,19 +55,19 @@ final class CpmFileBrowser {
 
     private void refresh(String success) {
         long current = ++request;
-        target = files.mounted(driveIndex).orElse(null);
+        MountedImage mounted = files.mounted(driveIndex);
+        target = mounted;
         entries.clear();
         updateButtons();
-        if (target == null) {
+        if (mounted == null) {
             status.setText("No mounted image");
             return;
         }
-        if (target.image.format == null) {
-            status.setText("Select a supported CP/M format for " + target);
+        if (mounted.format == null) {
+            status.setText("Select a supported CP/M format for " + mounted);
             return;
         }
-        status.setText("Reading " + target + "…");
-        Target mounted = target;
+        status.setText("Reading " + mounted + "…");
         CompletableFuture.supplyAsync(() -> {
             try {
                 return files.list(mounted);
@@ -82,14 +82,14 @@ final class CpmFileBrowser {
             }
             entries.addAll(content);
             String result = content.isEmpty() ? "No files on " + mounted : mounted.toString();
-            if (mounted.image.readOnly) result += " (write-protected)";
+            if (mounted.readOnly) result += " (write-protected)";
             status.setText(success == null ? result : success);
         }));
     }
 
     private void updateButtons() {
         refreshButton.setEnabled(!deleting && target != null);
-        delete.setEnabled(!deleting && target != null && !target.image.readOnly && !list.isSelectionEmpty());
+        delete.setEnabled(!deleting && target != null && !target.readOnly && !list.isSelectionEmpty());
     }
 
     private void delete() {

@@ -278,11 +278,8 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             List<ProgramLoadTarget<?>> targets = new ArrayList<>();
             List<CompiledProgram<?>> publications = new ArrayList<>();
             compilerContexts.forEach(context -> collectProgram(context, publications, targets));
-            Optional<CompiledProgram<?>> preferred = targets.stream()
-                    .filter(target -> target.enabled && target.preparesExecution())
-                    .<CompiledProgram<?>>map(target -> target.program).findFirst();
             if (publications.isEmpty() && targets.isEmpty()) return Optional.empty();
-            return Optional.of(new PublishedProgram(preferred.or(() -> publications.stream().findFirst()).orElse(null), targets));
+            return Optional.of(new PublishedProgram(publications.stream().findFirst().orElse(null), targets));
         });
         compilationFinished = result.handle((outcome, failure) -> null);
         return result.copy();
@@ -297,7 +294,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
-        return publication.executionTarget()
+        return publication.executionTarget
                 .map(target -> loadProgram(target, startOverride))
                 .orElseGet(() -> CompletableFuture.failedFuture(
                         new IllegalStateException("Memory does not support this compiled program")));
@@ -321,10 +318,12 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     public static final class PublishedProgram {
         private final CompiledProgram<?> program;
         private final List<ProgramLoadTarget<?>> targets;
+        private final Optional<ProgramLoadTarget<?>> executionTarget;
 
         public PublishedProgram(CompiledProgram<?> program, List<ProgramLoadTarget<?>> targets) {
-            this.program = program;
             this.targets = List.copyOf(targets);
+            this.executionTarget = this.targets.stream().filter(target -> target.enabled && target.preparesExecution()).findFirst();
+            this.program = executionTarget.<CompiledProgram<?>>map(target -> target.program).orElse(program);
         }
 
         public Optional<CompiledProgram<?>> getProgram() {
@@ -332,15 +331,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
 
         public boolean isLoadable() {
-            return executionTarget().isPresent();
+            return executionTarget.isPresent();
         }
 
         public List<ProgramLoadTarget<?>> getTargets() {
             return targets;
-        }
-
-        private Optional<ProgramLoadTarget<?>> executionTarget() {
-            return targets.stream().filter(target -> target.enabled && target.preparesExecution()).findFirst();
         }
     }
 

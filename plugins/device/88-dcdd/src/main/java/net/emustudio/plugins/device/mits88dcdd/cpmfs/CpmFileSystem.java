@@ -162,23 +162,22 @@ public class CpmFileSystem {
     }
 
     void validateDirectory() throws IOException {
-        boolean valid = readDirectoryBlocks().flatMap(block -> block.v.flatMap(this::getEntries))
-                .limit(cpmFormat.dpb.drm + 1).allMatch(CpmFileSystem::validDirectoryEntry);
         Set<Integer> allocated = new HashSet<>();
-        if (!valid || !listValidFiles().flatMapToInt(this::allocationBlocks).allMatch(block ->
-                block <= cpmFormat.dpb.dsm && !cpmFormat.directoryBlocks.contains(block) && allocated.add(block))) {
+        if (!directoryEntries().allMatch(entry -> validDirectoryEntry(entry, allocated))) {
             throw new IOException("Image directory does not match the selected CP/M format");
         }
     }
 
-    private static boolean validDirectoryEntry(ByteBuffer entry) {
+    private boolean validDirectoryEntry(ByteBuffer entry, Set<Integer> allocated) {
         int status = CpmEntry.getStatus(entry) & 0xFF;
         if (status > MAX_USER_NUMBER) return status <= 0x21 || status == STATUS_UNUSED;
         for (int i = 1; i < 12; i++) {
             int character = entry.get(i) & 0x7F;
             if (character < ' ' || character == 0x7F) return false;
         }
-        return (entry.get(1) & 0x7F) != ' ' || isEmptyExtensionOnlyFile(entry);
+        if ((entry.get(1) & 0x7F) == ' ' && !isEmptyExtensionOnlyFile(entry)) return false;
+        return allocationBlocks(CpmFile.fromEntry(entry, cpmFormat.dpb.exm)).allMatch(block ->
+                block <= cpmFormat.dpb.dsm && !cpmFormat.directoryBlocks.contains(block) && allocated.add(block));
     }
 
     private static boolean isEmptyExtensionOnlyFile(ByteBuffer entry) {
@@ -692,11 +691,14 @@ public class CpmFileSystem {
     }
 
     public Stream<CpmFile> listValidFiles() {
-        return readDirectoryBlocks()
-                .flatMap(i -> i.v.flatMap(this::getEntries))
-                .limit(cpmFormat.dpb.drm + 1)
+        return directoryEntries()
                 .filter(entry -> (CpmEntry.getStatus(entry) & 0xFF) <= MAX_USER_NUMBER)
                 .map(entry -> CpmFile.fromEntry(entry, cpmFormat.dpb.exm));
+    }
+
+    private Stream<ByteBuffer> directoryEntries() {
+        return readDirectoryBlocks().flatMap(block -> block.v.flatMap(this::getEntries))
+                .limit(cpmFormat.dpb.drm + 1);
     }
 
     /**

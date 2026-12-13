@@ -15,7 +15,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,22 +32,21 @@ public final class CpmDiskFiles {
         this.machineControl = machineControl;
     }
 
-    public List<Target> writableTargets() {
-        List<Target> targets = new ArrayList<>();
-        drives.foreach((index, drive) -> {
-            mounted(index).filter(this::isWritableCpmImage).ifPresent(targets::add);
-            return null;
-        });
+    public List<MountedImage> writableTargets() {
+        List<MountedImage> targets = new ArrayList<>();
+        for (Drive drive : drives) {
+            MountedImage image = drive.getMountedImage();
+            if (image != null && isWritableCpmImage(image)) targets.add(image);
+        }
         return targets;
     }
 
-    public Optional<Target> mounted(int index) {
-        Drive drive = drives.get(index);
-        return Optional.ofNullable(drive.getMountedImage()).map(image -> new Target(index, drive, image));
+    public MountedImage mounted(int index) {
+        return drives.get(index).getMountedImage();
     }
 
-    private boolean isWritableCpmImage(Target target) {
-        if (target.image.readOnly || !Files.isWritable(target.image.path)) return false;
+    private boolean isWritableCpmImage(MountedImage target) {
+        if (target.readOnly || !Files.isWritable(target.path)) return false;
         try {
             access(target, false, files -> null);
             return true;
@@ -57,7 +55,7 @@ public final class CpmDiskFiles {
         }
     }
 
-    public List<FileEntry> list(Target target) throws IOException {
+    public List<FileEntry> list(MountedImage target) throws IOException {
         return access(target, false, files -> files.listValidFiles()
                 .map(file -> new FileEntry(file.status & 0xFF, file.getFileName()))
                 .distinct()
@@ -65,7 +63,7 @@ public final class CpmDiskFiles {
                 .collect(Collectors.toList()));
     }
 
-    public CompletableFuture<Void> save(Target target, String input, byte[] program) {
+    public CompletableFuture<Void> save(MountedImage target, String input, byte[] program) {
         String filename = input.strip();
         if (!COM_NAME.matcher(filename).matches()) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Enter a CP/M filename such as HELLO.COM"));
@@ -77,14 +75,14 @@ public final class CpmDiskFiles {
         });
     }
 
-    public CompletableFuture<Void> delete(Target target, FileEntry file) {
+    public CompletableFuture<Void> delete(MountedImage target, FileEntry file) {
         return mutate(target, files -> {
             files.removeFile(file.user, file.name);
             return null;
         });
     }
 
-    private CompletableFuture<Void> mutate(Target target, Drive.CpmOperation<Void> operation) {
+    private CompletableFuture<Void> mutate(MountedImage target, Drive.CpmOperation<Void> operation) {
         return machineControl.mutate(() -> {
             if (machineControl.isTimedRunning()) throw new IllegalStateException("Pause CPU first");
             try {
@@ -98,8 +96,8 @@ public final class CpmDiskFiles {
         });
     }
 
-    private <T> T access(Target target, boolean write, Drive.CpmOperation<T> operation) throws IOException {
-        return target.drive.accessCpmImage(target.image, requireFormat(target.image), write, files -> {
+    private <T> T access(MountedImage target, boolean write, Drive.CpmOperation<T> operation) throws IOException {
+        return drives.get(target.driveIndex).accessCpmImage(target, requireFormat(target), write, files -> {
             files.validateDirectory();
             return operation.apply(files);
         });
@@ -128,30 +126,6 @@ public final class CpmDiskFiles {
         while ((cause instanceof java.util.concurrent.CompletionException || cause instanceof UncheckedIOException)
                 && cause.getCause() != null) cause = cause.getCause();
         return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
-    }
-
-    public static final class Target {
-        public final MountedImage image;
-        private final int index;
-        private final Drive drive;
-
-        private Target(int index, Drive drive, MountedImage image) {
-            this.index = index;
-            this.drive = drive;
-            this.image = image;
-        }
-
-        @Override public boolean equals(Object other) {
-            return other instanceof Target && ((Target) other).image == image;
-        }
-
-        @Override public int hashCode() {
-            return System.identityHashCode(image);
-        }
-
-        @Override public String toString() {
-            return (char) ('A' + index) + ": " + image.path.getFileName();
-        }
     }
 
     public static final class FileEntry {

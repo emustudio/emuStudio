@@ -92,13 +92,13 @@ public class Drive {
         this.cpu = Objects.requireNonNull(cpu);
         this.rstInterrupt = new byte[]{RST_MAP.get(interruptVector.get())};
         this.interruptsSupported = interruptsSupported;
-        reset();
+        resetControllerState();
     }
 
     public void setDriveSettings(DiskSettings.DriveSettings driveSettings) {
         inWriteLock(() -> {
             this.driveSettings = Objects.requireNonNull(driveSettings);
-            reset();
+            resetControllerState();
         });
     }
 
@@ -136,8 +136,7 @@ public class Drive {
             return true;
         });
         if (didSelect) {
-            notifyDiskSelected();
-            notifyParamsChanged();
+            notifySelectionChanged();
         } else {
             LOGGER.warn("[drive={}] Could not select drive; image is not mounted", driveIndex);
         }
@@ -145,7 +144,7 @@ public class Drive {
 
     public void deselect() {
         inWriteLock(this::deselectLocked);
-        notifyDeselected();
+        notifySelectionChanged();
     }
 
     private void deselectLocked() {
@@ -162,14 +161,14 @@ public class Drive {
         boolean wasSelected;
         positionLock.writeLock().lock();
         try {
-            MountedImage next = MountedImage.open(imagePath, format, readOnly,
+            MountedImage next = MountedImage.open(driveIndex, imagePath, format, readOnly,
                     driveSettings.sectorSize, driveSettings.sectorsPerTrack);
             wasSelected = closeImage();
             mountedImage = next;
         } finally {
             positionLock.writeLock().unlock();
         }
-        if (wasSelected) notifyDeselected();
+        if (wasSelected) notifySelectionChanged();
     }
 
     public MountedImage getMountedImage() {
@@ -191,10 +190,10 @@ public class Drive {
 
     public void umount() {
         boolean wasSelected = inWriteLock(this::closeImage);
-        if (wasSelected) notifyDeselected();
+        if (wasSelected) notifySelectionChanged();
     }
 
-    private void notifyDeselected() {
+    private void notifySelectionChanged() {
         notifyDiskSelected();
         notifyParamsChanged();
     }
@@ -223,7 +222,7 @@ public class Drive {
         positionLock.writeLock().lock();
         try {
             if (expected == null || mountedImage != expected) throw new IOException("Drive image has changed");
-            if (write && isGuestWriteInProgress()) throw new IOException("Guest sector write is in progress");
+            if (write && writeBytesRemaining > 0) throw new IOException("Guest sector write is in progress");
             return expected.accessCpm(format, write, operation);
         } finally {
             positionLock.writeLock().unlock();
@@ -395,16 +394,14 @@ public class Drive {
         return inReadLock(() -> sectorOffset == driveSettings.sectorSize ? 0 : sectorOffset);
     }
 
-    private void reset() {
-        inWriteLock(() -> {
-            track = 0;
-            sector = 0;
-            writeBytesRemaining = 0;
-            sectorOffset = driveSettings.sectorSize;
-            port1status = DEAD_DRIVE;
-            port2status = SECTOR0;
-            signalInterrupts = false;
-        });
+    private void resetControllerState() {
+        track = 0;
+        sector = 0;
+        writeBytesRemaining = 0;
+        sectorOffset = driveSettings.sectorSize;
+        port1status = DEAD_DRIVE;
+        port2status = SECTOR0;
+        signalInterrupts = false;
     }
 
     private void notifyDiskSelected() {

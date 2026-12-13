@@ -60,7 +60,6 @@ public class SettingsDialog extends DialogBase {
     private final JTextField txtSectorSize = new JTextField(String.valueOf(DiskSettings.DEFAULT_SECTOR_SIZE));
     private final JTextField txtSectorsPerTrack = new JTextField(String.valueOf(DiskSettings.DEFAULT_SECTORS_PER_TRACK));
     private int currentDriveIndex = 0;
-    private boolean updatingFormat;
 
     public SettingsDialog(JFrame parent, DiskSettings settings, DriveCollection drives, Dialogs dialogs, GUI gui,
                           CpmDiskFiles cpmFiles) {
@@ -179,18 +178,13 @@ public class SettingsDialog extends DialogBase {
         choices.add(UNSPECIFIED_FORMAT);
         choices.addAll(cpmFormatIds);
         if (!choices.contains(selected)) choices.add(selected);
-        updatingFormat = true;
-        try {
-            cpmFormat.setModel(new DefaultComboBoxModel<>(choices.toArray(new String[0])));
-            cpmFormat.setSelectedItem(selected);
-            cpmFormat.setEnabled(path.isPresent());
-        } finally {
-            updatingFormat = false;
-        }
+        DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>(choices.toArray(new String[0]));
+        model.setSelectedItem(selected);
+        cpmFormat.setModel(model);
+        cpmFormat.setEnabled(path.isPresent());
     }
 
     private void selectCpmFormat() {
-        if (updatingFormat) return;
         selectedImagePath().ifPresent(path -> {
             String selected = (String) cpmFormat.getSelectedItem();
             drives.setCpmFormat(path, UNSPECIFIED_FORMAT.equals(selected) ? null : selected);
