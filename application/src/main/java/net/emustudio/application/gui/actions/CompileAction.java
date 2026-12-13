@@ -7,7 +7,6 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
-import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -93,26 +92,21 @@ public class CompileAction extends AbstractAction {
     }
 
     private void load(ProgramLoadTarget<?> target) {
-        if (target.listener instanceof InlineProgramLoadTarget<?>) {
-            try {
-                target.load();
-            } catch (RuntimeException failure) {
-                compilerOutput.loadFinished(target, false, messageOf(failure));
-            }
-            return;
-        }
         compilerOutput.loading(target);
         computer.loadProgram(target, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
             boolean sourceUnavailable = outcome == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
-            compilerOutput.loadFinished(target, sourceUnavailable, failure == null ? null : messageOf(failure));
+            compilerOutput.loadFinished(target, sourceUnavailable, causeOf(failure));
             if (failure == null && target.preparesExecution()) programLoaded.run();
         }));
     }
 
     private static String messageOf(Throwable failure) {
-        Throwable cause = failure instanceof CompletionException && failure.getCause() != null
-                ? failure.getCause() : failure;
+        Throwable cause = causeOf(failure);
         return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
+    }
+
+    private static Throwable causeOf(Throwable failure) {
+        return failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
     }
 
     private static void runOnEdt(Runnable operation) {

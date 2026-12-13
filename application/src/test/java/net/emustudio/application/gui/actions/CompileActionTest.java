@@ -8,7 +8,6 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -222,12 +221,15 @@ public class CompileActionTest {
     public void displaysEachNamedTargetAndInvokesOnlyTheSelectedListener() throws Exception {
         CompiledProgram<ByteCode> displayed = program(0x0100, List.of());
         @SuppressWarnings("unchecked")
-        InlineProgramLoadTarget<ByteCode> disk = mock(InlineProgramLoadTarget.class);
-        JPanel row = onEdt(() -> { return new JPanel(); });
+        CompiledProgramListener<ByteCode> disk = mock(CompiledProgramListener.class);
         when(disk.canLoadProgram(displayed)).thenReturn(true);
-        when(disk.getInlineComponent()).thenReturn(row);
         var unavailable = new ProgramLoadTarget<>("tape", displayed, new CompiledProgramListener<>() {});
         var diskTarget = new ProgramLoadTarget<>("88-DCDD", displayed, disk);
+        CompletableFuture<EmulationController.LoadOutcome> diskLoad = new CompletableFuture<>();
+        when(computer.loadProgram(same(diskTarget), isNull())).thenAnswer(call -> {
+            diskTarget.load();
+            return diskLoad;
+        });
         publishedBuild.set(new VirtualComputer.PublishedProgram(displayed,
                 List.of(memoryTarget(displayed), diskTarget, unavailable)));
         CompileAction action = newAction();
@@ -237,19 +239,24 @@ public class CompileActionTest {
         assertTrue(loadIsAvailable());
         assertTrue(onEdt(() -> targetButton("Load to 88-DCDD").isEnabled()));
         assertFalse(onEdt(() -> targetButton("Load to tape").isEnabled()));
-        verify(disk).showBuild(eq(SOURCE), same(displayed), any());
+        verify(disk, never()).loadProgram(any());
 
         onEdt(() -> targetButton("Load to 88-DCDD").doClick(0));
 
         verify(disk).loadProgram(same(displayed));
-        verify(computer, never()).loadProgram(any(ProgramLoadTarget.class), any());
+        assertFalse(onEdt(() -> targetButton("Load to 88-DCDD").isEnabled()));
+
+        diskLoad.cancel(false);
+
+        assertTrue(labels().contains("Load canceled"));
+        assertTrue(onEdt(() -> targetButton("Load to 88-DCDD").isEnabled()));
 
         doThrow(new IllegalStateException("Build failed")).when(compiler).compile(SOURCE, Optional.empty());
         compileAndWait(action);
 
         assertFalse(loadIsAvailable());
-        assertNull(onEdt(row::getParent));
-        verify(disk).clearBuild();
+        assertFalse(onEdt(() -> components(compilerOutput, JButton.class).stream()
+                .anyMatch(button -> button.getText().startsWith("Load to "))));
     }
 
     private static <C> ProgramLoadTarget<C> memoryTarget(CompiledProgram<C> program) {

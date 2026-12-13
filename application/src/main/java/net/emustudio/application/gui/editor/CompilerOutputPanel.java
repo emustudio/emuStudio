@@ -3,7 +3,6 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
@@ -18,13 +17,14 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.NavigableMap;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
 import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
@@ -36,12 +36,9 @@ public final class CompilerOutputPanel extends JPanel {
     private final JButton goToSource;
     private final EmuStudioGui gui;
     private final JPanel loadButtons;
-    private final JPanel inlineControls;
     private final Map<ProgramLoadTarget<?>, JButton> buttons = new HashMap<>();
-    private final List<InlineProgramLoadTarget<?>> inlineTargets = new ArrayList<>();
     private final NavigableMap<Integer, Diagnostic> diagnostics = new TreeMap<>();
     private boolean compiling;
-    private Path source;
     private int firstIssue;
     private int firstError;
 
@@ -55,7 +52,6 @@ public final class CompilerOutputPanel extends JPanel {
         details.setFont(FONT_MONOSPACED);
         goToSource = gui.button("Go to source");
         loadButtons = gui.panel("insets 0", "", "");
-        inlineControls = gui.panel("insets 0, fillx, hidemode 3", "[grow]", "");
 
         log = gui.textAreaReadOnly(3, 20);
         log.setFont(FONT_MONOSPACED);
@@ -90,20 +86,14 @@ public final class CompilerOutputPanel extends JPanel {
         header.add(loadButtons, "right");
         header.add(details, "cell 0 1, span, growx, wmin 0");
         add(header, "growx, wrap");
-        add(inlineControls, "growx, wrap, hidemode 3");
         add(gui.scrollPane(log), "grow, push");
         clear();
     }
 
     public void clear() {
         if (compiling) return;
-        inlineTargets.forEach(InlineProgramLoadTarget::clearBuild);
-        inlineTargets.clear();
         buttons.clear();
         loadButtons.removeAll();
-        inlineControls.removeAll();
-        inlineControls.setVisible(false);
-        source = null;
         diagnostics.clear();
         log.setText("");
         log.setToolTipText(null);
@@ -123,7 +113,6 @@ public final class CompilerOutputPanel extends JPanel {
     public void begin(Path source) {
         clear();
         compiling = true;
-        this.source = source;
         status.setText("Compiling…");
         details.setText(source.getFileName().toString());
         details.setToolTipText(source.toString());
@@ -175,19 +164,12 @@ public final class CompilerOutputPanel extends JPanel {
         if (offset >= 0 && !log.hasFocus()) log.setCaretPosition(offset);
     }
 
-    private <C> void addLoadTarget(ProgramLoadTarget<C> target, Consumer<ProgramLoadTarget<?>> load) {
+    private void addLoadTarget(ProgramLoadTarget<?> target, Consumer<ProgramLoadTarget<?>> load) {
         JButton button = gui.button("Load to " + target.name);
         buttons.put(target, button);
         loadButtons.add(button);
         button.setEnabled(target.enabled);
         button.addActionListener(event -> load.accept(target));
-        if (target.program != null && target.listener instanceof InlineProgramLoadTarget<?>) {
-            InlineProgramLoadTarget<C> inline = (InlineProgramLoadTarget<C>) target.listener;
-            inlineTargets.add(inline);
-            inlineControls.add(inline.getInlineComponent(), "growx, wrap");
-            inlineControls.setVisible(true);
-            inline.showBuild(source, target.program, button::setEnabled);
-        }
     }
 
     private void showProgram(CompiledProgram<?> program) {
@@ -217,13 +199,16 @@ public final class CompilerOutputPanel extends JPanel {
         status.setText("Loading…");
     }
 
-    public void loadFinished(ProgramLoadTarget<?> target, boolean sourceUnavailable, String error) {
+    public void loadFinished(ProgramLoadTarget<?> target, boolean sourceUnavailable, Throwable failure) {
         JButton button = buttons.get(target);
         if (button == null) return;
         button.setEnabled(true);
-        if (error != null) {
+        if (failure instanceof CancellationException) {
+            status.setText("Load canceled");
+        } else if (failure != null) {
             status.setText("Load failed");
-            log.append("Could not load to " + target.name + ". " + error + "\n");
+            String message = Objects.toString(failure.getMessage(), failure.getClass().getSimpleName());
+            log.append("Could not load to " + target.name + ". " + message + "\n");
         } else {
             status.setText("Loaded to " + target.name);
             if (sourceUnavailable) {

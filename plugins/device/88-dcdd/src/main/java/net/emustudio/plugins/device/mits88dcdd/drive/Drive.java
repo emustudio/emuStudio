@@ -49,7 +49,6 @@ public class Drive {
     private final byte[] rstInterrupt;
     private final ReadWriteLock positionLock = new ReentrantReadWriteLock();
     private final List<DriveListener> listeners = new CopyOnWriteArrayList<>();
-    private final List<Runnable> mediaListeners = new CopyOnWriteArrayList<>();
     private final ByteBuffer byteBuffer = ByteBuffer.allocateDirect(1);
     private volatile boolean interruptsSupported;
     private int track;
@@ -105,10 +104,6 @@ public class Drive {
 
     public void addDriveListener(DriveListener listener) {
         this.listeners.add(listener);
-    }
-
-    public void addMediaListener(Runnable listener) {
-        mediaListeners.add(listener);
     }
 
     public DriveParameters getDriveParameters() {
@@ -175,7 +170,6 @@ public class Drive {
             positionLock.writeLock().unlock();
         }
         if (wasSelected) notifyDeselected();
-        notifyMediaChanged();
     }
 
     public MountedImage getMountedImage() {
@@ -187,20 +181,17 @@ public class Drive {
     }
 
     public void setCpmFormat(Path imagePath, String format) {
-        boolean changed = inWriteLock(() -> {
+        inWriteLock(() -> {
             MountedImage image = mountedImage;
             if (image == null || !image.path.toAbsolutePath().normalize().equals(imagePath.toAbsolutePath().normalize())
-                    || Objects.equals(format, image.format)) return false;
+                    || Objects.equals(format, image.format)) return;
             mountedImage = image.withFormat(format);
-            return true;
         });
-        if (changed) notifyMediaChanged();
     }
 
     public void umount() {
         boolean wasSelected = inWriteLock(this::closeImage);
         if (wasSelected) notifyDeselected();
-        notifyMediaChanged();
     }
 
     private void notifyDeselected() {
@@ -221,10 +212,6 @@ public class Drive {
             }
         }
         return wasSelected;
-    }
-
-    private void notifyMediaChanged() {
-        mediaListeners.forEach(Runnable::run);
     }
 
     public boolean isGuestWriteInProgress() {

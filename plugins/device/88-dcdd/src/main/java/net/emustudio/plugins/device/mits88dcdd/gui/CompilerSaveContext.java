@@ -2,57 +2,37 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
-import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.Target;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.Component;
+import java.awt.KeyboardFocusManager;
+import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
-public final class CompilerSaveContext implements InlineProgramLoadTarget<ByteCode> {
-    private static final Logger LOGGER = LoggerFactory.getLogger(CompilerSaveContext.class);
+public final class CompilerSaveContext implements CompiledProgramListener<ByteCode> {
     private static final int COM_ENTRY = 0x0100;
 
     private final GUI gui;
-    private final AtomicBoolean refreshQueued = new AtomicBoolean();
-    private CompiledProgram<ByteCode> displayedBuild;
-    private CpmDiskFiles files;
+    private final CpmDiskFiles files;
+    private SaveDialog dialog;
+    private boolean closed;
 
-    private Consumer<Boolean> availabilityChanged;
-    private JButton save;
-    private JPanel row;
-    private JComboBox<Target> drive;
-    private JTextField filename;
-    private JLabel status;
-    private byte[] program;
-    private String suggestedName;
-    private List<Target> targets = List.of();
-    private long rowVersion;
-    private long targetRequest;
-
-    public CompilerSaveContext(GUI gui) {
+    public CompilerSaveContext(GUI gui, CpmDiskFiles files) {
         this.gui = gui;
-    }
-
-    public void connect(CpmDiskFiles files) {
         this.files = files;
-    }
-
-    @Override public String getName() {
-        return "88-DCDD Compiler output";
     }
 
     @Override public boolean canLoadProgram(CompiledProgram<ByteCode> build) {
@@ -60,143 +40,109 @@ public final class CompilerSaveContext implements InlineProgramLoadTarget<ByteCo
     }
 
     @Override public void loadProgram(CompiledProgram<ByteCode> build) {
-        if (displayedBuild != build) throw new IllegalStateException("Build is no longer displayed");
-        openRow();
+        byte[] program = comBytes(build);
+        if (program == null) throw new IllegalArgumentException("The build cannot be saved as a CP/M program");
+        List<Target> targets = files.writableTargets();
+        if (targets.isEmpty()) throw new IllegalStateException("No writable CP/M disk is mounted");
+        String filename = build.getArtifacts().stream().findFirst().map(Artifact::getPath)
+                .map(CompilerSaveContext::suggestName).orElse("PROGRAM.COM");
+        CompletableFuture<Void> saved = new CompletableFuture<>();
+        SwingUtilities.invokeLater(() -> showDialog(program, targets, filename, saved));
+        saved.join();
     }
 
-    @Override public JComponent getInlineComponent() {
-        initializeComponents();
-        return row;
-    }
-
-    private void initializeComponents() {
-        if (row != null) return;
-        JLabel driveLabel = gui.label("Drive");
-        drive = new JComboBox<>();
-        drive.setRenderer(new DefaultListCellRenderer() {
-            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                                    boolean selected, boolean focused) {
-                Object label = value instanceof Target && !targets.contains(value) ? value + " (unavailable)" : value;
-                return super.getListCellRendererComponent(list, label, index, selected, focused);
-            }
-        });
-        driveLabel.setLabelFor(drive);
-        JLabel filenameLabel = gui.label("Filename");
-        filename = gui.textField("", 12);
-        filenameLabel.setLabelFor(filename);
-        save = gui.button("Save");
-        save.addActionListener(event -> save());
-        filename.addActionListener(event -> {
-            if (save.isEnabled()) save();
-        });
-        JButton cancel = gui.button("Cancel");
-        cancel.addActionListener(event -> closeRow());
-        status = gui.label("");
-        row = gui.panel("insets 2 8, fillx, hidemode 3", "[][grow,fill][][][][]", "");
-        row.add(driveLabel);
-        row.add(drive, "wmin 75");
-        row.add(filenameLabel);
-        row.add(filename);
-        row.add(save);
-        row.add(cancel, "wrap");
-        row.add(status, "span, growx");
-        row.setVisible(false);
-    }
-
-    @Override public void showBuild(Path source, CompiledProgram<ByteCode> build, Consumer<Boolean> availabilityChanged) {
-        displayedBuild = build;
-        this.availabilityChanged = availabilityChanged;
-        program = comBytes(build);
-        availabilityChanged.accept(false);
-        if (program != null) {
-            suggestedName = suggestName(source);
-            mediaChanged();
+    private void showDialog(byte[] program, List<Target> targets, String filename, CompletableFuture<Void> saved) {
+        try {
+            if (closed) throw new IllegalStateException("88-DCDD is closed");
+            if (dialog != null && dialog.isDisplayable()) throw new IllegalStateException("A CP/M save is already open");
+            Window owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+            dialog = new SaveDialog(owner, program, targets, filename, saved);
+            dialog.setVisible(true);
+        } catch (RuntimeException failure) {
+            saved.completeExceptionally(failure);
         }
     }
 
-    @Override public void clearBuild() {
-        displayedBuild = null;
-        availabilityChanged = null;
-        program = null;
-        targetRequest++;
-        targets = List.of();
-        closeRow();
+    public void close() {
+        SwingUtilities.invokeLater(() -> {
+            closed = true;
+            if (dialog != null) dialog.dispose();
+        });
     }
 
-    public void mediaChanged() {
-        if (refreshQueued.compareAndSet(false, true)) {
-            SwingUtilities.invokeLater(() -> {
-                refreshQueued.set(false);
-                refreshTargets();
+    private final class SaveDialog extends DialogBase {
+        private final byte[] program;
+        private final CompletableFuture<Void> saved;
+        private final JComboBox<Target> drive;
+        private final JTextField filename;
+        private final JLabel status = gui.label("");
+        private final JButton save = gui.button("Save");
+        private final JButton cancel = gui.button("Cancel");
+
+        private SaveDialog(Window owner, byte[] program, List<Target> targets, String filename, CompletableFuture<Void> saved) {
+            super(owner, "Save to CP/M disk", false);
+            this.program = program;
+            this.saved = saved;
+            this.drive = new JComboBox<>(targets.toArray(new Target[0]));
+            this.filename = gui.textField(filename, 12);
+            addWindowListener(new WindowAdapter() {
+                @Override public void windowClosed(WindowEvent event) {
+                    saved.cancel(false);
+                    if (dialog == SaveDialog.this) dialog = null;
+                }
             });
+            buildContent();
         }
-    }
 
-    private void refreshTargets() {
-        if (program == null) return;
-        long request = ++targetRequest;
-        CompletableFuture.supplyAsync(files::writableTargets).whenComplete((available, failure) ->
-                SwingUtilities.invokeLater(() -> {
-                    if (targetRequest != request) return;
-                    if (failure != null) {
-                        LOGGER.warn("Could not check mounted CP/M images", failure);
-                        availableTargets(List.of());
-                    } else {
-                        availableTargets(available);
-                    }
-                }));
-    }
+        @Override protected JComponent initializeComponents() {
+            JPanel panel = gui.panel("insets dialog, fillx", "[][grow,fill]", "");
+            JLabel driveLabel = gui.label("Drive");
+            driveLabel.setLabelFor(drive);
+            JLabel filenameLabel = gui.label("Filename");
+            filenameLabel.setLabelFor(filename);
 
-    private void availableTargets(List<Target> available) {
-        targets = available;
-        availabilityChanged.accept(!available.isEmpty());
-        if (row.isVisible()) {
-            Target selected = (Target) drive.getSelectedItem();
-            fillDrives(selected);
-            if (selected != null && !available.contains(selected)) {
-                status.setText("Selected drive image is no longer available. Choose another drive.");
-            }
+            panel.add(driveLabel);
+            panel.add(drive, "wrap");
+            panel.add(filenameLabel);
+            panel.add(filename, "wrap");
+            panel.add(status, "span, growx, wrap");
+            panel.add(save, "span, split 2, align right");
+            panel.add(cancel);
+
+            save.addActionListener(event -> save());
+            cancel.addActionListener(event -> dispose());
+            getRootPane().setDefaultButton(save);
+            return panel;
         }
-    }
 
-    private void openRow() {
-        if (row.isVisible() || targets.isEmpty()) return;
-        fillDrives(null);
-        filename.setText(suggestedName);
-        status.setText("");
-        save.setEnabled(true);
-        row.setVisible(true);
-    }
-
-    private void fillDrives(Target selected) {
-        List<Target> choices = new ArrayList<>(targets);
-        if (selected != null && !choices.contains(selected)) choices.add(0, selected);
-        drive.setModel(new DefaultComboBoxModel<>(choices.toArray(new Target[0])));
-        if (selected != null) drive.setSelectedItem(selected);
-    }
-
-    private void closeRow() {
-        rowVersion++;
-        row.setVisible(false);
-        drive.removeAllItems();
-    }
-
-    private void save() {
-        Target target = (Target) drive.getSelectedItem();
-        if (target == null) {
-            status.setText("Choose a mounted CP/M drive");
-            return;
+        @Override protected boolean shouldCloseOnEscape() {
+            return cancel.isEnabled();
         }
-        long version = rowVersion;
-        String name = filename.getText();
-        save.setEnabled(false);
-        status.setText("Saving…");
-        files.save(target, name, program).whenComplete((ignored, failure) -> SwingUtilities.invokeLater(() -> {
-            if (version != rowVersion) return;
-            save.setEnabled(true);
-            status.setText(failure == null ? "Saved " + name.strip().toUpperCase(Locale.ROOT) + " to " + target
-                    : CpmDiskFiles.errorMessage(failure));
-        }));
+
+        private void save() {
+            Target target = (Target) drive.getSelectedItem();
+            setSaving(true);
+            status.setText("Saving…");
+            files.save(target, filename.getText(), program).whenComplete((ignored, failure) ->
+                    SwingUtilities.invokeLater(() -> {
+                        if (failure == null) {
+                            saved.complete(null);
+                            dispose();
+                        } else {
+                            status.setText(CpmDiskFiles.errorMessage(failure));
+                            setSaving(false);
+                            pack();
+                        }
+                    }));
+        }
+
+        private void setSaving(boolean saving) {
+            drive.setEnabled(!saving);
+            filename.setEnabled(!saving);
+            save.setEnabled(!saving);
+            cancel.setEnabled(!saving);
+            setDefaultCloseOperation(saving ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
+        }
     }
 
     static byte[] comBytes(CompiledProgram<ByteCode> build) {

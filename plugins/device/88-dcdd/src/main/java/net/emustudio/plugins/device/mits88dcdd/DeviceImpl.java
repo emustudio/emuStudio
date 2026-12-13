@@ -31,8 +31,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final DiskSettings diskSettings;
     private final Dialogs dialogs;
     private final boolean guiSupported;
-    private final CompilerSaveContext compilerSave;
-    private Runnable stopCompilerObservation;
+    private CompilerSaveContext compilerSave;
+    private CompilerContext<ByteCode> compiler;
 
     private DriveCollection drives;
     private CpmDiskFiles cpmFiles;
@@ -46,7 +46,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         this.diskSettings = new DiskSettings(settings);
         this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
         this.dialogs = applicationApi.getDialogs();
-        compilerSave = guiSupported ? new CompilerSaveContext(applicationApi.getGUI()) : null;
     }
 
     @Override
@@ -70,12 +69,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         if (!guiSupported) return;
 
         cpmFiles = new CpmDiskFiles(drives, applicationApi.getMachineControl());
-        compilerSave.connect(cpmFiles);
-        for (var drive : drives) drive.addMediaListener(compilerSave::mediaChanged);
         try {
-            CompilerContext<ByteCode> compiler = applicationApi.getContextPool().getCompiler(pluginID, ByteCode.class);
+            compiler = applicationApi.getContextPool().getCompiler(pluginID, ByteCode.class);
+            compilerSave = new CompilerSaveContext(applicationApi.getGUI(), cpmFiles);
             compiler.addCompiledProgramListener("88-DCDD", compilerSave);
-            stopCompilerObservation = () -> compiler.removeCompiledProgramListener(compilerSave);
         } catch (ContextNotFoundException disconnected) {
             LOGGER.debug("No compatible compiler connected to 88-DCDD: {}", disconnected.getMessage());
         }
@@ -103,7 +100,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        if (stopCompilerObservation != null) stopCompilerObservation.run();
+        if (compilerSave != null) {
+            compiler.removeCompiledProgramListener(compilerSave);
+            compilerSave.close();
+        }
         if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         diskSettings.clearObservers();

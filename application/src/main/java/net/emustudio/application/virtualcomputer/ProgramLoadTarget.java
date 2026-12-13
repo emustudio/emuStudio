@@ -13,8 +13,8 @@ public final class ProgramLoadTarget<C> {
 
     public final String name;
     public final CompiledProgram<C> program;
-    public final CompiledProgramListener<C> listener;
     public final boolean enabled;
+    private final CompiledProgramListener<C> listener;
 
     public ProgramLoadTarget(String name, CompiledProgram<C> program, CompiledProgramListener<C> listener) {
         this.name = name;
