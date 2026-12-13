@@ -378,7 +378,7 @@ public class DebuggerSessionTest {
              EmulationController machineExecution = machine.execution) {
             session.annotationEngine.put(userNote);
 
-            EmulationController.LoadOutcome outcome = machineExecution.loadProgram(program, null).join();
+            EmulationController.LoadOutcome outcome = machineExecution.loadProgram(program, () -> {}, null).join();
 
             assertEquals(EmulationController.LoadOutcome.LOADED, outcome);
             verify(machine.cpu).reset(0);
@@ -391,15 +391,11 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         Compiler compiler = mock(Compiler.class);
-        doAnswer(call -> {
-            machine.memoryChanged(1);
-            return null;
-        }).when(compiler).loadProgram(program);
         try (DebuggerSession session = machine.session(null, true, compiler);
              EmulationController machineExecution = machine.execution) {
             long before = session.memoryRevision();
 
-            machineExecution.loadProgram(program, null).join();
+            machineExecution.loadProgram(program, () -> machine.memoryChanged(1), null).join();
 
             assertTrue(session.memoryRevision() > before);
         }
@@ -411,16 +407,17 @@ public class DebuggerSessionTest {
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         IllegalStateException failure = new IllegalStateException("load failed");
         Compiler compiler = mock(Compiler.class);
-        doThrow(failure).doNothing().when(compiler).loadProgram(program);
+        Runnable writeMemory = mock(Runnable.class);
+        doThrow(failure).doNothing().when(writeMemory).run();
         try (DebuggerSession session = machine.session(null, true, compiler);
              EmulationController machineExecution = machine.execution) {
             CompletionException result = assertThrows(CompletionException.class,
-                    () -> machineExecution.loadProgram(program, null).join());
+                    () -> machineExecution.loadProgram(program, writeMemory, null).join());
 
             assertSame(failure, result.getCause());
             verify(machine.cpu, never()).reset(anyInt());
 
-            EmulationController.LoadOutcome retried = machineExecution.loadProgram(program, null).join();
+            EmulationController.LoadOutcome retried = machineExecution.loadProgram(program, writeMemory, null).join();
 
             assertEquals(EmulationController.LoadOutcome.LOADED, retried);
             verify(machine.cpu).reset(0);

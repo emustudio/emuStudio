@@ -555,7 +555,12 @@ public class VirtualComputerTest {
 
         };
         List<CompiledProgram<ByteCode>> loaded = new ArrayList<>();
-        compilerOutput.addCompiledProgramListener(new CompilerContext.CompiledProgramListener<>() {
+        compilerOutput.addCompiledProgramListener("memory", new CompilerContext.CompiledProgramListener<>() {
+            @Override
+            public boolean preparesExecution() {
+                return true;
+            }
+
             @Override
             public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
                 return true;
@@ -572,6 +577,17 @@ public class VirtualComputerTest {
                 return "Text program";
             }
         };
+        textOutput.addCompiledProgramListener("listing", new CompilerContext.CompiledProgramListener<>() {
+            @Override
+            public boolean canLoadProgram(CompiledProgram<String> program) {
+                return "Listing".equals(program.getPayload());
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<String> program) {
+                fail("An execution load must only write the selected execution target");
+            }
+        });
         ContextPoolImpl contexts = new ContextPoolImpl(0);
         contexts.register(1, "listing", textOutput, CompilerContext.class);
         contexts.register(1, compilerOutput, CompilerContext.class);
@@ -586,9 +602,13 @@ public class VirtualComputerTest {
                         Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of()));
                 compiler.publish(compilerOutput, original);
             }).get(2, TimeUnit.SECONDS).orElseThrow();
-            assertSame(original, build.getProgram());
+            assertSame(original, build.getProgram().orElseThrow());
             assertTrue(build.isLoadable());
-            assertTrue(computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).isEmpty());
+            assertEquals(Set.of("memory", "listing"), build.getTargets().stream().filter(target -> target.enabled)
+                    .map(target -> target.name).collect(java.util.stream.Collectors.toSet()));
+            var noPublication = computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).orElseThrow();
+            assertTrue(noPublication.getProgram().isEmpty());
+            assertTrue(noPublication.getTargets().stream().noneMatch(target -> target.enabled));
             var firstLoad = computer.loadProgram(build, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
@@ -601,8 +621,10 @@ public class VirtualComputerTest {
                 queuedLoad.get(2, TimeUnit.SECONDS);
 
                 assertEquals(List.of(original, original), loaded);
-                assertSame(next, nextBuild.getProgram());
+                assertSame(next, nextBuild.getProgram().orElseThrow());
                 assertTrue(nextBuild.isLoadable());
+                assertEquals(List.of("memory"), nextBuild.getTargets().stream().filter(target -> target.enabled)
+                        .map(target -> target.name).collect(java.util.stream.Collectors.toList()));
             } finally {
                 finishReset.countDown();
             }
@@ -747,7 +769,6 @@ public class VirtualComputerTest {
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
         @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }
@@ -793,7 +814,6 @@ public class VirtualComputerTest {
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
         @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }

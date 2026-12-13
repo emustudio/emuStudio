@@ -408,11 +408,12 @@ public final class EmulationController implements Closeable, MachineControl {
         }).thenApply(ignored -> null);
     }
 
-    public CompletableFuture<LoadOutcome> loadProgram(CompiledProgram<?> program, Integer startOverride) {
+    public CompletableFuture<LoadOutcome> loadProgram(CompiledProgram<?> program, Runnable load, Integer startOverride) {
         Objects.requireNonNull(program);
+        Objects.requireNonNull(load);
         Objects.requireNonNull(compiler);
         return command(result -> {
-            queuedLoads.add(() -> loadAndReset(program, startOverride, result));
+            queuedLoads.add(() -> loadAndReset(program, load, startOverride, result));
             drainLoads();
         });
     }
@@ -423,7 +424,7 @@ public final class EmulationController implements Closeable, MachineControl {
         }
     }
 
-    private void loadAndReset(CompiledProgram<?> program, Integer startOverride, CompletableFuture<LoadOutcome> result) {
+    private void loadAndReset(CompiledProgram<?> program, Runnable load, Integer startOverride, CompletableFuture<LoadOutcome> result) {
         int start = startOverride == null ? program.getEntryPoint().orElse(0) : startOverride;
         CompletableFuture<CPU.RunState> reset = new CompletableFuture<>();
         LoadOutcome[] outcome = {LoadOutcome.LOADED};
@@ -432,7 +433,7 @@ public final class EmulationController implements Closeable, MachineControl {
             else result.completeExceptionally(failure);
         });
         stopAndRun(CPU.RunState.STATE_STOPPED_BREAK, Operation.LOAD_RESET, () -> {
-            compiler.loadProgram(program);
+            load.run();
             if (debugger == null) {
                 resetCpuOnWorker(start);
             } else {

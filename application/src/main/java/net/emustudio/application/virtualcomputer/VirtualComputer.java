@@ -13,7 +13,6 @@ import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.Plugin;
@@ -39,7 +38,6 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -60,7 +58,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     private ApplicationApi applicationApi;
     private MemoryContext<?> inspectionMemory;
     private List<CompilerContext<?>> compilerContexts = List.of();
-    private List<CompilerOutputContext> compilerOutputContexts = List.of();
     private DebuggerSession debugger;
     private volatile EmulationController execution;
 
@@ -237,9 +234,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                         .flatMap(compiler -> contextPool.ownedContexts(pluginId(compiler), CompilerContext.class))
                         .<CompilerContext<?>>map(context -> context)
                         .collect(Collectors.toUnmodifiableList());
-                compilerOutputContexts = getDevices().stream()
-                        .flatMap(device -> contextPool.ownedContexts(pluginId(device), CompilerOutputContext.class))
-                        .collect(Collectors.toUnmodifiableList());
                 connections = report.describe();
             }
             CPU cpu = getCPU().orElse(null);
@@ -275,38 +269,49 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
     }
 
-    public List<CompilerOutputContext> getCompilerOutputContexts() {
-        return compilerOutputContexts;
-    }
-
     /** Runs a compiler operation independently of the CPU and keeps the compiler alive until completion. */
     public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
         CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
-            List<PublishedProgram> publications = new CopyOnWriteArrayList<>();
-            List<Runnable> unsubscribe = new ArrayList<>();
-            try {
-                for (CompilerContext<?> context : compilerContexts) {
-                    unsubscribe.add(context.addPublicationListener((program, loadable) ->
-                            publications.add(new PublishedProgram(program, loadable))));
-                }
-                compilation.run();
-            } finally {
-                unsubscribe.forEach(Runnable::run);
-            }
-            return publications.stream().filter(PublishedProgram::isLoadable).findFirst()
-                    .or(() -> publications.stream().findFirst());
+            compilerContexts.forEach(CompilerContext::clearPublishedProgram);
+            compilation.run();
+            List<ProgramLoadTarget<?>> targets = new ArrayList<>();
+            List<CompiledProgram<?>> publications = new ArrayList<>();
+            compilerContexts.forEach(context -> collectProgram(context, publications, targets));
+            Optional<CompiledProgram<?>> preferred = targets.stream()
+                    .filter(target -> target.enabled && target.preparesExecution())
+                    .<CompiledProgram<?>>map(target -> target.program).findFirst();
+            if (publications.isEmpty() && targets.isEmpty()) return Optional.empty();
+            return Optional.of(new PublishedProgram(preferred.or(() -> publications.stream().findFirst()).orElse(null), targets));
         });
         compilationFinished = result.handle((outcome, failure) -> null);
         return result.copy();
     }
 
+    private static <C> void collectProgram(CompilerContext<C> context, List<CompiledProgram<?>> publications,
+                                           List<ProgramLoadTarget<?>> targets) {
+        Optional<CompiledProgram<C>> program = context.getPublishedProgram();
+        program.ifPresent(publications::add);
+        context.getCompiledProgramListeners().forEach((listener, name) ->
+                targets.add(new ProgramLoadTarget<>(name, program.orElse(null), listener)));
+    }
+
     public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
-        if (!publication.isLoadable()) {
-            return CompletableFuture.failedFuture(new IllegalStateException("Memory does not support this compiled program"));
+        return publication.executionTarget()
+                .map(target -> loadProgram(target, startOverride))
+                .orElseGet(() -> CompletableFuture.failedFuture(
+                        new IllegalStateException("Memory does not support this compiled program")));
+    }
+
+    public CompletableFuture<EmulationController.LoadOutcome> loadProgram(ProgramLoadTarget<?> target, Integer startOverride) {
+        if (!target.enabled) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Load target is unavailable"));
         }
-        CompiledProgram<?> program = publication.getProgram();
-        return getExecution().orElseThrow().loadProgram(program, startOverride)
+        if (!target.preparesExecution()) {
+            return CompletableFuture.runAsync(target::load).thenApply(ignored -> EmulationController.LoadOutcome.LOADED);
+        }
+        CompiledProgram<?> program = target.program;
+        return getExecution().orElseThrow().loadProgram(program, target::load, startOverride)
                 .thenApply(outcome -> {
                     if (applicationApi != null) applicationApi.setProgramLocation(program.getEntryPoint().orElse(0));
                     return outcome;
@@ -315,19 +320,27 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     public static final class PublishedProgram {
         private final CompiledProgram<?> program;
-        private final boolean loadable;
+        private final List<ProgramLoadTarget<?>> targets;
 
-        public PublishedProgram(CompiledProgram<?> program, boolean loadable) {
-            this.program = Objects.requireNonNull(program);
-            this.loadable = loadable;
+        public PublishedProgram(CompiledProgram<?> program, List<ProgramLoadTarget<?>> targets) {
+            this.program = program;
+            this.targets = List.copyOf(targets);
         }
 
-        public CompiledProgram<?> getProgram() {
-            return program;
+        public Optional<CompiledProgram<?>> getProgram() {
+            return Optional.ofNullable(program);
         }
 
         public boolean isLoadable() {
-            return loadable;
+            return executionTarget().isPresent();
+        }
+
+        public List<ProgramLoadTarget<?>> getTargets() {
+            return targets;
+        }
+
+        private Optional<ProgramLoadTarget<?>> executionTarget() {
+            return targets.stream().filter(target -> target.enabled && target.preparesExecution()).findFirst();
         }
     }
 

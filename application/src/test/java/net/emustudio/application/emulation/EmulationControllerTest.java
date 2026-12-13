@@ -475,6 +475,7 @@ public class EmulationControllerTest {
         RunGate gate = new RunGate(STATE_RUNNING);
         when(cpu.execute()).thenAnswer(call -> gate.run());
         CompiledProgram<?> program = compiledProgramAt(0xc000);
+        Runnable writeMemory = mock(Runnable.class);
         Compiler compiler = mock(Compiler.class);
 
         try (EmulationController controller = new EmulationController(
@@ -482,15 +483,15 @@ public class EmulationControllerTest {
             try {
                 await(controller.start());
                 gate.awaitEntered();
-                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, null);
+                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, writeMemory, null);
                 gate.awaitInterrupted();
                 assertPending(load);
-                verifyNoInteractions(compiler);
+                verifyNoInteractions(writeMemory);
 
                 gate.release.countDown();
                 assertEquals(EmulationController.LoadOutcome.LOADED, await(load));
-                var order = inOrder(compiler, cpu);
-                order.verify(compiler).loadProgram(program);
+                var order = inOrder(writeMemory, cpu);
+                order.verify(writeMemory).run();
                 order.verify(cpu).reset(0xc000);
             } finally {
                 gate.release.countDown();
@@ -512,14 +513,15 @@ public class EmulationControllerTest {
         }).when(cpu).reset(0x10);
         LinkageError failure = new LinkageError("Memory plugin load failed");
         Compiler compiler = mock(Compiler.class);
-        doThrow(failure).doNothing().when(compiler).loadProgram(retryProgram);
+        Runnable writeMemory = mock(Runnable.class);
+        doThrow(failure).doNothing().when(writeMemory).run();
 
         try (EmulationController controller = new EmulationController(
                 cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler)) {
-            CompletableFuture<EmulationController.LoadOutcome> firstLoad = controller.loadProgram(firstProgram, null);
+            CompletableFuture<EmulationController.LoadOutcome> firstLoad = controller.loadProgram(firstProgram, () -> {}, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
-                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, null);
+                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, writeMemory, null);
 
                 // This command executes after the second load request has reached the queue.
                 assertThrows(ExecutionException.class, () -> await(controller.start()));
@@ -529,7 +531,7 @@ public class EmulationControllerTest {
                 assertSame(failure, assertThrows(ExecutionException.class, () -> await(queued)).getCause());
                 verify(cpu, never()).reset(0x20);
 
-                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, null));
+                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, writeMemory, null));
 
                 assertEquals(EmulationController.LoadOutcome.LOADED, retried);
                 verify(cpu).reset(0x20);

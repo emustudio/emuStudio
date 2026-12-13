@@ -36,7 +36,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected Assembler8080 compiler;
     protected CompilerContext<ByteCode> compilerContext;
-    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -51,11 +50,10 @@ public abstract class AbstractCompilerTest {
 
         compiler = new Assembler8080(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
         compiler.addCompilerListener(new CompilerListener() {
             @Override
             public void onStart() {
-                publishedProgram = Optional.empty();
+                compilerContext.clearPublishedProgram();
             }
 
             @Override
@@ -77,11 +75,11 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getPublishedProgram().orElseThrow();
     }
 
     protected List<Entry> mappings() {
-        return publishedProgram.map(CompiledProgram::getSourceMappings).orElseGet(List::of);
+        return compilerContext.getPublishedProgram().map(CompiledProgram::getSourceMappings).orElseGet(List::of);
     }
 
     protected List<Entry> mappingsAt(int address) {
@@ -90,7 +88,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected Integer programLocation() {
-        return publishedProgram.filter(program -> program.getEntryPoint().isPresent())
+        return compilerContext.getPublishedProgram().filter(program -> program.getEntryPoint().isPresent())
                 .map(program -> program.getEntryPoint().getAsInt()).orElse(null);
     }
 

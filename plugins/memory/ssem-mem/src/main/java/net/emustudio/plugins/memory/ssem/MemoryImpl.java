@@ -38,6 +38,11 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
     }
 
     @Override
+    public boolean preparesExecution() {
+        return true;
+    }
+
+    @Override
     public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
         return true;
     }
@@ -62,7 +67,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
         } catch (ContextNotFoundException absent) {
             return;
         }
-        compiler.addCompiledProgramListener(this);
+        compiler.addCompiledProgramListener("memory", this);
     }
 
     public static int loadImage(Path path, MemoryContext<Byte> memory) throws IOException {

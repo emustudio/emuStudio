@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.easymock.EasyMock.*;
@@ -467,13 +466,11 @@ public class Assembler8086Test {
 
         Path output = input.resolveSibling("program.hex");
         CompilerContext<ByteCode> context = registered.getValue();
-        AtomicReference<CompiledProgram<ByteCode>> published = new AtomicReference<>();
-        context.addPublicationListener((program, loadable) -> published.set(program));
         try {
             compiler.compile(input, Optional.empty());
-            return new TestCompilation(null, Optional.ofNullable(published.get()), output, errors);
+            return new TestCompilation(null, context.getPublishedProgram(), output, errors);
         } catch (CompileException failure) {
-            return new TestCompilation(failure, Optional.ofNullable(published.get()), output, errors);
+            return new TestCompilation(failure, context.getPublishedProgram(), output, errors);
         }
     }
 

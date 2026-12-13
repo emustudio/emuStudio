@@ -32,7 +32,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerBrainduck compiler;
     protected CompilerContext<ByteCode> compilerContext;
-    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -46,11 +45,10 @@ public abstract class AbstractCompilerTest {
 
         compiler = new CompilerBrainduck(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
         compiler.addCompilerListener(new CompilerListener() {
             @Override
             public void onStart() {
-                publishedProgram = Optional.empty();
+                compilerContext.clearPublishedProgram();
             }
 
             @Override
@@ -68,7 +66,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getPublishedProgram().orElseThrow();
     }
 
     protected List<Entry> mappingsAt(int address) {

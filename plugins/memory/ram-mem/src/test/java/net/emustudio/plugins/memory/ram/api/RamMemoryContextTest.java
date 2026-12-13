@@ -10,7 +10,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Value;
@@ -96,18 +95,17 @@ public class RamMemoryContextTest {
                 List.of(new Value(42), new Value("data", false)));
         var program = new CompiledProgram<>(payload, OptionalInt.empty(), List.of(), Map.of(),
                 SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
-        List<Boolean> loadAvailability = new ArrayList<>();
-        compiler.output.addPublicationListener((published, loadable) -> loadAvailability.add(loadable));
 
         try {
             memory.initialize();
             compiler.publish(program);
 
-            assertEquals(List.of(true), loadAvailability);
+            var listener = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
+            assertTrue(listener.canLoadProgram(program));
             assertEquals(previous, context.read(3));
             assertEquals("OLD", context.getLabel(3).orElseThrow().getLabel());
 
-            compiler.loadProgram(program);
+            listener.loadProgram(program);
 
             assertNull(context.read(3));
             assertTrue(context.getLabel(3).isEmpty());

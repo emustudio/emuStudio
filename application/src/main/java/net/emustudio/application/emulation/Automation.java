@@ -271,7 +271,8 @@ public class Automation implements Runnable {
                 } finally {
                     compiler.removeCompilerListener(reporter);
                 }
-            }).join().orElseThrow(() -> new AutomationException("Compiler did not publish a program."));
+            }).join().filter(build -> build.getProgram().isPresent())
+                    .orElseThrow(() -> new AutomationException("Compiler did not publish a program."));
         } catch (CompletionException failure) {
             if (failure.getCause() instanceof CompileException) {
                 throw new AutomationException("Compilation failed. Automation cannot continue.");

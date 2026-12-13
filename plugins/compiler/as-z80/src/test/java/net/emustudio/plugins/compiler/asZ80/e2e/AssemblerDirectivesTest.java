@@ -533,7 +533,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("0xFFFF"));
         assertArrayEquals(priorOutput, Files.readAllBytes(output));
-        assertTrue(publishedProgram.isEmpty());
+        assertTrue(compilerContext.getPublishedProgram().isEmpty());
         assertEquals(1, previousBuild.getSourceMappings().get(0).source.line);
     }
 

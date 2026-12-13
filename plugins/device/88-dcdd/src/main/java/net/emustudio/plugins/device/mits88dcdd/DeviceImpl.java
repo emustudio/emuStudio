@@ -8,7 +8,6 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
@@ -48,9 +47,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
         this.dialogs = applicationApi.getDialogs();
         compilerSave = guiSupported ? new CompilerSaveContext(applicationApi.getGUI()) : null;
-        if (compilerSave != null) {
-            applicationApi.getContextPool().register(pluginID, compilerSave, CompilerOutputContext.class);
-        }
     }
 
     @Override
@@ -78,7 +74,8 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         for (var drive : drives) drive.addMediaListener(compilerSave::mediaChanged);
         try {
             CompilerContext<ByteCode> compiler = applicationApi.getContextPool().getCompiler(pluginID, ByteCode.class);
-            stopCompilerObservation = compiler.addPublicationListener(compilerSave);
+            compiler.addCompiledProgramListener("88-DCDD", compilerSave);
+            stopCompilerObservation = () -> compiler.removeCompiledProgramListener(compilerSave);
         } catch (ContextNotFoundException disconnected) {
             LOGGER.debug("No compatible compiler connected to 88-DCDD: {}", disconnected.getMessage());
         }
@@ -107,7 +104,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void destroy() {
         if (stopCompilerObservation != null) stopCompilerObservation.run();
-        if (compilerSave != null) applicationApi.getContextPool().unregister(pluginID, CompilerOutputContext.class);
         if (settingsDialog != null) settingsDialog.dispose();
         settingsDialog = null;
         diskSettings.clearObservers();

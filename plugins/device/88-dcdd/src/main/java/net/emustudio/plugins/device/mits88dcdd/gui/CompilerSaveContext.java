@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
-import net.emustudio.application.spi.CompilerOutputContext;
+import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
@@ -20,19 +20,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
-import java.util.function.Predicate;
+import java.util.function.Consumer;
 
-public final class CompilerSaveContext implements CompilerOutputContext, BiConsumer<CompiledProgram<ByteCode>, Boolean> {
+public final class CompilerSaveContext implements InlineProgramLoadTarget<ByteCode> {
     private static final Logger LOGGER = LoggerFactory.getLogger(CompilerSaveContext.class);
     private static final int COM_ENTRY = 0x0100;
 
     private final GUI gui;
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
-    private volatile CompiledProgram<ByteCode> latestPublication;
+    private CompiledProgram<ByteCode> displayedBuild;
     private CpmDiskFiles files;
 
-    private JButton offer;
+    private Consumer<Boolean> availabilityChanged;
     private JButton save;
     private JPanel row;
     private JComboBox<Target> drive;
@@ -56,13 +55,13 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
         return "88-DCDD Compiler output";
     }
 
-    @Override public void accept(CompiledProgram<ByteCode> publication, Boolean loadable) {
-        latestPublication = publication;
+    @Override public boolean canLoadProgram(CompiledProgram<ByteCode> build) {
+        return comBytes(build) != null && !files.writableTargets().isEmpty();
     }
 
-    @Override public JComponent getHeaderComponent() {
-        initializeComponents();
-        return offer;
+    @Override public void loadProgram(CompiledProgram<ByteCode> build) {
+        if (displayedBuild != build) throw new IllegalStateException("Build is no longer displayed");
+        openRow();
     }
 
     @Override public JComponent getInlineComponent() {
@@ -72,10 +71,6 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
 
     private void initializeComponents() {
         if (row != null) return;
-        offer = gui.button("Load to 88-DCDD");
-        offer.setVisible(false);
-        offer.addActionListener(event -> openRow());
-
         JLabel driveLabel = gui.label("Drive");
         drive = new JComboBox<>();
         drive.setRenderer(new DefaultListCellRenderer() {
@@ -108,10 +103,11 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
         row.setVisible(false);
     }
 
-    @Override public void showBuild(Path source, Predicate<CompiledProgram<?>> isDisplayedBuild) {
-        CompiledProgram<ByteCode> published = latestPublication;
-        if (published == null || !isDisplayedBuild.test(published)) return;
-        program = comBytes(published);
+    @Override public void showBuild(Path source, CompiledProgram<ByteCode> build, Consumer<Boolean> availabilityChanged) {
+        displayedBuild = build;
+        this.availabilityChanged = availabilityChanged;
+        program = comBytes(build);
+        availabilityChanged.accept(false);
         if (program != null) {
             suggestedName = suggestName(source);
             mediaChanged();
@@ -119,10 +115,11 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
     }
 
     @Override public void clearBuild() {
+        displayedBuild = null;
+        availabilityChanged = null;
         program = null;
         targetRequest++;
         targets = List.of();
-        offer.setVisible(false);
         closeRow();
     }
 
@@ -152,7 +149,7 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
 
     private void availableTargets(List<Target> available) {
         targets = available;
-        offer.setVisible(!available.isEmpty());
+        availabilityChanged.accept(!available.isEmpty());
         if (row.isVisible()) {
             Target selected = (Target) drive.getSelectedItem();
             fillDrives(selected);

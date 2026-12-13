@@ -16,6 +16,8 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
@@ -147,11 +149,11 @@ public class SourceNavigationTest extends AbstractSwingTest {
             SourceAddressMap loadedSources = f.session.sourceMappings().orElseThrow();
             f.publishWhenCompiled(f.build());
             f.compileInEditor();
-            assertTrue(onEdt(() -> f.loadButton().isVisible()));
+            JButton previousLoadButton = onEdt(f::loadButton);
 
             f.failBuildInEditor();
 
-            assertFalse(onEdt(() -> f.loadButton().isVisible()));
+            assertNull(onEdt(previousLoadButton::getParent));
             assertSame(loadedSources, f.session.sourceMappings().orElseThrow());
             assertTrue(f.session.sourceAt(2).isPresent());
         }
@@ -690,15 +692,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
             when(computer.getCompiler()).thenReturn(Optional.of(compiler));
             when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
                     .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
-                            .map(published -> new VirtualComputer.PublishedProgram(published, true))));
-            doAnswer(call -> {
-                loadedBuild.set(call.getArgument(0));
-                bank.set(0);
-                return null;
-            }).when(compiler).loadProgram(any(CompiledProgram.class));
-            when(computer.loadProgram(any(VirtualComputer.PublishedProgram.class), isNull()))
-                    .thenAnswer(call -> load(call.<VirtualComputer.PublishedProgram>getArgument(0).getProgram()));
-            compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of()));
+                            .map(this::publication)));
+            when(computer.loadProgram(any(ProgramLoadTarget.class), isNull()))
+                    .thenAnswer(call -> load(call.<ProgramLoadTarget<?>>getArgument(0).program));
+            compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
             compileAction = onEdt(() -> {
                 CompileAction action = new CompileAction(computer, mock(Dialogs.class), editor, compilerOutput, () -> {});
                 action.setProgramLoaded(() -> {
@@ -755,7 +752,18 @@ public class SourceNavigationTest extends AbstractSwingTest {
         }
 
         CompletableFuture<EmulationController.LoadOutcome> load(CompiledProgram<?> program) {
-            return execution.loadProgram(program, null);
+            return execution.loadProgram(program, () -> {
+                loadedBuild.set(program);
+                bank.set(0);
+            }, null);
+        }
+
+        private <C> VirtualComputer.PublishedProgram publication(CompiledProgram<C> program) {
+            var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
+                @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
+                @Override public boolean preparesExecution() { return true; }
+            });
+            return new VirtualComputer.PublishedProgram(program, List.of(target));
         }
 
         CompiledProgram<?> build() {

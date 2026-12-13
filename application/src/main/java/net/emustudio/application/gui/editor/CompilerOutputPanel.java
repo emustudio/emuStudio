@@ -3,7 +3,8 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.spi.CompilerOutputContext;
+import net.emustudio.application.spi.InlineProgramLoadTarget;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -17,6 +18,8 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.NavigableMap;
@@ -31,32 +34,28 @@ public final class CompilerOutputPanel extends JPanel {
     private final JLabel details;
     private final JTextArea log;
     private final JButton goToSource;
-    private final JButton loadToMemory;
-    private final List<CompilerOutputContext> contributions;
+    private final EmuStudioGui gui;
+    private final JPanel loadButtons;
+    private final JPanel inlineControls;
+    private final Map<ProgramLoadTarget<?>, JButton> buttons = new HashMap<>();
+    private final List<InlineProgramLoadTarget<?>> inlineTargets = new ArrayList<>();
     private final NavigableMap<Integer, Diagnostic> diagnostics = new TreeMap<>();
     private boolean compiling;
     private Path source;
-    private CompiledProgram<?> displayedProgram;
-    private Runnable loadProgram;
     private int firstIssue;
     private int firstError;
 
-    public CompilerOutputPanel(EmuStudioGui gui, Consumer<SourceCodePosition> navigateToSource,
-                               List<CompilerOutputContext> contributions) {
+    public CompilerOutputPanel(EmuStudioGui gui, Consumer<SourceCodePosition> navigateToSource) {
         super(new MigLayout("insets 0, fill, hidemode 3", "[grow]", ""));
-        this.contributions = List.copyOf(contributions);
+        this.gui = gui;
 
         JLabel title = gui.label("Compiler output");
         status = gui.labelBold("");
         details = gui.label("");
         details.setFont(FONT_MONOSPACED);
         goToSource = gui.button("Go to source");
-        loadToMemory = gui.button("Load to memory");
-        loadToMemory.addActionListener(event -> {
-            loadToMemory.setEnabled(false);
-            status.setText("Loading…");
-            loadProgram.run();
-        });
+        loadButtons = gui.panel("insets 0", "", "");
+        inlineControls = gui.panel("insets 0, fillx, hidemode 3", "[grow]", "");
 
         log = gui.textAreaReadOnly(3, 20);
         log.setFont(FONT_MONOSPACED);
@@ -88,22 +87,22 @@ public final class CompilerOutputPanel extends JPanel {
         header.add(title);
         header.add(status, "gapleft 6");
         header.add(goToSource);
-        header.add(loadToMemory);
-        for (CompilerOutputContext contribution : contributions) {
-            header.add(contribution.getHeaderComponent(), "right");
-        }
+        header.add(loadButtons, "right");
         header.add(details, "cell 0 1, span, growx, wmin 0");
         add(header, "growx, wrap");
-        for (CompilerOutputContext contribution : contributions) {
-            add(contribution.getInlineComponent(), "growx, wrap");
-        }
+        add(inlineControls, "growx, wrap, hidemode 3");
         add(gui.scrollPane(log), "grow, push");
         clear();
     }
 
     public void clear() {
         if (compiling) return;
-        contributions.forEach(CompilerOutputContext::clearBuild);
+        inlineTargets.forEach(InlineProgramLoadTarget::clearBuild);
+        inlineTargets.clear();
+        buttons.clear();
+        loadButtons.removeAll();
+        inlineControls.removeAll();
+        inlineControls.setVisible(false);
         source = null;
         diagnostics.clear();
         log.setText("");
@@ -115,12 +114,10 @@ public final class CompilerOutputPanel extends JPanel {
         details.setText("");
         details.setVisible(false);
         details.setToolTipText(null);
-        displayedProgram = null;
-        loadProgram = null;
-        loadToMemory.setVisible(false);
-        loadToMemory.setEnabled(false);
         firstIssue = -1;
         firstError = -1;
+        revalidate();
+        repaint();
     }
 
     public void begin(Path source) {
@@ -166,20 +163,34 @@ public final class CompilerOutputPanel extends JPanel {
         if (firstError < 0) append(new CompilerMessage(CompilerMessage.Type.ERROR, reason, null));
     }
 
-    public void finish(boolean successful, Optional<CompiledProgram<?>> program, Runnable load) {
+    public void finish(boolean successful, Optional<CompiledProgram<?>> program, List<ProgramLoadTarget<?>> targets,
+                       Consumer<ProgramLoadTarget<?>> load) {
         compiling = false;
         status.setText(successful ? "Compiled" : "Compilation failed");
         program.ifPresent(this::showProgram);
-        if (successful) program.ifPresent(build -> contributions.forEach(context -> context.showBuild(source, candidate -> candidate == build)));
-        loadProgram = load;
-        loadToMemory.setVisible(load != null);
-        loadToMemory.setEnabled(load != null);
+        if (successful) targets.forEach(target -> addLoadTarget(target, load));
+        revalidate();
+        repaint();
         int offset = firstError >= 0 ? firstError : firstIssue;
         if (offset >= 0 && !log.hasFocus()) log.setCaretPosition(offset);
     }
 
+    private <C> void addLoadTarget(ProgramLoadTarget<C> target, Consumer<ProgramLoadTarget<?>> load) {
+        JButton button = gui.button("Load to " + target.name);
+        buttons.put(target, button);
+        loadButtons.add(button);
+        button.setEnabled(target.enabled);
+        button.addActionListener(event -> load.accept(target));
+        if (target.program != null && target.listener instanceof InlineProgramLoadTarget<?>) {
+            InlineProgramLoadTarget<C> inline = (InlineProgramLoadTarget<C>) target.listener;
+            inlineTargets.add(inline);
+            inlineControls.add(inline.getInlineComponent(), "growx, wrap");
+            inlineControls.setVisible(true);
+            inline.showBuild(source, target.program, button::setEnabled);
+        }
+    }
+
     private void showProgram(CompiledProgram<?> program) {
-        displayedProgram = program;
         var artifacts = program.getArtifacts();
         String entry = program.getEntryPoint().isPresent()
                 ? String.format("Entry point 0x%04X", program.getEntryPoint().getAsInt()) : "No entry point";
@@ -201,14 +212,20 @@ public final class CompilerOutputPanel extends JPanel {
         return artifact.getPath() + " (" + artifact.getFormat().getDescription() + ")";
     }
 
-    public void loadFinished(CompiledProgram<?> program, boolean sourceUnavailable, String error) {
-        if (displayedProgram != program) return;
-        loadToMemory.setEnabled(true);
+    public void loading(ProgramLoadTarget<?> target) {
+        buttons.get(target).setEnabled(false);
+        status.setText("Loading…");
+    }
+
+    public void loadFinished(ProgramLoadTarget<?> target, boolean sourceUnavailable, String error) {
+        JButton button = buttons.get(target);
+        if (button == null) return;
+        button.setEnabled(true);
         if (error != null) {
             status.setText("Load failed");
-            log.append("Could not load to memory. " + error + "\n");
+            log.append("Could not load to " + target.name + ". " + error + "\n");
         } else {
-            status.setText("Loaded to memory");
+            status.setText("Loaded to " + target.name);
             if (sourceUnavailable) {
                 log.append("Source stepping is unavailable. You can still step by instruction.\n");
             }

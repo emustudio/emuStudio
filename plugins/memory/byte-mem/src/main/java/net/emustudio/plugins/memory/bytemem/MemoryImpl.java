@@ -104,6 +104,11 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
         }
         programListener = new CompilerContext.CompiledProgramListener<>() {
             @Override
+            public boolean preparesExecution() {
+                return true;
+            }
+
+            @Override
             public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
                 return true;
             }
@@ -114,7 +119,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             }
         };
         compiler = connectedCompiler;
-        compiler.addCompiledProgramListener(programListener);
+        compiler.addCompiledProgramListener("memory", programListener);
     }
 
     private MemoryContext<?> findLoadDestination(ContextPool pool) {

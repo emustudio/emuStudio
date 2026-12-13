@@ -8,7 +8,9 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.spi.CompilerOutputContext;
+import net.emustudio.application.spi.InlineProgramLoadTarget;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -45,7 +47,6 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -71,7 +72,7 @@ public class CompileActionTest {
         dialogs = mock(Dialogs.class);
         editor = mock(Editor.class);
         compiler = mock(Compiler.class);
-        compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of()));
+        compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
         titleUpdates = new AtomicInteger();
 
         when(computer.getCompiler()).thenReturn(Optional.of(compiler));
@@ -141,10 +142,11 @@ public class CompileActionTest {
         Path export = folder.newFile("tape.tap").toPath();
         CompiledProgram<?> snapshot = program(0x03E8, List.of(new Artifact(output, HEX),
                 new Artifact(export, new FileType("Spectrum tape", "tap"))));
-        VirtualComputer.PublishedProgram publication = new VirtualComputer.PublishedProgram(snapshot, true);
+        var target = memoryTarget(snapshot);
+        var publication = new VirtualComputer.PublishedProgram(snapshot, List.of(target));
         publishedBuild.set(publication);
         CompletableFuture<EmulationController.LoadOutcome> firstLoad = new CompletableFuture<>();
-        when(computer.loadProgram(same(publication), isNull())).thenReturn(firstLoad)
+        when(computer.loadProgram(same(target), isNull())).thenReturn(firstLoad)
                 .thenReturn(CompletableFuture.completedFuture(EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE));
         CompileAction action = newAction();
         AtomicInteger completedLoads = new AtomicInteger();
@@ -159,7 +161,7 @@ public class CompileActionTest {
         assertEquals(EmuStudioGui.FONT_MONOSPACED,
                 onEdt(() -> components(compilerOutput, JTextArea.class).get(0).getFont()));
         assertTrue(loadIsAvailable());
-        verify(computer, never()).loadProgram(any(), any());
+        verify(computer, never()).loadProgram(any(ProgramLoadTarget.class), any());
 
         Files.delete(output);
         Files.writeString(export, "changed");
@@ -180,14 +182,14 @@ public class CompileActionTest {
         assertTrue(labels().contains("Loaded to memory"));
         assertTrue(outputText().contains("You can still step by instruction."));
         assertEquals(1, completedLoads.get());
-        verify(computer, times(2)).loadProgram(same(publication), isNull());
+        verify(computer, times(2)).loadProgram(same(target), isNull());
     }
 
     @Test
     public void startingAnotherBuildWithdrawsThePreviousLoadAction() throws Exception {
         CompiledProgram<?> snapshot = program(0x0200, List.of());
         CountDownLatch finishRebuild = new CountDownLatch(1);
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, true));
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, List.of(memoryTarget(snapshot))));
         doNothing().doAnswer(call -> {
             assertTrue(finishRebuild.await(5, TimeUnit.SECONDS));
             throw new CompileException(SourceCodePosition.of(1, 0, SOURCE.toString()), "Build failed");
@@ -217,47 +219,50 @@ public class CompileActionTest {
     }
 
     @Test
-    public void compilerOutputContributionCanMatchOnlyTheDisplayedBuildAndClearsOnFailedRebuild() throws Exception {
-        CompiledProgram<?> displayed = program(0x0100, List.of());
-        CompiledProgram<?> otherBuild = program(0x0100, List.of());
-        CompilerOutputContext contribution = mock(CompilerOutputContext.class);
-        compilerOutput = onEdt(() -> {
-            JButton offer = new JButton("Load to 88-DCDD");
-            JPanel row = new JPanel();
-            when(contribution.getHeaderComponent()).thenReturn(offer);
-            when(contribution.getInlineComponent()).thenReturn(row);
-            doAnswer(call -> {
-                Predicate<CompiledProgram<?>> matches = call.getArgument(1);
-                assertFalse(matches.test(otherBuild));
-                offer.setVisible(matches.test(displayed));
-                row.setVisible(matches.test(displayed));
-                return null;
-            }).when(contribution).showBuild(eq(SOURCE), any());
-            doAnswer(call -> {
-                offer.setVisible(false);
-                row.setVisible(false);
-                return null;
-            }).when(contribution).clearBuild();
-            return new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition, List.of(contribution));
-        });
-        publishedBuild.set(new VirtualComputer.PublishedProgram(displayed, true));
+    public void displaysEachNamedTargetAndInvokesOnlyTheSelectedListener() throws Exception {
+        CompiledProgram<ByteCode> displayed = program(0x0100, List.of());
+        @SuppressWarnings("unchecked")
+        InlineProgramLoadTarget<ByteCode> disk = mock(InlineProgramLoadTarget.class);
+        JPanel row = onEdt(() -> { return new JPanel(); });
+        when(disk.canLoadProgram(displayed)).thenReturn(true);
+        when(disk.getInlineComponent()).thenReturn(row);
+        var unavailable = new ProgramLoadTarget<>("tape", displayed, new CompiledProgramListener<>() {});
+        var diskTarget = new ProgramLoadTarget<>("88-DCDD", displayed, disk);
+        publishedBuild.set(new VirtualComputer.PublishedProgram(displayed,
+                List.of(memoryTarget(displayed), diskTarget, unavailable)));
         CompileAction action = newAction();
+
         compileAndWait(action);
+
         assertTrue(loadIsAvailable());
-        assertTrue(onEdt(() -> contribution.getHeaderComponent().isVisible()));
+        assertTrue(onEdt(() -> targetButton("Load to 88-DCDD").isEnabled()));
+        assertFalse(onEdt(() -> targetButton("Load to tape").isEnabled()));
+        verify(disk).showBuild(eq(SOURCE), same(displayed), any());
+
+        onEdt(() -> targetButton("Load to 88-DCDD").doClick(0));
+
+        verify(disk).loadProgram(same(displayed));
+        verify(computer, never()).loadProgram(any(ProgramLoadTarget.class), any());
 
         doThrow(new IllegalStateException("Build failed")).when(compiler).compile(SOURCE, Optional.empty());
         compileAndWait(action);
 
         assertFalse(loadIsAvailable());
-        assertFalse(onEdt(() -> contribution.getHeaderComponent().isVisible()));
-        assertFalse(onEdt(() -> contribution.getInlineComponent().isVisible()));
+        assertNull(onEdt(row::getParent));
+        verify(disk).clearBuild();
+    }
+
+    private static <C> ProgramLoadTarget<C> memoryTarget(CompiledProgram<C> program) {
+        return new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<>() {
+            @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
+            @Override public boolean preparesExecution() { return true; }
+        });
     }
 
     @Test
     public void successfulBuildDoesNotOfferLoadWithoutCompatibleMemory() throws Exception {
         CompiledProgram<?> snapshot = program(0, List.of());
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, false));
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, List.of()));
         CompileAction action = newAction();
 
         compileAndWait(action);
@@ -348,18 +353,23 @@ public class CompileActionTest {
         };
     }
 
-    private static CompiledProgram<?> program(int entryPoint, List<Artifact> artifacts) {
+    private static CompiledProgram<ByteCode> program(int entryPoint, List<Artifact> artifacts) {
         return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
                 List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, artifacts);
     }
 
     private JButton loadButton() {
+        return targetButton("Load to memory");
+    }
+
+    private JButton targetButton(String name) {
         return components(compilerOutput, JButton.class).stream()
-                .filter(button -> "Load to memory".equals(button.getText())).findFirst().orElseThrow();
+                .filter(button -> name.equals(button.getText())).findFirst().orElseThrow();
     }
 
     private boolean loadIsAvailable() throws Exception {
-        return onEdt(() -> loadButton().isVisible() && loadButton().isEnabled());
+        return onEdt(() -> components(compilerOutput, JButton.class).stream()
+                .anyMatch(button -> "Load to memory".equals(button.getText()) && button.isEnabled()));
     }
 
     private List<String> labels() throws Exception {

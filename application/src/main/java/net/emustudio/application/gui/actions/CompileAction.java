@@ -6,6 +6,8 @@ import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
+import net.emustudio.application.spi.InlineProgramLoadTarget;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -16,6 +18,7 @@ import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
@@ -82,19 +85,27 @@ public class CompileAction extends AbstractAction {
         }).whenComplete((compiled, failure) -> SwingUtilities.invokeLater(() -> {
             if (failure != null) compilerOutput.appendFailure(messageOf(failure));
             Optional<VirtualComputer.PublishedProgram> publication = failure == null ? compiled : Optional.empty();
-            Optional<CompiledProgram<?>> program = publication.map(VirtualComputer.PublishedProgram::getProgram);
-            Runnable load = publication.filter(VirtualComputer.PublishedProgram::isLoadable)
-                    .map(snapshot -> (Runnable) () -> load(snapshot)).orElse(null);
-            compilerOutput.finish(failure == null, program, load);
+            Optional<CompiledProgram<?>> program = publication.flatMap(VirtualComputer.PublishedProgram::getProgram);
+            compilerOutput.finish(failure == null, program,
+                    publication.map(VirtualComputer.PublishedProgram::getTargets).orElseGet(List::of), this::load);
             setEnabled(true);
         }));
     }
 
-    private void load(VirtualComputer.PublishedProgram publication) {
-        computer.loadProgram(publication, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
+    private void load(ProgramLoadTarget<?> target) {
+        if (target.listener instanceof InlineProgramLoadTarget<?>) {
+            try {
+                target.load();
+            } catch (RuntimeException failure) {
+                compilerOutput.loadFinished(target, false, messageOf(failure));
+            }
+            return;
+        }
+        compilerOutput.loading(target);
+        computer.loadProgram(target, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
             boolean sourceUnavailable = outcome == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
-            compilerOutput.loadFinished(publication.getProgram(), sourceUnavailable, failure == null ? null : messageOf(failure));
-            if (failure == null) programLoaded.run();
+            compilerOutput.loadFinished(target, sourceUnavailable, failure == null ? null : messageOf(failure));
+            if (failure == null && target.preparesExecution()) programLoaded.run();
         }));
     }
 
