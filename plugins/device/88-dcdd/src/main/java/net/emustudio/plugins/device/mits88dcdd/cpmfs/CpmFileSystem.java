@@ -174,11 +174,21 @@ public class CpmFileSystem {
     private static boolean validDirectoryEntry(ByteBuffer entry) {
         int status = CpmEntry.getStatus(entry) & 0xFF;
         if (status > MAX_USER_NUMBER) return status <= 0x21 || status == STATUS_UNUSED;
-        int first = entry.get(1) & 0x7F;
-        if (first <= ' ' || first == 0x7F) return false;
-        for (int i = 2; i < 12; i++) {
+        for (int i = 1; i < 12; i++) {
             int character = entry.get(i) & 0x7F;
             if (character < ' ' || character == 0x7F) return false;
+        }
+        return (entry.get(1) & 0x7F) != ' ' || isEmptyExtensionOnlyFile(entry);
+    }
+
+    private static boolean isEmptyExtensionOnlyFile(ByteBuffer entry) {
+        // Existing Altair images can contain empty files named .COM, .HEX or .PRN.
+        if ((entry.get(9) & 0x7F) == ' ') return false;
+        for (int i = 2; i < 9; i++) {
+            if ((entry.get(i) & 0x7F) != ' ') return false;
+        }
+        for (int i = 12; i < ENTRY_SIZE; i++) {
+            if (entry.get(i) != 0) return false;
         }
         return true;
     }

@@ -25,6 +25,7 @@ import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
+import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.file.StandardOpenOption.READ;
 import static java.nio.file.StandardOpenOption.WRITE;
 import static org.easymock.EasyMock.*;
@@ -165,6 +166,26 @@ public class CpmDiskFilesTest {
         assertEquals("Pause CPU first", CpmDiskFiles.errorMessage(saveFailure));
         assertEquals("Pause CPU first", CpmDiskFiles.errorMessage(deleteFailure));
         assertArrayEquals(before, Files.readAllBytes(image));
+    }
+
+    @Test
+    public void extensionOnlyEmptyFileDoesNotPreventSavingToTheDisk() throws IOException {
+        Path image = newImage("extension-only.dsk", CPM_2);
+        CpmFormat format = format(CPM_2);
+        try (DriveIO disk = new DriveIO(image, format, READ, WRITE)) {
+            Position directory = format.blockToPosition(0);
+            ByteBuffer record = disk.readRecord(directory);
+            byte[] emptyFile = new byte[32];
+            byte[] name = "        COM".getBytes(US_ASCII);
+            System.arraycopy(name, 0, emptyFile, 1, name.length);
+            record.put(emptyFile).rewind();
+            disk.writeRecord(directory, record);
+        }
+        Target target = mount(0, image, CPM_2, false);
+
+        assertEquals(List.of(target), files.writableTargets());
+        files.save(target, "HELLO.COM", new byte[]{1}).join();
+        assertEquals(List.of(new FileEntry(0, ".COM"), new FileEntry(0, "HELLO.COM")), files.list(target));
     }
 
     @Test
