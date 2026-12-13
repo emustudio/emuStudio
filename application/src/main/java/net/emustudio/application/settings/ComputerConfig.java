@@ -165,11 +165,9 @@ public class ComputerConfig implements Closeable {
     public List<PluginConnection> getConnections() {
         Optional<List<Config>> rawConnections = config.getOptional("connections");
 
-        List<PluginConnection> connections = rawConnections
+        return rawConnections
                 .map(entries -> entries.stream().map(PluginConnection::new).collect(toList()))
                 .orElse(Collections.emptyList());
-        CompilerConnectionMigration.migrate(this, connections);
-        return connections;
     }
 
     public void setConnections(List<PluginConnection> connections) {
