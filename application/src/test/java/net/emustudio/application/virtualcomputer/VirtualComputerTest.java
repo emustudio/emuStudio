@@ -28,7 +28,6 @@ import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
@@ -591,7 +590,7 @@ public class VirtualComputerTest {
             computer.initialize(contexts);
             VirtualComputer.PublishedProgram build = computer.compileAsync(() -> compiler.build(() -> {
                 compiler.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
-                        Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of()));
+                        Map.of(), List.of()));
                 compiler.publish(compilerOutput, original);
             })).get(2, TimeUnit.SECONDS).orElseThrow();
             assertSame(original, build.getProgram().orElseThrow());
@@ -630,7 +629,7 @@ public class VirtualComputerTest {
 
     private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
         return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of(), Map.of(), List.of());
     }
 
     private static final class PublishingCompiler extends AbstractCompiler {

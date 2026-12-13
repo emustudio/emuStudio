@@ -67,7 +67,6 @@ public class CompilerTest extends AbstractCompilerTest {
         MemoryAnnotations.Entry jump = reverse.getSourceMappings().stream()
                 .filter(entry -> entry.start == 4).findFirst().orElseThrow();
         assertEquals(SourceCodePosition.of(13, 2, source.toString()), jump.source);
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, reverse.getSourcePositionColumnUnit());
 
         compile("HALT");
 

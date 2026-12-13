@@ -55,7 +55,7 @@ public class AutomationTest {
 
     private final Runnable writeMemory = mock(Runnable.class);
     private final CompiledProgram<ByteCode> program = new CompiledProgram<>(new ByteCode(0x10, new byte[]{0x76}),
-            OptionalInt.empty(), List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+            OptionalInt.empty(), List.of(), Map.of(), List.of());
     private Compiler compiler;
     private CPU cpu;
     private Dialogs dialogs;

@@ -350,14 +350,12 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void compilerDiagnosticUsesCompilerColumnUnits() {
-        Compiler compiler = mock(Compiler.class);
-        when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
-        REditor editor = createEditor(mock(Dialogs.class), compiler);
+    public void navigationConvertsCodePointColumnsToCaretOffsets() {
+        REditor editor = createEditor(mock(Dialogs.class), null);
         TextEditorPane textPane = textPane(editor);
         runOnEdt(() -> {
             textPane.setText("a😀b");
-            editor.setCompilerPosition(SourceCodePosition.of(1, 2, "test.asm"));
+            editor.setPosition(SourceCodePosition.of(1, 2, "test.asm"));
         });
         assertEquals(3, onEdt(textPane::getCaretPosition).intValue());
     }

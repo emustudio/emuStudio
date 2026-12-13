@@ -13,7 +13,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
@@ -393,7 +392,7 @@ public class MemoryImplTest {
 
     private static CompiledProgram<ByteCode> programAt(int address, byte value) {
         return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of(), Map.of(), List.of());
     }
 
     private static final class CompilerBuilds extends AbstractCompiler {

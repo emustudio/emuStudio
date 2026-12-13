@@ -7,8 +7,8 @@ permissions:
 on: [ push ]
 
 env:
-  # Use emuLib #170 until its compiler publication lifecycle reaches the published snapshot.
-  EMULIB_CI_REF: 8836440e63bd242a30534448c33a9b8448baf947
+  # Use emuLib #171 until its source-position API reaches the published snapshot.
+  EMULIB_CI_REF: 899249d3770ce391f03758c9cde17abf98dd8ce2
 
 jobs:
   build:

@@ -12,7 +12,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.compiler.as8086.ast.Program;
@@ -49,11 +48,6 @@ public class Assembler8086 extends AbstractCompiler {
     }
 
     @Override
-    public ColumnUnit getSourcePositionColumnUnit() {
-        return ColumnUnit.CODE_POINT;
-    }
-
-    @Override
     public LexicalAnalyzer createLexer() {
         As8086Lexer lexer = new As8086Lexer(null);
         lexer.removeErrorListeners();
@@ -83,7 +77,7 @@ public class Assembler8086 extends AbstractCompiler {
                 outputPath, entry.orElse(0)));
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(hex.getCode()), entry, sources.annotations(),
-                    sourceTexts(), getSourcePositionColumnUnit(),
+                    sourceTexts(),
                     List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }

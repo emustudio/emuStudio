@@ -10,7 +10,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Value;
 import net.emustudio.plugins.memory.ram.MemoryContextImpl;
@@ -94,7 +93,7 @@ public class RamMemoryContextTest {
         var payload = new RamProgram(Map.of(0, instruction), Map.of(0, "START"),
                 List.of(new Value(42), new Value("data", false)));
         var program = new CompiledProgram<>(payload, OptionalInt.empty(), List.of(), Map.of(),
-                SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of());
 
         try {
             memory.initialize();

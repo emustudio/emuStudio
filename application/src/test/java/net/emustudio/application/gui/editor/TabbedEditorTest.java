@@ -239,15 +239,17 @@ public class TabbedEditorTest extends AbstractSwingTest {
     @Test
     public void synchronizingPositionOpensMappedSourceInItsOwnTab() throws Exception {
         Path first = source("a.asm", "nop\nhlt\n");
-        Path mapped = source("b.asm", "nop\nret\n");
+        Path mapped = source("b.asm", "nop\na😀ret\n");
         TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class), null, List.of(first)));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
+        SourceCodePosition position = SourceCodePosition.of(2, 2, mapped.toString());
 
-        assertTrue(onEdt(() -> editor.synchronizePosition(SourceCodePosition.of(2, 0, mapped.toString()))));
+        assertTrue(onEdt(() -> editor.synchronizePosition(position)));
 
         assertEquals(2, onEdt(tabs::getTabCount).intValue());
         assertEquals(mapped, onEdt(() -> editor.getCurrentFile().orElseThrow().toPath()));
-        assertEquals(2, onEdt(() -> editor.currentSourcePosition().orElseThrow().line).intValue());
+        assertEquals(7, onEdt(() -> editor.activeEditor().textPane().getCaretPosition()).intValue());
+        assertEquals(position, onEdt(() -> editor.currentSourcePosition().orElseThrow()));
     }
 
     @Test

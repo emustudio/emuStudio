@@ -6,7 +6,6 @@ import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -25,11 +24,6 @@ import java.util.List;
 
 @SuppressWarnings("unused")
 public class AssemblerZ80 extends AssemblerCompiler {
-    @Override
-    public ColumnUnit getSourcePositionColumnUnit() {
-        return ColumnUnit.CODE_POINT;
-    }
-
     private final static List<FileType> SOURCE_FILE_TYPES = List.of(
             new FileType("Assembler source file", "asm"),
             new FileType("Include file", "inc")

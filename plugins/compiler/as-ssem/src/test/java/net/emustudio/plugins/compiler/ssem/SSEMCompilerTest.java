@@ -95,7 +95,6 @@ public class SSEMCompilerTest {
     public void mapsInstructionsAtWordStartAddressesAcrossCompilations() throws Exception {
         Path source = compile("02 start\n01 NUM 5\n02   STP\n03 BNUM 10\n");
 
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
         List<MemoryAnnotations.Entry> mappings = compiledProgram().getSourceMappings();
         assertEquals(1, mappings.size());
         MemoryAnnotations.Entry stop = mappings.get(0);

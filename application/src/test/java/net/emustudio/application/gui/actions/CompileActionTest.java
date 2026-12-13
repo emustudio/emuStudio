@@ -361,7 +361,7 @@ public class CompileActionTest {
 
     private static CompiledProgram<ByteCode> program(int entryPoint, List<Artifact> artifacts) {
         return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, artifacts);
+                List.of(), Map.of(), artifacts);
     }
 
     private JButton loadButton() {

@@ -10,7 +10,6 @@ import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
@@ -53,7 +52,7 @@ public class CompilerSaveContextTest extends AbstractSwingTest {
         Path export = temporary.newFile("hello.hex").toPath();
         ByteCode code = new ByteCode(0x0100, sourceBytes);
         CompiledProgram<ByteCode> build = new CompiledProgram<>(code, OptionalInt.of(0x0100), List.of(), Map.of(),
-                SourceCodePosition.ColumnUnit.UNKNOWN, List.of(new Artifact(export, new FileType("Intel HEX", "hex"))));
+                List.of(new Artifact(export, new FileType("Intel HEX", "hex"))));
         sourceBytes[0] = 0;
         Files.delete(export);
 
@@ -124,6 +123,6 @@ public class CompilerSaveContextTest extends AbstractSwingTest {
 
     private static CompiledProgram<ByteCode> build(ByteCode code, int entryPoint) {
         return new CompiledProgram<>(code, OptionalInt.of(entryPoint), List.of(), Map.of(),
-                SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of());
     }
 }

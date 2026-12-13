@@ -426,7 +426,7 @@ public class DebuggerSessionTest {
 
     private static CompiledProgram<?> byteProgramWithoutEntryPoint() {
         return new CompiledProgram<>(new ByteCode(1, new byte[] {0x07}), OptionalInt.empty(), List.of(),
-                Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                Map.of(), List.of());
     }
 
     @Test

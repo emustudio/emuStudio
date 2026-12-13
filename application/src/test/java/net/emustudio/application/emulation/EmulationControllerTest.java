@@ -6,7 +6,6 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
@@ -543,7 +542,7 @@ public class EmulationControllerTest {
 
     private static CompiledProgram<?> compiledProgramAt(int address) {
         return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of(), Map.of(), List.of());
     }
 
     static EmulationController controller(CPU cpu) {

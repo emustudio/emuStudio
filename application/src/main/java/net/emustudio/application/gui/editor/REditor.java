@@ -213,27 +213,15 @@ public class REditor implements Editor {
 
     @Override
     public void setPosition(SourceCodePosition position) {
-        setPosition(position, false);
-    }
-
-    void setCompilerPosition(SourceCodePosition position) {
-        setPosition(position, compiler != null
-                && compiler.getSourcePositionColumnUnit() == SourceCodePosition.ColumnUnit.CODE_POINT);
-    }
-
-    private void setPosition(SourceCodePosition position, boolean codePointColumn) {
         if (position.line >= 0) {
             try {
                 int line = Math.max(0, position.line - 1);
                 int start = textPane.getLineStartOffset(line);
                 int end = textPane.getLineEndOffset(line);
                 if (line + 1 < textPane.getLineCount()) end--;
-                int column = Math.max(0, position.column);
-                if (codePointColumn) {
-                    String text = textPane.getText(start, end - start);
-                    column = text.offsetByCodePoints(0, Math.min(column, text.codePointCount(0, text.length())));
-                }
-                textPane.setCaretPosition(start + Math.min(column, end - start));
+                String text = textPane.getText(start, end - start);
+                int column = Math.min(Math.max(0, position.column), text.codePointCount(0, text.length()));
+                textPane.setCaretPosition(start + text.offsetByCodePoints(0, column));
             } catch (BadLocationException ignored) {
             }
         }

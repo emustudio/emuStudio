@@ -643,7 +643,6 @@ public class SourceNavigationTest extends AbstractSwingTest {
             });
             when(cpu.getDecoder()).thenReturn(decoder);
             LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
-            when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
             when(compiler.createLexer()).thenReturn(lexer);
             java.util.List<Token> tokens = new java.util.ArrayList<>();
             for (String name : List.of("first:", "second:", "third:")) {
@@ -777,7 +776,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         CompiledProgram<?> build(Map<Path, String> sourceTexts, List<MemoryAnnotations.Entry> mappings) {
             return new CompiledProgram<>(new ByteCode(0, new byte[5]), OptionalInt.of(0), mappings,
-                    sourceTexts, SourceCodePosition.ColumnUnit.CODE_POINT,
+                    sourceTexts,
                     List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
         }
 

@@ -2,7 +2,6 @@
 SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -30,15 +29,13 @@ public final class SourceAddressMap {
     private final long memoryImageRevision;
     private final Map<Path, Source> sources = new LinkedHashMap<>();
     private final List<String> diagnostics = new ArrayList<>();
-    private final SourceCodePosition.ColumnUnit columnUnit;
     private volatile Projection cachedProjection;
 
     private SourceAddressMap(MemoryContext<?> memory, DebuggerSession session,
-                             MemoryAnnotations annotations, SourceCodePosition.ColumnUnit columnUnit) {
+                             MemoryAnnotations annotations) {
         this.memory = memory;
         this.session = session;
         this.annotations = annotations;
-        this.columnUnit = columnUnit;
         addressSpaceSize = session == null ? 0 : session.addressSpaceSize();
         memoryImageRevision = session == null ? 0 : session.memoryImageRevision();
         revision = annotations == null ? 0 : annotations.revision();
@@ -49,20 +46,13 @@ public final class SourceAddressMap {
     /** Unsupported compiler positions are excluded from bindings, with their reason retained here. */
     public List<String> diagnostics() { return List.copyOf(diagnostics); }
 
-    public static SourceAddressMap capture(Compiler compiler, MemoryContext<?> memory, SourceInputs inputs,
-                                           DebuggerSession session, MemoryAnnotations annotations) throws IOException {
-        SourceCodePosition.ColumnUnit unit = compiler == null ? null : compiler.getSourcePositionColumnUnit();
-        return capture(memory, inputs, session, unit == null ? SourceCodePosition.ColumnUnit.UNKNOWN : unit, annotations);
-    }
-
     /** Capture source inputs, then validate the current compiler mappings. */
-    static SourceAddressMap capture(MemoryContext<?> memory, SourceInputs inputs, DebuggerSession session,
-                                    SourceCodePosition.ColumnUnit columnUnit, MemoryAnnotations annotations) throws IOException {
-        Objects.requireNonNull(columnUnit);
+    public static SourceAddressMap capture(MemoryContext<?> memory, SourceInputs inputs, DebuggerSession session,
+                                           MemoryAnnotations annotations) throws IOException {
         if (memory != null && session == null)
             throw new IllegalArgumentException("Source capture with memory requires its debugger session");
         long programRevision = session == null ? 0 : session.programRevision();
-        SourceAddressMap result = new SourceAddressMap(memory, session, annotations, columnUnit);
+        SourceAddressMap result = new SourceAddressMap(memory, session, annotations);
         long annotationRevision = annotations == null ? 0 : annotations.revision();
         for (SourceText input : inputs.files().values()) {
             // Stamp before reading, so a write racing this check always changes the stamp.
@@ -85,12 +75,6 @@ public final class SourceAddressMap {
             return projection;
         }
         List<MemoryAnnotations.Entry> mapped = sourceAnnotations(strict);
-        if (!mapped.isEmpty() && columnUnit == SourceCodePosition.ColumnUnit.UNKNOWN) {
-            if (strict) diagnostics.add("Compiler does not declare a source column convention; mappings excluded. "
-                    + "Declare getSourcePositionColumnUnit() as UTF16 or CODE_POINT (line 1, column 0).");
-            collectSymbols(projection);
-            return projection;
-        }
         mapped.sort(SOURCE_ORDER);
         for (MemoryAnnotations.Entry annotation : mapped) {
             addMapping(projection, annotation, strict);
@@ -117,7 +101,7 @@ public final class SourceAddressMap {
         SourceCodePosition position = annotation.source;
         Source source = sources.get(SourceInputs.normalize(Path.of(position.fileName)));
         if (source == null) return;
-        int offset = source.text.compilerOffset(position, columnUnit);
+        int offset = source.text.textOffset(position);
         if (address < 0 || address >= addressSpaceSize || offset < 0) {
             if (strict) diagnostics.add("Unsupported source mapping " + position + " at cell " + address
                     + ": address or source coordinate is outside captured content (EOF has no extent)");
@@ -142,7 +126,7 @@ public final class SourceAddressMap {
 
     public Optional<Location> addressOf(SourceCodePosition position) {
         Source source = sources.get(SourceInputs.normalize(Path.of(position.fileName)));
-        if (source == null || source.text.editorOffset(position) < 0 || !sameLayout() || !inputsUnchanged()) return Optional.empty();
+        if (source == null || source.text.textOffset(position) < 0 || !sameLayout() || !inputsUnchanged()) return Optional.empty();
         for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
             long annotationRevision = annotations.revision();
             long currentMemoryRevision = session.memoryRevision();

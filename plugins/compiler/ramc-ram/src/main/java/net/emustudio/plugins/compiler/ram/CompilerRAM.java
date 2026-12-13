@@ -7,7 +7,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -72,14 +71,9 @@ public class CompilerRAM extends AbstractCompiler {
 
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(payload, OptionalInt.empty(), program.sourceAnnotations(pluginID),
-                    sourceTexts(), getSourcePositionColumnUnit(),
+                    sourceTexts(),
                     List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-    }
-
-    @Override
-    public ColumnUnit getSourcePositionColumnUnit() {
-        return ColumnUnit.CODE_POINT;
     }
 
     @Override
