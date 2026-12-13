@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.TestCompilation;
+
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import net.emustudio.application.emulation.EmulationController;
@@ -687,9 +689,8 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }));
             navigation = onEdt(() -> new SourceNavigation(session, editor, debugger));
             showInFrame(debugger);
-            VirtualComputer computer = mock(VirtualComputer.class);
-            when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-            when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+            VirtualComputer computer = TestCompilation.computerWithCompiler(compiler);
+            when(computer.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
                     .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
                             .map(this::publication)));
             when(computer.loadProgram(any(ProgramLoadTarget.class), isNull()))

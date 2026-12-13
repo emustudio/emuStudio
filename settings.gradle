@@ -43,7 +43,6 @@ if (providers.gradleProperty('cpuTestSuitePath').isPresent()) {
 }
 
 include ':application'
-include ':program-images'
 
 include ':plugins:compiler:as-8080'
 include ':plugins:compiler:as-8086'

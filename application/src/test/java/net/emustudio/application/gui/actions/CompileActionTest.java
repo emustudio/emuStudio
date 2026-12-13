@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.actions;
 
+import net.emustudio.application.TestCompilation;
+
 import net.emustudio.application.TestCpu;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
@@ -67,15 +69,14 @@ public class CompileActionTest {
 
     @Before
     public void setUp() throws Exception {
-        computer = mock(VirtualComputer.class);
         dialogs = mock(Dialogs.class);
         editor = mock(Editor.class);
         compiler = mock(Compiler.class);
+        computer = TestCompilation.computerWithCompiler(compiler);
         compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
         titleUpdates = new AtomicInteger();
 
-        when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-        when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+        when(computer.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
                 .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))));
         when(editor.saveFile()).thenReturn(true);
         when(editor.getCurrentFile()).thenReturn(Optional.of(SOURCE.toFile()));
@@ -101,11 +102,11 @@ public class CompileActionTest {
             return null;
         }).when(compiler).addCompilerListener(any());
         doAnswer(call -> {
-            CompletableFuture<Void> compiled = CompletableFuture.runAsync(call.getArgument(0));
+            var compiled = TestCompilation.compile(call);
             // Queue diagnostics while the EDT is still attaching the completion callback.
             compiled.handle((program, failure) -> null).get(5, TimeUnit.SECONDS);
-            return compiled.thenApply(ignored -> Optional.empty());
-        }).when(computer).compileAsync(any());
+            return compiled;
+        }).when(computer).compileAsync(any(), any(), any());
         doAnswer(call -> {
             listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "First error", position));
             listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "Second error",

@@ -73,15 +73,8 @@ public class CompileAction extends AbstractAction {
         Optional<Path> output = Optional.ofNullable(outputFileType).map(type -> compiler.outputPath(source, type));
         compilerOutput.begin(source);
         setEnabled(false);
-        computer.compileAsync(() -> {
-            CompilerListener listener = message -> runOnEdt(() -> compilerOutput.append(message));
-            compiler.addCompilerListener(listener);
-            try {
-                compiler.compile(source, output);
-            } finally {
-                compiler.removeCompilerListener(listener);
-            }
-        }).whenComplete((compiled, failure) -> SwingUtilities.invokeLater(() -> {
+        CompilerListener listener = message -> runOnEdt(() -> compilerOutput.append(message));
+        computer.compileAsync(source, output, listener).whenComplete((compiled, failure) -> SwingUtilities.invokeLater(() -> {
             if (failure != null) compilerOutput.appendFailure(messageOf(failure));
             Optional<VirtualComputer.PublishedProgram> publication = failure == null ? compiled : Optional.empty();
             Optional<CompiledProgram<?>> program = publication.flatMap(VirtualComputer.PublishedProgram::getProgram);

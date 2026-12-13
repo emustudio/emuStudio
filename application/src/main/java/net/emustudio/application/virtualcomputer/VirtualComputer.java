@@ -22,6 +22,7 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
@@ -36,6 +37,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -270,13 +272,20 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     /** Runs a compiler operation independently of the CPU and keeps the compiler alive until completion. */
-    public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
+    public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(
+            Path source, Optional<Path> output, CompilerListener listener) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
         CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
             Map<CompilerContext<?>, CompiledProgram<?>> previousPrograms = new IdentityHashMap<>();
             compilerContexts.forEach(context -> context.getCompiledProgram()
                     .ifPresent(program -> previousPrograms.put(context, program)));
-            compilation.run();
+            Compiler compiler = getCompiler().orElseThrow();
+            compiler.addCompilerListener(listener);
+            try {
+                compiler.compile(source, output);
+            } finally {
+                compiler.removeCompilerListener(listener);
+            }
 
             List<CompiledProgram<?>> publications = new ArrayList<>();
             List<ProgramLoadTarget<?>> targets = new ArrayList<>();

@@ -3,14 +3,13 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import org.fife.rsta.ui.search.SearchListener;
 
 import java.awt.*;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Optional;
 
-public interface Editor extends SearchListener {
+public interface Editor {
     int MIN_FONT_ZOOM = 30;
     int MAX_FONT_ZOOM = 350;
 
@@ -27,11 +26,7 @@ public interface Editor extends SearchListener {
     boolean isDirty();
 
 
-    Optional<Boolean> findNext();
-
-    Optional<Boolean> findPrevious();
-
-    void clearMarkedOccurences();
+    String getSelectedText();
 
 
     Component getView();

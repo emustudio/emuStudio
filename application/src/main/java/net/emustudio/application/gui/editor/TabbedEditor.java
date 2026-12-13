@@ -7,7 +7,6 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.application.ui.Dialogs;
-import org.fife.rsta.ui.search.SearchEvent;
 
 import javax.swing.*;
 import javax.swing.event.MenuEvent;
@@ -275,21 +274,14 @@ public class TabbedEditor implements Editor {
         return activeEditor().isDirty();
     }
 
-    @Override
     public Optional<Boolean> findNext() {
         if (searchBar != null && !searchBar.find.getText().isEmpty()) return Optional.of(searchBar.next(true));
-        return activeEditor().findNext();
+        return Optional.empty();
     }
 
-    @Override
     public Optional<Boolean> findPrevious() {
         if (searchBar != null && !searchBar.find.getText().isEmpty()) return Optional.of(searchBar.next(false));
-        return activeEditor().findPrevious();
-    }
-
-    @Override
-    public void clearMarkedOccurences() {
-        activeEditor().clearMarkedOccurences();
+        return Optional.empty();
     }
 
     @Override
@@ -331,11 +323,6 @@ public class TabbedEditor implements Editor {
     @Override
     public Optional<File> getCurrentFile() {
         return activeEditor().getCurrentFile();
-    }
-
-    @Override
-    public void searchEvent(SearchEvent event) {
-        activeEditor().searchEvent(event);
     }
 
     @Override

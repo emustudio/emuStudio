@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.TestCompilation;
+
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
@@ -132,9 +134,9 @@ public class AutomationTest {
     public void successfulBuildWithoutCompatibleMemoryDoesNotRunTheCpu() throws Exception {
         stubCompilation(CompilerMessage.Type.INFO, "Compiled");
         VirtualComputer computer = mockComputer(compiler, cpu);
-        doAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+        doAnswer(call -> TestCompilation.compile(call)
                 .thenApply(ignored -> Optional.of(new VirtualComputer.PublishedProgram(program, List.of()))))
-                .when(computer).compileAsync(any());
+                .when(computer).compileAsync(any(), any(), any());
         Automation automation = new Automation(computer, input, NO_GUI_SETTINGS, dialogs, 200, null);
 
         automation.run();
@@ -369,17 +371,16 @@ public class AutomationTest {
     }
 
     private VirtualComputer mockComputer(Compiler compiler, CPU cpu, Memory memory, java.util.List<Device> devices) {
-        VirtualComputer c = mock(VirtualComputer.class);
+        VirtualComputer c = TestCompilation.computerWithCompiler(compiler);
         ComputerConfig config = mock(ComputerConfig.class);
         when(config.getName()).thenReturn("Test computer");
         when(c.getComputerConfig()).thenReturn(config);
-        when(c.getCompiler()).thenReturn(Optional.ofNullable(compiler));
         var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<ByteCode>() {
             @Override public boolean canLoadProgram(CompiledProgram<ByteCode> program) { return true; }
             @Override public void loadProgram(CompiledProgram<ByteCode> program) { writeMemory.run(); }
         }, true);
         var publication = new VirtualComputer.PublishedProgram(program, List.of(target));
-        when(c.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+        when(c.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
                 .thenApply(ignored -> Optional.of(publication)));
         when(c.getCPU()).thenReturn(Optional.ofNullable(cpu));
         when(c.getMemory()).thenReturn(Optional.ofNullable(memory));

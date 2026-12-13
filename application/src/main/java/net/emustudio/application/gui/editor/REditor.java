@@ -9,7 +9,6 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.io.UnicodeWriter;
-import org.fife.rsta.ui.search.SearchEvent;
 import org.fife.ui.rsyntaxtextarea.*;
 import org.fife.ui.rtextarea.*;
 import org.slf4j.Logger;
@@ -20,7 +19,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
-import java.awt.event.KeyAdapter;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseWheelEvent;
@@ -77,7 +75,6 @@ public class REditor implements Editor {
     private Consumer<Path> openFileHandler = path -> {
     };
     private boolean isnew = true;
-    private SearchContext lastSearchedContext;
 
     public REditor(Dialogs dialogs) {
         this(dialogs, null);
@@ -115,14 +112,6 @@ public class REditor implements Editor {
                 KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, CTRL_DOWN_MASK),
                 KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, CTRL_DOWN_MASK));
 
-        textPane.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-                    clearMarkedOccurences();
-                }
-            }
-        });
         includeLinks = new IncludeLinks(textPane, compiler, () -> getCurrentFile().map(File::toPath),
                 path -> openFileHandler.accept(path));
 
@@ -169,11 +158,6 @@ public class REditor implements Editor {
     @Override
     public Component getView() {
         return scrollPane;
-    }
-
-    @Override
-    public void clearMarkedOccurences() {
-        SearchEngine.find(textPane, new SearchContext());
     }
 
     @Override
@@ -354,59 +338,8 @@ public class REditor implements Editor {
     }
 
     @Override
-    public void searchEvent(SearchEvent e) {
-        SearchEvent.Type type = e.getType();
-        SearchContext context = e.getSearchContext();
-        SearchResult result;
-
-        lastSearchedContext = context.clone();
-        switch (type) {
-            case MARK_ALL:
-                SearchEngine.markAll(textPane, context);
-                break;
-            case FIND:
-                result = SearchEngine.find(textPane, context);
-                if (!result.wasFound() || result.isWrapped()) {
-                    UIManager.getLookAndFeel().provideErrorFeedback(textPane);
-                }
-                break;
-            case REPLACE:
-                result = SearchEngine.replace(textPane, context);
-                if (!result.wasFound() || result.isWrapped()) {
-                    UIManager.getLookAndFeel().provideErrorFeedback(textPane);
-                }
-                break;
-            case REPLACE_ALL:
-                result = SearchEngine.replaceAll(textPane, context);
-                dialogs.showInfo(result.getCount() + " occurrences replaced.", "Replace all");
-                break;
-            default:
-                break;
-        }
-    }
-
-
-    @Override
     public String getSelectedText() {
         return textPane.getSelectedText();
-    }
-
-    @Override
-    public Optional<Boolean> findNext() {
-        return Optional.ofNullable(lastSearchedContext).map(context -> {
-            context.setSearchForward(true);
-            context.setMarkAll(false);
-            return SearchEngine.find(textPane, context).wasFound();
-        });
-    }
-
-    @Override
-    public Optional<Boolean> findPrevious() {
-        return Optional.ofNullable(lastSearchedContext).map(context -> {
-            context.setSearchForward(false);
-            context.setMarkAll(false);
-            return SearchEngine.find(textPane, context).wasFound();
-        });
     }
 
     private Path getCurrentBaseDirectory() {

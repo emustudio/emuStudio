@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.actions.editor;
 
-import org.fife.rsta.ui.search.FindDialog;
-import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
@@ -14,13 +12,11 @@ import java.util.Objects;
 import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
 
 public class ReplaceAction extends AbstractAction {
-    private final FindDialog findDialog;
-    private final ReplaceDialog replaceDialog;
+    private final Runnable showReplace;
 
-    public ReplaceAction(FindDialog findDialog, ReplaceDialog replaceDialog) {
+    public ReplaceAction(Runnable showReplace) {
         super("Replace...", loadIcon("/net/emustudio/application/gui/icons/replace.png"));
-        this.findDialog = Objects.requireNonNull(findDialog);
-        this.replaceDialog = Objects.requireNonNull(replaceDialog);
+        this.showReplace = Objects.requireNonNull(showReplace);
 
         putValue(SHORT_DESCRIPTION, "Find/replace text...");
         putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_R, RTextArea.getDefaultModifier()));
@@ -29,9 +25,6 @@ public class ReplaceAction extends AbstractAction {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        if (findDialog.isVisible()) {
-            findDialog.setVisible(false);
-        }
-        replaceDialog.setVisible(true);
+        showReplace.run();
     }
 }

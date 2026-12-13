@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.actions.editor;
 
-import net.emustudio.application.gui.editor.Editor;
+import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rtextarea.RTextArea;
 
@@ -13,11 +13,11 @@ import java.util.Objects;
 
 public class FindNextAction extends AbstractAction {
 
-    private final Editor editor;
+    private final TabbedEditor editor;
     private final Dialogs dialogs;
     private final Action findAction;
 
-    public FindNextAction(Editor editor, Dialogs dialogs, Action findAction) {
+    public FindNextAction(TabbedEditor editor, Dialogs dialogs, Action findAction) {
         super("Find next");
 
         this.editor = Objects.requireNonNull(editor);

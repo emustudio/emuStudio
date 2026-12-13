@@ -119,7 +119,7 @@ public class Automation implements Runnable {
             Compiler compiler = computer.getCompiler().orElse(null);
             if (!termination.isDone() && inputFile != null) {
                 if (compiler == null) throw new AutomationException("No compiler is configured for the input file.");
-                autoCompile(compiler);
+                autoCompile();
             }
             CPU cpu = computer.getCPU().orElse(null);
             if (!termination.isDone() && cpu != null) {
@@ -259,19 +259,12 @@ public class Automation implements Runnable {
         if (progressListener != null) progressListener.accept(msg, stopEnabled);
     }
 
-    private void autoCompile(Compiler compiler) throws AutomationException {
+    private void autoCompile() throws AutomationException {
         setProgress("Compiling input file: " + inputFile, false);
         VirtualComputer.PublishedProgram program;
         try {
-            program = computer.compileAsync(() -> {
-                CompilerListener reporter = compilationReporter();
-                compiler.addCompilerListener(reporter);
-                try {
-                    compiler.compile(inputFile.toPath(), outputPath);
-                } finally {
-                    compiler.removeCompilerListener(reporter);
-                }
-            }).join().filter(build -> build.getProgram().isPresent())
+            program = computer.compileAsync(inputFile.toPath(), outputPath, compilationReporter())
+                    .join().filter(build -> build.getProgram().isPresent())
                     .orElseThrow(() -> new AutomationException("Compiler did not publish a program."));
         } catch (CompletionException failure) {
             if (failure.getCause() instanceof CompileException) {
