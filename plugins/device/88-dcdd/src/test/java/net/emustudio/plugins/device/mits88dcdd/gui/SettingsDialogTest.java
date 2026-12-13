@@ -24,7 +24,9 @@ import javax.swing.*;
 import java.awt.Window;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -113,6 +115,24 @@ public class SettingsDialogTest extends AbstractSwingTest {
         createImage();
         assertEquals("existing contents", Files.readString(image));
         assertFalse(drives.get(0).isMounted());
+        verify(dialogs);
+    }
+
+    @Test
+    public void formatSelectorShowsAllConfiguredProfiles() {
+        List<String> expected = new ArrayList<>();
+        expected.add("Unspecified");
+        CpmFormat.load(CpmFormat.defaultPath()).forEach(format -> expected.add(format.id));
+        replay(dialogs);
+        openSettings();
+
+        JLabel label = findLabel(window, "CP/M format:");
+        runOnEdt(() -> {
+            JComboBox<?> selector = (JComboBox<?>) label.getLabelFor();
+            List<Object> choices = new ArrayList<>();
+            for (int i = 0; i < selector.getItemCount(); i++) choices.add(selector.getItemAt(i));
+            assertEquals(expected, choices);
+        });
         verify(dialogs);
     }
 

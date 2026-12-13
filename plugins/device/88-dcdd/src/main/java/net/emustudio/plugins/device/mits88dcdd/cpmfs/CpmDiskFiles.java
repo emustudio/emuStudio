@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 
 /** CP/M file operations on images mounted by this controller. */
 public final class CpmDiskFiles {
-    public static final List<String> SUPPORTED_FORMATS = List.of("cpm3-simh", "cpm2-simh");
     private static final Pattern COM_NAME = Pattern.compile("[A-Za-z0-9!#$%&'()@^_`{}~+\\-]{1,8}\\.[cC][oO][mM]");
 
     private final DriveCollection drives;
@@ -106,14 +105,22 @@ public final class CpmDiskFiles {
         });
     }
 
-    private synchronized Optional<CpmFormat> format(MountedImage image) {
-        if (image.format == null || !SUPPORTED_FORMATS.contains(image.format)) return Optional.empty();
+    public List<String> formatIds() {
+        return formats().stream().map(format -> format.id).collect(Collectors.toList());
+    }
+
+    private synchronized List<CpmFormat> formats() {
         if (formats == null) formats = CpmFormat.load(CpmFormat.defaultPath());
-        return formats.stream().filter(format -> format.id.equals(image.format)).findFirst();
+        return formats;
     }
 
     private CpmFormat requireFormat(MountedImage image) throws IOException {
-        return format(image).orElseThrow(() -> new IOException("Select a supported CP/M format for the mounted image"));
+        if (image.format != null) {
+            for (CpmFormat format : formats()) {
+                if (format.id.equals(image.format)) return format;
+            }
+        }
+        throw new IOException("Select a supported CP/M format for the mounted image");
     }
 
     public static String errorMessage(Throwable failure) {

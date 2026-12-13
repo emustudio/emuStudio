@@ -62,7 +62,7 @@ final class CpmFileBrowser {
             status.setText("No mounted image");
             return;
         }
-        if (target.image.format == null || !CpmDiskFiles.SUPPORTED_FORMATS.contains(target.image.format)) {
+        if (target.image.format == null) {
             status.setText("Select a supported CP/M format for " + target);
             return;
         }

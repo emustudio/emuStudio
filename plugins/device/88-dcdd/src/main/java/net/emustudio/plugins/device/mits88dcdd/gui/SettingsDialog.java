@@ -44,6 +44,7 @@ public class SettingsDialog extends DialogBase {
     private final DiskSettings settings;
     private final DriveCollection drives;
     private final CpmFileBrowser fileBrowser;
+    private final List<String> cpmFormatIds;
 
     private final List<DriveSettingsUI> driveSettingsUI = new ArrayList<>();
     private final List<JToggleButton> driveButtons = new ArrayList<>();
@@ -70,6 +71,7 @@ public class SettingsDialog extends DialogBase {
         this.drives = Objects.requireNonNull(drives);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.fileBrowser = new CpmFileBrowser(cpmFiles, gui);
+        this.cpmFormatIds = readCpmFormats(cpmFiles);
 
         readSettings();
 
@@ -161,12 +163,21 @@ public class SettingsDialog extends DialogBase {
         }
     }
 
+    private static List<String> readCpmFormats(CpmDiskFiles files) {
+        try {
+            return files.formatIds();
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error(ex.getMessage(), ex);
+            return List.of();
+        }
+    }
+
     private void updateCpmFormat() {
         Optional<Path> path = selectedImagePath();
         String selected = path.map(settings::getCpmFormat).orElse(UNSPECIFIED_FORMAT);
         List<String> choices = new ArrayList<>();
         choices.add(UNSPECIFIED_FORMAT);
-        choices.addAll(CpmDiskFiles.SUPPORTED_FORMATS);
+        choices.addAll(cpmFormatIds);
         if (!choices.contains(selected)) choices.add(selected);
         updatingFormat = true;
         try {

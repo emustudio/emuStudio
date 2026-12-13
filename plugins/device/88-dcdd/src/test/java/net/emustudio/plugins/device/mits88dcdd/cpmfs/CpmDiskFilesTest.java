@@ -169,6 +169,37 @@ public class CpmDiskFilesTest {
     }
 
     @Test
+    public void configuredFormatsSupportMountedFileOperations() throws IOException {
+        List<CpmFormat> formats = CpmFormat.load(CpmFormat.defaultPath());
+        assertFalse(formats.isEmpty());
+        FileEntry program = new FileEntry(0, "HELLO.COM");
+        for (CpmFormat format : formats) {
+            drives.get(0).setDriveSettings(new DiskSettings.DriveSettings(
+                    format.sectorSize, format.dpb.driveSpt, null, false));
+            Path image = temporary.getRoot().toPath().resolve(format.id + ".dsk");
+            DriveIO.format(image, format);
+            Target mounted = mount(0, image, format.id, false);
+
+            assertEquals(format.id, List.of(mounted), files.writableTargets());
+            files.save(mounted, "HELLO.COM", new byte[]{1, 2, 3}).join();
+            assertEquals(format.id, List.of(program), files.list(mounted));
+            files.delete(mounted, program).join();
+            assertTrue(format.id, files.list(mounted).isEmpty());
+        }
+    }
+
+    @Test
+    public void minidiskFormatRequiresMinidiskDriveGeometry() throws IOException {
+        String minidiskFormat = "cpm2-altair-minidisk-deramp";
+        Path image = newImage("minidisk.dsk", minidiskFormat);
+        Target mounted = mount(0, image, minidiskFormat, false);
+
+        assertTrue(files.writableTargets().isEmpty());
+        IOException failure = assertThrows(IOException.class, () -> files.list(mounted));
+        assertEquals("Drive image does not match the selected CP/M format", failure.getMessage());
+    }
+
+    @Test
     public void extensionOnlyEmptyFileDoesNotPreventSavingToTheDisk() throws IOException {
         Path image = newImage("extension-only.dsk", CPM_2);
         CpmFormat format = format(CPM_2);
