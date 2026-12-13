@@ -533,7 +533,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
 
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("0xFFFF"));
         assertArrayEquals(priorOutput, Files.readAllBytes(output));
-        assertTrue(publishedProgram.isEmpty());
+        assertTrue(compilerContext.getCompiledProgram().isEmpty());
         assertEquals(1, previousBuild.getSourceMappings().get(0).source.line);
     }
 
@@ -570,7 +570,7 @@ public class AssemblerDirectivesTest extends AbstractCompilerTest {
             assertTrue(token.getKey(), tokens.stream().anyMatch(actual ->
                     token.getKey().equals(actual.getText()) && token.getValue() == actual.getType()));
         }
-        assertFalse(tokens.stream().anyMatch(token -> token.getType() == Token.INCLUDE_PATH));
+        assertTrue(compiler.findIncludes(folder.getRoot().toPath().resolve("program.asm"), source).isEmpty());
         failAssembly(folder.newFile().toPath(), lines("repeat 1", "db {#}", "endrep"));
     }
 

@@ -16,7 +16,7 @@ public class Program extends Node {
     }
 
     public Program(String fileName, NameSpace env) {
-        this(new SourceCodePosition(0, 0, fileName), env);
+        this(SourceCodePosition.of(0, 0, fileName), env);
     }
 
     public Program(String fileName) {

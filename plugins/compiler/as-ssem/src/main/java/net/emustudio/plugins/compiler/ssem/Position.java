@@ -8,6 +8,6 @@ import org.antlr.v4.runtime.Token;
 public class Position {
 
     public static SourceCodePosition of(String fileName, Token token) {
-        return new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), fileName);
+        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
     }
 }

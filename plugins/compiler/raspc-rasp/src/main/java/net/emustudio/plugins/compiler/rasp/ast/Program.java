@@ -29,7 +29,7 @@ public class Program {
     public void add(Label label) {
         String labelNorm = ParsingUtils.normalizeId(label.getLabel());
         if (labels.containsKey(labelNorm)) {
-            throw new CompileException(new SourceCodePosition(label.line, label.column, fileName), "Label is already defined!");
+            throw new CompileException(SourceCodePosition.of(label.line, label.column, fileName), "Label is already defined!");
         }
         this.labels.put(labelNorm, label);
     }
@@ -44,7 +44,7 @@ public class Program {
         for (Instruction instruction : instructions) {
             check(instruction);
             int address = instruction.address;
-            SourceCodePosition position = new SourceCodePosition(instruction.line, instruction.column, fileName);
+            SourceCodePosition position = SourceCodePosition.of(instruction.line, instruction.column, fileName);
             Integer operand = instruction.operand;
             if (instruction.id != null) {
                 operand = getLabel(instruction.id)
@@ -79,7 +79,7 @@ public class Program {
     private void check(Instruction instruction) {
         if (nonNegative.contains(instruction.opcode)) {
             if (instruction.operand != null && instruction.operand < 0) {
-                throw new CompileException(new SourceCodePosition(instruction.line, instruction.column, fileName), "Register number cannot be negative");
+                throw new CompileException(SourceCodePosition.of(instruction.line, instruction.column, fileName), "Register number cannot be negative");
             }
         }
     }

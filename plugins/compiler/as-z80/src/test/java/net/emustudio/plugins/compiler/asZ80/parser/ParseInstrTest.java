@@ -21,7 +21,7 @@ import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import static net.emustudio.plugins.compiler.asZ80.Utils.*;
 
 public class ParseInstrTest {
-    private final static SourceCodePosition POSITION = new SourceCodePosition(0, 0, "");
+    private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");
 
 
     @Test

@@ -20,7 +20,7 @@ public class InstrRegExpr extends Node {
     }
 
     public InstrRegExpr(String fileName, Token opcode, Token reg) {
-        this(new SourceCodePosition(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType(), reg.getType());
+        this(SourceCodePosition.of(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType(), reg.getType());
     }
 
     public byte eval() {

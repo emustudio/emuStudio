@@ -198,6 +198,6 @@ public abstract class Node {
     }
 
     public static SourceCodePosition positionFromToken(String fileName, Token token) {
-        return new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), fileName);
+        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
     }
 }

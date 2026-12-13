@@ -85,7 +85,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
     }
 
     static SourceCodePosition position(Token token) {
-        return new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
+        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
     }
 
     static String unquote(String text) {

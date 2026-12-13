@@ -8,7 +8,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.application.ApplicationApi;
@@ -45,7 +44,12 @@ public class CompilerRASP extends AbstractCompiler {
         if (pool == null) {
             compilerContext = null;
         } else {
-            compilerContext = new AbstractCompilerContext<>(RaspProgram.class) {
+            compilerContext = new AbstractCompilerContext<>() {
+                @Override
+                public Class<RaspProgram> getPayloadClass() {
+                    return RaspProgram.class;
+                }
+
                 @Override
                 public String getName() {
                     return "Compiler program";
@@ -87,14 +91,8 @@ public class CompilerRASP extends AbstractCompiler {
                         entry.getKey() + 1, "source", "", entry.getValue()))
                 .collect(Collectors.toList());
         if (compilerContext != null) {
-            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(), getSourcePositionColumnUnit(),
-                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
-    }
-
-    @Override
-    public ColumnUnit getSourcePositionColumnUnit() {
-        return ColumnUnit.CODE_POINT;
     }
 
     @Override

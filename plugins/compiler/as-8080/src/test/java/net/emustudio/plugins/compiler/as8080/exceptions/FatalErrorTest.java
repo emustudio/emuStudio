@@ -11,7 +11,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FatalErrorTest {
-    private static final SourceCodePosition POS = new SourceCodePosition(1, 0, "test.asm");
+    private static final SourceCodePosition POS = SourceCodePosition.of(1, 0, "test.asm");
 
     @Test
     public void testFatalErrorMessage() {

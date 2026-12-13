@@ -248,7 +248,7 @@ public final class DeferredSource {
 
         private SourceStatement(String file, int line, int column, String source) {
             this.kind = Kind.identify(source);
-            this.position = new SourceCodePosition(line, column, file);
+            this.position = SourceCodePosition.of(line, column, file);
             this.source = source;
         }
 

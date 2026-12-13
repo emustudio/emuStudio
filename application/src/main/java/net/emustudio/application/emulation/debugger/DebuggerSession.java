@@ -529,7 +529,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
             SourceCaptureGuard guard = captureSourceGuard();
             SourceInputs inputs = SourceInputs.of(compiler, program.getSourceTexts());
             SourceAddressMap mappings = SourceAddressMap.capture(memory, inputs, memory == null ? null : this,
-                    program.getSourcePositionColumnUnit(), annotationEngine);
+                    annotationEngine);
             applySourceCapture(guard, () -> setSourceMappings(mappings));
             return true;
         } catch (IOException | RuntimeException failure) {

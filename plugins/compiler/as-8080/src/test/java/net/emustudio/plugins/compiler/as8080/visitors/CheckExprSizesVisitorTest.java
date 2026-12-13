@@ -24,7 +24,7 @@ import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static org.junit.Assert.assertTrue;
 
 public class CheckExprSizesVisitorTest {
-    private final static SourceCodePosition POSITION = new SourceCodePosition(0, 0, "");
+    private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");
 
     @Test
     public void testDBoneByte() {

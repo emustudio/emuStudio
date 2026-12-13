@@ -641,14 +641,13 @@ public class SourceNavigationTest extends AbstractSwingTest {
             });
             when(cpu.getDecoder()).thenReturn(decoder);
             LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
-            when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
             when(compiler.createLexer()).thenReturn(lexer);
             java.util.List<Token> tokens = new java.util.ArrayList<>();
             for (String name : List.of("first:", "second:", "third:")) {
                 int start = text.indexOf(name), end = text.indexOf('\n', start);
                 tokens.add(definition(name, start));
                 int opcode = text.indexOf("nop", start);
-                if (opcode >= 0 && opcode < end) tokens.add(new SourceToken(Token.RESERVED, opcode, "nop"));
+                if (opcode >= 0 && opcode < end) tokens.add(new Token(Token.RESERVED, opcode, "nop"));
             }
             when(lexer.analyze(anyString())).thenReturn(tokens);
             session = new DebuggerSession(cpu, "Source navigation CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
@@ -690,12 +689,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
             when(computer.getCompiler()).thenReturn(Optional.of(compiler));
             when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
                     .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
-                            .map(published -> new VirtualComputer.PublishedProgram(published, true))));
-            doAnswer(call -> {
-                loadedBuild.set(call.getArgument(0));
-                bank.set(0);
-                return null;
-            }).when(compiler).loadProgram(any(CompiledProgram.class));
+                            .map(published -> new VirtualComputer.PublishedProgram(published, () -> {}))));
             when(computer.loadProgram(any(VirtualComputer.PublishedProgram.class), isNull()))
                     .thenAnswer(call -> load(call.<VirtualComputer.PublishedProgram>getArgument(0).getProgram()));
             compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
@@ -755,7 +749,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
         }
 
         CompletableFuture<EmulationController.LoadOutcome> load(CompiledProgram<?> program) {
-            return execution.loadProgram(program, null);
+            return execution.loadProgram(program, () -> {
+                loadedBuild.set(program);
+                bank.set(0);
+            }, null);
         }
 
         CompiledProgram<?> build() {
@@ -770,8 +767,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         CompiledProgram<?> build(Map<Path, String> sourceTexts, List<MemoryAnnotations.Entry> mappings) {
             return new CompiledProgram<>(new ByteCode(0, new byte[5]), OptionalInt.of(0), mappings,
-                    sourceTexts, SourceCodePosition.ColumnUnit.CODE_POINT,
-                    List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
+                    sourceTexts, List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
         }
 
         void sourceLine(int line) {
@@ -794,8 +790,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         }
 
         private Token definition(String value, int offset) {
-            return new SourceToken(Token.SYMBOL_DEFINITION, offset, value,
-                    value.substring(0, value.length() - 1), null);
+            return new Token(Token.LABEL, offset, value);
         }
     }
 }

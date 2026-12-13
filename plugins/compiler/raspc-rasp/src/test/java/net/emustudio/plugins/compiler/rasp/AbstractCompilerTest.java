@@ -26,7 +26,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerRASP compiler;
     protected CompilerContext<RaspProgram> compilerContext;
-    protected Optional<CompiledProgram<RaspProgram>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -42,7 +41,6 @@ public abstract class AbstractCompilerTest {
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         replay(applicationApi);
         compiler = new CompilerRASP(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
     }
 
     protected Path compile(String content) throws Exception {
@@ -55,7 +53,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<RaspProgram> latestProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected RaspProgram latestPayload() {

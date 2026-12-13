@@ -8,8 +8,6 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import org.easymock.Capture;
@@ -32,7 +30,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerBrainduck compiler;
     protected CompilerContext<ByteCode> compilerContext;
-    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -46,17 +43,6 @@ public abstract class AbstractCompilerTest {
 
         compiler = new CompilerBrainduck(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
-        compiler.addCompilerListener(new CompilerListener() {
-            @Override
-            public void onStart() {
-                publishedProgram = Optional.empty();
-            }
-
-            @Override
-            public void onMessage(CompilerMessage message) {
-            }
-        });
     }
 
     protected Path compile(String content) throws Exception {
@@ -68,7 +54,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected List<Entry> mappingsAt(int address) {

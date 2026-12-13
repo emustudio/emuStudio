@@ -61,7 +61,7 @@ public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
     public Node visitPseudoIf(PseudoIfContext ctx) {
         Token start = ctx.getStart();
 
-        PseudoIf pseudo = new PseudoIf(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+        PseudoIf pseudo = new PseudoIf(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
         Node expr = exprVisitor().visit(ctx.expr);
         PseudoIfExpression ifExpr = new PseudoIfExpression(expr.position);
         ifExpr.addChild(expr);
@@ -82,7 +82,7 @@ public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
         if (ctx.params != null) {
             for (TerminalNode next : ctx.params.ID_IDENTIFIER()) {
                 Token symbol = next.getSymbol();
-                PseudoMacroParameter parameter = new PseudoMacroParameter(new SourceCodePosition(symbol.getLine(), symbol.getCharPositionInLine(), sourceFileName));
+                PseudoMacroParameter parameter = new PseudoMacroParameter(SourceCodePosition.of(symbol.getLine(), symbol.getCharPositionInLine(), sourceFileName));
                 parameter.addChild(new ExprId(sourceFileName, next.getSymbol()));
                 pseudo.addChild(parameter);
             }
@@ -103,7 +103,7 @@ public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
         if (ctx.args != null) {
             for (RExpressionContext next : ctx.args.rExpression()) {
                 Token start = next.getStart();
-                PseudoMacroArgument argument = new PseudoMacroArgument(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+                PseudoMacroArgument argument = new PseudoMacroArgument(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
                 pseudo.addChild(argument.addChild(exprVisitor().visit(next)));
             }
         }

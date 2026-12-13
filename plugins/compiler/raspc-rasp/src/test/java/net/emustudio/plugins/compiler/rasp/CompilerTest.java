@@ -29,7 +29,6 @@ public class CompilerTest extends AbstractCompilerTest {
         var program = latestProgram();
         Map<Integer, SourceCodePosition> mappings = program.getSourceMappings().stream()
                 .collect(Collectors.toMap(entry -> entry.start, entry -> entry.source));
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, program.getSourcePositionColumnUnit());
         assertProgram(4, 2, HALT);
         assertEquals(Map.of(20, SourceCodePosition.of(4, 4, source.toString()),
                 22, SourceCodePosition.of(8, 2, source.toString())), mappings);

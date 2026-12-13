@@ -114,7 +114,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             }
         };
         compiler = connectedCompiler;
-        compiler.addCompiledProgramListener(programListener);
+        compiler.addCompiledProgramListener("memory", programListener);
     }
 
     private MemoryContext<?> findLoadDestination(ContextPool pool) {

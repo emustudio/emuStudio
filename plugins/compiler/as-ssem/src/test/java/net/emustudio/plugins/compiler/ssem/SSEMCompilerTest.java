@@ -34,7 +34,6 @@ public class SSEMCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     private SSEMCompiler compiler;
     private CompilerContext<ByteCode> compilerContext;
-    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -48,7 +47,6 @@ public class SSEMCompilerTest {
 
         compiler = new SSEMCompiler(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
     }
 
     private Path compile(String content) throws IOException {
@@ -60,7 +58,7 @@ public class SSEMCompilerTest {
     }
 
     private CompiledProgram<ByteCode> compiledProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     private void assertProgram(int... bytes) {
@@ -97,7 +95,6 @@ public class SSEMCompilerTest {
     public void mapsInstructionsAtWordStartAddressesAcrossCompilations() throws Exception {
         Path source = compile("02 start\n01 NUM 5\n02   STP\n03 BNUM 10\n");
 
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
         List<MemoryAnnotations.Entry> mappings = compiledProgram().getSourceMappings();
         assertEquals(1, mappings.size());
         MemoryAnnotations.Entry stop = mappings.get(0);

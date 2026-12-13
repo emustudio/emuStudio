@@ -179,8 +179,6 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         tokenMap[ERROR] = Token.ERROR;
     }
 
-    private boolean includePath;
-
     public LexicalAnalyzerImpl(As8080Lexer lexer) {
         super(lexer, tokenMap, ";");
     }
@@ -193,25 +191,5 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         As8080Parser parser = new As8080Parser(new org.antlr.v4.runtime.CommonTokenStream(editingLexer));
         parser.removeErrorListeners();
         return SourceAnalysis.analyze(parser, tokenMap);
-    }
-
-    @Override
-    public Token next() {
-        Token token = super.next();
-        if (token.getType() == Token.WHITESPACE) return token;
-        if (includePath && token.getType() == Token.LITERAL && token.getText().length() >= 2) {
-            includePath = false;
-            String text = token.getText();
-            return new net.emustudio.emulib.plugin.compiler.SourceToken(Token.INCLUDE_PATH, token.getOffset(), text,
-                    null, text.substring(1, text.length() - 1));
-        }
-        includePath = token.getType() == Token.PREPROCESSOR && token.getText().equalsIgnoreCase("include");
-        return token;
-    }
-
-    @Override
-    public void reset(char[] array, int offset, int length) {
-        includePath = false;
-        super.reset(array, offset, length);
     }
 }

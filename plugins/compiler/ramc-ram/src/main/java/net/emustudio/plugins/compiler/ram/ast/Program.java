@@ -37,7 +37,7 @@ public class Program {
     public void add(Label label) {
         String labelNorm = ParsingUtils.normalizeId(label.getLabel());
         if (labels.containsKey(labelNorm)) {
-            throw new CompileException(new SourceCodePosition(label.line, label.column, fileName), "Label is already defined!");
+            throw new CompileException(SourceCodePosition.of(label.line, label.column, fileName), "Label is already defined!");
         }
         this.labels.put(labelNorm, label);
     }
@@ -62,7 +62,7 @@ public class Program {
                 RamValue operand = instruction.getOperand();
                 if (operand != null && operand.getType() == RamValue.Type.NUMBER && operand.getNumberValue() < 0) {
                     throw new CompileException(
-                            new SourceCodePosition(instruction.line, instruction.column, fileName),
+                            SourceCodePosition.of(instruction.line, instruction.column, fileName),
                             "Register number cannot be negative"
                     );
                 }
@@ -74,7 +74,7 @@ public class Program {
         List<MemoryAnnotations.Entry> annotations = new ArrayList<>(instructions.size());
         for (Instruction instruction : instructions) {
             int address = instruction.getAddress();
-            SourceCodePosition position = new SourceCodePosition(instruction.line, instruction.column, fileName);
+            SourceCodePosition position = SourceCodePosition.of(instruction.line, instruction.column, fileName);
             annotations.add(new MemoryAnnotations.Entry(ownerId, address, address, address + 1, "source", "", position));
         }
         return annotations;
