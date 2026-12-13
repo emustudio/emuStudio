@@ -3,9 +3,9 @@
 package net.emustudio.application.gui.schema;
 
 import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.CompilerElement;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.CpuElement;
+import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Test;
 
 import java.awt.*;
@@ -19,12 +19,11 @@ public class DrawingModelTest {
     @Test
     public void clearResetsTransientDrawingState() {
         DrawingModel model = new DrawingModel();
-        CompilerElement compiler = new CompilerElement(P.of(30, 30), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(90, 30), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(30, 30), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(90, 30), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine line = new ConnectionLine(compiler, cpu, List.of(P.of(60, 40)), true);
 
-        model.drawTool = DrawingPanel.Tool.TOOL_DEVICE;
-        model.pluginFileName = "device.jar";
+        model.drawTool = DrawingPanel.Tool.TOOL_CONNECTION;
         model.tmpElem1 = compiler;
         model.tmpElem2 = cpu;
         model.tmpPoints.add(P.of(70, 80));
@@ -36,7 +35,6 @@ public class DrawingModelTest {
         model.clear();
 
         assertEquals(DrawingPanel.Tool.TOOL_NOTHING, model.drawTool);
-        assertNull(model.pluginFileName);
         assertNull(model.tmpElem1);
         assertNull(model.tmpElem2);
         assertTrue(model.tmpPoints.isEmpty());

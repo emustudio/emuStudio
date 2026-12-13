@@ -609,7 +609,7 @@ public class SchemaEditorDialog extends DialogBase {
         } else {
             deleteTool.setSelected(true);
         }
-        canvas.setTool(tool, null);
+        canvas.setTool(tool);
         canvas.requestFocusInWindow();
     }
 

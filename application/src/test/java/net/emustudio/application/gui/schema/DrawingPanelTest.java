@@ -24,17 +24,16 @@ public class DrawingPanelTest extends AbstractSwingTest {
         Schema schema = mockSchemaForPanel();
         DrawingPanel panel = new DrawingPanel(schema);
 
-        panel.setTool(DrawingPanel.Tool.TOOL_DEVICE, "device.jar");
+        panel.setTool(DrawingPanel.Tool.TOOL_CONNECTION);
 
         DrawingModel drawingModel = SchemaTestSupport.getField(panel, "drawingModel", DrawingModel.class);
         Object modeSelector = SchemaTestSupport.getField(panel, "mode", Object.class);
         Object currentMode = modeSelector.getClass().getMethod("get").invoke(modeSelector);
 
-        assertEquals(DrawingPanel.Tool.TOOL_DEVICE, drawingModel.drawTool);
-        assertEquals("device.jar", drawingModel.pluginFileName);
+        assertEquals(DrawingPanel.Tool.TOOL_CONNECTION, drawingModel.drawTool);
         assertEquals("ModelingMode", currentMode.getClass().getSimpleName());
 
-        panel.setTool(null, null);
+        panel.setTool(null);
         currentMode = modeSelector.getClass().getMethod("get").invoke(modeSelector);
 
         assertEquals(null, drawingModel.drawTool);
@@ -53,7 +52,7 @@ public class DrawingPanelTest extends AbstractSwingTest {
             }
         });
 
-        panel.setTool(DrawingPanel.Tool.TOOL_CONNECTION, "connection.jar");
+        panel.setTool(DrawingPanel.Tool.TOOL_CONNECTION);
         panel.setFutureLineDirection(false);
         panel.setUsingGrid(false);
         panel.setGridGap(25);

@@ -8,6 +8,7 @@ import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
 import org.junit.Test;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -21,8 +22,8 @@ public class ConnectionLineTest {
 
     @Test
     public void pointManagementMovementAndConnectionConversionWork() {
-        CompilerElement compiler = new CompilerElement(P.of(40, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(160, 50), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(40, 50), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(160, 50), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine line = new ConnectionLine(compiler, cpu, List.of(P.of(100, 80)), true);
         P point = line.getPoints().get(0);
 
@@ -48,9 +49,9 @@ public class ConnectionLineTest {
         assertEquals(1, line.getPoints().size());
         assertTrue(line.containsElement(compiler));
 
-        DeviceElement replacement = new DeviceElement(P.of(200, 60), "device", "device.jar");
+        Element replacement = new Element(P.of(200, 60), PLUGIN_TYPE.DEVICE, "device", "device.jar");
         line.replaceElement(cpu, replacement);
-        CompilerElement replacementCompiler = new CompilerElement(P.of(30, 60), "replacement", "replacement.jar");
+        Element replacementCompiler = new Element(P.of(30, 60), PLUGIN_TYPE.COMPILER, "replacement", "replacement.jar");
         line.replaceElement(compiler, replacementCompiler);
 
         PluginConnection connection = line.toPluginConnection();
@@ -61,8 +62,8 @@ public class ConnectionLineTest {
 
     @Test
     public void crossingHelpersAndGeometryDetectionWorkForStraightAndBentLines() {
-        CompilerElement compiler = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(320, 50), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(100, 50), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(320, 50), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine straightLine = new ConnectionLine(compiler, cpu, List.<P>of(), false);
         ConnectionLine bentLine = new ConnectionLine(compiler, cpu, List.of(P.of(210, 80)), true);
 
@@ -74,8 +75,8 @@ public class ConnectionLineTest {
 
     @Test
     public void drawsArrowheadsAtTheCorrectEndsAfterMovingABlock() {
-        CompilerElement compiler = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(300, 100), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(100, 100), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(300, 100), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine oneWay = new ConnectionLine(compiler, cpu, Collections.emptyList(), false);
         ConnectionLine twoWay = new ConnectionLine(compiler, cpu, Collections.emptyList(), true);
         int color = SchemaPalette.LIGHT.connection.getRGB();
@@ -102,8 +103,8 @@ public class ConnectionLineTest {
 
     @Test
     public void roundsOrthogonalBendsAndFindsSegmentsForWaypointEditing() {
-        CompilerElement compiler = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(300, 260), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(100, 100), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(300, 260), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine line = new ConnectionLine(compiler, cpu, List.of(P.of(220, 100), P.of(220, 260)), true);
         BufferedImage image = draw(line);
         assertEquals(SchemaPalette.LIGHT.connection.getRGB(), image.getRGB(220, 180));
@@ -137,8 +138,8 @@ public class ConnectionLineTest {
 
     @Test
     public void crossingPointLookupHandlesTailSegmentsMissesAndDegenerateLines() {
-        CompilerElement compiler = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
-        CpuElement cpu = new CpuElement(P.of(320, 50), "cpu", "cpu.jar");
+        Element compiler = new Element(P.of(100, 50), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element cpu = new Element(P.of(320, 50), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine bentLine = new ConnectionLine(compiler, cpu, Collections.singletonList(P.of(210, 50)), false);
 
         assertEquals(1, bentLine.findCrossingPoint(new Point(220, 50)));
@@ -151,8 +152,8 @@ public class ConnectionLineTest {
         assertEquals(original.ix(), bentLine.getPoints().get(0).ix());
         assertEquals(original.iy(), bentLine.getPoints().get(0).iy());
 
-        CompilerElement overlappingCompiler = new CompilerElement(P.of(40, 50), "compiler", "compiler.jar");
-        CpuElement overlappingCpu = new CpuElement(P.of(40, 50), "cpu", "cpu.jar");
+        Element overlappingCompiler = new Element(P.of(40, 50), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
+        Element overlappingCpu = new Element(P.of(40, 50), PLUGIN_TYPE.CPU, "cpu", "cpu.jar");
         ConnectionLine degenerateLine = new ConnectionLine(overlappingCompiler, overlappingCpu, Collections.emptyList(), true);
 
         assertFalse(degenerateLine.isAreaCrossing(new Point(30, 30), new Point(60, 60)));

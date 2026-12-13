@@ -3,11 +3,12 @@
 package net.emustudio.application.gui.schema.mode;
 
 import net.emustudio.application.gui.components.P;
+import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaTestSupport;
-import net.emustudio.application.gui.schema.elements.CompilerElement;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Test;
 
 import java.awt.*;
@@ -57,7 +58,7 @@ public class ResizingModeTest {
     public void draggingOnMeasuredBorderResizesElementAndReleaseReturnsMoving() {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
         DrawingModel model = new DrawingModel();
-        CompilerElement element = measuredElement();
+        Element element = measuredElement();
         model.tmpElem1 = element;
 
         int oldWidth = element.getWidth();
@@ -77,7 +78,7 @@ public class ResizingModeTest {
     @Test
     public void draggingFromTopBottomAndLeftBordersKeepsOppositeEdgeInPlace() {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
-        CompilerElement topElement = measuredElement();
+        Element topElement = measuredElement();
         DrawingModel topModel = new DrawingModel();
         topModel.tmpElem1 = topElement;
         ResizingMode topMode = new ResizingMode(panel, topModel);
@@ -88,7 +89,7 @@ public class ResizingModeTest {
         ));
         assertEquals(new Rectangle(topRect.x, topRect.y - 15, topRect.width, topRect.height + 15), topElement.getRectangle());
 
-        CompilerElement bottomElement = measuredElement();
+        Element bottomElement = measuredElement();
         DrawingModel bottomModel = new DrawingModel();
         bottomModel.tmpElem1 = bottomElement;
         ResizingMode bottomMode = new ResizingMode(panel, bottomModel);
@@ -99,7 +100,7 @@ public class ResizingModeTest {
         ));
         assertEquals(new Rectangle(bottomRect.x, bottomRect.y, bottomRect.width, bottomRect.height + 15), bottomElement.getRectangle());
 
-        CompilerElement leftElement = measuredElement();
+        Element leftElement = measuredElement();
         DrawingModel leftModel = new DrawingModel();
         leftModel.tmpElem1 = leftElement;
         ResizingMode leftMode = new ResizingMode(panel, leftModel);
@@ -115,7 +116,7 @@ public class ResizingModeTest {
     public void pressingAwayFromBordersLeavesElementSizeUntouched() {
         DrawingPanel panel = new DrawingPanel(mock(Schema.class));
         DrawingModel model = new DrawingModel();
-        CompilerElement element = measuredElement();
+        Element element = measuredElement();
         model.tmpElem1 = element;
         ResizingMode mode = new ResizingMode(panel, model);
         press(mode, panel, element.getX(), element.getY());
@@ -130,8 +131,8 @@ public class ResizingModeTest {
         assertEquals(height, element.getHeight());
     }
 
-    private CompilerElement measuredElement() {
-        CompilerElement element = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
+    private Element measuredElement() {
+        Element element = new Element(P.of(100, 100), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
         Graphics2D graphics = SchemaTestSupport.createGraphics();
         try {
             element.measure(graphics);

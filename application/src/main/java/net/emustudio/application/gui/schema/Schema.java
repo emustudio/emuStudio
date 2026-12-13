@@ -4,7 +4,8 @@ package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.*;
+import net.emustudio.application.gui.schema.elements.ConnectionLine;
+import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -19,19 +20,21 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
+import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.COMPILER;
+import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.CPU;
+import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.DEVICE;
+import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.MEMORY;
 
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
     private static final int NODE_GAP = 12;
 
-    private final List<DeviceElement> deviceElements = new ArrayList<>();
+    private final Map<PLUGIN_TYPE, Element> singletonElements = new EnumMap<>(PLUGIN_TYPE.class);
+    private final List<Element> deviceElements = new ArrayList<>();
     private final List<ConnectionLine> lines = new ArrayList<>();
     private final ComputerConfig config;
     private final AppSettings appSettings;
-    private CompilerElement compilerElement;
-    private CpuElement cpuElement;
-    private MemoryElement memoryElement;
 
     public Schema(ComputerConfig config, AppSettings appSettings) throws NumberFormatException {
         this.config = Objects.requireNonNull(config);
@@ -64,35 +67,17 @@ public class Schema {
         appSettings.setSchemaGridGap(gridGap);
     }
 
-    public Element setCompilerElement(Point clickPoint, String pluginFile) {
-        compilerElement = placeSingleton(clickPoint, pluginFile, CompilerElement::new, compilerElement);
-        return compilerElement;
-    }
-
-    public Element setCpuElement(Point clickPoint, String pluginFile) {
-        cpuElement = placeSingleton(clickPoint, pluginFile, CpuElement::new, cpuElement);
-        return cpuElement;
-    }
-
-    public Element setMemoryElement(Point clickPoint, String pluginFile) {
-        memoryElement = placeSingleton(clickPoint, pluginFile, MemoryElement::new, memoryElement);
-        return memoryElement;
-    }
-
-    public Element addDeviceElement(Point clickPoint, String pluginFile) {
-        DeviceElement element = createElement(clickPoint, pluginFile, DeviceElement::new);
-        deviceElements.add(element);
-        return element;
-    }
-
     public Element placePlugin(PLUGIN_TYPE type, String pluginFile, Point location) {
-        switch (type) {
-            case COMPILER: return setCompilerElement(location, pluginFile);
-            case CPU: return setCpuElement(location, pluginFile);
-            case MEMORY: return setMemoryElement(location, pluginFile);
-            case DEVICE: return addDeviceElement(location, pluginFile);
-            default: throw new AssertionError(type);
+        Element element = new Element(searchGridPoint(location), type, pluginName(pluginFile), pluginFile);
+        if (type == DEVICE) {
+            deviceElements.add(element);
+        } else {
+            Element previous = singletonElements.put(type, element);
+            if (previous != null) {
+                updateIncidentLines(previous, element);
+            }
         }
+        return element;
     }
 
     public Element replacePlugin(Element current, String filename, Point location) {
@@ -103,17 +88,11 @@ public class Schema {
                 pluginName(filename), filename, searchGridPoint(location).toSchemaPoint(), settings);
         previous.getSchemaLabel().ifPresent(replacement::setSchemaLabel);
         replacement.setSchemaSize(previous.getSchemaWidth(), previous.getSchemaHeight());
-        Element element;
-        switch (current.getPluginType()) {
-            case COMPILER: element = compilerElement = new CompilerElement(replacement); break;
-            case CPU: element = cpuElement = new CpuElement(replacement); break;
-            case MEMORY: element = memoryElement = new MemoryElement(replacement); break;
-            case DEVICE:
-                DeviceElement device = new DeviceElement(replacement);
-                deviceElements.set(deviceElements.indexOf(current), device);
-                element = device;
-                break;
-            default: throw new AssertionError(current.getPluginType());
+        Element element = new Element(replacement);
+        if (current.getPluginType() == DEVICE) {
+            deviceElements.set(deviceElements.indexOf(current), element);
+        } else {
+            singletonElements.put(current.getPluginType(), element);
         }
         updateIncidentLines(current, element);
         return element;
@@ -121,28 +100,13 @@ public class Schema {
 
     public void removeElement(Element element) {
         lines.removeIf(line -> line.containsElement(element));
-        if (element instanceof CompilerElement) {
-            compilerElement = null;
-        } else if (element instanceof CpuElement) {
-            cpuElement = null;
-        } else if (element instanceof MemoryElement) {
-            memoryElement = null;
-        } else if (element instanceof DeviceElement) {
-            deviceElements.remove(element);
-        }
+        singletonElements.values().remove(element);
+        deviceElements.remove(element);
     }
 
     public List<Element> getAllElements() {
         List<Element> elements = new ArrayList<>();
-        if (cpuElement != null) {
-            elements.add(cpuElement);
-        }
-        if (memoryElement != null) {
-            elements.add(memoryElement);
-        }
-        if (compilerElement != null) {
-            elements.add(compilerElement);
-        }
+        Stream.of(CPU, MEMORY, COMPILER).map(singletonElements::get).filter(Objects::nonNull).forEach(elements::add);
         elements.addAll(deviceElements);
         return elements;
     }
@@ -450,8 +414,8 @@ public class Schema {
 
     public void save() {
         List<PluginConfig> devices = deviceElements.stream().map(Element::save).collect(Collectors.toList());
-        config.setSchema(saveElement(compilerElement), saveElement(cpuElement), saveElement(memoryElement),
-                devices, getConnections());
+        config.setSchema(saveElement(singletonElements.get(COMPILER)), saveElement(singletonElements.get(CPU)),
+                saveElement(singletonElements.get(MEMORY)), devices, getConnections());
     }
 
     private void updateIncidentLines(Element previous, Element replacement) {
@@ -460,15 +424,15 @@ public class Schema {
 
 
     private void load() {
-        compilerElement = config.getCompiler().map(CompilerElement::new).orElse(null);
-        cpuElement = config.getCPU().map(CpuElement::new).orElse(null);
-        memoryElement = config.getMemory().map(MemoryElement::new).orElse(null);
-        config.getDevices().forEach(device -> deviceElements.add(new DeviceElement(device)));
+        config.getCompiler().ifPresent(plugin -> singletonElements.put(COMPILER, new Element(plugin)));
+        config.getCPU().ifPresent(plugin -> singletonElements.put(CPU, new Element(plugin)));
+        config.getMemory().ifPresent(plugin -> singletonElements.put(MEMORY, new Element(plugin)));
+        config.getDevices().forEach(device -> deviceElements.add(new Element(device)));
 
         Map<String, Element> elements = new HashMap<>();
         // Resolve duplicate IDs in configuration order.
-        Stream.concat(Stream.of(compilerElement, cpuElement, memoryElement), deviceElements.stream())
-                .filter(Objects::nonNull)
+        Stream.concat(Stream.of(COMPILER, CPU, MEMORY).map(singletonElements::get).filter(Objects::nonNull),
+                        deviceElements.stream())
                 .forEach(element -> elements.put(element.getPluginId(), element));
 
         config.getConnections().forEach(c -> {
@@ -498,29 +462,12 @@ public class Schema {
         return P.of(dX * gridGap, dY * gridGap);
     }
 
-    private <T extends Element> T createElement(Point clickPoint, String pluginFile, ElementFactory<T> factory) {
-        return factory.create(searchGridPoint(P.of(clickPoint)), pluginName(pluginFile), pluginFile);
-    }
-
     private static String pluginName(String filename) {
         String base = java.nio.file.Path.of(filename).getFileName().toString();
         return base.endsWith(".jar") ? base.substring(0, base.length() - ".jar".length()) : base;
     }
 
-    private <T extends Element> T placeSingleton(Point clickPoint, String pluginFile, ElementFactory<T> factory, T current) {
-        T element = createElement(clickPoint, pluginFile, factory);
-        if (current != null) {
-            updateIncidentLines(current, element);
-        }
-        return element;
-    }
-
     private static PluginConfig saveElement(Element element) {
         return element == null ? null : element.save();
-    }
-
-    @FunctionalInterface
-    private interface ElementFactory<T extends Element> {
-        T create(P schemaPoint, String pluginName, String pluginFileName);
     }
 }

@@ -13,11 +13,12 @@ import java.awt.*;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * An element that represents a plugin in the computer schema.
  */
-public abstract class Element {
+public class Element {
     public enum Border {
         BOTTOM(Cursor.S_RESIZE_CURSOR), LEFT(Cursor.W_RESIZE_CURSOR),
         RIGHT(Cursor.E_RESIZE_CURSOR), TOP(Cursor.N_RESIZE_CURSOR);
@@ -78,12 +79,12 @@ public abstract class Element {
     private int nameBaseline;
     private int detailsBaseline;
 
-    public Element(P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
-                   String pluginFileName, Config pluginSettings) {
-        this(schemaPoint, pluginId, pluginType, pluginName, pluginFileName, pluginSettings, Optional.empty());
+    public Element(P schemaPoint, PLUGIN_TYPE pluginType, String pluginName, String pluginFileName) {
+        this(schemaPoint, UUID.randomUUID().toString(), pluginType, pluginName, pluginFileName,
+                Config.inMemory(), Optional.empty());
     }
 
-    protected Element(PluginConfig config) {
+    public Element(PluginConfig config) {
         this(P.of(config.getSchemaPoint()), config.getPluginId(), config.getPluginType(), config.getPluginName(),
                 config.getPluginFile(), config.getConfig().<Config>getOptional("settings").orElseGet(Config::inMemory),
                 config.getSchemaLabel());

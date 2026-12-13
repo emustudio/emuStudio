@@ -20,10 +20,10 @@ public class ElementTest {
     @Test
     public void lightThemeUsesReferenceGradientsForAllPluginTypes() {
         P center = P.of(120, 80);
-        assertLightGradient(new CompilerElement(center, "compiler", "compiler.jar"), 0xeeefff);
-        assertLightGradient(new CpuElement(center, "cpu", "cpu.jar"), 0xffeeee);
-        assertLightGradient(new MemoryElement(center, "memory", "memory.jar"), 0xeeeeee);
-        assertLightGradient(new DeviceElement(center, "device", "device.jar"), 0xe0e0e0);
+        assertLightGradient(new Element(center, PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar"), 0xeeefff);
+        assertLightGradient(new Element(center, PLUGIN_TYPE.CPU, "cpu", "cpu.jar"), 0xffeeee);
+        assertLightGradient(new Element(center, PLUGIN_TYPE.MEMORY, "memory", "memory.jar"), 0xeeeeee);
+        assertLightGradient(new Element(center, PLUGIN_TYPE.DEVICE, "device", "device.jar"), 0xe0e0e0);
     }
 
     private void assertLightGradient(Element element, int tint) {
@@ -48,7 +48,7 @@ public class ElementTest {
 
     @Test
     public void measureMoveSizeAndBorderChecksUseElementGeometry() {
-        CompilerElement element = new CompilerElement(P.of(100, 100), "compiler", "compiler.jar");
+        Element element = new Element(P.of(100, 100), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
         Graphics2D graphics = SchemaTestSupport.createGraphics();
         try {
             element.setSize(10, 20);
@@ -75,15 +75,15 @@ public class ElementTest {
 
     @Test
     public void saveAndConfigConstructorsPreservePluginMetadata() {
-        DeviceElement direct = new DeviceElement(P.of(40, 50), "device", "device.jar");
+        Element direct = new Element(P.of(40, 50), PLUGIN_TYPE.DEVICE, "device", "device.jar");
         PluginConfig saved = direct.save();
         PluginConfig config = SchemaTestSupport.pluginConfig("cpu-id", PLUGIN_TYPE.CPU, "cpu.jar", 13, 17);
         config.setSchemaLabel("Processor");
-        CpuElement fromConfig = new CpuElement(config);
-        MemoryElement memory = new MemoryElement(
+        Element fromConfig = new Element(config);
+        Element memory = new Element(
                 SchemaTestSupport.pluginConfig("mem-id", PLUGIN_TYPE.MEMORY, "memory.jar", 1, 2)
         );
-        CompilerElement compiler = new CompilerElement(
+        Element compiler = new Element(
                 SchemaTestSupport.pluginConfig("comp-id", PLUGIN_TYPE.COMPILER, "compiler.jar", 3, 4)
         );
 
