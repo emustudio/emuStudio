@@ -8,8 +8,6 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.compiler.asZ80.AssemblerZ80;
@@ -50,16 +48,6 @@ public abstract class AbstractCompilerTest {
 
         compiler = new AssemblerZ80(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compiler.addCompilerListener(new CompilerListener() {
-            @Override
-            public void onStart() {
-                compilerContext.clearPublishedProgram();
-            }
-
-            @Override
-            public void onMessage(CompilerMessage message) {
-            }
-        });
     }
 
     protected Path compile(String content) {

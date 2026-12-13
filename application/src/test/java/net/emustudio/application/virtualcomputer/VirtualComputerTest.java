@@ -589,16 +589,17 @@ public class VirtualComputerTest {
                 plugin(2, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
                 plugin(3, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory)))) {
             computer.initialize(contexts);
-            VirtualComputer.PublishedProgram build = computer.compileAsync(() -> {
+            VirtualComputer.PublishedProgram build = computer.compileAsync(() -> compiler.build(() -> {
                 compiler.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
                         Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of()));
                 compiler.publish(compilerOutput, original);
-            }).get(2, TimeUnit.SECONDS).orElseThrow();
+            })).get(2, TimeUnit.SECONDS).orElseThrow();
             assertSame(original, build.getProgram().orElseThrow());
             assertTrue(build.isLoadable());
             assertEquals(Set.of("RAM", "listing"), build.getTargets().stream().filter(target -> target.enabled)
                     .map(target -> target.name).collect(java.util.stream.Collectors.toSet()));
-            var noPublication = computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).orElseThrow();
+            var noPublication = computer.compileAsync(() -> compiler.build(() -> { }))
+                    .get(2, TimeUnit.SECONDS).orElseThrow();
             assertTrue(noPublication.getProgram().isEmpty());
             assertTrue(noPublication.getTargets().stream().noneMatch(target -> target.enabled));
             var firstLoad = computer.loadProgram(build, null);
@@ -606,7 +607,8 @@ public class VirtualComputerTest {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
 
                 var queuedLoad = computer.loadProgram(build, null);
-                VirtualComputer.PublishedProgram nextBuild = computer.compileAsync(() -> compiler.publish(compilerOutput, next))
+                VirtualComputer.PublishedProgram nextBuild = computer.compileAsync(
+                        () -> compiler.build(() -> compiler.publish(compilerOutput, next)))
                         .get(2, TimeUnit.SECONDS).orElseThrow();
                 finishReset.countDown();
                 firstLoad.get(2, TimeUnit.SECONDS);
@@ -632,6 +634,8 @@ public class VirtualComputerTest {
     }
 
     private static final class PublishingCompiler extends AbstractCompiler {
+        private Runnable buildAction;
+
         private PublishingCompiler() {
             super(1L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
         }
@@ -640,7 +644,14 @@ public class VirtualComputerTest {
             publishProgram(context, program);
         }
 
-        @Override protected void compile(Path inputPath, Path outputPath) {}
+        private void build(Runnable action) {
+            buildAction = action;
+            compile(Path.of("source.asm"), Optional.of(Path.of("program.hex")));
+        }
+
+        @Override protected void compile(Path inputPath, Path outputPath) {
+            buildAction.run();
+        }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }

@@ -273,7 +273,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
         CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
-            compilerContexts.forEach(CompilerContext::clearPublishedProgram);
             compilation.run();
             List<ProgramLoadTarget<?>> targets = new ArrayList<>();
             List<CompiledProgram<?>> publications = new ArrayList<>();

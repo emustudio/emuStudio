@@ -7,8 +7,8 @@ permissions:
 on: [ push ]
 
 env:
-  # Use emuLib #169 until its named load-target API reaches the published snapshot.
-  EMULIB_CI_REF: 5eb1fa990e74ca08158720d478b4d576f825de97
+  # Use emuLib #170 until its compiler publication lifecycle reaches the published snapshot.
+  EMULIB_CI_REF: 8836440e63bd242a30534448c33a9b8448baf947
 
 jobs:
   build:
