@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
-import net.emustudio.emulib.application.ui.CompilerOutputContext;
+import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
@@ -72,7 +72,7 @@ public final class CompilerSaveContext implements CompilerOutputContext, BiConsu
 
     private void initializeComponents() {
         if (row != null) return;
-        offer = gui.button("Save to CP/M disk");
+        offer = gui.button("Load to 88-DCDD");
         offer.setVisible(false);
         offer.addActionListener(event -> openRow());
 

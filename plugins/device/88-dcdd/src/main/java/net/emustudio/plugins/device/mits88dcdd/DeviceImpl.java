@@ -8,7 +8,7 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.CompilerOutputContext;
+import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;

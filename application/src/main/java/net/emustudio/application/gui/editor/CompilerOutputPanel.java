@@ -3,7 +3,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.application.ui.CompilerOutputContext;
+import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;

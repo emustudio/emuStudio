@@ -8,7 +8,7 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.application.ui.CompilerOutputContext;
+import net.emustudio.application.spi.CompilerOutputContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -222,7 +222,7 @@ public class CompileActionTest {
         CompiledProgram<?> otherBuild = program(0x0100, List.of());
         CompilerOutputContext contribution = mock(CompilerOutputContext.class);
         compilerOutput = onEdt(() -> {
-            JButton offer = new JButton("Save to CP/M disk");
+            JButton offer = new JButton("Load to 88-DCDD");
             JPanel row = new JPanel();
             when(contribution.getHeaderComponent()).thenReturn(offer);
             when(contribution.getInlineComponent()).thenReturn(row);

@@ -11,6 +11,8 @@ plugins {
 
 apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
 
+sourceSets.main.java.srcDir 'src/pluginApi/java'
+
 configurations {
   extraLibs
 

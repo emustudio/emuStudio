@@ -17,6 +17,8 @@ dependencies {
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
 apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
 
+sourceSets.main.java.srcDir rootProject.file('application/src/pluginApi/java')
+
 test {
   def installation = layout.projectDirectory.dir('src/main/files')
   inputs.file(installation.file('config/88-dcdd/cpm-formats.toml')).withPathSensitivity(PathSensitivity.RELATIVE)

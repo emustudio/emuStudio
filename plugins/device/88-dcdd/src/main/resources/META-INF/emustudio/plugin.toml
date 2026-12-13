@@ -9,7 +9,7 @@ category = "controller"
 tags = ["storage","floppy","s-100"]
 
 [[provides]]
-interface = "net.emustudio.emulib.application.ui.CompilerOutputContext"
+interface = "net.emustudio.application.spi.CompilerOutputContext"
 
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
