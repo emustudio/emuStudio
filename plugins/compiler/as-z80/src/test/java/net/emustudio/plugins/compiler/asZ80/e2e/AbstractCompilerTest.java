@@ -8,8 +8,6 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.compiler.asZ80.AssemblerZ80;
@@ -36,7 +34,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected AssemblerZ80 compiler;
     protected CompilerContext<ByteCode> compilerContext;
-    protected Optional<CompiledProgram<ByteCode>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -51,17 +48,6 @@ public abstract class AbstractCompilerTest {
 
         compiler = new AssemblerZ80(0L, applicationApi, PluginSettings.UNAVAILABLE);
         compilerContext = registered.getValue();
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
-        compiler.addCompilerListener(new CompilerListener() {
-            @Override
-            public void onStart() {
-                publishedProgram = Optional.empty();
-            }
-
-            @Override
-            public void onMessage(CompilerMessage message) {
-            }
-        });
     }
 
     protected Path compile(String content) {
@@ -77,11 +63,11 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected List<Entry> mappings() {
-        return publishedProgram.map(CompiledProgram::getSourceMappings).orElseGet(List::of);
+        return compilerContext.getCompiledProgram().map(CompiledProgram::getSourceMappings).orElseGet(List::of);
     }
 
     protected List<Entry> mappingsAt(int address) {
@@ -90,7 +76,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected Integer programLocation() {
-        return publishedProgram.filter(program -> program.getEntryPoint().isPresent())
+        return compilerContext.getCompiledProgram().filter(program -> program.getEntryPoint().isPresent())
                 .map(program -> program.getEntryPoint().getAsInt()).orElse(null);
     }
 

@@ -109,7 +109,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                 SourceCodePosition failure = pendingExpressions.stream()
                         .min(Comparator.comparing((SourceCodePosition position) -> position.fileName)
                                 .thenComparingInt(position -> position.line).thenComparingInt(position -> position.column))
-                        .orElse(new SourceCodePosition(1, 0, input.toString()));
+                        .orElse(SourceCodePosition.of(1, 0, input.toString()));
                 throw new CompileException(failure, "Ambiguous expression or circular layout dependency");
             }
             previousValues = new HashMap<>(values);

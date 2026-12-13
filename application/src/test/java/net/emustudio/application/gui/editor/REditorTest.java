@@ -350,14 +350,12 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void compilerDiagnosticUsesCompilerColumnUnits() {
-        Compiler compiler = mock(Compiler.class);
-        when(compiler.getSourcePositionColumnUnit()).thenReturn(SourceCodePosition.ColumnUnit.CODE_POINT);
-        REditor editor = createEditor(mock(Dialogs.class), compiler);
+    public void sourcePositionUsesCodePointColumns() {
+        REditor editor = createEditor(mock(Dialogs.class), null);
         TextEditorPane textPane = textPane(editor);
         runOnEdt(() -> {
             textPane.setText("a😀b");
-            editor.setCompilerPosition(SourceCodePosition.of(1, 2, "test.asm"));
+            editor.setPosition(SourceCodePosition.of(1, 2, "test.asm"));
         });
         assertEquals(3, onEdt(textPane::getCaretPosition).intValue());
     }
@@ -571,22 +569,7 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token() {
-            @Override
-            public int getType() {
-                return type;
-            }
-
-            @Override
-            public int getOffset() {
-                return offset;
-            }
-
-            @Override
-            public String getText() {
-                return text;
-            }
-        };
+        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
     }
 
     private static final class TrackingEditor extends REditor {

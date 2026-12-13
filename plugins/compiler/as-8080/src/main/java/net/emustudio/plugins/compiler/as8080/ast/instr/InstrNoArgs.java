@@ -52,7 +52,7 @@ public class InstrNoArgs extends Node {
     }
 
     public InstrNoArgs(String fileName, Token opcode) {
-        this(new SourceCodePosition(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType());
+        this(SourceCodePosition.of(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType());
     }
 
     public byte eval() {

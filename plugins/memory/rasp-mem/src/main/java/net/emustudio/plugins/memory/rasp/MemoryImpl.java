@@ -68,7 +68,7 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
         } catch (ContextNotFoundException absent) {
             return;
         }
-        compiler.addCompiledProgramListener(this);
+        compiler.addCompiledProgramListener("memory", this);
     }
 
     @Override

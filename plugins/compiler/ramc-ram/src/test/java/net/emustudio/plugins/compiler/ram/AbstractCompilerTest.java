@@ -27,7 +27,6 @@ public abstract class AbstractCompilerTest {
     public TemporaryFolder folder = new TemporaryFolder();
     protected CompilerRAM compiler;
     protected CompilerContext<RamProgram> compilerContext;
-    protected Optional<CompiledProgram<RamProgram>> publishedProgram = Optional.empty();
 
     @Before
     public void setUp() {
@@ -43,7 +42,6 @@ public abstract class AbstractCompilerTest {
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         replay(applicationApi);
         compiler = new CompilerRAM(0L, applicationApi, PluginSettings.UNAVAILABLE);
-        compilerContext.addPublicationListener((program, loadable) -> publishedProgram = Optional.of(program));
     }
 
     protected Path compile(String content) throws Exception {
@@ -56,7 +54,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<RamProgram> latestProgram() {
-        return publishedProgram.orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected RamProgram latestPayload() {

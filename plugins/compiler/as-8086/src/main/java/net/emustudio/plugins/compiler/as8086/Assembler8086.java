@@ -12,7 +12,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition.ColumnUnit;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.compiler.as8086.ast.Program;
@@ -38,7 +37,12 @@ public class Assembler8086 extends AbstractCompiler {
         if (pool == null) {
             compilerContext = null;
         } else {
-            compilerContext = new AbstractCompilerContext<>(ByteCode.class) {
+            compilerContext = new AbstractCompilerContext<>() {
+                @Override
+                public Class<ByteCode> getPayloadClass() {
+                    return ByteCode.class;
+                }
+
                 @Override
                 public String getName() {
                     return "Compiler program";
@@ -46,11 +50,6 @@ public class Assembler8086 extends AbstractCompiler {
             };
             pool.register(pluginID, compilerContext, CompilerContext.class);
         }
-    }
-
-    @Override
-    public ColumnUnit getSourcePositionColumnUnit() {
-        return ColumnUnit.CODE_POINT;
     }
 
     @Override
@@ -83,8 +82,7 @@ public class Assembler8086 extends AbstractCompiler {
                 outputPath, entry.orElse(0)));
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(hex.getCode()), entry, sources.annotations(),
-                    sourceTexts(), getSourcePositionColumnUnit(),
-                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+                    sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }
 

@@ -28,7 +28,6 @@ import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
@@ -547,7 +546,12 @@ public class VirtualComputerTest {
             assertTrue(finishReset.await(2, TimeUnit.SECONDS));
             return null;
         }).when(cpu).reset(0x10);
-        AbstractCompilerContext<ByteCode> compilerOutput = new AbstractCompilerContext<>(ByteCode.class) {
+        AbstractCompilerContext<ByteCode> compilerOutput = new AbstractCompilerContext<>() {
+            @Override
+            public Class<ByteCode> getPayloadClass() {
+                return ByteCode.class;
+            }
+
             @Override
             public String getName() {
                 return "Compiler program";
@@ -555,7 +559,7 @@ public class VirtualComputerTest {
 
         };
         List<CompiledProgram<ByteCode>> loaded = new ArrayList<>();
-        compilerOutput.addCompiledProgramListener(new CompilerContext.CompiledProgramListener<>() {
+        compilerOutput.addCompiledProgramListener("memory", new CompilerContext.CompiledProgramListener<>() {
             @Override
             public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
                 return true;
@@ -566,7 +570,12 @@ public class VirtualComputerTest {
                 loaded.add(program);
             }
         });
-        AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>(String.class) {
+        AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>() {
+            @Override
+            public Class<String> getPayloadClass() {
+                return String.class;
+            }
+
             @Override
             public String getName() {
                 return "Text program";
@@ -583,7 +592,7 @@ public class VirtualComputerTest {
             computer.initialize(contexts);
             VirtualComputer.PublishedProgram build = computer.compileAsync(() -> {
                 compiler.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
-                        Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of()));
+                        Map.of(), List.of()));
                 compiler.publish(compilerOutput, original);
             }).get(2, TimeUnit.SECONDS).orElseThrow();
             assertSame(original, build.getProgram());
@@ -611,7 +620,7 @@ public class VirtualComputerTest {
 
     private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
         return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of(), Map.of(), List.of());
     }
 
     private static final class PublishingCompiler extends AbstractCompiler {
@@ -747,7 +756,6 @@ public class VirtualComputerTest {
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
         @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }
@@ -793,7 +801,6 @@ public class VirtualComputerTest {
         @Override public void addCompilerListener(CompilerListener listener) {}
         @Override public void removeCompilerListener(CompilerListener listener) {}
         @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public void loadProgram(CompiledProgram<?> program) { throw new UnsupportedOperationException(); }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }

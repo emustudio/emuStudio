@@ -92,17 +92,8 @@ final class SourceText {
         return line >= 1 && line <= lineStarts.length;
     }
 
-    int editorOffset(SourceCodePosition position) {
+    int offset(SourceCodePosition position) {
         if (!validLine(position.line) || position.column < 0) return -1;
-        int start = lineStarts[position.line - 1];
-        return position.column < lineEnd(position.line) - start ? start + position.column : -1;
-    }
-
-    // The producer declares column units; editor tokens always use Java String offsets.
-    int compilerOffset(SourceCodePosition position, SourceCodePosition.ColumnUnit unit) {
-        if (unit == SourceCodePosition.ColumnUnit.UTF16) return editorOffset(position);
-        if (unit != SourceCodePosition.ColumnUnit.CODE_POINT || !validLine(position.line) || position.column < 0)
-            return -1;
         int start = lineStarts[position.line - 1];
         return position.column < text.codePointCount(start, lineEnd(position.line))
                 ? text.offsetByCodePoints(start, position.column) : -1;
@@ -115,7 +106,7 @@ final class SourceText {
 
     SourceSpan span(int offset, long revision) {
         Token token = tokenAt(offset);
-        int end = token == null ? offset + 1 : offset + token.getText().length();
+        int end = token == null ? text.offsetByCodePoints(offset, 1) : offset + token.getText().length();
         return new SourceSpan(fileId, revision, offset, end);
     }
 
@@ -123,7 +114,7 @@ final class SourceText {
         if (offset < 0 || offset >= text.length()) return null;
         int line = Arrays.binarySearch(lineStarts, offset);
         if (line < 0) line = -line - 2;
-        return SourceCodePosition.of(line + 1, offset - lineStarts[line], path.toString());
+        return SourceCodePosition.of(line + 1, text.codePointCount(lineStarts[line], offset), path.toString());
     }
 
     boolean instructionAt(int offset) {

@@ -38,7 +38,6 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -274,16 +273,14 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
         CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
-            List<PublishedProgram> publications = new CopyOnWriteArrayList<>();
-            List<Runnable> unsubscribe = new ArrayList<>();
-            try {
-                for (CompilerContext<?> context : compilerContexts) {
-                    unsubscribe.add(context.addPublicationListener((program, loadable) ->
-                            publications.add(new PublishedProgram(program, loadable))));
-                }
-                compilation.run();
-            } finally {
-                unsubscribe.forEach(Runnable::run);
+            Map<CompilerContext<?>, CompiledProgram<?>> previousPrograms = new IdentityHashMap<>();
+            compilerContexts.forEach(context -> context.getCompiledProgram()
+                    .ifPresent(program -> previousPrograms.put(context, program)));
+            compilation.run();
+
+            List<PublishedProgram> publications = new ArrayList<>();
+            for (CompilerContext<?> context : compilerContexts) {
+                publicationSince(context, previousPrograms.get(context)).ifPresent(publications::add);
             }
             return publications.stream().filter(PublishedProgram::isLoadable).findFirst()
                     .or(() -> publications.stream().findFirst());
@@ -292,12 +289,33 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return result.copy();
     }
 
+    private static <C> Optional<PublishedProgram> publicationSince(CompilerContext<C> context, CompiledProgram<?> previous) {
+        return context.getCompiledProgram().filter(program -> program != previous)
+                .map(program -> new PublishedProgram(program, findLoadAction(context, program)));
+    }
+
+    private static <C> Runnable findLoadAction(CompilerContext<C> context, CompiledProgram<C> program) {
+        for (var target : context.getCompiledProgramListeners().entrySet()) {
+            var listener = target.getKey();
+            try {
+                if (listener.canLoadProgram(program)) {
+                    return () -> listener.loadProgram(program);
+                }
+            } catch (VirtualMachineError | ThreadDeath fatal) {
+                throw fatal;
+            } catch (Throwable failure) {
+                LOGGER.warn("Compiled program load target '{}' failed its compatibility check", target.getValue(), failure);
+            }
+        }
+        return null;
+    }
+
     public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
         if (!publication.isLoadable()) {
             return CompletableFuture.failedFuture(new IllegalStateException("Memory does not support this compiled program"));
         }
         CompiledProgram<?> program = publication.getProgram();
-        return getExecution().orElseThrow().loadProgram(program, startOverride)
+        return getExecution().orElseThrow().loadProgram(program, publication.load, startOverride)
                 .thenApply(outcome -> {
                     if (applicationApi != null) applicationApi.setProgramLocation(program.getEntryPoint().orElse(0));
                     return outcome;
@@ -306,11 +324,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     public static final class PublishedProgram {
         private final CompiledProgram<?> program;
-        private final boolean loadable;
+        private final Runnable load;
 
-        public PublishedProgram(CompiledProgram<?> program, boolean loadable) {
+        public PublishedProgram(CompiledProgram<?> program, Runnable load) {
             this.program = Objects.requireNonNull(program);
-            this.loadable = loadable;
+            this.load = load;
         }
 
         public CompiledProgram<?> getProgram() {
@@ -318,7 +336,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
 
         public boolean isLoadable() {
-            return loadable;
+            return load != null;
         }
     }
 

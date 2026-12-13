@@ -31,7 +31,7 @@ public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
     @Override
     public Node visitDataDB(DataDBContext ctx) {
         Token start = ctx.getStart();
-        DataDB db = new DataDB(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+        DataDB db = new DataDB(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
 
         for (RDBdataContext next : ctx.rDBdata()) {
             if (next.expr != null) {
@@ -46,7 +46,7 @@ public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
     @Override
     public Node visitDataDW(DataDWContext ctx) {
         Token start = ctx.getStart();
-        DataDW dw = new DataDW(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+        DataDW dw = new DataDW(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
 
         for (RDWdataContext next : ctx.rDWdata()) {
             if (next.expr != null) {
@@ -60,7 +60,7 @@ public class CreateDataVisitor extends AsZ80ParserBaseVisitor<Node> {
     @Override
     public Node visitDataDS(DataDSContext ctx) {
         Token start = ctx.getStart();
-        DataDS ds = new DataDS(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+        DataDS ds = new DataDS(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
         ds.addChild(exprVisitor().visit(ctx.data));
         for (RDSInitializerContext operand : ctx.rDSInitializer()) {
             if (operand.expr == null) {

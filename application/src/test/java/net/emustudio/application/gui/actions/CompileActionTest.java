@@ -139,7 +139,7 @@ public class CompileActionTest {
         Path export = folder.newFile("tape.tap").toPath();
         CompiledProgram<?> snapshot = program(0x03E8, List.of(new Artifact(output, HEX),
                 new Artifact(export, new FileType("Spectrum tape", "tap"))));
-        VirtualComputer.PublishedProgram publication = new VirtualComputer.PublishedProgram(snapshot, true);
+        VirtualComputer.PublishedProgram publication = new VirtualComputer.PublishedProgram(snapshot, () -> {});
         publishedBuild.set(publication);
         CompletableFuture<EmulationController.LoadOutcome> firstLoad = new CompletableFuture<>();
         when(computer.loadProgram(same(publication), isNull())).thenReturn(firstLoad)
@@ -185,7 +185,7 @@ public class CompileActionTest {
     public void startingAnotherBuildWithdrawsThePreviousLoadAction() throws Exception {
         CompiledProgram<?> snapshot = program(0x0200, List.of());
         CountDownLatch finishRebuild = new CountDownLatch(1);
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, true));
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, () -> {}));
         doNothing().doAnswer(call -> {
             assertTrue(finishRebuild.await(5, TimeUnit.SECONDS));
             throw new CompileException(SourceCodePosition.of(1, 0, SOURCE.toString()), "Build failed");
@@ -217,7 +217,7 @@ public class CompileActionTest {
     @Test
     public void successfulBuildDoesNotOfferLoadWithoutCompatibleMemory() throws Exception {
         CompiledProgram<?> snapshot = program(0, List.of());
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, false));
+        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, null));
         CompileAction action = newAction();
 
         compileAndWait(action);
@@ -310,7 +310,7 @@ public class CompileActionTest {
 
     private static CompiledProgram<?> program(int entryPoint, List<Artifact> artifacts) {
         return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, artifacts);
+                List.of(), Map.of(), artifacts);
     }
 
     private JButton loadButton() {

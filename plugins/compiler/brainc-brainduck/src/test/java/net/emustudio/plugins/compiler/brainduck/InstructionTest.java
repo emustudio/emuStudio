@@ -44,7 +44,6 @@ public class InstructionTest extends AbstractCompilerTest {
     public void mapsEveryInstructionByteToItsOwnSourceColumn() throws Exception {
         Path source = compile("Description + ignored\n  >+\n  .;\n");
 
-        assertEquals(SourceCodePosition.ColumnUnit.CODE_POINT, compiler.getSourcePositionColumnUnit());
         assertProgram(1, 3, 5, 0);
         assertEquals(4, compiledProgram().getSourceMappings().size());
         assertEquals("source", mappingsAt(1).get(0).kind);
@@ -105,7 +104,7 @@ public class InstructionTest extends AbstractCompilerTest {
 
         assertThrows(CompileException.class, () -> compiler.compile(missing, Optional.empty()));
 
-        assertTrue(publishedProgram.isEmpty());
+        assertTrue(compilerContext.getCompiledProgram().isEmpty());
         ByteCode byteCode = original.getPayload();
         assertTrue(byteCode.replacesMemory());
         assertArrayEquals(new byte[]{1, 1}, byteCode.getBlocks().get(0).getData());

@@ -28,7 +28,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class EvaluateExprVisitorTest {
-    private final static SourceCodePosition POSITION = new SourceCodePosition(0, 0, "");
+    private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");
 
 
     @Test

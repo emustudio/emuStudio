@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 public class SourceEditingTest extends AbstractCompilerTest {
     @Test public void sourceTokensDescribeBlocksAndDeclarations() {
         assertTrue(compiler.createLexer().analyze("work macro p\nld a,p\nendm\n").stream().anyMatch(t -> t.getType() == Token.BLOCK_START));
-        assertTrue(compiler.createLexer().analyze("target: nop\njp target\n").stream().anyMatch(t -> t.getType() == Token.SYMBOL_DEFINITION && "target".equals(t.getSymbolName())));
+        assertTrue(compiler.createLexer().analyze("target: nop\njp target\n").stream().anyMatch(t -> t.getType() == Token.LABEL && "target:".equals(t.getText())));
     }
 
     @Test
@@ -21,10 +21,10 @@ public class SourceEditingTest extends AbstractCompilerTest {
         List<Token> tokens = compiler.createLexer().analyze(source);
 
         for (String name : List.of("value", "work", "param")) {
-            assertTrue(name, tokens.stream().anyMatch(t -> t.getType() == Token.SYMBOL_DEFINITION
-                    && name.equals(t.getSymbolName())));
+            assertTrue(name, tokens.stream().anyMatch(t -> t.getType() == Token.LABEL
+                    && name.equals(t.getText())));
         }
-        assertTrue(tokens.stream().anyMatch(t -> t.getType() == Token.INCLUDE_PATH
-                && "other.asm".equals(t.getReferencedFile())));
+        assertTrue(tokens.stream().anyMatch(t -> t.getType() == Token.LITERAL
+                && "'other.asm'".equals(t.getText())));
     }
 }

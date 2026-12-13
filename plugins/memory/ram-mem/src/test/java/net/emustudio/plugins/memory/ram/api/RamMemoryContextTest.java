@@ -11,7 +11,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Value;
 import net.emustudio.plugins.memory.ram.MemoryContextImpl;
@@ -95,19 +94,19 @@ public class RamMemoryContextTest {
         var payload = new RamProgram(Map.of(0, instruction), Map.of(0, "START"),
                 List.of(new Value(42), new Value("data", false)));
         var program = new CompiledProgram<>(payload, OptionalInt.empty(), List.of(), Map.of(),
-                SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
-        List<Boolean> loadAvailability = new ArrayList<>();
-        compiler.output.addPublicationListener((published, loadable) -> loadAvailability.add(loadable));
+                List.of());
 
         try {
             memory.initialize();
             compiler.publish(program);
 
-            assertEquals(List.of(true), loadAvailability);
+            assertSame(program, compiler.output.getCompiledProgram().orElseThrow());
+            var target = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
+            assertTrue(target.canLoadProgram(program));
             assertEquals(previous, context.read(3));
             assertEquals("OLD", context.getLabel(3).orElseThrow().getLabel());
 
-            compiler.loadProgram(program);
+            target.loadProgram(program);
 
             assertNull(context.read(3));
             assertTrue(context.getLabel(3).isEmpty());
@@ -166,7 +165,12 @@ public class RamMemoryContextTest {
     }
 
     private static final class CompilerBuilds extends AbstractCompiler {
-        private final AbstractCompilerContext<RamProgram> output = new AbstractCompilerContext<>(RamProgram.class) {
+        private final AbstractCompilerContext<RamProgram> output = new AbstractCompilerContext<>() {
+            @Override
+            public Class<RamProgram> getPayloadClass() {
+                return RamProgram.class;
+            }
+
             @Override
             public String getName() {
                 return "Test compiler";

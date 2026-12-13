@@ -10,7 +10,7 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 /** Coordinates view selections; execution state and source editing histories remain their owners'. */
@@ -28,7 +28,7 @@ final class SourceNavigation implements AutoCloseable {
         editor.setSourcePositionChanged(this::sourceSelected);
         debugger.setAddressSelectionListener(this::addressSelected);
         debugger.setSourceLookup(this::sourceAt);
-        debugger.setSymbols(() -> session.sourceMappings().map(SourceAddressMap::symbols).orElseGet(List::of));
+        debugger.setSourceFoldBoundaries(() -> session.sourceMappings().map(SourceAddressMap::foldBoundaries).orElseGet(Set::of));
     }
 
     void programLoaded() {

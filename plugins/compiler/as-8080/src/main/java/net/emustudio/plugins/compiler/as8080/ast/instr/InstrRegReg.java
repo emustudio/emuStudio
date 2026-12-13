@@ -21,7 +21,7 @@ public class InstrRegReg extends Node {
     }
 
     public InstrRegReg(String fileName, Token opcode, Token dst, Token src) {
-        this(new SourceCodePosition(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType(), dst.getType(), src.getType());
+        this(SourceCodePosition.of(opcode.getLine(), opcode.getCharPositionInLine(), fileName), opcode.getType(), dst.getType(), src.getType());
     }
 
     public byte eval() {

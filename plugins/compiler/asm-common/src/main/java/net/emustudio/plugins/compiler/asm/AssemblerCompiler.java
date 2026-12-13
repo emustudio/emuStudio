@@ -39,7 +39,7 @@ public abstract class AssemblerCompiler extends AbstractCompiler {
         info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",
                 output, entry.orElse(0)));
         return new CompiledProgram<>(new ByteCode(image.getCode()), entry, mappings,
-                sourceTexts(), getSourcePositionColumnUnit(), artifacts);
+                sourceTexts(), artifacts);
     }
 
     @Override

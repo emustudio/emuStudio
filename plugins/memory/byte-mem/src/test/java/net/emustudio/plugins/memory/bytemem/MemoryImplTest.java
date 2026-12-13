@@ -14,7 +14,6 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
@@ -27,7 +26,6 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -83,28 +81,26 @@ public class MemoryImplTest {
         MemoryImpl memory = connectProgramCompiler(pool, compiler);
         CompiledProgram<ByteCode> first = programAt(4, (byte) 42);
         CompiledProgram<ByteCode> next = programAt(4, (byte) 10);
-        List<Boolean> loadAvailability = new ArrayList<>();
-        compiler.output.addPublicationListener((program, loadable) -> loadAvailability.add(loadable));
 
         try {
             memory.initialize();
             compiler.publish(first);
             compiler.publish(next);
 
-            assertEquals(List.of(true, true), loadAvailability);
+            assertSame(next, compiler.output.getCompiledProgram().orElseThrow());
+            var target = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
+            assertTrue(target.canLoadProgram(first));
+            assertTrue(target.canLoadProgram(next));
             assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
 
-            compiler.loadProgram(first);
+            target.loadProgram(first);
 
             assertEquals(Byte.valueOf((byte) 42), context(memory).read(4));
         } finally {
             memory.destroy();
         }
 
-        CompiledProgram<ByteCode> afterDestroy = programAt(4, (byte) 8);
-        compiler.publish(afterDestroy);
-
-        assertEquals(List.of(true, true, false), loadAvailability);
+        assertTrue(compiler.output.getCompiledProgramListeners().isEmpty());
     }
 
     @Test
@@ -120,7 +116,7 @@ public class MemoryImplTest {
         try {
             memory.initialize();
             compiler.publish(program);
-            compiler.loadProgram(program);
+            compiler.output.getCompiledProgramListeners().keySet().iterator().next().loadProgram(program);
 
             assertEquals(Byte.valueOf((byte) 42), addressView.read(4));
             assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
@@ -140,14 +136,12 @@ public class MemoryImplTest {
         CompilerBuilds compiler = new CompilerBuilds();
         MemoryImpl memory = connectProgramCompiler(pool, compiler);
         CompiledProgram<ByteCode> program = programAt(4, (byte) 42);
-        List<Boolean> loadAvailability = new ArrayList<>();
-        compiler.output.addPublicationListener((published, loadable) -> loadAvailability.add(loadable));
 
         try {
             memory.initialize();
             compiler.publish(program);
 
-            assertEquals(List.of(false), loadAvailability);
+            assertTrue(compiler.output.getCompiledProgramListeners().isEmpty());
             assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
         } finally {
             memory.destroy();
@@ -398,11 +392,16 @@ public class MemoryImplTest {
 
     private static CompiledProgram<ByteCode> programAt(int address, byte value) {
         return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
-                List.of(), Map.of(), SourceCodePosition.ColumnUnit.UNKNOWN, List.of());
+                List.of(), Map.of(), List.of());
     }
 
     private static final class CompilerBuilds extends AbstractCompiler {
-        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>(ByteCode.class) {
+        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>() {
+            @Override
+            public Class<ByteCode> getPayloadClass() {
+                return ByteCode.class;
+            }
+
             @Override
             public String getName() {
                 return "Test compiler";

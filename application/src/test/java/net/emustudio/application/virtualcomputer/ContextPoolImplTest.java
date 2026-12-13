@@ -196,7 +196,12 @@ public class ContextPoolImplTest {
     }
 
     private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {
-        return new AbstractCompilerContext<>(payloadClass) {
+        return new AbstractCompilerContext<>() {
+            @Override
+            public Class<C> getPayloadClass() {
+                return payloadClass;
+            }
+
             @Override
             public String getName() {
                 return payloadClass.getSimpleName() + " program";

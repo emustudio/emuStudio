@@ -130,10 +130,11 @@ public class LexicalAnalyzerImplTest {
 
         Token token = analyzer.next();
         assertEquals(Token.EOF, token.getType());
+        assertEquals("", token.getText());
     }
 
     @Test
-    public void testEmuTokenGetOffset() {
+    public void testTokenOffset() {
         BraincLexer lexer = new BraincLexer(CharStreams.fromString(">>"));
         LexicalAnalyzerImpl analyzer = new LexicalAnalyzerImpl(lexer);
 
@@ -145,14 +146,17 @@ public class LexicalAnalyzerImplTest {
     }
 
     @Test
-    public void testTokenTextIsSet() {
-        BraincLexer lexer = new BraincLexer(CharStreams.fromString(">"));
+    public void testTokenTextSurvivesInputReuse() {
+        BraincLexer lexer = new BraincLexer(CharStreams.fromString(""));
         LexicalAnalyzerImpl analyzer = new LexicalAnalyzerImpl(lexer);
+        char[] input = {'>'};
+        analyzer.reset(input, 0, input.length);
 
         Token token = analyzer.next();
-        assertNotNull(token);
-        assertTrue(token instanceof org.antlr.v4.runtime.CommonToken);
-        assertEquals(">", ((org.antlr.v4.runtime.CommonToken) token).getText());
+        input[0] = '<';
+        analyzer.reset(input, 0, input.length);
+        assertEquals("<", analyzer.next().getText());
+        assertEquals(">", token.getText());
     }
 
     @Test

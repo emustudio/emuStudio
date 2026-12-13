@@ -49,12 +49,10 @@ public class RTokenMaker extends TokenMakerBase {
             case net.emustudio.emulib.plugin.compiler.Token.COMMENT:
                 return Token.COMMENT_MARKUP;
             case net.emustudio.emulib.plugin.compiler.Token.LITERAL:
-            case net.emustudio.emulib.plugin.compiler.Token.INCLUDE_PATH:
                 return Token.LITERAL_NUMBER_DECIMAL_INT;
             case net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER:
                 return Token.IDENTIFIER;
             case net.emustudio.emulib.plugin.compiler.Token.LABEL:
-            case net.emustudio.emulib.plugin.compiler.Token.SYMBOL_DEFINITION:
                 return Token.ANNOTATION;
             case net.emustudio.emulib.plugin.compiler.Token.ERROR:
                 return Token.ERROR_IDENTIFIER;
@@ -122,7 +120,7 @@ public class RTokenMaker extends TokenMakerBase {
                 }
 
                 String tokenText = token.getText();
-                if (tokenText == null || tokenText.isEmpty()) {
+                if (tokenText.isEmpty()) {
                     continue; // skip zero-length tokens to prevent end < start
                 }
 

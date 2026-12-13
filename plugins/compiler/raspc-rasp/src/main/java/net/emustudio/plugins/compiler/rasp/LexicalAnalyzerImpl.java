@@ -61,14 +61,7 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         reset(sourceChars, 0, sourceChars.length);
         java.util.List<Token> result = new java.util.ArrayList<>();
         while (hasNext()) {
-            Token token = next();
-            if (token.getType() == Token.LABEL) {
-                String text = token.getText();
-                result.add(new net.emustudio.emulib.plugin.compiler.SourceToken(Token.SYMBOL_DEFINITION,
-                        token.getOffset(), text, text.substring(0, text.length() - 1), null));
-            } else {
-                result.add(new net.emustudio.emulib.plugin.compiler.SourceToken(token.getType(), token.getOffset(), token.getText()));
-            }
+            result.add(next());
         }
         return result;
     }

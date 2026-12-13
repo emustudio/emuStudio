@@ -17,7 +17,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class CollectExprsInOpcodeVisitorTest {
-    private final static SourceCodePosition POSITION = new SourceCodePosition(0, 0, "");
+    private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");
 
     @Test
     public void testRstSetsYFromExpression() {
