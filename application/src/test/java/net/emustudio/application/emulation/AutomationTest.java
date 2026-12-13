@@ -376,9 +376,8 @@ public class AutomationTest {
         when(c.getCompiler()).thenReturn(Optional.ofNullable(compiler));
         var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<ByteCode>() {
             @Override public boolean canLoadProgram(CompiledProgram<ByteCode> program) { return true; }
-            @Override public boolean preparesExecution() { return true; }
             @Override public void loadProgram(CompiledProgram<ByteCode> program) { writeMemory.run(); }
-        });
+        }, true);
         var publication = new VirtualComputer.PublishedProgram(program, List.of(target));
         when(c.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
                 .thenApply(ignored -> Optional.of(publication)));

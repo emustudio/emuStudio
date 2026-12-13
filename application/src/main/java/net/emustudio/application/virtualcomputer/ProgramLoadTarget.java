@@ -14,12 +14,15 @@ public final class ProgramLoadTarget<C> {
     public final String name;
     public final CompiledProgram<C> program;
     public final boolean enabled;
+    public final boolean loadsMemory;
     private final CompiledProgramListener<C> listener;
 
-    public ProgramLoadTarget(String name, CompiledProgram<C> program, CompiledProgramListener<C> listener) {
+    public ProgramLoadTarget(String name, CompiledProgram<C> program, CompiledProgramListener<C> listener,
+                             boolean loadsMemory) {
         this.name = name;
         this.program = program;
         this.listener = listener;
+        this.loadsMemory = loadsMemory;
         this.enabled = program != null && canLoad();
     }
 
@@ -32,10 +35,6 @@ public final class ProgramLoadTarget<C> {
             LOGGER.warn("Could not check compiler load target {}", name, failure);
             return false;
         }
-    }
-
-    public boolean preparesExecution() {
-        return listener.preparesExecution();
     }
 
     public void load() {

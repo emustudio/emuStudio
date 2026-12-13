@@ -223,8 +223,8 @@ public class CompileActionTest {
         @SuppressWarnings("unchecked")
         CompiledProgramListener<ByteCode> disk = mock(CompiledProgramListener.class);
         when(disk.canLoadProgram(displayed)).thenReturn(true);
-        var unavailable = new ProgramLoadTarget<>("tape", displayed, new CompiledProgramListener<>() {});
-        var diskTarget = new ProgramLoadTarget<>("88-DCDD", displayed, disk);
+        var unavailable = new ProgramLoadTarget<>("tape", displayed, new CompiledProgramListener<>() {}, false);
+        var diskTarget = new ProgramLoadTarget<>("88-DCDD", displayed, disk, false);
         CompletableFuture<EmulationController.LoadOutcome> diskLoad = new CompletableFuture<>();
         when(computer.loadProgram(same(diskTarget), isNull())).thenAnswer(call -> {
             diskTarget.load();
@@ -262,8 +262,7 @@ public class CompileActionTest {
     private static <C> ProgramLoadTarget<C> memoryTarget(CompiledProgram<C> program) {
         return new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<>() {
             @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
-            @Override public boolean preparesExecution() { return true; }
-        });
+        }, true);
     }
 
     @Test

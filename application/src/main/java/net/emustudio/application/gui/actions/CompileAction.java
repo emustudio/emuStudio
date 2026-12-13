@@ -96,7 +96,7 @@ public class CompileAction extends AbstractAction {
         computer.loadProgram(target, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
             boolean sourceUnavailable = outcome == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
             compilerOutput.loadFinished(target, sourceUnavailable, causeOf(failure));
-            if (failure == null && target.preparesExecution()) programLoaded.run();
+            if (failure == null && target.loadsMemory) programLoaded.run();
         }));
     }
 

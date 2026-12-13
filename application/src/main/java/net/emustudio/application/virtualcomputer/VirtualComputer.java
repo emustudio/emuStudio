@@ -277,7 +277,8 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             compilation.run();
             List<ProgramLoadTarget<?>> targets = new ArrayList<>();
             List<CompiledProgram<?>> publications = new ArrayList<>();
-            compilerContexts.forEach(context -> collectProgram(context, publications, targets));
+            Memory memory = getMemory().orElse(null);
+            compilerContexts.forEach(context -> collectProgram(context, memory, publications, targets));
             if (publications.isEmpty() && targets.isEmpty()) return Optional.empty();
             return Optional.of(new PublishedProgram(publications.stream().findFirst().orElse(null), targets));
         });
@@ -285,12 +286,12 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return result.copy();
     }
 
-    private static <C> void collectProgram(CompilerContext<C> context, List<CompiledProgram<?>> publications,
+    private static <C> void collectProgram(CompilerContext<C> context, Memory memory, List<CompiledProgram<?>> publications,
                                            List<ProgramLoadTarget<?>> targets) {
         Optional<CompiledProgram<C>> program = context.getPublishedProgram();
         program.ifPresent(publications::add);
         context.getCompiledProgramListeners().forEach((listener, name) ->
-                targets.add(new ProgramLoadTarget<>(name, program.orElse(null), listener)));
+                targets.add(new ProgramLoadTarget<>(name, program.orElse(null), listener, listener == memory)));
     }
 
     public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
@@ -304,7 +305,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         if (!target.enabled) {
             return CompletableFuture.failedFuture(new IllegalStateException("Load target is unavailable"));
         }
-        if (!target.preparesExecution()) {
+        if (!target.loadsMemory) {
             return CompletableFuture.runAsync(target::load).thenApply(ignored -> EmulationController.LoadOutcome.LOADED);
         }
         CompiledProgram<?> program = target.program;
@@ -322,7 +323,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
         public PublishedProgram(CompiledProgram<?> program, List<ProgramLoadTarget<?>> targets) {
             this.targets = List.copyOf(targets);
-            this.executionTarget = this.targets.stream().filter(target -> target.enabled && target.preparesExecution()).findFirst();
+            this.executionTarget = this.targets.stream().filter(target -> target.enabled && target.loadsMemory).findFirst();
             this.program = executionTarget.<CompiledProgram<?>>map(target -> target.program).orElse(program);
         }
 

@@ -761,8 +761,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         private <C> VirtualComputer.PublishedProgram publication(CompiledProgram<C> program) {
             var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
                 @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
-                @Override public boolean preparesExecution() { return true; }
-            });
+            }, true);
             return new VirtualComputer.PublishedProgram(program, List.of(target));
         }
 
