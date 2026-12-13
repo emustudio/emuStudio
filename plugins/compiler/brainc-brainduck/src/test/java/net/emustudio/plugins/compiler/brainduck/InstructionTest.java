@@ -104,7 +104,7 @@ public class InstructionTest extends AbstractCompilerTest {
 
         assertThrows(CompileException.class, () -> compiler.compile(missing, Optional.empty()));
 
-        assertTrue(compilerContext.getPublishedProgram().isEmpty());
+        assertTrue(compilerContext.getCompiledProgram().isEmpty());
         ByteCode byteCode = original.getPayload();
         assertTrue(byteCode.replacesMemory());
         assertArrayEquals(new byte[]{1, 1}, byteCode.getBlocks().get(0).getData());

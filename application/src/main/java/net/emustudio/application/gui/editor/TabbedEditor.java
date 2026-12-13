@@ -118,8 +118,7 @@ public class TabbedEditor implements Editor {
                 int line = active.textPane().getLineOfOffset(offset);
                 int start = active.textPane().getLineStartOffset(line);
                 String prefix = active.textPane().getText(start, offset - start);
-                int column = prefix.codePointCount(0, prefix.length());
-                return Optional.of(SourceCodePosition.of(line + 1, column,
+                return Optional.of(SourceCodePosition.of(line + 1, prefix.codePointCount(0, prefix.length()),
                         file.toPath().toAbsolutePath().normalize().toString()));
             } catch (BadLocationException e) { return Optional.empty(); }
         });

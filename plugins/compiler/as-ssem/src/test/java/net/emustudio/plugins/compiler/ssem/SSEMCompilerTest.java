@@ -58,7 +58,7 @@ public class SSEMCompilerTest {
     }
 
     private CompiledProgram<ByteCode> compiledProgram() {
-        return compilerContext.getPublishedProgram().orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     private void assertProgram(int... bytes) {

@@ -109,8 +109,8 @@ public class EditingFeaturesTest extends AbstractSwingTest {
                 .encodeToString(source.toAbsolutePath().normalize().toString().getBytes(StandardCharsets.UTF_8));
         AppSettings settings = new AppSettings(Config.inMemory(), false);
         settings.set("editorSyntax" + encodedPath, "text/plain");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new SourceToken(Token.BLOCK_START, 0, "block"),
-                new SourceToken(Token.BLOCK_END, 13, "end"))) {
+        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.BLOCK_START, 0, "block"),
+                new Token(Token.BLOCK_END, 13, "end"))) {
             public String[] getLineCommentStartAndEnd() { return new String[]{"##", null}; }
         };
         REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
@@ -125,7 +125,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         String source = "([{}])";
         List<Token> tokens = new ArrayList<>();
         for (int i = 0; i < source.length(); i++)
-            tokens.add(new SourceToken(Token.SEPARATOR, i, source.substring(i, i + 1)));
+            tokens.add(new Token(Token.SEPARATOR, i, source.substring(i, i + 1)));
         REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(tokens))));
         runOnEdt(() -> editor.textPane().setText(source));
         for (int i = 0; i < source.length(); i++) {
@@ -137,7 +137,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
             assertEquals(new java.awt.Point(i, source.length() - 1 - i), match);
         }
         REditor comment = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(
-                List.of(new SourceToken(Token.COMMENT, 0, "()"))))));
+                List.of(new Token(Token.COMMENT, 0, "()"))))));
         runOnEdt(() -> { comment.textPane().setText("()"); comment.textPane().setCaretPosition(1); });
         assertEquals(-1, onEdt(() -> org.fife.ui.rsyntaxtextarea.RSyntaxUtilities
                 .getMatchingBracketPosition(comment.textPane(), null).y).intValue());
@@ -471,7 +471,7 @@ public class EditingFeaturesTest extends AbstractSwingTest {
     @Test public void compilerHighlightingSurvivesOpeningSplittingAndUnsplit() throws Exception {
         Path source = files.newFile("generic.asm").toPath();
         Files.writeString(source, "nop\n");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new SourceToken(Token.RESERVED, 0, "nop")));
+        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.RESERVED, 0, "nop")));
         TabbedEditor workspace = onEdt(() -> new TabbedEditor(mock(Dialogs.class), new CompilerStub(lexer)));
         assertTrue(onEdt(() -> workspace.openFile(source)));
         REditor original = workspace.activeEditor();

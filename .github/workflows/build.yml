@@ -6,10 +6,6 @@ permissions:
 
 on: [ push ]
 
-env:
-  # Use emuLib #171 until its source-position API reaches the published snapshot.
-  EMULIB_CI_REF: 899249d3770ce391f03758c9cde17abf98dd8ce2
-
 jobs:
   build:
 
@@ -17,13 +13,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - name: Check out emuLib
-        uses: actions/checkout@v4
-        with:
-          repository: emustudio/emuLib
-          ref: ${{ env.EMULIB_CI_REF }}
-          path: .ci/emuLib
-          persist-credentials: false
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -39,20 +28,12 @@ jobs:
       - name: Build with Gradle
         run: >-
           ./gradlew build :application:testLinuxPackage
-          -PemuLibPath=.ci/emuLib
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64
 
   windows-launcher:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check out emuLib
-        uses: actions/checkout@v4
-        with:
-          repository: emustudio/emuLib
-          ref: ${{ env.EMULIB_CI_REF }}
-          path: .ci/emuLib
-          persist-credentials: false
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -66,7 +47,6 @@ jobs:
       - name: Test native launcher
         run: >-
           .\gradlew.bat :application:testWindowsPackage
-          "-PemuLibPath=.ci/emuLib"
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
 
   macos-launcher:
@@ -80,13 +60,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check out emuLib
-        uses: actions/checkout@v4
-        with:
-          repository: emustudio/emuLib
-          ref: ${{ env.EMULIB_CI_REF }}
-          path: .ci/emuLib
-          persist-credentials: false
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -100,7 +73,6 @@ jobs:
       - name: Test native launcher
         run: >-
           ./gradlew :application:testMacOSPackage
-          -PemuLibPath=.ci/emuLib
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
       - name: Verify application bundle signature
         run: codesign --verify --deep --strict application/build/native/macos/emuStudio.app

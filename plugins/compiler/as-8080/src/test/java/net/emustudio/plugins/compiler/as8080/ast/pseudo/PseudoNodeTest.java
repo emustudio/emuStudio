@@ -13,7 +13,7 @@ import java.util.Optional;
 import static org.junit.Assert.*;
 
 public class PseudoNodeTest {
-    private static final SourceCodePosition POS = new SourceCodePosition(0, 0, "test");
+    private static final SourceCodePosition POS = SourceCodePosition.of(0, 0, "test");
 
     // PseudoLabel tests
 

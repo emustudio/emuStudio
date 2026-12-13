@@ -54,7 +54,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return compilerContext.getPublishedProgram().orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected List<Entry> mappingsAt(int address) {

@@ -52,7 +52,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
 
     private IntConsumer addressSelectionListener = address -> {};
     private IntFunction<Optional<SourceCodePosition>> sourceAt;
-    private Supplier<List<SourceAddressMap.Symbol>> compiledSymbols = List::of;
+    private Supplier<Set<Integer>> sourceFoldBoundaries = Set::of;
     private boolean sourceMappingsCurrent;
     private final DebuggerSession session;
     private final EmulationController execution;
@@ -112,8 +112,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         annotationEditor = new AnnotationEditor(gui, this, session);
         instructionModel.setPresentation(this::sourceLabelsAt, this::areListingValuesVisible,
                 () -> areListingValuesVisible() && !execution.isBusy());
-        instructionModel.setFoldBoundaries(() -> sourceMappingsCurrent ? compiledSymbols.get().stream()
-                .flatMap(symbol -> symbol.location.stream()).map(location -> location.address).collect(Collectors.toSet()) : Set.of());
+        instructionModel.setFoldBoundaries(() -> sourceMappingsCurrent ? sourceFoldBoundaries.get() : Set.of());
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setInstructionRowPresentation(row -> {
             if (!areListingValuesVisible()) return false;
@@ -211,8 +210,8 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         repaintLabels();
     }
 
-    public void setSymbols(Supplier<List<SourceAddressMap.Symbol>> values) {
-        compiledSymbols = Objects.requireNonNull(values);
+    public void setSourceFoldBoundaries(Supplier<Set<Integer>> boundaries) {
+        sourceFoldBoundaries = Objects.requireNonNull(boundaries);
         repaintLabels();
     }
 

@@ -4,7 +4,6 @@ package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import net.emustudio.emulib.plugin.compiler.IncludePaths;
-import net.emustudio.emulib.plugin.compiler.SourceToken;
 import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -13,7 +12,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +23,6 @@ import static net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisit
  */
 final class SourceAnalysis extends As8086BaseVisitor<Void> {
     private final Map<Integer, Integer> declarations = new HashMap<>();
-    private final Map<Integer, Token> includes = new LinkedHashMap<>();
 
     /**
      * Parses a source snapshot and classifies its tokens, including whitespace and comments.
@@ -47,37 +44,40 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
             org.antlr.v4.runtime.Token token = stream.get(i);
             int offset = token.getStartIndex();
             Integer end = analysis.declarations.get(i);
-            Token include = analysis.includes.get(i);
             if (end != null) {
                 String text = source.substring(offset, stream.get(end).getStopIndex() + 1);
-                tokens.add(new SourceToken(Token.SYMBOL_DEFINITION, offset, text, token.getText(), null));
+                tokens.add(new Token(Token.LABEL, offset, text));
                 i = end;
-            } else if (include != null) {
-                tokens.add(include);
             } else {
                 int type = token.getType() == As8086Lexer.EOF ? Token.EOF : types[token.getType()];
-                tokens.add(new SourceToken(type, offset, token.getText()));
+                tokens.add(new Token(type, offset, token.getText()));
             }
         }
         return List.copyOf(tokens);
     }
 
     static List<IncludeReference> findIncludes(Path sourceFile, String source) {
-        SourceAnalysis analysis = new SourceAnalysis();
-        analysis.visit(createParser(source).program());
         List<IncludeReference> references = new ArrayList<>();
-        for (Token token : analysis.includes.values()) {
-            String filename = token.getReferencedFile();
-            if (filename.isEmpty()) continue;
-            String text = token.getText();
-            int quoteWidth = text.charAt(0) == '\'' || text.charAt(0) == '"' ? 1 : 0;
-            try {
-                references.add(new IncludeReference(token.getOffset() + quoteWidth,
-                        token.getOffset() + text.length() - quoteWidth, IncludePaths.resolve(sourceFile, filename)));
-            } catch (InvalidPathException ignored) {
-                // In-progress edits can contain a filename that the filesystem cannot represent.
+        new As8086BaseVisitor<Void>() {
+            @Override
+            public Void visitIncludeDirective(As8086Parser.IncludeDirectiveContext context) {
+                org.antlr.v4.runtime.Token token = context.filename;
+                if (token == null || token.getTokenIndex() < 0) return null;
+                String filename = includeFilename(token);
+                if (filename.isEmpty()) return null;
+
+                String text = token.getText();
+                int quoteWidth = text.charAt(0) == '\'' || text.charAt(0) == '"' ? 1 : 0;
+                int offset = token.getStartIndex();
+                try {
+                    references.add(new IncludeReference(offset + quoteWidth,
+                            offset + text.length() - quoteWidth, IncludePaths.resolve(sourceFile, filename)));
+                } catch (InvalidPathException ignored) {
+                    // In-progress edits can contain a filename that the filesystem cannot represent.
+                }
+                return null;
             }
-        }
+        }.visit(createParser(source).program());
         return List.copyOf(references);
     }
 
@@ -88,16 +88,6 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
         As8086Parser parser = new As8086Parser(new CommonTokenStream(lexer));
         parser.removeErrorListeners();
         return parser;
-    }
-
-    @Override
-    public Void visitIncludeDirective(As8086Parser.IncludeDirectiveContext context) {
-        org.antlr.v4.runtime.Token filename = context.filename;
-        if (filename != null && filename.getTokenIndex() >= 0) {
-            includes.put(filename.getTokenIndex(), new SourceToken(Token.INCLUDE_PATH, filename.getStartIndex(),
-                    filename.getText(), null, includeFilename(filename)));
-        }
-        return null;
     }
 
     /**

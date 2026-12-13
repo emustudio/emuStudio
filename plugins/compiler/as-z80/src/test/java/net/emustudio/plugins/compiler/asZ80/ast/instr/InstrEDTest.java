@@ -10,7 +10,7 @@ import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import static org.junit.Assert.*;
 
 public class InstrEDTest {
-    private static final SourceCodePosition POS = new SourceCodePosition(0, 0, "test");
+    private static final SourceCodePosition POS = SourceCodePosition.of(0, 0, "test");
 
     @Test
     public void testEvalIN() {

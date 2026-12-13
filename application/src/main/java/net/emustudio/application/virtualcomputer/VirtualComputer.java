@@ -273,11 +273,16 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(Runnable compilation) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
         CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
+            Map<CompilerContext<?>, CompiledProgram<?>> previousPrograms = new IdentityHashMap<>();
+            compilerContexts.forEach(context -> context.getCompiledProgram()
+                    .ifPresent(program -> previousPrograms.put(context, program)));
             compilation.run();
-            List<ProgramLoadTarget<?>> targets = new ArrayList<>();
+
             List<CompiledProgram<?>> publications = new ArrayList<>();
+            List<ProgramLoadTarget<?>> targets = new ArrayList<>();
             Memory memory = getMemory().orElse(null);
-            compilerContexts.forEach(context -> collectProgram(context, memory, publications, targets));
+            compilerContexts.forEach(context -> collectProgram(context, previousPrograms.get(context),
+                    memory, publications, targets));
             if (publications.isEmpty() && targets.isEmpty()) return Optional.empty();
             return Optional.of(new PublishedProgram(publications.stream().findFirst().orElse(null), targets));
         });
@@ -285,9 +290,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return result.copy();
     }
 
-    private static <C> void collectProgram(CompilerContext<C> context, Memory memory, List<CompiledProgram<?>> publications,
-                                           List<ProgramLoadTarget<?>> targets) {
-        Optional<CompiledProgram<C>> program = context.getPublishedProgram();
+    private static <C> void collectProgram(CompilerContext<C> context, CompiledProgram<?> previous, Memory memory,
+                                           List<CompiledProgram<?>> publications, List<ProgramLoadTarget<?>> targets) {
+        Optional<CompiledProgram<C>> program = context.getCompiledProgram().filter(current -> current != previous);
         program.ifPresent(publications::add);
         context.getCompiledProgramListeners().forEach((listener, name) ->
                 targets.add(new ProgramLoadTarget<>(name, program.orElse(null), listener, listener == memory)));

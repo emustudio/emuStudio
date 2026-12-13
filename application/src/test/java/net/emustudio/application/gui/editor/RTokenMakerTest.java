@@ -399,26 +399,10 @@ public class RTokenMakerTest {
     }
 
     @Test
-    public void testTokenProcessingExceptionStillProducesNullTerminator() {
-        // A token whose getType() throws during processing — should be skipped
-        net.emustudio.emulib.plugin.compiler.Token badToken = new net.emustudio.emulib.plugin.compiler.Token() {
-            @Override
-            public int getType() {
-                throw new RuntimeException("bad token");
-            }
-
-            @Override
-            public int getOffset() {
-                return 0;
-            }
-
-            @Override
-            public String getText() {
-                return "X";
-            }
-        };
+    public void testNullTokenIsSkippedAndTokenListIsTerminated() {
         TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                badToken,
+                null,
+                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "X"),
                 token(net.emustudio.emulib.plugin.compiler.Token.EOF, 1, "")
         );
         RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
@@ -427,7 +411,7 @@ public class RTokenMakerTest {
                 segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
         );
 
-        assertNotNull(head);
+        assertEquals("X", head.getLexeme());
         assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, lastToken(head).getType());
     }
 
@@ -449,26 +433,6 @@ public class RTokenMakerTest {
         // Empty token skipped, "OK" present, null terminator
         assertEquals(2, tokens.size());
         assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(0).getType());
-        assertEquals("OK", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(1).getType());
-    }
-
-    @Test
-    public void testNullTokenTextIsSkipped() {
-        // A token with null text should be skipped
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, null),
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "OK"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 2, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("OK"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        assertEquals(2, tokens.size());
         assertEquals("OK", tokens.get(0).getLexeme());
         assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(1).getType());
     }
@@ -525,22 +489,7 @@ public class RTokenMakerTest {
     }
 
     private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token() {
-            @Override
-            public int getType() {
-                return type;
-            }
-
-            @Override
-            public int getOffset() {
-                return offset;
-            }
-
-            @Override
-            public String getText() {
-                return text;
-            }
-        };
+        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
     }
 
     /**

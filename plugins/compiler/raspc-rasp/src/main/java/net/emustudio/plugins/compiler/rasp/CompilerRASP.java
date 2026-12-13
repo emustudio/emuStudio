@@ -44,7 +44,12 @@ public class CompilerRASP extends AbstractCompiler {
         if (pool == null) {
             compilerContext = null;
         } else {
-            compilerContext = new AbstractCompilerContext<>(RaspProgram.class) {
+            compilerContext = new AbstractCompilerContext<>() {
+                @Override
+                public Class<RaspProgram> getPayloadClass() {
+                    return RaspProgram.class;
+                }
+
                 @Override
                 public String getName() {
                     return "Compiler program";

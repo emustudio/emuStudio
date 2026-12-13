@@ -649,7 +649,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 int start = text.indexOf(name), end = text.indexOf('\n', start);
                 tokens.add(definition(name, start));
                 int opcode = text.indexOf("nop", start);
-                if (opcode >= 0 && opcode < end) tokens.add(new SourceToken(Token.RESERVED, opcode, "nop"));
+                if (opcode >= 0 && opcode < end) tokens.add(new Token(Token.RESERVED, opcode, "nop"));
             }
             when(lexer.analyze(anyString())).thenReturn(tokens);
             session = new DebuggerSession(cpu, "Source navigation CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
@@ -760,6 +760,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         private <C> VirtualComputer.PublishedProgram publication(CompiledProgram<C> program) {
             var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
                 @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
+                @Override public void loadProgram(CompiledProgram<C> build) { }
             }, true);
             return new VirtualComputer.PublishedProgram(program, List.of(target));
         }
@@ -800,8 +801,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
         }
 
         private Token definition(String value, int offset) {
-            return new SourceToken(Token.SYMBOL_DEFINITION, offset, value,
-                    value.substring(0, value.length() - 1), null);
+            return new Token(Token.LABEL, offset, value);
         }
     }
 }

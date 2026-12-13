@@ -391,11 +391,12 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         Compiler compiler = mock(Compiler.class);
+        Runnable load = () -> machine.memoryChanged(1);
         try (DebuggerSession session = machine.session(null, true, compiler);
              EmulationController machineExecution = machine.execution) {
             long before = session.memoryRevision();
 
-            machineExecution.loadProgram(program, () -> machine.memoryChanged(1), null).join();
+            machineExecution.loadProgram(program, load, null).join();
 
             assertTrue(session.memoryRevision() > before);
         }
@@ -407,17 +408,17 @@ public class DebuggerSessionTest {
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         IllegalStateException failure = new IllegalStateException("load failed");
         Compiler compiler = mock(Compiler.class);
-        Runnable writeMemory = mock(Runnable.class);
-        doThrow(failure).doNothing().when(writeMemory).run();
+        Runnable load = mock(Runnable.class);
+        doThrow(failure).doNothing().when(load).run();
         try (DebuggerSession session = machine.session(null, true, compiler);
              EmulationController machineExecution = machine.execution) {
             CompletionException result = assertThrows(CompletionException.class,
-                    () -> machineExecution.loadProgram(program, writeMemory, null).join());
+                    () -> machineExecution.loadProgram(program, load, null).join());
 
             assertSame(failure, result.getCause());
             verify(machine.cpu, never()).reset(anyInt());
 
-            EmulationController.LoadOutcome retried = machineExecution.loadProgram(program, writeMemory, null).join();
+            EmulationController.LoadOutcome retried = machineExecution.loadProgram(program, load, null).join();
 
             assertEquals(EmulationController.LoadOutcome.LOADED, retried);
             verify(machine.cpu).reset(0);

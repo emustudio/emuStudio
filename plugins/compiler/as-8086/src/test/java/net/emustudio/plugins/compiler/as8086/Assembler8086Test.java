@@ -76,13 +76,13 @@ public class Assembler8086Test {
         NavigableMap<Integer, Byte> code = compilation.code();
         assertBytes(code, 0x100, 0x11, 0, 0x22, 0, 0x90, 0x90, 0x33, 0xb8, 0x04, 0x01,
                 0x55, 0x55, 0x01, 0x01, 0xf4);
-        assertSourceAt(compilation.program.orElseThrow(), 0x101, new SourceCodePosition(2, 0, outer.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x103, new SourceCodePosition(1, 0, nested.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x104, new SourceCodePosition(3, 14, nested.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x105, new SourceCodePosition(5, 0, outer.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x107, new SourceCodePosition(4, 0, input.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x10a, new SourceCodePosition(1, 0, tail.toString()));
-        assertSourceAt(compilation.program.orElseThrow(), 0x10b, new SourceCodePosition(1, 0, tail.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x101, SourceCodePosition.of(2, 0, outer.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x103, SourceCodePosition.of(1, 0, nested.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x104, SourceCodePosition.of(3, 14, nested.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x105, SourceCodePosition.of(5, 0, outer.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x107, SourceCodePosition.of(4, 0, input.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x10a, SourceCodePosition.of(1, 0, tail.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0x10b, SourceCodePosition.of(1, 0, tail.toString()));
     }
 
     @Test
@@ -95,7 +95,7 @@ public class Assembler8086Test {
         TestCompilation compilation = compile(input);
 
         assertBytes(compilation.code(), 0, 0x12, 0xf4);
-        assertSourceAt(compilation.program.orElseThrow(), 0, new SourceCodePosition(2, 0, caller.toString()));
+        assertSourceAt(compilation.program.orElseThrow(), 0, SourceCodePosition.of(2, 0, caller.toString()));
     }
 
     @Test
@@ -106,7 +106,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(new SourceCodePosition(2, 2, outer.toString()),
+        assertEquals(SourceCodePosition.of(2, 2, outer.toString()),
                 assertError(compilation, "Could not read include file Missing.inc", 2));
     }
 
@@ -119,7 +119,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(new SourceCodePosition(2, 0, outer.toString()),
+        assertEquals(SourceCodePosition.of(2, 0, outer.toString()),
                 assertError(compilation, "Include cycle involving ../program.asm", 2));
     }
 
@@ -189,7 +189,7 @@ public class Assembler8086Test {
 
         TestCompilation compilation = compile(input);
 
-        assertEquals(new SourceCodePosition(2, 3, included.toString()),
+        assertEquals(SourceCodePosition.of(2, 3, included.toString()),
                 assertError(compilation, ".ERRNZ expression evaluated to -511", 2));
     }
 
@@ -366,12 +366,11 @@ public class Assembler8086Test {
         String source = "; \uD83D\uDCBE\nstart: cli\nitem db 1\nconstant equ 2\n";
         Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
         List<Token> tokens = compiler.createLexer().analyze(source);
-        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.SYMBOL_DEFINITION)
+        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.LABEL)
                 .collect(Collectors.toList());
-        assertEquals(List.of("start", "item", "constant"),
-                declarations.stream().map(Token::getSymbolName).collect(Collectors.toList()));
+        assertEquals(List.of(source.indexOf("start:"), source.indexOf("item"), source.indexOf("constant")),
+                declarations.stream().map(Token::getOffset).collect(Collectors.toList()));
         assertEquals("start:", declarations.get(0).getText());
-        assertEquals(source.indexOf("start"), declarations.get(0).getOffset());
         assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.COMMENT));
     }
 
@@ -396,11 +395,10 @@ public class Assembler8086Test {
                         .collect(Collectors.toList()));
 
         List<Token> tokens = compiler.createLexer().analyze(source);
-        assertEquals(List.of("..\\Parts\\Boot.inc", "Parts/Double Space.inc", "Parts/It's Here.inc"),
-                tokens.stream().filter(token -> token.getType() == Token.INCLUDE_PATH)
-                        .map(Token::getReferencedFile).collect(Collectors.toList()));
-        assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.LITERAL
-                && token.getText().equals("'plain literal'")));
+        assertEquals(List.of("..\\Parts\\Boot.inc", "\"Parts/Double Space.inc\"",
+                        "'Parts/It''s Here.inc'", "'plain literal'"),
+                tokens.stream().filter(token -> token.getType() == Token.LITERAL)
+                        .map(Token::getText).collect(Collectors.toList()));
     }
 
     @Test
@@ -420,11 +418,10 @@ public class Assembler8086Test {
         String source = "; \uD83D\uDCBE\nload_value macro destination, value\n  mov destination, value\nendm\nload_value ax, 1\n";
         Assembler8086 compiler = new Assembler8086(1, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
         List<Token> tokens = compiler.createLexer().analyze(source);
-        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.SYMBOL_DEFINITION)
+        List<Token> declarations = tokens.stream().filter(token -> token.getType() == Token.LABEL)
                 .collect(Collectors.toList());
-        assertEquals(List.of("load_value", "destination", "value"),
-                declarations.stream().map(Token::getSymbolName).collect(Collectors.toList()));
-        assertEquals(source.indexOf("load_value"), declarations.get(0).getOffset());
+        assertEquals(List.of(source.indexOf("load_value"), source.indexOf("destination"), source.indexOf(", value") + 2),
+                declarations.stream().map(Token::getOffset).collect(Collectors.toList()));
         assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_START && token.getText().equals("macro")));
         assertTrue(tokens.stream().anyMatch(token -> token.getType() == Token.BLOCK_END && token.getText().equals("endm")));
     }
@@ -468,9 +465,9 @@ public class Assembler8086Test {
         CompilerContext<ByteCode> context = registered.getValue();
         try {
             compiler.compile(input, Optional.empty());
-            return new TestCompilation(null, context.getPublishedProgram(), output, errors);
+            return new TestCompilation(null, context.getCompiledProgram(), output, errors);
         } catch (CompileException failure) {
-            return new TestCompilation(failure, context.getPublishedProgram(), output, errors);
+            return new TestCompilation(failure, context.getCompiledProgram(), output, errors);
         }
     }
 

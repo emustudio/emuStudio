@@ -53,7 +53,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<RaspProgram> latestProgram() {
-        return compilerContext.getPublishedProgram().orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected RaspProgram latestPayload() {

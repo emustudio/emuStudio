@@ -54,7 +54,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<RamProgram> latestProgram() {
-        return compilerContext.getPublishedProgram().orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected RamProgram latestPayload() {

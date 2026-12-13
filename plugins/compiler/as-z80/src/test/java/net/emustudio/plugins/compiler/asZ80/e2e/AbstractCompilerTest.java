@@ -63,11 +63,11 @@ public abstract class AbstractCompilerTest {
     }
 
     protected CompiledProgram<ByteCode> compiledProgram() {
-        return compilerContext.getPublishedProgram().orElseThrow();
+        return compilerContext.getCompiledProgram().orElseThrow();
     }
 
     protected List<Entry> mappings() {
-        return compilerContext.getPublishedProgram().map(CompiledProgram::getSourceMappings).orElseGet(List::of);
+        return compilerContext.getCompiledProgram().map(CompiledProgram::getSourceMappings).orElseGet(List::of);
     }
 
     protected List<Entry> mappingsAt(int address) {
@@ -76,7 +76,7 @@ public abstract class AbstractCompilerTest {
     }
 
     protected Integer programLocation() {
-        return compilerContext.getPublishedProgram().filter(program -> program.getEntryPoint().isPresent())
+        return compilerContext.getCompiledProgram().filter(program -> program.getEntryPoint().isPresent())
                 .map(program -> program.getEntryPoint().getAsInt()).orElse(null);
     }
 

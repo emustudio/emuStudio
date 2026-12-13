@@ -50,7 +50,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         Node expr = exprVisitor().visit(d.n);
         if (d.op.getType() == OP_SUBTRACT) {
             ExprUnary unary = new ExprUnary(
-                    new SourceCodePosition(d.op.getLine(), d.op.getCharPositionInLine(), sourceFileName),
+                    SourceCodePosition.of(d.op.getLine(), d.op.getCharPositionInLine(), sourceFileName),
                     UnaryOperator.SUBTRACT
             );
             unary.addChild(expr);

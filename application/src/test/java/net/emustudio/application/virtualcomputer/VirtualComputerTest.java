@@ -546,7 +546,12 @@ public class VirtualComputerTest {
             assertTrue(finishReset.await(2, TimeUnit.SECONDS));
             return null;
         }).when(cpu).reset(0x10);
-        AbstractCompilerContext<ByteCode> compilerOutput = new AbstractCompilerContext<>(ByteCode.class) {
+        AbstractCompilerContext<ByteCode> compilerOutput = new AbstractCompilerContext<>() {
+            @Override
+            public Class<ByteCode> getPayloadClass() {
+                return ByteCode.class;
+            }
+
             @Override
             public String getName() {
                 return "Compiler program";
@@ -561,7 +566,12 @@ public class VirtualComputerTest {
             return null;
         }).when(memory).loadProgram(any());
         compilerOutput.addCompiledProgramListener("RAM", memory);
-        AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>(String.class) {
+        AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>() {
+            @Override
+            public Class<String> getPayloadClass() {
+                return String.class;
+            }
+
             @Override
             public String getName() {
                 return "Text program";
@@ -597,6 +607,9 @@ public class VirtualComputerTest {
             assertTrue(build.isLoadable());
             assertEquals(Set.of("RAM", "listing"), build.getTargets().stream().filter(target -> target.enabled)
                     .map(target -> target.name).collect(java.util.stream.Collectors.toSet()));
+            var unchangedPublication = computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).orElseThrow();
+            assertTrue(unchangedPublication.getProgram().isEmpty());
+            assertTrue(unchangedPublication.getTargets().stream().noneMatch(target -> target.enabled));
             var noPublication = computer.compileAsync(() -> compiler.build(() -> { }))
                     .get(2, TimeUnit.SECONDS).orElseThrow();
             assertTrue(noPublication.getProgram().isEmpty());

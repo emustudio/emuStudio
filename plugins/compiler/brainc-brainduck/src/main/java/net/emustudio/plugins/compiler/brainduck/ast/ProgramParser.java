@@ -23,7 +23,7 @@ public class ProgramParser extends BraincParserBaseVisitor<Program> {
     public Program visitStatement(BraincParser.StatementContext ctx) {
         Token token = ctx.instr;
         if (token != null) {
-            SourceCodePosition position = new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), fileName);
+            SourceCodePosition position = SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
             program.add(new Instruction(token.getType(), position));
         }
         return program;

@@ -20,7 +20,7 @@ public class PseudoSet extends Node {
     }
 
     public PseudoSet(String fileName, Token id) {
-        this(new SourceCodePosition(id.getLine(), id.getCharPositionInLine(), fileName), id.getText());
+        this(SourceCodePosition.of(id.getLine(), id.getCharPositionInLine(), fileName), id.getText());
     }
 
     @Override

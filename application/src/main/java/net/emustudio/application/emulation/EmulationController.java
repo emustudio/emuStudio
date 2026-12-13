@@ -411,7 +411,6 @@ public final class EmulationController implements Closeable, MachineControl {
     public CompletableFuture<LoadOutcome> loadProgram(CompiledProgram<?> program, Runnable load, Integer startOverride) {
         Objects.requireNonNull(program);
         Objects.requireNonNull(load);
-        Objects.requireNonNull(compiler);
         return command(result -> {
             queuedLoads.add(() -> loadAndReset(program, load, startOverride, result));
             drainLoads();
@@ -424,7 +423,8 @@ public final class EmulationController implements Closeable, MachineControl {
         }
     }
 
-    private void loadAndReset(CompiledProgram<?> program, Runnable load, Integer startOverride, CompletableFuture<LoadOutcome> result) {
+    private void loadAndReset(CompiledProgram<?> program, Runnable load, Integer startOverride,
+                              CompletableFuture<LoadOutcome> result) {
         int start = startOverride == null ? program.getEntryPoint().orElse(0) : startOverride;
         CompletableFuture<CPU.RunState> reset = new CompletableFuture<>();
         LoadOutcome[] outcome = {LoadOutcome.LOADED};

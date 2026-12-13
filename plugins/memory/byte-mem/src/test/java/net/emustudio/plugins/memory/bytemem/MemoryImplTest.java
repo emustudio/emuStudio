@@ -13,6 +13,7 @@ import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
@@ -86,19 +87,18 @@ public class MemoryImplTest {
             compiler.publish(first);
             compiler.publish(next);
 
-            var listener = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
-            assertTrue(listener.canLoadProgram(first));
+            assertSame(next, compiler.output.getCompiledProgram().orElseThrow());
+            var target = compiler.output.getCompiledProgramListeners().keySet().iterator().next();
+            assertTrue(target.canLoadProgram(first));
+            assertTrue(target.canLoadProgram(next));
             assertEquals(Byte.valueOf((byte) 0), context(memory).read(4));
 
-            listener.loadProgram(first);
+            target.loadProgram(first);
 
             assertEquals(Byte.valueOf((byte) 42), context(memory).read(4));
         } finally {
             memory.destroy();
         }
-
-        CompiledProgram<ByteCode> afterDestroy = programAt(4, (byte) 8);
-        compiler.publish(afterDestroy);
 
         assertTrue(compiler.output.getCompiledProgramListeners().isEmpty());
     }
@@ -396,7 +396,12 @@ public class MemoryImplTest {
     }
 
     private static final class CompilerBuilds extends AbstractCompiler {
-        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>(ByteCode.class) {
+        private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>() {
+            @Override
+            public Class<ByteCode> getPayloadClass() {
+                return ByteCode.class;
+            }
+
             @Override
             public String getName() {
                 return "Test compiler";

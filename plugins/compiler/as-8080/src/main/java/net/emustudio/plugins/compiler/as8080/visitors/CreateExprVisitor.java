@@ -59,7 +59,7 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
     public Node visitExprUnary(As8080Parser.ExprUnaryContext ctx) {
         Token token = ctx.unaryop;
         ExprUnary unary = new ExprUnary(
-                new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), sourceFileName),
+                SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), sourceFileName),
                 unaryOperator(token.getType())
         );
         unary.addChild(visit(ctx.expr));
@@ -70,7 +70,7 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
     public Node visitExprInfix(As8080Parser.ExprInfixContext ctx) {
         Token token = ctx.op;
         ExprInfix infix = new ExprInfix(
-                new SourceCodePosition(token.getLine(), token.getCharPositionInLine(), sourceFileName),
+                SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), sourceFileName),
                 infixOperator(token.getType())
         );
         infix.addChild(visit(ctx.expr1));
@@ -86,7 +86,7 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
     @Override
     public Node visitExprCurrentAddress(As8080Parser.ExprCurrentAddressContext ctx) {
         Token start = ctx.getStart();
-        return new ExprCurrentAddress(new SourceCodePosition(start.getLine(), start.getCharPositionInLine(), sourceFileName));
+        return new ExprCurrentAddress(SourceCodePosition.of(start.getLine(), start.getCharPositionInLine(), sourceFileName));
     }
 
     private UnaryOperator unaryOperator(int tokenType) {

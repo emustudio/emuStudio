@@ -17,7 +17,7 @@ import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.as8080.Utils.parseProgram;
 
 public class ParseExprTest {
-    private final static SourceCodePosition POSITION = new SourceCodePosition(0, 0, "");
+    private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");
 
     @Test
     public void testPrioritiesAddMul() {

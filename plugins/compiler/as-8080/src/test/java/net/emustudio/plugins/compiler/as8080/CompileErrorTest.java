@@ -13,7 +13,7 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 public class CompileErrorTest {
-    private static final SourceCodePosition POS = new SourceCodePosition(1, 0, "test.asm");
+    private static final SourceCodePosition POS = SourceCodePosition.of(1, 0, "test.asm");
     private static final Node NODE = new DataDB(POS);
 
     @Test

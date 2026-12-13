@@ -350,7 +350,7 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void navigationConvertsCodePointColumnsToCaretOffsets() {
+    public void sourcePositionUsesCodePointColumns() {
         REditor editor = createEditor(mock(Dialogs.class), null);
         TextEditorPane textPane = textPane(editor);
         runOnEdt(() -> {
@@ -569,22 +569,7 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token() {
-            @Override
-            public int getType() {
-                return type;
-            }
-
-            @Override
-            public int getOffset() {
-                return offset;
-            }
-
-            @Override
-            public String getText() {
-                return text;
-            }
-        };
+        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
     }
 
     private static final class TrackingEditor extends REditor {

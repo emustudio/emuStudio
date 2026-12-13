@@ -70,16 +70,13 @@ public final class SourceAddressMap {
 
     private Projection project(boolean strict) throws IOException {
         Projection projection = new Projection(annotations == null ? 0 : annotations.revision());
-        if (annotations == null || session == null) {
-            collectSymbols(projection);
-            return projection;
-        }
+        if (annotations == null || session == null) return projection;
         List<MemoryAnnotations.Entry> mapped = sourceAnnotations(strict);
         mapped.sort(SOURCE_ORDER);
         for (MemoryAnnotations.Entry annotation : mapped) {
             addMapping(projection, annotation, strict);
         }
-        collectSymbols(projection);
+        collectLabelTargets(projection);
         return projection;
     }
 
@@ -101,7 +98,7 @@ public final class SourceAddressMap {
         SourceCodePosition position = annotation.source;
         Source source = sources.get(SourceInputs.normalize(Path.of(position.fileName)));
         if (source == null) return;
-        int offset = source.text.textOffset(position);
+        int offset = source.text.offset(position);
         if (address < 0 || address >= addressSpaceSize || offset < 0) {
             if (strict) diagnostics.add("Unsupported source mapping " + position + " at cell " + address
                     + ": address or source coordinate is outside captured content (EOF has no extent)");
@@ -126,7 +123,7 @@ public final class SourceAddressMap {
 
     public Optional<Location> addressOf(SourceCodePosition position) {
         Source source = sources.get(SourceInputs.normalize(Path.of(position.fileName)));
-        if (source == null || source.text.textOffset(position) < 0 || !sameLayout() || !inputsUnchanged()) return Optional.empty();
+        if (source == null || source.text.offset(position) < 0 || !sameLayout() || !inputsUnchanged()) return Optional.empty();
         for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
             long annotationRevision = annotations.revision();
             long currentMemoryRevision = session.memoryRevision();
@@ -156,20 +153,19 @@ public final class SourceAddressMap {
         return Optional.empty();
     }
 
-    public List<Symbol> symbols() {
+    public Set<Integer> foldBoundaries() {
+        if (!sameLayout() || !inputsUnchanged()) return Set.of();
         for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
-            long annotationRevision = annotations == null ? 0 : annotations.revision();
-            List<Symbol> result = new ArrayList<>();
-            long currentMemoryRevision = session == null || !inputsUnchanged() ? -1 : session.memoryRevision();
+            long annotationRevision = annotations.revision();
+            long memoryRevision = session.memoryRevision();
+            Set<Integer> addresses = new HashSet<>();
             for (Declaration declaration : currentProjection().declarations) {
-                Entry entry = declaration.entry;
-                result.add(new Symbol(declaration.name, declaration.position,
-                        live(entry, currentMemoryRevision) ? Optional.of(entry.location) : Optional.empty(), declaration.sourceOnly));
+                if (live(declaration.entry, memoryRevision)) addresses.add(declaration.entry.location.address);
             }
-            if (currentMemoryRevision >= 0 && currentMemoryRevision != session.memoryRevision()) continue;
-            if (annotations == null || annotations.revision() == annotationRevision) return List.copyOf(result);
+            if (memoryRevision != session.memoryRevision()) continue;
+            if (annotations.revision() == annotationRevision) return Set.copyOf(addresses);
         }
-        return List.of();
+        return Set.of();
     }
 
     private Projection currentProjection() {
@@ -185,24 +181,22 @@ public final class SourceAddressMap {
         catch (IOException impossible) { throw new IllegalStateException(impossible); }
     }
 
-    private void collectSymbols(Projection projection) {
+    private void collectLabelTargets(Projection projection) {
         Map<Source, NavigableMap<Integer, List<Entry>>> lines = new HashMap<>();
         for (Entry entry : projection.entries)
             lines.computeIfAbsent(entry.source, source -> new TreeMap<>())
                     .computeIfAbsent(entry.location.position.line, line -> new ArrayList<>()).add(entry);
         for (Source source : sources.values())
-            collectSymbols(source, lines.getOrDefault(source, Collections.emptyNavigableMap()), projection);
+            collectLabelTargets(source, lines.getOrDefault(source, Collections.emptyNavigableMap()), projection);
     }
 
-    private void collectSymbols(Source source, NavigableMap<Integer, List<Entry>> lines, Projection projection) {
+    private void collectLabelTargets(Source source, NavigableMap<Integer, List<Entry>> lines, Projection projection) {
         for (Token token : source.text.tokens) {
-            if (token.getType() != Token.SYMBOL_DEFINITION || token.getSymbolName() == null) continue;
+            if (token.getType() != Token.LABEL || !token.getText().endsWith(":")) continue;
             SourceCodePosition position = source.text.position(token.getOffset());
             if (position == null) continue;
-            // Constants, macros and macro parameters are navigable source symbols, not addresses.
-            boolean label = token.getText().endsWith(":");
-            Entry entry = label ? labelTarget(source, lines, token, position.line) : null;
-            projection.declarations.add(new Declaration(token.getSymbolName(), position, entry, !label));
+            Entry entry = labelTarget(source, lines, token, position.line);
+            if (entry != null) projection.declarations.add(new Declaration(position, entry));
         }
     }
 
@@ -257,26 +251,6 @@ public final class SourceAddressMap {
         }
     }
 
-    public static final class Symbol {
-        public final String name;
-        public final SourceCodePosition position;
-        public final Optional<Location> location;
-        public final boolean sourceOnly;
-
-        private Symbol(String name, SourceCodePosition position, Optional<Location> location, boolean sourceOnly) {
-            this.name = name;
-            this.position = position;
-            this.location = location;
-            this.sourceOnly = sourceOnly;
-        }
-
-        @Override public String toString() {
-            String at = location.map(value -> String.format("%04X", value.address))
-                    .orElse(sourceOnly ? "source only" : "address unavailable");
-            return name + " — " + Path.of(position.fileName).getFileName() + ":" + position.line + " — " + at;
-        }
-    }
-
     private static final class Entry {
         final Location location;
         final MemoryAnnotations.Entry annotation;
@@ -303,16 +277,12 @@ public final class SourceAddressMap {
     }
 
     private static final class Declaration {
-        final String name;
         final SourceCodePosition position;
         final Entry entry;
-        final boolean sourceOnly;
 
-        Declaration(String name, SourceCodePosition position, Entry entry, boolean sourceOnly) {
-            this.name = name;
+        Declaration(SourceCodePosition position, Entry entry) {
             this.position = position;
             this.entry = entry;
-            this.sourceOnly = sourceOnly;
         }
     }
 

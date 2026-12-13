@@ -7,7 +7,6 @@ import org.junit.After;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.SourceToken;
 import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
@@ -58,7 +57,7 @@ public class SourceAddressMapTest {
     public void pointCompilerMetadataDoesNotInventInstructionCoverage() throws Exception {
         Path source = source("program.asm", "LD A,1\nDB 2\n");
         Compiler compiler = compiler("LD A,1\nDB 2\n", List.of(
-                new SourceToken(Token.RESERVED, 0, "LD")));
+                new Token(Token.RESERVED, 0, "LD")));
         MemoryContext<Byte> memory = memory(8, 1, 8, 0,
                 Map.of(0, Set.of(annotation(source, 1, 0)), 2, Set.of(annotation(source, 2, 0))));
 
@@ -124,7 +123,7 @@ public class SourceAddressMapTest {
         for (int i = 0; i < 3; i++) {
             assertEquals(1, map.sourceAt(0).orElseThrow().position.line);
             assertEquals(0, map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow().address);
-            map.symbols();
+            map.foldBoundaries();
         }
 
         verify(engine, never()).all();
@@ -273,31 +272,42 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void sourceColumnsRoundTripAcrossCrLfUnicodeAndTabs() throws Exception {
+    public void sourceMappingsUseCodePointColumnsAcrossCrLfAndTabs() throws Exception {
         String text = ";😀\r\n\t\"😀\" NOP\r\n";
         Path source = source("unicode.asm", text);
         int opcodeOffset = text.indexOf("NOP");
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.RESERVED, opcodeOffset, "NOP")));
+                new Token(Token.RESERVED, opcodeOffset, "NOP")));
+        // ANTLR compiler column counts code points; the supplementary character occupies one column.
         MemoryContext<Byte> memory = memory(8, 1, 8, 0,
                 Map.of(0, Set.of(annotation(source, 2, 5))));
 
         SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
 
-        SourceAddressMap.Location location = map.sourceAt(0).orElseThrow();
-        assertEquals(SourceCodePosition.of(2, 5, source.toString()), location.position);
-        assertTrue(location.instruction);
-        assertEquals(0, map.addressOf(location.position).orElseThrow().address);
+        assertEquals(5, map.sourceAt(0).orElseThrow().position.column);
+        assertTrue(map.sourceAt(0).orElseThrow().instruction);
         assertTrue(map.diagnostics().isEmpty());
     }
 
     @Test
-    public void outOfRangeColumnPreservesSourceOnlySymbolsAndUserMetadata() throws Exception {
+    public void labelWithUtf16TokenOffsetAddsAFoldBoundary() throws Exception {
+        String text = "😀entry:\nNOP\n";
+        Path source = source("symbol-column.asm", text);
+        Compiler compiler = compiler(text, List.of(new Token(Token.LABEL, 2, "entry:")));
+        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(1, Set.of(annotation(source, 2, 0))));
+        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
+
+        assertEquals(1, map.addressOf(SourceCodePosition.of(1, 1, source.toString())).orElseThrow().address);
+        assertEquals(Set.of(1), map.foldBoundaries());
+    }
+
+    @Test
+    public void invalidCoordinateExcludesBoundaryAndPreservesUserMetadata() throws Exception {
         String text = "value EQU 1\n";
-        Path source = source("out-of-range.asm", text);
+        Path source = source("invalid-coordinate.asm", text);
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.SYMBOL_DEFINITION, 0, "value", "value", null)));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 99))));
+                new Token(Token.LABEL, 0, "value")));
+        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, text.length()))));
         DebuggerSession index = session(4, ENGINES.get(memory));
         ENGINES.get(memory).put(new MemoryAnnotations.Entry(99, 1, 2, 3, "label", "user", null));
 
@@ -307,8 +317,7 @@ public class SourceAddressMapTest {
         assertTrue(map.addressOf(SourceCodePosition.of(1, 6, source.toString())).isEmpty());
         assertEquals(1, map.diagnostics().size());
         assertTrue(map.diagnostics().get(0).contains("outside captured content"));
-        assertEquals("value", map.symbols().get(0).name);
-        assertTrue(map.symbols().get(0).sourceOnly);
+        assertTrue(map.foldBoundaries().isEmpty());
         assertEquals("user", ENGINES.get(memory).get(99, 1).text);
     }
 
@@ -459,9 +468,9 @@ public class SourceAddressMapTest {
         LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
         when(compiler.createLexer()).thenReturn(lexer);
         when(lexer.analyze("include child.asm\n")).thenReturn(List.of(
-                new SourceToken(Token.INCLUDE_PATH, 8, "child.asm", null, "child.asm")));
+                new Token(Token.LITERAL, 8, "child.asm")));
         when(lexer.analyze("include root.asm\n")).thenReturn(List.of(
-                new SourceToken(Token.INCLUDE_PATH, 8, "root.asm", null, "root.asm")));
+                new Token(Token.LITERAL, 8, "root.asm")));
 
         Map<Path, String> texts = new java.util.LinkedHashMap<>();
         texts.put(root, "include child.asm\n");
@@ -501,27 +510,21 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void labelOnPreviousLineMapsToInstructionButConstantRemainsSourceOnly() throws Exception {
+    public void labelOnPreviousLineAddsAFoldBoundaryAndConstantDoesNot() throws Exception {
         String text = "entry:\nNOP\nvalue EQU 1\n";
         Path source = source("program.asm", text);
         Compiler compiler = compiler(text, List.of(
-                new SourceToken(Token.SYMBOL_DEFINITION, 0, "entry:", "entry", null),
-                new SourceToken(Token.RESERVED, 7, "NOP"),
-                new SourceToken(Token.SYMBOL_DEFINITION, 11, "value", "value", null)));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 2, 0))));
+                new Token(Token.LABEL, 0, "entry:"),
+                new Token(Token.RESERVED, 7, "NOP"),
+                new Token(Token.LABEL, 11, "value")));
+        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(
+                0, Set.of(annotation(source, 2, 0)),
+                1, Set.of(annotation(source, 3, 0))));
 
         SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
 
         assertEquals(0, map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow().address);
-        assertEquals(2, map.symbols().size());
-        SourceAddressMap.Symbol entry = map.symbols().get(0);
-        assertEquals("entry", entry.name);
-        assertEquals(0, entry.location.orElseThrow().address);
-        assertFalse(entry.sourceOnly);
-        SourceAddressMap.Symbol constant = map.symbols().get(1);
-        assertEquals("value", constant.name);
-        assertTrue(constant.location.isEmpty());
-        assertTrue(constant.sourceOnly);
+        assertEquals(Set.of(0), map.foldBoundaries());
         assertTrue(ENGINES.get(memory).all().stream().noneMatch(label -> label.kind.equals("label")));
     }
 
@@ -562,8 +565,7 @@ public class SourceAddressMapTest {
     }
 
     private static Compiler compiler() {
-        Compiler compiler = mock(Compiler.class);
-        return compiler;
+        return mock(Compiler.class);
     }
 
     private static Compiler compiler(String text, List<Token> tokens) {

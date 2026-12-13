@@ -108,7 +108,7 @@ public class AssemblerZ80Test extends AbstractCompilerTest {
 
         assertThrows(CompileException.class, () -> compile("rst 10"));
 
-        assertTrue(compilerContext.getPublishedProgram().isEmpty());
+        assertTrue(compilerContext.getCompiledProgram().isEmpty());
         assertTrue(first.getSourceMappings().stream().anyMatch(entry -> "first".equals(entry.text)));
     }
 

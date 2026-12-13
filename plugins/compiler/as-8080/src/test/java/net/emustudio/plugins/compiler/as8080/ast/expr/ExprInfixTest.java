@@ -11,7 +11,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ExprInfixTest {
-    private static final SourceCodePosition POS = new SourceCodePosition(0, 0, "test");
+    private static final SourceCodePosition POS = SourceCodePosition.of(0, 0, "test");
 
     private ExprInfix makeInfix(InfixOperator op, int left, int right) {
         ExprInfix infix = new ExprInfix(POS, op);

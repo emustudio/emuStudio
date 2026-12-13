@@ -92,7 +92,7 @@ final class SourceText {
         return line >= 1 && line <= lineStarts.length;
     }
 
-    int textOffset(SourceCodePosition position) {
+    int offset(SourceCodePosition position) {
         if (!validLine(position.line) || position.column < 0) return -1;
         int start = lineStarts[position.line - 1];
         return position.column < text.codePointCount(start, lineEnd(position.line))
@@ -106,8 +106,8 @@ final class SourceText {
 
     SourceSpan span(int offset, long revision) {
         Token token = tokenAt(offset);
-        int length = token == null ? Character.charCount(text.codePointAt(offset)) : token.getText().length();
-        return new SourceSpan(fileId, revision, offset, offset + length);
+        int end = token == null ? text.offsetByCodePoints(offset, 1) : offset + token.getText().length();
+        return new SourceSpan(fileId, revision, offset, end);
     }
 
     SourceCodePosition position(int offset) {

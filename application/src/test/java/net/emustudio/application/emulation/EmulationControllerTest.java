@@ -5,7 +5,6 @@ package net.emustudio.application.emulation;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
@@ -474,23 +473,22 @@ public class EmulationControllerTest {
         RunGate gate = new RunGate(STATE_RUNNING);
         when(cpu.execute()).thenAnswer(call -> gate.run());
         CompiledProgram<?> program = compiledProgramAt(0xc000);
-        Runnable writeMemory = mock(Runnable.class);
-        Compiler compiler = mock(Compiler.class);
+        Runnable loadProgram = mock(Runnable.class);
 
         try (EmulationController controller = new EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler)) {
+                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
             try {
                 await(controller.start());
                 gate.awaitEntered();
-                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, writeMemory, null);
+                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, loadProgram, null);
                 gate.awaitInterrupted();
                 assertPending(load);
-                verifyNoInteractions(writeMemory);
+                verifyNoInteractions(loadProgram);
 
                 gate.release.countDown();
                 assertEquals(EmulationController.LoadOutcome.LOADED, await(load));
-                var order = inOrder(writeMemory, cpu);
-                order.verify(writeMemory).run();
+                var order = inOrder(loadProgram, cpu);
+                order.verify(loadProgram).run();
                 order.verify(cpu).reset(0xc000);
             } finally {
                 gate.release.countDown();
@@ -511,16 +509,15 @@ public class EmulationControllerTest {
             return null;
         }).when(cpu).reset(0x10);
         LinkageError failure = new LinkageError("Memory plugin load failed");
-        Compiler compiler = mock(Compiler.class);
-        Runnable writeMemory = mock(Runnable.class);
-        doThrow(failure).doNothing().when(writeMemory).run();
+        Runnable loadProgram = mock(Runnable.class);
+        doThrow(failure).doNothing().when(loadProgram).run();
 
         try (EmulationController controller = new EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler)) {
+                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
             CompletableFuture<EmulationController.LoadOutcome> firstLoad = controller.loadProgram(firstProgram, () -> {}, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
-                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, writeMemory, null);
+                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, loadProgram, null);
 
                 // This command executes after the second load request has reached the queue.
                 assertThrows(ExecutionException.class, () -> await(controller.start()));
@@ -530,7 +527,7 @@ public class EmulationControllerTest {
                 assertSame(failure, assertThrows(ExecutionException.class, () -> await(queued)).getCause());
                 verify(cpu, never()).reset(0x20);
 
-                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, writeMemory, null));
+                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, loadProgram, null));
 
                 assertEquals(EmulationController.LoadOutcome.LOADED, retried);
                 verify(cpu).reset(0x20);

@@ -4,6 +4,7 @@ copyright = "© Copyright 2006-@today.year@, Peter Jakubčo"
 type = "device"
 title = "PC Serial Port"
 description = "8250 UART for the IBM PC/XT, with a terminal, raw files, or a local loopback."
+documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-serial"
 category = "peripheral"
 tags = ["serial", "8250", "ibm-pc"]
 

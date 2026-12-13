@@ -41,7 +41,12 @@ public class CompilerBrainduck extends AbstractCompiler {
         if (pool == null) {
             compilerContext = null;
         } else {
-            compilerContext = new AbstractCompilerContext<>(ByteCode.class) {
+            compilerContext = new AbstractCompilerContext<>() {
+                @Override
+                public Class<ByteCode> getPayloadClass() {
+                    return ByteCode.class;
+                }
+
                 @Override
                 public String getName() {
                     return "Compiler program";
