@@ -3,8 +3,8 @@
 package net.emustudio.plugins.compiler.as8080;
 
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.plugins.compiler.as8080.visitors.AssemblyInput;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
@@ -52,7 +52,7 @@ final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
                 int start = ctx.filename.getStartIndex() + 1;
                 try {
                     references.add(new IncludeReference(start, start + filename.length(),
-                            IncludePaths.resolve(sourceFile, filename)));
+                            AssemblyInput.resolveSourcePath(sourceFile, filename)));
                 } catch (InvalidPathException ignored) {
                     // In-progress edits can contain a filename that the filesystem cannot represent.
                 }
