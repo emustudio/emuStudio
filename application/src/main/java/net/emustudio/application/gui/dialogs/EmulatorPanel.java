@@ -96,6 +96,7 @@ public class EmulatorPanel extends JPanel {
         debugTable.setFillsViewportHeight(true);
 
         gui.styleTable(debugTable);
+        debugTable.setShowHorizontalLines(true);
 
         debugTable.addMouseListener(new MouseAdapter() {
             @Override
