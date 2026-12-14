@@ -224,19 +224,15 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         try {
             contextPool.setComputer(this);
 
-            String connections;
-            try (var report = contextPool.recordStartupConnections(this::pluginName)) {
-                for (PLUGIN_TYPE type : INITIALIZATION_ORDER) {
-                    for (Plugin plugin : pluginsOfType(type)) {
-                        plugin.initialize();
-                    }
+            for (PLUGIN_TYPE type : INITIALIZATION_ORDER) {
+                for (Plugin plugin : pluginsOfType(type)) {
+                    plugin.initialize();
                 }
-                compilerContexts = getCompiler().stream()
-                        .flatMap(compiler -> contextPool.ownedContexts(pluginId(compiler), CompilerContext.class))
-                        .<CompilerContext<?>>map(context -> context)
-                        .collect(Collectors.toUnmodifiableList());
-                connections = report.describe();
             }
+            compilerContexts = getCompiler().stream()
+                    .flatMap(compiler -> contextPool.ownedContexts(pluginId(compiler), CompilerContext.class))
+                    .<CompilerContext<?>>map(context -> context)
+                    .collect(Collectors.toUnmodifiableList());
             CPU cpu = getCPU().orElse(null);
             Memory memory = getMemory().orElse(null);
             String cpuTitle = getPluginDescriptor(cpu).map(PluginDescriptor::title).orElse("CPU");
@@ -262,7 +258,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 controller.attachDebugger(debugger);
             }
             execution = controller;
-            LOGGER.info("{} plugin connections{}  {}", computerConfig.getName(), System.lineSeparator(), connections);
         } catch (PluginInitializationException | RuntimeException | Error failure) {
             if (controller != null && controller != execution) closeAfterFailure(controller, failure);
             closeAfterFailure(this, failure);
@@ -359,9 +354,10 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
     }
 
-    private String pluginName(long pluginId) {
-        PluginMeta plugin = pluginsById.get(pluginId);
-        return plugin == null ? Long.toString(pluginId) : plugin.pluginConfig.getPluginName() + " #" + pluginId;
+    @Override
+    public Optional<String> findPluginName(long pluginId) {
+        return Optional.ofNullable(pluginsById.get(pluginId))
+                .map(plugin -> plugin.pluginConfig.getPluginName() + " #" + pluginId);
     }
 
     public Optional<DebuggerSession> getDebugger() { return Optional.ofNullable(debugger); }

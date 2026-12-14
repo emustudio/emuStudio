@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
+import net.emustudio.application.gui.LogCapture;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
@@ -14,6 +15,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.doReturn;
@@ -234,24 +236,29 @@ public class ContextPoolImplTest {
     }
 
     @Test
-    public void startupReportIncludesOnlyResolvedPluginLookups() throws Exception {
+    public void logsSuccessfulContextLookupsAfterValidation() throws Exception {
+        PluginConnections computer = mock(PluginConnections.class);
+        when(computer.isConnected(1L, 2L)).thenReturn(true);
+        when(computer.findConnectedPorts(1L, "cpu")).thenReturn(List.of(new PluginConnections.Port(0, "output")));
+        when(computer.findPluginName(1L)).thenReturn(Optional.of("Requester #1"));
+        when(computer.findPluginName(0L)).thenReturn(Optional.of("CPU #0"));
+        contextPool.setComputer(computer);
         when(cpuContextMock.getName()).thenReturn("CPU endpoint");
         when(shortMemoryContextMock.getName()).thenReturn("Memory endpoint");
         when(shortMemoryContextMock.getCellTypeClass()).thenReturn(Short.class);
-        contextPool.register(0, cpuContextMock, CPUContext.class);
+        contextPool.register(0, "output", cpuContextMock, CPUContext.class);
         contextPool.register(2, shortMemoryContextMock, MemoryContext.class);
-        var report = contextPool.recordStartupConnections(id -> "plugin " + id);
-        try (report) {
-            contextPool.get(1, CPUContext.class);
-            contextPool.get(1, CPUContext.class);
-            contextPool.get(emuStudioId, MemoryContext.class);
+
+        try (LogCapture logs = new LogCapture(ContextPoolImpl.class)) {
+            contextPool.get(1, CPUContext.class, "cpu");
+            assertTrue(logs.contains("Resolved context Requester #1 -> CPU #0 (CPUContext: CPU endpoint)"));
+
+            String memoryLookup = "Resolved context Requester #1 -> 2 (MemoryContext: Memory endpoint)";
             assertThrows(ContextNotFoundException.class, () -> contextPool.getMemory(1, Byte.class));
-            assertEquals("plugin 1 -> plugin 0 (CPUContext: CPU endpoint)", report.describe());
+            assertFalse(logs.contains(memoryLookup));
             contextPool.getMemory(1, Short.class);
+            assertTrue(logs.contains(memoryLookup));
         }
-        contextPool.get(2, CPUContext.class);
-        assertEquals("plugin 1 -> plugin 0 (CPUContext: CPU endpoint)" + System.lineSeparator() + "  plugin 1 -> plugin 2 (MemoryContext: Memory endpoint)",
-                report.describe());
     }
 
     @Test
