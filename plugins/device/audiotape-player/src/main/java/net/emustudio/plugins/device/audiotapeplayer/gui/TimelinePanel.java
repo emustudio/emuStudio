@@ -9,14 +9,12 @@ import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * JTable-based panel that shows a two-column timeline of automation events.
  */
 class TimelinePanel extends JTable {
-    private static final Color COLOR_ACTIVE = new Color(50, 150, 50);
-    private static final Color COLOR_ACTIVE_TEXT = Color.WHITE;
-
     private final EventTableModel model;
     private int activeIndex = -1;
 
@@ -47,12 +45,14 @@ class TimelinePanel extends JTable {
     public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
         Component c = super.prepareRenderer(renderer, row, column);
         if (row == activeIndex) {
-            c.setBackground(COLOR_ACTIVE);
-            c.setForeground(COLOR_ACTIVE_TEXT);
-            c.setFont(c.getFont().deriveFont(Font.BOLD));
-        } else if (!isRowSelected(row)) {
-            c.setBackground(getBackground());
+            Color activeBackground = UIManager.getColor("emuStudio.activeTimelineBackground");
+            c.setBackground(Objects.requireNonNullElse(activeBackground, getBackground()));
             c.setForeground(getForeground());
+            c.setFont(c.getFont().deriveFont(Font.BOLD));
+        } else {
+            boolean selected = !isPaintingForPrint() && isRowSelected(row);
+            c.setBackground(selected ? getSelectionBackground() : getBackground());
+            c.setForeground(selected ? getSelectionForeground() : getForeground());
         }
         return c;
     }

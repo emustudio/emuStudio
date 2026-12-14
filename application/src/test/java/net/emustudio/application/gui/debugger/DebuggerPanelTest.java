@@ -25,6 +25,7 @@ import net.emustudio.application.gui.LogCapture;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.ExternalResource;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
@@ -53,6 +54,25 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 public class DebuggerPanelTest {
+    private static final java.awt.Color CURRENT_POSITION_BACKGROUND = new java.awt.Color(0xffb3b3);
+
+    @Rule
+    public final ExternalResource currentPositionColor = new ExternalResource() {
+        private final String key = "emuStudio.currentPositionBackground";
+        private Object previous;
+
+        @Override
+        protected void before() {
+            previous = UIManager.get(key);
+            UIManager.put(key, CURRENT_POSITION_BACKGROUND);
+        }
+
+        @Override
+        protected void after() {
+            UIManager.put(key, previous);
+        }
+    };
+
     @Test
     public void instructionTracingHasNoSeparateRunControl() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
@@ -1914,8 +1934,7 @@ public class DebuggerPanelTest {
                 JLabel paused = (JLabel) workspace.table.prepareRenderer(
                         workspace.table.getCellRenderer(pcRow, addressColumn), pcRow, addressColumn);
                 marker[0] = paused.getIcon();
-                java.awt.Color currentBackground = new java.awt.Color(255, 179, 179);
-                assertEquals(currentBackground, paused.getBackground());
+                assertEquals(CURRENT_POSITION_BACKGROUND, paused.getBackground());
                 assertEquals("Current instruction (PC)", paused.getToolTipText());
             });
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
@@ -1924,12 +1943,11 @@ public class DebuggerPanelTest {
                 int pcRow = java.util.stream.IntStream.range(0, model.getRowCount())
                         .filter(row -> model.getLocationAt(row) == 0).findFirst().orElseThrow();
                 int addressColumn = workspace.table.getColumnModel().getColumnIndex("address");
-                java.awt.Color currentBackground = new java.awt.Color(255, 179, 179);
                 assertFalse(model.isRowAtCurrentInstruction(pcRow));
                 JLabel running = (JLabel) workspace.table.prepareRenderer(
                         workspace.table.getCellRenderer(pcRow, addressColumn), pcRow, addressColumn);
                 assertNotSame(marker[0], running.getIcon());
-                assertNotEquals(currentBackground, running.getBackground());
+                assertNotEquals(CURRENT_POSITION_BACKGROUND, running.getBackground());
                 assertNull(running.getToolTipText());
                 assertFalse(workspace.table.isEnabled());
                 assertTrue(workspace.table.isVisible());
@@ -1945,12 +1963,11 @@ public class DebuggerPanelTest {
                 int pcRow = java.util.stream.IntStream.range(0, model.getRowCount())
                         .filter(row -> model.getLocationAt(row) == 0).findFirst().orElseThrow();
                 int addressColumn = workspace.table.getColumnModel().getColumnIndex("address");
-                java.awt.Color currentBackground = new java.awt.Color(255, 179, 179);
                 assertTrue(model.isRowAtCurrentInstruction(pcRow));
                 JLabel resumed = (JLabel) workspace.table.prepareRenderer(
                         workspace.table.getCellRenderer(pcRow, addressColumn), pcRow, addressColumn);
                 assertSame(marker[0], resumed.getIcon());
-                assertEquals(currentBackground, resumed.getBackground());
+                assertEquals(CURRENT_POSITION_BACKGROUND, resumed.getBackground());
                 assertEquals("Current instruction (PC)", resumed.getToolTipText());
                 workspace.panel.showInstructions();
                 assertTrue(workspace.table.isVisible());
@@ -2065,7 +2082,7 @@ public class DebuggerPanelTest {
                 workspace.table.setRowSelectionInterval(4, 4);
                 assertEquals(workspace.table.getSelectionBackground(), workspace.table.prepareRenderer(
                         workspace.table.getCellRenderer(4, 0), 4, 0).getBackground());
-                assertEquals(new java.awt.Color(255, 179, 179), workspace.table.prepareRenderer(
+                assertEquals(CURRENT_POSITION_BACKGROUND, workspace.table.prepareRenderer(
                         workspace.table.getCellRenderer(3, 0), 3, 0).getBackground());
 
                 java.awt.Rectangle third = workspace.table.getCellRect(5, 0, true);

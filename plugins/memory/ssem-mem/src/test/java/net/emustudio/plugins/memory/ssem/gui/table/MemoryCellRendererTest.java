@@ -49,26 +49,34 @@ public class MemoryCellRendererTest {
         Component comp = renderer.getTableCellRendererComponent(table, "0", false, false, 0, 6);
         assertNotNull(comp);
         assertEquals("0", renderer.getText());
-        // Even row should have white background (for non-line columns)
-        assertEquals(Color.WHITE, renderer.getBackground());
+        assertEquals(table.getBackground(), renderer.getBackground());
     }
 
     @Test
     public void testGetRendererComponentForUnselectedOddRow() {
-        Component comp = renderer.getTableCellRendererComponent(table, "0", false, false, 1, 6);
-        assertNotNull(comp);
-        // Odd row should have alternate background
-        assertNotEquals(Color.WHITE, renderer.getBackground());
+        String key = "emuStudio.ssemAlternateRowBackground";
+        Object previous = UIManager.get(key);
+        try {
+            UIManager.put(key, Color.GRAY);
+            renderer.getTableCellRendererComponent(table, "0", false, false, 1, 6);
+            assertEquals(Color.GRAY, renderer.getBackground());
+        } finally {
+            UIManager.put(key, previous);
+        }
     }
 
     @Test
     public void testGetRendererComponentForLineColumn() {
-        // Columns 0-4 are "line" columns
-        Component comp = renderer.getTableCellRendererComponent(table, "1", false, false, 0, 2);
-        assertNotNull(comp);
-        // Line columns have a special pinkish background
-        assertEquals(new Color(0xF3, 0xE3, 0xEC), renderer.getBackground());
-        assertEquals(Color.BLACK, renderer.getForeground());
+        String key = "emuStudio.ssemLineBackground";
+        Object previous = UIManager.get(key);
+        try {
+            UIManager.put(key, Color.PINK);
+            renderer.getTableCellRendererComponent(table, "1", false, false, 0, 2);
+            assertEquals(Color.PINK, renderer.getBackground());
+            assertTrue(renderer.getFont().isBold());
+        } finally {
+            UIManager.put(key, previous);
+        }
     }
 
     @Test
@@ -76,7 +84,8 @@ public class MemoryCellRendererTest {
         // Columns 13-15 are "instruction" columns
         Component comp = renderer.getTableCellRendererComponent(table, "1", false, false, 0, 14);
         assertNotNull(comp);
-        assertEquals(Color.BLACK, renderer.getForeground());
+        assertEquals(table.getForeground(), renderer.getForeground());
+        assertTrue(renderer.getFont().isBold());
     }
 
     @Test
@@ -84,7 +93,21 @@ public class MemoryCellRendererTest {
         // Columns 5-12 and 16-31 are unimportant
         Component comp = renderer.getTableCellRendererComponent(table, "0", false, false, 0, 10);
         assertNotNull(comp);
-        assertEquals(Color.DARK_GRAY, renderer.getForeground());
+        assertEquals(table.getForeground(), renderer.getForeground());
+        assertFalse(renderer.getFont().isBold());
+    }
+
+    @Test
+    public void selectedCellsUseTheCurrentTableColors() {
+        renderer.getTableCellRendererComponent(table, "1", true, false, 0, 14);
+        table.setSelectionBackground(Color.BLUE);
+        table.setSelectionForeground(Color.YELLOW);
+
+        renderer.getTableCellRendererComponent(table, "0", true, false, 0, 10);
+
+        assertEquals(Color.BLUE, renderer.getBackground());
+        assertEquals(Color.YELLOW, renderer.getForeground());
+        assertFalse(renderer.getFont().isBold());
     }
 
     @Test

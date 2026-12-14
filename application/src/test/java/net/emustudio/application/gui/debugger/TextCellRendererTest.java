@@ -31,10 +31,19 @@ public class TextCellRendererTest {
         table.setInstructionRowPresentation(row -> row == 1, row -> null, () -> {});
         table.setRowSelectionInterval(0, 0);
 
-        Component current = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0);
-        assertEquals(new Color(255, 179, 179), current.getBackground());
-        assertEquals(Color.BLACK, current.getForeground());
-        assertFalse(current.getFont().isBold());
+        String key = "emuStudio.currentPositionBackground";
+        Object previous = UIManager.get(key);
+        try {
+            for (Color highlight : new Color[] {Color.PINK, new Color(0x623944)}) {
+                UIManager.put(key, highlight);
+                Component current = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0);
+                assertEquals(highlight, current.getBackground());
+                assertEquals(table.getForeground(), current.getForeground());
+                assertFalse(current.getFont().isBold());
+            }
+        } finally {
+            UIManager.put(key, previous);
+        }
         Component breakpoint = table.prepareRenderer(table.getCellRenderer(1, 0), 1, 0);
         assertEquals(table.getBackground(), breakpoint.getBackground());
         assertEquals(table.getForeground(), breakpoint.getForeground());

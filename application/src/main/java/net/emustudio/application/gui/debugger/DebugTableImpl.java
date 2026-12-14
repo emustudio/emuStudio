@@ -19,7 +19,6 @@ import java.util.function.IntPredicate;
 import java.util.function.IntConsumer;
 
 public class DebugTableImpl extends JTable {
-    private static final Color TABLE_COLOR_TABLE_GRID = new Color(0xd9d9d9);
     private final DebugTableModel tableModel;
     private final BooleanCellRenderer boolRenderer = new BooleanCellRenderer();
     private final TextCellRenderer textRenderer;
@@ -42,10 +41,7 @@ public class DebugTableImpl extends JTable {
         this.flowColumn = new InstructionFlowColumn(this, tableModel);
 
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        setGridColor(TABLE_COLOR_TABLE_GRID);
         setIntercellSpacing(new Dimension(0, 0));
-        // turn off grid painting as we'll handle this manually
-        setShowGrid(false);
         setDoubleBuffered(true);
         setFillsViewportHeight(true);
         setOpaque(true);
@@ -65,6 +61,13 @@ public class DebugTableImpl extends JTable {
                 tableModel.setMaxRows(vr.height / rowHeight);
             }
         });
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setShowHorizontalLines(true);
+        setShowVerticalLines(false);
     }
 
     void setupColumnWidths() {
@@ -247,9 +250,10 @@ public class DebugTableImpl extends JTable {
         boolean selected = isCellSelected(row, column);
         component.setBackground(selected ? getSelectionBackground()
                 : background != null ? background : getBackground());
-        if (tableModel.isRowAtCurrentInstruction(modelRow)) {
-            component.setBackground(new Color(255, 179, 179));
-            component.setForeground(Color.BLACK);
+        Color currentPosition = UIManager.getColor("emuStudio.currentPositionBackground");
+        if (currentPosition != null && tableModel.isRowAtCurrentInstruction(modelRow)) {
+            component.setBackground(currentPosition);
+            component.setForeground(getForeground());
         } else {
             component.setForeground(selected ? getSelectionForeground() : getForeground());
         }
