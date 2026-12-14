@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.entry.CpmFile;
+import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.cpmfs.entry.CpmFile;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Parameters;

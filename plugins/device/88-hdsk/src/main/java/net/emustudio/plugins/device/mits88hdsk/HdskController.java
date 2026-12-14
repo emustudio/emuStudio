@@ -41,7 +41,11 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     }
 
     synchronized void attach(int drive, Path path) throws IOException {
-        drive(drive).attach(path);
+        attach(drive, path, false);
+    }
+
+    synchronized void attach(int drive, Path path, boolean readOnly) throws IOException {
+        drive(drive).attach(path, readOnly);
     }
 
     synchronized void detach(int drive) throws IOException {
@@ -50,6 +54,26 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
 
     synchronized Optional<Path> imagePath(int drive) {
         return Optional.ofNullable(drive(drive).getImagePath());
+    }
+
+    synchronized boolean isReadOnly(int drive) {
+        return drive(drive).isReadOnly();
+    }
+
+    synchronized HdskCpmFiles.Image cpmImage(int index) {
+        HardDisk disk = drive(index);
+        if (!disk.isAttached() || !HdskCpmFormat.supportsSimhGeometry(disk.getSectorSize(), disk.getSectorsPerTrack())) {
+            return null;
+        }
+        return new HdskCpmFiles.Image(index, disk.getImagePath(), disk.imageChannel(), disk.isReadOnly(), HdskCpmFormat.SIMH);
+    }
+
+    synchronized <T> T accessCpmImage(HdskCpmFiles.Image image, boolean write, HdskCpmFiles.Operation<T> operation)
+            throws IOException {
+        if (write && (lastCommand == READ || lastCommand == WRITE)) {
+            throw new IOException("A guest disk transfer is in progress");
+        }
+        return image.access(cpmImage(image.drive), write, operation);
     }
 
     synchronized int sectorSize(int drive) {

@@ -180,6 +180,10 @@
     "indicator-red.png": "status/red-indicator.svg"
   },
   "plugins/device/88-hdsk/src/main/resources/net/emustudio/plugins/device/mits88hdsk/icons": {
+    "cpm-delete.png": "text/delete.svg",
+    "cpm-download.png": "plugins/88-hdsk/download.svg",
+    "cpm-refresh.png": "plugins/88-hdsk/refresh.svg",
+    "cpm-upload.png": "plugins/88-hdsk/upload.svg",
     "disk-empty.png": "memory/disk-empty.svg",
     "disk-mounted.png": "memory/disk-mounted.svg",
     "indicator-green.png": "status/green-indicator.svg",

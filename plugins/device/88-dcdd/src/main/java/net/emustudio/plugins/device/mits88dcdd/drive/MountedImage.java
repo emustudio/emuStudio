@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.drive;
 
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.cpmfs.DriveIO;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;

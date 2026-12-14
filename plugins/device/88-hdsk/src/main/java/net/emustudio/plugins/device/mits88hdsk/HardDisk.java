@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.mits88hdsk;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.SeekableByteChannel;
+import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
@@ -19,8 +19,9 @@ final class HardDisk implements AutoCloseable {
 
     private int sectorSize = DEFAULT_SECTOR_SIZE;
     private int sectorsPerTrack = DEFAULT_SECTORS_PER_TRACK;
-    private SeekableByteChannel image;
+    private FileChannel image;
     private Path imagePath;
+    private boolean readOnly;
     private String activity = "Detached";
 
     void configure(int sectorSize, int sectorsPerTrack) {
@@ -39,12 +40,21 @@ final class HardDisk implements AutoCloseable {
         }
     }
 
-    void attach(Path path) throws IOException {
+    void attach(Path path, boolean readOnly) throws IOException {
         close();
-        image = java.nio.file.Files.newByteChannel(path,
-                StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
-        imagePath = path.toAbsolutePath();
+        image = readOnly ? FileChannel.open(path, StandardOpenOption.READ)
+                : FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
+        imagePath = path.toAbsolutePath().normalize();
+        this.readOnly = readOnly;
         activity = "Idle";
+    }
+
+    FileChannel imageChannel() {
+        return image;
+    }
+
+    boolean isReadOnly() {
+        return readOnly;
     }
 
     boolean isAttached() {
@@ -97,6 +107,7 @@ final class HardDisk implements AutoCloseable {
     }
 
     void write(int track, int sector, byte[] data) throws IOException {
+        if (readOnly) throw new IOException("Image is write-protected");
         image.position(offset(track, sector));
         ByteBuffer source = ByteBuffer.wrap(data, 0, sectorSize);
         while (source.hasRemaining()) {
@@ -116,6 +127,7 @@ final class HardDisk implements AutoCloseable {
             image = null;
         }
         imagePath = null;
+        readOnly = false;
         activity = "Detached";
     }
 }

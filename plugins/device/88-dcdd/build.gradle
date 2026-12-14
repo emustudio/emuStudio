@@ -15,6 +15,7 @@ dependencies {
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
+sourceSets.main.java.srcDir "$rootDir/plugins/device/cpm-common/src/main/java"
 apply from: "$rootDir/gradle/conventions/swing-test-conventions.gradle"
 
 test {
