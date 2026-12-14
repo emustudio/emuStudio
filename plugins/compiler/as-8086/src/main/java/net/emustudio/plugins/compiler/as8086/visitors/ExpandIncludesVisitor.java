@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
@@ -17,6 +16,7 @@ import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -66,7 +66,7 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         SourceCodePosition directive = position(include.start);
         String filename = includeFilename(include.filename);
         try {
-            Path file = IncludePaths.resolve(Path.of(directive.fileName), filename);
+            Path file = resolveInclude(Path.of(directive.fileName), filename);
             Path identity = file.toRealPath();
             if (!activeFiles.add(identity)) throw new CompileException(directive, "Include cycle involving " + filename);
             try {
@@ -82,6 +82,15 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
 
     public static String includeFilename(Token token) {
         return token.getType() == As8086Lexer.STRING ? unquote(token.getText()) : token.getText();
+    }
+
+    public static Path resolveInclude(Path sourceFile, String filename) {
+        Path target = Path.of(filename);
+        if (target.isAbsolute()) {
+            return target;
+        }
+        String relative = filename.replace('\\', File.separatorChar).replace('/', File.separatorChar);
+        return sourceFile.toAbsolutePath().resolveSibling(relative).normalize();
     }
 
     private Token expandFile(Path file) throws IOException {

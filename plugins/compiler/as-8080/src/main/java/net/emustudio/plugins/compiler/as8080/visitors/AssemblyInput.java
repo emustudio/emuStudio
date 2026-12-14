@@ -3,9 +3,9 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataIncbin;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -15,16 +15,25 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
-final class AssemblyInput {
+public final class AssemblyInput {
     private final List<Path> includePaths;
 
     AssemblyInput(List<Path> includePaths) {
         this.includePaths = List.copyOf(includePaths);
     }
 
+    public static Path resolveSourcePath(Path sourceFile, String filename) {
+        Path target = Path.of(filename);
+        if (target.isAbsolute()) {
+            return target;
+        }
+        String relative = filename.replace('\\', File.separatorChar).replace('/', File.separatorChar);
+        return sourceFile.toAbsolutePath().resolveSibling(relative).normalize();
+    }
+
     Path resolve(Path sourcePath, String filename, boolean angle) {
         Path requested = Path.of(filename);
-        Path containing = IncludePaths.resolve(sourcePath, filename);
+        Path containing = resolveSourcePath(sourcePath, filename);
         if (requested.isAbsolute() || (!angle && Files.isRegularFile(containing))) {
             return containing;
         }

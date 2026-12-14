@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.as8086;
 
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.plugin.compiler.IncludePaths;
 import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -16,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.includeFilename;
+import static net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.resolveInclude;
 
 /**
  * Marks declarations and include paths for source navigation. Editor offsets use UTF-16 indices, while compile
@@ -71,7 +71,7 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
                 int offset = token.getStartIndex();
                 try {
                     references.add(new IncludeReference(offset + quoteWidth,
-                            offset + text.length() - quoteWidth, IncludePaths.resolve(sourceFile, filename)));
+                            offset + text.length() - quoteWidth, resolveInclude(sourceFile, filename)));
                 } catch (InvalidPathException ignored) {
                     // In-progress edits can contain a filename that the filesystem cannot represent.
                 }
