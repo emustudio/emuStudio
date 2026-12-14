@@ -91,7 +91,8 @@ public class CompilerRASP extends AbstractCompiler {
                         entry.getKey() + 1, "source", "", entry.getValue()))
                 .collect(Collectors.toList());
         if (compilerContext != null) {
-            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+            publishProgram(compilerContext, new CompiledProgram<>(payload, entryPoint, mappings, sourceTexts(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }
 

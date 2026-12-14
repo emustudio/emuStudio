@@ -18,6 +18,7 @@ import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -62,7 +63,7 @@ public class PluginLoader {
      * Loads plugin classes from the selected plugin JARs in a dedicated class loader.
      *
      * @param pluginFiles plugin JARs
-     * @return loaded plugin classes with shared class loader ownership
+     * @return loaded plugin classes and the resource that closes their shared class loader
      * @throws IOException if a plugin JAR cannot be read
      * @throws InvalidPluginException if a plugin or its dependencies cannot be loaded
      */
@@ -147,7 +148,8 @@ public class PluginLoader {
         try {
             type = PLUGIN_TYPE.valueOf(matcher.group(1).toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException invalidType) {
-            throw new InvalidPluginException("Plugin " + plugin + " declares an unknown dependency type: " + declaration);
+            throw new InvalidPluginException("Plugin " + plugin + " declares an unknown dependency type: " + declaration,
+                    invalidType);
         }
         Path dependency = ConfigFiles.getAbsolutePluginPath(matcher.group(2) + ".jar", type).normalize();
         if (!Files.isRegularFile(dependency)) {
@@ -218,7 +220,7 @@ public class PluginLoader {
         }
     }
 
-    public static final class LoadResult {
+    public static final class LoadResult implements Closeable {
         private final URLClassLoader classLoader;
         private final Map<File, LoadedPlugin> plugins;
 
@@ -233,6 +235,11 @@ public class PluginLoader {
 
         public Map<File, LoadedPlugin> getPlugins() {
             return plugins;
+        }
+
+        @Override
+        public void close() throws IOException {
+            classLoader.close();
         }
     }
 

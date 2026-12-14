@@ -6,6 +6,7 @@ import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -16,6 +17,7 @@ import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
@@ -71,37 +73,33 @@ public class CompileAction extends AbstractAction {
         Optional<Path> output = Optional.ofNullable(outputFileType).map(type -> compiler.outputPath(source, type));
         compilerOutput.begin(source);
         setEnabled(false);
-        computer.compileAsync(() -> {
-            CompilerListener listener = message -> runOnEdt(() -> compilerOutput.append(message));
-            compiler.addCompilerListener(listener);
-            try {
-                compiler.compile(source, output);
-            } finally {
-                compiler.removeCompilerListener(listener);
-            }
-        }).whenComplete((compiled, failure) -> SwingUtilities.invokeLater(() -> {
+        CompilerListener listener = message -> runOnEdt(() -> compilerOutput.append(message));
+        computer.compileAsync(source, output, listener).whenComplete((compiled, failure) -> SwingUtilities.invokeLater(() -> {
             if (failure != null) compilerOutput.appendFailure(messageOf(failure));
             Optional<VirtualComputer.PublishedProgram> publication = failure == null ? compiled : Optional.empty();
-            Optional<CompiledProgram<?>> program = publication.map(VirtualComputer.PublishedProgram::getProgram);
-            Runnable load = publication.filter(VirtualComputer.PublishedProgram::isLoadable)
-                    .map(snapshot -> (Runnable) () -> load(snapshot)).orElse(null);
-            compilerOutput.finish(failure == null, program, load);
+            Optional<CompiledProgram<?>> program = publication.flatMap(VirtualComputer.PublishedProgram::getProgram);
+            compilerOutput.finish(failure == null, program,
+                    publication.map(VirtualComputer.PublishedProgram::getTargets).orElseGet(List::of), this::load);
             setEnabled(true);
         }));
     }
 
-    private void load(VirtualComputer.PublishedProgram publication) {
-        computer.loadProgram(publication, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
+    private void load(ProgramLoadTarget<?> target) {
+        compilerOutput.loading(target);
+        computer.loadProgram(target, null).whenComplete((outcome, failure) -> runOnEdt(() -> {
             boolean sourceUnavailable = outcome == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
-            compilerOutput.loadFinished(publication.getProgram(), sourceUnavailable, failure == null ? null : messageOf(failure));
-            if (failure == null) programLoaded.run();
+            compilerOutput.loadFinished(target, sourceUnavailable, causeOf(failure));
+            if (failure == null && target.loadsMemory) programLoaded.run();
         }));
     }
 
     private static String messageOf(Throwable failure) {
-        Throwable cause = failure instanceof CompletionException && failure.getCause() != null
-                ? failure.getCause() : failure;
+        Throwable cause = causeOf(failure);
         return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
+    }
+
+    private static Throwable causeOf(Throwable failure) {
+        return failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
     }
 
     private static void runOnEdt(Runnable operation) {

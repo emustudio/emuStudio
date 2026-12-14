@@ -80,7 +80,7 @@ public class StudioFrame extends JFrame {
                 this::navigateToSource, gui
         );
         this.editorPanel = new EditorPanel(
-                this, dialogs, editor, computer, this::updateWindowTitle,
+                dialogs, editor, computer, this::updateWindowTitle,
                 this::navigateToSource, gui
         );
         this.sourceNavigation = emulatorPanel.getDebuggerPanel()
@@ -147,11 +147,6 @@ public class StudioFrame extends JFrame {
         gui.setWindowIcon(this);
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-
-        getRootPane().registerKeyboardAction(
-                e -> editor.clearMarkedOccurences(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
 
         addWindowListener(new WindowAdapter() {
             @Override
@@ -254,7 +249,6 @@ public class StudioFrame extends JFrame {
 
     private void formWindowClosing() {
         emulatorPanel.close();
-        editorPanel.dispose();
         dispose();
     }
 

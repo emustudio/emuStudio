@@ -99,7 +99,7 @@ public final class ContextResolver {
         if (requirement.port().isPresent()) {
             return namedCandidates(consumer, requirement.port().get(), requirement, candidate);
         }
-        if (candidate.provides.get().stream().noneMatch(entry -> sameInterface(requirement, entry) && isDefault(entry))) {
+        if (findRegistration(candidate, requirement, DEFAULT_PORT).isEmpty()) {
             return List.of(new Result(Status.MISMATCH, candidate, candidate.title + " does not register "
                     + requirement.interfaceName() + " on its default port."));
         }
@@ -139,8 +139,7 @@ public final class ContextResolver {
                 return new Result(Status.UNVERIFIED, node,
                         "Registration availability depends on " + node.title + ".");
             }
-            Optional<PluginContext> match = node.provides.get().stream()
-                    .filter(entry -> sameInterface(requirement, entry) && isDefault(entry)).findFirst();
+            Optional<PluginContext> match = findRegistration(node, requirement, DEFAULT_PORT);
             if (match.isPresent()) {
                 return checkTypes(requirement, match.get(), node);
             }
@@ -190,14 +189,15 @@ public final class ContextResolver {
         if (node.provides.isEmpty()) {
             return new Result(Status.UNVERIFIED, node, node.title + " does not declare its context registrations.", port);
         }
-        return node.provides.get().stream().filter(entry -> sameInterface(requirement, entry) && portId(entry).equals(port))
-                .findFirst().map(entry -> checkTypes(requirement, entry, node))
+        return findRegistration(node, requirement, port).map(entry -> checkTypes(requirement, entry, node))
                 .orElseGet(() -> new Result(Status.MISMATCH, node, node.title + " does not register "
                         + requirement.interfaceName() + " on port " + port + ".", port));
     }
 
-    private static boolean isDefault(PluginContext context) {
-        return DEFAULT_PORT.equals(portId(context));
+    private static Optional<PluginContext> findRegistration(Node node, PluginContext requirement, String port) {
+        return node.provides.orElseThrow().stream()
+                .filter(entry -> sameInterface(requirement, entry) && portId(entry).equals(port))
+                .findFirst();
     }
 
     private static String portId(PluginContext context) {

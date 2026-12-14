@@ -7,9 +7,9 @@ import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaTestSupport;
-import net.emustudio.application.gui.schema.elements.CompilerElement;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Test;
 
 import java.awt.*;
@@ -31,7 +31,7 @@ public class ModelingModeTest {
         DrawingPanel panel = new DrawingPanel(schema);
         DrawingModel model = new DrawingModel();
         model.drawTool = DrawingPanel.Tool.TOOL_CONNECTION;
-        model.tmpElem1 = new CompilerElement(P.of(100, 50), "compiler", "compiler.jar");
+        model.tmpElem1 = new Element(P.of(100, 50), PLUGIN_TYPE.COMPILER, "compiler", "compiler.jar");
         ModelingMode mode = new ModelingMode(panel, model);
 
         assertEquals(ModeSelector.SelectMode.MODELING, mode.mouseMoved(
@@ -51,31 +51,6 @@ public class ModelingModeTest {
         assertEquals(ModeSelector.SelectMode.MODELING, mode.mouseClicked(
                 SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_CLICKED, MouseEvent.BUTTON1, 210, 50)
         ));
-    }
-
-    @Test
-    public void deviceToolAddsElementAndNotifiesToolListener() {
-        Schema schema = mock(Schema.class);
-        DrawingPanel panel = new DrawingPanel(schema);
-        DrawingModel model = new DrawingModel();
-        model.drawTool = DrawingPanel.Tool.TOOL_DEVICE;
-        model.pluginFileName = "device.jar";
-        final AtomicInteger toolUses = new AtomicInteger();
-        panel.addToolListener(new DrawingPanel.ToolListener() {
-            @Override
-            public void toolWasUsed() {
-                toolUses.incrementAndGet();
-            }
-        });
-
-        ModelingMode mode = new ModelingMode(panel, model);
-
-        assertEquals(ModeSelector.SelectMode.MOVING, mode.mouseReleased(
-                SchemaTestSupport.mouseEvent(panel, java.awt.event.MouseEvent.MOUSE_RELEASED, java.awt.event.MouseEvent.BUTTON1, 30, 40)
-        ));
-
-        verify(schema).addDeviceElement(new Point(30, 40), "device.jar");
-        assertEquals(1, toolUses.get());
     }
 
     @Test
@@ -233,33 +208,6 @@ public class ModelingModeTest {
         ));
         verify(schema).removeConnectionLine(line);
         assertNull(model.selectedLine);
-    }
-
-    @Test
-    public void toolSpecificReleaseDelegatesToCompilerCpuAndMemoryFactories() {
-        Schema schema = mock(Schema.class);
-        DrawingPanel panel = new DrawingPanel(schema);
-        DrawingModel model = new DrawingModel();
-        model.pluginFileName = "plugin.jar";
-        ModelingMode mode = new ModelingMode(panel, model);
-
-        model.drawTool = DrawingPanel.Tool.TOOL_COMPILER;
-        assertEquals(ModeSelector.SelectMode.MOVING, mode.mouseReleased(
-                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 1, 2)
-        ));
-        verify(schema).setCompilerElement(new Point(1, 2), "plugin.jar");
-
-        model.drawTool = DrawingPanel.Tool.TOOL_CPU;
-        assertEquals(ModeSelector.SelectMode.MOVING, mode.mouseReleased(
-                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 3, 4)
-        ));
-        verify(schema).setCpuElement(new Point(3, 4), "plugin.jar");
-
-        model.drawTool = DrawingPanel.Tool.TOOL_MEMORY;
-        assertEquals(ModeSelector.SelectMode.MOVING, mode.mouseReleased(
-                SchemaTestSupport.mouseEvent(panel, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 5, 6)
-        ));
-        verify(schema).setMemoryElement(new Point(5, 6), "plugin.jar");
     }
 
     @Test

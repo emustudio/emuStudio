@@ -211,6 +211,18 @@ public class CpmFormat {
         return (dpb.dsm + 1L) * recordsPerBlock;
     }
 
+    public boolean hasDirectory(long imageSize) {
+        if (directoryBlocks.isEmpty()) return false;
+        for (int block : directoryBlocks) {
+            Position position = blockToPosition(block);
+            for (int record = 0; record < recordsPerBlock; record++) {
+                if (positionToOffset(position) + sectorSize > imageSize) return false;
+                position.next(dpb.spt);
+            }
+        }
+        return true;
+    }
+
     public long imageSize() {
         return (long) tracks * sectorSize * dpb.driveSpt;
     }

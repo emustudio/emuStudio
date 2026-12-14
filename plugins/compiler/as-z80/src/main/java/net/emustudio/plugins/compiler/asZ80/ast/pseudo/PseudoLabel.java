@@ -11,8 +11,6 @@ import org.antlr.v4.runtime.Token;
 
 import java.util.Objects;
 
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.parseLabel;
-
 public class PseudoLabel extends Node {
     public final String label;
 
@@ -22,7 +20,9 @@ public class PseudoLabel extends Node {
     }
 
     public PseudoLabel(String fileName, Token label) {
-        this(positionFromToken(fileName, label), parseLabel(label));
+        super(positionFromToken(fileName, label));
+        String text = label.getText();
+        this.label = text.substring(0, text.length() - 1);
     }
 
     @Override

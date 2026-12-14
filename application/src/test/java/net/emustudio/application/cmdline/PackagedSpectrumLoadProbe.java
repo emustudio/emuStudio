@@ -39,8 +39,8 @@ public class PackagedSpectrumLoadProbe {
     private static void verifyLoadThroughTheSelectedPage(VirtualComputer computer, Path source) throws Exception {
         EmulationController execution = computer.getExecution().orElseThrow();
         MemoryContext<?> addressView = computer.getInspectionMemory().orElseThrow();
-        VirtualComputer.PublishedProgram program = computer.compileAsync(() ->
-                computer.getCompiler().orElseThrow().compile(source, Optional.empty())).join().orElseThrow();
+        VirtualComputer.PublishedProgram program = computer.compileAsync(source, Optional.empty(), message -> {})
+                .join().orElseThrow();
         assert program.isLoadable() : "The Spectrum memory accepts the Z80 build";
         int programAddress = 0xc000;
         Byte[] empty = {0, 0};

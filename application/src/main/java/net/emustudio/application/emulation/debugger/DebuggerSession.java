@@ -527,9 +527,8 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         if (program.getSourceTexts().isEmpty()) return true;
         try {
             SourceCaptureGuard guard = captureSourceGuard();
-            SourceInputs inputs = SourceInputs.of(compiler, program.getSourceTexts());
-            SourceAddressMap mappings = SourceAddressMap.capture(memory, inputs, memory == null ? null : this,
-                    annotationEngine);
+            SourceAddressMap mappings = SourceAddressMap.capture(compiler, program.getSourceTexts(), memory,
+                    memory == null ? null : this, annotationEngine);
             applySourceCapture(guard, () -> setSourceMappings(mappings));
             return true;
         } catch (IOException | RuntimeException failure) {

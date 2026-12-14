@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
@@ -23,27 +22,27 @@ public class CreateExprVisitor extends AsZ80ParserBaseVisitor<Node> {
 
     @Override
     public Node visitExprOct(ExprOctContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprHex1(ExprHex1Context ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprHex2(ExprHex2Context ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprDec(ExprDecContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprBin(ExprBinContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override

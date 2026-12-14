@@ -9,6 +9,7 @@ import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -51,7 +52,7 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         try (ComputerConfig config = ComputerConfig.load(copy)) {
             savedConnections = connectionValues(config);
             savedPositions = positions(new Schema(config, SchemaTestSupport.createAppSettings(false, 10)));
-            assertEquals(11, savedConnections.size());
+            assertEquals(12, savedConnections.size());
             assertEquals(3, config.getConnections().stream().filter(line -> !line.getSchemaPoints().isEmpty()).count());
             new Schema(config, SchemaTestSupport.createAppSettings(true, 23)).save();
         }
@@ -116,8 +117,8 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
 
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "theme preview")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.setCompilerElement(new Point(80, 90), "compiler.jar");
-            schema.setCpuElement(new Point(280, 90), "cpu.jar");
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(80, 90));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(280, 90));
             List<Element> nodes = schema.getAllElements();
             schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
 
@@ -171,8 +172,8 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
     public void fittingLargeSchemaPreservesPositionsAndSelection() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "large preview")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.setCompilerElement(new Point(450, 500), "compiler.jar");
-            schema.setCpuElement(new Point(2200, 1500), "cpu.jar");
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(450, 500));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(2200, 1500));
             schema.selectAll();
             List<Point> positions = schema.getAllElements().stream()
                     .map(element -> new Point(element.getX(), element.getY())).collect(Collectors.toList());

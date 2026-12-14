@@ -48,7 +48,6 @@ public class DriveCollection implements Iterable<Drive> {
     public void destroy() {
         detach();
         drives.forEach(Drive::umount);
-        drives.clear();
     }
 
     public Optional<Drive> getCurrentDrive() {
@@ -73,6 +72,15 @@ public class DriveCollection implements Iterable<Drive> {
 
     public Drive get(int index) {
         return drives.get(index);
+    }
+
+    public void mount(int index, Path path, boolean readOnly) throws IOException {
+        get(index).mount(path, settings.getCpmFormat(path), readOnly);
+    }
+
+    public void setCpmFormat(Path path, String format) {
+        settings.setCpmFormat(path, format);
+        drives.forEach(drive -> drive.setCpmFormat(path, format));
     }
 
     public void foreach(BiFunction<Integer, Drive, Void> function) {
@@ -150,7 +158,7 @@ public class DriveCollection implements Iterable<Drive> {
                 if (strict && Files.size(path) < driveSettings.sectorSize) {
                     throw new IOException("Floppy image is shorter than one sector");
                 }
-                drive.mount(path);
+                mount(i, path, driveSettings.readOnly);
             } catch (IOException ex) {
                 if (strict) throw new java.io.UncheckedIOException("Cannot mount floppy image " + path, ex);
                 LOGGER.error("Could not mount image file {}", path, ex);

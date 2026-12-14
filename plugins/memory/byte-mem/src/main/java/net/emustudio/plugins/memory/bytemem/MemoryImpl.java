@@ -29,13 +29,13 @@ import java.util.Optional;
 import java.util.StringJoiner;
 
 @SuppressWarnings("unused")
-public class MemoryImpl extends AbstractPlugin implements Memory {
+public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContext.CompiledProgramListener<ByteCode> {
     private final static Logger LOGGER = LoggerFactory.getLogger(MemoryImpl.class);
 
     private final MemoryContextImpl context;
     private final boolean guiNotSupported;
     private CompilerContext<ByteCode> compiler;
-    private CompilerContext.CompiledProgramListener<ByteCode> programListener;
+    private MemoryContext<?> loadDestination;
     private MemoryGui gui;
 
     public MemoryImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
@@ -51,9 +51,9 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
     @Override
     public void destroy() {
         if (compiler != null) {
-            compiler.removeCompiledProgramListener(programListener);
+            compiler.removeCompiledProgramListener(this);
             compiler = null;
-            programListener = null;
+            loadDestination = null;
         }
         if (this.gui != null) {
             gui.dispose();
@@ -102,19 +102,19 @@ public class MemoryImpl extends AbstractPlugin implements Memory {
             LOGGER.warn("Cannot load compiled programs through non-byte memory {}", destination.getName());
             return;
         }
-        programListener = new CompilerContext.CompiledProgramListener<>() {
-            @Override
-            public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
-                return true;
-            }
-
-            @Override
-            public void loadProgram(CompiledProgram<ByteCode> program) {
-                MemoryImageLoader.load(program.getPayload(), destination);
-            }
-        };
+        loadDestination = destination;
         compiler = connectedCompiler;
-        compiler.addCompiledProgramListener("memory", programListener);
+        compiler.addCompiledProgramListener("memory", this);
+    }
+
+    @Override
+    public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
+        return loadDestination != null;
+    }
+
+    @Override
+    public void loadProgram(CompiledProgram<ByteCode> program) {
+        MemoryImageLoader.load(program.getPayload(), loadDestination);
     }
 
     private MemoryContext<?> findLoadDestination(ContextPool pool) {

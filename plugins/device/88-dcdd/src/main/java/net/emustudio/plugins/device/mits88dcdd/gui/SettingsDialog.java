@@ -9,6 +9,7 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
@@ -20,6 +21,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,10 +38,13 @@ public class SettingsDialog extends DialogBase {
     private final GUI gui;
     private final static Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
     private static final String CREATE_IMAGE = "Create CP/M Image";
+    private static final String UNSPECIFIED_FORMAT = "Unspecified";
 
     private final Dialogs dialogs;
     private final DiskSettings settings;
     private final DriveCollection drives;
+    private final CpmFileBrowser fileBrowser;
+    private final List<String> cpmFormatIds;
 
     private final List<DriveSettingsUI> driveSettingsUI = new ArrayList<>();
     private final List<JToggleButton> driveButtons = new ArrayList<>();
@@ -47,6 +52,8 @@ public class SettingsDialog extends DialogBase {
     private final JCheckBox chkInterruptsSupported = new JCheckBox("Interrupts supported");
     private final JSpinner spnInterruptVector = new JSpinner(new SpinnerNumberModel(0, 0, 7, 1));
     private final JTextField txtImageFile = new JTextField();
+    private final JComboBox<String> cpmFormat = new JComboBox<>();
+    private final JCheckBox writeProtected = new JCheckBox("Write-protected");
     private final JTextField txtPort1 = new JTextField(String.format("0x%02X", DEFAULT_CPU_PORT1));
     private final JTextField txtPort2 = new JTextField(String.format("0x%02X", DEFAULT_CPU_PORT2));
     private final JTextField txtPort3 = new JTextField(String.format("0x%02X", DEFAULT_CPU_PORT3));
@@ -54,13 +61,16 @@ public class SettingsDialog extends DialogBase {
     private final JTextField txtSectorsPerTrack = new JTextField(String.valueOf(DiskSettings.DEFAULT_SECTORS_PER_TRACK));
     private int currentDriveIndex = 0;
 
-    public SettingsDialog(JFrame parent, DiskSettings settings, DriveCollection drives, Dialogs dialogs, GUI gui) {
+    public SettingsDialog(JFrame parent, DiskSettings settings, DriveCollection drives, Dialogs dialogs, GUI gui,
+                          CpmDiskFiles cpmFiles) {
         super(parent, "88-DCDD Settings", false);
         this.gui = gui;
 
         this.settings = Objects.requireNonNull(settings);
         this.drives = Objects.requireNonNull(drives);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.fileBrowser = new CpmFileBrowser(cpmFiles, gui);
+        this.cpmFormatIds = readCpmFormats(cpmFiles);
 
         readSettings();
 
@@ -113,7 +123,7 @@ public class SettingsDialog extends DialogBase {
             DriveSettingsUI dsui = driveSettingsUI.get(i);
             DiskSettings.DriveSettings driveSettings = new DiskSettings.DriveSettings(
                     parsedSectorSizes.get(i), parsedSectorsPerTracks.get(i),
-                    hasImage(dsui.image) ? dsui.image : null, dsui.mounted);
+                    hasImage(dsui.image) ? dsui.image : null, dsui.mounted, dsui.readOnly);
             settings.setDriveSettings(i, driveSettings);
             return null;
         });
@@ -135,6 +145,51 @@ public class SettingsDialog extends DialogBase {
         btnMountUnmount.setSelected(mounted);
         btnMountUnmount.setText(mounted ? "Unmount" : "Mount");
         driveButtons.get(index).setIcon(imagePresent ? ICON_ON : ICON_OFF);
+        var image = drives.get(index).getMountedImage();
+        writeProtected.setSelected(image == null ? dsui.readOnly : image.readOnly);
+        writeProtected.setEnabled(image == null);
+        updateCpmFormat();
+        fileBrowser.selectDrive(index);
+    }
+
+    private Optional<Path> selectedImagePath() {
+        String input = txtImageFile.getText();
+        if (input.isBlank()) return Optional.empty();
+        try {
+            return Optional.of(Path.of(input));
+        } catch (InvalidPathException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static List<String> readCpmFormats(CpmDiskFiles files) {
+        try {
+            return files.formatIds();
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error(ex.getMessage(), ex);
+            return List.of();
+        }
+    }
+
+    private void updateCpmFormat() {
+        Optional<Path> path = selectedImagePath();
+        String selected = path.map(settings::getCpmFormat).orElse(UNSPECIFIED_FORMAT);
+        List<String> choices = new ArrayList<>();
+        choices.add(UNSPECIFIED_FORMAT);
+        choices.addAll(cpmFormatIds);
+        if (!choices.contains(selected)) choices.add(selected);
+        DefaultComboBoxModel<String> model = new DefaultComboBoxModel<>(choices.toArray(new String[0]));
+        model.setSelectedItem(selected);
+        cpmFormat.setModel(model);
+        cpmFormat.setEnabled(path.isPresent());
+    }
+
+    private void selectCpmFormat() {
+        selectedImagePath().ifPresent(path -> {
+            String selected = (String) cpmFormat.getSelectedItem();
+            drives.setCpmFormat(path, UNSPECIFIED_FORMAT.equals(selected) ? null : selected);
+            fileBrowser.selectDrive(currentDriveIndex);
+        });
     }
 
     private int parseInt(JComponent component, String name, Supplier<String> text) {
@@ -205,6 +260,7 @@ public class SettingsDialog extends DialogBase {
     private void createImage(Path path, CpmFormat format) {
         try {
             DriveIO.format(path, format);
+            drives.setCpmFormat(path, format.id);
             if (drives.get(currentDriveIndex).isMounted()) {
                 dialogs.showInfo("Created " + path, CREATE_IMAGE);
             } else {
@@ -244,13 +300,18 @@ public class SettingsDialog extends DialogBase {
         }
 
         // Image file
-        JPanel panelImage = gui.panel("insets dialog", "[][grow]", "[][]");
+        JPanel panelImage = gui.panel("insets dialog", "[][grow]", "[][][]");
         panelImage.add(gui.label("Image:"));
         panelImage.add(txtImageFile, "growx, wrap");
         panelImage.add(btnBrowse, "skip 1, split 4");
         panelImage.add(btnCreateImage);
         panelImage.add(btnMountUnmount);
-        panelImage.add(btnUnmountAll, "push, align right");
+        panelImage.add(btnUnmountAll, "push, align right, wrap");
+        JLabel formatLabel = gui.label("CP/M format:");
+        formatLabel.setLabelFor(cpmFormat);
+        panelImage.add(formatLabel);
+        panelImage.add(cpmFormat, "split 2");
+        panelImage.add(writeProtected);
 
         // Parameters section
         JPanel panelParameters = gui.section("Parameters", "insets dialog", "[][grow][][]", "[][]");
@@ -261,10 +322,11 @@ public class SettingsDialog extends DialogBase {
         panelParameters.add(gui.label("bytes"));
         panelParameters.add(btnDriveDefault);
 
-        JPanel panelDrive = gui.panel("insets dialog", "[grow]", "[][][grow]");
+        JPanel panelDrive = gui.panel("insets dialog", "[grow]", "[][][][grow]");
         panelDrive.add(panelDriveSelection, "growx, wrap");
         panelDrive.add(panelImage, "growx, wrap");
-        panelDrive.add(panelParameters, "growx");
+        panelDrive.add(panelParameters, "growx, wrap");
+        panelDrive.add(fileBrowser.getPanel(), "grow");
 
         JPanel panelCpu = gui.panel("insets dialog", "[][fill][][]", "[][][][]20[][][]");
         panelCpu.add(gui.label("Set CPU ports and interrupt vector used by this device."), "span, wrap");
@@ -300,7 +362,8 @@ public class SettingsDialog extends DialogBase {
             DriveSettingsUI dsui = driveSettingsUI.get(currentDriveIndex);
             if (btnMountUnmount.isSelected()) {
                 try {
-                    drives.get(currentDriveIndex).mount(Path.of(txtImageFile.getText()));
+                    Path path = selectedImagePath().orElseThrow(() -> new IOException("Choose a disk image"));
+                    drives.mount(currentDriveIndex, path, dsui.readOnly);
                     dsui.image = txtImageFile.getText();
                     dsui.mounted = true;
                 } catch (IOException ex) {
@@ -351,7 +414,12 @@ public class SettingsDialog extends DialogBase {
             txtPort3.setText(String.format("0x%02X", DEFAULT_CPU_PORT3));
         });
 
-        setupTextField(txtImageFile, (dsui, value) -> dsui.image = value);
+        cpmFormat.addActionListener(event -> selectCpmFormat());
+        writeProtected.addActionListener(event -> driveSettingsUI.get(currentDriveIndex).readOnly = writeProtected.isSelected());
+        setupTextField(txtImageFile, (dsui, value) -> {
+            dsui.image = value;
+            updateCpmFormat();
+        });
         setupTextField(txtSectorsPerTrack, (dsui, value) -> dsui.sectorsPerTrack = value);
         setupTextField(txtSectorSize, (dsui, value) -> dsui.sectorSize = value);
 
@@ -392,11 +460,13 @@ public class SettingsDialog extends DialogBase {
         String sectorSize;
         String image;
         boolean mounted;
+        boolean readOnly;
 
         DriveSettingsUI(DiskSettings.DriveSettings driveSettings, Path mountedImage) {
             sectorsPerTrack = String.valueOf(driveSettings.sectorsPerTrack);
             sectorSize = String.valueOf(driveSettings.sectorSize);
             mounted = mountedImage != null;
+            readOnly = driveSettings.readOnly;
             image = mounted ? mountedImage.toString() : Objects.toString(driveSettings.imagePath, "");
         }
     }

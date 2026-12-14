@@ -73,7 +73,8 @@ public class CompilerBrainduck extends AbstractCompiler {
                 outputPath, entry.orElse(0)));
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(ByteCode.replacing(hex.getCode()), entry,
-                    program.sourceAnnotations(pluginID), sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+                    program.sourceAnnotations(pluginID), sourceTexts(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }
 

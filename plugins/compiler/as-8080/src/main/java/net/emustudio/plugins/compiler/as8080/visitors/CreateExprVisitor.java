@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
 import net.emustudio.plugins.compiler.as8080.As8080Parser;
 import net.emustudio.plugins.compiler.as8080.As8080ParserBaseVisitor;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
@@ -22,27 +21,27 @@ public class CreateExprVisitor extends As8080ParserBaseVisitor<Node> {
 
     @Override
     public Node visitExprOct(As8080Parser.ExprOctContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprHex1(As8080Parser.ExprHex1Context ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprHex2(As8080Parser.ExprHex2Context ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprDec(As8080Parser.ExprDecContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override
     public Node visitExprBin(As8080Parser.ExprBinContext ctx) {
-        return new ExprNumber(sourceFileName, ctx.num, ParsingUtils::parseNumber);
+        return new ExprNumber(sourceFileName, ctx.num);
     }
 
     @Override

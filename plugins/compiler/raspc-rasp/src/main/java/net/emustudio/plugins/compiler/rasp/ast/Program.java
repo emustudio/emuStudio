@@ -4,7 +4,6 @@ package net.emustudio.plugins.compiler.rasp.ast;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
 import net.emustudio.programs.RaspProgram;
 
 import java.util.*;
@@ -27,7 +26,7 @@ public class Program {
     }
 
     public void add(Label label) {
-        String labelNorm = ParsingUtils.normalizeId(label.getLabel());
+        String labelNorm = label.getLabel().toLowerCase(Locale.ENGLISH);
         if (labels.containsKey(labelNorm)) {
             throw new CompileException(SourceCodePosition.of(label.line, label.column, fileName), "Label is already defined!");
         }
@@ -72,7 +71,7 @@ public class Program {
     }
 
     private Optional<Label> getLabel(String name) {
-        String labelNorm = ParsingUtils.normalizeId(name);
+        String labelNorm = name.toLowerCase(Locale.ENGLISH);
         return Optional.ofNullable(labels.get(labelNorm));
     }
 

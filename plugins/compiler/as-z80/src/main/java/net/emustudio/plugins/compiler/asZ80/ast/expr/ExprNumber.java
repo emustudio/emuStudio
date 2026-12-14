@@ -2,14 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.ast.expr;
 
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
-
-import java.util.function.Function;
 
 public class ExprNumber extends Node {
     public final int number;
@@ -19,8 +18,8 @@ public class ExprNumber extends Node {
         this.number = number;
     }
 
-    public ExprNumber(String fileName, Token number, Function<Token, Integer> parser) {
-        this(positionFromToken(fileName, number), parser.apply(number));
+    public ExprNumber(String fileName, Token number) {
+        this(positionFromToken(fileName, number), Numbers.parseRadix(number.getText()));
     }
 
     @Override

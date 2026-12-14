@@ -1,0 +1,4 @@
+pluginClass = "net.emustudio.application.virtualcomputer.VirtualComputerTest$PublishingCompiler"
+type = "compiler"
+title = "Test compiler"
+version = "1.0"

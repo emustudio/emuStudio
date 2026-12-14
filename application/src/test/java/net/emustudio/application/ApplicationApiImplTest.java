@@ -61,15 +61,15 @@ public class ApplicationApiImplTest {
         Runnable mutation = mock(Runnable.class);
 
         try (computer) {
-            assertTrue(control.mutate(mutation).isCompletedExceptionally());
+            assertTrue(control.runWhilePaused(mutation).isCompletedExceptionally());
 
             computer.initialize(contextPool);
             assertEquals(CPU.RunState.STATE_STOPPED_BREAK, control.getRunState());
-            control.mutate(mutation).join();
+            control.runWhilePaused(mutation).join();
             verify(mutation).run();
         }
 
         assertNull(control.getRunState());
-        assertTrue(control.mutate(mutation).isCompletedExceptionally());
+        assertTrue(control.runWhilePaused(mutation).isCompletedExceptionally());
     }
 }

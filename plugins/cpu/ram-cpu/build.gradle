@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 
 dependencies {
-  implementation project(':program-images')
   memoryLib project(":plugins:memory:ram-mem")
   deviceLib project(":plugins:device:abstract-tape")
 

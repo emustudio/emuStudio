@@ -19,7 +19,6 @@ import static net.emustudio.plugins.compiler.as8080.CompileError.ambiguousExpres
 import static net.emustudio.plugins.compiler.as8080.CompileError.directiveError;
 import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
 import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBounds;
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeId;
 
 /**
  * The goal is to replace all Expr* with Evaluated
@@ -144,7 +143,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     public void visit(PseudoEqu node) {
         sizeBytes = 0; // expected number of bytes will be known on usage (DB, DW, DS, instruction with expr, ORG)
         visitChildren(node);
-        env.put(normalizeId(node.id), latestEval);
+        env.put(node.id.toLowerCase(Locale.ENGLISH), latestEval);
 
         // we don't need to re-evaluate the constant
         if (latestEval != null) {
@@ -157,7 +156,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         sizeBytes = 0;
         latestEval = null;
         visitChildren(node);
-        String id = normalizeId(node.id);
+        String id = node.id.toLowerCase(Locale.ENGLISH);
         env.put(id, latestEval);
         if (assignedVariables.add(id)) {
             firstVariableValues.put(id, latestEval);
@@ -168,7 +167,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
     public void visit(PseudoLabel node) {
         if (!evaluatedLabels.contains(node)) {
             Evaluated eval = node.eval(getCurrentAddress(), env);
-            env.put(normalizeId(node.label), eval);
+            env.put(node.label.toLowerCase(Locale.ENGLISH), eval);
             if (eval == null) {
                 defer(node);
             } else {
@@ -279,7 +278,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
             }
         }
 
-        currentMacroId = normalizeId(node.id);
+        currentMacroId = node.id.toLowerCase(Locale.ENGLISH);
         macroArguments.put(currentMacroId, new ArrayList<>());
         visitChildren(node);
 
@@ -301,7 +300,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
         node.collectChild(ExprId.class)
                 .ifPresent(exprId -> {
-                    String macroParameter = normalizeId(exprId.id);
+                    String macroParameter = exprId.id.toLowerCase(Locale.ENGLISH);
                     macroArguments.get(currentMacroId).add(macroParameter);
                     env.put(macroParameter, latestEval);
                 });

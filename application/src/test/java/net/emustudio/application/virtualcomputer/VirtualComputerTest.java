@@ -501,7 +501,9 @@ public class VirtualComputerTest {
         VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), plugins(
                 plugin(1, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler)), classLoader);
 
-        CompletableFuture<Optional<VirtualComputer.PublishedProgram>> compilation = computer.compileAsync(() -> {
+        Path source = Path.of("source.asm");
+        CompilerListener listener = mock(CompilerListener.class);
+        doAnswer(call -> {
             buildStarted.countDown();
             try {
                 if (!finishBuild.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to finish the build");
@@ -509,7 +511,10 @@ public class VirtualComputerTest {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(stopped);
             }
-        });
+            return null;
+        }).when(compiler).compile(source, Optional.empty());
+        CompletableFuture<Optional<VirtualComputer.PublishedProgram>> compilation =
+                computer.compileAsync(source, Optional.empty(), listener);
         try {
             assertTrue(buildStarted.await(2, TimeUnit.SECONDS));
             CompletableFuture<Void> closed = CompletableFuture.runAsync(() -> {
@@ -525,7 +530,11 @@ public class VirtualComputerTest {
             finishBuild.countDown();
             assertTrue(compilation.get(2, TimeUnit.SECONDS).isEmpty());
             closed.get(2, TimeUnit.SECONDS);
-            verify(compiler).destroy();
+            var lifecycle = inOrder(compiler);
+            lifecycle.verify(compiler).addCompilerListener(listener);
+            lifecycle.verify(compiler).compile(source, Optional.empty());
+            lifecycle.verify(compiler).removeCompilerListener(listener);
+            lifecycle.verify(compiler).destroy();
             verify(classLoader).close();
         } finally {
             finishBuild.countDown();
@@ -537,7 +546,13 @@ public class VirtualComputerTest {
     public void queuedLoadUsesTheOriginallyAcceptedSnapshotAfterAnotherBuild() throws Exception {
         CompiledProgram<ByteCode> original = compiledProgramAt(0x10);
         CompiledProgram<ByteCode> next = compiledProgramAt(0x20);
-        PublishingCompiler compiler = new PublishingCompiler();
+        PublishingCompiler publisher = new PublishingCompiler();
+        Compiler compiler = mock(Compiler.class, org.mockito.AdditionalAnswers.delegatesTo(publisher));
+        Path source = Path.of("source.asm");
+        Path unchanged = Path.of("unchanged.asm");
+        Optional<Path> output = Optional.of(Path.of("program.hex"));
+        CompilerListener listener = message -> {};
+        doNothing().when(compiler).compile(unchanged, output);
         CPU cpu = mockCpu();
         CountDownLatch resetStarted = new CountDownLatch(1);
         CountDownLatch finishReset = new CountDownLatch(1);
@@ -559,17 +574,13 @@ public class VirtualComputerTest {
 
         };
         List<CompiledProgram<ByteCode>> loaded = new ArrayList<>();
-        compilerOutput.addCompiledProgramListener("memory", new CompilerContext.CompiledProgramListener<>() {
-            @Override
-            public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
-                return true;
-            }
-
-            @Override
-            public void loadProgram(CompiledProgram<ByteCode> program) {
-                loaded.add(program);
-            }
-        });
+        ProgramMemory memory = mock(ProgramMemory.class);
+        when(memory.canLoadProgram(any())).thenReturn(true);
+        doAnswer(call -> {
+            loaded.add(call.getArgument(0));
+            return null;
+        }).when(memory).loadProgram(any());
+        compilerOutput.addCompiledProgramListener("RAM", memory);
         AbstractCompilerContext<String> textOutput = new AbstractCompilerContext<>() {
             @Override
             public Class<String> getPayloadClass() {
@@ -581,6 +592,17 @@ public class VirtualComputerTest {
                 return "Text program";
             }
         };
+        textOutput.addCompiledProgramListener("listing", new CompilerContext.CompiledProgramListener<>() {
+            @Override
+            public boolean canLoadProgram(CompiledProgram<String> program) {
+                return "Listing".equals(program.getPayload());
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<String> program) {
+                fail("An execution load must only write the selected execution target");
+            }
+        });
         ContextPoolImpl contexts = new ContextPoolImpl(0);
         contexts.register(1, "listing", textOutput, CompilerContext.class);
         contexts.register(1, compilerOutput, CompilerContext.class);
@@ -588,34 +610,53 @@ public class VirtualComputerTest {
 
         try (VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), plugins(
                 plugin(1, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler),
-                plugin(2, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu)))) {
+                plugin(2, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
+                plugin(3, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory)))) {
             computer.initialize(contexts);
-            VirtualComputer.PublishedProgram build = computer.compileAsync(() -> {
-                compiler.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
+            publisher.buildAction = () -> {
+                publisher.publish(textOutput, new CompiledProgram<>("Listing", OptionalInt.empty(), List.of(),
                         Map.of(), List.of()));
-                compiler.publish(compilerOutput, original);
-            }).get(2, TimeUnit.SECONDS).orElseThrow();
-            assertSame(original, build.getProgram());
+                publisher.publish(compilerOutput, original);
+            };
+            VirtualComputer.PublishedProgram build = computer.compileAsync(source, output, listener)
+                    .get(2, TimeUnit.SECONDS).orElseThrow();
+            assertSame(original, build.getProgram().orElseThrow());
             assertTrue(build.isLoadable());
-            assertTrue(computer.compileAsync(() -> { }).get(2, TimeUnit.SECONDS).isEmpty());
+            assertEquals(Set.of("RAM", "listing"), build.getTargets().stream().filter(target -> target.enabled)
+                    .map(target -> target.name).collect(java.util.stream.Collectors.toSet()));
+            var unchangedPublication = computer.compileAsync(unchanged, output, listener)
+                    .get(2, TimeUnit.SECONDS).orElseThrow();
+            assertTrue(unchangedPublication.getProgram().isEmpty());
+            assertTrue(unchangedPublication.getTargets().stream().noneMatch(target -> target.enabled));
+            publisher.buildAction = () -> {};
+            var noPublication = computer.compileAsync(source, output, listener)
+                    .get(2, TimeUnit.SECONDS).orElseThrow();
+            assertTrue(noPublication.getProgram().isEmpty());
+            assertTrue(noPublication.getTargets().stream().noneMatch(target -> target.enabled));
             var firstLoad = computer.loadProgram(build, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
 
                 var queuedLoad = computer.loadProgram(build, null);
-                VirtualComputer.PublishedProgram nextBuild = computer.compileAsync(() -> compiler.publish(compilerOutput, next))
+                publisher.buildAction = () -> publisher.publish(compilerOutput, next);
+                VirtualComputer.PublishedProgram nextBuild = computer.compileAsync(source, output, listener)
                         .get(2, TimeUnit.SECONDS).orElseThrow();
                 finishReset.countDown();
                 firstLoad.get(2, TimeUnit.SECONDS);
                 queuedLoad.get(2, TimeUnit.SECONDS);
 
                 assertEquals(List.of(original, original), loaded);
-                assertSame(next, nextBuild.getProgram());
+                assertSame(next, nextBuild.getProgram().orElseThrow());
                 assertTrue(nextBuild.isLoadable());
+                assertEquals(List.of("RAM"), nextBuild.getTargets().stream().filter(target -> target.enabled)
+                        .map(target -> target.name).collect(java.util.stream.Collectors.toList()));
             } finally {
                 finishReset.countDown();
             }
         }
+    }
+
+    private interface ProgramMemory extends Memory, CompilerContext.CompiledProgramListener<ByteCode> {
     }
 
     private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
@@ -624,6 +665,8 @@ public class VirtualComputerTest {
     }
 
     private static final class PublishingCompiler extends AbstractCompiler {
+        private Runnable buildAction;
+
         private PublishingCompiler() {
             super(1L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
         }
@@ -632,7 +675,9 @@ public class VirtualComputerTest {
             publishProgram(context, program);
         }
 
-        @Override protected void compile(Path inputPath, Path outputPath) {}
+        @Override protected void compile(Path inputPath, Path outputPath) {
+            buildAction.run();
+        }
         @Override public LexicalAnalyzer createLexer() { return null; }
         @Override public List<FileType> getSourceFileTypes() { return List.of(); }
         @Override public List<FileType> getOutputFileTypes() { return List.of(); }

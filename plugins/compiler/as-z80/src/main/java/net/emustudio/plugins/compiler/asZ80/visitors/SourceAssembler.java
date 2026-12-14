@@ -24,7 +24,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeId;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.addressSpaceExceeded;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.directiveError;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.unmatchedEnt;
@@ -305,7 +304,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
                 }
                 iterations++;
                 if (node.counter != null) {
-                    repeatCounters.add(normalizeId(node.counter));
+                    repeatCounters.add(node.counter.toLowerCase(Locale.ENGLISH));
                     define(node, node.counter, new Evaluated(node.position, index), true);
                 }
                 execute(body);
@@ -316,7 +315,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     private boolean mentionsFutureName(Node node) {
-        if (node instanceof ExprId && !env.isDefined(normalizeId(((ExprId) node).id))) {
+        if (node instanceof ExprId && !env.isDefined(((ExprId) node).id.toLowerCase(Locale.ENGLISH))) {
             return true;
         }
         return node.getChildren().stream().anyMatch(this::mentionsFutureName);
@@ -345,7 +344,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     }
 
     private void define(Node node, String name, Evaluated value, boolean mutable) {
-        String id = normalizeId(name);
+        String id = name.toLowerCase(Locale.ENGLISH);
         Boolean old = symbols.putIfAbsent(id, mutable);
         if ((old != null && (!old || !mutable)) || definedParameterNames.contains(id)) {
             throw new CompileException(node.position, "Already declared: " + name);
@@ -361,11 +360,11 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         if (repeatDepth > 0) {
             throw new CompileException(node.position, "Macro definitions are not allowed inside DUP/REPT");
         }
-        String id = normalizeId(node.id);
+        String id = node.id.toLowerCase(Locale.ENGLISH);
         Set<String> names = new LinkedHashSet<>();
         for (Node parameter : node.getChildren()) {
             ExprId name = (ExprId) parameter.getChild(0);
-            String key = normalizeId(name.id);
+            String key = name.id.toLowerCase(Locale.ENGLISH);
             if (!names.add(key) || key.equals(id) || symbols.containsKey(key) || macros.containsKey(key)
                     || macroParameters.contains(key)) {
                 throw new CompileException(parameter.position, "Already declared: " + name.id);
@@ -379,7 +378,7 @@ public final class SourceAssembler extends EvaluateExprVisitor {
 
     @Override
     public void visit(PseudoMacroCall node) {
-        String id = normalizeId(node.id);
+        String id = node.id.toLowerCase(Locale.ENGLISH);
         Macro macro = macros.get(id);
         if (macro == null) {
             macro = previousMacros.get(id);

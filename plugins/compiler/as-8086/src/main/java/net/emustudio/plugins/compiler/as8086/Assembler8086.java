@@ -82,7 +82,8 @@ public class Assembler8086 extends AbstractCompiler {
                 outputPath, entry.orElse(0)));
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(hex.getCode()), entry, sources.annotations(),
-                    sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+                    sourceTexts(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }
 

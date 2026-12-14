@@ -113,14 +113,6 @@ class ModelingMode extends AbstractMode {
                 schema.removeConnectionLine(drawingModel.selectedLine);
                 drawingModel.selectedLine = null;
             }
-        } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_COMPILER) {
-            schema.setCompilerElement(clickPoint, drawingModel.pluginFileName);
-        } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_CPU) {
-            schema.setCpuElement(clickPoint, drawingModel.pluginFileName);
-        } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_MEMORY) {
-            schema.setMemoryElement(clickPoint, drawingModel.pluginFileName);
-        } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_DEVICE) {
-            schema.addDeviceElement(clickPoint, drawingModel.pluginFileName);
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_CONNECTION) {
             sketchLastPoint = null;
             Element element = schema.getCrossingElement(clickPoint);

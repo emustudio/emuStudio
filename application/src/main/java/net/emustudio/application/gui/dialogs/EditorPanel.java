@@ -5,7 +5,6 @@ package net.emustudio.application.gui.dialogs;
 import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.actions.editor.*;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
-import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.InlineSearchBar;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -14,8 +13,6 @@ import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import org.fife.rsta.ui.search.FindDialog;
-import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
@@ -27,7 +24,6 @@ import java.awt.event.HierarchyEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import static net.emustudio.application.gui.editor.Editor.MIN_FONT_ZOOM;
 import static net.emustudio.application.gui.editor.Editor.MAX_FONT_ZOOM;
@@ -36,8 +32,7 @@ import static net.emustudio.application.Constants.FONT_CODE;
 public class EditorPanel extends JPanel {
     private static final int MIN_INITIAL_COMPILER_OUTPUT_HEIGHT = 120;
 
-    private final Editor editor;
-    private final Dialogs dialogs;
+    private final TabbedEditor editor;
     private final EmuStudioGui gui;
 
     private final FindAction findAction;
@@ -47,40 +42,23 @@ public class EditorPanel extends JPanel {
     private final OpenFileAction openFileAction;
     private final CompileAction compileAction;
 
-    private final ReplaceDialog replaceDialog;
-    private final FindDialog findDialog;
-
     private final JSplitPane splitSource;
     private boolean dividerInitialized;
 
-    public EditorPanel(JFrame parent, Dialogs dialogs, Editor editor, VirtualComputer computer, Runnable updateTitle,
+    public EditorPanel(Dialogs dialogs, TabbedEditor editor, VirtualComputer computer, Runnable updateTitle,
                        Consumer<SourceCodePosition> navigateToSource, EmuStudioGui gui) {
 
         this.editor = Objects.requireNonNull(editor);
-        this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
 
-        this.replaceDialog = new ReplaceDialog(parent, editor);
-        this.findDialog = new FindDialog(parent, editor);
-
         CompilerOutputPanel compilerOutput = new CompilerOutputPanel(gui, navigateToSource);
+        InlineSearchBar search = editor.searchBar();
 
         this.saveFileAction = new SaveFileAction(editor, updateTitle);
-        this.findAction = new FindAction(findDialog, replaceDialog) {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
-                if (editor instanceof TabbedEditor) ((TabbedEditor) editor).searchBar().showFind();
-                else super.actionPerformed(event);
-            }
-        };
-        this.replaceAction = new ReplaceAction(findDialog, replaceDialog) {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
-                if (editor instanceof TabbedEditor) ((TabbedEditor) editor).searchBar().showReplace();
-                else super.actionPerformed(event);
-            }
-        };
-        Supplier<Boolean> confirmReplace = editor instanceof TabbedEditor ? () -> true : this::confirmSave;
-        this.newFileAction = new NewFileAction(confirmReplace, editor, compilerOutput::clear, updateTitle);
-        this.openFileAction = new OpenFileAction(confirmReplace, editor, compilerOutput::clear, updateTitle);
+        this.findAction = new FindAction(search::showFind);
+        this.replaceAction = new ReplaceAction(search::showReplace);
+        this.newFileAction = new NewFileAction(() -> true, editor, compilerOutput::clear, updateTitle);
+        this.openFileAction = new OpenFileAction(() -> true, editor, compilerOutput::clear, updateTitle);
         this.compileAction = new CompileAction(
                 computer, dialogs, editor, compilerOutput, updateTitle
         );
@@ -108,7 +86,7 @@ public class EditorPanel extends JPanel {
 
         setLayout(new net.miginfocom.swing.MigLayout("insets 0, fill", "[grow]", ""));
         add(mainToolBar, "growx, wrap");
-        if (editor instanceof TabbedEditor) add(((TabbedEditor) editor).searchBar(), "growx, wrap, hidemode 3");
+        add(search, "growx, wrap, hidemode 3");
         add(splitSource, "grow, push, gaptop 0");
     }
 
@@ -147,28 +125,12 @@ public class EditorPanel extends JPanel {
         return compileAction;
     }
 
-    public void dispose() {
-        findDialog.dispose();
-        replaceDialog.dispose();
-    }
-
     public final boolean confirmSave() {
-        if (editor instanceof TabbedEditor) {
-            return ((TabbedEditor) editor).confirmSaveAll();
-        }
-        if (editor.isDirty()) {
-            Dialogs.Answer answer = dialogs.ask("File is not saved yet. Do you want to save it?", "Confirmation");
-            if (answer == Dialogs.Answer.YES) {
-                return editor.saveFile();
-            } else return answer != Dialogs.Answer.CANCEL;
-        }
-        return true;
+        return editor.confirmSaveAll();
     }
 
     private AbstractButton findToolbarButton() {
-        if (!(editor instanceof TabbedEditor)) return editorToolbarButton(findAction, "find.png");
-
-        InlineSearchBar search = ((TabbedEditor) editor).searchBar();
+        InlineSearchBar search = editor.searchBar();
         JToggleButton button = gui.toolbarToggleButton(event -> {
             if (search.isVisible()) search.hideSearch();
             else search.showFind();

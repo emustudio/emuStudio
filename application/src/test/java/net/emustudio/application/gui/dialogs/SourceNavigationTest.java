@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.TestCompilation;
+
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import net.emustudio.application.emulation.EmulationController;
@@ -16,6 +18,8 @@ import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
@@ -147,11 +151,11 @@ public class SourceNavigationTest extends AbstractSwingTest {
             SourceAddressMap loadedSources = f.session.sourceMappings().orElseThrow();
             f.publishWhenCompiled(f.build());
             f.compileInEditor();
-            assertTrue(onEdt(() -> f.loadButton().isVisible()));
+            JButton previousLoadButton = onEdt(f::loadButton);
 
             f.failBuildInEditor();
 
-            assertFalse(onEdt(() -> f.loadButton().isVisible()));
+            assertNull(onEdt(previousLoadButton::getParent));
             assertSame(loadedSources, f.session.sourceMappings().orElseThrow());
             assertTrue(f.session.sourceAt(2).isPresent());
         }
@@ -685,13 +689,12 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }));
             navigation = onEdt(() -> new SourceNavigation(session, editor, debugger));
             showInFrame(debugger);
-            VirtualComputer computer = mock(VirtualComputer.class);
-            when(computer.getCompiler()).thenReturn(Optional.of(compiler));
-            when(computer.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+            VirtualComputer computer = TestCompilation.computerWithCompiler(compiler);
+            when(computer.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
                     .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
-                            .map(published -> new VirtualComputer.PublishedProgram(published, () -> {}))));
-            when(computer.loadProgram(any(VirtualComputer.PublishedProgram.class), isNull()))
-                    .thenAnswer(call -> load(call.<VirtualComputer.PublishedProgram>getArgument(0).getProgram()));
+                            .map(this::publication)));
+            when(computer.loadProgram(any(ProgramLoadTarget.class), isNull()))
+                    .thenAnswer(call -> load(call.<ProgramLoadTarget<?>>getArgument(0).program));
             compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
             compileAction = onEdt(() -> {
                 CompileAction action = new CompileAction(computer, mock(Dialogs.class), editor, compilerOutput, () -> {});
@@ -755,6 +758,14 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }, null);
         }
 
+        private <C> VirtualComputer.PublishedProgram publication(CompiledProgram<C> program) {
+            var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
+                @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
+                @Override public void loadProgram(CompiledProgram<C> build) { }
+            }, true);
+            return new VirtualComputer.PublishedProgram(program, List.of(target));
+        }
+
         CompiledProgram<?> build() {
             List<MemoryAnnotations.Entry> mappings = new ArrayList<>();
             for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
@@ -767,7 +778,8 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         CompiledProgram<?> build(Map<Path, String> sourceTexts, List<MemoryAnnotations.Entry> mappings) {
             return new CompiledProgram<>(new ByteCode(0, new byte[5]), OptionalInt.of(0), mappings,
-                    sourceTexts, List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
+                    sourceTexts,
+                    List.of(new Artifact(path.resolveSibling("program.hex"), new FileType("Intel HEX", "hex"))));
         }
 
         void sourceLine(int line) {

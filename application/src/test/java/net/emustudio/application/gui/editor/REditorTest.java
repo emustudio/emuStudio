@@ -11,11 +11,9 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
-import org.fife.rsta.ui.search.SearchEvent;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rtextarea.RTextScrollPane;
-import org.fife.ui.rtextarea.SearchContext;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -260,42 +258,10 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void searchOperationsCaretPositionAndSelectionBehaveAsExpected() {
-        Dialogs dialogs = mock(Dialogs.class);
-        REditor editor = createEditor(dialogs, null);
+    public void caretPositionAndFocusBehaveAsExpected() {
+        REditor editor = createEditor(mock(Dialogs.class), null);
         TextEditorPane textPane = textPane(editor);
         runOnEdt(() -> textPane.setText("alpha beta alpha"));
-
-        assertTrue(editor.findNext().isEmpty());
-        assertTrue(editor.findPrevious().isEmpty());
-
-        SearchContext markAll = new SearchContext("alpha");
-        markAll.setMarkAll(true);
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.MARK_ALL, markAll)));
-        assertEquals(2, onEdt(() -> textPane.getMarkAllHighlightRanges().size()).intValue());
-        runOnEdt(editor::clearMarkedOccurences);
-
-        SearchContext find = new SearchContext("alpha");
-        find.setSearchForward(true);
-        runOnEdt(() -> textPane.setCaretPosition(0));
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.FIND, find)));
-        assertEquals("alpha", onEdt(editor::getSelectedText));
-        assertTrue(onEdt(editor::findNext).orElse(false));
-        assertTrue(onEdt(editor::findPrevious).orElse(false));
-
-        SearchContext replace = new SearchContext("beta");
-        replace.setReplaceWith("gamma");
-        replace.setSearchForward(true);
-        runOnEdt(() -> textPane.setCaretPosition(0));
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.REPLACE, replace)));
-        assertEquals("alpha gamma alpha", onEdt(textPane::getText));
-
-        SearchContext replaceAll = new SearchContext("alpha");
-        replaceAll.setReplaceWith("omega");
-        replaceAll.setSearchForward(true);
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.REPLACE_ALL, replaceAll)));
-        assertEquals("omega gamma omega", onEdt(textPane::getText));
-        verify(dialogs).showInfo("2 occurrences replaced.", "Replace all");
 
         runOnEdt(() -> editor.setPosition(SourceCodePosition.of(1, 6, "test.asm")));
         assertEquals(6, onEdt(textPane::getCaretPosition).intValue());
@@ -303,28 +269,6 @@ public class REditorTest extends AbstractSwingTest {
         assertEquals(6, onEdt(textPane::getCaretPosition).intValue());
 
         runOnEdt(editor::grabFocus);
-    }
-
-    @Test
-    public void searchOperationsHandleMissingMatchesWithoutChangingText() {
-        Dialogs dialogs = mock(Dialogs.class);
-        REditor editor = createEditor(dialogs, null);
-        TextEditorPane textPane = textPane(editor);
-        runOnEdt(() -> {
-            textPane.setText("alpha");
-            textPane.setCaretPosition(0);
-        });
-
-        SearchContext find = new SearchContext("missing");
-        find.setSearchForward(true);
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.FIND, find)));
-        assertNull(onEdt(editor::getSelectedText));
-
-        SearchContext replace = new SearchContext("missing");
-        replace.setReplaceWith("beta");
-        replace.setSearchForward(true);
-        runOnEdt(() -> editor.searchEvent(new SearchEvent(this, SearchEvent.Type.REPLACE, replace)));
-        assertEquals("alpha", onEdt(textPane::getText));
     }
 
     @Test
@@ -361,9 +305,9 @@ public class REditorTest extends AbstractSwingTest {
     }
 
     @Test
-    public void ctrlMouseWheelZoomsAndEscapeTriggersClearAction() {
+    public void ctrlMouseWheelZooms() {
         Dialogs dialogs = mock(Dialogs.class);
-        TrackingEditor editor = createTrackingEditor(dialogs);
+        REditor editor = createEditor(dialogs, null);
         TextEditorPane textPane = textPane(editor);
         RTextScrollPane scrollPane = scrollPane(editor);
 
@@ -379,16 +323,6 @@ public class REditorTest extends AbstractSwingTest {
 
         fireMouseWheel(scrollPane, 0, 1);
         assertEquals(originalSize, onEdt(() -> textPane.getFont().getSize2D()), 0.01f);
-
-        KeyEvent escape = new KeyEvent(textPane, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED);
-        KeyEvent other = new KeyEvent(textPane, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_ENTER, '\n');
-        runOnEdt(() -> {
-            for (java.awt.event.KeyListener listener : textPane.getKeyListeners()) {
-                listener.keyPressed(other);
-                listener.keyPressed(escape);
-            }
-        });
-        assertEquals(1, editor.clearCalls);
     }
 
     @Test
@@ -521,10 +455,6 @@ public class REditorTest extends AbstractSwingTest {
         return onEdt(() -> compiler == null ? new REditor(dialogs) : new REditor(dialogs, compiler));
     }
 
-    private TrackingEditor createTrackingEditor(Dialogs dialogs) {
-        return onEdt(() -> new TrackingEditor(dialogs));
-    }
-
     private TextEditorPane textPane(REditor editor) {
         return getField(editor, "textPane", TextEditorPane.class);
     }
@@ -572,17 +502,4 @@ public class REditorTest extends AbstractSwingTest {
         return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
     }
 
-    private static final class TrackingEditor extends REditor {
-        private int clearCalls;
-
-        private TrackingEditor(Dialogs dialogs) {
-            super(dialogs);
-        }
-
-        @Override
-        public void clearMarkedOccurences() {
-            clearCalls++;
-            super.clearMarkedOccurences();
-        }
-    }
 }

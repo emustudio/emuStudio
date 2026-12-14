@@ -173,7 +173,7 @@ name = "IBM PC/XT (5160)"
     type = "DEVICE"
 
     [DEVICE.settings]
-        windowTitle = "COM1 VT100 Terminal"
+        windowTitle = "COM1 Terminal"
         inputFileName = ""
         outputFileName = ""
 
@@ -185,7 +185,7 @@ name = "IBM PC/XT (5160)"
     type = "DEVICE"
 
     [DEVICE.settings]
-        windowTitle = "COM2 VT100 Terminal"
+        windowTitle = "COM2 Terminal"
         inputFileName = ""
         outputFileName = ""
 

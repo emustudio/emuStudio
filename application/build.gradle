@@ -19,13 +19,11 @@ configurations {
 
 dependencies {
   extraLibs libs.emuLib
-  extraLibs project(':program-images')
 
   implementation libs.jsr305
   implementation libs.antlrRuntime
 
   extraLibs libs.editor
-  extraLibs libs.editorDialogs
   extraLibs libs.picocli
   annotationProcessor libs.picocliAnnotation
   extraLibs libs.tomlj

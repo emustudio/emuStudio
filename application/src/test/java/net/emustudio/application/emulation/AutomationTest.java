@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.TestCompilation;
+
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
@@ -11,6 +13,8 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -51,8 +55,8 @@ import static org.mockito.Mockito.*;
 public class AutomationTest {
     private static final AppSettings NO_GUI_SETTINGS = new AppSettings(Config.inMemory(), true);
 
-    private final Runnable loadProgram = mock(Runnable.class);
-    private final CompiledProgram<?> program = new CompiledProgram<>(new ByteCode(0x10, new byte[]{0x76}),
+    private final Runnable writeMemory = mock(Runnable.class);
+    private final CompiledProgram<ByteCode> program = new CompiledProgram<>(new ByteCode(0x10, new byte[]{0x76}),
             OptionalInt.empty(), List.of(), Map.of(), List.of());
     private Compiler compiler;
     private CPU cpu;
@@ -105,8 +109,8 @@ public class AutomationTest {
 
         automation.run();
 
-        InOrder lifecycle = inOrder(loadProgram, cpu);
-        lifecycle.verify(loadProgram).run();
+        InOrder lifecycle = inOrder(writeMemory, cpu);
+        lifecycle.verify(writeMemory).run();
         lifecycle.verify(cpu).reset(0x20);
         lifecycle.verify(cpu).execute();
         verify(device, never()).showGUI(null);
@@ -130,9 +134,9 @@ public class AutomationTest {
     public void successfulBuildWithoutCompatibleMemoryDoesNotRunTheCpu() throws Exception {
         stubCompilation(CompilerMessage.Type.INFO, "Compiled");
         VirtualComputer computer = mockComputer(compiler, cpu);
-        doAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
-                .thenApply(ignored -> Optional.of(new VirtualComputer.PublishedProgram(program, null))))
-                .when(computer).compileAsync(any());
+        doAnswer(call -> TestCompilation.compile(call)
+                .thenApply(ignored -> Optional.of(new VirtualComputer.PublishedProgram(program, List.of()))))
+                .when(computer).compileAsync(any(), any(), any());
         Automation automation = new Automation(computer, input, NO_GUI_SETTINGS, dialogs, 200, null);
 
         automation.run();
@@ -367,13 +371,16 @@ public class AutomationTest {
     }
 
     private VirtualComputer mockComputer(Compiler compiler, CPU cpu, Memory memory, java.util.List<Device> devices) {
-        VirtualComputer c = mock(VirtualComputer.class);
+        VirtualComputer c = TestCompilation.computerWithCompiler(compiler);
         ComputerConfig config = mock(ComputerConfig.class);
         when(config.getName()).thenReturn("Test computer");
         when(c.getComputerConfig()).thenReturn(config);
-        when(c.getCompiler()).thenReturn(Optional.ofNullable(compiler));
-        VirtualComputer.PublishedProgram publication = new VirtualComputer.PublishedProgram(program, loadProgram);
-        when(c.compileAsync(any())).thenAnswer(call -> CompletableFuture.runAsync(call.getArgument(0))
+        var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<ByteCode>() {
+            @Override public boolean canLoadProgram(CompiledProgram<ByteCode> program) { return true; }
+            @Override public void loadProgram(CompiledProgram<ByteCode> program) { writeMemory.run(); }
+        }, true);
+        var publication = new VirtualComputer.PublishedProgram(program, List.of(target));
+        when(c.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
                 .thenApply(ignored -> Optional.of(publication)));
         when(c.getCPU()).thenReturn(Optional.ofNullable(cpu));
         when(c.getMemory()).thenReturn(Optional.ofNullable(memory));
@@ -389,7 +396,7 @@ public class AutomationTest {
             when(c.getExecution()).thenReturn(Optional.of(execution));
             if (compiler != null) {
                 when(c.loadProgram(same(publication), nullable(Integer.class))).thenAnswer(
-                        call -> execution.loadProgram(program, loadProgram, call.getArgument(1)));
+                        call -> execution.loadProgram(program, target::load, call.getArgument(1)));
             }
         }
         return c;

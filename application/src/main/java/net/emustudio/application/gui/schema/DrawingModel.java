@@ -64,7 +64,6 @@ public class DrawingModel {
      */
     public boolean elementDragged = false;
 
-    public String pluginFileName;
 
     /**
      * Future connection line direction. Holds true, if the drawing line should be bidirectional, false otherwise.
@@ -79,7 +78,6 @@ public class DrawingModel {
         selectionEnd = null;
         selectedPoint = null;
         selectedLine = null;
-        pluginFileName = null;
         drawTool = DrawingPanel.Tool.TOOL_NOTHING;
     }
 }

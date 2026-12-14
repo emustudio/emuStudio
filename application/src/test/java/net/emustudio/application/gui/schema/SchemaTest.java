@@ -3,12 +3,8 @@
 package net.emustudio.application.gui.schema;
 
 import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.CompilerElement;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.CpuElement;
-import net.emustudio.application.gui.schema.elements.DeviceElement;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.gui.schema.elements.MemoryElement;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -42,7 +38,7 @@ public class SchemaTest {
         try {
             try (ComputerConfig config = ComputerConfig.create("Schema resize", path)) {
                 Schema schema = new Schema(config, settings);
-                schema.addDeviceElement(new Point(200, 200), "ibm-xt-board.jar");
+                schema.placePlugin(PLUGIN_TYPE.DEVICE, "ibm-xt-board.jar", new Point(200, 200));
                 DrawingPanel panel = new DrawingPanel(schema);
                 Element device = schema.getAllElements().get(0);
                 panel.paintComponent(graphics);
@@ -78,11 +74,11 @@ public class SchemaTest {
             List<Rectangle> pushedLayout;
             try (ComputerConfig config = ComputerConfig.create("Push chain", path)) {
                 Schema schema = new Schema(config, settings);
-                Element resized = schema.addDeviceElement(new Point(200, 200), "resized.jar");
-                Element last = schema.addDeviceElement(new Point(680, 280), "last.jar");
-                Element middle = schema.addDeviceElement(new Point(520, 280), "middle.jar");
-                Element first = schema.addDeviceElement(new Point(360, 240), "first.jar");
-                Element clear = schema.addDeviceElement(new Point(360, 380), "clear.jar");
+                Element resized = schema.placePlugin(PLUGIN_TYPE.DEVICE, "resized.jar", new Point(200, 200));
+                Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(680, 280));
+                Element middle = schema.placePlugin(PLUGIN_TYPE.DEVICE, "middle.jar", new Point(520, 280));
+                Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(360, 240));
+                Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(360, 380));
                 schema.addConnectionLine(resized, first, List.of(), true);
                 DrawingPanel panel = new DrawingPanel(schema);
                 panel.paintComponent(graphics);
@@ -126,9 +122,9 @@ public class SchemaTest {
     public void resizingKeepsFollowingTheDragWhenPushedNodesExpandTheTopOfTheCanvas() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "push-up")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            Element resized = schema.addDeviceElement(new Point(200, 160), "resized.jar");
-            Element first = schema.addDeviceElement(new Point(200, 90), "first.jar");
-            Element last = schema.addDeviceElement(new Point(200, 27), "last.jar");
+            Element resized = schema.placePlugin(PLUGIN_TYPE.DEVICE, "resized.jar", new Point(200, 160));
+            Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(200, 90));
+            Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(200, 27));
             DrawingPanel panel = new DrawingPanel(schema);
             Graphics2D graphics = SchemaTestSupport.createGraphics();
             try {
@@ -160,13 +156,13 @@ public class SchemaTest {
             AppSettings appSettings = SchemaTestSupport.createAppSettings(true, 10);
             Schema schema = new Schema(config, appSettings);
 
-            schema.setCompilerElement(new Point(13, 17), "compiler.jar");
-            schema.setCpuElement(new Point(56, 14), "cpu.jar");
-            schema.setMemoryElement(new Point(84, 39), "memory.jar");
-            schema.addDeviceElement(new Point(117, 84), "device.jar");
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(13, 17));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(56, 14));
+            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory.jar", new Point(84, 39));
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(117, 84));
 
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             schema.addConnectionLine(compiler, cpu, List.of(P.of(33, 44)), true);
             schema.save();
 
@@ -189,10 +185,10 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-delete")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(10, 10), "compiler.jar");
-            schema.setCpuElement(new Point(100, 10), "cpu.jar");
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(10, 10));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(100, 10));
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             schema.addConnectionLine(compiler, cpu, List.of(P.of(50, 10)), true);
 
             schema.selectAll();
@@ -208,8 +204,8 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-geometry")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.addDeviceElement(new Point(82, 82), "device.jar");
-            DeviceElement device = findElement(schema.getAllElements(), DeviceElement.class);
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(82, 82));
+            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
             Graphics2D graphics = SchemaTestSupport.createGraphics();
             try {
                 device.measure(graphics);
@@ -226,10 +222,10 @@ public class SchemaTest {
             schema.moveElement(device, new Point(0, 0));
             assertPoint(device.getSchemaPoint(), 0, 0);
 
-            schema.setCompilerElement(new Point(100, 200), "compiler.jar");
-            schema.setCpuElement(new Point(320, 200), "cpu.jar");
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 200));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 200));
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 200)), false);
 
             List<ConnectionLine> lines = schema.getConnectionLines();
@@ -242,9 +238,9 @@ public class SchemaTest {
     public void hitTestingChoosesTheCloserOfNearbyRoutes() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "nearby routes")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.setCpuElement(new Point(100, 100), "cpu.jar");
-            schema.setCompilerElement(new Point(320, 100), "compiler.jar");
-            schema.addDeviceElement(new Point(320, 220), "device.jar");
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(100, 100));
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(320, 100));
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(320, 220));
             List<Element> nodes = schema.getAllElements();
             schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
             schema.addConnectionLine(nodes.get(0), nodes.get(2),
@@ -271,10 +267,10 @@ public class SchemaTest {
 
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
-            MemoryElement memory = findElement(schema.getAllElements(), MemoryElement.class);
-            DeviceElement device = findElement(schema.getAllElements(), DeviceElement.class);
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
+            Element memory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
+            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
 
             assertEquals(4, schema.getAllElements().size());
             assertPoint(compiler.getSchemaPoint(), 13, 17);
@@ -293,10 +289,10 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-selection")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(100, 80), "compiler.jar");
-            schema.setCpuElement(new Point(320, 80), "cpu.jar");
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 80));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 80));
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             measureAllElements(schema);
 
             schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
@@ -340,10 +336,10 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-line-move")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(100, 80), "compiler.jar");
-            schema.setCpuElement(new Point(320, 80), "cpu.jar");
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(100, 80));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(320, 80));
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             schema.addConnectionLine(compiler, cpu, List.of(P.of(210, 80)), false);
 
             ConnectionLine line = schema.getConnectionLines().get(0);
@@ -367,35 +363,35 @@ public class SchemaTest {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "schema-replace")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
-            schema.setCompilerElement(new Point(20, 20), "compiler.jar");
-            schema.setCpuElement(new Point(120, 20), "cpu.jar");
-            schema.setMemoryElement(new Point(220, 20), "memory.jar");
-            schema.addDeviceElement(new Point(320, 20), "device.jar");
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(20, 20));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(120, 20));
+            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory.jar", new Point(220, 20));
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(320, 20));
 
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
-            MemoryElement memory = findElement(schema.getAllElements(), MemoryElement.class);
-            DeviceElement device = findElement(schema.getAllElements(), DeviceElement.class);
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
+            Element memory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
+            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
 
             schema.addConnectionLine(compiler, cpu, List.of(P.of(70, 20)), true);
             schema.addConnectionLine(cpu, memory, List.of(P.of(170, 20)), false);
 
-            schema.setCompilerElement(new Point(30, 30), "compiler-v2.jar");
-            CompilerElement newCompiler = findElement(schema.getAllElements(), CompilerElement.class);
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler-v2.jar", new Point(30, 30));
+            Element newCompiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
             assertNotSame(compiler, newCompiler);
             assertTrue(schema.isConnected(newCompiler, cpu));
             assertFalse(schema.isConnected(compiler, cpu));
 
-            schema.setCpuElement(new Point(130, 30), "cpu-v2.jar");
-            CpuElement newCpu = findElement(schema.getAllElements(), CpuElement.class);
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu-v2.jar", new Point(130, 30));
+            Element newCpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
             assertNotSame(cpu, newCpu);
             assertTrue(schema.isConnected(newCompiler, newCpu));
             assertTrue(schema.isConnected(newCpu, memory));
             assertFalse(schema.isConnected(newCompiler, cpu));
             assertFalse(schema.isConnected(cpu, memory));
 
-            schema.setMemoryElement(new Point(230, 30), "memory-v2.jar");
-            MemoryElement newMemory = findElement(schema.getAllElements(), MemoryElement.class);
+            schema.placePlugin(PLUGIN_TYPE.MEMORY, "memory-v2.jar", new Point(230, 30));
+            Element newMemory = findElement(schema.getAllElements(), PLUGIN_TYPE.MEMORY);
             assertNotSame(memory, newMemory);
             assertTrue(schema.isConnected(newCpu, newMemory));
             assertFalse(schema.isConnected(newCpu, memory));
@@ -403,12 +399,12 @@ public class SchemaTest {
             schema.removeElement(newCompiler);
             assertEquals(3, schema.getAllElements().size());
             assertEquals(1, schema.getConnectionLines().size());
-            assertFalse(schema.getAllElements().stream().anyMatch(CompilerElement.class::isInstance));
+            assertFalse(schema.getAllElements().stream().anyMatch(element -> element.getPluginType() == PLUGIN_TYPE.COMPILER));
 
             schema.removeElement(newCpu);
             assertEquals(2, schema.getAllElements().size());
             assertTrue(schema.getConnectionLines().isEmpty());
-            assertFalse(schema.getAllElements().stream().anyMatch(CpuElement.class::isInstance));
+            assertFalse(schema.getAllElements().stream().anyMatch(element -> element.getPluginType() == PLUGIN_TYPE.CPU));
 
             schema.removeElement(newMemory);
             schema.removeElement(device);
@@ -430,10 +426,10 @@ public class SchemaTest {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
 
             schema.setUseSchemaGrid(false);
-            schema.addDeviceElement(new Point(117, 84), "device.jar");
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(117, 84));
 
             assertFalse(schema.useSchemaGrid());
-            assertPoint(findElement(schema.getAllElements(), DeviceElement.class).getSchemaPoint(), 117, 84);
+            assertPoint(findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE).getSchemaPoint(), 117, 84);
         }
     }
 
@@ -446,13 +442,13 @@ public class SchemaTest {
             schema.setSchemaGridGap(5);
             assertEquals(5, schema.getSchemaGridGap());
 
-            schema.setCompilerElement(new Point(30, 30), "compiler.jar");
-            schema.setCpuElement(new Point(150, 30), "cpu.jar");
-            schema.addDeviceElement(new Point(90, 100), "device.jar");
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(30, 30));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(150, 30));
+            schema.placePlugin(PLUGIN_TYPE.DEVICE, "device.jar", new Point(90, 100));
 
-            CompilerElement compiler = findElement(schema.getAllElements(), CompilerElement.class);
-            CpuElement cpu = findElement(schema.getAllElements(), CpuElement.class);
-            DeviceElement device = findElement(schema.getAllElements(), DeviceElement.class);
+            Element compiler = findElement(schema.getAllElements(), PLUGIN_TYPE.COMPILER);
+            Element cpu = findElement(schema.getAllElements(), PLUGIN_TYPE.CPU);
+            Element device = findElement(schema.getAllElements(), PLUGIN_TYPE.DEVICE);
             measureAllElements(schema);
 
             schema.addConnectionLine(compiler, cpu, List.of(P.of(90, 30)), false);
@@ -470,11 +466,11 @@ public class SchemaTest {
     public void draggingSelectionPushesBlockersAndKeepsFollowingThePointer() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-chain")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(true, 10));
-            Element dragged = schema.addDeviceElement(new Point(200, 300), "dragged.jar");
-            Element selected = schema.addDeviceElement(new Point(400, 300), "selected.jar");
-            Element last = schema.addDeviceElement(new Point(200, 50), "last.jar");
-            Element first = schema.addDeviceElement(new Point(200, 180), "first.jar");
-            Element clear = schema.addDeviceElement(new Point(600, 180), "clear.jar");
+            Element dragged = schema.placePlugin(PLUGIN_TYPE.DEVICE, "dragged.jar", new Point(200, 300));
+            Element selected = schema.placePlugin(PLUGIN_TYPE.DEVICE, "selected.jar", new Point(400, 300));
+            Element last = schema.placePlugin(PLUGIN_TYPE.DEVICE, "last.jar", new Point(200, 50));
+            Element first = schema.placePlugin(PLUGIN_TYPE.DEVICE, "first.jar", new Point(200, 180));
+            Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(600, 180));
             schema.addConnectionLine(dragged, first, List.of(), true);
             dragged.setSelected(true);
             selected.setSelected(true);
@@ -503,9 +499,9 @@ public class SchemaTest {
     public void diagonalMovePushesNodesAlongItsPath() throws Exception {
         try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "drag-diagonal")) {
             Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            Element dragged = schema.addDeviceElement(new Point(100, 100), "dragged.jar");
-            Element crossed = schema.addDeviceElement(new Point(400, 300), "crossed.jar");
-            Element clear = schema.addDeviceElement(new Point(400, 130), "clear.jar");
+            Element dragged = schema.placePlugin(PLUGIN_TYPE.DEVICE, "dragged.jar", new Point(100, 100));
+            Element crossed = schema.placePlugin(PLUGIN_TYPE.DEVICE, "crossed.jar", new Point(400, 300));
+            Element clear = schema.placePlugin(PLUGIN_TYPE.DEVICE, "clear.jar", new Point(400, 130));
             measureAllElements(schema);
 
             schema.moveElement(dragged, new Point(700, 500));
@@ -517,13 +513,13 @@ public class SchemaTest {
         }
     }
 
-    private <T extends Element> T findElement(List<Element> elements, Class<T> type) {
+    private Element findElement(List<Element> elements, PLUGIN_TYPE type) {
         for (Element element : elements) {
-            if (type.isInstance(element)) {
-                return type.cast(element);
+            if (element.getPluginType() == type) {
+                return element;
             }
         }
-        throw new AssertionError("Missing element of type " + type.getSimpleName());
+        throw new AssertionError("Missing element of type " + type);
     }
 
     private void measureAllElements(Schema schema) {

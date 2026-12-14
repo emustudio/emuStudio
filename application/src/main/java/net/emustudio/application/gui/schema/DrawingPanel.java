@@ -126,12 +126,11 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         drawingModel.clear();
     }
 
-    public void setTool(Tool tool, String fileName) {
+    public void setTool(Tool tool) {
         placement = null;
         cancelDrawing();
 
         drawingModel.drawTool = tool;
-        drawingModel.pluginFileName = fileName;
 
         if ((tool == null) || (tool == Tool.TOOL_NOTHING)) {
             mode.select(ModeSelector.SelectMode.MOVING);
@@ -146,7 +145,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     public void setPlacement(Consumer<Point> placement) {
-        setTool(Tool.TOOL_NOTHING, null);
+        setTool(Tool.TOOL_NOTHING);
         this.placement = placement;
         setCursor(Cursor.getPredefinedCursor(placement == null ? Cursor.DEFAULT_CURSOR : Cursor.CROSSHAIR_CURSOR));
     }
@@ -362,10 +361,6 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     public enum Tool {
-        TOOL_COMPILER,
-        TOOL_CPU,
-        TOOL_MEMORY,
-        TOOL_DEVICE,
         TOOL_CONNECTION,
         TOOL_DELETE,
         TOOL_NOTHING

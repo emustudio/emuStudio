@@ -74,7 +74,8 @@ public class SSEMCompiler extends AbstractCompiler {
                 outputPath, entry.orElse(0)));
         if (compilerContext != null) {
             publishProgram(compilerContext, new CompiledProgram<>(new ByteCode(0, code), entry, program.sourceAnnotations(pluginID),
-                    sourceTexts(), List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
+                    sourceTexts(),
+                    List.of(new Artifact(outputPath, getOutputFileTypes().get(0)))));
         }
     }
 
