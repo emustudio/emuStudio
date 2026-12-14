@@ -1,0 +1,7 @@
+<!-- SPDX-FileCopyrightText: 2026 Peter Jakubčo
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <title>Refresh files</title>
+  <path d="M4.6 9a6.7 6.7 0 0 1 11.6-2.4L18 9m0-4v4h-4M17.4 13a6.7 6.7 0 0 1-11.6 2.4L4 13m0 4v-4h4"
+        fill="none" stroke="#428ac4" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

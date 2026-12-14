@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.mits88hdsk;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -44,6 +45,10 @@ final class Platter implements AutoCloseable {
         if (file.length() != CAPACITY) { throw new EOFException("Platter was truncated"); }
         file.seek(offset(cylinder, surface, sector));
         file.write(buffer);
+    }
+
+    FileChannel imageChannel() {
+        return file.getChannel();
     }
 
     private long offset(int cylinder, int surface, int sector) {

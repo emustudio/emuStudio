@@ -77,9 +77,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         int count = mits ? MhdskController.PLATTER_COUNT : HdskController.DRIVE_COUNT;
         for (int drive = 0; drive < count; drive++) {
             Path path = settings.getString("image" + drive).filter(value -> !value.isBlank())
-                    .map(Path::of).map(Path::toAbsolutePath).orElse(null);
+                    .map(Path::of).map(Path::toAbsolutePath).map(Path::normalize).orElse(null);
+            boolean readOnly = settings.getBoolean("readOnly" + drive).orElse(false);
             if (mits) {
-                boolean readOnly = settings.getBoolean("readOnly" + drive).orElse(false);
                 if (path == null) {
                     mitsController.detach(drive);
                 } else if (!Objects.equals(path, mitsController.getImage(drive))
@@ -92,8 +92,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                         settings.getInt("sectorsPerTrack" + drive).orElse(HardDisk.DEFAULT_SECTORS_PER_TRACK));
                 if (path == null) {
                     controller.detach(drive);
-                } else if (!Objects.equals(path, controller.imagePath(drive).orElse(null))) {
-                    controller.attach(drive, path);
+                } else if (!Objects.equals(path, controller.imagePath(drive).orElse(null))
+                        || readOnly != controller.isReadOnly(drive)) {
+                    controller.attach(drive, path, readOnly);
                 }
             }
         }
@@ -136,7 +137,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     public void showGUI(JFrame parent) {
         if (guiSupported && (controller != null || mitsController != null)) {
             if (gui == null) {
-                gui = new HdskGui(parent, controller, mitsController, applicationApi.getDialogs(), applicationApi.getGUI());
+                HdskCpmFiles cpmFiles = new HdskCpmFiles(controller, mitsController, applicationApi.getMachineControl());
+                gui = new HdskGui(parent, controller, mitsController, cpmFiles, applicationApi.getDialogs(), applicationApi.getGUI());
             }
             gui.setVisible(true);
         }
@@ -165,6 +167,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (controller != null || mitsController != null) {
             try {
                 loadSettings();
+                if (gui != null && gui.isShowing()) gui.refreshCpmFiles();
             } catch (IOException e) {
                 throw new IllegalStateException("Could not apply HDSK settings: " + e.getMessage(), e);
             }

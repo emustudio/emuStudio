@@ -8,6 +8,8 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.plugins.device.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.cpmfs.DriveIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,9 +17,11 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static java.util.stream.Collectors.joining;
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
@@ -65,6 +69,7 @@ final class SettingsDialog extends DialogBase {
             if (displayedMits == runningMits) {
                 if (controller != null) {
                     drive.image = controller.imagePath(i).map(Path::toString).orElse("");
+                    if (!drive.image.isBlank()) drive.readOnly = controller.isReadOnly(i);
                     drive.sectorSize = String.valueOf(controller.sectorSize(i));
                     drive.sectorsPerTrack = String.valueOf(controller.sectorsPerTrack(i));
                 } else if (mitsController != null && i < MhdskController.PLATTER_COUNT) {
@@ -118,6 +123,9 @@ final class SettingsDialog extends DialogBase {
         JButton create = gui.button("Create image");
         create.setToolTipText("Create a new image; Save mounts it on the selected drive.");
         create.addActionListener(e -> createImage());
+        JButton createCpm = gui.button("Create CP/M image");
+        createCpm.setToolTipText("Create a formatted CP/M image; Save mounts it on the selected drive.");
+        createCpm.addActionListener(e -> createCpmImage(createCpm));
         JButton unmount = gui.button("Unmount");
         unmount.setToolTipText("Remove this image when saving settings.");
         unmount.addActionListener(e -> image.setText(""));
@@ -133,8 +141,9 @@ final class SettingsDialog extends DialogBase {
         JPanel media = gui.panel("insets dialog", "[][grow]", "[][][]");
         media.add(gui.label("Image:"));
         media.add(image, "growx, wrap");
-        media.add(browse, "skip 1, split 4");
+        media.add(browse, "skip 1, split 5");
         media.add(create);
+        media.add(createCpm);
         media.add(unmount);
         media.add(unmountAll, "push, align right, wrap");
         media.add(readOnly, "skip 1");
@@ -206,7 +215,6 @@ final class SettingsDialog extends DialogBase {
         }
         sectorSize.setEnabled(!displayedMits);
         sectorsPerTrack.setEnabled(!displayedMits);
-        readOnly.setEnabled(displayedMits);
         geometry.setText(displayedMits ? Platter.CYLINDERS + " cylinders, 2 surfaces per platter. Fixed geometry."
                 : "Sector sizes (bytes): " + HardDisk.SECTOR_SIZES.stream().map(String::valueOf).collect(joining(", "))
                 + ". Sectors per track: " + HardDisk.MIN_SECTORS_PER_TRACK + "–" + HardDisk.MAX_SECTORS_PER_TRACK + ".");
@@ -271,6 +279,42 @@ final class SettingsDialog extends DialogBase {
         }
     }
 
+    private void createCpmImage(JButton button) {
+        CpmFormat format = isMits() ? HdskCpmFormat.MITS : HdskCpmFormat.SIMH;
+        try {
+            if (!isMits() && !HdskCpmFormat.supportsSimhGeometry(
+                    Numbers.parseRadix(sectorSize.getText().trim()), Numbers.parseRadix(sectorsPerTrack.getText().trim()))) {
+                throw new IllegalArgumentException("SIMH CP/M 2.2 uses 32 sectors per track and 128-byte sectors");
+            }
+            int drive = currentDrive;
+            boolean mits = displayedMits;
+            Path directory = image.getText().isBlank() ? Path.of(System.getProperty("user.dir"))
+                    : Path.of(image.getText().trim()).toAbsolutePath().getParent();
+            dialogs.chooseFile("Create CP/M image", "Create", directory, true, List.of(DISK_IMAGES))
+                    .ifPresent(path -> {
+                        button.setEnabled(false);
+                        CompletableFuture.runAsync(() -> {
+                            try {
+                                DriveIO.format(path, format);
+                            } catch (IOException failure) {
+                                throw new UncheckedIOException(failure);
+                            }
+                        }).whenComplete((ignored, failure) -> SwingUtilities.invokeLater(() -> {
+                            button.setEnabled(true);
+                            if (failure != null) {
+                                dialogs.showError(HdskCpmFiles.errorMessage(failure), "Create CP/M image");
+                            } else if (isDisplayable() && currentDrive == drive && displayedMits == mits) {
+                                image.setText(path.toString());
+                            } else {
+                                dialogs.showInfo("Created " + path, "Create CP/M image");
+                            }
+                        }));
+                    });
+        } catch (IllegalArgumentException failure) {
+            dialogs.showError(failure.getMessage(), "Create CP/M image");
+        }
+    }
+
     private void saveSettings() {
         storeDrive();
         int[] sizes = new int[driveCount()];
@@ -292,7 +336,7 @@ final class SettingsDialog extends DialogBase {
                     } else if (!Files.isRegularFile(path)) {
                         throw new IOException("Choose an existing disk image or use Create image.");
                     }
-                    if (!Files.isReadable(path) || ((!displayedMits || !drive.readOnly) && !Files.isWritable(path))) {
+                    if (!Files.isReadable(path) || (!drive.readOnly && !Files.isWritable(path))) {
                         throw new IOException("Disk image is not accessible with the selected write protection");
                     }
                 }
@@ -307,8 +351,8 @@ final class SettingsDialog extends DialogBase {
             for (int i = 0; i < driveCount(); i++) {
                 DriveSettingsUI drive = drives[i];
                 settings.set("image" + i, drive.image.isBlank() ? null : drive.image);
-                if (displayedMits) { settings.set("readOnly" + i, drive.readOnly); }
-                else {
+                settings.set("readOnly" + i, drive.readOnly ? true : null);
+                if (!displayedMits) {
                     settings.set("sectorSize" + i, sizes[i]);
                     settings.set("sectorsPerTrack" + i, sectors[i]);
                 }

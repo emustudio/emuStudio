@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import net.emustudio.emulib.application.MachineControl;
+import net.emustudio.plugins.device.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;

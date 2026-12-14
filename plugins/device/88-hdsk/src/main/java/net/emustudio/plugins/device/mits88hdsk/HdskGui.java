@@ -20,6 +20,7 @@ final class HdskGui extends DialogBase {
     private final Dialogs dialogs;
     private final GUI gui;
     private final boolean mits;
+    private final CpmFileBrowser cpmBrowser;
     private final JToggleButton[] driveButtons;
     private final JComboBox<Integer> sectorSize = new JComboBox<>(HardDisk.SECTOR_SIZES.toArray(Integer[]::new));
     private final JSpinner sectorsPerTrack = new JSpinner(new SpinnerNumberModel(HardDisk.DEFAULT_SECTORS_PER_TRACK,
@@ -35,7 +36,8 @@ final class HdskGui extends DialogBase {
     private int displayedSectorSize;
     private int displayedSectorsPerTrack;
 
-    HdskGui(JFrame parent, HdskController controller, MhdskController mitsController, Dialogs dialogs, GUI gui) {
+    HdskGui(JFrame parent, HdskController controller, MhdskController mitsController,
+            HdskCpmFiles cpmFiles, Dialogs dialogs, GUI gui) {
         super(parent, mitsController == null ? "SIMH Altair HDSK" : "MITS 88-HDSK (MHDSK)", false);
         if ((controller == null) == (mitsController == null)) {
             throw new IllegalArgumentException("Select exactly one HDSK controller");
@@ -44,6 +46,7 @@ final class HdskGui extends DialogBase {
         this.mitsController = mitsController;
         this.dialogs = dialogs;
         this.gui = gui;
+        cpmBrowser = new CpmFileBrowser(cpmFiles, dialogs, gui);
         mits = mitsController != null;
         driveButtons = new JToggleButton[mits ? MhdskController.PLATTER_COUNT : HdskController.DRIVE_COUNT];
         activity = new JTextArea(3, 24);
@@ -54,7 +57,6 @@ final class HdskGui extends DialogBase {
         image.setEditable(false);
         image.setFont(FONT_MONOSPACED);
         image.setBackground(UIManager.getColor("TextField.disabledBackground"));
-        setResizable(false);
         buildContent();
         loadDrive();
     }
@@ -115,11 +117,12 @@ final class HdskGui extends DialogBase {
         JPanel media = gui.section("Mounted image", "insets dialog, fill", "[grow]", "[grow]");
         media.add(gui.scrollPane(image), "grow");
 
-        JPanel content = gui.panel("insets dialog, fill", "[grow]", "[][grow][grow]");
+        JPanel content = gui.panel("insets dialog, fill", "[grow]", "[][][][grow]");
         content.add(selection, "growx, wrap");
         content.add(flags, "split 2, grow");
         content.add(geometry, "grow, wrap");
-        content.add(media, "grow");
+        content.add(media, "grow, wrap");
+        content.add(cpmBrowser.panel(), "grow");
         return content;
     }
 
@@ -136,6 +139,11 @@ final class HdskGui extends DialogBase {
             sectorsPerTrack.setValue(displayedSectorsPerTrack);
         }
         refresh();
+        refreshCpmFiles();
+    }
+
+    void refreshCpmFiles() {
+        cpmBrowser.selectDrive(selectedDrive);
     }
 
     void refresh() {
@@ -164,7 +172,8 @@ final class HdskGui extends DialogBase {
         driveName.setText(mits ? "Unit " + (selectedDrive / 2) + ((selectedDrive & 1) == 0 ? " removable" : " fixed")
                 : String.valueOf((char) ('A' + selectedDrive)) + " (" + selectedDrive + ")");
         mounted.setText(path == null ? "Unmounted" : "Mounted");
-        writeProtection.setText(path == null ? "—" : mits && mitsController.isReadOnly(selectedDrive) ? "Read-only" : "Writable");
+        boolean readOnly = mits ? mitsController.isReadOnly(selectedDrive) : controller.isReadOnly(selectedDrive);
+        writeProtection.setText(path == null ? "—" : readOnly ? "Read-only" : "Writable");
         try {
             tracks.setText(String.valueOf(mits ? Platter.CYLINDERS : controller.tracks(selectedDrive)));
             activity.setText(mits ? mitsController.getActivity() : controller.activity(selectedDrive));
@@ -179,6 +188,7 @@ final class HdskGui extends DialogBase {
             sectorsPerTrack.commitEdit();
             controller.configure(selectedDrive, (Integer) sectorSize.getSelectedItem(), (Integer) sectorsPerTrack.getValue());
             refresh();
+            refreshCpmFiles();
         } catch (ParseException | IllegalArgumentException e) {
             showError(e);
         }

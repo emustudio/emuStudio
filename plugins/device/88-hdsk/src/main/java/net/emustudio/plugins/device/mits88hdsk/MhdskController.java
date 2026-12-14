@@ -47,6 +47,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
      * Four 256-byte sector buffers staged between host and media.
      */
     private final byte[][] buffers = new byte[4][256];
+    private final boolean[] writeBuffers = new boolean[4];
     /**
      * Current cylinder (head position) per unit.
      */
@@ -158,6 +159,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
                 break;
             case 4:
                 // Host-to-buffer transfer: fill the selected buffer from write data strobes.
+                writeBuffers[buffer] = true;
                 transfer = Transfer.WRITE_BUFFER;
                 pulse(3);
                 break;
@@ -289,6 +291,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
      * Execute a read/write/unformatted-read against a single sector of the selected unit.
      */
     private void sector(int command, int unit) {
+        writeBuffers[buffer] = false;
         int head = commandLow >>> 5;
         int sector = commandLow & 31;
         if (head > 3) {
@@ -354,6 +357,7 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
      */
     private void initializeController() {
         transfer = Transfer.NONE;
+        Arrays.fill(writeBuffers, false);
         Arrays.fill(cylinders, 0);
         Arrays.fill(iv, 0);
         iv[17] = iv[18] = iv[19] = 255;
@@ -432,6 +436,27 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
         synchronized (pio) {
             checkPlatter(index);
             return platters[index] != null && platters[index].readOnly;
+        }
+    }
+
+    HdskCpmFiles.Image cpmImage(int index) {
+        synchronized (pio) {
+            checkPlatter(index);
+            Platter platter = platters[index];
+            return platter == null ? null : new HdskCpmFiles.Image(index, platter.path, platter.imageChannel(),
+                    platter.readOnly, HdskCpmFormat.MITS);
+        }
+    }
+
+    <T> T accessCpmImage(HdskCpmFiles.Image image, boolean write, HdskCpmFiles.Operation<T> operation) throws IOException {
+        synchronized (pio) {
+            if (write) {
+                if (transfer != Transfer.NONE) throw new IOException("A guest disk transfer is in progress");
+                for (boolean pending : writeBuffers) {
+                    if (pending) throw new IOException("A guest disk write is in progress");
+                }
+            }
+            return image.access(cpmImage(image.drive), write, operation);
         }
     }
 

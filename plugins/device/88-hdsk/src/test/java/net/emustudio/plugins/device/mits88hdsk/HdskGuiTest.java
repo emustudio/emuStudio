@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
@@ -40,6 +41,8 @@ public class HdskGuiTest {
         expect(gui.panel(anyString(), anyString(), anyString())).andAnswer(JPanel::new).anyTimes();
         expect(gui.label(anyString())).andAnswer(() -> new JLabel((String) getCurrentArgument(0))).anyTimes();
         expect(gui.button(anyString())).andAnswer(() -> new JButton((String) getCurrentArgument(0))).anyTimes();
+        expect(gui.toolBar()).andAnswer(JToolBar::new).anyTimes();
+        expect(gui.toolbarButton(anyObject(Action.class))).andAnswer(() -> new JButton((Action) getCurrentArgument(0))).anyTimes();
         expect(gui.scrollPane(anyObject(Component.class))).andAnswer(() ->
                 new JScrollPane((Component) getCurrentArgument(0))).anyTimes();
         replay(gui);
@@ -54,12 +57,12 @@ public class HdskGuiTest {
     @SuppressWarnings("unchecked")
     private void createSimh() {
         simh = new HdskController(createNiceMock(MemoryContext.class));
-        window = new HdskGui(null, simh, null, dialogs, gui);
+        window = new HdskGui(null, simh, null, new HdskCpmFiles(simh, null, MachineControl.UNAVAILABLE), dialogs, gui);
     }
 
     private void createMits() {
         mits = new MhdskController(new PioBoard(0xA0, 2));
-        window = new HdskGui(null, null, mits, dialogs, gui);
+        window = new HdskGui(null, null, mits, new HdskCpmFiles(null, mits, MachineControl.UNAVAILABLE), dialogs, gui);
     }
 
     @Test public void simhDriveButtonsShowIndependentGeometryAndLiveMounts() throws Exception {
