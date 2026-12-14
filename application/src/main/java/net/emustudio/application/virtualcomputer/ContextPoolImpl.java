@@ -14,7 +14,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentSkipListSet;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -25,8 +24,8 @@ public class ContextPoolImpl implements ContextPool {
 
     private final Map<Class<? extends Context>, List<Registration>> contexts = new HashMap<>();
 
-    private final AtomicReference<PluginConnections> computer = new AtomicReference<>();
     private final long alwaysAllowedPluginId;
+    private volatile PluginConnections computer;
     private volatile StartupConnections startupConnections;
 
     public ContextPoolImpl(long alwaysAllowedPluginId) {
@@ -73,7 +72,7 @@ public class ContextPoolImpl implements ContextPool {
             throws ContextNotFoundException {
         verifyContextInterface(contextInterface);
         String port = ContextPool.requirePortId(localPortID);
-        PluginConnections connections = computer.get();
+        PluginConnections connections = computer;
         List<PluginConnections.Port> remotePorts = connections == null ? List.of() : connections.findConnectedPorts(pluginID, port);
         List<Registration> matches = contexts.getOrDefault(contextInterface, List.of()).stream()
                 .filter(entry -> entry.owner != pluginID)
@@ -135,7 +134,7 @@ public class ContextPoolImpl implements ContextPool {
         StartupConnections startup = startupConnections;
         List<Registration> registrations = contexts.getOrDefault(contextInterface, List.of());
         boolean privileged = pluginID == alwaysAllowedPluginId;
-        PluginConnections connections = computer.get();
+        PluginConnections connections = computer;
         if (registrations.isEmpty()) {
             throw new ContextNotFoundException(
                     "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName()
@@ -193,7 +192,7 @@ public class ContextPoolImpl implements ContextPool {
      * @throws NullPointerException if computer is null
      */
     public void setComputer(PluginConnections computer) {
-        this.computer.set(Objects.requireNonNull(computer));
+        this.computer = Objects.requireNonNull(computer);
     }
 
     StartupConnections recordStartupConnections(LongFunction<String> pluginNames) {

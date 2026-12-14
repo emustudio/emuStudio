@@ -78,8 +78,7 @@ public final class PluginCatalog {
     public static Entry inspect(Path path, PLUGIN_TYPE type) {
         try {
             var file = path.toFile();
-            var result = new PluginLoader().loadPlugins(List.of(file));
-            try (var loader = result.getClassLoader()) {
+            try (var result = new PluginLoader().loadPlugins(List.of(file))) {
                 var descriptor = result.getPlugins().get(file).descriptor;
                 return new Entry(path, descriptor.type(), descriptor, "")
                         .forExpectedType(path, type, "the selected slot uses");

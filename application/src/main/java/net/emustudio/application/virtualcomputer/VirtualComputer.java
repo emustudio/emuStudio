@@ -104,7 +104,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         LOGGER.debug("Loading plugin files: {}", filesToLoad);
 
         PluginLoader.LoadResult loadResult = new PluginLoader().loadPlugins(filesToLoad);
-        AutoCloseable classLoader = loadResult.getClassLoader();
         Map<Long, PluginMeta> plugins = Map.of();
 
         try {
@@ -116,7 +115,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                             + " but the computer config uses it as " + config.getPluginType());
                 }
             }
-            VirtualComputer computer = new VirtualComputer(computerConfig, classLoader);
+            VirtualComputer computer = new VirtualComputer(computerConfig, loadResult);
             computer.applicationApi = new ApplicationApiImpl(contextPool, dialogs, gui, computer);
             plugins = constructPlugins(
                     loaded, pluginConfigs, computer.applicationApi, appSettings, computerConfig::save,
@@ -126,7 +125,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             return computer;
         } catch (InvalidPluginException | RuntimeException | Error failure) {
             destroyPlugins(plugins.values());
-            closeAfterFailure(classLoader, failure);
+            closeAfterFailure(loadResult, failure);
             throw failure;
         }
     }
@@ -275,36 +274,43 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     public synchronized CompletableFuture<Optional<PublishedProgram>> compileAsync(
             Path source, Optional<Path> output, CompilerListener listener) {
         if (destroyed) return CompletableFuture.failedFuture(new IllegalStateException("Virtual computer is closing"));
-        CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(ignored -> {
-            Map<CompilerContext<?>, CompiledProgram<?>> previousPrograms = new IdentityHashMap<>();
-            compilerContexts.forEach(context -> context.getCompiledProgram()
-                    .ifPresent(program -> previousPrograms.put(context, program)));
-            Compiler compiler = getCompiler().orElseThrow();
-            compiler.addCompilerListener(listener);
-            try {
-                compiler.compile(source, output);
-            } finally {
-                compiler.removeCompilerListener(listener);
-            }
-
-            List<CompiledProgram<?>> publications = new ArrayList<>();
-            List<ProgramLoadTarget<?>> targets = new ArrayList<>();
-            Memory memory = getMemory().orElse(null);
-            compilerContexts.forEach(context -> collectProgram(context, previousPrograms.get(context),
-                    memory, publications, targets));
-            if (publications.isEmpty() && targets.isEmpty()) return Optional.empty();
-            return Optional.of(new PublishedProgram(publications.stream().findFirst().orElse(null), targets));
-        });
+        CompletableFuture<Optional<PublishedProgram>> result = compilationFinished.thenApplyAsync(
+                ignored -> compile(source, output, listener));
         compilationFinished = result.handle((outcome, failure) -> null);
         return result.copy();
     }
 
-    private static <C> void collectProgram(CompilerContext<C> context, CompiledProgram<?> previous, Memory memory,
-                                           List<CompiledProgram<?>> publications, List<ProgramLoadTarget<?>> targets) {
-        Optional<CompiledProgram<C>> program = context.getCompiledProgram().filter(current -> current != previous);
-        program.ifPresent(publications::add);
+    private Optional<PublishedProgram> compile(Path source, Optional<Path> output, CompilerListener listener) {
+        Map<CompilerContext<?>, CompiledProgram<?>> previousPrograms = new IdentityHashMap<>();
+        compilerContexts.forEach(context -> context.getCompiledProgram()
+                .ifPresent(program -> previousPrograms.put(context, program)));
+        Compiler compiler = getCompiler().orElseThrow();
+        compiler.addCompilerListener(listener);
+        try {
+            compiler.compile(source, output);
+        } finally {
+            compiler.removeCompilerListener(listener);
+        }
+
+        List<ProgramLoadTarget<?>> targets = new ArrayList<>();
+        Memory memory = getMemory().orElse(null);
+        CompiledProgram<?> firstProgram = null;
+        for (CompilerContext<?> context : compilerContexts) {
+            CompiledProgram<?> program = collectProgram(context, previousPrograms.get(context), memory, targets);
+            if (firstProgram == null) {
+                firstProgram = program;
+            }
+        }
+        if (firstProgram == null && targets.isEmpty()) return Optional.empty();
+        return Optional.of(new PublishedProgram(firstProgram, targets));
+    }
+
+    private static <C> CompiledProgram<C> collectProgram(CompilerContext<C> context, CompiledProgram<?> previous,
+                                                         Memory memory, List<ProgramLoadTarget<?>> targets) {
+        CompiledProgram<C> program = context.getCompiledProgram().filter(current -> current != previous).orElse(null);
         context.getCompiledProgramListeners().forEach((listener, name) ->
-                targets.add(new ProgramLoadTarget<>(name, program.orElse(null), listener, listener == memory)));
+                targets.add(new ProgramLoadTarget<>(name, program, listener, listener == memory)));
+        return program;
     }
 
     public CompletableFuture<EmulationController.LoadOutcome> loadProgram(PublishedProgram publication, Integer startOverride) {
