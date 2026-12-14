@@ -3,6 +3,7 @@
 package net.emustudio.application.virtualcomputer;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Represents connections between plugins in a virtual computer.
@@ -33,6 +34,11 @@ public interface PluginConnections {
     /** Returns the remote endpoints accessible from the specified local port. */
     default List<Port> findConnectedPorts(long requester, String localPort) {
         return List.of();
+    }
+
+    /** Returns the plugin's display name for diagnostics, if available. */
+    default Optional<String> findPluginName(long pluginId) {
+        return Optional.empty();
     }
 
     final class Port {

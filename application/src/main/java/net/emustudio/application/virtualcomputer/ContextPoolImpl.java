@@ -13,8 +13,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentSkipListSet;
-import java.util.function.LongFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -26,7 +24,6 @@ public class ContextPoolImpl implements ContextPool {
 
     private final long alwaysAllowedPluginId;
     private volatile PluginConnections computer;
-    private volatile StartupConnections startupConnections;
 
     public ContextPoolImpl(long alwaysAllowedPluginId) {
         this.alwaysAllowedPluginId = alwaysAllowedPluginId;
@@ -80,17 +77,16 @@ public class ContextPoolImpl implements ContextPool {
                         && remote.portId.equals(entry.port)))
                 .collect(Collectors.toList());
 
-        StartupConnections startup = startupConnections;
-        String lookup = "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName() + " on port " + port;
-        if (matches.isEmpty()) {
-            throw new ContextNotFoundException(lookup + ", but no connected registration matches");
-        }
         if (matches.size() != 1) {
-            String candidates = matches.stream().map(entry -> pluginName(entry.owner, startup) + ":" + entry.port
+            String lookup = "Plugin " + pluginName(connections, pluginID) + " requested " + contextInterface.getName() + " on port " + port;
+            if (matches.isEmpty()) {
+                throw new ContextNotFoundException(lookup + ", but no connected registration matches");
+            }
+            String candidates = matches.stream().map(entry -> pluginName(connections, entry.owner) + ":" + entry.port
                     + " (" + entry.context.getName() + ")").collect(Collectors.joining(", "));
             throw new AmbiguousContextException(lookup + ", which matches multiple registrations: " + candidates);
         }
-        return resolve(pluginID, contextInterface, context -> { }, startup, matches.get(0));
+        return resolve(pluginID, contextInterface, context -> { }, connections, matches.get(0));
     }
 
     @Override
@@ -131,13 +127,12 @@ public class ContextPoolImpl implements ContextPool {
             throws ContextNotFoundException {
 
         verifyContextInterface(contextInterface);
-        StartupConnections startup = startupConnections;
         List<Registration> registrations = contexts.getOrDefault(contextInterface, List.of());
         boolean privileged = pluginID == alwaysAllowedPluginId;
         PluginConnections connections = computer;
         if (registrations.isEmpty()) {
             throw new ContextNotFoundException(
-                    "Plugin " + pluginName(pluginID, startup) + " requested " + contextInterface.getName()
+                    "Plugin " + pluginName(connections, pluginID) + " requested " + contextInterface.getName()
                             + ", but no provider registered it"
             );
         }
@@ -147,21 +142,22 @@ public class ContextPoolImpl implements ContextPool {
             if (entry.owner != pluginID && DEFAULT_PORT.equals(entry.port)
                     && (privileged || (connections != null && connections.isConnected(pluginID, entry.owner)))
                     && matches.test(contextInterface.cast(entry.context))) {
-                return resolve(pluginID, contextInterface, check, privileged ? null : startup, entry);
+                return resolve(pluginID, contextInterface, check, connections, entry);
             }
         }
         throw new ContextNotFoundException(
-                "Plugin " + pluginName(pluginID, startup) + " has no accessible registration of " + contextInterface.getName()
+                "Plugin " + pluginName(connections, pluginID) + " has no accessible registration of " + contextInterface.getName()
                         + " on the default port");
     }
 
     private <T extends Context> T resolve(long requester, Class<T> contextInterface, ContextCheck<T> check,
-                                          StartupConnections startup, Registration registration)
+                                          PluginConnections connections, Registration registration)
             throws ContextNotFoundException {
         T resolved = contextInterface.cast(registration.context);
         check.validate(resolved);
-        if (startup != null) {
-            startup.add(requester, registration.owner, contextInterface, resolved.getName());
+        if (LOGGER.isInfoEnabled()) {
+            LOGGER.info("Resolved context {} -> {} ({}: {})", pluginName(connections, requester),
+                    pluginName(connections, registration.owner), contextInterface.getSimpleName(), resolved.getName());
         }
         return resolved;
     }
@@ -195,14 +191,9 @@ public class ContextPoolImpl implements ContextPool {
         this.computer = Objects.requireNonNull(computer);
     }
 
-    StartupConnections recordStartupConnections(LongFunction<String> pluginNames) {
-        StartupConnections report = new StartupConnections(pluginNames);
-        startupConnections = report;
-        return report;
-    }
-
-    private static String pluginName(long pluginId, StartupConnections startup) {
-        return startup == null ? Long.toString(pluginId) : startup.pluginNames.apply(pluginId);
+    private static String pluginName(PluginConnections connections, long pluginId) {
+        return connections == null ? Long.toString(pluginId)
+                : connections.findPluginName(pluginId).orElseGet(() -> Long.toString(pluginId));
     }
 
     private static final class Registration {
@@ -222,29 +213,6 @@ public class ContextPoolImpl implements ContextPool {
 
         if (!contextInterface.isInterface()) {
             throw new IllegalArgumentException("Given class is not an interface");
-        }
-    }
-
-    final class StartupConnections implements AutoCloseable {
-        private final LongFunction<String> pluginNames;
-        private final Set<String> connections = new ConcurrentSkipListSet<>();
-
-        private StartupConnections(LongFunction<String> pluginNames) {
-            this.pluginNames = pluginNames;
-        }
-
-        private void add(long requester, long provider, Class<? extends Context> contextInterface, String contextName) {
-            connections.add(pluginNames.apply(requester) + " -> " + pluginNames.apply(provider)
-                    + " (" + contextInterface.getSimpleName() + ": " + contextName + ")");
-        }
-
-        String describe() {
-            return connections.isEmpty() ? "none" : String.join(System.lineSeparator() + "  ", connections);
-        }
-
-        @Override
-        public void close() {
-            startupConnections = null;
         }
     }
 
