@@ -6,19 +6,12 @@ import javax.swing.*;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
+import java.util.Objects;
 
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 class MemoryCellRenderer extends JLabel implements TableCellRenderer {
     private final static Font FONT_MONOSPACED_BOLD = FONT_MONOSPACED.deriveFont(Font.BOLD);
-    private final static Color COLOR_FORE = Color.BLACK;
-    private final static Color COLOR_BACK_LINE = new Color(0xF3, 0xE3, 0xEC);
-    private final static Color COLOR_FORE_UNIMPORTANT = Color.DARK_GRAY;
-    private final static Color COLOR_CELL_BACK = Color.WHITE;
-    private final static Color COLOR_CELL_BACK_MOD2 = new Color((int) (0xFF * 0.8), (int) (0xFF * 0.8), (int) (0xFF * 0.8));
-
-    private final Color selectedBackground;
-    private final Color selectedForeground;
 
     MemoryCellRenderer(JTableHeader header, MemoryTableModel tableModel, JScrollPane paneMemory, int rowHeight) {
         setOpaque(true);
@@ -26,9 +19,6 @@ class MemoryCellRenderer extends JLabel implements TableCellRenderer {
         setBorder(BorderFactory.createEmptyBorder());
         setFont(FONT_MONOSPACED);
         setHorizontalAlignment(CENTER);
-
-        this.selectedBackground = UIManager.getColor("Table.selectionBackground");
-        this.selectedForeground = UIManager.getColor("Table.selectionForeground");
 
         String[] rowNames = new String[tableModel.getColumnCount()];
         for (int i = 0; i < rowNames.length; i++) {
@@ -52,26 +42,20 @@ class MemoryCellRenderer extends JLabel implements TableCellRenderer {
 
     @Override
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+        boolean line = MemoryTableModel.isBitLine(column);
+        setFont(line || MemoryTableModel.isBitInstruction(column) ? FONT_MONOSPACED_BOLD : FONT_MONOSPACED);
         if (isSelected) {
-            setBackground(selectedBackground);
-            setForeground(selectedForeground);
+            setBackground(table.getSelectionBackground());
+            setForeground(table.getSelectionForeground());
         } else {
-            Color back = ((row % 2) == 0) ? COLOR_CELL_BACK : COLOR_CELL_BACK_MOD2;
-            Color front = COLOR_FORE_UNIMPORTANT;
-
-            if (MemoryTableModel.isBitInstruction(column) || MemoryTableModel.isBitLine(column)) {
-                setFont(FONT_MONOSPACED_BOLD);
-                front = COLOR_FORE;
-            } else {
-                setFont(FONT_MONOSPACED);
+            Color background = table.getBackground();
+            if (line) {
+                background = Objects.requireNonNullElse(UIManager.getColor("emuStudio.ssemLineBackground"), background);
+            } else if (row % 2 != 0) {
+                background = Objects.requireNonNullElse(UIManager.getColor("emuStudio.ssemAlternateRowBackground"), background);
             }
-
-            if (MemoryTableModel.isBitLine(column)) {
-                setBackground(COLOR_BACK_LINE);
-            } else {
-                setBackground(back);
-            }
-            setForeground(front);
+            setBackground(background);
+            setForeground(table.getForeground());
         }
         setText(value.toString());
         return this;

@@ -11,12 +11,11 @@ import java.awt.*;
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 class MemoryRowHeaderRenderer extends JLabel implements ListCellRenderer<String> {
+    private final JTableHeader header;
 
     MemoryRowHeaderRenderer(JTableHeader header) {
-        setBorder(header.getBorder());
+        this.header = header;
         setHorizontalAlignment(CENTER);
-        setForeground(header.getForeground());
-        setBackground(header.getBackground());
         setFont(FONT_MONOSPACED);
         setOpaque(true);
         setDoubleBuffered(true);
@@ -24,8 +23,11 @@ class MemoryRowHeaderRenderer extends JLabel implements ListCellRenderer<String>
     }
 
     @Override
-    public Component getListCellRendererComponent(JList list, String value,
+    public Component getListCellRendererComponent(JList<? extends String> list, String value,
                                                   int index, boolean isSelected, boolean cellHasFocus) {
+        setBorder(header.getBorder());
+        setForeground(header.getForeground());
+        setBackground(header.getBackground());
         setText((value == null) ? "" : value);
         return this;
     }

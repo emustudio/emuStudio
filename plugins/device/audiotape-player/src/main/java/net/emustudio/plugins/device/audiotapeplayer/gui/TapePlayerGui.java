@@ -92,7 +92,6 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         this.timelineScrollPane = new JScrollPane(timelinePanel);
         timelineScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         timelineScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
-        timelineScrollPane.getViewport().setBackground(Color.WHITE);
 
         DefaultListCellRenderer dirRenderer = new DefaultListCellRenderer();
         cmbDirs.setRenderer((list, value, index, selected, focus) -> dirRenderer.getListCellRendererComponent(list,
@@ -496,7 +495,7 @@ public class TapePlayerGui extends DialogBase implements AutomationController.Au
         txtFileName.setEditable(false);
         txtFileName.setLineWrap(true);
         txtFileName.setMinimumSize(new Dimension(0, 0));
-        txtFileName.setBackground(UIManager.getColor("Panel.background"));
+        txtFileName.setOpaque(false);
         lblStatus.setMinimumSize(new Dimension(0, 0));
         lblPlaybackProgress.setMinimumSize(new Dimension(0, 0));
 
