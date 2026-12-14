@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.asZ80.ast.pseudo;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
@@ -19,7 +18,9 @@ public class PseudoInclude extends Node {
     }
 
     public PseudoInclude(String srcFileName, Token fileName) {
-        this(positionFromToken(srcFileName, fileName), ParsingUtils.parseLitString(fileName));
+        super(positionFromToken(srcFileName, fileName));
+        String text = fileName.getText();
+        this.filename = text.substring(1, text.length() - 1);
     }
 
     @Override

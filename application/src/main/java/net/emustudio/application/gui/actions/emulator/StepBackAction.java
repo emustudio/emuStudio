@@ -31,7 +31,7 @@ public class StepBackAction extends AbstractAction {
             int pc = computer.getExecution().orElseThrow().cpuContext().getInstructionLocation();
             if (pc > 0) {
                 int address = debugTableModel.guessPreviousInstructionLocation();
-                computer.getExecution().orElseThrow().mutate(() -> cpu.setInstructionLocation(address))
+                computer.getExecution().orElseThrow().runWhilePaused(() -> cpu.setInstructionLocation(address))
                         .thenRun(() -> SwingUtilities.invokeLater(refreshDebugTable));
             }
         });

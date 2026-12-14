@@ -179,18 +179,18 @@ final class FrontPanel {
         JPanel commands = grid(9);
         JButton examine = pausedButton("Examine", () -> {
             int location = device.getAddressSwitches();
-            return control.mutate(() -> bus.examine(location));
+            return control.runWhilePaused(() -> bus.examine(location));
         });
         JButton examineNext = pausedButton("Examine next",
-                () -> control.mutate(() -> bus.examine(bus.getInstructionLocation() + 1)));
+                () -> control.runWhilePaused(() -> bus.examine(bus.getInstructionLocation() + 1)));
         commands.add(switchGroup(power));
         commands.add(switchGroup(stop, run));
         commands.add(switchGroup(step));
         commands.add(switchGroup(examine, examineNext));
         commands.add(switchGroup(deposit, depositNext));
         commands.add(switchGroup(reset, pausedButton("Clear I/O", control::resetDevices)));
-        commands.add(switchGroup(pausedButton("Protect", () -> control.mutate(() -> bus.setWriteProtected(true))),
-                pausedButton("Unprotect", () -> control.mutate(() -> bus.setWriteProtected(false)))));
+        commands.add(switchGroup(pausedButton("Protect", () -> control.runWhilePaused(() -> bus.setWriteProtected(true))),
+                pausedButton("Unprotect", () -> control.runWhilePaused(() -> bus.setWriteProtected(false)))));
         commands.add(switchGroup(auxiliary("Aux 1")));
         commands.add(switchGroup(auxiliary("Aux 2")));
         return commands;
@@ -205,7 +205,7 @@ final class FrontPanel {
 
     private CompletableFuture<?> deposit(int offset) {
         int value = device.getAddressSwitches() & 0xFF;
-        return control.mutate(() -> bus.deposit(bus.getInstructionLocation() + offset, value));
+        return control.runWhilePaused(() -> bus.deposit(bus.getInstructionLocation() + offset, value));
     }
 
     private CompletableFuture<?> resetCpu() {

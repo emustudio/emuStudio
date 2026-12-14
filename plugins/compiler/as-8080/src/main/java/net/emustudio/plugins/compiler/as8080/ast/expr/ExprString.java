@@ -11,8 +11,6 @@ import org.antlr.v4.runtime.Token;
 
 import java.util.Objects;
 
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.parseLitString;
-
 public class ExprString extends Node {
     public final String string;
 
@@ -22,7 +20,9 @@ public class ExprString extends Node {
     }
 
     public ExprString(String fileName, Token str) {
-        this(positionFromToken(fileName, str), parseLitString(str));
+        super(positionFromToken(fileName, str));
+        String text = str.getText();
+        this.string = text.substring(1, text.length() - 1);
     }
 
     @Override

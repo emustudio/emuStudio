@@ -45,7 +45,7 @@ public class DebuggerSessionLifecycleTest {
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController execution = net.emustudio.application.TestCpu.execution(session)) {
-            java.util.concurrent.CompletableFuture<Void> edit = execution.mutate(() -> {
+            java.util.concurrent.CompletableFuture<Void> edit = execution.runWhilePaused(() -> {
                 entered.countDown();
                 try {
                     release.await();

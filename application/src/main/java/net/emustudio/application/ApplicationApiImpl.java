@@ -64,8 +64,8 @@ public class ApplicationApiImpl implements ApplicationApi {
         }
 
         @Override
-        public CompletableFuture<Void> mutate(Runnable mutation) {
-            return computer.getMachineControl().mutate(mutation);
+        public CompletableFuture<Void> runWhilePaused(Runnable operation) {
+            return computer.getMachineControl().runWhilePaused(operation);
         }
     };
 

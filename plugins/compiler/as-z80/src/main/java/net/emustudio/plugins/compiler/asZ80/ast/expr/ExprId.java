@@ -9,9 +9,8 @@ import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.visitors.NodeVisitor;
 import org.antlr.v4.runtime.Token;
 
+import java.util.Locale;
 import java.util.Objects;
-
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.normalizeId;
 
 public class ExprId extends Node {
     public final String id;
@@ -27,7 +26,7 @@ public class ExprId extends Node {
 
     @Override
     public Evaluated eval(Integer currentAddress, NameSpace env) {
-        return env.get(normalizeId(id));
+        return env.get(id.toLowerCase(Locale.ENGLISH));
     }
 
     @Override

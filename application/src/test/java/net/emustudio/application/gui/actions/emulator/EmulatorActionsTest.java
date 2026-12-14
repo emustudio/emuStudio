@@ -303,7 +303,7 @@ public class EmulatorActionsTest {
             }
             return completed;
         };
-        when(execution.mutate(any())).thenAnswer(apply);
+        when(execution.runWhilePaused(any())).thenAnswer(apply);
     }
 
     private static void flushEdt() {

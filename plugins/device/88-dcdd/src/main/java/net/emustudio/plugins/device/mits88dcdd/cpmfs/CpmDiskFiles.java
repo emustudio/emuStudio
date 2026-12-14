@@ -83,7 +83,7 @@ public final class CpmDiskFiles {
     }
 
     private CompletableFuture<Void> mutate(MountedImage target, Drive.CpmOperation<Void> operation) {
-        return machineControl.mutate(() -> {
+        return machineControl.runWhilePaused(() -> {
             if (machineControl.isTimedRunning()) throw new IllegalStateException("Pause CPU first");
             try {
                 if (drives.getCurrentDrive().filter(Drive::isGuestWriteInProgress).isPresent()) {

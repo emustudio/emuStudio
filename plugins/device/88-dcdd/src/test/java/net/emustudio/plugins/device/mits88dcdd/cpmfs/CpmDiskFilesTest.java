@@ -263,7 +263,7 @@ public class CpmDiskFilesTest {
     private static MachineControl stoppedMachine(boolean timedRunning) {
         MachineControl machine = mock(MachineControl.class);
         expect(machine.isTimedRunning()).andReturn(timedRunning).anyTimes();
-        expect(machine.mutate(anyObject())).andAnswer(() -> {
+        expect(machine.runWhilePaused(anyObject())).andAnswer(() -> {
             Runnable mutation = getCurrentArgument(0);
             try {
                 mutation.run();

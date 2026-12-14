@@ -2,10 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.parser;
 
-import net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils;
-import net.emustudio.plugins.compiler.as8080.Utils;
+import net.emustudio.emulib.Numbers;
+import net.emustudio.plugins.compiler.as8080.ast.expr.ExprString;
 import org.antlr.v4.runtime.Token;
-import org.junit.Assert;
 import org.junit.Test;
 
 import java.util.List;
@@ -15,30 +14,31 @@ import static net.emustudio.plugins.compiler.as8080.Utils.assertTokenTypes;
 import static net.emustudio.plugins.compiler.as8080.Utils.getTokens;
 import static org.junit.Assert.assertEquals;
 
-public class ParsingUtilsTest {
+public class LiteralParsingTest {
 
     @Test
-    public void testParseLitString() {
-        List<Token> tokens = getTokens("'te\"x\"t1' \"te'x't2\"");
-        Utils.assertTokenTypes(tokens, LIT_STRING_1, WS, LIT_STRING_2, EOF);
-        Assert.assertEquals("te\"x\"t1", ParsingUtils.parseLitString(tokens.get(0)));
-        assertEquals("te'x't2", ParsingUtils.parseLitString(tokens.get(2)));
+    public void testStringLiteralExpressions() {
+        List<Token> tokens = getTokens("'te\"x\"t1' \"te'x't2\" \"\"");
+        assertTokenTypes(tokens, LIT_STRING_1, WS, LIT_STRING_2, WS, LIT_STRING_2, EOF);
+        assertEquals("te\"x\"t1", new ExprString("test", tokens.get(0)).string);
+        assertEquals("te'x't2", new ExprString("test", tokens.get(2)).string);
+        assertEquals("", new ExprString("test", tokens.get(4)).string);
     }
 
     @Test
     public void testParseLitHex1() {
         List<Token> tokens = getTokens("0x22F 0XAA55");
         assertTokenTypes(tokens, LIT_HEXNUMBER_1, WS, LIT_HEXNUMBER_1, EOF);
-        assertEquals(0x22F, ParsingUtils.parseNumber(tokens.get(0)));
-        assertEquals(0xAA55, ParsingUtils.parseNumber(tokens.get(2)));
+        assertEquals(0x22F, Numbers.parseRadix(tokens.get(0).getText()));
+        assertEquals(0xAA55, Numbers.parseRadix(tokens.get(2).getText()));
     }
 
     @Test
     public void testParseLitHex2() {
         List<Token> tokens = getTokens("022Fh AA55H");
         assertTokenTypes(tokens, LIT_HEXNUMBER_2, WS, LIT_HEXNUMBER_2, EOF);
-        assertEquals(0x22F, ParsingUtils.parseNumber(tokens.get(0)));
-        assertEquals(0xAA55, ParsingUtils.parseNumber(tokens.get(2)));
+        assertEquals(0x22F, Numbers.parseRadix(tokens.get(0).getText()));
+        assertEquals(0xAA55, Numbers.parseRadix(tokens.get(2).getText()));
     }
 
     @Test
@@ -48,10 +48,10 @@ public class ParsingUtilsTest {
                 tokens,
                 LIT_OCTNUMBER, WS, LIT_OCTNUMBER, WS, LIT_OCTNUMBER, WS, LIT_OCTNUMBER, EOF
         );
-        assertEquals(18, ParsingUtils.parseNumber(tokens.get(0)));
-        assertEquals(45, ParsingUtils.parseNumber(tokens.get(2)));
-        assertEquals(63, ParsingUtils.parseNumber(tokens.get(4)));
-        assertEquals(1, ParsingUtils.parseNumber(tokens.get(6)));
+        assertEquals(18, Numbers.parseRadix(tokens.get(0).getText()));
+        assertEquals(45, Numbers.parseRadix(tokens.get(2).getText()));
+        assertEquals(63, Numbers.parseRadix(tokens.get(4).getText()));
+        assertEquals(1, Numbers.parseRadix(tokens.get(6).getText()));
     }
 
     @Test
@@ -61,9 +61,9 @@ public class ParsingUtilsTest {
                 tokens,
                 LIT_NUMBER, WS, LIT_NUMBER, WS, LIT_NUMBER, EOF
         );
-        assertEquals(22, ParsingUtils.parseNumber(tokens.get(0)));
-        assertEquals(55, ParsingUtils.parseNumber(tokens.get(2)));
-        assertEquals(0, ParsingUtils.parseNumber(tokens.get(4)));
+        assertEquals(22, Numbers.parseRadix(tokens.get(0).getText()));
+        assertEquals(55, Numbers.parseRadix(tokens.get(2).getText()));
+        assertEquals(0, Numbers.parseRadix(tokens.get(4).getText()));
     }
 
     @Test
@@ -73,8 +73,8 @@ public class ParsingUtilsTest {
                 tokens,
                 LIT_BINNUMBER, WS, LIT_BINNUMBER, WS, LIT_BINNUMBER, EOF
         );
-        assertEquals(0, ParsingUtils.parseNumber(tokens.get(0)));
-        assertEquals(45, ParsingUtils.parseNumber(tokens.get(2)));
-        assertEquals(7, ParsingUtils.parseNumber(tokens.get(4)));
+        assertEquals(0, Numbers.parseRadix(tokens.get(0).getText()));
+        assertEquals(45, Numbers.parseRadix(tokens.get(2).getText()));
+        assertEquals(7, Numbers.parseRadix(tokens.get(4).getText()));
     }
 }

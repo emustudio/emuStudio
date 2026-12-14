@@ -158,7 +158,7 @@ public class EmulationControllerTest {
             assertRejected(controller.start());
             assertRejected(controller.step());
             assertRejected(controller.reset());
-            assertRejected(controller.mutate(() -> edited.set(true)));
+            assertRejected(controller.runWhilePaused(() -> edited.set(true)));
             gate.release.countDown();
             await(paused);
 
@@ -402,7 +402,7 @@ public class EmulationControllerTest {
         try (EmulationController controller = controller(cpu)) {
             assertEquals(STATE_STOPPED_BREAK, await(controller.step()));
             assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
-            await(controller.mutate(() -> {
+            await(controller.runWhilePaused(() -> {
                 editThread.set(Thread.currentThread());
                 busyDuringEdit.set(controller.isBusy());
             }));
@@ -435,12 +435,12 @@ public class EmulationControllerTest {
         AtomicBoolean edited = new AtomicBoolean();
 
         try (EmulationController controller = controller(cpu)) {
-            CompletableFuture<Void> rejected = controller.mutate(() -> { throw failure; });
+            CompletableFuture<Void> rejected = controller.runWhilePaused(() -> { throw failure; });
 
             assertSame(failure, assertThrows(ExecutionException.class, () -> await(rejected)).getCause());
             assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
             assertFalse(controller.isBusy());
-            await(controller.mutate(() -> edited.set(true)));
+            await(controller.runWhilePaused(() -> edited.set(true)));
             assertTrue(edited.get());
         }
     }

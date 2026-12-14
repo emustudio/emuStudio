@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.rasp;
 
+import net.emustudio.emulib.Numbers;
 import net.emustudio.plugins.compiler.rasp.ast.Instruction;
 import net.emustudio.plugins.compiler.rasp.ast.Label;
 import net.emustudio.plugins.compiler.rasp.ast.Program;
@@ -11,7 +12,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.*;
 import static net.emustudio.plugins.compiler.rasp.RASPParser.*;
 import static net.emustudio.programs.RaspOpcodes.HALT;
 
@@ -58,7 +58,9 @@ public class ProgramParser extends RASPParserBaseVisitor<Program> {
     public Program visitRLine(RASPParser.RLineContext ctx) {
         if (ctx.label != null) {
             Token token = ctx.label;
-            Label label = new Label(token.getLine(), token.getCharPositionInLine(), parseLabel(token), currentAddress);
+            String text = token.getText();
+            Label label = new Label(token.getLine(), token.getCharPositionInLine(),
+                    text.substring(0, text.length() - 1), currentAddress);
             program.add(label);
         }
         if (ctx.statement != null) {
@@ -69,7 +71,7 @@ public class ProgramParser extends RASPParserBaseVisitor<Program> {
 
     @Override
     public Program visitROrg(ROrgContext ctx) {
-        this.currentAddress = parseNumber(ctx.n.n);
+        this.currentAddress = Numbers.parseRadix(ctx.n.n.getText());
         return program;
     }
 
@@ -77,7 +79,7 @@ public class ProgramParser extends RASPParserBaseVisitor<Program> {
     public Program visitInstrRegister(InstrRegisterContext ctx) {
         Token op = ctx.op;
         int opcode = registerOps.get(op.getType());
-        int operand = parseNumber(ctx.n.n);
+        int operand = Numbers.parseRadix(ctx.n.n.getText());
 
         Instruction instruction = new Instruction(
                 op.getLine(), op.getCharPositionInLine(), opcode, currentAddress++, operand
@@ -91,7 +93,7 @@ public class ProgramParser extends RASPParserBaseVisitor<Program> {
     public Program visitInstrConstant(InstrConstantContext ctx) {
         Token op = ctx.op;
         int opcode = constantOps.get(op.getType());
-        int operand = parseNumber(ctx.n.n);
+        int operand = Numbers.parseRadix(ctx.n.n.getText());
 
         Instruction instruction = new Instruction(
                 op.getLine(), op.getCharPositionInLine(), opcode, currentAddress++, operand
@@ -129,7 +131,7 @@ public class ProgramParser extends RASPParserBaseVisitor<Program> {
     public Program visitRInput(RASPParser.RInputContext ctx) {
         for (RNumberContext n : ctx.rNumber()) {
             if (n.n != null) {
-                program.add(parseNumber(n.n));
+                program.add(Numbers.parseRadix(n.n.getText()));
             }
         }
         return program;

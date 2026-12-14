@@ -40,7 +40,7 @@ public class FrontPanelTest {
 
     @Test
     public void switchesFeedTheSensePortAndPanelMemoryCommands() throws Exception {
-        expect(control.mutate(anyObject(Runnable.class))).andAnswer(() -> {
+        expect(control.runWhilePaused(anyObject(Runnable.class))).andAnswer(() -> {
             ((Runnable) getCurrentArgument(0)).run();
             return CompletableFuture.completedFuture(null);
         }).times(2);

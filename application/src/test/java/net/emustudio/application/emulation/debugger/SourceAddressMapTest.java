@@ -185,8 +185,8 @@ public class SourceAddressMapTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             replaceSources(session.annotationEngine, Map.of(0, Set.of(annotation(source, 1, 0)),
                     1, Set.of(annotation(source, 2, 0)), 2, Set.of(annotation(source, 3, 0))));
-            SourceAddressMap map = SourceAddressMap.capture(machine.memory,
-                    SourceInputs.of(compiler(), Map.of(source, text)), session, session.annotationEngine);
+            SourceAddressMap map = SourceAddressMap.capture(compiler(), Map.of(source, text), machine.memory,
+                    session, session.annotationEngine);
             session.setSourceMappings(map);
             assertTrue(session.sourceAt(0).isPresent());
 
@@ -370,6 +370,19 @@ public class SourceAddressMapTest {
     }
 
     @Test
+    public void forwardMappingUsesTheFullExtentOfAMultilineToken() throws Exception {
+        String text = "/* first\nsecond */\nNOP\n";
+        Path source = source("multiline.asm", text);
+        Compiler compiler = compiler(text, List.of(new Token(Token.COMMENT, 0, "/* first\nsecond */")));
+        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(1, Set.of(annotation(source, 1, 0))));
+
+        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
+
+        assertEquals(1, map.addressOf(annotation(source, 2, 0)).orElseThrow().address);
+        assertTrue(map.addressOf(annotation(source, 3, 0)).isEmpty());
+    }
+
+    @Test
     public void sameBasenameInDifferentDirectoriesAndRepeatedSourceSpanStayDistinct() throws Exception {
         Path left = temporary.newFolder("left").toPath().resolve("same.asm");
         Path right = temporary.newFolder("right").toPath().resolve("same.asm");
@@ -415,7 +428,7 @@ public class SourceAddressMapTest {
         when(memory.getCellTypeClass()).thenReturn(Integer.class);
         DebuggerSession index = session(8, annotations);
 
-        SourceAddressMap map = SourceAddressMap.capture(memory, SourceInputs.of(null, Map.of(source, "LOAD 1\n")), index, annotations);
+        SourceAddressMap map = SourceAddressMap.capture(null, Map.of(source, "LOAD 1\n"), memory, index, annotations);
 
         assertEquals(1, map.sourceAt(1).orElseThrow().address);
         verify(memory, never()).read(anyInt());
@@ -476,13 +489,11 @@ public class SourceAddressMapTest {
         texts.put(root, "include child.asm\n");
         texts.put(child, "include root.asm\n");
         texts.put(child.getParent().resolve(".").resolve(child.getFileName()), "include root.asm\n");
-        SourceInputs inputs = SourceInputs.of(compiler, texts);
-        SourceAddressMap.capture(null, inputs, null, null);
+        SourceAddressMap map = capture(compiler, null, texts);
 
-        assertEquals(List.of(root, child), List.copyOf(inputs.files().keySet()));
-        assertEquals("include child.asm\n", inputs.files().get(root).text);
-        assertEquals("include root.asm\n", inputs.files().get(child).text);
-        assertThrows(UnsupportedOperationException.class, () -> inputs.files().remove(root));
+        assertEquals(Set.of(root, child), map.sourceFiles());
+        assertTrue(map.matches(root, "include child.asm\n"));
+        assertTrue(map.matches(child, "include root.asm\n"));
         verify(lexer, times(1)).analyze("include child.asm\n");
         verify(lexer, times(1)).analyze("include root.asm\n");
     }
@@ -492,7 +503,8 @@ public class SourceAddressMapTest {
         Path source = source("program.asm", "NOP\n");
         MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
 
-        assertThrows(IllegalArgumentException.class, () -> SourceAddressMap.capture(memory, SourceInputs.of(null, Map.of(source, "NOP\n")), null, ENGINES.get(memory)));
+        assertThrows(IllegalArgumentException.class, () ->
+                SourceAddressMap.capture(null, Map.of(source, "NOP\n"), memory, null, ENGINES.get(memory)));
     }
 
     @Test
@@ -536,7 +548,7 @@ public class SourceAddressMapTest {
 
     private static SourceAddressMap capture(Compiler compiler, MemoryContext<?> memory, Map<Path, String> texts,
                                             DebuggerSession index) throws IOException {
-        return SourceAddressMap.capture(memory, SourceInputs.of(compiler, texts), index, ENGINES.get(memory));
+        return SourceAddressMap.capture(compiler, texts, memory, index, ENGINES.get(memory));
     }
 
     private static final List<DebuggerSession> SESSIONS = new ArrayList<>();

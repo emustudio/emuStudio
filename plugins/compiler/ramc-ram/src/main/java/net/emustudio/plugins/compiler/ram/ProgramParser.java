@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ram;
 
+import net.emustudio.emulib.Numbers;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Label;
 import net.emustudio.plugins.compiler.ram.ast.Program;
@@ -13,7 +14,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import static net.emustudio.emulib.plugin.compiler.antlr.ParsingUtils.*;
 import static net.emustudio.plugins.compiler.ram.RAMParser.*;
 
 public class ProgramParser extends RAMParserBaseVisitor<Program> {
@@ -49,7 +49,9 @@ public class ProgramParser extends RAMParserBaseVisitor<Program> {
     public Program visitRLine(RAMParser.RLineContext ctx) {
         if (ctx.label != null) {
             Token token = ctx.label;
-            Label label = new Label(token.getLine(), token.getCharPositionInLine(), parseLabel(token), currentAddress);
+            String text = token.getText();
+            Label label = new Label(token.getLine(), token.getCharPositionInLine(),
+                    text.substring(0, text.length() - 1), currentAddress);
             program.add(label);
         }
         if (ctx.statement != null) {
@@ -103,10 +105,11 @@ public class ProgramParser extends RAMParserBaseVisitor<Program> {
             case LIT_HEXNUMBER_2:
             case LIT_NUMBER:
             case LIT_OCTNUMBER:
-                return new Value(parseNumber(value));
+                return new Value(Numbers.parseRadix(value.getText()));
             case LIT_STRING_1:
             case LIT_STRING_2:
-                return new Value(parseLitString(value), false);
+                String text = value.getText();
+                return new Value(text.substring(1, text.length() - 1), false);
         }
         throw new IllegalStateException("unexpected value token type: " + value.getType());
     }

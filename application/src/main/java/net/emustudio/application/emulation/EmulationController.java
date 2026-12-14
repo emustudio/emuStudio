@@ -340,7 +340,7 @@ public final class EmulationController implements Closeable, MachineControl {
 
     @Override
     public CompletableFuture<Void> resetDevices() {
-        return mutate(this::resetDevicesOnWorker);
+        return runWhilePaused(this::resetDevicesOnWorker);
     }
 
     private CompletableFuture<CPU.RunState> stop(CPU.RunState targetState, Runnable reset) {
@@ -396,13 +396,13 @@ public final class EmulationController implements Closeable, MachineControl {
         devices.forEach(Device::reset);
     }
 
-    public CompletableFuture<Void> mutate(Runnable mutation) {
-        Objects.requireNonNull(mutation);
+    public CompletableFuture<Void> runWhilePaused(Runnable operation) {
+        Objects.requireNonNull(operation);
         return this.<CPU.RunState>command(result -> {
             requirePaused();
             CPU.RunState previous = state;
             launch(Operation.MUTATION, result, () -> {
-                mutation.run();
+                operation.run();
                 return previous;
             });
         }).thenApply(ignored -> null);
