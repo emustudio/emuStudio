@@ -15,8 +15,7 @@
   },
   {
     "type": "file",
-    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
-    "sha256": "305258f87d0b6c91dd6e005208127bd6fb7c143ab34dab3647467919b1681172",
+    "path": "maven-metadata/cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
     "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt",
     "dest-filename": "maven-metadata.xml"
   },
@@ -1555,8 +1554,7 @@
   },
   {
     "type": "file",
-    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/maven-metadata.xml",
-    "sha256": "16d48a2759b38646aff097659370b77c6d20f40bbb1dad97f7c1db4c70cf5380",
+    "path": "maven-metadata/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/maven-metadata.xml",
     "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks",
     "dest-filename": "maven-metadata.xml"
   },
@@ -1611,8 +1609,7 @@
   },
   {
     "type": "file",
-    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
-    "sha256": "db62c050e68573a5bdb2393fd214d6175550ddf198fd7146c81a22f9ce2aa53a",
+    "path": "maven-metadata/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
     "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt",
     "dest-filename": "maven-metadata.xml"
   },

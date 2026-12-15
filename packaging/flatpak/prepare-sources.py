@@ -61,6 +61,7 @@ def sibling_root():
 def source_entries(log_text):
     urls = sorted(set(DOWNLOAD_RE.findall(log_text) + LOCAL_RESOURCE_RE.findall(log_text)))
     entries = []
+    snapshots = {}
     for url in urls:
         parsed = urlparse(url)
         if parsed.hostname not in REPOSITORIES or "/distributions/gradle-" in parsed.path:
@@ -68,20 +69,24 @@ def source_entries(log_text):
         request = urllib.request.Request(url, headers={"User-Agent": "emuStudio-flatpak-source-generator"})
         with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read()
-        digest = hashlib.sha256(data).hexdigest()
         relative = Path(parsed.hostname) / parsed.path.lstrip("/")
         if parsed.query:
             relative = relative.with_name(relative.name + "-" + hashlib.sha256(parsed.query.encode()).hexdigest()[:12])
+        if relative.name == "maven-metadata.xml":
+            snapshot = Path("maven-metadata") / relative
+            snapshots[snapshot] = data if data.endswith(b"\n") else data + b"\n"
+            location = {"path": snapshot.as_posix()}
+        else:
+            location = {"url": url, "sha256": hashlib.sha256(data).hexdigest()}
         entries.append({
             "type": "file",
-            "url": url,
-            "sha256": digest,
+            **location,
             "dest": (Path("repositories") / relative.parent).as_posix(),
             "dest-filename": relative.name,
         })
     if not entries:
         raise RuntimeError("No Maven or plugin repository downloads were found in Gradle output")
-    return entries
+    return entries, snapshots
 
 
 def refresh_dependencies():
@@ -114,7 +119,11 @@ def refresh_dependencies():
             sys.stderr.writelines(line for line in log_text.splitlines(keepends=True)
                                   if re.search(r"FAILURE:|What went wrong|Could not|UnknownHost|BUILD FAILED", line))
             raise RuntimeError("Gradle installDist resolution failed")
-        entries = source_entries(log_text)
+        entries, snapshots = source_entries(log_text)
+    for snapshot, data in snapshots.items():
+        path = MAVEN_SOURCES.parent / snapshot
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     MAVEN_SOURCES.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(entries)} pinned Maven/plugin source files to {MAVEN_SOURCES}")
 
@@ -252,7 +261,7 @@ def main():
     parser = argparse.ArgumentParser(description="Prepare pinned Flatpak Gradle sources and manifests.")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--development", action="store_true", help="Use a clean local dir source for CI/development")
-    modes.add_argument("--refresh", action="store_true", help="Resolve dependencies in a clean Gradle home and update Maven checksums")
+    modes.add_argument("--refresh", action="store_true", help="Resolve dependencies in a clean Gradle home and update Maven sources")
     args = parser.parse_args()
     if args.refresh:
         refresh_dependencies()

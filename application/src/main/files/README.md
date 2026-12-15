@@ -37,7 +37,10 @@ in the `emuStudio` folder under Documents. Edit the copies there. Updates preser
 - `examples/` groups programming examples by virtual computer. Open the source in
   the editor for that virtual computer, then follow the instructions in the same folder.
 - The [bundled media guide](media/README.md) lists ROMs, disk images, and tapes by
-  virtual computer. Put your Space Invaders sound samples in `media/space-invaders/sounds/`.
+  virtual computer. For Space Invaders sound, open the display device settings and use
+  **Browse...** beside **Samples directory** to select the folder containing `0.wav` through
+  `9.wav`. If you keep the samples in your Documents workspace, select its
+  `media/space-invaders/sounds/` folder. Click **Save** to apply the setting.
 - `config/88-dcdd/cpm-formats.toml` lists CP/M disk formats. From the installation
   directory, run `bin/88-dcdd --list-formats` on Linux or
   `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
