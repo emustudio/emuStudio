@@ -39,9 +39,24 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
     private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
 
     private volatile EmulatorEngine engine;
-    private volatile int clockFrequencyKHz = DEFAULT_FREQUENCY_KHZ;
+    private volatile int clockFrequencyKHz;
     private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
     private boolean startupLogged;
+
+    public ContextZ80Impl() {
+        this(DEFAULT_FREQUENCY_KHZ);
+    }
+
+    ContextZ80Impl(int frequency) {
+        setCPUFrequency(frequency);
+    }
+
+    void setCPUFrequency(int frequency) {
+        if (frequency <= 0) {
+            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
+        }
+        clockFrequencyKHz = frequency;
+    }
 
     @Override
     public String getName() {
@@ -124,14 +139,6 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
     @Override
     public int getCPUFrequency() {
         return clockFrequencyKHz;
-    }
-
-    @Override
-    public void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
-        }
-        clockFrequencyKHz = frequency;
     }
 
     @Override

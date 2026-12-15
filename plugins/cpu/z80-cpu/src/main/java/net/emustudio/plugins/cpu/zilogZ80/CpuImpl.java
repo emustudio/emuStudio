@@ -13,6 +13,7 @@ import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
@@ -22,7 +23,7 @@ import javax.swing.*;
 
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
-    private final ContextZ80Impl context = new ContextZ80Impl();
+    private final ContextZ80Impl context;
 
     private StatusPanel statusPanel;
     private Decoder disassembler;
@@ -30,10 +31,11 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
+        context = new ContextZ80Impl(settings.getInt("frequency_khz").orElse(ContextZ80Impl.DEFAULT_FREQUENCY_KHZ));
         applicationApi.getContextPool().register(pluginID, context, Context8080.class);
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
         applicationApi.getContextPool().register(pluginID, context, ContextZ80.class);
-        context.setCPUFrequency(settings.getInt("frequency_khz").orElse(ContextZ80Impl.DEFAULT_FREQUENCY_KHZ));
+        applicationApi.getContextPool().register(pluginID, (CpuClockControl) context::setCPUFrequency, CpuClockControl.class);
     }
 
     @Override
@@ -68,7 +70,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {
             statusPanel = new StatusPanel(
-                    this, context, applicationApi.getGUI(), context
+                    this, context, context::setCPUFrequency, applicationApi.getGUI()
             );
         }
     }

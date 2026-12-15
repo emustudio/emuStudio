@@ -22,7 +22,7 @@ path = "z80-cpu.jar"
 name = "z80-cpu"
 id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
 type = "CPU"
-settings = {}
+settings = { frequency_khz = 3584 }
 
 [[DEVICE]]
 schemaPoint = "300,80"

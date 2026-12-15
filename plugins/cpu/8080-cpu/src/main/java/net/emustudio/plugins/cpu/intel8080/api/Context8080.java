@@ -43,13 +43,6 @@ public interface Context8080 extends CPUContext {
         detachDevice(port);
     }
 
-    /**
-     * Set CPU frequency in kHZ
-     *
-     * @param freq new frequency in kHZ
-     */
-    void setCPUFrequency(int freq);
-
     /** Signals displayed on an Intel 8080 front panel. */
     enum Signal {
         INTE, PROT, MEMR, INP, M1, OUT, HLTA, STACK, WO, INT;

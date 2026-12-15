@@ -10,6 +10,7 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.nio.file.Path;
@@ -24,13 +25,20 @@ public class PackagedSpectrumLoadProbe {
     public static void main(String[] args) throws Exception {
         Path installation = Path.of(args[0]);
         ConfigFiles.setBasePaths(installation, installation);
-        try (ComputerConfig config = ComputerConfig.loadForAutomation(installation.resolve("config/ZxSpectrum128K.toml"))) {
+        try (ComputerConfig config = ComputerConfig.loadForAutomation(Path.of(args[3]))) {
             var busSettings = config.getDevices().stream().filter(device -> device.getPluginName().equals("zxspectrum-bus"))
                     .findFirst().orElseThrow().getPluginSettings();
             busSettings.set("rom0FileName", args[1]);
             busSettings.set("rom1FileName", args[1]);
+            ContextPoolImpl contexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
             try (VirtualComputer computer = Utils.loadComputer(new AppSettings(Config.inMemory(), true), config,
-                    new DialogsNoGui(), new ContextPoolImpl(Utils.EMUSTUDIO_ID), null)) {
+                    new DialogsNoGui(), contexts, null)) {
+                ClassLoader cpuLoader = computer.getCPU().orElseThrow().getClass().getClassLoader();
+                Class<? extends Context> contextType = cpuLoader
+                        .loadClass("net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80").asSubclass(Context.class);
+                Context cpu = contexts.get(Utils.EMUSTUDIO_ID, contextType);
+                int clock = (int) contextType.getMethod("getCPUFrequency").invoke(cpu);
+                assert clock == 3600 : "Expected the configured CPU clock of 3600 kHz, got " + clock;
                 verifyLoadThroughTheSelectedPage(computer, Path.of(args[2]));
             }
         }

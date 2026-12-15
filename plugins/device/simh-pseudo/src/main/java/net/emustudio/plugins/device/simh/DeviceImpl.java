@@ -9,6 +9,7 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
@@ -28,12 +29,14 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public void initialize() throws PluginInitializationException {
         ContextPool contextPool = applicationApi.getContextPool();
 
-        cpu = contextPool.get(pluginID, Context8080.class);
+        Context8080 cpu = contextPool.get(pluginID, Context8080.class);
+        CpuClockControl clockControl = contextPool.get(pluginID, CpuClockControl.class);
         ByteMemoryContext mem = contextPool.get(pluginID, ByteMemoryContext.class);
         PaperTapeContext paperTape = contextPool.get(pluginID, PaperTapeContext.class);
 
         context.setMemory(mem);
         context.setCpu(cpu);
+        context.setCpuClockControl(clockControl);
         context.setPaperTape(paperTape);
 
         // attach IO port
@@ -42,6 +45,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     "SIMH device cannot be attached to CPU (maybe there is a hardware conflict?)"
             );
         }
+        this.cpu = cpu;
         reset();
     }
 

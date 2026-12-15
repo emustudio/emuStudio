@@ -229,14 +229,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     }
 
     @Override
-    public void setCPUFrequency(int freq) {
-        ContextZ80 cpu = this.cpu;
-        if (cpu != null) {
-            cpu.setCPUFrequency(freq);
-        }
-    }
-
-    @Override
     public void signalNonMaskableInterrupt() {
         cpu.signalNonMaskableInterrupt();
     }

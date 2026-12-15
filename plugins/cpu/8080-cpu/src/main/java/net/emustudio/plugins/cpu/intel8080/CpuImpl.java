@@ -11,13 +11,14 @@ import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.cpu.intel8080.gui.StatusPanel;
 
 import javax.swing.*;
 
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
-    private final Context8080Impl context = new Context8080Impl();
+    private final Context8080Impl context;
     private final InitializerFor8080 initializer;
 
     private EmulatorEngine engine;
@@ -27,9 +28,10 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
 
+        context = new Context8080Impl(settings.getInt("frequency_khz").orElse(Context8080Impl.DEFAULT_FREQUENCY_KHZ));
         applicationApi.getContextPool().register(pluginID, context, Context8080.class);
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
-        context.setCPUFrequency(settings.getInt("frequency_khz").orElse(Context8080Impl.DEFAULT_FREQUENCY_KHZ));
+        applicationApi.getContextPool().register(pluginID, (CpuClockControl) context::setCPUFrequency, CpuClockControl.class);
         initializer = new InitializerFor8080(
                 pluginID, applicationApi.getContextPool(), context
         );

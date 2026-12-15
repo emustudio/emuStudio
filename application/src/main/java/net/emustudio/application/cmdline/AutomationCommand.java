@@ -19,6 +19,7 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -185,6 +186,9 @@ public class AutomationCommand implements Callable<Integer> {
                     String target = override.substring(0, dot);
                     String key = override.substring(dot + 1, equals);
                     PluginConfig plugin = findPlugin(run, target);
+                    if (plugin.getPluginType() == PLUGIN_TYPE.CPU && key.equals("frequency_khz")) {
+                        throw new IllegalArgumentException("Set CPU frequency in the computer configuration file");
+                    }
                     try {
                         var literal = new TomlParser().parse("value = " + override.substring(equals + 1));
                         if (literal.size() != 1 || !literal.contains("value")) throw new IllegalArgumentException();

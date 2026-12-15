@@ -4,11 +4,13 @@ package net.emustudio.plugins.device.simh;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
-import static net.emustudio.plugins.device.simh.Commands.COMMANDS_MAP;
+import java.util.Map;
+
 import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
 
 /**
@@ -51,10 +53,12 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
 
     private ByteMemoryContext memory;
     private Context8080 cpu;
+    private CpuClockControl cpuClockControl;
     private PaperTapeContext paperTape;
 
     private Commands lastReadCommand = unknownCmd;
     private Commands lastWriteCommand = unknownCmd;
+    private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpuClockControl.setCPUFrequency(frequency));
 
 
     @Override
@@ -91,6 +95,10 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
         this.cpu = cpu;
     }
 
+    void setCpuClockControl(CpuClockControl cpuClockControl) {
+        this.cpuClockControl = cpuClockControl;
+    }
+
     @Override
     public PaperTapeContext getPaperTape() {
         return paperTape;
@@ -102,18 +110,18 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
 
     void reset() {
         clearCommand();
-        COMMANDS_MAP.values().forEach(c -> c.reset(this));
+        commands.values().forEach(c -> c.reset(this));
     }
 
 
     @Override
     public Integer readData(int portAddress) {
         int lastCommandOrdinal = lastReadCommand.ordinal();
-        if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
+        if (!commands.containsKey(lastCommandOrdinal)) {
             consoleOutput().printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", lastCommandOrdinal);
             clearCommand();
         } else {
-            return COMMANDS_MAP.get(lastReadCommand.ordinal()).read(this) & 0xFF;
+            return commands.get(lastReadCommand.ordinal()).read(this) & 0xFF;
         }
         return 0;
     }
@@ -121,16 +129,16 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
     @Override
     public void writeData(int portAddress, Integer data) {
         int lastCommandOrdinal = lastWriteCommand.ordinal();
-        if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
-            if (!COMMANDS_MAP.containsKey(data & 0xFF)) {
+        if (!commands.containsKey(lastCommandOrdinal)) {
+            if (!commands.containsKey(data & 0xFF)) {
                 consoleOutput().printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", data);
             } else {
                 lastReadCommand = Commands.fromInt(data.byteValue());
                 lastWriteCommand = lastReadCommand;
-                COMMANDS_MAP.get(lastWriteCommand.ordinal()).start(this);
+                commands.get(lastWriteCommand.ordinal()).start(this);
             }
         } else {
-            COMMANDS_MAP.get(lastCommandOrdinal).write(data.byteValue(), this);
+            commands.get(lastCommandOrdinal).write(data.byteValue(), this);
         }
     }
 
