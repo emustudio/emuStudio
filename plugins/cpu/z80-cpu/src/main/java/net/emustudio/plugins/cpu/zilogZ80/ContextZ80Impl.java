@@ -14,10 +14,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 
 @ThreadSafe
@@ -41,6 +44,7 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
     private volatile EmulatorEngine engine;
     private volatile int clockFrequencyKHz;
     private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<IntConsumer> m1FetchListeners = new CopyOnWriteArrayList<>();
     private boolean startupLogged;
 
     public ContextZ80Impl() {
@@ -66,6 +70,22 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
 
     public void setEngine(EmulatorEngine engine) {
         this.engine = engine;
+    }
+
+    @Override
+    public void addM1FetchListener(IntConsumer listener) {
+        m1FetchListeners.addIfAbsent(Objects.requireNonNull(listener));
+    }
+
+    @Override
+    public void removeM1FetchListener(IntConsumer listener) {
+        m1FetchListeners.remove(listener);
+    }
+
+    void notifyM1Fetch(int address) {
+        if (!m1FetchListeners.isEmpty()) {
+            m1FetchListeners.forEach(listener -> listener.accept(address));
+        }
     }
 
     @Override

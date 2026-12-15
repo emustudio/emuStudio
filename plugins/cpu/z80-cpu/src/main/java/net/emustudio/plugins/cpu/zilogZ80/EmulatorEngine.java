@@ -7,7 +7,6 @@ import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import net.emustudio.emulib.SleepUtils;
@@ -47,7 +46,6 @@ public class EmulatorEngine {
 
     private final ContextZ80Impl context;
     private MemoryContext<Byte> memory;
-    private final OpcodeMemory opcodeMemory;
     public final MachineDebugging debugger;
     private final CPUContext.PassedCyclesListener passiveMemoryCycleListener;
     private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
@@ -89,13 +87,8 @@ public class EmulatorEngine {
     }
 
     public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
-        this(memory, context, null);
-    }
-
-    EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context, OpcodeMemory opcodeMemory) {
         this.debugger = new MachineDebugging("Z80", memory, recordingDecoder(memory));
         this.memory = memory;
-        this.opcodeMemory = opcodeMemory;
         MemoryContext<Byte> tracedMemory = debugger.instrumentedMemory();
         debugger.onActivityChanged(
                 active -> {
@@ -403,13 +396,9 @@ public class EmulatorEngine {
     }
 
     private void fetchOpcode() {
-        if (opcodeMemory == null) {
-            lastOpcode = memory.read(PC) & 0xFF;
-        } else {
-            int value = opcodeMemory.readOpcode(PC) & 0xFF;
-            debugger.access(PC, value, false);
-            lastOpcode = value;
-        }
+        int address = PC;
+        context.notifyM1Fetch(address);
+        lastOpcode = memory.read(address) & 0xFF;
         PC = (PC + 1) & 0xFFFF;
         incrementR();
         advanceCycles(4);

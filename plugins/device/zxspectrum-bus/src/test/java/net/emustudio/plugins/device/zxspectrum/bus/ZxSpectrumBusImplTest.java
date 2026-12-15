@@ -355,6 +355,8 @@ public class ZxSpectrumBusImplTest {
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         expect(cpu.getCPUFrequency()).andReturn(TEST_CPU_FREQUENCY_KHZ).once();
 
         MemoryContext<Byte> memory = createNiceMock(MemoryContext.class);
@@ -657,6 +659,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.signalNonMaskableInterrupt();
         expectLastCall().once();
 
@@ -679,6 +683,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.signalInterrupt(aryEq(interruptData));
         expectLastCall().once();
 
@@ -699,6 +705,8 @@ public class ZxSpectrumBusImplTest {
         expectLastCall().once();
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
+        expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
         expectLastCall().once();
         cpu.clearInterrupt();
         expectLastCall().once();
@@ -972,6 +980,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once(); // bus itself
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addPassedCyclesListener(listener);
         expectLastCall().once(); // our listener
 
@@ -994,6 +1004,8 @@ public class ZxSpectrumBusImplTest {
         expectLastCall().once();
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
+        expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
         expectLastCall().once();
         cpu.removePassedCyclesListener(listener);
         expectLastCall().once();
@@ -1274,6 +1286,8 @@ public class ZxSpectrumBusImplTest {
             env.passedCyclesListeners.add((CPUContext.PassedCyclesListener) getCurrentArguments()[0]);
             return null;
         }).once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addCycles(anyLong());
         expectLastCall().andAnswer(() -> {
             long cycles = (Long) getCurrentArguments()[0];
@@ -1333,6 +1347,8 @@ public class ZxSpectrumBusImplTest {
             env.passedCyclesListeners.add((CPUContext.PassedCyclesListener) getCurrentArguments()[0]);
             return null;
         }).times(expectedListenerCalls);
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addCycles(anyLong());
         expectLastCall().andAnswer(() -> {
             long cycles = (Long) getCurrentArguments()[0];

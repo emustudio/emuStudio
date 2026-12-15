@@ -19,9 +19,5 @@ interface = "net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80"
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 cellType = "java.lang.Byte"
 
-[[requires]]
-interface = "net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory"
-optional = true
-
 [settings]
 frequency_khz = { label = "CPU frequency (kHz)", type = "integer", default = 4000 }

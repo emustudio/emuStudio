@@ -5,7 +5,6 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import static org.junit.Assert.*;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.Numbers;
@@ -89,22 +88,18 @@ public class DebugHooksTest {
     }
 
     @Test
-    public void debuggerKeepsOpcodeFetchesAndRecordsTheirReads() throws Exception {
+    public void m1ListenersRunBeforeMemoryReadsEvenWithTheDebuggerActive() throws Exception {
         List<Integer> fetches = new ArrayList<>();
-        class FetchMemory extends ByteMemoryStub implements OpcodeMemory {
-            FetchMemory() {
-                super(Numbers.Strategy.LITTLE_ENDIAN);
+        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
+        memory.write(0, new Byte[]{0, 0x21, 0x34, 0x12}, 4);
+        ContextZ80Impl context = new ContextZ80Impl();
+        context.addM1FetchListener(address -> {
+            fetches.add(address);
+            if (address == 0) {
+                memory.write(0, (byte) 0xDD); // Turns the following bytes into LD IX,1234h.
             }
-
-            @Override
-            public byte readOpcode(int address) {
-                fetches.add(address);
-                return read(address);
-            }
-        }
-        var memory = new FetchMemory();
-        memory.write(0, new Byte[]{(byte) 0xDD, 0x21, 0x34, 0x12}, 4); // LD IX,1234h
-        EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl(), memory);
+        });
+        EmulatorEngine engine = new EmulatorEngine(memory, context);
         List<StepView> events = new ArrayList<>();
         try (AutoCloseable ignored = engine.debugger.observe(new Debugging.Observer() {
             @Override

@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
-import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.SpectrumRomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -30,32 +31,26 @@ import java.util.stream.Stream;
  * byte memory while keeping cycle counters and device attachments local to the virtual computer.
  */
 @NotThreadSafe
-public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus, OpcodeMemory {
+public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements ZxSpectrumBus {
     private static final Logger LOGGER = LoggerFactory.getLogger(ZxSpectrumBusImpl.class);
     private static final int IO_PORTS = 0x100;
 
     private final ModelProfile profile;
-    private final int displayLineTstates;
-    private final int displayFrameTstates;
-    private final long firstFloatingBusTstate;
+    private final IntConsumer m1FetchListener = this::onM1Fetch;
 
     private ContextZ80 cpu;
     private MemoryContext<Byte> memory;
     private SpectrumMemory mappedMemory;
     private volatile SpectrumRomOverlay romOverlay;
     private volatile int kempstonState;
-    // Last tape bit driven onto the bus by the cassette player.
-    private volatile byte busData;
-    // True only while the tape deck actively drives EAR. When false, port 0xFE bit 6 must read
-    // idle low without injecting another tape edge into the timing stream.
-    private volatile boolean tapeEarLineDriven;
+    // Null means the cassette player has released EAR and the line reads idle low.
+    private volatile Byte tapeEarData;
 
     private long frameCycles;
     private boolean startupPortsLogged;
 
     private final List<DeviceContext<Integer, Integer>> attachedDevices = new ArrayList<>(Collections.nCopies(IO_PORTS, null));
     private final Map<Integer, List<DecodedPortContext>> decodedAttachments = new HashMap<>();
-    private final Map<Integer, DeviceContext<Integer, Integer>> deferredAttachments = new HashMap<>();
     private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
     private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
 
@@ -65,9 +60,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     public ZxSpectrumBusImpl(ModelProfile profile) {
         this.profile = Objects.requireNonNull(profile);
-        this.displayLineTstates = profile.displayLineTstates;
-        this.displayFrameTstates = profile.displayFrameTstates;
-        this.firstFloatingBusTstate = profile.firstFloatingBusTstate;
     }
 
     public void initialize(ContextZ80 cpu, MemoryContext<Byte> memory) {
@@ -78,24 +70,16 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         this.cpu = Objects.requireNonNull(cpu);
         this.memory = Objects.requireNonNull(memory);
         this.mappedMemory = rom == null ? null : new SpectrumMemory(profile, memory, rom);
-        this.busData = 0;
-        this.tapeEarLineDriven = false;
+        tapeEarData = null;
 
-        // Configure the CPU interrupt pulse from the active model.
         cpu.setInterruptDuration(profile.interruptTstates);
-
         attachPortDispatchers();
 
-        for (Map.Entry<Integer, DeviceContext<Integer, Integer>> attachment : deferredAttachments.entrySet()) {
-            registerDevice(attachment.getKey(), attachment.getValue());
-        }
-        for (CPUContext.PassedCyclesListener listener : deferredListeners) {
-            cpu.addPassedCyclesListener(listener);
-        }
+        deferredListeners.forEach(cpu::addPassedCyclesListener);
         cpu.addPassedCyclesListener(this);
         deferredCPUListeners.forEach(cpu::addCPUListener);
+        cpu.addM1FetchListener(m1FetchListener);
 
-        deferredAttachments.clear();
         deferredListeners.clear();
         deferredCPUListeners.clear();
     }
@@ -105,9 +89,19 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         return profile;
     }
 
-    @Override public net.emustudio.emulib.plugin.cpu.CPU.RunState getRunState() { return cpu.getRunState(); }
+    @Override public CPU.RunState getRunState() { return cpu.getRunState(); }
     @Override public int getInstructionLocation() { return cpu.getInstructionLocation(); }
     @Override public float getCpuFrequencyKhz() { return cpu.getCpuFrequencyKhz(); }
+
+    @Override
+    public void addM1FetchListener(IntConsumer listener) {
+        cpu.addM1FetchListener(listener);
+    }
+
+    @Override
+    public void removeM1FetchListener(IntConsumer listener) {
+        cpu.removeM1FetchListener(listener);
+    }
 
     @Override public void addCPUListener(CPUContext.CPUListener listener) {
         if (cpu == null) deferredCPUListeners.add(Objects.requireNonNull(listener));
@@ -180,16 +174,13 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     @Override
     public boolean attachDevice(int port, DeviceContext<Integer, Integer> device) {
-        DeviceContext<Integer, Integer> checked = Objects.requireNonNull(device);
+        Objects.requireNonNull(device);
         int lowPort = port & 0xFF;
-        if (cpu == null) {
-            DeviceContext<Integer, Integer> old = deferredAttachments.putIfAbsent(lowPort, checked);
-            if (old != null) {
-                throw portConflict(lowPort, checked, old);
-            }
-        } else {
-            registerDevice(lowPort, checked);
+        DeviceContext<Integer, Integer> owner = attachedDevices.get(lowPort);
+        if (owner != null) {
+            throw portConflict(lowPort, device, owner);
         }
+        attachedDevices.set(lowPort, device);
         return true;
     }
 
@@ -201,9 +192,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     @Override
     public <T extends Context> Optional<T> findAttachedDevice(Class<T> deviceType) {
-        return Stream.of(attachedDevices.stream(), deferredAttachments.values().stream(),
-                        decodedAttachments.values().stream().flatMap(List::stream))
-                .flatMap(devices -> devices)
+        return Stream.concat(attachedDevices.stream(), decodedAttachments.values().stream().flatMap(List::stream))
                 .filter(deviceType::isInstance)
                 .map(deviceType::cast)
                 .findFirst();
@@ -211,7 +200,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     @Override
     public void detachDevice(int port) {
-        deferredAttachments.remove(port);
         attachedDevices.set(port, null);
     }
 
@@ -223,7 +211,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             if (attachments.isEmpty()) {
                 decodedAttachments.remove(lowPort);
             }
-        } else if (attachedDevices.get(lowPort) == device || deferredAttachments.get(lowPort) == device) {
+        } else if (attachedDevices.get(lowPort) == device) {
             detachDevice(lowPort);
         }
     }
@@ -272,8 +260,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         }
     }
 
-    @Override
-    public byte readOpcode(int address) {
+    private void onM1Fetch(int address) {
         SpectrumRomOverlay overlay = romOverlay;
         if (overlay != null) {
             boolean wasActive = overlay.isActive();
@@ -282,7 +269,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
                 notifyMemoryContentChanged(0, 0x3FFF);
             }
         }
-        return read(address);
     }
 
     @Override
@@ -339,23 +325,22 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     @Override
     public Byte readData(int address) {
-        return tapeEarLineDriven ? busData : (byte) 0;
+        return Objects.requireNonNullElse(tapeEarData, (byte) 0);
     }
 
     @Override
     public void writeData(int address, Byte data) {
-        this.busData = data;
-        this.tapeEarLineDriven = true;
+        tapeEarData = Objects.requireNonNull(data);
     }
 
     @Override
     public void releaseTapeEarLine() {
-        this.tapeEarLineDriven = false;
+        tapeEarData = null;
     }
 
     @Override
     public boolean isTapeEarDriven() {
-        return tapeEarLineDriven;
+        return tapeEarData != null;
     }
 
     @Override
@@ -460,32 +445,27 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     public void destroy() {
         ContextZ80 tmp = cpu;
         if (tmp != null) {
+            tmp.removeM1FetchListener(m1FetchListener);
             tmp.removePassedCyclesListener(this);
         }
-        deferredAttachments.clear();
         decodedAttachments.clear();
         Collections.fill(attachedDevices, null);
     }
 
     private void applyMemoryContention(int location) {
         if (isContended(location)) {
-            int cycles = profile.contentionDelayAt(frameCycles);
-            if (cycles > 0) {
-                cpu.addCycles(cycles);
-            }
+            addWaitStates(profile.contentionDelayAt(frameCycles));
+        }
+    }
+
+    private void addWaitStates(int cycles) {
+        if (cycles > 0) {
+            cpu.addCycles(cycles);
         }
     }
 
     private boolean isContended(int location) {
         return mappedMemory == null ? profile.isContendedMemoryAddress(location) : mappedMemory.isContended(location);
-    }
-
-    private void registerDevice(int lowPort, DeviceContext<Integer, Integer> device) {
-        DeviceContext<Integer, Integer> old = attachedDevices.get(lowPort);
-        if (old != null) {
-            throw portConflict(lowPort, device, old);
-        }
-        attachedDevices.set(lowPort, device);
     }
 
     private IllegalStateException portConflict(int port, DeviceContext<Integer, Integer> requester, DeviceContext<Integer, Integer> owner) {
@@ -505,24 +485,18 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     @Override
     public void passedCycles(long tstates) {
-        frameCycles = (frameCycles + tstates) % displayFrameTstates;
+        frameCycles = (frameCycles + tstates) % profile.displayFrameTstates;
     }
 
     /**
-     * Handles all I/O accesses whose low address byte matches {@code lowPort}.
-     * <p>
-     * The CPU API exposes one device slot per low byte, so this bus installs one dispatcher for each value from
-     * {@code 0x00} to {@code 0xFF}. The dispatcher still receives the original 16-bit {@code portAddress}, applies
-     * the Spectrum contention rules for that full address, and forwards it to every responding device.
-     * Unclaimed reads use the floating bus.
+     * Routes one CPU low-byte slot and uses the full address for contention and device decoding.
+     * Unclaimed reads sample the floating bus.
      */
     private class PortDispatcher implements DeviceContext<Integer, Integer> {
         @Override public Class<Integer> getReadType() { return Integer.class; }
         @Override public Class<Integer> getWriteType() { return Integer.class; }
 
-        // Floating-bus reads observe the ULA value on the last T-state of the 4T I/O read cycle.
-        // By the time readIO() reaches this bus dispatcher, frameCycles already points at the start of that cycle,
-        // so sampling the ULA fetch position requires a +3 T-state offset.
+        // Sample on the last T-state of the 4T I/O read cycle, after contention.
         private static final int IO_READ_SAMPLE_OFFSET = 3;
         private final int lowPort;
 
@@ -550,13 +524,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
                     driven = true;
                 }
             }
-            if (driven) {
-                return data;
-            }
-            // applyPortContention() advances frameCycles through cpu.addCycles(), so sample from
-            // the already-delayed clock position instead of adding the same wait states twice.
-            long sampleCycle = (frameCycles + IO_READ_SAMPLE_OFFSET) % displayFrameTstates;
-            return readFloatingBus(sampleCycle) & 0xFF;
+            return driven ? data : readFloatingBus();
         }
 
         @Override
@@ -585,10 +553,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         }
 
         private void applyPortContention(int portAddress) {
-            int cycles = profile.portContentionDelay(frameCycles, portAddress, isContended(portAddress));
-            if (cycles > 0) {
-                cpu.addCycles(cycles);
-            }
+            addWaitStates(profile.portContentionDelay(frameCycles, portAddress, isContended(portAddress)));
         }
 
         private boolean isKempstonPort(int address) {
@@ -601,29 +566,17 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             }
         }
 
-        /**
-         * Reads the ZX Spectrum floating-bus value for a given frame-relative sample cycle.
-         * <p>
-         * During active ULA fetch phases, this returns the screen or attribute byte currently driven by the ULA.
-         * Outside the visible fetch window, the bus is treated as undriven and this returns {@code 0xFF}.
-         *
-         * @param sampleCycle frame-relative cycle at which IN contention samples the floating bus
-         * @return value observed on the floating bus at {@code sampleCycle}, or {@code 0xFF} when no ULA fetch is active
-         */
-        private byte readFloatingBus(long sampleCycle) {
-            long visibleCycles = sampleCycle - firstFloatingBusTstate;
+        private int readFloatingBus() {
+            long sampleCycle = (frameCycles + IO_READ_SAMPLE_OFFSET) % profile.displayFrameTstates;
+            long visibleCycles = sampleCycle - profile.firstFloatingBusTstate;
             if (visibleCycles < 0) {
-                return (byte) profile.undrivenBusDataByte;
+                return profile.undrivenBusDataByte;
             }
 
-            int line = (int) (visibleCycles / displayLineTstates);
-            if (line < 0 || line >= profile.screenHeightPixels) {
-                return (byte) profile.undrivenBusDataByte;
-            }
-
-            int cycleInLine = (int) (visibleCycles % displayLineTstates);
-            if (!profile.isFloatingBusDrivenAtCycle(cycleInLine)) {
-                return (byte) profile.undrivenBusDataByte;
+            int line = (int) (visibleCycles / profile.displayLineTstates);
+            int cycleInLine = (int) (visibleCycles % profile.displayLineTstates);
+            if (line < 0 || line >= profile.screenHeightPixels || !profile.isFloatingBusDrivenAtCycle(cycleInLine)) {
+                return profile.undrivenBusDataByte;
             }
 
             int column = profile.floatingBusColumnAt(cycleInLine);
@@ -631,7 +584,8 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
                     ? profile.attributeAddressAt(line, column)
                     : profile.screenAddressAt(line, column);
 
-            return mappedMemory == null ? memory.read(floatingBusAddress) : mappedMemory.readScreen(floatingBusAddress);
+            return Byte.toUnsignedInt(mappedMemory == null
+                    ? memory.read(floatingBusAddress) : mappedMemory.readScreen(floatingBusAddress));
         }
     }
 }
