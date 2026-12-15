@@ -4,7 +4,10 @@ permissions:
   contents: read
   pull-requests: write
 
-on: [ push ]
+on:
+  push:
+  release:
+    types: [published]
 
 jobs:
   build:
@@ -27,8 +30,25 @@ jobs:
         run: chmod +x gradlew
       - name: Build with Gradle
         run: >-
-          ./gradlew build :application:testLinuxPackage
+          ./gradlew build :application:testLinuxPackage :application:archiveLinuxImage
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64
+      - name: Check release dependencies
+        if: github.event_name == 'release'
+        run: ./gradlew :application:checkNoSnapshots
+      - name: Test the archived launcher
+        run: |
+          tar -xzf application/build/installers/emuStudio-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          caller="$(mktemp -d "$RUNNER_TEMP/emustudio.XXXXXX")"
+          cd "$caller"
+          printf ',.' > 'echo input.b'
+          printf '*' > vt100-terminal.in
+          "$RUNNER_TEMP/emuStudio/bin/emuStudio" automation --no-gui --computer-name BrainDuck --input-file 'echo input.b'
+          cmp vt100-terminal.in vt100-terminal.out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux-x64
+          path: application/build/installers/emuStudio-linux-x64.tar.gz
+          if-no-files-found: error
 
   windows-launcher:
     runs-on: windows-latest
@@ -44,10 +64,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Test native launcher
+      - name: Build installer and test native launcher
         run: >-
-          .\gradlew.bat :application:testWindowsPackage
+          .\gradlew.bat :application:testWindowsPackage :application:packageWindowsInstaller
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
+      - name: Test the installed application
+        run: |
+          $installer = Start-Process -FilePath 'application/build/installers/emuStudio-windows-x64.exe' `
+            -ArgumentList '/quiet','/norestart' -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
+          $installed = Join-Path $env:ProgramFiles 'emuStudio'
+          foreach ($item in 'examples', 'media', 'runtime/lib/modules') {
+            if (-not (Test-Path (Join-Path $installed $item))) { throw "Missing $item in $installed" }
+          }
+          & (Join-Path $installed 'emuStudio.exe') --computers-list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: application/build/installers/emuStudio-windows-x64.exe
+          if-no-files-found: error
 
   macos-launcher:
     strategy:
@@ -70,9 +105,77 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Test native launcher
+      - name: Build disk image and test native launcher
         run: >-
-          ./gradlew :application:testMacOSPackage
+          ./gradlew :application:testMacOSPackage :application:packageMacOSInstaller
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
-      - name: Verify application bundle signature
-        run: codesign --verify --deep --strict application/build/native/macos/emuStudio.app
+      - name: Verify disk image
+        run: |
+          hdiutil verify application/build/installers/emuStudio-macos-*.dmg
+          mountpoint="$(mktemp -d "$RUNNER_TEMP/emustudio.XXXXXX")"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" application/build/installers/emuStudio-macos-*.dmg
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/emuStudio.app"
+          codesign --verify --deep --strict "$app"
+          test -d "$app/Contents/Resources/examples"
+          test -d "$app/Contents/Resources/media"
+          "$app/Contents/MacOS/emuStudio" --computers-list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-${{ matrix.arch }}
+          path: application/build/installers/emuStudio-macos-*.dmg
+          if-no-files-found: error
+
+  flatpak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flatpak Builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak-builder appstream-compose
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build from source offline
+        run: |
+          python3 packaging/flatpak/prepare-sources.py --development
+          manifest="$GITHUB_WORKSPACE/packaging/flatpak/net.emustudio.emuStudio.json"
+          cd "$RUNNER_TEMP"
+          flatpak-builder --user --install-deps-from=flathub --download-only flatpak-build "$manifest"
+          flatpak-builder --user --disable-download --disable-rofiles-fuse --force-clean \
+            --repo=flatpak-repo --install flatpak-build "$manifest"
+      - name: Test the Flatpak launcher and workspace access
+        run: |
+          mkdir -p "$HOME/.config"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$HOME/.config/user-dirs.dirs"
+          dbus-run-session -- flatpak run --user net.emustudio.emuStudio --computers-list
+          dbus-run-session -- flatpak run --user --command=sh net.emustudio.emuStudio -ec '
+            test -d /app/share/emustudio/examples
+            test -d /app/share/emustudio/media
+            test -w "$HOME/Documents/emuStudio"
+          '
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            "$RUNNER_TEMP/flatpak-repo" emuStudio-linux-x64.flatpak net.emustudio.emuStudio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-linux-x64
+          path: emuStudio-linux-x64.flatpak
+          if-no-files-found: error
+
+  release-installers:
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'RELEASE-')
+    needs: [build, windows-launcher, macos-launcher, flatpak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: installers
+          merge-multiple: true
+      - name: Attach installers to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" installers/*

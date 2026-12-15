@@ -347,7 +347,7 @@ public class REditor implements Editor {
                 .filter(path -> !isnew)
                 .map(Path::of)
                 .map(Path::getParent)
-                .orElseGet(() -> Path.of(System.getProperty("user.dir")));
+                .orElse(null);
     }
 
     private List<FileType> openFilters() {

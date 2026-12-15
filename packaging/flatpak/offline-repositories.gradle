@@ -1,0 +1,25 @@
+def repositoryRoots = [
+        "/app/share/emustudio-build/repositories/plugins.gradle.org/m2",
+        "/app/share/emustudio-build/repositories/repo.maven.apache.org/maven2",
+        "/app/share/emustudio-build/repositories/www.jetbrains.com/intellij-repository/releases",
+        "/app/share/emustudio-build/repositories/cache-redirector.jetbrains.com/intellij-dependencies",
+]
+
+def configureRepositories = { repositories ->
+    repositoryRoots.eachWithIndex { repositoryRoot, index ->
+        repositories.maven {
+            name = "flatpakOffline${index}"
+            url = uri(repositoryRoot)
+        }
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    settings.pluginManagement.repositories.clear()
+    configureRepositories(settings.pluginManagement.repositories)
+}
+
+gradle.afterProject { project, state ->
+    project.repositories.clear()
+    configureRepositories(project.repositories)
+}

@@ -41,17 +41,28 @@ transcendental results are approximations of the original chip.
 
 ## Getting started
 
-[Download a stable release](https://www.emustudio.net/download/) or [build a native application image](#building-and-contributing).
+[Download emuStudio](https://www.emustudio.net/download/) or [build it from source](#building-and-contributing).
+When available for your release, use one of these packages with bundled Java.
 
-The stable release archives for Linux and Windows require Java 11 or newer. The native application
-images for Linux, Windows, and macOS include Java.
+- **Linux.** Install the Flatpak from Flathub or unpack the portable Linux archive from
+  [GitHub Releases](https://github.com/emustudio/emuStudio/releases) and run `emuStudio/bin/emuStudio`.
+- **Windows.** Run the `.exe` installer from GitHub Releases and open emuStudio from the Start menu.
+- **macOS.** Open the `.dmg` for Apple Silicon or Intel and drag emuStudio into Applications. For an
+  unnotarized build, follow [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
-After unpacking the release package, start emuStudio with:
+On first desktop launch, emuStudio copies bundled examples and media to the `emuStudio` folder
+in your Documents folder. Open those copies in emuStudio or your own editor. Updates preserve files
+you already have in that folder. If you use Flatpak, put your own source and media files there too.
 
-- Linux: `./emuStudio`
-- Windows: `emuStudio.bat`
+The original examples and media are in `examples/` and `media/` in the Windows installation folder,
+in `Contents/Resources/` inside the macOS app, and under `/app/share/emustudio/` inside the Flatpak.
+On Linux, system installs use `/usr/share/emustudio/` or `/usr/local/share/emustudio/` and the
+portable image has both folders under `emuStudio/lib/app/`.
 
-Useful CLI entry points:
+Older release archives require Java 11 or newer. Unpack them and run `./emuStudio` on Linux or
+`emuStudio.bat` on Windows.
+
+For the portable Linux archive, run these commands from `emuStudio/bin/`.
 
 ```bash
 ./emuStudio --help
@@ -119,6 +130,10 @@ Open `emuStudio.app` in Finder for the GUI. For terminal commands, run
 
 The `:application:testLinuxPackage`, `:application:testWindowsPackage`, and `:application:testMacOSPackage`
 tasks check headless automation through the native launchers.
+
+Build the release packages on their target platforms with `:application:archiveLinuxImage`,
+`:application:packageWindowsInstaller` (WiX 3 required), or `:application:packageMacOSInstaller`.
+Find the resulting archive, EXE, or DMG in `application/build/installers/`.
 
 ### Related projects
 

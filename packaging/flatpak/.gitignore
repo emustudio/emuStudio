@@ -1,0 +1,5 @@
+.development-source/
+.development-source.marker
+__pycache__/
+/net.emustudio.emuStudio.json
+/__pycache__/

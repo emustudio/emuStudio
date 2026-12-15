@@ -120,7 +120,7 @@ public class REditorTest extends AbstractSwingTest {
     public void saveFileOnNewEditorUsesDialogPathAndWritesContent() throws Exception {
         Dialogs dialogs = mock(Dialogs.class);
         Path output = Files.createTempDirectory("reditor-save-new").resolve("program.asm");
-        when(dialogs.chooseFile(eq("Save file"), eq("Save"), any(Path.class), eq(true), anyList()))
+        when(dialogs.chooseFile(eq("Save file"), eq("Save"), isNull(), eq(true), anyList()))
                 .thenReturn(Optional.of(output));
 
         REditor editor = createEditor(dialogs, compiler(
@@ -134,11 +134,9 @@ public class REditorTest extends AbstractSwingTest {
         assertEquals("hello", Files.readString(output));
         assertEquals(output.toFile(), editor.getCurrentFile().orElseThrow());
 
-        ArgumentCaptor<Path> baseDirectory = ArgumentCaptor.forClass(Path.class);
         @SuppressWarnings("rawtypes")
         ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Save file"), eq("Save"), baseDirectory.capture(), eq(true), filters.capture());
-        assertEquals(Path.of(System.getProperty("user.dir")), baseDirectory.getValue());
+        verify(dialogs).chooseFile(eq("Save file"), eq("Save"), isNull(), eq(true), filters.capture());
         assertEquals(1, filters.getValue().size());
     }
 
@@ -241,9 +239,9 @@ public class REditorTest extends AbstractSwingTest {
     @Test
     public void cancelledFileDialogsReturnFalseAndUseEmptyOpenFiltersWithoutCompiler() {
         Dialogs dialogs = mock(Dialogs.class);
-        when(dialogs.chooseFile(eq("Save file"), eq("Save"), any(Path.class), eq(true), anyList()))
+        when(dialogs.chooseFile(eq("Save file"), eq("Save"), isNull(), eq(true), anyList()))
                 .thenReturn(Optional.empty());
-        when(dialogs.chooseFile(eq("Open a file"), eq("Open"), any(Path.class), eq(false), anyList()))
+        when(dialogs.chooseFile(eq("Open a file"), eq("Open"), isNull(), eq(false), anyList()))
                 .thenReturn(Optional.empty());
 
         REditor editor = createEditor(dialogs, null);
@@ -253,7 +251,7 @@ public class REditorTest extends AbstractSwingTest {
 
         @SuppressWarnings("rawtypes")
         ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Open a file"), eq("Open"), any(Path.class), eq(false), filters.capture());
+        verify(dialogs).chooseFile(eq("Open a file"), eq("Open"), isNull(), eq(false), filters.capture());
         assertTrue(filters.getValue().isEmpty());
     }
 

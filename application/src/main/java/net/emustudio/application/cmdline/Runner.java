@@ -18,11 +18,13 @@ import picocli.CommandLine;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static net.emustudio.application.cmdline.Utils.*;
@@ -76,7 +78,16 @@ public class Runner implements Callable<Integer> {
     }
 
     static int executeArgs(String... args) {
-        return createCommandLine(new Runner()).execute(args);
+        boolean windowsInstaller = DesktopWorkspace.isInstalled() && DesktopWorkspace.isWindows();
+        return createCommandLine(new Runner()).execute(launchArguments(args, windowsInstaller));
+    }
+
+    static String[] launchArguments(String[] args, boolean windowsInstaller) {
+        if (windowsInstaller && args.length == 1 && !args[0].startsWith("-")
+                && args[0].toLowerCase(Locale.ROOT).endsWith(".toml")) {
+            return new String[]{"--computer-file", args[0]};
+        }
+        return args;
     }
 
     static CommandLine createCommandLine(Runner runner) {
@@ -132,8 +143,8 @@ public class Runner implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        configureDirectories();
         if (listConfigs) {
+            configureDirectories();
             try {
                 AtomicInteger index = new AtomicInteger();
                 System.out.println("Index\tComputer name");
@@ -153,9 +164,10 @@ public class Runner implements Callable<Integer> {
                     && System.getProperty("sun.java2d.xrender") == null) {
                 System.setProperty("sun.java2d.xrender", "false");
             }
+            configureDesktopDirectories();
             AppSettings appConfig = AppSettings.load(true);
             EmuStudioGui gui = Utils.initializeGui(appConfig);
-            DialogsGui dialogs = new DialogsGui(gui);
+            DialogsGui dialogs = openDialogs(gui);
             Optional<ComputerConfig> computerConfigOpt = hasComputerSelection() ?
                     loadConfiguration() :
                     loadComputerConfigFromGui(appConfig, dialogs, gui);
@@ -184,21 +196,58 @@ public class Runner implements Callable<Integer> {
         }
     }
 
+    private DialogsGui openDialogs(EmuStudioGui gui) {
+        if (!DesktopWorkspace.isInstalled()) {
+            return new DialogsGui(gui);
+        }
+        try {
+            return new DialogsGui(gui, DesktopWorkspace.prepare());
+        } catch (IOException e) {
+            LOGGER.warn("Could not prepare the examples and media workspace", e);
+            DialogsGui dialogs = new DialogsGui(gui);
+            dialogs.showError("Could not prepare your examples and media workspace. " + e.getMessage(),
+                    "Workspace unavailable");
+            return dialogs;
+        }
+    }
+
+    private void configureDesktopDirectories() throws IOException {
+        String configOverride = System.getenv("EMUSTUDIO_CONFIG_DIR");
+        if (DesktopWorkspace.isInstalled() && configDirectory == null
+                && (configOverride == null || configOverride.isBlank())) {
+            Path configBase = DesktopWorkspace.userConfigDirectory();
+            DesktopWorkspace.seedConfiguration(DesktopWorkspace.installationDirectory(), configBase);
+            configureDirectories(configBase);
+        } else {
+            configureDirectories();
+        }
+    }
+
     void configureDirectories() {
-        ConfigFiles.setBasePaths(
-                resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR")),
-                resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"))
-        );
+        configureDirectories(resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"), () -> {
+            Path installation = DesktopWorkspace.installationDirectory();
+            return DesktopWorkspace.isInstalled()
+                    ? DesktopWorkspace.existingConfigurationDirectory(installation, DesktopWorkspace.userConfigDirectory())
+                    : installation;
+        }));
+    }
+
+    private void configureDirectories(Path configBase) {
+        ConfigFiles.setBasePaths(configBase, resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR")));
     }
 
     static Path resolveDirectory(Path commandLineValue, String environmentValue) {
+        return resolveDirectory(commandLineValue, environmentValue, DesktopWorkspace::installationDirectory);
+    }
+
+    private static Path resolveDirectory(Path commandLineValue, String environmentValue, Supplier<Path> defaultDirectory) {
         if (commandLineValue != null) {
             return commandLineValue;
         }
         if (environmentValue != null && !environmentValue.isBlank()) {
             return Path.of(environmentValue);
         }
-        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
+        return defaultDirectory.get();
     }
 
     boolean hasComputerSelection() {

@@ -1,0 +1,1633 @@
+[
+  {
+    "type": "file",
+    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/271.5127/java-gui-forms-rt-271.5127.jar",
+    "sha256": "f3f6b2feb58701cc5ab65526129c623868f3a848a010cdb0b02bf93a97636282",
+    "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/271.5127",
+    "dest-filename": "java-gui-forms-rt-271.5127.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/271.5127/java-gui-forms-rt-271.5127.pom",
+    "sha256": "305b421bbf8823a3fda142be6576f3ba594a65121b794e75c6ccc39c04d94a73",
+    "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/271.5127",
+    "dest-filename": "java-gui-forms-rt-271.5127.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
+    "sha256": "305258f87d0b6c91dd6e005208127bd6fb7c143ab34dab3647467919b1681172",
+    "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/com/jetbrains/intellij/java/java-gui-forms-rt",
+    "dest-filename": "maven-metadata.xml"
+  },
+  {
+    "type": "file",
+    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/org/jetbrains/intellij/deps/asm-all/9.6.1/asm-all-9.6.1.jar",
+    "sha256": "a72e84efb1406a7ab326e0b28c4376e9e1ebfc08c09f23edff5e6e7249588df7",
+    "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/org/jetbrains/intellij/deps/asm-all/9.6.1",
+    "dest-filename": "asm-all-9.6.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://cache-redirector.jetbrains.com/intellij-dependencies/org/jetbrains/intellij/deps/asm-all/9.6.1/asm-all-9.6.1.pom",
+    "sha256": "b1be8f10fcfdccdc4664c729761ac46621296dee0d8881e8310851b8c8427ace",
+    "dest": "repositories/cache-redirector.jetbrains.com/intellij-dependencies/org/jetbrains/intellij/deps/asm-all/9.6.1",
+    "dest-filename": "asm-all-9.6.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0/gradle-test-logger-plugin-4.0.0.jar",
+    "sha256": "e678683a33d2bc835671bdd4e58710004ad1d9316aa9f9a54cfe22419a4f6ef9",
+    "dest": "repositories/plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0",
+    "dest-filename": "gradle-test-logger-plugin-4.0.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0/gradle-test-logger-plugin-4.0.0.module",
+    "sha256": "8c444b2c7fd44200cd4ab3182722701c20975a43b23c7e9edf9b0226049abdc2",
+    "dest": "repositories/plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0",
+    "dest-filename": "gradle-test-logger-plugin-4.0.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0/gradle-test-logger-plugin-4.0.0.pom",
+    "sha256": "89e9c1a53aa6252da6c7d7d9b1c37fb7f8fca90bb2b1a36af938bc70d9e2dc61",
+    "dest": "repositories/plugins.gradle.org/m2/com/adarshr/gradle-test-logger-plugin/4.0.0",
+    "dest-filename": "gradle-test-logger-plugin-4.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/adarshr/test-logger/com.adarshr.test-logger.gradle.plugin/4.0.0/com.adarshr.test-logger.gradle.plugin-4.0.0.pom",
+    "sha256": "b286d372acd2dae1b8bc7b20fe8ba84f8f6489731d881a41f3736a602085a2d7",
+    "dest": "repositories/plugins.gradle.org/m2/com/adarshr/test-logger/com.adarshr.test-logger.gradle.plugin/4.0.0",
+    "dest-filename": "com.adarshr.test-logger.gradle.plugin-4.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/intershop/gradle/javacc/com.intershop.gradle.javacc.gradle.plugin/6.1.0/com.intershop.gradle.javacc.gradle.plugin-6.1.0.pom",
+    "sha256": "6703476b0dc78a5477468c3ec938b8b76b9d9a410d1d67be8b3164d26da22c19",
+    "dest": "repositories/plugins.gradle.org/m2/com/intershop/gradle/javacc/com.intershop.gradle.javacc.gradle.plugin/6.1.0",
+    "dest-filename": "com.intershop.gradle.javacc.gradle.plugin-6.1.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0/javacc-gradle-plugin-6.1.0.jar",
+    "sha256": "86100971b3dd7fa61c01b0d66bdd3a4419fb95806a39628bb10232d88f4b43a8",
+    "dest": "repositories/plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0",
+    "dest-filename": "javacc-gradle-plugin-6.1.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0/javacc-gradle-plugin-6.1.0.module",
+    "sha256": "733d97bf02111be570ab9a7db8bf7f11864673def98522f4ea3d5f52563e5b0c",
+    "dest": "repositories/plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0",
+    "dest-filename": "javacc-gradle-plugin-6.1.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0/javacc-gradle-plugin-6.1.0.pom",
+    "sha256": "7a6525439b45537c38eab29d29ba3a186594affe37867d333da89be3fab60814",
+    "dest": "repositories/plugins.gradle.org/m2/com/intershop/gradle/javacc/javacc-gradle-plugin/6.1.0",
+    "dest-filename": "javacc-gradle-plugin-6.1.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2/moshi-kotlin-1.15.2.jar",
+    "sha256": "5c39cd77e83b111af9c54708173af96a89fd3b09d15019a11da355e83e97d75a",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2",
+    "dest-filename": "moshi-kotlin-1.15.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2/moshi-kotlin-1.15.2.module",
+    "sha256": "e9d768798203049483cae20ce300cedff21bbb434bef38c7f91ee6aa2f034c31",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2",
+    "dest-filename": "moshi-kotlin-1.15.2.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2/moshi-kotlin-1.15.2.pom",
+    "sha256": "ab6b0f3e440a4509dd940bba1c26658feb46a87699c6d65267e9ff96c9d1b030",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi-kotlin/1.15.2",
+    "dest-filename": "moshi-kotlin-1.15.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2/moshi-1.15.2.jar",
+    "sha256": "767f7592c6c61eb693549a26d333c121f5383826bd287b899867aa326dae55e4",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2",
+    "dest-filename": "moshi-1.15.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2/moshi-1.15.2.module",
+    "sha256": "d952c6dd91a7b426c3f0a51edc3f7ceb3490ac01ff18301527adfec7a7837dd9",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2",
+    "dest-filename": "moshi-1.15.2.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2/moshi-1.15.2.pom",
+    "sha256": "317a1d3fb7054031bfe90cca89b1024901fd9b9fcca99166c2ce7853b5fc7bd9",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/moshi/moshi/1.15.2",
+    "dest-filename": "moshi-1.15.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0/okhttp-jvm-5.1.0.jar",
+    "sha256": "a6aac7f15d3c2c3cbd2af7ecf56f97407164a604b2db879529950e31cea699b2",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0",
+    "dest-filename": "okhttp-jvm-5.1.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0/okhttp-jvm-5.1.0.module",
+    "sha256": "b2e973ed61184c330da54e7e62e5ba49340b664875c7c3e22df8ef49607c4d70",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0",
+    "dest-filename": "okhttp-jvm-5.1.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0/okhttp-jvm-5.1.0.pom",
+    "sha256": "68d0a9d68498cff8d033e80950a8a10da999884e98d3b44c88d0e9b0051de270",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okhttp3/okhttp-jvm/5.1.0",
+    "dest-filename": "okhttp-jvm-5.1.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okhttp3/okhttp/5.1.0/okhttp-5.1.0.module",
+    "sha256": "f4b83e13b46bf10f5c71c0cbf36339e17e2db576700da34495fba55f4eb7836e",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okhttp3/okhttp/5.1.0",
+    "dest-filename": "okhttp-5.1.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okhttp3/okhttp/5.1.0/okhttp-5.1.0.pom",
+    "sha256": "8703b65bca8a82c8fa1f70c7b78153b40c7916b290512fcf980e7f21a650a737",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okhttp3/okhttp/5.1.0",
+    "dest-filename": "okhttp-5.1.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0/okio-jvm-3.15.0.jar",
+    "sha256": "483dc383b1049d220892322a0d6a4308425f09bb05b48c43d4eaa9ff82b1cd16",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0",
+    "dest-filename": "okio-jvm-3.15.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0/okio-jvm-3.15.0.module",
+    "sha256": "989454a94aefbc297032888f135acda14a9ffb46960e7d84603925d269241ee7",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0",
+    "dest-filename": "okio-jvm-3.15.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0/okio-jvm-3.15.0.pom",
+    "sha256": "078e42f68ca4613ff2597fbc5541c5ce578cdcc48839da89da7ca760518bfb79",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio-jvm/3.15.0",
+    "dest-filename": "okio-jvm-3.15.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio/3.15.0/okio-3.15.0.module",
+    "sha256": "116826066ceb4d3336a74e7172a33751617ec344bc50a34f99b0d24959a4a39d",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio/3.15.0",
+    "dest-filename": "okio-3.15.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio/3.15.0/okio-3.15.0.pom",
+    "sha256": "2d73785411404eeac32f0473a2e07ab1516b9850a9280cc61a08b479790cccf8",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio/3.15.0",
+    "dest-filename": "okio-3.15.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio/3.7.0/okio-3.7.0.module",
+    "sha256": "f3cae009f0b6c842fbbc52ce77542c19d19d56ee99a5e555647f0bafc9d50cfa",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio/3.7.0",
+    "dest-filename": "okio-3.7.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/okio/okio/3.7.0/okio-3.7.0.pom",
+    "sha256": "1f628c45283bdbab8ce03c07a6cfb76a478b8ddae180bd8f34abac273e48776e",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/okio/okio/3.7.0",
+    "dest-filename": "okio-3.7.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0/converter-moshi-3.0.0.jar",
+    "sha256": "646beed03bd77e51dad0df6bd05c2a39cbc8562d8e1b9b8cf9126481781611a6",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0",
+    "dest-filename": "converter-moshi-3.0.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0/converter-moshi-3.0.0.module",
+    "sha256": "eaaf79fabae9e7e4685f97388c2b01a53e393b10f6d9ff97682777a5b7a1035a",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0",
+    "dest-filename": "converter-moshi-3.0.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0/converter-moshi-3.0.0.pom",
+    "sha256": "335675348c595a3c54d3a92b212d366e96f964d1f0db2cbe0eb3b427f74274f4",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-moshi/3.0.0",
+    "dest-filename": "converter-moshi-3.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0/converter-scalars-3.0.0.jar",
+    "sha256": "b97cf06929a80d49bc632e44f219cf0a7185fc4cee861ec90ad1d0e482084023",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0",
+    "dest-filename": "converter-scalars-3.0.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0/converter-scalars-3.0.0.module",
+    "sha256": "80408d12265541b302443bb0fbe6146f406a8253fe7c376e756ba5840ba39ca4",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0",
+    "dest-filename": "converter-scalars-3.0.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0/converter-scalars-3.0.0.pom",
+    "sha256": "078db1f8a82c6f8f0ad2fcf39fb89ae1b7d47f55d022518492c4e848dd502fc7",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/converter-scalars/3.0.0",
+    "dest-filename": "converter-scalars-3.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0/retrofit-3.0.0.jar",
+    "sha256": "69c6a2d3451b6df9549a93fab744094ebf07a4b0ce4f453d6c8f575ef0fec9a1",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0",
+    "dest-filename": "retrofit-3.0.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0/retrofit-3.0.0.module",
+    "sha256": "3de52829b898215534e86eda268da449ffcbf95b18703da529d99883277484f7",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0",
+    "dest-filename": "retrofit-3.0.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0/retrofit-3.0.0.pom",
+    "sha256": "fc168fa89719888737df53aeac0f4980b3f4ef3e6121e330c366061c996b0680",
+    "dest": "repositories/plugins.gradle.org/m2/com/squareup/retrofit2/retrofit/3.0.0",
+    "dest-filename": "retrofit-3.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0/central-portal-0.36.0.jar",
+    "sha256": "70da1f874d19f01e58b70534f5439de5fa1718e2b716944a81dbfdcd51a296e8",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0",
+    "dest-filename": "central-portal-0.36.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0/central-portal-0.36.0.module",
+    "sha256": "442d43871f9c8b5df40de4d90b5e564d56b6d52956d8af788b74477ddd3ed9e1",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0",
+    "dest-filename": "central-portal-0.36.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0/central-portal-0.36.0.pom",
+    "sha256": "2dc296eb5689d3cf65805ddf216afdf9ec5866880f4803f6e5a53d8e7799ef0e",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/central-portal/0.36.0",
+    "dest-filename": "central-portal-0.36.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0/gradle-maven-publish-plugin-0.36.0.jar",
+    "sha256": "a5ad459445033baa6980a5d72bafb01a1b3ee7f98cf95397a06bc0dd0cd49374",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0",
+    "dest-filename": "gradle-maven-publish-plugin-0.36.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0/gradle-maven-publish-plugin-0.36.0.module",
+    "sha256": "6dc35dc57a77b4290c375abd2e402e70d2ab8469140d8b86c3131fbe129b2b35",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0",
+    "dest-filename": "gradle-maven-publish-plugin-0.36.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0/gradle-maven-publish-plugin-0.36.0.pom",
+    "sha256": "9438aa3f2555967716d7522dd28ad7d1a32b773ae98b5b333e6d5889b45c996a",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/gradle-maven-publish-plugin/0.36.0",
+    "dest-filename": "gradle-maven-publish-plugin-0.36.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/vanniktech/maven/publish/com.vanniktech.maven.publish.gradle.plugin/0.36.0/com.vanniktech.maven.publish.gradle.plugin-0.36.0.pom",
+    "sha256": "159e20657cd5402cc2e8fd5d3e98c4e075a9c7f798ff3ae9ede1cb8553e52a3d",
+    "dest": "repositories/plugins.gradle.org/m2/com/vanniktech/maven/publish/com.vanniktech.maven.publish.gradle.plugin/0.36.0",
+    "dest-filename": "com.vanniktech.maven.publish.gradle.plugin-0.36.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/io/github/file5/guidesigner/io.github.file5.guidesigner.gradle.plugin/1.0.2/io.github.file5.guidesigner.gradle.plugin-1.0.2.pom",
+    "sha256": "0b0916b5959244341d8a52a9fd51bcec23da13b832052e08cd07e0087562f723",
+    "dest": "repositories/plugins.gradle.org/m2/io/github/file5/guidesigner/io.github.file5.guidesigner.gradle.plugin/1.0.2",
+    "dest-filename": "io.github.file5.guidesigner.gradle.plugin-1.0.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2/intellij-idea-guidesigner-plugin-1.0.2.jar",
+    "sha256": "4a4e14288caa246c2a8c5275f64c764794043f955d222e5897c91e8e160af5b2",
+    "dest": "repositories/plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2",
+    "dest-filename": "intellij-idea-guidesigner-plugin-1.0.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2/intellij-idea-guidesigner-plugin-1.0.2.module",
+    "sha256": "5f09c69d6294e8e103b700876b85ff1daa5051cc4a9672473ea5cafa13dfffca",
+    "dest": "repositories/plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2",
+    "dest-filename": "intellij-idea-guidesigner-plugin-1.0.2.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2/intellij-idea-guidesigner-plugin-1.0.2.pom",
+    "sha256": "530fab0bb52707a332d2a3df47a31e6efbbdf563f80681361b8f45f1ee8355b1",
+    "dest": "repositories/plugins.gradle.org/m2/io/github/file5/intellij-idea-guidesigner-plugin/1.0.2",
+    "dest-filename": "intellij-idea-guidesigner-plugin-1.0.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/net/java/dev/javacc/javacc/5.0/javacc-5.0.jar",
+    "sha256": "71113161bc8cf6641515541c2818028b87c78ec2e8ffaa75317686ee08967b89",
+    "dest": "repositories/plugins.gradle.org/m2/net/java/dev/javacc/javacc/5.0",
+    "dest-filename": "javacc-5.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/net/java/dev/javacc/javacc/5.0/javacc-5.0.pom",
+    "sha256": "941660d47822f9c0d80d40ea06d4981fcdc2b87cc625381b545efd7e6b449cef",
+    "dest": "repositories/plugins.gradle.org/m2/net/java/dev/javacc/javacc/5.0",
+    "dest-filename": "javacc-5.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/apache/apache/21/apache-21.pom",
+    "sha256": "af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380",
+    "dest": "repositories/plugins.gradle.org/m2/org/apache/apache/21",
+    "dest-filename": "apache-21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.jar",
+    "sha256": "1df8b9430b5c8ed143d7815e403e33ef5371b2400aadbe9bda0883762e0846d1",
+    "dest": "repositories/plugins.gradle.org/m2/org/apache/commons/commons-collections4/4.4",
+    "dest-filename": "commons-collections4-4.4.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.pom",
+    "sha256": "271bd673839af46e73aff957e2918d4bf96f5ac4f6c6cf4d5be93fd1f1271c4d",
+    "dest": "repositories/plugins.gradle.org/m2/org/apache/commons/commons-collections4/4.4",
+    "dest-filename": "commons-collections4-4.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/apache/commons/commons-parent/48/commons-parent-48.pom",
+    "sha256": "1e1f7de9370a7b7901f128f1dacd1422be74e3f47f9558b0f79e04c0637ca0b4",
+    "dest": "repositories/plugins.gradle.org/m2/org/apache/commons/commons-parent/48",
+    "dest-filename": "commons-parent-48.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4/asciidoctor-gradle-base-4.0.4.jar",
+    "sha256": "a166d8ceab124de10093d65c63444cf6ce4015b564158a1cdce56e1c8864721c",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4",
+    "dest-filename": "asciidoctor-gradle-base-4.0.4.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4/asciidoctor-gradle-base-4.0.4.module",
+    "sha256": "423dd4b8ee3f1451b45e0bd5a4d9b1f10e9a90dddb853a73dfaad4dce9b2973e",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4",
+    "dest-filename": "asciidoctor-gradle-base-4.0.4.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4/asciidoctor-gradle-base-4.0.4.pom",
+    "sha256": "38f65eb4a67a640828a741e6639858855420f2716119ef66890f4de7c0f32ce2",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-base/4.0.4",
+    "dest-filename": "asciidoctor-gradle-base-4.0.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4/asciidoctor-gradle-jvm-4.0.4.jar",
+    "sha256": "f3448ca295830c56202723d04347c7bb56240bf9143d047329083d9e41e166d6",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4",
+    "dest-filename": "asciidoctor-gradle-jvm-4.0.4.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4/asciidoctor-gradle-jvm-4.0.4.module",
+    "sha256": "125b51612437c006433dd678300b100e3607a4539e9839abc4e23b3b1b08308f",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4",
+    "dest-filename": "asciidoctor-gradle-jvm-4.0.4.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4/asciidoctor-gradle-jvm-4.0.4.pom",
+    "sha256": "3c2d4c1a0956c8472a414d0fda9e11e2f205981bd0b11ce499fb29b16f01eda3",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctor-gradle-jvm/4.0.4",
+    "dest-filename": "asciidoctor-gradle-jvm-4.0.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.jar",
+    "sha256": "3fe1e4a778bf2ad73c756d4be5f6b983e4002c407e2e29a04fda7f36e6faa5d5",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.module",
+    "sha256": "5151beda3f84ca6cb2c1c326108a183f737d6fdceac560343f6964f83e06605c",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.pom",
+    "sha256": "8fb2835dee9e5a8259bc326da8c652b8f94d71b3b00c4d0695836135ed578eec",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/asciidoctor/jvm/convert/org.asciidoctor.jvm.convert.gradle.plugin/4.0.4/org.asciidoctor.jvm.convert.gradle.plugin-4.0.4.pom",
+    "sha256": "da558b59c19ce261175864e6245e2e8a00af27f77690c9ed3e99ebcbfe5092f9",
+    "dest": "repositories/plugins.gradle.org/m2/org/asciidoctor/jvm/convert/org.asciidoctor.jvm.convert.gradle.plugin/4.0.4",
+    "dest-filename": "org.asciidoctor.jvm.convert.gradle.plugin-4.0.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/annotations/13.0/annotations-13.0.jar",
+    "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/annotations/13.0",
+    "dest-filename": "annotations-13.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/annotations/13.0/annotations-13.0.pom",
+    "sha256": "965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/annotations/13.0",
+    "dest-filename": "annotations-13.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-reflect/1.8.21/kotlin-reflect-1.8.21.jar",
+    "sha256": "8a6cd5a3cf092acee274ce2c444dc36eefdb631579859dd4d857b3309a529c91",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-reflect/1.8.21",
+    "dest-filename": "kotlin-reflect-1.8.21.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-reflect/1.8.21/kotlin-reflect-1.8.21.pom",
+    "sha256": "39d78db33222cdbb32b618c7c5223d4457cc19742856d116a85090e4a96f623a",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-reflect/1.8.21",
+    "dest-filename": "kotlin-reflect-1.8.21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21.jar",
+    "sha256": "33d148db0e11debd0d90677d28242bced907f9c77730000fd597867089039d86",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21",
+    "dest-filename": "kotlin-stdlib-jdk7-1.8.21.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21.pom",
+    "sha256": "9bb107d5d5e3930bc5977f007a43cd20b7d24d91b1c1e528ea6ee0f248f14d36",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21",
+    "dest-filename": "kotlin-stdlib-jdk7-1.8.21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.jar",
+    "sha256": "3db752a30074f06ee6c57984aa6f27da44f4d2bbc7f5442651f6988f1cb2b7d7",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21",
+    "dest-filename": "kotlin-stdlib-jdk8-1.8.21.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.pom",
+    "sha256": "3839d728d7c309a5c368b0270b44b4f1c7878ff5ca5d32a9a204faa3491459d8",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21",
+    "dest-filename": "kotlin-stdlib-jdk8-1.8.21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/kotlin-stdlib-2.1.21.module",
+    "sha256": "0d3735043d68b7a5afb44d27de65f80a9d2b208462709c2edbb48fd5b395ad8a",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21",
+    "dest-filename": "kotlin-stdlib-2.1.21.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/kotlin-stdlib-2.1.21.pom",
+    "sha256": "c5524086ca3e49a67986df8fdccd66037baf5f3c5a358b76f9dd609bee7bb638",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21",
+    "dest-filename": "kotlin-stdlib-2.1.21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0/kotlin-stdlib-2.2.0.jar",
+    "sha256": "65d12d85a3b865c160db9147851712a64b10dadd68b22eea22a95bf8a8670dca",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0",
+    "dest-filename": "kotlin-stdlib-2.2.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0/kotlin-stdlib-2.2.0.module",
+    "sha256": "a5b98fdcd9db017d542e197225dcee18d658a56de1db2cc41e13196d6b1769a4",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0",
+    "dest-filename": "kotlin-stdlib-2.2.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0/kotlin-stdlib-2.2.0.pom",
+    "sha256": "8c3c821007c13411558739b9f3d5382eb81551db3895cffb89561e56c0f4dc16",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.0",
+    "dest-filename": "kotlin-stdlib-2.2.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.jar",
+    "sha256": "8836ccffd3585fadda9901244b20d42901d2f3cd581058d8434e2ffabcf3a3e7",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20",
+    "dest-filename": "kotlin-stdlib-2.2.20.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.module",
+    "sha256": "c918f5214d021a72e3767f2756e97d103a526e04f1423da3663efdfb5847db95",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20",
+    "dest-filename": "kotlin-stdlib-2.2.20.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.pom",
+    "sha256": "4a8b086e6431bcf623637f52b2ff192e1adb913838742e5c0eea70a8dee429c4",
+    "dest": "repositories/plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20",
+    "dest-filename": "kotlin-stdlib-2.2.20.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar",
+    "sha256": "d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0",
+    "dest": "repositories/plugins.gradle.org/m2/org/slf4j/slf4j-api/1.7.36",
+    "dest-filename": "slf4j-api-1.7.36.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.pom",
+    "sha256": "fb046a9c229437928bb11c2d27c8b5d773eb8a25e60cbd253d985210dedc2684",
+    "dest": "repositories/plugins.gradle.org/m2/org/slf4j/slf4j-api/1.7.36",
+    "dest-filename": "slf4j-api-1.7.36.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/slf4j/slf4j-parent/1.7.36/slf4j-parent-1.7.36.pom",
+    "sha256": "bb388d37fbcdd3cde64c3cede21838693218dc451f04040c5df360a78ed7e812",
+    "dest": "repositories/plugins.gradle.org/m2/org/slf4j/slf4j-parent/1.7.36",
+    "dest-filename": "slf4j-parent-1.7.36.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/tukaani/xz/1.6/xz-1.6.jar",
+    "sha256": "a594643d73cc01928cf6ca5ce100e094ea9d73af760a5d4fb6b75fa673ecec96",
+    "dest": "repositories/plugins.gradle.org/m2/org/tukaani/xz/1.6",
+    "dest-filename": "xz-1.6.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/tukaani/xz/1.6/xz-1.6.pom",
+    "sha256": "06843f984cf0ad3ecd4196861404ddc4af83ec37a1eb7a1773ab89db02b4020f",
+    "dest": "repositories/plugins.gradle.org/m2/org/tukaani/xz/1.6",
+    "dest-filename": "xz-1.6.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.jar",
+    "sha256": "e657fb921fb94e8fdc4c20890121cb1663f1e7efafd6b93a6cdf363a959d1201",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.module",
+    "sha256": "65b55788a8132671f4485ea4f98d64d58c90c573b2c70bc66ee55520b8cba095",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.pom",
+    "sha256": "75c4fb8933b48162f802a185b2eea1347a399cf7ad6b48bfdc5057bd76c6a70f",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.jar",
+    "sha256": "72704bbbc99b94afca10b3c9faf60e26e1f3b8f4cb1390c25225718c239bf54e",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.module",
+    "sha256": "15a91abf91e16402939448bf1df7ac36686514ae811426ee83b0ba2e60fb2a40",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.pom",
+    "sha256": "c4071877f43fc8255d83331c7dc7647a19abcb53507844a1d1aaba86dbbf1105",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.jar",
+    "sha256": "6fd8c91582bd21842049fa65f92d1d404dd90027d98d140b212889d83c0ef9b0",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.module",
+    "sha256": "8f868a06278241633da434f5cfc371f57091dc8556827b45540b173bc9596d7d",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.pom",
+    "sha256": "20516441b62512aa8c1bbd9729f7da2c9704b727eca964c8d958f2673da333d0",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.jar",
+    "sha256": "d95dbc68603c66e312e493134e45cf2ed5f9d7bed05ea91445d8f50e2f7f98a6",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.module",
+    "sha256": "e12485c3d755adbc361b5c57ce678ef4efe40f754cf5a8f1b84a3319ba9caeb5",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.pom",
+    "sha256": "dd9e472deacf3dc404a185c38bb05ed9c4a121ba15622721faca0d5967b9ed80",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.jar",
+    "sha256": "f62885fc1d51a8575e5b33ab486e81cafc2f3b4e2081e5eb1ab22bebe4a44bdd",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.module",
+    "sha256": "104272805aa19b369cf08baaa1d1994a16ff85296f1283a76b9939501da6547f",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.pom",
+    "sha256": "4ce47076fbd32107cc025a84992d99d0c0304171d99a9883db84c0947669f301",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.jar",
+    "sha256": "017ea14183731aaab3adaaa229bc4035f1ed087ae08ad2f9ec6082bc5b19e8eb",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.module",
+    "sha256": "279641bba08582be6a9e43e37288bf05142f286073299d7f44f6abd4d5552b8b",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.pom",
+    "sha256": "cb01c08524dd62afa03d4fa1e8f605ec5c8577cdd75f8e5018f9c2e483989a3f",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.jar",
+    "sha256": "2511430c6915e9875d40f03932d0c940ca264b84b60d6e36770ba2580b4a21bf",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.module",
+    "sha256": "733658a47a02d17b52ae81e2097ce04067ca12e5cf7508f3149b320716d3ae72",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.pom",
+    "sha256": "9e2270d29cda2da7ee3d3e94c91c7b79521a2c10dfa3555dde6a61a9c36912e4",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.jar",
+    "sha256": "56b5e33a5ea41c9a0a49eb37ecb3bd6a08f4abd2d180eb73ae9d6ef36a01afc4",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.module",
+    "sha256": "c53f0a0d2d4f47d395428df7d6614481cd3361934df67e25d6ff895289b019de",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.pom",
+    "sha256": "6973bc7d9e09049ff67b57da276e611c3f4389845d895c95519dc30a14432a95",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.jar",
+    "sha256": "5f2ecbabed7b4b7ae4848fcb51872cbed4bf58aea22b53ab2e159eca462bfdf2",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.module",
+    "sha256": "a8ca8f6d986efbaf50c76d7afb425f1b54268cddef74b116f1838608be26a09a",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.pom",
+    "sha256": "eb3ade2ac4b428704f620ff198cb773545cb227b21f3c2b36347e3f04ef6de12",
+    "dest": "repositories/plugins.gradle.org/m2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.5.32/logback-classic-1.5.32.jar",
+    "sha256": "2d4cf592db78be2de4d6140434c2fec170dcb16a09e8c8b7b207dbf5e31b848a",
+    "dest": "repositories/repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.5.32",
+    "dest-filename": "logback-classic-1.5.32.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.5.32/logback-classic-1.5.32.pom",
+    "sha256": "d23b272e705760f835711076441e6a8a9b12ed0900e1ba618a0cd6bcf7a1626a",
+    "dest": "repositories/repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.5.32",
+    "dest-filename": "logback-classic-1.5.32.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.5.32/logback-core-1.5.32.jar",
+    "sha256": "6a904d5778d0e361a9692f9cbe68b1b0620ae0f3eda2ec2ed09102755bf036c4",
+    "dest": "repositories/repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.5.32",
+    "dest-filename": "logback-core-1.5.32.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.5.32/logback-core-1.5.32.pom",
+    "sha256": "1f393c4414458569b53b52eb3297bfe861b00066f59d6d2babf227eb65da3fb8",
+    "dest": "repositories/repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.5.32",
+    "dest-filename": "logback-core-1.5.32.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-parent/1.5.32/logback-parent-1.5.32.pom",
+    "sha256": "0b2cbe606e099b8b000c2af5e007936fb3955d0ce5e6bb086da9b23d48c56bac",
+    "dest": "repositories/repo.maven.apache.org/maven2/ch/qos/logback/logback-parent/1.5.32",
+    "dest-filename": "logback-parent-1.5.32.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3/core-3.8.3.jar",
+    "sha256": "971dc88c1c22085611ee1c300f5bbf8595938178e819befbb5e98c3cbd272b79",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3",
+    "dest-filename": "core-3.8.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3/core-3.8.3.module",
+    "sha256": "31343685663ca186a1d244124108fddfe1ff3aa7f4cf5cb6098fe6603270a2c7",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3",
+    "dest-filename": "core-3.8.3.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3/core-3.8.3.pom",
+    "sha256": "4504fc156c2f641e2c6e66a8bcdf31c6ba5badf03108fd483ecea661ede9db75",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.8.3",
+    "dest-filename": "core-3.8.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3/toml-3.8.3.jar",
+    "sha256": "ccb92882264bf071e3916ab122fe5ea3e211b8ebf199201698a1324f151f928f",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3",
+    "dest-filename": "toml-3.8.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3/toml-3.8.3.module",
+    "sha256": "2981d7579568d4275416f5e263a9c8e71161761030fd5d04edef0c02780e92fc",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3",
+    "dest-filename": "toml-3.8.3.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3/toml-3.8.3.pom",
+    "sha256": "96a675924aac92f37fba7646b56818a43dd216aa280cd4c9bc62dd0b0e201aca",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.8.3",
+    "dest-filename": "toml-3.8.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1/rsyntaxtextarea-4.0.1.jar",
+    "sha256": "fbe88919231bc468f9dddbd4450ef30634612a6e2ef3f84dff4f2789c8fc508e",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1",
+    "dest-filename": "rsyntaxtextarea-4.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1/rsyntaxtextarea-4.0.1.module",
+    "sha256": "fc63dfe591f12b88b81388620300d3581edd2ef44176237e35a5b6ab6ea7acbf",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1",
+    "dest-filename": "rsyntaxtextarea-4.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1/rsyntaxtextarea-4.0.1.pom",
+    "sha256": "1d320085b02accb43fbcf2113ee614976c2ee7bdb53edfa8f5b2fce5e1c674ef",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1",
+    "dest-filename": "rsyntaxtextarea-4.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1/flatlaf-extras-3.7.1.jar",
+    "sha256": "3a1687e7ad23c78418cc0837ed9a0bbfc16b69bd7d3dfec12b4df6d4dac27b2a",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1",
+    "dest-filename": "flatlaf-extras-3.7.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1/flatlaf-extras-3.7.1.module",
+    "sha256": "48be822bf4b64de2a50675ea575b9bf93276540a6beb6dc094b916ebac36c975",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1",
+    "dest-filename": "flatlaf-extras-3.7.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1/flatlaf-extras-3.7.1.pom",
+    "sha256": "eb18137eb03884defe685ee824d3a40b716fe911309bb527191f771f0fddd7c6",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf-extras/3.7.1",
+    "dest-filename": "flatlaf-extras-3.7.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1/flatlaf-3.7.1-no-natives.jar",
+    "sha256": "bcffcaa48254a3dad29e333e37980c35ec4635705e89462da8f17b48a17e0fb0",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1",
+    "dest-filename": "flatlaf-3.7.1-no-natives.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1/flatlaf-3.7.1.module",
+    "sha256": "b6d132a8523f6c0c5efb2b98181b7e6d6f782fa8b176623f3b8782db16769854",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1",
+    "dest-filename": "flatlaf-3.7.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1/flatlaf-3.7.1.pom",
+    "sha256": "a96c9dc73b18299072037da9b6d6801c10ba3efb63b4e15fec482c14faffab2b",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/formdev/flatlaf/3.7.1",
+    "dest-filename": "flatlaf-3.7.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/github/weisj/jsvg/2.0.0/jsvg-2.0.0.jar",
+    "sha256": "81fc9ada579fc3f4924ec35f904c043de13ee8fba280322e638c7092006f1b52",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/github/weisj/jsvg/2.0.0",
+    "dest-filename": "jsvg-2.0.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/github/weisj/jsvg/2.0.0/jsvg-2.0.0.pom",
+    "sha256": "1aec65c32feeb506236ca738ac0a11c02c1db2589c659cd615f0e899c0321627",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/github/weisj/jsvg/2.0.0",
+    "dest-filename": "jsvg-2.0.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar",
+    "sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2",
+    "dest-filename": "jsr305-3.0.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom",
+    "sha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2",
+    "dest-filename": "jsr305-3.0.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/72.1/icu4j-72.1.jar",
+    "sha256": "3df572b240a68d13b5cd778ad2393e885d26411434cd8f098ac5987ea2e64ce3",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/ibm/icu/icu4j/72.1",
+    "dest-filename": "icu4j-72.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/72.1/icu4j-72.1.pom",
+    "sha256": "3def2b29af4a19ad805cb153056925a89a903f92fbee1adee12ed2fc14c44ee8",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/ibm/icu/icu4j/72.1",
+    "dest-filename": "icu4j-72.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/jgoodies/forms/1.1-preview/forms-1.1-preview.jar",
+    "sha256": "26b0fc745ea051b57462be22a150c7600dbac6716b24cc60a5ecc0e8085c41a0",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/jgoodies/forms/1.1-preview",
+    "dest-filename": "forms-1.1-preview.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/jgoodies/forms/1.1-preview/forms-1.1-preview.pom",
+    "sha256": "7d4302b151e04597cd05fac31e19d4eacec5e8e96eb5b25244a06e6cd3c64e47",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/jgoodies/forms/1.1-preview",
+    "dest-filename": "forms-1.1-preview.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/miglayout/miglayout-core/11.4.3/miglayout-core-11.4.3.jar",
+    "sha256": "760bc0ca994603ea436b24612977d367b837374676779dc8e6ec441d38727936",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/miglayout/miglayout-core/11.4.3",
+    "dest-filename": "miglayout-core-11.4.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/miglayout/miglayout-core/11.4.3/miglayout-core-11.4.3.pom",
+    "sha256": "e2e3482f15e83c72e70f8fb6bf6fae94b5583604fc7b339db4181a524d8589e2",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/miglayout/miglayout-core/11.4.3",
+    "dest-filename": "miglayout-core-11.4.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/miglayout/miglayout-parent/11.4.3/miglayout-parent-11.4.3.pom",
+    "sha256": "2f1e118bb22d029bcfe3d118133c62d2d3c908d5acf38b96081e97e072309c72",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/miglayout/miglayout-parent/11.4.3",
+    "dest-filename": "miglayout-parent-11.4.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/miglayout/miglayout-swing/11.4.3/miglayout-swing-11.4.3.jar",
+    "sha256": "7ccbda5d8475995f7e9c403e2b7339e912d70e118d164cd15926d0530c069125",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/miglayout/miglayout-swing/11.4.3",
+    "dest-filename": "miglayout-swing-11.4.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/miglayout/miglayout-swing/11.4.3/miglayout-swing-11.4.3.pom",
+    "sha256": "e718db423ac2852cccda4140e66dc22f7fa303c7851ea3e930ff114270953b39",
+    "dest": "repositories/repo.maven.apache.org/maven2/com/miglayout/miglayout-swing/11.4.3",
+    "dest-filename": "miglayout-swing-11.4.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/info/picocli/picocli-codegen/4.7.7/picocli-codegen-4.7.7.jar",
+    "sha256": "6dae68232ce1d152b8e474d5bd1888d100bc8cea2ab9307a4e5aa04e1357d261",
+    "dest": "repositories/repo.maven.apache.org/maven2/info/picocli/picocli-codegen/4.7.7",
+    "dest-filename": "picocli-codegen-4.7.7.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/info/picocli/picocli-codegen/4.7.7/picocli-codegen-4.7.7.pom",
+    "sha256": "26c800a3f6fb767e300ab2db17aaa1cf536cb84629a3d4756d540b9c1d01c12c",
+    "dest": "repositories/repo.maven.apache.org/maven2/info/picocli/picocli-codegen/4.7.7",
+    "dest-filename": "picocli-codegen-4.7.7.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/info/picocli/picocli/4.7.7/picocli-4.7.7.jar",
+    "sha256": "f86e30fffd10d2b13b8caa8d4b237a7ee61f2ffccf5b1941de718b765d235bf8",
+    "dest": "repositories/repo.maven.apache.org/maven2/info/picocli/picocli/4.7.7",
+    "dest-filename": "picocli-4.7.7.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/info/picocli/picocli/4.7.7/picocli-4.7.7.pom",
+    "sha256": "1b18d363134df66631d2b9f7475068d734225ba389cdf9082a1bd8bda90d57d3",
+    "dest": "repositories/repo.maven.apache.org/maven2/info/picocli/picocli/4.7.7",
+    "dest-filename": "picocli-4.7.7.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/jaxen/jaxen/1.2.0/jaxen-1.2.0.jar",
+    "sha256": "70feef9dd75ad064def05a3ce8975aeba515ee7d1be146d12199c8828a64174c",
+    "dest": "repositories/repo.maven.apache.org/maven2/jaxen/jaxen/1.2.0",
+    "dest-filename": "jaxen-1.2.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/jaxen/jaxen/1.2.0/jaxen-1.2.0.pom",
+    "sha256": "cc482bfaa22a5507a96fa5b3a2b615911443ad3f7364e02004d190b067f3b07f",
+    "dest": "repositories/repo.maven.apache.org/maven2/jaxen/jaxen/1.2.0",
+    "dest-filename": "jaxen-1.2.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/net/java/dev/javacc/javacc/5.0/javacc-5.0.jar",
+    "sha256": "71113161bc8cf6641515541c2818028b87c78ec2e8ffaa75317686ee08967b89",
+    "dest": "repositories/repo.maven.apache.org/maven2/net/java/dev/javacc/javacc/5.0",
+    "dest-filename": "javacc-5.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/net/java/dev/javacc/javacc/5.0/javacc-5.0.pom",
+    "sha256": "941660d47822f9c0d80d40ea06d4981fcdc2b87cc625381b545efd7e6b449cef",
+    "dest": "repositories/repo.maven.apache.org/maven2/net/java/dev/javacc/javacc/5.0",
+    "dest-filename": "javacc-5.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/abego/treelayout/org.abego.treelayout.core/1.0.3/org.abego.treelayout.core-1.0.3.jar",
+    "sha256": "fa5e31395c39c2e7d46aca0f81f72060931607b2fa41bd36038eb2cb6fb93326",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/abego/treelayout/org.abego.treelayout.core/1.0.3",
+    "dest-filename": "org.abego.treelayout.core-1.0.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/abego/treelayout/org.abego.treelayout.core/1.0.3/org.abego.treelayout.core-1.0.3.pom",
+    "sha256": "a3b2b223794370355e792433af012fc993667c0331be2bacad84dbc09ace4a0c",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/abego/treelayout/org.abego.treelayout.core/1.0.3",
+    "dest-filename": "org.abego.treelayout.core-1.0.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4/ST4-4.3.4.jar",
+    "sha256": "f927ac384c46d749f8b5ec68972a53aed21e00313509299616edb73bfa15ff33",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4",
+    "dest-filename": "ST4-4.3.4.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4/ST4-4.3.4.pom",
+    "sha256": "9e7c1f3e489919440e8c13089e5963729d5b7f80f70233bfbae309c649abca3e",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4",
+    "dest-filename": "ST4-4.3.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr-master/3.5.3/antlr-master-3.5.3.pom",
+    "sha256": "ea9e37250f5c4c2e76b6538be97b57f3349bda585edf53f3ca97e207b385b895",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr-master/3.5.3",
+    "dest-filename": "antlr-master-3.5.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3/antlr-runtime-3.5.3.jar",
+    "sha256": "68bf9f5a33dfcb34033495c587e6236bef4e37aa6612919f5b1e843b90669fb9",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3",
+    "dest-filename": "antlr-runtime-3.5.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3/antlr-runtime-3.5.3.pom",
+    "sha256": "13298e0e0aafaf414ff7d4406427cab6ec4fbfa36427f6d7103c432f32c07d25",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3",
+    "dest-filename": "antlr-runtime-3.5.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4-master/4.13.2/antlr4-master-4.13.2.pom",
+    "sha256": "0adda026685873f651360178bffc446ceee4833081739e3ae9d6e8f07e8d902a",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr4-master/4.13.2",
+    "dest-filename": "antlr4-master-4.13.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.2/antlr4-runtime-4.13.2.jar",
+    "sha256": "dd3e8a13a2d669bf84fb8d834de35ce4875f27157698d206241ec8488aadcaf7",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.2",
+    "dest-filename": "antlr4-runtime-4.13.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.2/antlr4-runtime-4.13.2.pom",
+    "sha256": "03ce07a2796c511b0c94dc14fd86ccdd6e3828c57967ad2383de304e0d11ba79",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.2",
+    "dest-filename": "antlr4-runtime-4.13.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2.jar",
+    "sha256": "e6f0b10d2ad206f338afe16867fc47148b6729d6e3a260ea28379b91f03a3657",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2",
+    "dest-filename": "antlr4-4.13.2.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2.pom",
+    "sha256": "809ee49706dce3674988babfcad36b3c5a0e2fd5cfa0a51209103963e857261b",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2",
+    "dest-filename": "antlr4-4.13.2.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/apache/21/apache-21.pom",
+    "sha256": "af10c108da014f17cafac7b52b2b4b5a3a1c18265fa2af97a325d9143537b380",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/apache/apache/21",
+    "dest-filename": "apache-21.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.jar",
+    "sha256": "1df8b9430b5c8ed143d7815e403e33ef5371b2400aadbe9bda0883762e0846d1",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.4",
+    "dest-filename": "commons-collections4-4.4.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.pom",
+    "sha256": "271bd673839af46e73aff957e2918d4bf96f5ac4f6c6cf4d5be93fd1f1271c4d",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.4",
+    "dest-filename": "commons-collections4-4.4.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-parent/48/commons-parent-48.pom",
+    "sha256": "1e1f7de9370a7b7901f128f1dacd1422be74e3f47f9558b0f79e04c0637ca0b4",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/apache/commons/commons-parent/48",
+    "dest-filename": "commons-parent-48.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.jar",
+    "sha256": "3fe1e4a778bf2ad73c756d4be5f6b983e4002c407e2e29a04fda7f36e6faa5d5",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.module",
+    "sha256": "5151beda3f84ca6cb2c1c326108a183f737d6fdceac560343f6964f83e06605c",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7/asciidoctorj-api-2.5.7.pom",
+    "sha256": "8fb2835dee9e5a8259bc326da8c652b8f94d71b3b00c4d0695836135ed578eec",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/asciidoctor/asciidoctorj-api/2.5.7",
+    "dest-filename": "asciidoctorj-api-2.5.7.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/fusesource/fusesource-pom/1.12/fusesource-pom-1.12.pom",
+    "sha256": "c40d960daadcef7b01c1b1c6657afbac4fffb5e53168f8fcb0b28b84e6fdcca1",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/fusesource/fusesource-pom/1.12",
+    "dest-filename": "fusesource-pom-1.12.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/fusesource/jansi/jansi/2.4.0/jansi-2.4.0.jar",
+    "sha256": "6cd91991323dd7b2fb28ca93d7ac12af5a86a2f53279e2b35827b30313fd0b9f",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/fusesource/jansi/jansi/2.4.0",
+    "dest-filename": "jansi-2.4.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/fusesource/jansi/jansi/2.4.0/jansi-2.4.0.pom",
+    "sha256": "ac40a9f2d0c1ee631fc3b08ef8e2f0bd14ba22011ca76ff1bcf65fb569eadf35",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/fusesource/jansi/jansi/2.4.0",
+    "dest-filename": "jansi-2.4.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jcodec/jcodec-javase/0.2.3/jcodec-javase-0.2.3.jar",
+    "sha256": "4166c8279f9901c9ab68c46ebec7e58a139b80f2a1ab0f381b6b7cf9b835e124",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jcodec/jcodec-javase/0.2.3",
+    "dest-filename": "jcodec-javase-0.2.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jcodec/jcodec-javase/0.2.3/jcodec-javase-0.2.3.pom",
+    "sha256": "d307e66628b9909834e1a21acd6f293529a9788325d427ed0d84b7e74d79c05d",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jcodec/jcodec-javase/0.2.3",
+    "dest-filename": "jcodec-javase-0.2.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jcodec/jcodec/0.2.3/jcodec-0.2.3.jar",
+    "sha256": "e07abdd06f4cf3356a9490e132035dbbb5bfad1a6a602126d1a4686a762ecb7e",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jcodec/jcodec/0.2.3",
+    "dest-filename": "jcodec-0.2.3.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jcodec/jcodec/0.2.3/jcodec-0.2.3.pom",
+    "sha256": "a66818ebe7563928cd8017bc771eeb96786905606030f65d314c037cd37f1b99",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jcodec/jcodec/0.2.3",
+    "dest-filename": "jcodec-0.2.3.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.jar",
+    "sha256": "ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0",
+    "dest-filename": "annotations-26.1.0.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.module",
+    "sha256": "5b4eeb8dba61e753816153e0c73f562b20e017e39393952d4de4dd31b77260bb",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0",
+    "dest-filename": "annotations-26.1.0.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.pom",
+    "sha256": "f8dc50cf3aac4bcec740a90955f2800e41251e9c403630b75b752d3b6ef5bee2",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/jetbrains/annotations/26.1.0",
+    "dest-filename": "annotations-26.1.0.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar",
+    "sha256": "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17",
+    "dest-filename": "slf4j-api-2.0.17.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.pom",
+    "sha256": "150c40287f7cecdc21b9380caac98e928c4f33c023db6b348df1c5ac977026bf",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17",
+    "dest-filename": "slf4j-api-2.0.17.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-bom/2.0.17/slf4j-bom-2.0.17.pom",
+    "sha256": "f78d27b642b4b886eb839fc102b5cd9fe7f30f37599ffe68185be4e1609031e9",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/slf4j/slf4j-bom/2.0.17",
+    "dest-filename": "slf4j-bom-2.0.17.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/2.0.17/slf4j-parent-2.0.17.pom",
+    "sha256": "95cd71e852dfdb29126e58b7b939d57ec2b2e6024391852e0b545dee082bbf3b",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/slf4j/slf4j-parent/2.0.17",
+    "dest-filename": "slf4j-parent-2.0.17.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/7/oss-parent-7.pom",
+    "sha256": "b51f8867c92b6a722499557fc3a1fdea77bdf9ef574722fe90ce436a29559454",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/7",
+    "dest-filename": "oss-parent-7.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/9/oss-parent-9.pom",
+    "sha256": "fb40265f982548212ff82e362e59732b2187ec6f0d80182885c14ef1f982827a",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/sonatype/oss/oss-parent/9",
+    "dest-filename": "oss-parent-9.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/tukaani/xz/1.6/xz-1.6.jar",
+    "sha256": "a594643d73cc01928cf6ca5ce100e094ea9d73af760a5d4fb6b75fa673ecec96",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/tukaani/xz/1.6",
+    "dest-filename": "xz-1.6.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/tukaani/xz/1.6/xz-1.6.pom",
+    "sha256": "06843f984cf0ad3ecd4196861404ddc4af83ec37a1eb7a1773ab89db02b4020f",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/tukaani/xz/1.6",
+    "dest-filename": "xz-1.6.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.jar",
+    "sha256": "e657fb921fb94e8fdc4c20890121cb1663f1e7efafd6b93a6cdf363a959d1201",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.module",
+    "sha256": "65b55788a8132671f4485ea4f98d64d58c90c573b2c70bc66ee55520b8cba095",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1/grolifant-core-3.0.1.pom",
+    "sha256": "75c4fb8933b48162f802a185b2eea1347a399cf7ad6b48bfdc5057bd76c6a70f",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-core/3.0.1",
+    "dest-filename": "grolifant-core-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.jar",
+    "sha256": "72704bbbc99b94afca10b3c9faf60e26e1f3b8f4cb1390c25225718c239bf54e",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.module",
+    "sha256": "15a91abf91e16402939448bf1df7ac36686514ae811426ee83b0ba2e60fb2a40",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1/grolifant-herd-3.0.1.pom",
+    "sha256": "c4071877f43fc8255d83331c7dc7647a19abcb53507844a1d1aaba86dbbf1105",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-herd/3.0.1",
+    "dest-filename": "grolifant-herd-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.jar",
+    "sha256": "6fd8c91582bd21842049fa65f92d1d404dd90027d98d140b212889d83c0ef9b0",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.module",
+    "sha256": "8f868a06278241633da434f5cfc371f57091dc8556827b45540b173bc9596d7d",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1/grolifant-rawhide-3.0.1.pom",
+    "sha256": "20516441b62512aa8c1bbd9729f7da2c9704b727eca964c8d958f2673da333d0",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant-rawhide/3.0.1",
+    "dest-filename": "grolifant-rawhide-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.jar",
+    "sha256": "d95dbc68603c66e312e493134e45cf2ed5f9d7bed05ea91445d8f50e2f7f98a6",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.module",
+    "sha256": "e12485c3d755adbc361b5c57ce678ef4efe40f754cf5a8f1b84a3319ba9caeb5",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1/grolifant40-legacy-api-3.0.1.pom",
+    "sha256": "dd9e472deacf3dc404a185c38bb05ed9c4a121ba15622721faca0d5967b9ed80",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40-legacy-api/3.0.1",
+    "dest-filename": "grolifant40-legacy-api-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.jar",
+    "sha256": "f62885fc1d51a8575e5b33ab486e81cafc2f3b4e2081e5eb1ab22bebe4a44bdd",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.module",
+    "sha256": "104272805aa19b369cf08baaa1d1994a16ff85296f1283a76b9939501da6547f",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1/grolifant40-3.0.1.pom",
+    "sha256": "4ce47076fbd32107cc025a84992d99d0c0304171d99a9883db84c0947669f301",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant40/3.0.1",
+    "dest-filename": "grolifant40-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.jar",
+    "sha256": "017ea14183731aaab3adaaa229bc4035f1ed087ae08ad2f9ec6082bc5b19e8eb",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.module",
+    "sha256": "279641bba08582be6a9e43e37288bf05142f286073299d7f44f6abd4d5552b8b",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1/grolifant50-3.0.1.pom",
+    "sha256": "cb01c08524dd62afa03d4fa1e8f605ec5c8577cdd75f8e5018f9c2e483989a3f",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant50/3.0.1",
+    "dest-filename": "grolifant50-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.jar",
+    "sha256": "2511430c6915e9875d40f03932d0c940ca264b84b60d6e36770ba2580b4a21bf",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.module",
+    "sha256": "733658a47a02d17b52ae81e2097ce04067ca12e5cf7508f3149b320716d3ae72",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1/grolifant60-3.0.1.pom",
+    "sha256": "9e2270d29cda2da7ee3d3e94c91c7b79521a2c10dfa3555dde6a61a9c36912e4",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant60/3.0.1",
+    "dest-filename": "grolifant60-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.jar",
+    "sha256": "56b5e33a5ea41c9a0a49eb37ecb3bd6a08f4abd2d180eb73ae9d6ef36a01afc4",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.module",
+    "sha256": "c53f0a0d2d4f47d395428df7d6614481cd3361934df67e25d6ff895289b019de",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1/grolifant70-3.0.1.pom",
+    "sha256": "6973bc7d9e09049ff67b57da276e611c3f4389845d895c95519dc30a14432a95",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant70/3.0.1",
+    "dest-filename": "grolifant70-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.jar",
+    "sha256": "5f2ecbabed7b4b7ae4848fcb51872cbed4bf58aea22b53ab2e159eca462bfdf2",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.module",
+    "sha256": "a8ca8f6d986efbaf50c76d7afb425f1b54268cddef74b116f1838608be26a09a",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.module"
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1/grolifant80-3.0.1.pom",
+    "sha256": "eb3ade2ac4b428704f620ff198cb773545cb227b21f3c2b36347e3f04ef6de12",
+    "dest": "repositories/repo.maven.apache.org/maven2/org/ysb33r/gradle/grolifant80/3.0.1",
+    "dest-filename": "grolifant80-3.0.1.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/263.8311.214/java-compiler-ant-tasks-263.8311.214.jar",
+    "sha256": "1f254b9ae54eebf5c83dc546dd8f305530754b00c5273db202e6c3d2423e56f7",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/263.8311.214",
+    "dest-filename": "java-compiler-ant-tasks-263.8311.214.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/263.8311.214/java-compiler-ant-tasks-263.8311.214.pom",
+    "sha256": "75f498545830e6f15cf5896ca9f325930398800c011f9a925023c44170c07e8d",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/263.8311.214",
+    "dest-filename": "java-compiler-ant-tasks-263.8311.214.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks/maven-metadata.xml",
+    "sha256": "16d48a2759b38646aff097659370b77c6d20f40bbb1dad97f7c1db4c70cf5380",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-ant-tasks",
+    "dest-filename": "maven-metadata.xml"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util-java8/263.8311.214/java-compiler-instrumentation-util-java8-263.8311.214.jar",
+    "sha256": "421769882dcdcc0d6e9a79e685808a2e599860f339a03b96599369eb93136c14",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util-java8/263.8311.214",
+    "dest-filename": "java-compiler-instrumentation-util-java8-263.8311.214.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util-java8/263.8311.214/java-compiler-instrumentation-util-java8-263.8311.214.pom",
+    "sha256": "46224be2575e3a20fe2a8eee3544c836b018c15fa5d019c507698b6c45bb9d9f",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util-java8/263.8311.214",
+    "dest-filename": "java-compiler-instrumentation-util-java8-263.8311.214.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util/263.8311.214/java-compiler-instrumentation-util-263.8311.214.jar",
+    "sha256": "fdfc5dbc8a60801b713c1477aa17d83d7caeba0cbe3e0402252db7d83e5b4050",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util/263.8311.214",
+    "dest-filename": "java-compiler-instrumentation-util-263.8311.214.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util/263.8311.214/java-compiler-instrumentation-util-263.8311.214.pom",
+    "sha256": "ed2803fd403d0d15abdf0132a30913453238653b1e431aac0a18fd546b636bae",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-compiler-instrumentation-util/263.8311.214",
+    "dest-filename": "java-compiler-instrumentation-util-263.8311.214.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-compiler/263.8311.214/java-gui-forms-compiler-263.8311.214.jar",
+    "sha256": "9c5282ccaeb834df660e55c961385acb43f570a820277d4cd7f47c19932e922a",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-compiler/263.8311.214",
+    "dest-filename": "java-gui-forms-compiler-263.8311.214.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-compiler/263.8311.214/java-gui-forms-compiler-263.8311.214.pom",
+    "sha256": "cf4441e6b205b5a123d4f4053c6f83b38bef50495aa5feb2d7507919b501f30d",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-compiler/263.8311.214",
+    "dest-filename": "java-gui-forms-compiler-263.8311.214.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt/263.8311.214/java-gui-forms-rt-263.8311.214.pom",
+    "sha256": "f6faa9a87350c36c837fe3db210b0f5d7fa1aa39b9045e67e1038f0ea2d211da",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt/263.8311.214",
+    "dest-filename": "java-gui-forms-rt-263.8311.214.pom"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt/maven-metadata.xml",
+    "sha256": "db62c050e68573a5bdb2393fd214d6175550ddf198fd7146c81a22f9ce2aa53a",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-gui-forms-rt",
+    "dest-filename": "maven-metadata.xml"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/platform/util-jdom/263.8311.214/util-jdom-263.8311.214.jar",
+    "sha256": "a31e2171e747ea3cde6c44a3b2e43f664aced0e2dc8260cb5ba6ffde9ac568d2",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/platform/util-jdom/263.8311.214",
+    "dest-filename": "util-jdom-263.8311.214.jar"
+  },
+  {
+    "type": "file",
+    "url": "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/platform/util-jdom/263.8311.214/util-jdom-263.8311.214.pom",
+    "sha256": "9e6d92a1d10a6c80ce78b11de65c0053e1de8e87fa077d03909d1f3f0c51d01c",
+    "dest": "repositories/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/platform/util-jdom/263.8311.214",
+    "dest-filename": "util-jdom-263.8311.214.pom"
+  }
+]

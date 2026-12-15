@@ -112,6 +112,29 @@ public class RunnerTest {
     }
 
     @Test
+    public void windowsInstallerOpensAnAssociatedComputerConfigFile() {
+        String associatedFile = "C:\\My Computers\\Altair.TOML";
+        Runner runner = new Runner();
+        CommandLine cmdline = Runner.createCommandLine(runner);
+
+        cmdline.parseArgs(Runner.launchArguments(new String[]{associatedFile}, true));
+
+        assertEquals(Path.of(associatedFile), runner.configFile);
+    }
+
+    @Test
+    public void fileAssociationLeavesPortableAndHeadlessArgumentsUnchanged() {
+        String[] portableArguments = {"computer.toml"};
+        String[] automationArguments = {"automation", "--no-gui", "--computer-file", "computer.toml"};
+
+        String[] portableLaunch = Runner.launchArguments(portableArguments, false);
+        String[] headlessLaunch = Runner.launchArguments(automationArguments, true);
+
+        assertArrayEquals(portableArguments, portableLaunch);
+        assertArrayEquals(automationArguments, headlessLaunch);
+    }
+
+    @Test
     public void directoryResolutionUsesCliThenEnvironmentThenWorkingDirectory() {
         assertEquals(Path.of("cli"), Runner.resolveDirectory(Path.of("cli"), "environment"));
         assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment"));

@@ -31,6 +31,9 @@ since 2007.
 
 # Examples and media
 
+When you first open an installed copy of emuStudio, look for `examples/` and `media/`
+in the `emuStudio` folder under Documents. Edit the copies there. Updates preserve your files.
+
 - `examples/` groups programming examples by virtual computer. Open the source in
   the editor for that virtual computer, then follow the instructions in the same folder.
 - The [bundled media guide](media/README.md) lists ROMs, disk images, and tapes by
@@ -43,15 +46,12 @@ since 2007.
 
 This project is released under GNU GPL v3 license.
 
-# Supported host platform
-
-The distributed launchers support Linux and Windows. macOS operation has not been verified for this development version.
-
 # Installation
 
-Please follow the instructions on [project's web page](https://www.emustudio.net/download/).
-Install Java 11 or later, then run the launcher from the unpacked distribution directory:
+See the [download page](https://www.emustudio.net/download/) for Linux, Windows, and macOS packages.
+If you downloaded a ZIP or TAR without bundled Java, install Java 11 or newer and run the launcher
+from the unpacked directory.
 
-- Linux: `./emuStudio`
-- Windows: `emuStudio.bat`
+- Linux uses `./emuStudio`.
+- Windows uses `emuStudio.bat`.
 
