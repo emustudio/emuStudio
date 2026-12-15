@@ -22,7 +22,7 @@ import javax.swing.*;
 
 @SuppressWarnings("unused")
 public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.debugger.Debugging {
-    private final ContextZ80Impl context = new ContextZ80Impl();
+    private final ContextZ80Impl context;
 
     private StatusPanel statusPanel;
     private Decoder disassembler;
@@ -30,10 +30,10 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
+        context = new ContextZ80Impl(settings.getInt("frequency_khz").orElse(ContextZ80Impl.DEFAULT_FREQUENCY_KHZ));
         applicationApi.getContextPool().register(pluginID, context, Context8080.class);
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
         applicationApi.getContextPool().register(pluginID, context, ContextZ80.class);
-        context.setCPUFrequency(settings.getInt("frequency_khz").orElse(ContextZ80Impl.DEFAULT_FREQUENCY_KHZ));
     }
 
     @Override
@@ -67,9 +67,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         context.setEngine(engine);
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {
-            statusPanel = new StatusPanel(
-                    this, context, applicationApi.getGUI(), context
-            );
+            statusPanel = new StatusPanel(this, context, applicationApi.getGUI());
         }
     }
 

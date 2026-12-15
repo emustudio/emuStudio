@@ -498,12 +498,37 @@ public class PackagedAutomationTest {
         Files.write(runDir.resolve("bank0.bin"), new byte[]{0x12});
         Files.write(runDir.resolve("bank1.bin"), new byte[]{0x34});
         normal("--computer-name", ALTAIR_Z80, "--input-file", "banks.asm", "--program-location", "0xc000",
-                "--set", "cpu.frequency_khz=3500",
                 "--set", "memory.banksCount=2", "--set", "memory.commonBoundary=0xc000",
                 "--set", file("memory.imageName0", "bank0.bin"), "--set", "memory.imageAddress0=0x9000",
                 "--set", file("memory.imageName1", "bank1.bin"), "--set", "memory.imageAddress1=0x9000",
                 "--set", "memory.imageBank1=1", "--set", file("device:adm3A-terminal.outputFileName", "bank.out"));
         assertArrayEquals(new byte[]{0x12, 0x34}, read("bank.out"));
+    }
+
+    @Test
+    public void simhGuestCanSetAndReadTheCpuClock() throws Exception {
+        writeSource("clock.asm", String.join("\n",
+                "org 0c000h",
+                "ld a,32",
+                "out (0feh),a",
+                "ld a,80h",
+                "out (0feh),a",
+                "ld a,0ch",
+                "out (0feh),a",
+                "xor a",
+                "out (0feh),a",
+                "out (0feh),a",
+                "ld a,31",
+                "out (0feh),a",
+                "ld b,4",
+                "next_byte: in a,(0feh)",
+                "out (11h),a",
+                "djnz next_byte",
+                "halt",
+                ""));
+        normal("--computer-name", ALTAIR_Z80, "--input-file", "clock.asm", "--program-location", "0xc000",
+                "--set", file("device:adm3A-terminal.outputFileName", "clock.out"));
+        assertArrayEquals(new byte[]{(byte) 0x80, 0x0c, 0, 0}, read("clock.out"));
     }
 
     private void ram() throws Exception {
@@ -653,9 +678,18 @@ public class PackagedAutomationTest {
         Path firmware = Files.write(runDir.resolve("paging.rom"), rom);
         Path source = Files.writeString(runDir.resolve("page.asm"), "org 0c000h\ndb 0a5h,05ah\n");
 
-        int exitCode = runPackagedProbe(PackagedSpectrumLoadProbe.class, firmware, source);
+        Path stockConfig = installation.resolve("config/ZxSpectrum128K.toml");
+        Path customConfig = Files.writeString(runDir.resolve("Spectrum128K.toml"),
+                Files.readString(stockConfig).replace("frequency_khz = 3547", "frequency_khz = 3600"));
+        int exitCode = runPackagedProbe(PackagedSpectrumLoadProbe.class, firmware, source, customConfig);
 
         assertEquals(console(), 0, exitCode);
+    }
+
+    @Test
+    public void cpuFrequencyRequiresAComputerConfigurationFile() throws Exception {
+        fails("Set CPU frequency in the computer configuration file", "--computer-name", SPECTRUM_128,
+                "--set", "cpu.frequency_khz=3600");
     }
 
     @Test

@@ -342,7 +342,7 @@ public class ZxSpectrumBusImplTest {
     }
 
     @Test
-    public void testBusExposesConfiguredCpuFrequency() {
+    public void testBusExposesReadOnlyCpuFrequency() {
         TestEnvironment env = new TestEnvironment();
 
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
@@ -367,6 +367,7 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
 
+        assertThrows(UnsupportedOperationException.class, () -> bus.setCPUFrequency(4000));
         assertEquals(TEST_CPU_FREQUENCY_KHZ, bus.getCPUFrequency());
 
         verify(env.cpu, env.memory);

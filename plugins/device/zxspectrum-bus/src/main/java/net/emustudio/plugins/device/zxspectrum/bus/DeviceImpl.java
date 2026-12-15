@@ -68,9 +68,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             throw new PluginInitializationException(profile.displayName + " needs at least "
                     + requiredRam + " bytes of backing RAM.");
         }
-        if (profile != ModelProfile.DEFAULT) {
-            cpu.setCPUFrequency(profile.cpuFrequencyKhz);
-        }
         bus.initialize(cpu, memory, rom);
     }
 

@@ -138,18 +138,13 @@ public class PseudoContextTest {
 
     @Test
     public void testSetCPUClockFrequencyCommand() {
-        int frequency = 4000;
+        cpu.setCPUFrequency(4000);
+        replay(cpu);
 
-        cpu.setCPUFrequency(frequency);
-        expectLastCall();
-        replay(cpu, memory);
-
-        context.writeData(0xFE, (Commands.setCPUClockFrequency.ordinal()) & 0xFF);
-        context.writeData(0xFE, ((frequency & 0xFF)) & 0xFF);
-        context.writeData(0xFE, (((frequency >> 8) & 0xFF)) & 0xFF);
-        context.writeData(0xFE, (((frequency >> 16) & 0xFF)) & 0xFF);
-        context.writeData(0xFE, (((frequency >> 24) & 0xFF)) & 0xFF);
-
+        context.writeData(0xFE, Commands.setCPUClockFrequency.ordinal());
+        for (int value : new int[]{0xa0, 0x0f, 0, 0}) {
+            context.writeData(0xFE, value);
+        }
         verify(cpu);
     }
 

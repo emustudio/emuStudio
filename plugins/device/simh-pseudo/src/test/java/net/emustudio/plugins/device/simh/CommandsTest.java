@@ -24,11 +24,12 @@ public class CommandsTest {
 
     @Test
     public void testAllCommandsHaveMappings() {
+        var commands = Commands.forDevice(frequency -> {});
         for (Commands cmd : Commands.values()) {
             if (cmd != Commands.unknownCmd) {
                 assertTrue(
                         "Command " + cmd.name() + " (ordinal=" + cmd.ordinal() + ") should have a mapping",
-                        Commands.COMMANDS_MAP.containsKey(cmd.ordinal())
+                        commands.containsKey(cmd.ordinal())
                 );
             }
         }
@@ -36,7 +37,7 @@ public class CommandsTest {
 
     @Test
     public void testUnknownCommandDoesNotHaveMapping() {
-        assertFalse(Commands.COMMANDS_MAP.containsKey(Commands.unknownCmd.ordinal()));
+        assertFalse(Commands.forDevice(frequency -> {}).containsKey(Commands.unknownCmd.ordinal()));
     }
 
     @Test

@@ -34,7 +34,6 @@ public enum ModelProfile {
 
     /** Model name used in device descriptions. */
     public final String displayName;
-    public final int cpuFrequencyKhz;
     public final int ramBanks;
     public final int romPages;
     public final Paging paging;
@@ -133,14 +132,13 @@ public enum ModelProfile {
     }
 
     private enum Timing {
-        PAL(3500, 64, 56, 224, 32, 14335, true),
-        NTSC(3528, 40, 32, 224, 32, 8959, true),
-        SPECTRUM_128(3547, 63, 56, 228, 36, 14361, true),
-        AMSTRAD(3547, 63, 56, 228, 32, 14364, false, 7, 6, 5, 4, 3, 2, 1, 0),
-        TIMEX(3500, 64, 56, 224, 32, 14320, false),
-        PENTAGON(3584, 80, 48, 224, 36, 17987, false, 0);
+        PAL(64, 56, 224, 32, 14335, true),
+        NTSC(40, 32, 224, 32, 8959, true),
+        SPECTRUM_128(63, 56, 228, 36, 14361, true),
+        AMSTRAD(63, 56, 228, 32, 14364, false, 7, 6, 5, 4, 3, 2, 1, 0),
+        TIMEX(64, 56, 224, 32, 14320, false),
+        PENTAGON(80, 48, 224, 36, 17987, false, 0);
 
-        private final int cpuFrequencyKhz;
         private final int preScreenLines;
         private final int postScreenLines;
         private final int lineTstates;
@@ -149,9 +147,8 @@ public enum ModelProfile {
         private final boolean floatingBus;
         private final int[] contentionDelays;
 
-        Timing(int cpuFrequencyKhz, int preScreenLines, int postScreenLines, int lineTstates,
+        Timing(int preScreenLines, int postScreenLines, int lineTstates,
                int interruptTstates, int firstContendedTstate, boolean floatingBus, int... contention) {
-            this.cpuFrequencyKhz = cpuFrequencyKhz;
             this.preScreenLines = preScreenLines;
             this.postScreenLines = postScreenLines;
             this.lineTstates = lineTstates;
@@ -172,7 +169,6 @@ public enum ModelProfile {
     ModelProfile(String displayName, int ramBanks, int romPages, Paging paging, Timing timing,
                  Ear ear, Joystick joystick) {
         this.displayName = displayName;
-        this.cpuFrequencyKhz = timing.cpuFrequencyKhz;
         this.ramBanks = ramBanks;
         this.romPages = romPages;
         this.paging = paging;

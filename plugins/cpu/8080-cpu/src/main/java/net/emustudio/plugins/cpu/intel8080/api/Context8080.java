@@ -44,11 +44,15 @@ public interface Context8080 extends CPUContext {
     }
 
     /**
-     * Set CPU frequency in kHZ
+     * Sets the target clock in kHz for the next run.
      *
-     * @param freq new frequency in kHZ
+     * @param frequency positive frequency in kHz
+     * @throws IllegalArgumentException if the frequency is zero or negative
+     * @throws UnsupportedOperationException if this context exposes a read-only clock
      */
-    void setCPUFrequency(int freq);
+    default void setCPUFrequency(int frequency) {
+        throw new UnsupportedOperationException("This context does not control the CPU clock");
+    }
 
     /** Signals displayed on an Intel 8080 front panel. */
     enum Signal {

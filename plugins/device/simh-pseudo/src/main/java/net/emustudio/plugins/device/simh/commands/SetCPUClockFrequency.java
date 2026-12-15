@@ -2,44 +2,30 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
-public class SetCPUClockFrequency implements Command {
-    public final static SetCPUClockFrequency INS = new SetCPUClockFrequency();
+import java.util.function.IntConsumer;
 
-    private int newClockFrequency;
-    private int setClockFrequencyPos = 0; // determines state for sending the clock frequency
+public final class SetCPUClockFrequency implements Command {
+    private final IntConsumer setCpuFrequency;
+    private int frequency;
+    private int bytesRead;
 
-    @Override
-    public void reset(Control control) {
-        setClockFrequencyPos = 0;
+    public SetCPUClockFrequency(IntConsumer setCpuFrequency) {
+        this.setCpuFrequency = setCpuFrequency;
     }
 
     @Override
     public void write(byte data, Control control) {
-        switch (setClockFrequencyPos) {
-            case 0:
-                newClockFrequency = data & 0xFF;
-                setClockFrequencyPos = 1;
-                break;
-            case 1:
-                newClockFrequency |= (data & 0xFF) << 8;
-                setClockFrequencyPos = 2;
-                break;
-            case 2:
-                newClockFrequency |= (data & 0xFF) << 16;
-                setClockFrequencyPos = 3;
-                break;
-            case 3:
-                newClockFrequency |= (data & 0xFF) << 24;
-                control.getCpu().setCPUFrequency(newClockFrequency);
-                setClockFrequencyPos = 0;
-                control.clearCommand();
-                break;
+        frequency |= (data & 0xFF) << (Byte.SIZE * bytesRead);
+        if (++bytesRead == Integer.BYTES) {
+            control.clearCommand();
+            setCpuFrequency.accept(frequency);
         }
     }
 
     @Override
     public void start(Control control) {
-        setClockFrequencyPos = 0;
+        frequency = 0;
+        bytesRead = 0;
         control.clearReadCommand();
     }
 }

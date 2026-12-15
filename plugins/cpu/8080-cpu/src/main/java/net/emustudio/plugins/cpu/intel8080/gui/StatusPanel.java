@@ -19,14 +19,12 @@ import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED_BIG_BOLD;
 
 public class StatusPanel extends JPanel {
     private final GUI gui;
-    private final CpuImpl cpu;
     private final EmulatorEngine engine;
-    private final Context8080 context;
     private final FlagsModel flagModel;
 
+    private final JLabel lblTargetFrequency;
     private final JLabel lblFrequency = new JLabel("0,0 kHz");
     private final JLabel lblRun = new JLabel(RunState.STATE_STOPPED_NORMAL.toString());
-    private final JSpinner spnFrequency = new JSpinner();
     private final JTable tblFlags = new JTable();
     private final JTextField txtFlags = regField("00");
     private final JTextField txtRegA = regField("00");
@@ -47,27 +45,14 @@ public class StatusPanel extends JPanel {
     public StatusPanel(CpuImpl cpu, Context8080 context, GUI gui, CPUContext execution) {
         this.gui = gui;
         this.cpuContext = execution;
-        this.cpu = cpu;
-        this.context = context;
+        this.clockContext = context;
         this.engine = cpu.getEngine();
         this.flagModel = new FlagsModel(engine);
+        this.lblTargetFrequency = gui.labelBold(context.getCPUFrequency() + " kHz");
 
         initComponents();
         tblFlags.setModel(flagModel);
-
-        setupListeners();
-    }
-
-    private void setupListeners() {
         observeCPU(new PanelUpdater());
-        spnFrequency.addChangeListener(e -> {
-            int i = (Integer) spnFrequency.getModel().getValue();
-            try {
-                context.setCPUFrequency(i);
-            } catch (IndexOutOfBoundsException ex) {
-                spnFrequency.getModel().setValue(context.getCPUFrequency());
-            }
-        });
     }
 
     public void updateGUI() {
@@ -98,7 +83,6 @@ public class StatusPanel extends JPanel {
             txtFlags.setText(formatHex(flags, 2));
             flagModel.update(flags);
             lblRun.setText(state.toString());
-            spnFrequency.setEnabled(state != RunState.STATE_RUNNING);
         });
     }
 
@@ -143,21 +127,15 @@ public class StatusPanel extends JPanel {
         paneRegisters.add(tblFlags, "span, growx");
 
         // Run control panel
-        SpinnerNumberModel spFrequencyModel = new SpinnerNumberModel();
-        spFrequencyModel.setValue(context.getCPUFrequency());
-        spFrequencyModel.setStepSize(100);
-        spnFrequency.setModel(spFrequencyModel);
-
         lblRun.setFont(FONT_MONOSPACED_BIG_BOLD);
         lblRun.setForeground(CPU_RUN_STATE_COLOR);
         lblFrequency.setFont(lblFrequency.getFont().deriveFont(lblFrequency.getFont().getStyle() | Font.BOLD));
 
-        JPanel panelRun = gui.section("Run control", "insets dialog", "[]6[grow]6[]", "[][][][]");
+        JPanel panelRun = gui.section("Run control", "insets dialog", "[]6[grow]", "[][][][]");
         panelRun.add(lblRun, "span, wrap");
         panelRun.add(new JSeparator(), "span, growx, h 2!, wrap");
         panelRun.add(gui.label("CPU frequency:"));
-        panelRun.add(spnFrequency, "growx");
-        panelRun.add(gui.labelBold("kHz"), "wrap");
+        panelRun.add(lblTargetFrequency, "wrap");
         panelRun.add(gui.label("Runtime frequency:"));
         panelRun.add(lblFrequency, "span, wrap");
 
@@ -193,6 +171,7 @@ public class StatusPanel extends JPanel {
     private final Timer frequencyRefresh = new Timer(1000, event -> updateFrequency());
 
     private void updateFrequency() {
+        lblTargetFrequency.setText(clockContext.getCPUFrequency() + " kHz");
         float frequencyKhz = cpuContext.getCpuFrequencyKhz();
         lblFrequency.setText(Float.isNaN(frequencyKhz) ? "N/A" : String.format("%.2f kHz", frequencyKhz));
     }
@@ -200,6 +179,7 @@ public class StatusPanel extends JPanel {
     private CPUContext.CPUListener cpuListener;
     private boolean listening;
     private final CPUContext cpuContext;
+    private final Context8080 clockContext;
 
     private void observeCPU(CPUContext.CPUListener listener) {
         cpuListener = listener;

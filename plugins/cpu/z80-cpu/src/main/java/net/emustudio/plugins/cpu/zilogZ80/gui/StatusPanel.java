@@ -19,7 +19,6 @@ import static net.emustudio.emulib.ui.Constants.*;
 public class StatusPanel extends JPanel {
     private final GUI gui;
     private final CpuImpl cpu;
-    private final Context8080 context;
     private final FlagsModel flagModel1;
     private final FlagsModel flagModel2;
 
@@ -65,33 +64,24 @@ public class StatusPanel extends JPanel {
     private final JLabel lblRunState = new JLabel("BREAKPOINT");
     private final JLabel lblFrequency = new JLabel("0.00 kHz");
     private final JSpinner spnFrequency;
+    private boolean updatingFrequency;
 
-    public StatusPanel(CpuImpl cpu, Context8080 context, GUI gui, CPUContext execution) {
+    public StatusPanel(CpuImpl cpu, Context8080 context, GUI gui) {
         this.gui = gui;
-        this.cpuContext = execution;
+        this.cpuContext = context;
         this.cpu = cpu;
-        this.context = context;
         this.flagModel1 = new FlagsModel(0, cpu.getEngine());
         this.flagModel2 = new FlagsModel(1, cpu.getEngine());
         this.spnFrequency = new JSpinner(new SpinnerNumberModel(context.getCPUFrequency(), 1, null, 100));
-
+        spnFrequency.addChangeListener(event -> {
+            if (!updatingFrequency && cpuContext.getRunState() != CPU.RunState.STATE_RUNNING) {
+                cpuContext.setCPUFrequency((int) spnFrequency.getValue());
+            }
+        });
         initComponents();
         tblFlags1.setModel(flagModel1);
         tblFlags2.setModel(flagModel2);
-
-        setupListeners();
-    }
-
-    private void setupListeners() {
         observeCPU(new PanelUpdater());
-        spnFrequency.addChangeListener(e -> {
-            int i = (Integer) spnFrequency.getModel().getValue();
-            try {
-                context.setCPUFrequency(i);
-            } catch (IndexOutOfBoundsException ex) {
-                spnFrequency.getModel().setValue(context.getCPUFrequency());
-            }
-        });
     }
 
     private String wordHex(int upper, int lower) {
@@ -279,13 +269,19 @@ public class StatusPanel extends JPanel {
     private final Timer frequencyRefresh = new Timer(1000, event -> updateFrequency());
 
     private void updateFrequency() {
+        updatingFrequency = true;
+        try {
+            spnFrequency.setValue(cpuContext.getCPUFrequency());
+        } finally {
+            updatingFrequency = false;
+        }
         float frequencyKhz = cpuContext.getCpuFrequencyKhz();
         lblFrequency.setText(Float.isNaN(frequencyKhz) ? "N/A" : String.format("%.2f kHz", frequencyKhz));
     }
 
     private CPUContext.CPUListener cpuListener;
     private boolean listening;
-    private final CPUContext cpuContext;
+    private final Context8080 cpuContext;
 
     private void observeCPU(CPUContext.CPUListener listener) {
         cpuListener = listener;

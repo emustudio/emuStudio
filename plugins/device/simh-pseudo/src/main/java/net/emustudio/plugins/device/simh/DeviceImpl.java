@@ -28,7 +28,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     public void initialize() throws PluginInitializationException {
         ContextPool contextPool = applicationApi.getContextPool();
 
-        cpu = contextPool.get(pluginID, Context8080.class);
+        Context8080 cpu = contextPool.get(pluginID, Context8080.class);
         ByteMemoryContext mem = contextPool.get(pluginID, ByteMemoryContext.class);
         PaperTapeContext paperTape = contextPool.get(pluginID, PaperTapeContext.class);
 
@@ -42,6 +42,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                     "SIMH device cannot be attached to CPU (maybe there is a hardware conflict?)"
             );
         }
+        this.cpu = cpu;
         reset();
     }
 
