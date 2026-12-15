@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
-import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.io.audio.AudioSink;
 
 import java.nio.ByteBuffer;
@@ -19,11 +19,11 @@ import java.util.function.IntSupplier;
  * generator, and the 16 visible PSG registers. Register writes are timed from CPU T-states via
  * {@link CPUContext.PassedCyclesListener}, then resampled into host PCM audio at a fixed rate.
  */
-public class Ay38910Chip implements DecodedPortContext, CPUContext.PassedCyclesListener, AutoCloseable {
+public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener, AutoCloseable {
     @Override public Class<Integer> getReadType() { return Integer.class; }
     @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public boolean acceptsRead(int port) { return portWiring.readsRegister(port); }
-    @Override public boolean acceptsWrite(int port) { return portWiring.acceptsWrite(port); }
+    @Override public boolean canRead(int port) { return portWiring.readsRegister(port); }
+    @Override public boolean canWrite(int port) { return portWiring.canWrite(port); }
 
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
@@ -121,7 +121,7 @@ public class Ay38910Chip implements DecodedPortContext, CPUContext.PassedCyclesL
             selectedRegister = data & 0x0F;
             return;
         }
-        if (!portWiring.acceptsWrite(portAddress)) {
+        if (!portWiring.canWrite(portAddress)) {
             return;
         }
 

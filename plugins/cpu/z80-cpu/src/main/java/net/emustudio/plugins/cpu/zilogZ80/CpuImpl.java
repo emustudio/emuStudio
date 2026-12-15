@@ -9,12 +9,10 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
-import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import net.emustudio.plugins.cpu.zilogZ80.gui.StatusPanel;
 
@@ -54,16 +52,8 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     public void initialize() throws PluginInitializationException {
         var pool = applicationApi.getContextPool();
         MemoryContext<Byte> memory = pool.getMemory(pluginID, Byte.class);
-        OpcodeMemory opcodeMemory;
-        try {
-            OpcodeMemory connected = pool.get(pluginID, OpcodeMemory.class);
-            opcodeMemory = connected == memory ? connected : null;
-        } catch (ContextNotFoundException absent) {
-            // Ordinary memory also supplies opcodes.
-            opcodeMemory = null;
-        }
         disassembler = new DecoderImpl(MachineDebugging.inspectionMemory(memory));
-        engine = new EmulatorEngine(memory, context, opcodeMemory);
+        engine = new EmulatorEngine(memory, context);
         context.setEngine(engine);
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {

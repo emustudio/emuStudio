@@ -64,7 +64,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
                 if (!wiring.decodesLowPort(port)) {
                     continue;
                 }
-                if (!cpu.attachDecodedDevice(port, chip)) {
+                if (!cpu.attachDevice(port, chip)) {
                     throw new PluginInitializationException(
                             String.format("AY-3-8910 cannot be attached to CPU port 0x%02X.", port));
                 }

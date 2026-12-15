@@ -160,7 +160,7 @@ public final class AyPortWiring {
         return matches(port, selectPort, mask);
     }
 
-    boolean acceptsWrite(int port) {
+    boolean canWrite(int port) {
         return matchesWrite(port, mask);
     }
 

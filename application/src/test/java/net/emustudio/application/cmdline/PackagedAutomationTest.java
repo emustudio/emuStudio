@@ -650,8 +650,21 @@ public class PackagedAutomationTest {
 
     private void spectrumBoot(String model, int romPages, boolean beta128) throws Exception {
         byte[] rom = new byte[16384];
-        byte[] program = {(byte) 0xf3, 0x3e, 0x52, 0x32, 0, 0x40, 0x76}; // DI, LD A,52h, LD (4000h),A, HALT
-        System.arraycopy(program, 0, rom, 0, program.length);
+        byte[] screenProbe = {(byte) 0xf3, 0x3e, 0x52, 0x32, 0, 0x40, 0x76}; // DI, LD A,52h, LD (4000h),A, HALT
+        if (beta128) {
+            byte[] boot = {
+                    (byte) 0xf3, 0x01, (byte) 0xfd, 0x7f, 0x3e, 0x10, (byte) 0xed, 0x79, // Select BASIC ROM
+                    0x3a, 0, 0x3d, 0x32, 1, 0x40, // Copy the ordinary data read at 3D00h to the screen
+                    (byte) 0xc3, 0, 0x3d // Fetch from 3D00h and enter TR-DOS
+            };
+            System.arraycopy(boot, 0, rom, 0, boot.length);
+            rom[0x3d00] = 0x76; // HALT if the ROM switch is missed
+            byte[] trDosRom = new byte[rom.length];
+            System.arraycopy(screenProbe, 0, trDosRom, 0x3d00, screenProbe.length);
+            Files.write(runDir.resolve("trdos.rom"), trDosRom);
+        } else {
+            System.arraycopy(screenProbe, 0, rom, 0, screenProbe.length);
+        }
         Files.write(runDir.resolve("boot.rom"), rom);
         List<String> options = new ArrayList<>(List.of("--computer-name", model,
                     "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
@@ -659,10 +672,14 @@ public class PackagedAutomationTest {
             options.addAll(List.of("--set", file("device:zxspectrum-bus.rom" + page + "FileName", "boot.rom")));
         }
         if (beta128) {
-            options.addAll(List.of("--set", file("device:zxspectrum-beta128.romFileName", "boot.rom")));
+            options.addAll(List.of("--set", file("device:zxspectrum-beta128.romFileName", "trdos.rom")));
         }
         normal(options.toArray(new String[0]));
-        assertEquals(0x52, read("model.scr")[0]);
+        byte[] screen = read("model.scr");
+        assertEquals(0x52, screen[0]);
+        if (beta128) {
+            assertEquals(0x76, screen[1]);
+        }
     }
 
     @Test

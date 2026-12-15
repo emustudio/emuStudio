@@ -16,9 +16,6 @@ interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 cellType = "java.lang.Byte"
 
 [[provides]]
-interface = "net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory"
-
-[[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
 writeType = "java.lang.Byte"
 readType = "java.lang.Byte"

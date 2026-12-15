@@ -107,7 +107,7 @@ public class Ay38910ChipTest {
         AyPortWiring wiring = AyPortWiring.load(PluginSettings.UNAVAILABLE);
 
         assertTrue(wiring.readsRegister(0xC001));
-        assertTrue(wiring.acceptsWrite(0x8001));
+        assertTrue(wiring.canWrite(0x8001));
         assertFalse(wiring.readsRegister(0x8001));
         assertFalse(wiring.readsRegister(0x3FFD));
     }

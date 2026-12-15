@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.zxspectrum.bus;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -159,11 +158,14 @@ public class ZxSpectrumBusImplTest {
         paging.writeData(0x1FFD, 3);
         assertEquals(0x44, bus.peek(0).intValue());
         bus.write(0, (byte) 0x45);
+        assertFalse(bus.isPagingLocked());
         paging.writeData(0x7FFD, 0x20 | 4);
+        assertTrue(bus.isPagingLocked());
         paging.writeData(0x1FFD, 0);
         assertEquals(0x45, bus.peek(0).intValue());
         assertEquals(0xFE, paging.readData(0x0FFD).intValue());
         bus.reset();
+        assertFalse(bus.isPagingLocked());
         assertEquals(0x10, bus.peek(0).intValue());
         verify(env.cpu, env.memory);
     }
@@ -202,16 +204,21 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DecodedPortContext ay = createMock(DecodedPortContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
+        int unclaimedPort = 0x8000;
+        expect(ula.canRead(sharedPort)).andReturn(true);
+        expect(ula.canRead(ulaOnlyPort)).andReturn(true);
+        expect(ula.canRead(unclaimedPort)).andReturn(false);
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         expect(ula.readData(ulaOnlyPort)).andReturn(0xBE);
         expect(ay.readData(sharedPort)).andReturn(0xE5);
-        expect(ay.acceptsRead(sharedPort)).andReturn(true);
-        expect(ay.acceptsRead(ulaOnlyPort)).andReturn(false);
+        expect(ay.canRead(sharedPort)).andReturn(true);
+        expect(ay.canRead(ulaOnlyPort)).andReturn(false);
+        expect(ay.canRead(unclaimedPort)).andReturn(false);
         replay(ula, ay);
-        bus.attachDecodedDevice(0, ay);
+        bus.attachDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
@@ -221,6 +228,7 @@ public class ZxSpectrumBusImplTest {
 
         assertEquals((byte) 0xA5, sharedRead);
         assertEquals((byte) 0xBE, ulaOnlyRead);
+        assertEquals(0xFF, dispatcher.readData(unclaimedPort).intValue());
         verify(ula, ay, env.cpu, env.memory);
     }
 
@@ -229,18 +237,20 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DecodedPortContext ay = createMock(DecodedPortContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
         int sharedValue = 0xF5;
         int ulaOnlyValue = 0x31;
+        expect(ula.canWrite(sharedPort)).andReturn(true);
+        expect(ula.canWrite(ulaOnlyPort)).andReturn(true);
         ula.writeData(sharedPort, sharedValue);
         ay.writeData(sharedPort, sharedValue);
         ula.writeData(ulaOnlyPort, ulaOnlyValue);
-        expect(ay.acceptsWrite(sharedPort)).andReturn(true);
-        expect(ay.acceptsWrite(ulaOnlyPort)).andReturn(false);
+        expect(ay.canWrite(sharedPort)).andReturn(true);
+        expect(ay.canWrite(ulaOnlyPort)).andReturn(false);
         replay(ula, ay);
-        bus.attachDecodedDevice(0, ay);
+        bus.attachDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
@@ -256,11 +266,12 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
-        DecodedPortContext ay = createMock(DecodedPortContext.class);
+        DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
+        expect(ula.canRead(sharedPort)).andReturn(true);
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         replay(ula, ay);
-        bus.attachDecodedDevice(0, ay);
+        bus.attachDevice(0, ay);
         bus.attachDevice(0, ula);
         bus.initialize(env.cpu, env.memory);
         DeviceContext<Integer, Integer> dispatcher = env.cpuPortDispatchers.get(0);
@@ -354,6 +365,8 @@ public class ZxSpectrumBusImplTest {
             return true;
         }).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
+        expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
         expectLastCall().once();
         expect(cpu.getCPUFrequency()).andReturn(TEST_CPU_FREQUENCY_KHZ).once();
 
@@ -657,6 +670,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.signalNonMaskableInterrupt();
         expectLastCall().once();
 
@@ -679,6 +694,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.signalInterrupt(aryEq(interruptData));
         expectLastCall().once();
 
@@ -699,6 +716,8 @@ public class ZxSpectrumBusImplTest {
         expectLastCall().once();
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
+        expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
         expectLastCall().once();
         cpu.clearInterrupt();
         expectLastCall().once();
@@ -850,18 +869,25 @@ public class ZxSpectrumBusImplTest {
         bus.attachDevice(0xFE, null);
     }
 
-    @Test(expected = RuntimeException.class)
-    public void testDuplicateDeferredAttachmentThrows() {
+    @Test
+    public void testAttachingTheSameDeviceTwiceDispatchesOnlyOnce() {
+        TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        DeviceContext<Integer, Integer> device1 = createDevice("Device1");
-        DeviceContext<Integer, Integer> device2 = createDevice("Device2");
+        DeviceContext<Integer, Integer> device = createMock(DeviceContext.class);
+        expect(device.canWrite(0x12FE)).andReturn(true);
+        device.writeData(0x12FE, 0x42);
+        replay(device);
 
-        bus.attachDevice(0xFE, device1);
-        bus.attachDevice(0xFE, device2); // Should throw
+        bus.attachDevice(0xFE, device);
+        bus.attachDevice(0x12FE, device);
+        bus.initialize(env.cpu, env.memory);
+        env.cpuPortDispatchers.get(0xFE).writeData(0x12FE, 0x42);
+
+        verify(device, env.cpu, env.memory);
     }
 
-    @Test(expected = RuntimeException.class)
-    public void testDuplicatePostInitAttachmentThrows() {
+    @Test
+    public void testDetachingThePortClearsAllDevicesInTheSlot() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         bus.initialize(env.cpu, env.memory);
@@ -870,7 +896,13 @@ public class ZxSpectrumBusImplTest {
         DeviceContext<Integer, Integer> device2 = createDevice("Device2");
 
         bus.attachDevice(0xFE, device1);
-        bus.attachDevice(0xFE, device2); // Should throw
+        bus.attachDevice(0xFE, device2);
+        assertEquals(0, env.cpuPortDispatchers.get(0xFE).readData(0x12FE).intValue());
+
+        bus.detachDevice(0x12FE);
+
+        assertEquals(0xFF, env.cpuPortDispatchers.get(0xFE).readData(0x12FE).intValue());
+        verify(env.cpu, env.memory);
     }
 
     @Test
@@ -972,6 +1004,8 @@ public class ZxSpectrumBusImplTest {
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
         expectLastCall().once(); // bus itself
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addPassedCyclesListener(listener);
         expectLastCall().once(); // our listener
 
@@ -994,6 +1028,8 @@ public class ZxSpectrumBusImplTest {
         expectLastCall().once();
         expect(cpu.attachDevice(anyInt(), anyObject(DeviceContext.class))).andReturn(true).times(256);
         cpu.addPassedCyclesListener(anyObject(CPUContext.PassedCyclesListener.class));
+        expectLastCall().once();
+        cpu.addM1FetchListener(anyObject());
         expectLastCall().once();
         cpu.removePassedCyclesListener(listener);
         expectLastCall().once();
@@ -1274,6 +1310,8 @@ public class ZxSpectrumBusImplTest {
             env.passedCyclesListeners.add((CPUContext.PassedCyclesListener) getCurrentArguments()[0]);
             return null;
         }).once();
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addCycles(anyLong());
         expectLastCall().andAnswer(() -> {
             long cycles = (Long) getCurrentArguments()[0];
@@ -1333,6 +1371,8 @@ public class ZxSpectrumBusImplTest {
             env.passedCyclesListeners.add((CPUContext.PassedCyclesListener) getCurrentArguments()[0]);
             return null;
         }).times(expectedListenerCalls);
+        cpu.addM1FetchListener(anyObject());
+        expectLastCall().once();
         cpu.addCycles(anyLong());
         expectLastCall().andAnswer(() -> {
             long cycles = (Long) getCurrentArguments()[0];

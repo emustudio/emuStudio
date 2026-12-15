@@ -4,8 +4,16 @@ package net.emustudio.plugins.cpu.zilogZ80.api;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
+import java.util.function.IntConsumer;
+
 @SuppressWarnings("unused")
 public interface ContextZ80 extends Context8080 {
+
+    /** Registers a listener called synchronously with the address before an M1 memory fetch. */
+    void addM1FetchListener(IntConsumer listener);
+
+    /** Removes a previously registered M1 fetch listener. */
+    void removeM1FetchListener(IntConsumer listener);
 
     /**
      * Signals a non-maskable interrupt.

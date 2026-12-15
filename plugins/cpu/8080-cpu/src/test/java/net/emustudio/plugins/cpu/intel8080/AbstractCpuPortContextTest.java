@@ -20,7 +20,11 @@ public class AbstractCpuPortContextTest {
         DeviceContext<Integer, Integer> contender = mock(DeviceContext.class);
         expect(owner.getName()).andStubReturn("first device");
         expect(contender.getName()).andStubReturn("second device");
+        expect(owner.canRead(0xAB80)).andReturn(true);
+        expect(owner.canRead(0xCD80)).andReturn(false);
         expect(owner.readData(0xAB80)).andReturn(0xFE);
+        expect(owner.canWrite(0xCD80)).andReturn(true);
+        expect(owner.canWrite(0xAB80)).andReturn(false);
         owner.writeData(0xCD80, 0xFF);
         replay(owner, contender);
 
@@ -30,7 +34,9 @@ public class AbstractCpuPortContextTest {
                 AbstractCpuPortContext.portConflictMessage("8080", 0x80, contender, owner));
         cpu.detachDevice(0x80, contender);
         assertEquals((byte) 0xFE, cpu.readIO(0xAB80));
+        assertEquals((byte) 0xFF, cpu.readIO(0xCD80));
         cpu.writeIO(0xCD80, (byte) 0xFF);
+        cpu.writeIO(0xAB80, (byte) 0xFF);
         cpu.detachDevice(0x80, owner);
         assertEquals((byte) 0xFF, cpu.readIO(0xAB80));
         cpu.writeIO(0xCD80, (byte) 0xFF);
