@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.simh;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.Before;
 import org.junit.Test;
@@ -139,16 +138,14 @@ public class PseudoContextTest {
 
     @Test
     public void testSetCPUClockFrequencyCommand() {
-        CpuClockControl clock = createMock(CpuClockControl.class);
-        context.setCpuClockControl(clock);
-        clock.setCPUFrequency(4000);
-        replay(clock);
+        cpu.setCPUFrequency(4000);
+        replay(cpu);
 
         context.writeData(0xFE, Commands.setCPUClockFrequency.ordinal());
         for (int value : new int[]{0xa0, 0x0f, 0, 0}) {
             context.writeData(0xFE, value);
         }
-        verify(clock);
+        verify(cpu);
     }
 
     @Test

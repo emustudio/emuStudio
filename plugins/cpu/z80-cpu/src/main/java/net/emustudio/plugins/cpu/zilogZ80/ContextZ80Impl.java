@@ -51,7 +51,8 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
         setCPUFrequency(frequency);
     }
 
-    void setCPUFrequency(int frequency) {
+    @Override
+    public void setCPUFrequency(int frequency) {
         if (frequency <= 0) {
             throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
         }

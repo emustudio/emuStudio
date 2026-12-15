@@ -10,9 +10,6 @@ documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/z80-
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 
 [[provides]]
-interface = "net.emustudio.plugins.cpu.intel8080.api.CpuClockControl"
-
-[[provides]]
 interface = "net.emustudio.emulib.plugin.cpu.CPUContext"
 
 [[provides]]

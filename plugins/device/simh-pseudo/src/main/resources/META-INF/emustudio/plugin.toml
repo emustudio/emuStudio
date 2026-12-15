@@ -13,9 +13,6 @@ provides = []
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 
 [[requires]]
-interface = "net.emustudio.plugins.cpu.intel8080.api.CpuClockControl"
-
-[[requires]]
 interface = "net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext"
 
 [[requires]]

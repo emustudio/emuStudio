@@ -13,7 +13,6 @@ import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.cpu.zilogZ80.api.OpcodeMemory;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
@@ -35,7 +34,6 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         applicationApi.getContextPool().register(pluginID, context, Context8080.class);
         applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
         applicationApi.getContextPool().register(pluginID, context, ContextZ80.class);
-        applicationApi.getContextPool().register(pluginID, (CpuClockControl) context::setCPUFrequency, CpuClockControl.class);
     }
 
     @Override
@@ -69,9 +67,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
         context.setEngine(engine);
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {
-            statusPanel = new StatusPanel(
-                    this, context, context::setCPUFrequency, applicationApi.getGUI()
-            );
+            statusPanel = new StatusPanel(this, context, applicationApi.getGUI());
         }
     }
 

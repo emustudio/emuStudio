@@ -7,7 +7,6 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.cpu.zilogZ80.CpuImpl;
 import net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine;
 
@@ -67,7 +66,7 @@ public class StatusPanel extends JPanel {
     private final JSpinner spnFrequency;
     private boolean updatingFrequency;
 
-    public StatusPanel(CpuImpl cpu, Context8080 context, CpuClockControl clock, GUI gui) {
+    public StatusPanel(CpuImpl cpu, Context8080 context, GUI gui) {
         this.gui = gui;
         this.cpuContext = context;
         this.cpu = cpu;
@@ -76,7 +75,7 @@ public class StatusPanel extends JPanel {
         this.spnFrequency = new JSpinner(new SpinnerNumberModel(context.getCPUFrequency(), 1, null, 100));
         spnFrequency.addChangeListener(event -> {
             if (!updatingFrequency && cpuContext.getRunState() != CPU.RunState.STATE_RUNNING) {
-                clock.setCPUFrequency((int) spnFrequency.getValue());
+                cpuContext.setCPUFrequency((int) spnFrequency.getValue());
             }
         });
         initComponents();

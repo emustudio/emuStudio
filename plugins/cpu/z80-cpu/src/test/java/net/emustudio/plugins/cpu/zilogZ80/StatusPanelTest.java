@@ -37,7 +37,7 @@ public class StatusPanelTest {
             expect(gui.labelBold(anyString())).andAnswer(JLabel::new).anyTimes();
             replay(gui);
 
-            new StatusPanel(cpu, context, context::setCPUFrequency, gui);
+            new StatusPanel(cpu, context, gui);
             JSpinner frequency = Arrays.stream(runPanel.getComponents())
                     .filter(JSpinner.class::isInstance)
                     .map(JSpinner.class::cast)

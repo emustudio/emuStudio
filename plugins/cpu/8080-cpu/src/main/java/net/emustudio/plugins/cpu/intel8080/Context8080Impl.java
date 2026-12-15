@@ -36,7 +36,8 @@ public class Context8080Impl extends AbstractCpuPortContext {
         setCPUFrequency(frequency);
     }
 
-    final void setCPUFrequency(int frequency) {
+    @Override
+    public final void setCPUFrequency(int frequency) {
         if (frequency <= 0) {
             throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
         }

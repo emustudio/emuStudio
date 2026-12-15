@@ -4,7 +4,6 @@ package net.emustudio.plugins.device.simh;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.intel8080.api.CpuClockControl;
 import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -53,12 +52,11 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
 
     private ByteMemoryContext memory;
     private Context8080 cpu;
-    private CpuClockControl cpuClockControl;
     private PaperTapeContext paperTape;
 
     private Commands lastReadCommand = unknownCmd;
     private Commands lastWriteCommand = unknownCmd;
-    private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpuClockControl.setCPUFrequency(frequency));
+    private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpu.setCPUFrequency(frequency));
 
 
     @Override
@@ -93,10 +91,6 @@ class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control 
 
     void setCpu(Context8080 cpu) {
         this.cpu = cpu;
-    }
-
-    void setCpuClockControl(CpuClockControl cpuClockControl) {
-        this.cpuClockControl = cpuClockControl;
     }
 
     @Override
