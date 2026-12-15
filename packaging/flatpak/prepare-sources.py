@@ -2,12 +2,14 @@
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
@@ -85,15 +87,23 @@ def source_entries(log_text):
 def refresh_dependencies():
     siblings = sibling_root()
     with tempfile.TemporaryDirectory(prefix="emustudio-flatpak-gradle-") as temporary:
-        gradle_home = Path(temporary) / "gradle-home"
-        log_path = Path(temporary) / "resolution.log"
+        build_root = Path(temporary)
+        for name, commit in SIBLING_COMMITS.items():
+            archive = subprocess.run(
+                ["git", "archive", commit], cwd=siblings / name, check=True, stdout=subprocess.PIPE,
+            )
+            with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as source:
+                source.extractall(build_root / name, filter="data")
+
+        log_path = build_root / "resolution.log"
         env = os.environ.copy()
-        env["GRADLE_USER_HOME"] = str(gradle_home)
+        env["GRADLE_USER_HOME"] = str(build_root / "gradle-home")
         command = [
             str(REPO_ROOT / "gradlew"), "--no-daemon", "--refresh-dependencies", "--info",
-            f"-PemuLibPath={siblings / 'emuLib'}",
-            f"-PedigenPath={siblings / 'edigen'}",
-            f"-PedigenPluginPath={siblings / 'edigen-gradle-plugin'}",
+            f"-Dmaven.repo.local={build_root / 'maven-local'}",
+            f"-PemuLibPath={build_root / 'emuLib'}",
+            f"-PedigenPath={build_root / 'edigen'}",
+            f"-PedigenPluginPath={build_root / 'edigen-gradle-plugin'}",
             ":application:installDist",
         ]
         with log_path.open("w", encoding="utf-8") as log:
@@ -118,9 +128,8 @@ def tracked_files():
         if not raw_path:
             continue
         relative = Path(os.fsdecode(raw_path))
-        if relative.parts[:3] == ("application", "src", "main") and relative.parts[3:4] == ("files",):
-            if relative.parts[4:5] == ("tools",):
-                continue
+        if relative.parts[:5] == ("application", "src", "main", "files", "tools"):
+            continue
         if relative.parts[:2] == ("packaging", "flatpak") and relative.parts[2:3] == (".development-source",):
             continue
         source = REPO_ROOT / relative
