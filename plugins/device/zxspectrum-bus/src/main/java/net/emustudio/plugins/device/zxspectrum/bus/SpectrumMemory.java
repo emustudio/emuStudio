@@ -47,7 +47,7 @@ final class SpectrumMemory {
             paging = value << 8;
             return true;
         }
-        if ((paging & 0x20) != 0) {
+        if (isPagingLocked()) {
             return false;
         }
         if (profile.paging == AMSTRAD && (port & 0xF002) == 0x1000) {
@@ -61,8 +61,8 @@ final class SpectrumMemory {
         return false;
     }
 
-    boolean motorPortLocked(int port) {
-        return profile.paging == AMSTRAD && (port & 0xF002) == 0x1000 && (paging & 0x20) != 0;
+    boolean isPagingLocked() {
+        return (paging & 0x20) != 0;
     }
 
     private boolean is128KPagingPort(int port) {

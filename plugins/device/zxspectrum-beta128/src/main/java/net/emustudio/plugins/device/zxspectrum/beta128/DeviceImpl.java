@@ -53,7 +53,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         bus.setRomOverlay(rom);
         controller.setRom(rom);
         for (int port : PORTS) {
-            bus.attachDecodedDevice(port, controller);
+            bus.attachDevice(port, controller);
         }
         bus.addPassedCyclesListener(controller);
     }

@@ -61,14 +61,14 @@ public abstract class AbstractCpuPortContext extends AbstractCPUContext implemen
 
     public void writeIO(int portAddress, byte data) {
         DeviceContext<Integer, Integer> device = deviceAt(portAddress);
-        if (device != null) {
+        if (device != null && device.acceptsWrite(portAddress)) {
             device.writeData(portAddress, data & 0xFF);
         }
     }
 
     public byte readIO(int portAddress) {
         DeviceContext<Integer, Integer> device = deviceAt(portAddress);
-        return device == null ? NO_DATA : device.readData(portAddress).byteValue();
+        return device != null && device.acceptsRead(portAddress) ? device.readData(portAddress).byteValue() : NO_DATA;
     }
 
     public void detachAllDevices() {

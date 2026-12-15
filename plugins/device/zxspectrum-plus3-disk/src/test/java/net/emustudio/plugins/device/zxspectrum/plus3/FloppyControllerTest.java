@@ -21,7 +21,8 @@ public class FloppyControllerTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
-    private final FloppyController controller = new FloppyController();
+    private boolean pagingLocked;
+    private final FloppyController controller = new FloppyController(() -> pagingLocked);
 
     @Test
     public void readsStandardDiskBySectorIdInNonDmaMode() throws IOException {
@@ -122,14 +123,19 @@ public class FloppyControllerTest {
 
     @Test
     public void decodesFdcAndMotorAliasesWithoutClaimingOtherPorts() {
-        assertTrue(FloppyController.readsPort(0x2001));
-        assertTrue(FloppyController.readsPort(DATA));
-        assertTrue(FloppyController.writesPort(DATA));
-        assertTrue(FloppyController.writesPort(MOTOR));
-        assertFalse(FloppyController.writesPort(STATUS));
-        assertFalse(FloppyController.readsPort(MOTOR));
-        assertFalse(FloppyController.readsPort(0x2FFF));
-        assertFalse(FloppyController.writesPort(0x7FFD));
+        assertTrue(controller.acceptsRead(0x2001));
+        assertTrue(controller.acceptsRead(DATA));
+        assertTrue(controller.acceptsWrite(DATA));
+        assertTrue(controller.acceptsWrite(MOTOR));
+        assertFalse(controller.acceptsWrite(STATUS));
+        assertFalse(controller.acceptsRead(MOTOR));
+        assertFalse(controller.acceptsRead(0x2FFF));
+        assertFalse(controller.acceptsWrite(0x7FFD));
+
+        pagingLocked = true;
+        assertFalse(controller.acceptsWrite(MOTOR));
+        assertFalse(controller.acceptsWrite(0x1001));
+        assertTrue(controller.acceptsWrite(DATA));
     }
 
     private Path writeImage(byte[] bytes) throws IOException {

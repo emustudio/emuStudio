@@ -6,8 +6,8 @@ import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
 import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
-final class KempstonJoystick implements DecodedPortContext, KempstonInputContext {
+final class KempstonJoystick implements DeviceContext<Integer, Integer>, KempstonInputContext {
     static final int PORT = 0x1F;
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
 
@@ -139,7 +139,6 @@ final class KempstonJoystick implements DecodedPortContext, KempstonInputContext
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "Kempston joystick"; }
 
-    @Override public boolean acceptsRead(int port) { return true; }
     @Override public boolean acceptsWrite(int port) { return false; }
 
     void showBindings(Window parent) {

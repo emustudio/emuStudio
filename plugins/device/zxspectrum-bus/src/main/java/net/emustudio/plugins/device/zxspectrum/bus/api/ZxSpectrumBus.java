@@ -19,6 +19,13 @@ import java.util.Optional;
 public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
 
+    /** Reports whether paging writes are locked until reset. */
+    boolean isPagingLocked();
+
+    /** Adds a device to a low-byte I/O slot. Several devices can respond at the same address. */
+    @Override
+    boolean attachDevice(int port, DeviceContext<Integer, Integer> device);
+
     /** Reads the ULA's selected screen at the corresponding standard Spectrum address. */
     default byte readScreenMemory(int location) {
         return readMemoryNotContended(location);

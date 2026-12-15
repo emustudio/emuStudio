@@ -2,15 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.plus3;
 
-import net.emustudio.plugins.cpu.intel8080.api.DecodedPortContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Polled uPD765A interface for the Spectrum +3 internal drive. */
-final class FloppyController implements DecodedPortContext {
+final class FloppyController implements DeviceContext<Integer, Integer> {
     private static final int CYCLE_READY = 0x80;
     private static final int CONTROLLER_TO_CPU = 0x40;
     private static final int EXECUTION = 0x20;
@@ -25,6 +26,7 @@ final class FloppyController implements DecodedPortContext {
 
     private final int[] command = new int[9];
     private final Deque<Integer> result = new ArrayDeque<>();
+    private final BooleanSupplier pagingLocked;
     private int commandBytes;
     private DskImage image;
     private boolean motor;
@@ -35,25 +37,29 @@ final class FloppyController implements DecodedPortContext {
     private byte[] transfer;
     private int position;
 
-    static int decodedPort(int port) {
+    FloppyController(BooleanSupplier pagingLocked) {
+        this.pagingLocked = pagingLocked;
+    }
+
+    private static int decodedPort(int port) {
         return port & 0xF002;
     }
 
-    static boolean readsPort(int port) {
+    @Override
+    public boolean acceptsRead(int port) {
         int decoded = decodedPort(port);
         return decoded == 0x2000 || decoded == 0x3000;
     }
 
-    static boolean writesPort(int port) {
+    @Override
+    public boolean acceptsWrite(int port) {
         int decoded = decodedPort(port);
-        return decoded == 0x1000 || decoded == 0x3000;
+        return decoded == 0x3000 || (decoded == 0x1000 && !pagingLocked.getAsBoolean());
     }
 
     @Override public Class<Integer> getReadType() { return Integer.class; }
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "ZX Spectrum +3 disk controller"; }
-    @Override public boolean acceptsRead(int port) { return readsPort(port); }
-    @Override public boolean acceptsWrite(int port) { return writesPort(port); }
 
     @Override
     public synchronized Integer readData(int port) {

@@ -12,22 +12,14 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 public interface Context8080 extends CPUContext {
 
     /**
-     * Attach a device into the CPU.
+     * Attaches a device to a low-byte I/O port. The device receives the full port address
+     * when the CPU checks whether it accepts a read or a write.
      *
      * @param port   CPU port where the device should be attached
      * @param device the device
      * @return true on success, false otherwise
      */
     boolean attachDevice(int port, DeviceContext<Integer, Integer> device);
-
-    /**
-     * Attach a device whose full I/O address is decoded separately for reads and writes.
-     * A shared bus asks the context whether the device responds.
-     * A direct CPU connection attaches the device to its low-byte slot as usual.
-     */
-    default boolean attachDecodedDevice(int port, DecodedPortContext device) {
-        return attachDevice(port, device);
-    }
 
     /**
      * Detach a device from the CPU.
