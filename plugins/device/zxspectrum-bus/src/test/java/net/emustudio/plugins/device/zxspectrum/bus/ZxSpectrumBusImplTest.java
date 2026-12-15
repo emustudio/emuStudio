@@ -208,15 +208,15 @@ public class ZxSpectrumBusImplTest {
         int sharedPort = 0xC000;
         int ulaOnlyPort = 0x4000;
         int unclaimedPort = 0x8000;
-        expect(ula.acceptsRead(sharedPort)).andReturn(true);
-        expect(ula.acceptsRead(ulaOnlyPort)).andReturn(true);
-        expect(ula.acceptsRead(unclaimedPort)).andReturn(false);
+        expect(ula.canRead(sharedPort)).andReturn(true);
+        expect(ula.canRead(ulaOnlyPort)).andReturn(true);
+        expect(ula.canRead(unclaimedPort)).andReturn(false);
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         expect(ula.readData(ulaOnlyPort)).andReturn(0xBE);
         expect(ay.readData(sharedPort)).andReturn(0xE5);
-        expect(ay.acceptsRead(sharedPort)).andReturn(true);
-        expect(ay.acceptsRead(ulaOnlyPort)).andReturn(false);
-        expect(ay.acceptsRead(unclaimedPort)).andReturn(false);
+        expect(ay.canRead(sharedPort)).andReturn(true);
+        expect(ay.canRead(ulaOnlyPort)).andReturn(false);
+        expect(ay.canRead(unclaimedPort)).andReturn(false);
         replay(ula, ay);
         bus.attachDevice(0, ay);
         bus.attachDevice(0, ula);
@@ -242,13 +242,13 @@ public class ZxSpectrumBusImplTest {
         int ulaOnlyPort = 0x4000;
         int sharedValue = 0xF5;
         int ulaOnlyValue = 0x31;
-        expect(ula.acceptsWrite(sharedPort)).andReturn(true);
-        expect(ula.acceptsWrite(ulaOnlyPort)).andReturn(true);
+        expect(ula.canWrite(sharedPort)).andReturn(true);
+        expect(ula.canWrite(ulaOnlyPort)).andReturn(true);
         ula.writeData(sharedPort, sharedValue);
         ay.writeData(sharedPort, sharedValue);
         ula.writeData(ulaOnlyPort, ulaOnlyValue);
-        expect(ay.acceptsWrite(sharedPort)).andReturn(true);
-        expect(ay.acceptsWrite(ulaOnlyPort)).andReturn(false);
+        expect(ay.canWrite(sharedPort)).andReturn(true);
+        expect(ay.canWrite(ulaOnlyPort)).andReturn(false);
         replay(ula, ay);
         bus.attachDevice(0, ay);
         bus.attachDevice(0, ula);
@@ -268,7 +268,7 @@ public class ZxSpectrumBusImplTest {
         DeviceContext<Integer, Integer> ula = createMock(DeviceContext.class);
         DeviceContext<Integer, Integer> ay = createMock(DeviceContext.class);
         int sharedPort = 0xC000;
-        expect(ula.acceptsRead(sharedPort)).andReturn(true);
+        expect(ula.canRead(sharedPort)).andReturn(true);
         expect(ula.readData(sharedPort)).andReturn(0xBF);
         replay(ula, ay);
         bus.attachDevice(0, ay);
@@ -874,7 +874,7 @@ public class ZxSpectrumBusImplTest {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
         DeviceContext<Integer, Integer> device = createMock(DeviceContext.class);
-        expect(device.acceptsWrite(0x12FE)).andReturn(true);
+        expect(device.canWrite(0x12FE)).andReturn(true);
         device.writeData(0x12FE, 0x42);
         replay(device);
 

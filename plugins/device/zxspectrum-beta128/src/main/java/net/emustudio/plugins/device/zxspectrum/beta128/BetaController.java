@@ -21,8 +21,8 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
 
     void setRom(TrDosRom rom) { this.rom = rom; }
 
-    @Override public boolean acceptsRead(int port) { return rom != null && rom.isActive(); }
-    @Override public boolean acceptsWrite(int port) { return acceptsRead(port); }
+    @Override public boolean canRead(int port) { return rom != null && rom.isActive(); }
+    @Override public boolean canWrite(int port) { return canRead(port); }
 
     static final int STATUS_PORT = 0x1F;
     static final int TRACK_PORT = 0x3F;

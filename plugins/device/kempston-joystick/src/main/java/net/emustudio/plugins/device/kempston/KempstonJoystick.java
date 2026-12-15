@@ -139,7 +139,7 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
     @Override public Class<Integer> getWriteType() { return Integer.class; }
     @Override public String getName() { return "Kempston joystick"; }
 
-    @Override public boolean acceptsWrite(int port) { return false; }
+    @Override public boolean canWrite(int port) { return false; }
 
     void showBindings(Window parent) {
         if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {

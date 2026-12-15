@@ -20,11 +20,11 @@ public class AbstractCpuPortContextTest {
         DeviceContext<Integer, Integer> contender = mock(DeviceContext.class);
         expect(owner.getName()).andStubReturn("first device");
         expect(contender.getName()).andStubReturn("second device");
-        expect(owner.acceptsRead(0xAB80)).andReturn(true);
-        expect(owner.acceptsRead(0xCD80)).andReturn(false);
+        expect(owner.canRead(0xAB80)).andReturn(true);
+        expect(owner.canRead(0xCD80)).andReturn(false);
         expect(owner.readData(0xAB80)).andReturn(0xFE);
-        expect(owner.acceptsWrite(0xCD80)).andReturn(true);
-        expect(owner.acceptsWrite(0xAB80)).andReturn(false);
+        expect(owner.canWrite(0xCD80)).andReturn(true);
+        expect(owner.canWrite(0xAB80)).andReturn(false);
         owner.writeData(0xCD80, 0xFF);
         replay(owner, contender);
 

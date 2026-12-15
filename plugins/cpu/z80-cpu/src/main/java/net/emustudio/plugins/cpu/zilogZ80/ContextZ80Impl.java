@@ -118,12 +118,12 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
 
     byte readIO(int port) {
         DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
-        return device != null && device.acceptsRead(port) ? device.readData(port).byteValue() : (byte) 0xFF;
+        return device != null && device.canRead(port) ? device.readData(port).byteValue() : (byte) 0xFF;
     }
 
     void writeIO(int port, byte data) {
         DeviceContext<Integer, Integer> device = ports.get(port & 0xFF);
-        if (device != null && device.acceptsWrite(port)) device.writeData(port, data & 0xFF);
+        if (device != null && device.canWrite(port)) device.writeData(port, data & 0xFF);
     }
 
     synchronized void logStartupPorts() {

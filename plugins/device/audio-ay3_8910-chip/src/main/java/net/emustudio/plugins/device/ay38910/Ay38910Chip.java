@@ -22,8 +22,8 @@ import java.util.function.IntSupplier;
 public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener, AutoCloseable {
     @Override public Class<Integer> getReadType() { return Integer.class; }
     @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public boolean acceptsRead(int port) { return portWiring.readsRegister(port); }
-    @Override public boolean acceptsWrite(int port) { return portWiring.acceptsWrite(port); }
+    @Override public boolean canRead(int port) { return portWiring.readsRegister(port); }
+    @Override public boolean canWrite(int port) { return portWiring.canWrite(port); }
 
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
@@ -121,7 +121,7 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
             selectedRegister = data & 0x0F;
             return;
         }
-        if (!portWiring.acceptsWrite(portAddress)) {
+        if (!portWiring.canWrite(portAddress)) {
             return;
         }
 

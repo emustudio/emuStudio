@@ -46,13 +46,13 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     }
 
     @Override
-    public boolean acceptsRead(int port) {
+    public boolean canRead(int port) {
         int decoded = decodedPort(port);
         return decoded == 0x2000 || decoded == 0x3000;
     }
 
     @Override
-    public boolean acceptsWrite(int port) {
+    public boolean canWrite(int port) {
         int decoded = decodedPort(port);
         return decoded == 0x3000 || (decoded == 0x1000 && !pagingLocked.getAsBoolean());
     }

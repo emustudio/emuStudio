@@ -123,19 +123,19 @@ public class FloppyControllerTest {
 
     @Test
     public void decodesFdcAndMotorAliasesWithoutClaimingOtherPorts() {
-        assertTrue(controller.acceptsRead(0x2001));
-        assertTrue(controller.acceptsRead(DATA));
-        assertTrue(controller.acceptsWrite(DATA));
-        assertTrue(controller.acceptsWrite(MOTOR));
-        assertFalse(controller.acceptsWrite(STATUS));
-        assertFalse(controller.acceptsRead(MOTOR));
-        assertFalse(controller.acceptsRead(0x2FFF));
-        assertFalse(controller.acceptsWrite(0x7FFD));
+        assertTrue(controller.canRead(0x2001));
+        assertTrue(controller.canRead(DATA));
+        assertTrue(controller.canWrite(DATA));
+        assertTrue(controller.canWrite(MOTOR));
+        assertFalse(controller.canWrite(STATUS));
+        assertFalse(controller.canRead(MOTOR));
+        assertFalse(controller.canRead(0x2FFF));
+        assertFalse(controller.canWrite(0x7FFD));
 
         pagingLocked = true;
-        assertFalse(controller.acceptsWrite(MOTOR));
-        assertFalse(controller.acceptsWrite(0x1001));
-        assertTrue(controller.acceptsWrite(DATA));
+        assertFalse(controller.canWrite(MOTOR));
+        assertFalse(controller.canWrite(0x1001));
+        assertTrue(controller.canWrite(DATA));
     }
 
     private Path writeImage(byte[] bytes) throws IOException {

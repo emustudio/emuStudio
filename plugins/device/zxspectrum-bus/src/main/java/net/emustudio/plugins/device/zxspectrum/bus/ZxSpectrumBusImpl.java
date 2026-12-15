@@ -487,7 +487,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
             boolean driven = false;
             // On an overlapping read (for example, ULA and AY), a low bit from either device wins.
             for (DeviceContext<Integer, Integer> device : attachedDevices.getOrDefault(lowPort, List.of())) {
-                if (device.acceptsRead(portAddress)) {
+                if (device.canRead(portAddress)) {
                     data &= device.readData(portAddress);
                     driven = true;
                 }
@@ -502,7 +502,7 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
                 notifyMemoryContentChanged(-1);
             }
             for (DeviceContext<Integer, Integer> device : attachedDevices.getOrDefault(lowPort, List.of())) {
-                if (device.acceptsWrite(portAddress)) {
+                if (device.canWrite(portAddress)) {
                     device.writeData(portAddress, data);
                 }
             }
