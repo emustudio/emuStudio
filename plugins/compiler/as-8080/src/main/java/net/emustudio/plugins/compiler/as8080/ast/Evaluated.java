@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.ast;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.Relocation;
+import net.emustudio.plugins.compiler.as8080.output.Relocation;
 import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public class Evaluated extends Node {

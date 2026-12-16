@@ -3,8 +3,8 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
+import net.emustudio.plugins.compiler.asZ80.output.ProgramImage;
+import net.emustudio.plugins.compiler.asZ80.output.SaveRequest;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.DeferredSource;

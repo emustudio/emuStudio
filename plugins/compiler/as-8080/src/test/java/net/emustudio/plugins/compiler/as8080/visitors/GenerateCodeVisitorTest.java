@@ -3,7 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
+import net.emustudio.plugins.compiler.as8080.output.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;

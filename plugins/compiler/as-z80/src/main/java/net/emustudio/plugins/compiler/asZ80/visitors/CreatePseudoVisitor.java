@@ -4,7 +4,7 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
+import net.emustudio.plugins.compiler.asZ80.output.SaveRequest;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprString;

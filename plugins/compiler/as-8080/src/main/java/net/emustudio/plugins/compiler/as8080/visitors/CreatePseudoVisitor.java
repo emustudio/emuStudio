@@ -4,7 +4,7 @@ package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
+import net.emustudio.plugins.compiler.as8080.output.SaveRequest;
 import net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 import net.emustudio.plugins.compiler.as8080.As8080ParserBaseVisitor;
 import net.emustudio.plugins.compiler.as8080.ast.Node;

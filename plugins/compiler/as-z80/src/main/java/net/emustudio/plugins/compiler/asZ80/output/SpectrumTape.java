@@ -1,12 +1,12 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-package net.emustudio.plugins.compiler.asm;
+package net.emustudio.plugins.compiler.asZ80.output;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-import static net.emustudio.plugins.compiler.asm.TzxTiming.Field.*;
+import static net.emustudio.plugins.compiler.asZ80.output.TzxTiming.Field.*;
 
 final class SpectrumTape {
     private static final byte[] TZX_SIGNATURE = "ZXTape!\032".getBytes(StandardCharsets.US_ASCII);

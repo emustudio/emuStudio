@@ -13,7 +13,7 @@ import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.as8080.visitors.*;
-import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
+import net.emustudio.plugins.compiler.as8080.output.AssemblerCompiler;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.TokenStream;

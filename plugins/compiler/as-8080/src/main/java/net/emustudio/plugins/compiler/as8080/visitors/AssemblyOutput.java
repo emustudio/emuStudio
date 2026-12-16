@@ -4,7 +4,7 @@ package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
 import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
+import net.emustudio.plugins.compiler.as8080.output.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;

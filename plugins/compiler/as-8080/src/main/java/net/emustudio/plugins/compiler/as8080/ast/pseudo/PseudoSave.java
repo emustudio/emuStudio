@@ -5,7 +5,7 @@ package net.emustudio.plugins.compiler.as8080.ast.pseudo;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
+import net.emustudio.plugins.compiler.as8080.output.SaveRequest;
 
 public final class PseudoSave extends Node {
     public final SaveRequest.Kind kind;

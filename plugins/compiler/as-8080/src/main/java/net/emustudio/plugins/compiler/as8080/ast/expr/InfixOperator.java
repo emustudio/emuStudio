@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.expr;
 
-import net.emustudio.plugins.compiler.asm.Relocation;
+import net.emustudio.plugins.compiler.as8080.output.Relocation;
 
 import java.util.function.BiFunction;
 
