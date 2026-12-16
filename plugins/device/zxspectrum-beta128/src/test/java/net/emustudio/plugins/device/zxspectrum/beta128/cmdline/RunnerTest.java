@@ -21,6 +21,13 @@ public class RunnerTest {
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
 
+    private static Result run(String... args) {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        int exit = Runner.commandLine().setOut(new PrintWriter(out)).setErr(new PrintWriter(err)).execute(args);
+        return new Result(exit, out.toString(), err.toString());
+    }
+
     @Test
     public void createsListsCopiesAndRemovesTrDosFiles() throws Exception {
         Path path = root().resolve("test.trd");
@@ -109,13 +116,6 @@ public class RunnerTest {
 
     private Path root() {
         return temp.getRoot().toPath();
-    }
-
-    private static Result run(String... args) {
-        StringWriter out = new StringWriter();
-        StringWriter err = new StringWriter();
-        int exit = Runner.commandLine().setOut(new PrintWriter(out)).setErr(new PrintWriter(err)).execute(args);
-        return new Result(exit, out.toString(), err.toString());
     }
 
     private static final class Result {

@@ -9,7 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class Vt100StateMachineTest {
     private RecordingDispatcher dispatcher;
@@ -724,7 +725,8 @@ public class Vt100StateMachineTest {
         @Override
         public Consumer<Integer> hook(int data, List<Integer> collected, List<Integer> params) {
             hooks.add(new HookDispatch(data, collected, params));
-            return (d) -> {};
+            return (d) -> {
+            };
         }
 
         @Override
@@ -735,7 +737,8 @@ public class Vt100StateMachineTest {
         @Override
         public Consumer<Integer> oscStart(int data) {
             oscStarts.add(data);
-            return (d) -> {};
+            return (d) -> {
+            };
         }
 
         @Override

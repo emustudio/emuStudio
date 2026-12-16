@@ -9,10 +9,14 @@ import java.util.function.IntConsumer;
 @SuppressWarnings("unused")
 public interface ContextZ80 extends Context8080 {
 
-    /** Registers a listener called synchronously with the address before an M1 memory fetch. */
+    /**
+     * Registers a listener called synchronously with the address before an M1 memory fetch.
+     */
     void addM1FetchListener(IntConsumer listener);
 
-    /** Removes a previously registered M1 fetch listener. */
+    /**
+     * Removes a previously registered M1 fetch listener.
+     */
     void removeM1FetchListener(IntConsumer listener);
 
     /**

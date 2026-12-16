@@ -14,7 +14,7 @@ import static org.junit.Assert.assertEquals;
 
 public class DeviceImplTest {
     @Test
-    public void registeredPicContextDeliversDefaultVectorsAfterInitializeAndReset() {
+    public void registeredPicContextDeliversDefaultVectorsBeforeAndAfterReset() {
         long deviceId = 42L;
         ContextPool contextPool = createMock(ContextPool.class);
         Capture<PicContext> registeredPic = newCapture();
@@ -25,7 +25,6 @@ public class DeviceImplTest {
 
         // The virtual computer obtains the controller from the context pool.
         DeviceImpl device = new DeviceImpl(deviceId, applicationApi, PluginSettings.UNAVAILABLE);
-        device.initialize();
         PicContext pic = registeredPic.getValue();
         pic.raise(2);
         int initialVector = pic.acknowledge();

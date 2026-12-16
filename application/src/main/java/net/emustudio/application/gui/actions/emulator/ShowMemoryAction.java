@@ -3,8 +3,8 @@
 package net.emustudio.application.gui.actions.emulator;
 
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.memory.Memory;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;

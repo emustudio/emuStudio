@@ -2,21 +2,23 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-
-
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 import java.util.Objects;
 
 class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext {
+    private volatile EmulatorEngine engine;
+    private DeviceContext<Byte, Byte> device;
+
+    BrainCPUContextImpl() {
+        device = null;
+    }
+
     @Override
     public String getName() {
         return "BrainDuck CPU";
     }
-
-
-    private volatile EmulatorEngine engine;
 
     void setEngine(EmulatorEngine engine) {
         this.engine = engine;
@@ -25,12 +27,6 @@ class BrainCPUContextImpl extends AbstractCPUContext implements BrainCPUContext 
     @Override
     public int getInstructionLocation() {
         return engine == null ? -1 : engine.IP;
-    }
-
-    private DeviceContext<Byte, Byte> device;
-
-    BrainCPUContextImpl() {
-        device = null;
     }
 
     @Override

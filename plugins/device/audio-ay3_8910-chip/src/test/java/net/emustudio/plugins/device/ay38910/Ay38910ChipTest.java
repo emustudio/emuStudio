@@ -9,14 +9,63 @@ import org.junit.Test;
 
 import static net.emustudio.plugins.device.ay38910.AyPortWiring.SPECTRUM_DATA;
 import static net.emustudio.plugins.device.ay38910.AyPortWiring.SPECTRUM_SELECT;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class Ay38910ChipTest {
     private static final int CPU_CLOCK_KHZ = 3_500;
     private static final int CPU_CLOCK_HZ = CPU_CLOCK_KHZ * 1000;
+
+    private static void writeRegister(Ay38910Chip chip, int register, int value) {
+        writeRegister(chip, SPECTRUM_DATA, register, value);
+    }
+
+    private static void writeRegister(Ay38910Chip chip, int dataPort, int register, int value) {
+        chip.writeData(SPECTRUM_SELECT, (register) & 0xFF);
+        chip.writeData(dataPort, (value) & 0xFF);
+    }
+
+    private static Ay38910Chip silentChip() {
+        return chipWithSink(AudioSink.NULL);
+    }
+
+    private static Ay38910Chip chipWithSink(AudioSink sink) {
+        return new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ,
+                AyPortWiring.load(PluginSettings.UNAVAILABLE));
+    }
+
+    private static boolean hasPositive(short[] samples) {
+        for (short sample : samples) {
+            if (sample > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNegative(short[] samples) {
+        for (short sample : samples) {
+            if (sample < 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static short[] leftChannel(short[] interleavedSamples) {
+        short[] output = new short[interleavedSamples.length / 2];
+        for (int i = 0; i < output.length; i++) {
+            output[i] = interleavedSamples[i * 2];
+        }
+        return output;
+    }
+
+    private static int maxAbs(short[] samples, int fromInclusive, int toExclusive) {
+        int result = 0;
+        for (int i = fromInclusive; i < toExclusive; i++) {
+            result = Math.max(result, Math.abs(samples[i]));
+        }
+        return result;
+    }
 
     @Test
     public void testWiringNormalizesMixedHexadecimalInput() {
@@ -243,57 +292,5 @@ public class Ay38910ChipTest {
         chip.passedCycles(50_000);
 
         assertTrue(chip.copyRecentWaveform().length > 0);
-    }
-
-    private static void writeRegister(Ay38910Chip chip, int register, int value) {
-        writeRegister(chip, SPECTRUM_DATA, register, value);
-    }
-
-    private static void writeRegister(Ay38910Chip chip, int dataPort, int register, int value) {
-        chip.writeData(SPECTRUM_SELECT, (register) & 0xFF);
-        chip.writeData(dataPort, (value) & 0xFF);
-    }
-
-    private static Ay38910Chip silentChip() {
-        return chipWithSink(AudioSink.NULL);
-    }
-
-    private static Ay38910Chip chipWithSink(AudioSink sink) {
-        return new Ay38910Chip(sink, Ay38910Chip.DEFAULT_SAMPLE_RATE, () -> CPU_CLOCK_KHZ,
-                AyPortWiring.load(PluginSettings.UNAVAILABLE));
-    }
-
-    private static boolean hasPositive(short[] samples) {
-        for (short sample : samples) {
-            if (sample > 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasNegative(short[] samples) {
-        for (short sample : samples) {
-            if (sample < 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static short[] leftChannel(short[] interleavedSamples) {
-        short[] output = new short[interleavedSamples.length / 2];
-        for (int i = 0; i < output.length; i++) {
-            output[i] = interleavedSamples[i * 2];
-        }
-        return output;
-    }
-
-    private static int maxAbs(short[] samples, int fromInclusive, int toExclusive) {
-        int result = 0;
-        for (int i = fromInclusive; i < toExclusive; i++) {
-            result = Math.max(result, Math.abs(samples[i]));
-        }
-        return result;
     }
 }

@@ -5,31 +5,18 @@ package net.emustudio.plugins.device.pcvideo;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
-import javax.swing.AbstractButton;
-import javax.swing.ImageIcon;
-import javax.swing.JPanel;
-import javax.swing.JToggleButton;
-import javax.swing.SwingUtilities;
-import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 
-/** Displays the MetaPost artwork and places an interactive button over each key. */
+/**
+ * Displays the MetaPost artwork and places an interactive button over each key.
+ */
 final class XtKeyboardPanel extends JPanel {
     private static final ImageIcon KEYBOARD = loadArtwork("keyboard.png");
     private static final ImageIcon HOVERED = loadArtwork("keyboard-hover.png");
@@ -69,6 +56,26 @@ final class XtKeyboardPanel extends JPanel {
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read XT keyboard layout", e);
         }
+    }
+
+    private static AbstractButton key(GUI gui, XtKeyboardContext input, int scan) {
+        AbstractButton button = gui.button("");
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event)) input.setOverlayKey(scan, true);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event)) input.setOverlayKey(scan, false);
+            }
+        });
+        return button;
+    }
+
+    private static ImageIcon loadArtwork(String resource) {
+        return Objects.requireNonNull(GUI.loadIcon("keyboard/" + resource, XtKeyboardPanel.class), resource);
     }
 
     void clearModifiers() {
@@ -118,30 +125,10 @@ final class XtKeyboardPanel extends JPanel {
         }
     }
 
-    private static AbstractButton key(GUI gui, XtKeyboardContext input, int scan) {
-        AbstractButton button = gui.button("");
-        button.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event)) input.setOverlayKey(scan, true);
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event)) input.setOverlayKey(scan, false);
-            }
-        });
-        return button;
-    }
-
     private JToggleButton modifier(XtKeyboardContext input, int scan) {
         JToggleButton button = new JToggleButton();
         button.addActionListener(event -> input.setOverlayKey(scan, button.isSelected()));
         modifiers.add(button);
         return button;
-    }
-
-    private static ImageIcon loadArtwork(String resource) {
-        return Objects.requireNonNull(GUI.loadIcon("keyboard/" + resource, XtKeyboardPanel.class), resource);
     }
 }

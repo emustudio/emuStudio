@@ -214,7 +214,8 @@ final class FrontPanel {
 
     private JButton button(String name, Supplier<CompletableFuture<?>> command) {
         JButton button = gui.button(name);
-        button.addActionListener(event -> submit(command, () -> { }));
+        button.addActionListener(event -> submit(command, () -> {
+        }));
         return button;
     }
 
@@ -317,8 +318,15 @@ final class FrontPanel {
             this.lit = lit;
         }
 
-        @Override public int getIconWidth() { return 16; }
-        @Override public int getIconHeight() { return 16; }
+        @Override
+        public int getIconWidth() {
+            return 16;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 16;
+        }
 
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
@@ -346,8 +354,15 @@ final class FrontPanel {
             this.up = up;
         }
 
-        @Override public int getIconWidth() { return 16; }
-        @Override public int getIconHeight() { return 20; }
+        @Override
+        public int getIconWidth() {
+            return 16;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 20;
+        }
 
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {

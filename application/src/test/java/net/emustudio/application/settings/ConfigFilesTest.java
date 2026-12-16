@@ -4,18 +4,19 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.io.IoUtils;
 import org.junit.After;
-import org.junit.Test;
 import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class ConfigFilesTest {
     @Rule

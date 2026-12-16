@@ -2,11 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ram;
 
-import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-
-
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.plugins.cpu.ram.api.RamCpuContext;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 
@@ -14,13 +12,19 @@ import java.util.Objects;
 import java.util.Optional;
 
 public class RamCpuContextImpl extends AbstractCPUContext implements RamCpuContext {
+    private final ContextPool contextPool;
+    private volatile EmulatorEngine engine;
+    private AbstractTapeContext inputTape;
+    private AbstractTapeContext outputTape;
+    private AbstractTapeContext storageTape;
+    public RamCpuContextImpl(ContextPool contextPool) {
+        this.contextPool = Objects.requireNonNull(contextPool);
+    }
+
     @Override
     public String getName() {
         return "RAM CPU";
     }
-
-
-    private volatile EmulatorEngine engine;
 
     void setEngine(EmulatorEngine engine) {
         this.engine = engine;
@@ -29,15 +33,6 @@ public class RamCpuContextImpl extends AbstractCPUContext implements RamCpuConte
     @Override
     public int getInstructionLocation() {
         return engine == null ? -1 : engine.IP.get();
-    }
-
-    private final ContextPool contextPool;
-    private AbstractTapeContext inputTape;
-    private AbstractTapeContext outputTape;
-    private AbstractTapeContext storageTape;
-
-    public RamCpuContextImpl(ContextPool contextPool) {
-        this.contextPool = Objects.requireNonNull(contextPool);
     }
 
     public void init(long pluginID) throws PluginInitializationException {

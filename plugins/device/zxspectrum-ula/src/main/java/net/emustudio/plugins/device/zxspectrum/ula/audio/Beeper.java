@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula.audio;
 
-import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ReadWriteLockSupport;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
-import javax.annotation.concurrent.GuardedBy;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.GuardedBy;
+import javax.annotation.concurrent.ThreadSafe;
 import javax.sound.sampled.LineUnavailableException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -54,18 +54,14 @@ import java.util.function.LongSupplier;
  */
 @ThreadSafe
 public class Beeper implements AutoCloseable {
-    private static final Logger LOGGER = LoggerFactory.getLogger(Beeper.class);
-
     // Average output sample period at 48 kHz = 3,500,000 / 48,000 ≈ 72.9 CPU cycles per sample
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
-
-    private static final int DEFAULT_VOLUME = 100;
-
     public static final int CHANNELS = 2;
     public static final int BYTES_PER_SAMPLE = 2;
     public static final int FRAME_SIZE = CHANNELS * BYTES_PER_SAMPLE;
     public static final int AUDIO_DEFAULT_BATCH_FRAMES = 512;
-
+    private static final Logger LOGGER = LoggerFactory.getLogger(Beeper.class);
+    private static final int DEFAULT_VOLUME = 100;
     // Peak PCM amplitude used when mapping hardware voltages to 16-bit signed samples.
     // Set to 10% of Short.MAX_VALUE — square waves are perceived as louder than sine waves at equal
     // amplitude due to their rich harmonic content, so a low fraction keeps the beeper comfortable.
@@ -76,10 +72,6 @@ public class Beeper implements AutoCloseable {
 
     // Live output sink (host audio).  Never null.
     private final AudioSink primarySink;
-    // Optional recording sink, swapped atomically when recording starts/stops.
-    // Defaults to AudioSink.NULL which silently discards all calls.
-    private volatile AudioSink recordingSink = AudioSink.NULL;
-
     private final int sampleRate;
     private final LongSupplier cpuFrequencyHzSupplier;
     @GuardedBy("rwl")
@@ -89,7 +81,9 @@ public class Beeper implements AutoCloseable {
     // the AWT thread can call setVolumePercent(), setRecordingSink(), flushRecordingBuffer(),
     // reset() and close() from the GUI at any time.
     private final ReadWriteLockSupport rwl = new ReadWriteLockSupport();
-
+    // Optional recording sink, swapped atomically when recording starts/stops.
+    // Defaults to AudioSink.NULL which silently discards all calls.
+    private volatile AudioSink recordingSink = AudioSink.NULL;
     @GuardedBy("rwl")
     private short currentSampleValue;
     @GuardedBy("rwl")
@@ -100,20 +94,6 @@ public class Beeper implements AutoCloseable {
     // Carries the fractional part of cycles -> samples conversion between calls.
     @GuardedBy("rwl")
     private long sampleTickRemainder;
-
-    public static Beeper createDefault(ModelProfile profile, LongSupplier cpuFrequencyHzSupplier) {
-        try {
-            return new Beeper(profile, AudioSink.open(DEFAULT_SAMPLE_RATE, CHANNELS), DEFAULT_SAMPLE_RATE, cpuFrequencyHzSupplier);
-        } catch (LineUnavailableException | IllegalArgumentException e) {
-            LOGGER.warn("ZX Spectrum tone output is unavailable; continuing without sound", e);
-            return silent(profile, cpuFrequencyHzSupplier);
-        }
-    }
-
-    public static Beeper silent(ModelProfile profile, LongSupplier cpuFrequencyHzSupplier) {
-        return new Beeper(profile, AudioSink.NULL, DEFAULT_SAMPLE_RATE, cpuFrequencyHzSupplier);
-    }
-
 
     public Beeper(ModelProfile profile, AudioSink sink, int sampleRate, LongSupplier cpuFrequencyHzSupplier) {
         if (sampleRate <= 0) {
@@ -127,6 +107,19 @@ public class Beeper implements AutoCloseable {
             pcmLevels[i] = (short) Math.round(profile.beeperLevel((i & 2) != 0, (i & 1) != 0) * MAX_SAMPLE_AMPLITUDE);
         }
         this.sampleBuffer = ByteBuffer.allocate(AUDIO_DEFAULT_BATCH_FRAMES * FRAME_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+    }
+
+    public static Beeper createDefault(ModelProfile profile, LongSupplier cpuFrequencyHzSupplier) {
+        try {
+            return new Beeper(profile, AudioSink.open(DEFAULT_SAMPLE_RATE, CHANNELS), DEFAULT_SAMPLE_RATE, cpuFrequencyHzSupplier);
+        } catch (LineUnavailableException | IllegalArgumentException e) {
+            LOGGER.warn("ZX Spectrum tone output is unavailable; continuing without sound", e);
+            return silent(profile, cpuFrequencyHzSupplier);
+        }
+    }
+
+    public static Beeper silent(ModelProfile profile, LongSupplier cpuFrequencyHzSupplier) {
+        return new Beeper(profile, AudioSink.NULL, DEFAULT_SAMPLE_RATE, cpuFrequencyHzSupplier);
     }
 
     /**

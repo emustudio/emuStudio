@@ -10,51 +10,31 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
-    enum Port {
-        MONOCHROME(0x3bc), PRIMARY(0x378), SECONDARY(0x278);
-
-        private final int address;
-        private final String key;
-
-        Port(int address) {
-            this.address = address;
-            key = Integer.toHexString(address);
-        }
-
-        String enabledKey() {
-            return "enabled" + key;
-        }
-
-        String captureKey() {
-            return "captureFile" + key;
-        }
-
-        @Override
-        public String toString() {
-            return key.toUpperCase(Locale.ROOT) + "h";
-        }
-    }
-
     private final Map<Port, PrinterCapture> captures = new EnumMap<>(Port.class);
     private final List<PrinterPort> controllers = new ArrayList<>();
     private final List<XtExpansionContext.Attachment> attachments = new ArrayList<>();
     private PrinterDialog printerDialog;
     private SettingsDialog settingsDialog;
-
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
+    }
+
+    private static void verifyCapturePath(Path path, List<Path> used) throws IOException {
+        boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS);
+        if (exists && !Files.isRegularFile(path)) throw new IOException("Capture path is not a regular file: " + path);
+        for (Path other : used) {
+            if (path.equals(other) || (exists && Files.isSameFile(path, other))) {
+                throw new IOException("Each printer port needs its own capture file: " + path);
+            }
+        }
     }
 
     @Override
@@ -87,16 +67,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private Path capturePath(Port port) {
         String file = settings.getString(port.captureKey()).orElse("").trim();
         return file.isEmpty() ? null : Path.of(file).toAbsolutePath().normalize();
-    }
-
-    private static void verifyCapturePath(Path path, List<Path> used) throws IOException {
-        boolean exists = Files.exists(path, LinkOption.NOFOLLOW_LINKS);
-        if (exists && !Files.isRegularFile(path)) throw new IOException("Capture path is not a regular file: " + path);
-        for (Path other : used) {
-            if (path.equals(other) || (exists && Files.isSameFile(path, other))) {
-                throw new IOException("Each printer port needs its own capture file: " + path);
-            }
-        }
     }
 
     @Override
@@ -152,5 +122,30 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         settingsDialog = null;
         captures.values().forEach(PrinterCapture::close);
         captures.clear();
+    }
+
+    enum Port {
+        MONOCHROME(0x3bc), PRIMARY(0x378), SECONDARY(0x278);
+
+        private final int address;
+        private final String key;
+
+        Port(int address) {
+            this.address = address;
+            key = Integer.toHexString(address);
+        }
+
+        String enabledKey() {
+            return "enabled" + key;
+        }
+
+        String captureKey() {
+            return "captureFile" + key;
+        }
+
+        @Override
+        public String toString() {
+            return key.toUpperCase(Locale.ROOT) + "h";
+        }
     }
 }

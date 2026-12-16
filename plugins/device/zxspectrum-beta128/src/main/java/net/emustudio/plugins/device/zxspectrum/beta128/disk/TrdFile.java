@@ -11,11 +11,11 @@ import java.util.Arrays;
 
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
-import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTOR_SIZE;
-import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.putWord;
-import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.word;
+import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.*;
 
-/** TR-DOS file metadata and its complete allocated sectors, including any padding. */
+/**
+ * TR-DOS file metadata and its complete allocated sectors, including any padding.
+ */
 public final class TrdFile {
     static final int METADATA_BYTES = 14;
     private static final int HOBETA_HEADER_BYTES = 17;
@@ -79,15 +79,6 @@ public final class TrdFile {
         }
     }
 
-    public void writeHobeta(Path path) throws IOException {
-        byte[] output = new byte[HOBETA_HEADER_BYTES + sectors.length];
-        System.arraycopy(metadata, 0, output, 0, 13);
-        output[14] = metadata[13];
-        putWord(output, 15, checksum(output));
-        System.arraycopy(sectors, 0, output, HOBETA_HEADER_BYTES, sectors.length);
-        Files.write(path, output, CREATE_NEW, WRITE);
-    }
-
     static byte[] textField(String value, int width) throws IOException {
         if (value.length() > width || !value.chars().allMatch(c -> c >= 32 && c <= 126)) {
             throw new IOException("Expected at most " + width + " printable ASCII characters");
@@ -109,5 +100,14 @@ public final class TrdFile {
             sum += Byte.toUnsignedInt(bytes[i]) * 257 + i;
         }
         return sum & 0xFFFF;
+    }
+
+    public void writeHobeta(Path path) throws IOException {
+        byte[] output = new byte[HOBETA_HEADER_BYTES + sectors.length];
+        System.arraycopy(metadata, 0, output, 0, 13);
+        output[14] = metadata[13];
+        putWord(output, 15, checksum(output));
+        System.arraycopy(sectors, 0, output, HOBETA_HEADER_BYTES, sectors.length);
+        Files.write(path, output, CREATE_NEW, WRITE);
     }
 }

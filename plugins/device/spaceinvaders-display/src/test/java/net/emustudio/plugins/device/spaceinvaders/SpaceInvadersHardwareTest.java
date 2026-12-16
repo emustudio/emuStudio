@@ -5,39 +5,16 @@ package net.emustudio.plugins.device.spaceinvaders;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.junit.Test;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import static net.emustudio.plugins.device.spaceinvaders.SoundOutput.Sample.*;
 
-import static org.easymock.EasyMock.aryEq;
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
-import static org.easymock.EasyMock.replay;
-import static org.easymock.EasyMock.verify;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertEquals;
+import static net.emustudio.plugins.device.spaceinvaders.SoundOutput.Sample.*;
+import static org.easymock.EasyMock.*;
+import static org.junit.Assert.*;
 
 public class SpaceInvadersHardwareTest {
-    private static class RecordingSound implements SoundOutput {
-        final List<Sample> played = new ArrayList<>();
-        int loops;
-        int ufoStops;
-        int stops;
-
-        public void play(Sample sample, boolean loop) {
-            played.add(sample);
-            if (loop) loops++;
-        }
-        public void stop(Sample sample) {
-            assertEquals(UFO, sample);
-            ufoStops++;
-        }
-        public void stopAll() { stops++; }
-    }
-
     @Test
     public void soundPortsTriggerOnlyOnRisingEdges() {
         RecordingSound sound = new RecordingSound();
@@ -143,5 +120,26 @@ public class SpaceInvadersHardwareTest {
 
         assertEquals(1, frames[0]);
         verify(cpu);
+    }
+
+    private static class RecordingSound implements SoundOutput {
+        final List<Sample> played = new ArrayList<>();
+        int loops;
+        int ufoStops;
+        int stops;
+
+        public void play(Sample sample, boolean loop) {
+            played.add(sample);
+            if (loop) loops++;
+        }
+
+        public void stop(Sample sample) {
+            assertEquals(UFO, sample);
+            ufoStops++;
+        }
+
+        public void stopAll() {
+            stops++;
+        }
     }
 }

@@ -2,14 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Dimension;
+import java.awt.*;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -50,14 +49,25 @@ final class PaperTapeGui extends DialogBase {
         load = button("/net/emustudio/plugins/device/mits88tap/icons/load.png", "Load");
         load.addActionListener(event -> {
             Path selected = tapeList.getSelectedValue();
-            if (selected != null) { loadReader(selected); }
+            if (selected != null) {
+                loadReader(selected);
+            }
         });
         rewind = button("/net/emustudio/plugins/device/mits88tap/icons/reset.png", "Rewind");
-        rewind.addActionListener(event -> { tape.rewindReader(); refresh(); });
+        rewind.addActionListener(event -> {
+            tape.rewindReader();
+            refresh();
+        });
         eject = button("/net/emustudio/plugins/device/mits88tap/icons/eject.png", "Eject");
-        eject.addActionListener(event -> { tape.detachReader(); refresh(); });
+        eject.addActionListener(event -> {
+            tape.detachReader();
+            refresh();
+        });
         closeOutput = button("/net/emustudio/plugins/device/mits88tap/icons/stop.png", "Close output");
-        closeOutput.addActionListener(event -> { tape.detachPunch(); refresh(); });
+        closeOutput.addActionListener(event -> {
+            tape.detachPunch();
+            refresh();
+        });
         tapeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tapeList.addListSelectionListener(event -> load.setEnabled(tapeList.getSelectedValue() != null));
         tapeList.setCellRenderer(new DefaultListCellRenderer() {
@@ -170,7 +180,9 @@ final class PaperTapeGui extends DialogBase {
                     .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
                     .collect(Collectors.toList());
             paths.forEach(tapes::addElement);
-            if (selected != null) { tapeList.setSelectedValue(selected, true); }
+            if (selected != null) {
+                tapeList.setSelectedValue(selected, true);
+            }
         } catch (IOException | UncheckedIOException e) {
             dialogs.showError(e.getMessage(), "Read tape directory");
         }
@@ -221,8 +233,12 @@ final class PaperTapeGui extends DialogBase {
 
     @Override
     public void setVisible(boolean visible) {
-        if (visible) { refresh(); refreshTimer.start(); }
-        else { refreshTimer.stop(); }
+        if (visible) {
+            refresh();
+            refreshTimer.start();
+        } else {
+            refreshTimer.stop();
+        }
         super.setVisible(visible);
     }
 

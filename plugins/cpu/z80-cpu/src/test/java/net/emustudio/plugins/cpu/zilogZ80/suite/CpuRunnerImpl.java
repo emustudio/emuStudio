@@ -127,6 +127,10 @@ public class CpuRunnerImpl extends CpuRunner<CpuImpl> {
         return cpu.getEngine().SP;
     }
 
+    public void setSP(int sp) {
+        cpu.getEngine().SP = sp;
+    }
+
     public void setFlags2(int mask) {
         cpu.getEngine().flags2 |= mask;
     }
@@ -163,10 +167,6 @@ public class CpuRunnerImpl extends CpuRunner<CpuImpl> {
 
     public void setIY(int iy) {
         cpu.getEngine().IY = iy;
-    }
-
-    public void setSP(int sp) {
-        cpu.getEngine().SP = sp;
     }
 
     public void enableIFF2() {

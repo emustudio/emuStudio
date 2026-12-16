@@ -5,7 +5,7 @@ package net.emustudio.plugins.device.vt100.gui;
 import net.emustudio.plugins.device.vt100.api.Display;
 import org.junit.Test;
 
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import java.awt.event.HierarchyEvent;
 import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
@@ -47,15 +47,15 @@ public class DisplayCanvasTest {
             setBounds(0, 0, 80, 40);
         }
 
+        @Override
+        public boolean isShowing() {
+            return showing;
+        }
+
         void setShowing(boolean showing) {
             this.showing = showing;
             dispatchEvent(new HierarchyEvent(this, HierarchyEvent.HIERARCHY_CHANGED,
                     this, null, HierarchyEvent.SHOWING_CHANGED));
-        }
-
-        @Override
-        public boolean isShowing() {
-            return showing;
         }
 
         @Override

@@ -18,9 +18,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static net.emustudio.application.gui.debugger.DebuggerWidgets.*;
+import static net.emustudio.application.gui.debugger.DebuggerWidgets.logFailure;
 
-/** Edits and persists one user annotation independently of CPU execution. */
+/**
+ * Edits and persists one user annotation independently of CPU execution.
+ */
 final class AnnotationEditor extends JPanel {
     private static final Logger LOGGER = LoggerFactory.getLogger(AnnotationEditor.class);
 
@@ -34,7 +36,8 @@ final class AnnotationEditor extends JPanel {
     private int address;
     private UserAnnotations.Entry original;
     private boolean loading;
-    private Runnable onSaved = () -> {};
+    private Runnable onSaved = () -> {
+    };
 
     AnnotationEditor(EmuStudioGui gui, Component owner, DebuggerSession session) {
         super(new MigLayout("insets dialog, fillx, hidemode 3", "[]12[grow,fill]", "[]8[]8[]8[]16[]"));
@@ -83,19 +86,33 @@ final class AnnotationEditor extends JPanel {
                 .collect(Collectors.toList());
     }
 
-    /** Shows a modal editor for the entry, or for a new annotation at the address when the entry is null. */
+    private static String hex(int value) {
+        return String.format("0x%04X", value);
+    }
+
+    /**
+     * Shows a modal editor for the entry, or for a new annotation at the address when the entry is null.
+     */
     void showDialog(int at, String title, UserAnnotations.Entry entry) {
         load(at, entry);
         Window window = SwingUtilities.getWindowAncestor(owner);
         DialogBase dialog = new DialogBase(window instanceof Frame ? (Frame) window : null, title, true) {
-            { setResizable(false); buildContent(); }
-            @Override protected JComponent initializeComponents() { return AnnotationEditor.this; }
+            {
+                setResizable(false);
+                buildContent();
+            }
+
+            @Override
+            protected JComponent initializeComponents() {
+                return AnnotationEditor.this;
+            }
         };
         onSaved = dialog::dispose;
         dialog.getRootPane().setDefaultButton(save);
         SwingUtilities.invokeLater(addressField::requestFocusInWindow);
         dialog.setVisible(true);
-        onSaved = () -> {};
+        onSaved = () -> {
+        };
         load(at);
     }
 
@@ -108,7 +125,9 @@ final class AnnotationEditor extends JPanel {
         load(at, annotations == null ? null : annotations.get(at));
     }
 
-    /** Loads the entry, or a new annotation at the address when the entry is null. */
+    /**
+     * Loads the entry, or a new annotation at the address when the entry is null.
+     */
     private void load(int at, UserAnnotations.Entry entry) {
         loadEntry(entry == null ? new UserAnnotations.Entry(at, "", "CODE") : entry);
     }
@@ -126,10 +145,6 @@ final class AnnotationEditor extends JPanel {
             loading = false;
         }
         updateState();
-    }
-
-    private static String hex(int value) {
-        return String.format("0x%04X", value);
     }
 
     private boolean dirty() {

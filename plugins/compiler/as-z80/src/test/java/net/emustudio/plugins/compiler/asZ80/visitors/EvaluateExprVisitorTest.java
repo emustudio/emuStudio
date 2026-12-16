@@ -8,12 +8,7 @@ import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprCurrentAddress;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.InfixOperator;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import org.junit.Test;
@@ -23,9 +18,7 @@ import java.util.List;
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.ERROR_AMBIGUOUS_EXPRESSION;
 import static net.emustudio.plugins.compiler.asZ80.Utils.assertTrees;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class EvaluateExprVisitorTest {
     private final static SourceCodePosition POSITION = SourceCodePosition.of(0, 0, "");

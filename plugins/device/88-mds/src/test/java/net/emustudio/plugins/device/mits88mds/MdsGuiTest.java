@@ -9,16 +9,15 @@ import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.GraphicsEnvironment;
+import java.awt.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
 
 public class MdsGuiTest {
@@ -27,6 +26,33 @@ public class MdsGuiTest {
     private GUI gui;
     private MdsGui window;
     private Path image;
+
+    private static JButton button(Container container, String text) {
+        for (Component component : container.getComponents()) {
+            if (component instanceof JButton && text.equals(((JButton) component).getText())) {
+                return (JButton) component;
+            }
+            if (component instanceof Container) {
+                JButton found = button((Container) component, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasLabel(Container container, String text) {
+        for (Component component : container.getComponents()) {
+            if (component instanceof JLabel && text.equals(((JLabel) component).getText())) {
+                return true;
+            }
+            if (component instanceof Container && hasLabel((Container) component, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @Before
     public void setUp() throws Exception {
@@ -68,32 +94,5 @@ public class MdsGuiTest {
             assertTrue(hasLabel(window, "No image attached"));
         });
         verify(dialogs);
-    }
-
-    private static JButton button(Container container, String text) {
-        for (Component component : container.getComponents()) {
-            if (component instanceof JButton && text.equals(((JButton) component).getText())) {
-                return (JButton) component;
-            }
-            if (component instanceof Container) {
-                JButton found = button((Container) component, text);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean hasLabel(Container container, String text) {
-        for (Component component : container.getComponents()) {
-            if (component instanceof JLabel && text.equals(((JLabel) component).getText())) {
-                return true;
-            }
-            if (component instanceof Container && hasLabel((Container) component, text)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

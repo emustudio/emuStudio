@@ -15,23 +15,8 @@ import java.util.Objects;
  */
 public class AutomationEvent {
 
-    public enum Type {
-        LOAD_TAPE("Load tape"), DELAY("Delay"), PLAY("Play tape"), STOP("Stop tape"), RESET("Reset tape"), UNLOAD("Unload tape");
-
-        private final String displayName;
-
-        Type(String displayName) {
-            this.displayName = displayName;
-        }
-
-        public String getDisplayName() {
-            return displayName;
-        }
-    }
-
     private final Type type;
     private final String parameter; // file path for LOAD_TAPE, seconds for DELAY, empty for others
-
     public AutomationEvent(Type type, String parameter) {
         this.type = Objects.requireNonNull(type);
         this.parameter = Objects.requireNonNull(parameter);
@@ -39,35 +24,6 @@ public class AutomationEvent {
 
     public AutomationEvent(Type type) {
         this(type, "");
-    }
-
-    public Type getType() {
-        return type;
-    }
-
-    public String getParameter() {
-        return parameter;
-    }
-
-    /**
-     * Returns human-readable description of this event.
-     */
-    public String getDescription() {
-        switch (type) {
-            case LOAD_TAPE:
-                return parameter.isEmpty() ? type.getDisplayName() : type.getDisplayName() + ": " + parameter;
-            case DELAY:
-                return parameter.isEmpty() ? type.getDisplayName() : type.getDisplayName() + ": " + parameter + "s";
-            default:
-                return type.getDisplayName();
-        }
-    }
-
-    /**
-     * Serialize event to string for storage.
-     */
-    public String serialize() {
-        return type.name() + ":" + parameter;
     }
 
     /**
@@ -121,9 +77,52 @@ public class AutomationEvent {
         return result;
     }
 
+    public Type getType() {
+        return type;
+    }
+
+    public String getParameter() {
+        return parameter;
+    }
+
+    /**
+     * Returns human-readable description of this event.
+     */
+    public String getDescription() {
+        switch (type) {
+            case LOAD_TAPE:
+                return parameter.isEmpty() ? type.getDisplayName() : type.getDisplayName() + ": " + parameter;
+            case DELAY:
+                return parameter.isEmpty() ? type.getDisplayName() : type.getDisplayName() + ": " + parameter + "s";
+            default:
+                return type.getDisplayName();
+        }
+    }
+
+    /**
+     * Serialize event to string for storage.
+     */
+    public String serialize() {
+        return type.name() + ":" + parameter;
+    }
+
     @Override
     public String toString() {
         return getDescription();
+    }
+
+    public enum Type {
+        LOAD_TAPE("Load tape"), DELAY("Delay"), PLAY("Play tape"), STOP("Stop tape"), RESET("Reset tape"), UNLOAD("Unload tape");
+
+        private final String displayName;
+
+        Type(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
     }
 }
 

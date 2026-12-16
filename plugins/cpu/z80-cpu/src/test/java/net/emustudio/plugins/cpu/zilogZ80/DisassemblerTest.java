@@ -3,10 +3,10 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import org.junit.Before;
 import org.junit.Test;

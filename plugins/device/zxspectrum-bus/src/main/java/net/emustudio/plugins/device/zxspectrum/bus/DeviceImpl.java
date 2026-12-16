@@ -2,15 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
@@ -48,6 +48,16 @@ public class DeviceImpl extends AbstractPlugin implements Device {
         contextPool.register(pluginID, bus, Context8080.class);
     }
 
+    private static byte[] readRom(Path file, String label) throws IOException, PluginInitializationException {
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] data = input.readNBytes(SpectrumMemory.BANK_SIZE + 1);
+            if (data.length != SpectrumMemory.BANK_SIZE) {
+                throw new PluginInitializationException(label + " must contain exactly 16 KiB: " + file);
+            }
+            return data;
+        }
+    }
+
     @Override
     public void initialize() throws PluginInitializationException {
         MemoryContext<Byte> memory = applicationApi.getContextPool().getMemory(pluginID, Byte.class);
@@ -83,16 +93,6 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             return readRom(file, label);
         } catch (IOException | IllegalArgumentException e) {
             throw new PluginInitializationException("Cannot read " + label + ": " + fileName, e);
-        }
-    }
-
-    private static byte[] readRom(Path file, String label) throws IOException, PluginInitializationException {
-        try (InputStream input = Files.newInputStream(file)) {
-            byte[] data = input.readNBytes(SpectrumMemory.BANK_SIZE + 1);
-            if (data.length != SpectrumMemory.BANK_SIZE) {
-                throw new PluginInitializationException(label + " must contain exactly 16 KiB: " + file);
-            }
-            return data;
         }
     }
 

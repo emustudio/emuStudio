@@ -6,12 +6,7 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.SSEMParser;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.OptionalInt;
-import java.util.Map;
+import java.util.*;
 import java.util.function.BiConsumer;
 
 import static net.emustudio.plugins.compiler.ssem.CompilerChecks.*;

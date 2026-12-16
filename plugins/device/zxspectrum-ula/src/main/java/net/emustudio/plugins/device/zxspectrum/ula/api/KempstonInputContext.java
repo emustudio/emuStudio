@@ -6,7 +6,9 @@ import net.emustudio.emulib.plugin.Context;
 
 import java.awt.event.KeyEvent;
 
-/** Host input for a Kempston joystick attached to the display's Spectrum bus. */
+/**
+ * Host input for a Kempston joystick attached to the display's Spectrum bus.
+ */
 public interface KempstonInputContext extends Context {
     void setActive(boolean active);
 

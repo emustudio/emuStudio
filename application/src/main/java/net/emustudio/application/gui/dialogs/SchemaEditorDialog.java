@@ -30,13 +30,8 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 import static java.util.stream.Collectors.toCollection;
@@ -91,6 +86,58 @@ public class SchemaEditorDialog extends DialogBase {
         this.detailsSidebar = new Sidebar("details", detailsHeading, details, gui);
         buildContent();
         loadPlugins();
+    }
+
+    private static boolean hasDynamicContexts(PluginDescriptor descriptor) {
+        return descriptor.provides().isEmpty() || descriptor.requires().isEmpty();
+    }
+
+    private static String connectionKey(String peerId, String localPort, String remotePort) {
+        return peerId + "/" + localPort + "/" + remotePort;
+    }
+
+    private static Path path(Element element) {
+        return ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType());
+    }
+
+    private static JTextArea text(String content) {
+        JTextArea text = new JTextArea(content);
+        text.setEditable(false);
+        text.setFocusable(false);
+        text.setOpaque(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setFont(UIManager.getFont("Label.font"));
+        text.setColumns(22);
+        return text;
+    }
+
+    private static JLabel status(Status status) {
+        String icon = status == Status.UNVERIFIED ? "? " : "⚠ ";
+        return heading(icon + status.label());
+    }
+
+    private static Color separatorColor() {
+        Color separator = UIManager.getColor("Separator.foreground");
+        return separator == null ? Color.GRAY : separator;
+    }
+
+    private static JButton button(String label, String accessibleName, Runnable action) {
+        JButton button = new JButton(label);
+        button.getAccessibleContext().setAccessibleName(accessibleName);
+        button.setToolTipText(accessibleName);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private static void bindKey(JComponent component, int key, String name, Runnable action) {
+        component.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key, 0), name);
+        component.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                action.run();
+            }
+        });
     }
 
     public Schema getSchema() {
@@ -323,10 +370,6 @@ public class SchemaEditorDialog extends DialogBase {
         detailsContents.repaint();
     }
 
-    private static boolean hasDynamicContexts(PluginDescriptor descriptor) {
-        return descriptor.provides().isEmpty() || descriptor.requires().isEmpty();
-    }
-
     private void showLookups(PluginDescriptor descriptor, Map<String, JPanel> connections) {
         if (hasDynamicContexts(descriptor)) {
             detailsContents.add(status(Status.UNVERIFIED), "gaptop 3");
@@ -419,14 +462,10 @@ public class SchemaEditorDialog extends DialogBase {
         }
         PluginDescriptor metadata = descriptor.get();
         boolean declared = java.util.stream.Stream.concat(
-                metadata.provides().orElse(List.of()).stream(), metadata.requires().orElse(List.of()).stream())
+                        metadata.provides().orElse(List.of()).stream(), metadata.requires().orElse(List.of()).stream())
                 .anyMatch(context -> context.port().filter(port::equals).isPresent());
         return !declared && metadata.provides().isPresent() && metadata.requires().isPresent()
                 ? Optional.of(element.displayTitle() + " does not declare port " + port + ".") : Optional.empty();
-    }
-
-    private static String connectionKey(String peerId, String localPort, String remotePort) {
-        return peerId + "/" + localPort + "/" + remotePort;
     }
 
     private void offerProvider(Lookup lookup, JPanel report, Map<String, JPanel> connections) {
@@ -664,75 +703,6 @@ public class SchemaEditorDialog extends DialogBase {
         return catalog.entry(path(element), element.getPluginType());
     }
 
-    private static Path path(Element element) {
-        return ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType());
-    }
-
-    private static JTextArea text(String content) {
-        JTextArea text = new JTextArea(content);
-        text.setEditable(false);
-        text.setFocusable(false);
-        text.setOpaque(false);
-        text.setLineWrap(true);
-        text.setWrapStyleWord(true);
-        text.setFont(UIManager.getFont("Label.font"));
-        text.setColumns(22);
-        return text;
-    }
-
-    private static JLabel status(Status status) {
-        String icon = status == Status.UNVERIFIED ? "? " : "⚠ ";
-        return heading(icon + status.label());
-    }
-
-    private static Color separatorColor() {
-        Color separator = UIManager.getColor("Separator.foreground");
-        return separator == null ? Color.GRAY : separator;
-    }
-
-    private static JButton button(String label, String accessibleName, Runnable action) {
-        JButton button = new JButton(label);
-        button.getAccessibleContext().setAccessibleName(accessibleName);
-        button.setToolTipText(accessibleName);
-        button.addActionListener(event -> action.run());
-        return button;
-    }
-
-    private static void bindKey(JComponent component, int key, String name, Runnable action) {
-        component.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key, 0), name);
-        component.getActionMap().put(name, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                action.run();
-            }
-        });
-    }
-
-    private final class CanvasDrop extends TransferHandler {
-        @Override
-        public boolean canImport(TransferSupport support) {
-            return support.isDrop() && support.isDataFlavorSupported(PluginLibraryPanel.PLUGIN);
-        }
-
-        @Override
-        public boolean importData(TransferSupport support) {
-            if (!canImport(support)) {
-                return false;
-            }
-            try {
-                var entry = (PluginCatalog.Entry) support.getTransferable().getTransferData(PluginLibraryPanel.PLUGIN);
-                if (!library.canPlace(entry)) {
-                    return false;
-                }
-                place(entry, canvas.schemaPoint(support.getDropLocation().getDropPoint()));
-                return true;
-            } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException failure) {
-                LOGGER.debug("Could not place the dragged plugin", failure);
-                return false;
-            }
-        }
-    }
-
     private static final class Sidebar extends JPanel {
         private static final Icon MINUS = toggleIcon(false);
         private static final Icon PLUS = toggleIcon(true);
@@ -760,6 +730,19 @@ public class SchemaEditorDialog extends DialogBase {
             add(header, BorderLayout.NORTH);
             add(content, BorderLayout.CENTER);
             setExpanded(true);
+        }
+
+        private static Icon toggleIcon(boolean expand) {
+            return new FlatAbstractIcon(12, 12, null) {
+                @Override
+                protected void paintIcon(Component component, Graphics2D graphics) {
+                    graphics.setColor(component.getForeground());
+                    graphics.fillRect(1, 5, 10, 2);
+                    if (expand) {
+                        graphics.fillRect(5, 1, 2, 10);
+                    }
+                }
+            };
         }
 
         @Override
@@ -791,19 +774,6 @@ public class SchemaEditorDialog extends DialogBase {
             repaint();
             firePropertyChange("expanded", wasExpanded, expanded);
         }
-
-        private static Icon toggleIcon(boolean expand) {
-            return new FlatAbstractIcon(12, 12, null) {
-                @Override
-                protected void paintIcon(Component component, Graphics2D graphics) {
-                    graphics.setColor(component.getForeground());
-                    graphics.fillRect(1, 5, 10, 2);
-                    if (expand) {
-                        graphics.fillRect(5, 1, 2, 10);
-                    }
-                }
-            };
-        }
     }
 
     private static final class Lookup {
@@ -834,6 +804,31 @@ public class SchemaEditorDialog extends DialogBase {
         String label() {
             return lookup.requirement.port().isPresent()
                     ? provider.displayTitle() + " · " + providerPort : provider.displayTitle();
+        }
+    }
+
+    private final class CanvasDrop extends TransferHandler {
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDrop() && support.isDataFlavorSupported(PluginLibraryPanel.PLUGIN);
+        }
+
+        @Override
+        public boolean importData(TransferSupport support) {
+            if (!canImport(support)) {
+                return false;
+            }
+            try {
+                var entry = (PluginCatalog.Entry) support.getTransferable().getTransferData(PluginLibraryPanel.PLUGIN);
+                if (!library.canPlace(entry)) {
+                    return false;
+                }
+                place(entry, canvas.schemaPoint(support.getDropLocation().getDropPoint()));
+                return true;
+            } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException failure) {
+                LOGGER.debug("Could not place the dragged plugin", failure);
+                return false;
+            }
         }
     }
 }

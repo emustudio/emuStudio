@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui.table;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import javax.swing.*;
 import javax.swing.table.TableColumn;

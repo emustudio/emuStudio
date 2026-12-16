@@ -24,12 +24,6 @@ final class HardDisk implements AutoCloseable {
     private boolean readOnly;
     private String activity = "Detached";
 
-    void configure(int sectorSize, int sectorsPerTrack) {
-        validateGeometry(sectorSize, sectorsPerTrack);
-        this.sectorSize = sectorSize;
-        this.sectorsPerTrack = sectorsPerTrack;
-    }
-
     static void validateGeometry(int sectorSize, int sectorsPerTrack) {
         if (!SECTOR_SIZES.contains(sectorSize)) {
             throw new IllegalArgumentException("Sector size must be one of " + SECTOR_SIZES);
@@ -38,6 +32,12 @@ final class HardDisk implements AutoCloseable {
             throw new IllegalArgumentException("Sectors per track must be between "
                     + MIN_SECTORS_PER_TRACK + " and " + MAX_SECTORS_PER_TRACK);
         }
+    }
+
+    void configure(int sectorSize, int sectorsPerTrack) {
+        validateGeometry(sectorSize, sectorsPerTrack);
+        this.sectorSize = sectorSize;
+        this.sectorsPerTrack = sectorsPerTrack;
     }
 
     void attach(Path path, boolean readOnly) throws IOException {

@@ -5,10 +5,10 @@ package net.emustudio.application.cmdline;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
 import net.emustudio.application.gui.dialogs.StudioFrame;
+import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
@@ -18,13 +18,13 @@ import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
@@ -33,8 +33,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class Utils {
-    private static final Logger LOGGER = LoggerFactory.getLogger(Utils.class);
     public static final long EMUSTUDIO_ID = 0L;
+    private static final Logger LOGGER = LoggerFactory.getLogger(Utils.class);
 
     static EmuStudioGui initializeGui(AppSettings settings) {
         return SwingEdt.call(() -> {
@@ -44,7 +44,9 @@ public class Utils {
         });
     }
 
-    /** Constructs and initializes the plugins; closes them when initialization fails. */
+    /**
+     * Constructs and initializes the plugins; closes them when initialization fails.
+     */
     public static VirtualComputer loadComputer(
             AppSettings appConfig,
             ComputerConfig computerConfig,
@@ -61,7 +63,9 @@ public class Utils {
         }
     }
 
-    /** Creates the machine of an initialized computer and resets it; closes the machine when the reset fails. */
+    /**
+     * Creates the machine of an initialized computer and resets it; closes the machine when the reset fails.
+     */
     public static EmulationController startEmulation(
             VirtualComputer computer, ContextPoolImpl contextPool, ApplicationApiImpl api
     ) throws ContextNotFoundException {

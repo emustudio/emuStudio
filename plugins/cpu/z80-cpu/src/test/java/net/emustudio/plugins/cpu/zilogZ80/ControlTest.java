@@ -2,20 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
 import net.emustudio.cpu.testsuite.Generator;
-import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.cpu.zilogZ80.suite.ByteTestBuilder;
-import net.emustudio.plugins.cpu.zilogZ80.suite.CpuRunnerImpl;
-import net.emustudio.plugins.cpu.zilogZ80.suite.CpuVerifierImpl;
-import net.emustudio.plugins.cpu.zilogZ80.suite.IntegerTestBuilder;
-import net.emustudio.plugins.cpu.zilogZ80.suite.TimingMemoryStub;
+import net.emustudio.plugins.cpu.zilogZ80.suite.*;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.junit.Test;
@@ -29,6 +24,30 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 
 public class ControlTest extends InstructionsTest {
+
+    private static void setLevelInterrupt(EmulatorEngine engine, byte[] data) {
+        try {
+            Field levelInterrupt = EmulatorEngine.class.getDeclaredField("levelInterrupt");
+            levelInterrupt.setAccessible(true);
+            levelInterrupt.set(engine, data);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Unable to prepare level interrupt for test", e);
+        }
+    }
+
+    private static int indexedAddress(int base, Number displacement) {
+        return (base + displacement.byteValue()) & 0xFFFF;
+    }
+
+    private static int unsigned(Number value) {
+        return value.intValue() & 0xFF;
+    }
+
+    private static void assertReadAndPassiveCycles(TimingMemoryStub memory, int address, int expectedReadCount,
+                                                   int expectedPassiveCycles) {
+        assertEquals(expectedReadCount, memory.getReadCount(address));
+        assertEquals(expectedPassiveCycles, memory.getPassiveCycleCount(address));
+    }
 
     @Test
     public void testEI_DI() {
@@ -605,16 +624,6 @@ public class ControlTest extends InstructionsTest {
         cpuVerifierImpl.checkIntMode(intModeCheck);
     }
 
-    private static void setLevelInterrupt(EmulatorEngine engine, byte[] data) {
-        try {
-            Field levelInterrupt = EmulatorEngine.class.getDeclaredField("levelInterrupt");
-            levelInterrupt.setAccessible(true);
-            levelInterrupt.set(engine, data);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError("Unable to prepare level interrupt for test", e);
-        }
-    }
-
     @Test
     public void testIM__0() {
         checkIm(0x46, 1, 0);
@@ -740,20 +749,6 @@ public class ControlTest extends InstructionsTest {
                 test.run(0xED, 0x75),
                 test.run(0xED, 0x7D)
         );
-    }
-
-    private static int indexedAddress(int base, Number displacement) {
-        return (base + displacement.byteValue()) & 0xFFFF;
-    }
-
-    private static int unsigned(Number value) {
-        return value.intValue() & 0xFF;
-    }
-
-    private static void assertReadAndPassiveCycles(TimingMemoryStub memory, int address, int expectedReadCount,
-                                                   int expectedPassiveCycles) {
-        assertEquals(expectedReadCount, memory.getReadCount(address));
-        assertEquals(expectedPassiveCycles, memory.getPassiveCycleCount(address));
     }
 
     private CountingTestEnvironment newCountingTestEnvironment() throws Exception {

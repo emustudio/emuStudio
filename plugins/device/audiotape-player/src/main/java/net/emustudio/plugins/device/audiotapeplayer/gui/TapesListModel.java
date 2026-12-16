@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.audiotapeplayer.gui;
 
-import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.application.ui.GUI;
-import javax.annotation.concurrent.NotThreadSafe;
+import net.emustudio.emulib.io.FileLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import javax.swing.*;
 import java.awt.*;
 import java.io.IOException;
@@ -22,11 +22,25 @@ import java.util.stream.Stream;
 @NotThreadSafe
 public class TapesListModel extends DefaultListModel<String> {
     private final static Logger LOGGER = LoggerFactory.getLogger(TapesListModel.class);
-
+    private final AtomicReference<Component> componentRef = new AtomicReference<>();
     private List<Path> files = Collections.emptyList();
     private Path directory;
-    private final AtomicReference<Component> componentRef = new AtomicReference<>();
     private int componentWidth;
+
+    private static List<Path> listPaths(Path directory) {
+        if (directory == null) {
+            return Collections.emptyList();
+        }
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream
+                    .filter(Files::isReadable)
+                    .filter(p -> FileLoader.Format.fromPath(p).map(FileLoader.Format::isTape).orElse(false))
+                    .collect(Collectors.toList());
+        } catch (IOException e) {
+            LOGGER.error("Could not load tape files from directory: {}", directory, e);
+        }
+        return Collections.emptyList();
+    }
 
     public void refresh() {
         reset(directory);
@@ -45,21 +59,6 @@ public class TapesListModel extends DefaultListModel<String> {
 
     public Path getFilePath(int index) {
         return files.get(index);
-    }
-
-    private static List<Path> listPaths(Path directory) {
-        if (directory == null) {
-            return Collections.emptyList();
-        }
-        try(Stream<Path> stream = Files.list(directory)) {
-            return stream
-                    .filter(Files::isReadable)
-                    .filter(p -> FileLoader.Format.fromPath(p).map(FileLoader.Format::isTape).orElse(false))
-                    .collect(Collectors.toList());
-        } catch (IOException e) {
-            LOGGER.error("Could not load tape files from directory: {}", directory, e);
-        }
-        return Collections.emptyList();
     }
 
     public void resize(Component component, int width) {

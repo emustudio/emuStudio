@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ram;
 
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import org.junit.Before;
 import org.junit.Test;
@@ -190,14 +190,16 @@ public class RamCpuContextImplTest {
     public void testAddPassedCyclesListenerDoesNotThrow() {
         replay(contextPool);
         RamCpuContextImpl context = new RamCpuContextImpl(contextPool);
-        context.addPassedCyclesListener(cycles -> {});
+        context.addPassedCyclesListener(cycles -> {
+        });
     }
 
     @Test
     public void testRemovePassedCyclesListenerDoesNotThrow() {
         replay(contextPool);
         RamCpuContextImpl context = new RamCpuContextImpl(contextPool);
-        context.removePassedCyclesListener(cycles -> {});
+        context.removePassedCyclesListener(cycles -> {
+        });
     }
 }
 

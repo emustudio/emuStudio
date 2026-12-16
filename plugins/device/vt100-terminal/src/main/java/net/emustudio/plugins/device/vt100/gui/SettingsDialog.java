@@ -9,7 +9,6 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.vt100.TerminalSettings;
 
 import javax.swing.*;
-import java.awt.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;

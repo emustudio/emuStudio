@@ -5,9 +5,7 @@
 
 xref:index.adoc[← Back to overview]
 
-The *Component* diagram opens up the application process and shows the major
-components (roughly, groups of related classes with a clear responsibility) and
-how a virtual computer is loaded, wired and run.
+The *Component* diagram opens up the application process and shows the major components (roughly, groups of related classes with a clear responsibility) and how a virtual computer is loaded, wired and run.
 
 == Diagram
 
@@ -84,80 +82,67 @@ Rel(plugins, emulib, "Implement API")
 
 == Components
 
-Runner:: The picocli command that boots the platform. It lists virtual computers,
-resolves the selected virtual computer (by name/index/file or via a GUI
-chooser), builds the `ContextPool`, loads the `VirtualComputer` and either shows
-the main window or hands off to automation.
+Runner:: The picocli command that boots the platform.
+It lists virtual computers, resolves the selected virtual computer (by name/index/file or via a GUI chooser), builds the `ContextPool`, loads the `VirtualComputer` and either shows the main window or hands off to automation.
 
 AutomationCommand / Automation:: The headless path. `AutomationCommand` is the
-`automation` subcommand; `Automation` performs the unattended sequence — compile
-the input file, reset the CPU (optionally at a start address), execute, wait for
-completion and log the resulting CPU run state. It uses the virtual computer's
+`automation` subcommand; `Automation` performs the unattended sequence — compile the input file, reset the CPU (optionally at a start address), execute, wait for completion and log the resulting CPU run state.
+It uses the virtual computer's
 `EmulationController`, as do GUI commands and debug scripts.
 
-ConfigFiles / Settings:: Reads and writes computer config files and application
-settings. `ComputerConfig` represents the computer configuration, including its
-`PluginConfig` entries and connections. `AppSettings` represents application
-settings. Both use the night-config TOML library.
+ConfigFiles / Settings:: Reads and writes computer config files and application settings. `ComputerConfig` represents the computer configuration, including its
+`PluginConfig` entries and connections. `AppSettings` represents application settings.
+Both use the night-config TOML library.
 
-VirtualComputer:: The heart of Level 3. It groups the virtual computer's plugins by type
-(`COMPILER`, `MEMORY`, `CPU`, `DEVICE`), constructs them, initializes them in a
-fixed order and owns their execution controller and disposal. Virtual computers without a CPU
-use that controller for memory and compiler mutations too. The debugger uses the configured CPU's own
-`CPUContext` and follows that CPU's memory connection, which can run through a bus. If there is no CPU memory
-connection, it looks for the configured memory plugin's own `MemoryContext`.
+VirtualComputer:: The heart of Level 3. It groups the virtual computer's plugins by type (`COMPILER`, `MEMORY`, `CPU`, `DEVICE`), constructs them, initializes them in a fixed order and owns their execution controller and disposal.
+Virtual computers without a CPU use that controller for memory and compiler mutations too.
+The debugger uses the configured CPU's own
+`CPUContext` and follows that CPU's memory connection, which can run through a bus.
+If there is no CPU memory connection, it looks for the configured memory plugin's own `MemoryContext`.
 `PluginConnections#isConnected` lets the context pool enforce the configured connections.
 
-PluginLoader:: Uses one `URLClassLoader` per virtual computer. Its parent supplies the
-application's bundled libraries. The loader resolves declared
-`Plugin-Dependencies` transitively from the configured plugin root, using
-Gradle-generated entries such as `cpu:8080-cpu`. Plugin JARs with a manifest
-`Class-Path` are rejected. Each configured JAR supplies one main class
-annotated `@PluginRoot` that implements `Plugin`. The `VirtualComputer`
+PluginLoader:: Uses one `URLClassLoader` per virtual computer.
+Its parent supplies the application's bundled libraries.
+The loader resolves declared
+`Plugin-Dependencies` transitively from the configured plugin root, using Gradle-generated entries such as `cpu:8080-cpu`.
+Plugin JARs with a manifest
+`Class-Path` are rejected.
+Each configured JAR supplies one main class annotated `@PluginRoot` that implements `Plugin`.
+The `VirtualComputer`
 constructs the configured plugins and closes the class loader during shutdown.
 
-ContextPool:: The mediator through which plugins communicate. Plugins *register*
-the contexts they provide and *request* the contexts they need; the pool matches
-them by exact Java interface identity and only shares a context between plugins that are
-connected in the current computer configuration (emuStudio itself is always allowed).
-Subinterfaces and separately declared interfaces must be registered explicitly, even when
-their methods are identical; a compatible method shape does not establish Java type identity.
+ContextPool:: The mediator through which plugins communicate.
+Plugins *register*
+the contexts they provide and *request* the contexts they need; the pool matches them by exact Java interface identity and only shares a context between plugins that are connected in the current computer configuration (emuStudio itself is always allowed).
+Subinterfaces and separately declared interfaces must be registered explicitly, even when their methods are identical; a compatible method shape does not establish Java type identity.
 
-ApplicationApi:: The facade handed to every plugin at construction time. It
-exposes the `ContextPool`, the `Dialogs` and `GUI` services
-and the current program location — the plugin's whole view of the host.
+ApplicationApi:: The facade handed to every plugin at construction time.
+It exposes the `ContextPool`, the `Dialogs` and `GUI` services and the current program location — the plugin's whole view of the host.
 
-EmulationController:: Owns lifecycle state and explicit command completion for one
-virtual computer. Its command scheduler stays available while a separate worker
-runs synchronous CPU execution, stepping, resets, compilation, and paused edits.
-CPU plugins and `AbstractCPU` create no execution pools. The scheduler also samples
-CPU frequency, avoiding a separate sampling pool.
+EmulationController:: Owns lifecycle state and explicit command completion for one virtual computer.
+Its command scheduler stays available while a separate worker runs synchronous CPU execution, stepping, resets, compilation, and paused edits.
+CPU plugins and `AbstractCPU` create no execution pools.
+The scheduler also samples CPU frequency, avoiding a separate sampling pool.
 +
-Pause, stop, reset, replacement timed runs, and close cancel timed stepping. Each
-next tick follows completion of the previous instruction plus the requested delay;
-generation checks prevent a cancelled sequence from resuming. Stop requests are
-cooperative, with no force kill or deadline. Pending reset or close waits for actual
-execution exit; the host retains resources and rejects further mutations until then.
-GUI callers observe completion asynchronously, while automation and scripts may wait
-off Swing. State listeners observe transitions rather than acknowledging commands.
+Pause, stop, reset, replacement timed runs, and close cancel timed stepping.
+Each next tick follows completion of the previous instruction plus the requested delay; generation checks prevent a cancelled sequence from resuming.
+Stop requests are cooperative, with no force kill or deadline.
+Pending reset or close waits for actual execution exit; the host retains resources and rejects further mutations until then.
+GUI callers observe completion asynchronously, while automation and scripts may wait off Swing.
+State listeners observe transitions rather than acknowledging commands.
 
-GUI (EmuStudioGui, Schema editor, Source editor, Debugger, Dialogs):: The Swing
-front end. The main window hosts the three work areas and provides the emuLib
-`GUI` and `Dialogs` services that plugins may use to render settings dialogs and
-messages.
+GUI (EmuStudioGui, Schema editor, Source editor, Debugger, Dialogs):: The Swing front end.
+The main window hosts the three work areas and provides the emuLib
+`GUI` and `Dialogs` services that plugins may use to render settings dialogs and messages.
 
 == How a virtual computer comes to life
 
 . `Runner` selects a `ComputerConfig` and creates a `ContextPool`.
-. `VirtualComputer.create()` asks `PluginLoader` to load the plugin JARs and
-  find each `@PluginRoot` main class.
+. `VirtualComputer.create()` asks `PluginLoader` to load the plugin JARs and find each `@PluginRoot` main class.
 . Each plugin is constructed by reflection with `(pluginId, ApplicationApi,
-  PluginSettings)`.
-. `initialize()` is called per plugin in the order *compiler → memory → CPU →
-  devices*; during initialization plugins publish and look up contexts in the
-  `ContextPool`.
-. The GUI, automation, and debug scripts drive emulation through the same
-  virtual computer's `EmulationController`, with the context pool
-  enforcing the configured connections throughout.
+PluginSettings)`.
+. `initialize()` is called per plugin in the order *compiler → memory → CPU → devices*; during initialization plugins publish and look up contexts in the
+`ContextPool`.
+. The GUI, automation, and debug scripts drive emulation through the same virtual computer's `EmulationController`, with the context pool enforcing the configured connections throughout.
 
 Continue to xref:code.adoc[Level 4 — Code].

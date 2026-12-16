@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugger;
 
-import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -45,7 +45,8 @@ public class PagesPanel extends JPanel {
         JButton btnForward = gui.toolbarButton(evt -> debugTableModel.nextPage(), "/net/emustudio/application/gui/icons/run.png", "Go to the next page");
         JButton btnSeekBackward = gui.toolbarButton(evt -> seek("backward", debugTableModel::seekBackwardPage), "/net/emustudio/application/gui/icons/page-seek-backward.png", "Seek pages backward");
         JButton btnSeekForward = gui.toolbarButton(evt -> seek("forward", debugTableModel::seekForwardPage), "/net/emustudio/application/gui/icons/page-seek-forward.png", "Seek pages forward");
-        JToggleButton fold = gui.toolbarToggleButton(evt -> {},
+        JToggleButton fold = gui.toolbarToggleButton(evt -> {
+                },
                 "/net/emustudio/application/gui/icons/emulation/fold.png", "Fold identical repeats");
         fold.setSelected(debugTableModel.isFoldRepeats());
         fold.addActionListener(evt -> {

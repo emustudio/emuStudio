@@ -5,12 +5,12 @@ package net.emustudio.plugins.device.audiotapeplayer.gui;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.components.CachedComboBoxModel;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.audiotapeplayer.AutomationEvent;
 import net.emustudio.plugins.device.audiotapeplayer.AutomationController;
+import net.emustudio.plugins.device.audiotapeplayer.AutomationEvent;
 import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController;
 import net.emustudio.plugins.device.audiotapeplayer.TapePlaybackController.CassetteState;
 import org.slf4j.Logger;
@@ -24,11 +24,8 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.*;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 
 // https://stackoverflow.com/questions/25010068/miglayout-push-vs-grow
 public class TapePlayerGui extends DialogBase implements AutomationController.AutomationListener {

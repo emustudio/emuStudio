@@ -55,7 +55,8 @@ final class IncludeLinks extends MouseAdapter {
         this.sourceFile = sourceFile;
         this.openFile = openFile;
         underline = new SquiggleUnderlineHighlightPainter(pane.getHyperlinkForeground()) {
-            @Override protected void paintSquiggle(Graphics graphics, Rectangle range) {
+            @Override
+            protected void paintSquiggle(Graphics graphics, Rectangle range) {
                 graphics.setColor(pane.getHyperlinkForeground());
                 int y = range.y + range.height - 1;
                 graphics.drawLine(range.x, y, range.x + range.width - 1, y);
@@ -68,9 +69,20 @@ final class IncludeLinks extends MouseAdapter {
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !pane.isShowing()) stopHover();
         });
         DocumentListener changes = new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { invalidateReferences(); }
-            @Override public void removeUpdate(DocumentEvent event) { invalidateReferences(); }
-            @Override public void changedUpdate(DocumentEvent event) { invalidateReferences(); }
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                invalidateReferences();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                invalidateReferences();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                invalidateReferences();
+            }
         };
         pane.getDocument().addDocumentListener(changes);
         pane.addPropertyChangeListener("document", event -> {
@@ -80,7 +92,8 @@ final class IncludeLinks extends MouseAdapter {
         });
     }
 
-    @Override public void mouseEntered(MouseEvent event) {
+    @Override
+    public void mouseEntered(MouseEvent event) {
         if (focusManager == null) {
             focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
             focusManager.addKeyEventDispatcher(controlKey);
@@ -89,19 +102,25 @@ final class IncludeLinks extends MouseAdapter {
         mouseMoved(event);
     }
 
-    @Override public void mouseExited(MouseEvent event) { stopHover(); }
+    @Override
+    public void mouseExited(MouseEvent event) {
+        stopHover();
+    }
 
-    @Override public void mouseDragged(MouseEvent event) {
+    @Override
+    public void mouseDragged(MouseEvent event) {
         pointer = null;
         clearHover();
     }
 
-    @Override public void mouseMoved(MouseEvent event) {
+    @Override
+    public void mouseMoved(MouseEvent event) {
         pointer = event.getPoint();
         updateHover(event.isControlDown());
     }
 
-    @Override public void mouseClicked(MouseEvent event) {
+    @Override
+    public void mouseClicked(MouseEvent event) {
         if (SwingUtilities.isLeftMouseButton(event) && event.isControlDown()) {
             openAt(offsetAt(event.getPoint()));
             event.consume();

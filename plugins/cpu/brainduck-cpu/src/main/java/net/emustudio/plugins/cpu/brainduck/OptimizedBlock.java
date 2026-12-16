@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 
@@ -12,7 +12,9 @@ import java.util.List;
 
 import static net.emustudio.plugins.cpu.brainduck.EmulatorEngine.*;
 
-/** Original instruction facts and paths for one cached operation without device I/O. */
+/**
+ * Original instruction facts and paths for one cached operation without device I/O.
+ */
 final class OptimizedBlock {
     final Profiler.CachedOperation operation;
     final int start, end, minPointer, maxPointer;

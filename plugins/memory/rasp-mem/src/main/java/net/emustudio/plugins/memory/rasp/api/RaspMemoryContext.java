@@ -4,8 +4,8 @@ package net.emustudio.plugins.memory.rasp.api;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.rasp.gui.Disassembler;
-import javax.annotation.concurrent.ThreadSafe;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,10 +19,12 @@ public interface RaspMemoryContext extends MemoryContext<Integer> {
 
     void setLabels(List<RaspLabel> labels);
 
-    void setInputs(List<Integer> inputs);
-
-    /** Immutable list of the program's configured input values. */
+    /**
+     * Immutable list of the program's configured input values.
+     */
     List<Integer> getInputs();
+
+    void setInputs(List<Integer> inputs);
 
     @Override
     default Class<Integer> getCellTypeClass() {

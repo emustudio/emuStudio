@@ -3,8 +3,10 @@
 package net.emustudio.plugins.device.mits88pio;
 
 import org.junit.Test;
+
 import java.util.concurrent.atomic.AtomicInteger;
-import static org.junit.Assert.*;
+
+import static org.junit.Assert.assertEquals;
 
 public class PioUnitTest {
     @Test
@@ -19,7 +21,8 @@ public class PioUnitTest {
         assertEquals(1, pio.readData(0).intValue());
     }
 
-    @Test public void inputStrobeOverwritesLatchAndReadClearsReady() {
+    @Test
+    public void inputStrobeOverwritesLatchAndReadClearsReady() {
         PioUnit pio = new PioUnit(4);
         pio.peripheral().writeData(0, (byte) 0x42);
         pio.peripheral().writeData(0, (byte) 0xA5);
@@ -30,7 +33,8 @@ public class PioUnitTest {
         assertEquals(0xA5, pio.readData(5).intValue() & 255);
     }
 
-    @Test public void outputAcknowledgementRequestsNextByte() {
+    @Test
+    public void outputAcknowledgementRequestsNextByte() {
         PioUnit pio = new PioUnit(4);
         pio.setOutputReady(true);
         assertEquals(1, pio.readData(4).intValue());
@@ -40,7 +44,8 @@ public class PioUnitTest {
         assertEquals(1, pio.readData(4).intValue());
     }
 
-    @Test public void interruptsRequireEnabledReadyFlagAndRearmAfterAcknowledge() {
+    @Test
+    public void interruptsRequireEnabledReadyFlagAndRearmAfterAcknowledge() {
         PioUnit pio = new PioUnit(4);
         AtomicInteger interrupts = new AtomicInteger();
         pio.setInterruptHandler(interrupts::incrementAndGet);
@@ -59,5 +64,8 @@ public class PioUnitTest {
         assertEquals(2, interrupts.get());
     }
 
-    @Test(expected = IllegalArgumentException.class) public void baseMustBeEven() { new PioUnit(5); }
+    @Test(expected = IllegalArgumentException.class)
+    public void baseMustBeEven() {
+        new PioUnit(5);
+    }
 }

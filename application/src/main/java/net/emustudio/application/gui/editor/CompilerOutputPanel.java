@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.compilation.ProgramLoadTarget;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -17,13 +17,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.List;
-import java.util.NavigableMap;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.TreeMap;
+import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
@@ -61,7 +55,8 @@ public final class CompilerOutputPanel extends JPanel {
         ((DefaultCaret) log.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
 
         Action openDiagnostic = new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
                 Diagnostic diagnostic = diagnosticAt(log.getCaretPosition());
                 if (diagnostic != null) navigateToSource.accept(diagnostic.position);
             }
@@ -71,7 +66,8 @@ public final class CompilerOutputPanel extends JPanel {
         log.getActionMap().put("openDiagnostic", openDiagnostic);
         log.addCaretListener(event -> updateGoToSource());
         log.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent event) {
+            @Override
+            public void mouseClicked(MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2) {
                     Diagnostic diagnostic = diagnosticAt(log.viewToModel2D(event.getPoint()));
                     if (diagnostic != null) navigateToSource.accept(diagnostic.position);
@@ -88,6 +84,14 @@ public final class CompilerOutputPanel extends JPanel {
         add(header, "growx, wrap");
         add(gui.scrollPane(log), "grow, push");
         clear();
+    }
+
+    private static String artifactText(Artifact artifact) {
+        return artifact.getPath() + " (" + artifact.getFormat().getDescription() + ")";
+    }
+
+    private static String basename(String path) {
+        return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
     }
 
     public void clear() {
@@ -190,10 +194,6 @@ public final class CompilerOutputPanel extends JPanel {
         }
     }
 
-    private static String artifactText(Artifact artifact) {
-        return artifact.getPath() + " (" + artifact.getFormat().getDescription() + ")";
-    }
-
     public void loading(ProgramLoadTarget<?> target) {
         buttons.get(target).setEnabled(false);
         status.setText("Loading…");
@@ -228,10 +228,6 @@ public final class CompilerOutputPanel extends JPanel {
         goToSource.setEnabled(diagnostic != null);
         goToSource.setToolTipText(diagnostic == null ? "Select a diagnostic with a source location"
                 : "Open " + diagnostic.position.fileName + " (Enter)");
-    }
-
-    private static String basename(String path) {
-        return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
     }
 
     private static final class Diagnostic {

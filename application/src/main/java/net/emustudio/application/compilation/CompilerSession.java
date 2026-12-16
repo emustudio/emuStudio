@@ -11,11 +11,7 @@ import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.memory.Memory;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -36,7 +32,9 @@ public class CompilerSession implements AutoCloseable {
         this.contexts = List.copyOf(contexts);
     }
 
-    /** Creates the session for an initialized virtual computer. */
+    /**
+     * Creates the session for an initialized virtual computer.
+     */
     public static CompilerSession create(VirtualComputer computer, ContextPoolImpl contexts) {
         Compiler compiler = computer.getCompiler().orElse(null);
         List<CompilerContext<?>> published = compiler == null ? List.of() : contexts
@@ -89,7 +87,9 @@ public class CompilerSession implements AutoCloseable {
         return program;
     }
 
-    /** Rejects new compilations and waits for the running one. */
+    /**
+     * Rejects new compilations and waits for the running one.
+     */
     @Override
     public void close() {
         CompletableFuture<Void> pending;

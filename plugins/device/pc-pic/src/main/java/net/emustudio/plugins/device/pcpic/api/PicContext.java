@@ -9,8 +9,15 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * Address 0 accesses command/status, and address 1 accesses the mask. Access registers from the guest execution thread.
  */
 public interface PicContext extends DeviceContext<Integer, Integer> {
-    @Override default Class<Integer> getReadType() { return Integer.class; }
-    @Override default Class<Integer> getWriteType() { return Integer.class; }
+    @Override
+    default Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    default Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     /**
      * Latch a rising edge on an interrupt input.

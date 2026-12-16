@@ -3,8 +3,8 @@
 package net.emustudio.plugins.device.abstracttape.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import javax.annotation.concurrent.ThreadSafe;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -193,6 +193,8 @@ public interface AbstractTapeContext extends DeviceContext<Optional<TapeSymbol>,
      */
     void writeHead(TapeSymbol value);
 
-    /** Reads the symbol at the current head, or {@link TapeSymbol#EMPTY} at a blank position. */
+    /**
+     * Reads the symbol at the current head, or {@link TapeSymbol#EMPTY} at a blank position.
+     */
     TapeSymbol readHead();
 }

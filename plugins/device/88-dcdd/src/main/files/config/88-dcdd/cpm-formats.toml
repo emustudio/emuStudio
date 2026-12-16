@@ -104,7 +104,7 @@ id = 'cpm3-altair8-deramp'
 sectorSize = 137
 # Zero-based BIOS translation table. Sector ops apply the additional skew on tracks 6–76.
 sectorSkewTable = [0, 8, 16, 24, 2, 10, 18, 26, 4, 12, 20, 28, 6, 14, 22, 30,
-                   1, 9, 17, 25, 3, 11, 19, 27, 5, 13, 21, 29, 7, 15, 23, 31]
+    1, 9, 17, 25, 3, 11, 19, 27, 5, 13, 21, 29, 7, 15, 23, 31]
 sectorOps = 'altair-floppy-deramp'
 bcInterpretsAsUnused = false
 dateFormat = 'NOT_USED'

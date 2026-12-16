@@ -6,11 +6,7 @@ import net.emustudio.application.emulation.debugger.FlowAnalysis;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.geom.Ellipse2D;
-import java.awt.geom.Path2D;
-import java.awt.geom.PathIterator;
-import java.awt.geom.Point2D;
-import java.awt.geom.Line2D;
+import java.awt.geom.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,6 +22,27 @@ final class InstructionFlowColumn {
     InstructionFlowColumn(DebugTableImpl table, DebugTableModel model) {
         this.table = table;
         this.model = model;
+    }
+
+    private static Path2D.Double roundedPath(Point2D.Double... points) {
+        Path2D.Double path = new Path2D.Double();
+        path.moveTo(points[0].x, points[0].y);
+        for (int i = 1; i < points.length - 1; i++) {
+            Point2D.Double before = points[i - 1], at = points[i], after = points[i + 1];
+            double incoming = before.distance(at), outgoing = at.distance(after);
+            double radius = Math.min(5, Math.min(incoming, outgoing) / 2);
+            if (radius == 0) {
+                path.lineTo(at.x, at.y);
+                continue;
+            }
+            path.lineTo(at.x + (before.x - at.x) * radius / incoming,
+                    at.y + (before.y - at.y) * radius / incoming);
+            path.quadTo(at.x, at.y, at.x + (after.x - at.x) * radius / outgoing,
+                    at.y + (after.y - at.y) * radius / outgoing);
+        }
+        Point2D.Double end = points[points.length - 1];
+        path.lineTo(end.x, end.y);
+        return path;
     }
 
     void paint(Graphics2D graphics) {
@@ -140,27 +157,6 @@ final class InstructionFlowColumn {
             arrows.add(new Arrow(edge, other, path, from, to, verticalDirection, !onPage));
         }
         return arrows;
-    }
-
-    private static Path2D.Double roundedPath(Point2D.Double... points) {
-        Path2D.Double path = new Path2D.Double();
-        path.moveTo(points[0].x, points[0].y);
-        for (int i = 1; i < points.length - 1; i++) {
-            Point2D.Double before = points[i - 1], at = points[i], after = points[i + 1];
-            double incoming = before.distance(at), outgoing = at.distance(after);
-            double radius = Math.min(5, Math.min(incoming, outgoing) / 2);
-            if (radius == 0) {
-                path.lineTo(at.x, at.y);
-                continue;
-            }
-            path.lineTo(at.x + (before.x - at.x) * radius / incoming,
-                    at.y + (before.y - at.y) * radius / incoming);
-            path.quadTo(at.x, at.y, at.x + (after.x - at.x) * radius / outgoing,
-                    at.y + (after.y - at.y) * radius / outgoing);
-        }
-        Point2D.Double end = points[points.length - 1];
-        path.lineTo(end.x, end.y);
-        return path;
     }
 
     private static final class Arrow {

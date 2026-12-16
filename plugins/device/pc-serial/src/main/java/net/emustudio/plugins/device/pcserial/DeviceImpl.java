@@ -10,35 +10,28 @@ import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntPredicate;
+import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
-    enum Port {
-        COM1(0x3f8, 4), COM2(0x2f8, 3);
-
-        private final int base;
-        private final int irq;
-
-        Port(int base, int irq) {
-            this.base = base;
-            this.irq = irq;
-        }
-    }
-
-    enum Mode { TERMINAL, FILES, LOOPBACK }
-
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     private volatile Uart8250 uart;
     private volatile Mode mode;
     private XtExpansionContext.Attachment attachment;
-    private RawSerialFiles files;
+    private byte[] input = new byte[0];
+    private int inputPosition;
+    private OutputStream output;
+    private volatile IOException outputFailure;
     private SettingsDialog dialog;
-
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
         api.getContextPool().register(id, new DeviceContext<Byte, Byte>() {
@@ -78,32 +71,33 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             var pool = applicationApi.getContextPool();
             var expansion = pool.get(pluginID, XtExpansionContext.class);
             var pic = pool.get(pluginID, PicContext.class);
-            IntPredicate output;
-            IntSupplier input = () -> -1;
-            BooleanSupplier connected = () -> true;
+            IntConsumer transmit;
+            IntSupplier receive = () -> -1;
             switch (mode) {
                 case FILES:
-                    files = new RawSerialFiles(path("inputFileName"), path("outputFileName"), port.name());
-                    output = files::write;
-                    input = files::read;
-                    RawSerialFiles activeFiles = files;
-                    connected = () -> activeFiles.failure() == null;
+                    Path in = path("inputFileName"), out = path("outputFileName");
+                    if (in != null && !Files.isRegularFile(in)) {
+                        throw new IOException("Input is not a regular file: " + in);
+                    }
+                    if (out != null && Files.exists(out, LinkOption.NOFOLLOW_LINKS)) {
+                        if (!Files.isRegularFile(out)) throw new IOException("Output is not a regular file: " + out);
+                        if (in != null && Files.isSameFile(in, out)) {
+                            throw new IOException("Serial input and output must use different files");
+                        }
+                    }
+                    input = in == null ? new byte[0] : Files.readAllBytes(in);
+                    output = out == null ? OutputStream.nullOutputStream() : Files.newOutputStream(out);
+                    transmit = this::writeOutput;
+                    receive = () -> inputPosition < input.length ? input[inputPosition++] & 0xff : -1;
                     break;
                 case LOOPBACK:
-                    output = data -> {
-                        Uart8250 active = uart;
-                        if (active != null) active.offerInput(data);
-                        return true;
-                    };
+                    transmit = data -> uart.offerInput(data);
                     break;
                 default:
                     var terminal = pool.getDevice(pluginID, Byte.class, Byte.class);
-                    output = data -> {
-                        terminal.writeData(0, (byte) data);
-                        return true;
-                    };
+                    transmit = data -> terminal.writeData(0, (byte) data);
             }
-            uart = new Uart8250(() -> pic.raise(port.irq), output, input, connected);
+            uart = new Uart8250(() -> pic.raise(port.irq), transmit, receive, () -> outputFailure == null);
             attachment = expansion.attach(port.base, 8, uart);
         } catch (IOException | RuntimeException | PluginInitializationException error) {
             destroy();
@@ -116,6 +110,17 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         return value.isEmpty() ? null : Path.of(value);
     }
 
+    private void writeOutput(int data) {
+        if (outputFailure != null) return;
+        try {
+            output.write(data);
+        } catch (IOException error) {
+            // The carrier drops and the transmitter keeps clocking.
+            outputFailure = error;
+            LOGGER.error("{}: cannot write serial output", portTitle(), error);
+        }
+    }
+
     private String portTitle() {
         return "PC Serial Port (" + settings.getString("port").orElse(Port.COM1.name()) + ")";
     }
@@ -123,7 +128,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void reset() {
         if (uart != null) uart.reset();
-        if (files != null) files.reset();
+        inputPosition = 0;
     }
 
     @Override
@@ -141,7 +146,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         if (!isShowSettingsSupported()) return;
         if (dialog == null || !dialog.isDisplayable()) {
             dialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings,
-                    files == null ? null : files.failure());
+                    outputFailure);
         }
         dialog.setVisible(true);
     }
@@ -152,14 +157,31 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             attachment.close();
             attachment = null;
         }
-        uart = null;
-        if (files != null) {
-            files.close();
-            files = null;
+        if (output != null) {
+            try {
+                output.close();
+            } catch (IOException error) {
+                LOGGER.error("{}: cannot close serial output", portTitle(), error);
+            }
+            output = null;
         }
         if (dialog != null) {
             dialog.dispose();
             dialog = null;
         }
     }
+
+    enum Port {
+        COM1(0x3f8, 4), COM2(0x2f8, 3);
+
+        private final int base;
+        private final int irq;
+
+        Port(int base, int irq) {
+            this.base = base;
+            this.irq = irq;
+        }
+    }
+
+    enum Mode {TERMINAL, FILES, LOOPBACK}
 }

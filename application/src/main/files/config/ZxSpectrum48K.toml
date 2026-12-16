@@ -1,124 +1,124 @@
 name = "ZX Spectrum 48K + AY"
 
 [MEMORY]
-	schemaPoint = "100,240"
-	path = "byte-mem.jar"
-	name = "byte-mem"
-	id = "1e13a25d-fb23-4061-853a-5fe996b03281"
-	type = "MEMORY"
+schemaPoint = "100,240"
+path = "byte-mem.jar"
+name = "byte-mem"
+id = "1e13a25d-fb23-4061-853a-5fe996b03281"
+type = "MEMORY"
 
-	settings = { memorySize = 49152 }
+settings = { memorySize = 49152 }
 
 [COMPILER]
-	schemaPoint = "100,80"
-	path = "as-z80.jar"
-	settings = {}
-	name = "as-z80"
-	id = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
-	type = "COMPILER"
+schemaPoint = "100,80"
+path = "as-z80.jar"
+settings = { }
+name = "as-z80"
+id = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
+type = "COMPILER"
 
 [CPU]
-	schemaPoint = "300,400"
-	path = "z80-cpu.jar"
-	name = "z80-cpu"
-	id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
-	type = "CPU"
+schemaPoint = "300,400"
+path = "z80-cpu.jar"
+name = "z80-cpu"
+id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
+type = "CPU"
 
-	[CPU.settings]
-		frequency_khz = 3500
+[CPU.settings]
+frequency_khz = 3500
 
 # Uncomment the following for specific settings (and remove settings = {} above)
 #    [CPU.settings]
 [[DEVICE]]
-	schemaPoint = "300,80"
-	path = "zxspectrum-ula.jar"
-	settings = {}
-	name = "zxspectrum-ula"
-	id = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
-	type = "DEVICE"
+schemaPoint = "300,80"
+path = "zxspectrum-ula.jar"
+settings = { }
+name = "zxspectrum-ula"
+id = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
+type = "DEVICE"
 
 [[DEVICE]]
-	schemaPoint = "300,240"
-	path = "zxspectrum-bus.jar"
-	name = "zxspectrum-bus"
-	id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	type = "DEVICE"
+schemaPoint = "300,240"
+path = "zxspectrum-bus.jar"
+name = "zxspectrum-bus"
+id = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+type = "DEVICE"
 
-	[DEVICE.settings]
-		model = "ZX_SPECTRUM_48K"
-		rom0FileName = "48.rom"
+[DEVICE.settings]
+model = "ZX_SPECTRUM_48K"
+rom0FileName = "48.rom"
 # Uncomment the following for specific settings (and remove settings = {} above)
 #    [CPU.settings]
 [[DEVICE]]
-	schemaPoint = "500,240"
-	path = "audiotape-player.jar"
-	settings = {}
-	name = "audiotape-player"
-	id = "ac744afb-409c-4e4d-92e2-338f197b7b52"
-	type = "DEVICE"
+schemaPoint = "500,240"
+path = "audiotape-player.jar"
+settings = { }
+name = "audiotape-player"
+id = "ac744afb-409c-4e4d-92e2-338f197b7b52"
+type = "DEVICE"
 # Uncomment the following for specific settings (and remove settings = {} above)
 #    [CPU.settings]
 [[DEVICE]]
-	schemaPoint = "500,400"
-	path = "audio-ay3_8910-chip.jar"
-	settings = {}
-	name = "audio-ay3_8910-chip"
-	id = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
-	type = "DEVICE"
+schemaPoint = "500,400"
+path = "audio-ay3_8910-chip.jar"
+settings = { }
+name = "audio-ay3_8910-chip"
+id = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
+type = "DEVICE"
 
 [[DEVICE]]
-	schemaPoint = "720,80"
-	path = "kempston-joystick.jar"
-	name = "kempston-joystick"
-	id = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
-	type = "DEVICE"
+schemaPoint = "720,80"
+path = "kempston-joystick.jar"
+name = "kempston-joystick"
+id = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
+type = "DEVICE"
 
-	[DEVICE.settings]
-		# Java KeyEvent codes. You can also change these in the Kempston Joystick device settings.
-		rightKey = 39
-		leftKey = 37
-		downKey = 40
-		upKey = 38
-		fireKey = 32
-
-[[connections]]
-	bidirectional = false
-	from = "1e13a25d-fb23-4061-853a-5fe996b03281"
-	to = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
-	points = []
+[DEVICE.settings]
+# Java KeyEvent codes. You can also change these in the Kempston Joystick device settings.
+rightKey = 39
+leftKey = 37
+downKey = 40
+upKey = 38
+fireKey = 32
 
 [[connections]]
-	bidirectional = true
-	from = "1e13a25d-fb23-4061-853a-5fe996b03281"
-	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = []
+bidirectional = false
+from = "1e13a25d-fb23-4061-853a-5fe996b03281"
+to = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
+points = []
 
 [[connections]]
-	bidirectional = true
-	from = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
-	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = []
+bidirectional = true
+from = "1e13a25d-fb23-4061-853a-5fe996b03281"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = []
 
 [[connections]]
-	bidirectional = true
-	from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	to = "b86d4bc2-632c-46e3-bba1-c088c9177983"
-	points = []
+bidirectional = true
+from = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = []
 
 [[connections]]
-	bidirectional = true
-	from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	to = "ac744afb-409c-4e4d-92e2-338f197b7b52"
-	points = []
+bidirectional = true
+from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+to = "b86d4bc2-632c-46e3-bba1-c088c9177983"
+points = []
 
 [[connections]]
-	bidirectional = true
-	from = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
-	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = ["500,320", "320,320"]
+bidirectional = true
+from = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+to = "ac744afb-409c-4e4d-92e2-338f197b7b52"
+points = []
 
 [[connections]]
-	bidirectional = false
-	from = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
-	to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
-	points = ["720,160", "335,160"]
+bidirectional = true
+from = "060662e2-17d8-4dbc-9bde-98797ecd4e76"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = ["500,320", "320,320"]
+
+[[connections]]
+bidirectional = false
+from = "50d3d9b8-dbd2-4c43-86bc-c5033a55153e"
+to = "c16f6ea4-c26f-4dbf-972b-893c22a0d92c"
+points = ["720,160", "335,160"]

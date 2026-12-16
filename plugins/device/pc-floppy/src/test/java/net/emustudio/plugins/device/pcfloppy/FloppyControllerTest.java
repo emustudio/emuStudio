@@ -18,16 +18,26 @@ public class FloppyControllerTest {
     @Rule
     public final TemporaryFolder temp = new TemporaryFolder();
 
+    private static void command(FloppyController controller, int... bytes) {
+        for (int value : bytes) controller.writeData(0x3f5, value);
+    }
+
+    private static int[] result(FloppyController controller) {
+        int[] bytes = new int[7];
+        Arrays.setAll(bytes, i -> controller.readData(0x3f5));
+        return bytes;
+    }
+
     @Test
     public void allFourDrivesHaveIndependentPositionsAndMedia() throws Exception {
         DiskGeometry geometry = DiskGeometry.FLOPPY_180;
         DiskDrive[] drives = new DiskDrive[FloppyContext.DRIVE_COUNT];
-        Arrays.setAll(drives, i -> new DiskDrive(PluginSettings.UNAVAILABLE, ""));
+        Arrays.setAll(drives, i -> new DiskDrive(PluginSettings.UNAVAILABLE, i));
         FloppyController controller = new FloppyController(drives);
         try {
             for (int unit = 0; unit < drives.length; unit++) {
                 drives[unit].initialize();
-                byte[] image = new byte[geometry.sectors() * SECTOR_BYTES];
+                byte[] image = new byte[geometry.sectors * SECTOR_BYTES];
                 Arrays.fill(image, (byte) (0x10 + unit));
                 drives[unit].selectMedia(Files.write(temp.newFile().toPath(), image), geometry, false);
             }
@@ -61,22 +71,12 @@ public class FloppyControllerTest {
             for (int i = 0; i < SECTOR_BYTES; i++) controller.writeData(0x3f5, 0x99);
             assertArrayEquals(new int[]{3, 0, 0, 4, 0, 1, 2}, result(controller));
             byte[] written = new byte[SECTOR_BYTES];
-            drives[3].read(drives[3].generation(), 4 * geometry.sectorsPerTrack(), written);
+            drives[3].read(drives[3].generation(), 4 * geometry.sectorsPerTrack, written);
             assertEquals(0x99, written[0] & 0xff);
-            drives[0].read(drives[0].generation(), 4 * geometry.sectorsPerTrack(), written);
+            drives[0].read(drives[0].generation(), 4 * geometry.sectorsPerTrack, written);
             assertEquals(0x10, written[0] & 0xff);
         } finally {
             for (DiskDrive drive : drives) drive.close();
         }
-    }
-
-    private static void command(FloppyController controller, int... bytes) {
-        for (int value : bytes) controller.writeData(0x3f5, value);
-    }
-
-    private static int[] result(FloppyController controller) {
-        int[] bytes = new int[7];
-        Arrays.setAll(bytes, i -> controller.readData(0x3f5));
-        return bytes;
     }
 }

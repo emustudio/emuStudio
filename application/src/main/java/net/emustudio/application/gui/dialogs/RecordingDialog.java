@@ -7,25 +7,25 @@ import net.emustudio.application.emulation.debugger.InstructionRecording;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import java.awt.Component;
-import java.awt.Frame;
+import java.awt.*;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/** Configures a new instruction recording for the toolbar's Start action. */
+/**
+ * Configures a new instruction recording for the toolbar's Start action.
+ */
 public final class RecordingDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(RecordingDialog.class);
     private final GUI gui;
     private final DebuggerSession session;
     private final Runnable created;
     private final JCheckBox range = new JCheckBox("Specific address range");
-    private final JComboBox<String> order = new JComboBox<>(new String[] {"Last", "First", "Until stopped (to file)"});
+    private final JComboBox<String> order = new JComboBox<>(new String[]{"Last", "First", "Until stopped (to file)"});
     private final JTextField count = new JTextField(Integer.toString(InstructionRecording.DEFAULT_LIMIT), 6);
     private final JTextField from = new JTextField("0x0000", 10);
     private final JTextField to = new JTextField(10);
@@ -39,6 +39,18 @@ public final class RecordingDialog extends DialogBase {
         to.setText(String.format("0x%04X", Math.max(0, session.cpu.getAddressSpaceSize() - 1)));
         setResizable(false);
         buildContent();
+    }
+
+    public static Path chooseFile(Component owner, String title, boolean save) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(title);
+        chooser.setFileFilter(new FileNameExtensionFilter("Instruction recordings (*.emutrace)", "emutrace"));
+        if (save) chooser.setSelectedFile(new java.io.File("recording.emutrace"));
+        int result = save ? chooser.showSaveDialog(owner) : chooser.showOpenDialog(owner);
+        if (result != JFileChooser.APPROVE_OPTION) return null;
+        Path path = chooser.getSelectedFile().toPath();
+        return !save || path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".emutrace")
+                ? path : path.resolveSibling(path.getFileName() + ".emutrace");
     }
 
     @Override
@@ -111,17 +123,5 @@ public final class RecordingDialog extends DialogBase {
             pack();
             LOGGER.warn(message, failure);
         }
-    }
-
-    public static Path chooseFile(Component owner, String title, boolean save) {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle(title);
-        chooser.setFileFilter(new FileNameExtensionFilter("Instruction recordings (*.emutrace)", "emutrace"));
-        if (save) chooser.setSelectedFile(new java.io.File("recording.emutrace"));
-        int result = save ? chooser.showSaveDialog(owner) : chooser.showOpenDialog(owner);
-        if (result != JFileChooser.APPROVE_OPTION) return null;
-        Path path = chooser.getSelectedFile().toPath();
-        return !save || path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".emutrace")
-                ? path : path.resolveSibling(path.getFileName() + ".emutrace");
     }
 }

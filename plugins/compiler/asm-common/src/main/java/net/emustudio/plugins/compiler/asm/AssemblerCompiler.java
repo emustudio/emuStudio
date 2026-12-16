@@ -11,7 +11,7 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -33,7 +33,7 @@ public abstract class AssemblerCompiler extends AbstractCompiler {
     }
 
     protected final CompiledProgram<ByteCode> writeProgram(Path input, Path output, ProgramImage image, List<SaveRequest> saves,
-                                                 Set<Path> inputs, List<MemoryAnnotations.Entry> mappings) throws IOException {
+                                                           Set<Path> inputs, List<MemoryAnnotations.Entry> mappings) throws IOException {
         List<Artifact> artifacts = AssemblerOutput.write(input, output, image, settings, saves, inputs);
         OptionalInt entry = image.getCode().isEmpty() ? OptionalInt.empty() : OptionalInt.of(image.findProgramLocation());
         info(String.format("Compile was successful.%n\tOutput: %s%n\tProgram starts at 0x%04X",

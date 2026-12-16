@@ -33,7 +33,8 @@ final class PrinterPort implements XtExpansionContext.PortDevice {
     @Override
     public synchronized int read(int register) {
         switch (register) {
-            case 0: return data;
+            case 0:
+                return data;
             case 1: {
                 boolean selected = selected();
                 boolean room = capture.hasRoom();
@@ -42,8 +43,10 @@ final class PrinterPort implements XtExpansionContext.PortDevice {
                         | (selected ? 0x10 : 0)
                         | (room ? 0x08 : 0);
             }
-            case 2: return control | 0xe0;
-            default: return 0xff;
+            case 2:
+                return control | 0xe0;
+            default:
+                return 0xff;
         }
     }
 

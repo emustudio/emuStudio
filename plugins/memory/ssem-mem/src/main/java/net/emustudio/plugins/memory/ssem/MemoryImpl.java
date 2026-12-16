@@ -3,6 +3,9 @@
 package net.emustudio.plugins.memory.ssem;
 
 import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -10,9 +13,6 @@ import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.memory.ssem.gui.MemoryGui;
 
 import javax.swing.*;
@@ -35,6 +35,22 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
         this.context = new MemoryContextImpl();
         this.guiNotSupported = settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
         applicationApi.getContextPool().register(pluginID, context, MemoryContext.class);
+    }
+
+    public static int loadImage(Path path, MemoryContext<Byte> memory) throws IOException {
+        byte[] image = Files.readAllBytes(path);
+        if (image.length < 8 || image.length % 4 != 0 || image.length - 4 > MemoryContextImpl.NUMBER_OF_CELLS) {
+            throw new IOException("Invalid .bssem length for " + path);
+        }
+        ByteBuffer buffer = ByteBuffer.wrap(image);
+        int startLine = buffer.getInt();
+        if (startLine < 0 || startLine >= MemoryContextImpl.NUMBER_OF_CELLS / 4) {
+            throw new IOException("Invalid .bssem start line in " + path);
+        }
+        byte[] data = new byte[buffer.remaining()];
+        buffer.get(data);
+        memory.write(0, Numbers.nativeBytesToBytes(data));
+        return startLine * 4;
     }
 
     @Override
@@ -63,22 +79,6 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
             return;
         }
         compiler.addCompiledProgramListener("memory", this);
-    }
-
-    public static int loadImage(Path path, MemoryContext<Byte> memory) throws IOException {
-        byte[] image = Files.readAllBytes(path);
-        if (image.length < 8 || image.length % 4 != 0 || image.length - 4 > MemoryContextImpl.NUMBER_OF_CELLS) {
-            throw new IOException("Invalid .bssem length for " + path);
-        }
-        ByteBuffer buffer = ByteBuffer.wrap(image);
-        int startLine = buffer.getInt();
-        if (startLine < 0 || startLine >= MemoryContextImpl.NUMBER_OF_CELLS / 4) {
-            throw new IOException("Invalid .bssem start line in " + path);
-        }
-        byte[] data = new byte[buffer.remaining()];
-        buffer.get(data);
-        memory.write(0, Numbers.nativeBytesToBytes(data));
-        return startLine * 4;
     }
 
     @Override

@@ -4,9 +4,13 @@ package net.emustudio.plugins.device.ibmxt.api;
 
 import net.emustudio.emulib.plugin.Context;
 
-/** I/O port registrations for PC/XT expansion devices. */
+/**
+ * I/O port registrations for PC/XT expansion devices.
+ */
 public interface XtExpansionContext extends Context {
-    /** Claim a contiguous range until the returned attachment is closed. */
+    /**
+     * Claim a contiguous range until the returned attachment is closed.
+     */
     Attachment attach(int base, int count, PortDevice device);
 
     interface Attachment extends AutoCloseable {

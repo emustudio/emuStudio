@@ -1,12 +1,12 @@
 # emuStudio logo assets
 
-| Variant | Files | Purpose |
-| --- | --- | --- |
-| `emustudio` | SVG, PNG (296×288) | Full logo with gold computer detail |
-| `symbol` | SVG, PNG (30×30) | Single gold computer |
-| `monochrome` | PNG (74×72) | Black logo with transparent background |
-| `on-white` | PNG (99×96) | Monochrome logo on white background |
-| `website` | SVG | Homepage logo with a white background, used in the project README |
+| Variant      | Files              | Purpose                                                           |
+|--------------|--------------------|-------------------------------------------------------------------|
+| `emustudio`  | SVG, PNG (296×288) | Full logo with gold computer detail                               |
+| `symbol`     | SVG, PNG (30×30)   | Single gold computer                                              |
+| `monochrome` | PNG (74×72)        | Black logo with transparent background                            |
+| `on-white`   | PNG (99×96)        | Monochrome logo on white background                               |
+| `website`    | SVG                | Homepage logo with a white background, used in the project README |
 
 SVG and PNG counterparts share a basename. Keep original presentation sizes;
 toolbar icons belong in `../icons/`.

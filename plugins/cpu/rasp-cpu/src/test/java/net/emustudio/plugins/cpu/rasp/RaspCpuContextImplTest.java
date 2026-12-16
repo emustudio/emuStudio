@@ -154,13 +154,15 @@ public class RaspCpuContextImplTest {
     @Test
     public void testAddPassedCyclesListenerDoesNotThrow() {
         RaspCpuContextImpl context = new RaspCpuContextImpl();
-        context.addPassedCyclesListener(cycles -> {});
+        context.addPassedCyclesListener(cycles -> {
+        });
     }
 
     @Test
     public void testRemovePassedCyclesListenerDoesNotThrow() {
         RaspCpuContextImpl context = new RaspCpuContextImpl();
-        context.removePassedCyclesListener(cycles -> {});
+        context.removePassedCyclesListener(cycles -> {
+        });
     }
 }
 

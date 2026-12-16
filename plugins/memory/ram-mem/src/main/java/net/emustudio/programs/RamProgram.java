@@ -8,23 +8,13 @@ import net.emustudio.plugins.compiler.ram.ast.Value;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamValue;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InvalidObjectException;
-import java.io.ObjectInputFilter;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
-/** An immutable RAM program and the layout of its .bram image. */
+/**
+ * An immutable RAM program and the layout of its .bram image.
+ */
 public final class RamProgram {
     private static final ObjectInputFilter IMAGE_FILTER = ObjectInputFilter.Config.createFilter(
             "maxdepth=16;maxrefs=2097152;maxarray=1048576;maxbytes=67108864;"
@@ -66,15 +56,6 @@ public final class RamProgram {
         }
     }
 
-    public void write(Path path) throws IOException {
-        try (var buffer = new BufferedOutputStream(new FileOutputStream(path.toFile()));
-             var output = new ObjectOutputStream(buffer)) {
-            output.writeObject(new HashMap<>(labels));
-            output.writeObject(new ArrayList<>(inputs));
-            output.writeObject(new HashMap<>(cells));
-        }
-    }
-
     private static <T> Map<Integer, T> readMap(ObjectInputStream input, Class<T> type)
             throws IOException, ClassNotFoundException {
         Map<Integer, T> items = new HashMap<>();
@@ -83,5 +64,14 @@ public final class RamProgram {
             items.put(address, Objects.requireNonNull(type.cast(entry.getValue())));
         }
         return items;
+    }
+
+    public void write(Path path) throws IOException {
+        try (var buffer = new BufferedOutputStream(new FileOutputStream(path.toFile()));
+             var output = new ObjectOutputStream(buffer)) {
+            output.writeObject(new HashMap<>(labels));
+            output.writeObject(new ArrayList<>(inputs));
+            output.writeObject(new HashMap<>(cells));
+        }
     }
 }

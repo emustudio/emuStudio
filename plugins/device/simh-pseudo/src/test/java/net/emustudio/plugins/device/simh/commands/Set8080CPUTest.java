@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.simh.commands;
 
 import org.junit.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertTrue;
 
 public class Set8080CPUTest extends CommandTestBase {
 

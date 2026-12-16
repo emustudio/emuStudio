@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.adm3a.gui;
 
 import org.junit.Test;
 
-import java.awt.RenderingHints;
+import java.awt.*;
 
 import static org.junit.Assert.assertEquals;
 

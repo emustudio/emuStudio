@@ -6,10 +6,10 @@ import net.emustudio.plugins.device.vt100.TerminalSettings;
 import net.emustudio.plugins.device.vt100.VideoAttribute;
 import net.emustudio.plugins.device.vt100.Vt100StateMachine;
 import net.emustudio.plugins.device.vt100.api.Display;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.awt.*;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -26,16 +26,13 @@ import java.util.function.Consumer;
 @ThreadSafe
 public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
     private final static Logger LOGGER = LoggerFactory.getLogger(DisplayImpl.class);
-
-    private char[] videoMemory;
-    private int[] attributeMemory;
-
     private final TerminalSettings settings;
     private final Cursor cursor;
     private final Vt100StateMachine vt100;
-
     private final OutputStream outputStream;
     private final AtomicReference<Point> savedCursorPosition = new AtomicReference<>(new Point());
+    private char[] videoMemory;
+    private int[] attributeMemory;
     private volatile int currentAttribute = VideoAttribute.DEFAULT;
     private int savedAttribute = VideoAttribute.DEFAULT;
 
@@ -58,6 +55,17 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
         } else {
             this.outputStream = null;
         }
+    }
+
+    /**
+     * Get a parameter value with a default if the index is out of bounds.
+     */
+    private static int param(List<Integer> params, int index, int defaultValue) {
+        if (index < params.size()) {
+            int value = params.get(index);
+            return value == 0 ? defaultValue : value; // 0 is treated as default for most commands
+        }
+        return defaultValue;
     }
 
     @Override
@@ -366,8 +374,14 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
                 case 29: // Not strikethrough
                     currentAttribute = VideoAttribute.withStrikethrough(currentAttribute, false);
                     break;
-                case 30: case 31: case 32: case 33:
-                case 34: case 35: case 36: case 37: // Standard foreground colors
+                case 30:
+                case 31:
+                case 32:
+                case 33:
+                case 34:
+                case 35:
+                case 36:
+                case 37: // Standard foreground colors
                     currentAttribute = VideoAttribute.withFg(currentAttribute, p - 30);
                     break;
                 case 38: // Extended foreground color
@@ -376,8 +390,14 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
                 case 39: // Default foreground
                     currentAttribute = VideoAttribute.withFg(currentAttribute, VideoAttribute.DEFAULT_FG);
                     break;
-                case 40: case 41: case 42: case 43:
-                case 44: case 45: case 46: case 47: // Standard background colors
+                case 40:
+                case 41:
+                case 42:
+                case 43:
+                case 44:
+                case 45:
+                case 46:
+                case 47: // Standard background colors
                     currentAttribute = VideoAttribute.withBg(currentAttribute, p - 40);
                     break;
                 case 48: // Extended background color
@@ -386,12 +406,24 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
                 case 49: // Default background
                     currentAttribute = VideoAttribute.withBg(currentAttribute, VideoAttribute.DEFAULT_BG);
                     break;
-                case 90: case 91: case 92: case 93:
-                case 94: case 95: case 96: case 97: // Bright foreground colors
+                case 90:
+                case 91:
+                case 92:
+                case 93:
+                case 94:
+                case 95:
+                case 96:
+                case 97: // Bright foreground colors
                     currentAttribute = VideoAttribute.withFg(currentAttribute, p - 90 + 8);
                     break;
-                case 100: case 101: case 102: case 103:
-                case 104: case 105: case 106: case 107: // Bright background colors
+                case 100:
+                case 101:
+                case 102:
+                case 103:
+                case 104:
+                case 105:
+                case 106:
+                case 107: // Bright background colors
                     currentAttribute = VideoAttribute.withBg(currentAttribute, p - 100 + 8);
                     break;
                 default:
@@ -562,17 +594,6 @@ public class DisplayImpl implements Display, Vt100StateMachine.Vt100Dispatcher {
 
     @Override
     public void oscEnd(int data) {
-    }
-
-    /**
-     * Get a parameter value with a default if the index is out of bounds.
-     */
-    private static int param(List<Integer> params, int index, int defaultValue) {
-        if (index < params.size()) {
-            int value = params.get(index);
-            return value == 0 ? defaultValue : value; // 0 is treated as default for most commands
-        }
-        return defaultValue;
     }
 
     /**

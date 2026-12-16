@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 
 public class PerformFindSequenceActionTest {
 
@@ -38,9 +39,9 @@ public class PerformFindSequenceActionTest {
 
         return new PerformFindSequenceAction(
                 dialogs, (value, address) -> {
-                    sequence.set(value);
-                    from.set(address);
-                },
+            sequence.set(value);
+            from.set(address);
+        },
                 () -> isCurrentPage, () -> isPlainText ? PerformFindSequenceAction.Format.TEXT : PerformFindSequenceAction.Format.BYTES, () -> ByteOrder.BIG_ENDIAN,
                 currentAddress, txtPosition, txtFindText
         );
@@ -49,7 +50,8 @@ public class PerformFindSequenceActionTest {
     @Test(expected = NullPointerException.class)
     public void testNullDialogsThrows() {
         JTextComponent txt = new JTextField();
-        new PerformFindSequenceAction(null, (value, from) -> {}, () -> true, () -> PerformFindSequenceAction.Format.TEXT, () -> ByteOrder.BIG_ENDIAN, 0, txt, txt);
+        new PerformFindSequenceAction(null, (value, from) -> {
+        }, () -> true, () -> PerformFindSequenceAction.Format.TEXT, () -> ByteOrder.BIG_ENDIAN, 0, txt, txt);
     }
 
     @Test(expected = NullPointerException.class)
@@ -102,7 +104,8 @@ public class PerformFindSequenceActionTest {
         JTextComponent txtFindText = new JTextField("");
 
         PerformFindSequenceAction action = new PerformFindSequenceAction(
-                strictDialogs, (value, from) -> {},
+                strictDialogs, (value, from) -> {
+        },
                 () -> true, () -> PerformFindSequenceAction.Format.BYTES, () -> ByteOrder.BIG_ENDIAN,
                 0, txtPosition, txtFindText
         );
@@ -122,7 +125,8 @@ public class PerformFindSequenceActionTest {
         JTextComponent txtFindText = new JTextField("0xAA");
 
         PerformFindSequenceAction action = new PerformFindSequenceAction(
-                strictDialogs, (value, from) -> {},
+                strictDialogs, (value, from) -> {
+        },
                 () -> false, () -> PerformFindSequenceAction.Format.BYTES, () -> ByteOrder.BIG_ENDIAN,
                 0, txtPosition, txtFindText
         );
@@ -142,7 +146,8 @@ public class PerformFindSequenceActionTest {
         JTextComponent txtFindText = new JTextField("xyz");
 
         PerformFindSequenceAction action = new PerformFindSequenceAction(
-                strictDialogs, (value, from) -> {},
+                strictDialogs, (value, from) -> {
+        },
                 () -> true, () -> PerformFindSequenceAction.Format.BYTES, () -> ByteOrder.BIG_ENDIAN,
                 0, txtPosition, txtFindText
         );
@@ -162,11 +167,20 @@ public class PerformFindSequenceActionTest {
 
                 byte[] bigEndian;
                 switch (format) {
-                    case INT16: bigEndian = new byte[]{0, 1}; break;
-                    case INT32: bigEndian = new byte[]{0, 0, 0, 1}; break;
-                    case INT64: bigEndian = new byte[]{0, 0, 0, 0, 0, 0, 0, 1}; break;
-                    case FLOAT32: bigEndian = new byte[]{0x3f, (byte) 0x80, 0, 0}; break;
-                    default: bigEndian = new byte[]{0x3f, (byte) 0xf0, 0, 0, 0, 0, 0, 0};
+                    case INT16:
+                        bigEndian = new byte[]{0, 1};
+                        break;
+                    case INT32:
+                        bigEndian = new byte[]{0, 0, 0, 1};
+                        break;
+                    case INT64:
+                        bigEndian = new byte[]{0, 0, 0, 0, 0, 0, 0, 1};
+                        break;
+                    case FLOAT32:
+                        bigEndian = new byte[]{0x3f, (byte) 0x80, 0, 0};
+                        break;
+                    default:
+                        bigEndian = new byte[]{0x3f, (byte) 0xf0, 0, 0, 0, 0, 0, 0};
                 }
                 if (order == ByteOrder.LITTLE_ENDIAN) {
                     for (int i = 0; i < bigEndian.length / 2; i++) {

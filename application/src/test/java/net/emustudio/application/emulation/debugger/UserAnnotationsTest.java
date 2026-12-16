@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import org.junit.Test;
 
 import java.util.List;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 
 import static org.junit.Assert.*;
 
@@ -34,7 +34,7 @@ public class UserAnnotationsTest {
         engine.put(new MemoryAnnotations.Entry(2, 1, 0, 1, "label", "compiler", null));
         engine.put(new MemoryAnnotations.Entry(99, 1, 0, 2, "custom:region", "external", null));
 
-        annotations.replace(List.of());
+        annotations.entries().forEach(annotations::remove);
 
         assertNull(annotations.get(0));
         assertTrue(annotations.entries().isEmpty());
@@ -68,20 +68,6 @@ public class UserAnnotationsTest {
         assertEquals(second.id, annotations.get(0).id);
         assertEquals("second", annotations.get(0).label);
         assertEquals(2, annotations.entries().size());
-    }
-
-    @Test
-    public void searchMatchesLabelsWithoutCaseSensitivity() {
-        UserAnnotations annotations = new UserAnnotations(3, new MemoryAnnotations());
-        annotations.add(new UserAnnotations.Entry(0, "MainLoop", "CODE"));
-        annotations.add(new UserAnnotations.Entry(1, "MainLoop buffer", "DATA"));
-        annotations.add(new UserAnnotations.Entry(2, "other", "CODE"));
-
-        List<UserAnnotations.Entry> matches = annotations.search("mainloop");
-
-        assertEquals(2, matches.size());
-        assertEquals(0, matches.get(0).address);
-        assertEquals(1, matches.get(1).address);
     }
 
     @Test

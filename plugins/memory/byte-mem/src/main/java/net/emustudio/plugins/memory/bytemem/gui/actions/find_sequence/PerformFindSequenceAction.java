@@ -20,20 +20,16 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class PerformFindSequenceAction extends AbstractAction {
-    public enum Format { TEXT, BYTES, INT16, INT32, INT64, FLOAT32, FLOAT64 }
     public final static String ERROR_NUMBER_FORMAT = "Cannot parse sequence of bytes. Bytes (in correct radix format) must be separated with spaces.";
     private final static Logger LOGGER = LoggerFactory.getLogger(PerformFindSequenceAction.class);
     private final Dialogs dialogs;
     private final BiConsumer<byte[], Integer> startSearch;
-
     private final Supplier<Boolean> isCurrentPage;
     private final Supplier<Format> format;
     private final Supplier<ByteOrder> byteOrder;
     private final int currentAddress;
     private final JTextComponent txtPosition;
     private final JTextComponent txtFindText;
-
-
     public PerformFindSequenceAction(Dialogs dialogs, BiConsumer<byte[], Integer> startSearch,
                                      Supplier<Boolean> isCurrentPage,
                                      Supplier<Format> format, Supplier<ByteOrder> byteOrder,
@@ -85,12 +81,23 @@ public class PerformFindSequenceAction extends AbstractAction {
                 String value = text.trim();
                 ByteBuffer buffer = ByteBuffer.allocate(8).order(byteOrder.get());
                 switch (selectedFormat) {
-                    case INT16: buffer.putShort(Short.parseShort(value)); break;
-                    case INT32: buffer.putInt(Integer.parseInt(value)); break;
-                    case INT64: buffer.putLong(Long.parseLong(value)); break;
-                    case FLOAT32: buffer.putFloat(Float.parseFloat(value)); break;
-                    case FLOAT64: buffer.putDouble(Double.parseDouble(value)); break;
-                    default: throw new IllegalStateException();
+                    case INT16:
+                        buffer.putShort(Short.parseShort(value));
+                        break;
+                    case INT32:
+                        buffer.putInt(Integer.parseInt(value));
+                        break;
+                    case INT64:
+                        buffer.putLong(Long.parseLong(value));
+                        break;
+                    case FLOAT32:
+                        buffer.putFloat(Float.parseFloat(value));
+                        break;
+                    case FLOAT64:
+                        buffer.putDouble(Double.parseDouble(value));
+                        break;
+                    default:
+                        throw new IllegalStateException();
                 }
                 sequenceToFind = java.util.Arrays.copyOf(buffer.array(), buffer.position());
             }
@@ -104,6 +111,8 @@ public class PerformFindSequenceAction extends AbstractAction {
             lastError.component.requestFocus();
         }
     }
+
+    public enum Format {TEXT, BYTES, INT16, INT32, INT64, FLOAT32, FLOAT64}
 
     private final static class LastError {
         JTextComponent component;

@@ -10,7 +10,9 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
-/** Polled uPD765A interface for the Spectrum +3 internal drive. */
+/**
+ * Polled uPD765A interface for the Spectrum +3 internal drive.
+ */
 final class FloppyController implements DeviceContext<Integer, Integer> {
     private static final int CYCLE_READY = 0x80;
     private static final int CONTROLLER_TO_CPU = 0x40;
@@ -21,8 +23,8 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
     private static final int WRITE_PROTECTED = 0x02;
     private static final int END_OF_CYLINDER = 0x80;
     private static final int DELETED_MARK = 0x40;
-    private static final int[] COMMAND_LENGTH = { 1, 1, 9, 3, 2, 9, 9, 2, 1, 9, 2, 1, 9, 6, 1, 3,
-            1, 9, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1, 1, 9, 1, 1 };
+    private static final int[] COMMAND_LENGTH = {1, 1, 9, 3, 2, 9, 9, 2, 1, 9, 2, 1, 9, 6, 1, 3,
+            1, 9, 1, 1, 1, 1, 1, 1, 1, 9, 1, 1, 1, 9, 1, 1};
 
     private final int[] command = new int[9];
     private final Deque<Integer> result = new ArrayDeque<>();
@@ -45,6 +47,10 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
         return port & 0xF002;
     }
 
+    private static DskImage.Sector sectorAt(List<DskImage.Sector> sectors, int index) {
+        return index < sectors.size() ? sectors.get(index) : null;
+    }
+
     @Override
     public boolean canRead(int port) {
         int decoded = decodedPort(port);
@@ -57,9 +63,20 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
         return decoded == 0x3000 || (decoded == 0x1000 && !pagingLocked.getAsBoolean());
     }
 
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public String getName() { return "ZX Spectrum +3 disk controller"; }
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
+
+    @Override
+    public String getName() {
+        return "ZX Spectrum +3 disk controller";
+    }
 
     @Override
     public synchronized Integer readData(int port) {
@@ -280,10 +297,6 @@ final class FloppyController implements DeviceContext<Integer, Integer> {
         }
         int status0 = drive | (last.head & 1) << 2 | (status1 == 0 && status2 == 0 ? 0 : ABNORMAL);
         complete(status0, status1, status2, last.cylinder, last.head, last.id, last.sizeCode);
-    }
-
-    private static DskImage.Sector sectorAt(List<DskImage.Sector> sectors, int index) {
-        return index < sectors.size() ? sectors.get(index) : null;
     }
 
     private DskImage.Sector findSector(List<DskImage.Sector> sectors, int expectedHead, int number) {

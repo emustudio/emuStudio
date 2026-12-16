@@ -2,14 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ram;
 
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.*;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 
 import java.util.*;
-import java.util.function.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Machine-local expression and capture adapter. Never exposes machine data to the host.
@@ -31,6 +34,18 @@ public final class MachineDebugging implements Debugging {
         packed = new PackedCapture(machine, List.of("input", "output", "storage"));
         support = new DebuggingSupport(this::captureInstruction, packed::before, this::captureAfter, active -> {
         });
+    }
+
+    private static Object symbolValue(TapeSymbol symbol) {
+        return symbol.type == TapeSymbol.Type.NUMBER ? symbol.number : symbol.string;
+    }
+
+    static int location(List<Object> args) {
+        if (args.size() != 1 || !(args.get(0) instanceof Number))
+            throw new IllegalArgumentException("Expected one numeric location");
+        long value = ((Number) args.get(0)).longValue();
+        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
+        return (int) value;
     }
 
     public void register(String name, LongSupplier read) {
@@ -85,10 +100,6 @@ public final class MachineDebugging implements Debugging {
         }
     }
 
-    private static Object symbolValue(TapeSymbol symbol) {
-        return symbol.type == TapeSymbol.Type.NUMBER ? symbol.number : symbol.string;
-    }
-
     boolean accessed(String tape, int at, boolean write) {
         return packed.accessed(tape, at, write);
     }
@@ -132,14 +143,6 @@ public final class MachineDebugging implements Debugging {
             return value instanceof String ? binding((String) value).get() : value;
         };
         throw new IllegalArgumentException("Unknown " + machine + " function: " + name);
-    }
-
-    static int location(List<Object> args) {
-        if (args.size() != 1 || !(args.get(0) instanceof Number))
-            throw new IllegalArgumentException("Expected one numeric location");
-        long value = ((Number) args.get(0)).longValue();
-        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
-        return (int) value;
     }
 
     private Supplier<Object> binding(String name) {

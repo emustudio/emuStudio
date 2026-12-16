@@ -5,11 +5,8 @@
 
 xref:index.adoc[← Back to overview]
 
-The *Container* diagram zooms into emuStudio and shows the high-level parts that
-make up the running system, the technologies they use and how they collaborate.
-In C4, a _container_ is a separately runnable/deployable unit or a well-isolated
-runtime boundary — here: the launcher process, the desktop UI, the emulation
-runtime, the dynamically-loaded plugins and the configuration store.
+The *Container* diagram zooms into emuStudio and shows the high-level parts that make up the running system, the technologies they use and how they collaborate.
+In C4, a _container_ is a separately runnable/deployable unit or a well-isolated runtime boundary — here: the launcher process, the desktop UI, the emulation runtime, the dynamically-loaded plugins and the configuration store.
 
 == Diagram
 
@@ -59,68 +56,59 @@ Rel(engine, fs, "Reads source, writes output (automation)")
 == Containers
 
 CLI Launcher (`net.emustudio.application.cmdline.Runner`)::
-The application entry point, built with *picocli*. It parses arguments, can list
-the available virtual computers, and selects one by name, index or
-file. Without a subcommand it starts the interactive GUI; with the `automation`
+The application entry point, built with *picocli*.
+It parses arguments, can list the available virtual computers, and selects one by name, index or file.
+Without a subcommand it starts the interactive GUI; with the `automation`
 subcommand it runs a headless (or minimal-GUI) emulation.
 
 Desktop Application (GUI)::
-A *Swing* UI themed with *FlatLaf* and laid out with *MigLayout*. It hosts the
-three main work areas — the *schema editor* (draw/inspect the virtual computer),
-the *source-code editor* (RSyntaxTextArea), and the *emulation debugger*
-(disassembly / debug table with breakpoints). It also implements the emuLib
+A *Swing* UI themed with *FlatLaf* and laid out with *MigLayout*.
+It hosts the three main work areas — the *schema editor* (draw/inspect the virtual computer), the *source-code editor* (RSyntaxTextArea), and the *emulation debugger*
+(disassembly / debug table with breakpoints).
+It also implements the emuLib
 `GUI` and `Dialogs` services offered to plugins.
 
 Virtual Computer Runtime::
-Creates a virtual computer from its computer configuration. It resolves the plugin JARs, loads
-them in a dedicated class loader, constructs each plugin via reflection, and
-provides the `ApplicationApi` and `ContextPool` through which plugins publish
-and consume *contexts*. It also enforces which plugins may talk to each other,
-based on the declared connections.
+Creates a virtual computer from its computer configuration.
+It resolves the plugin JARs, loads them in a dedicated class loader, constructs each plugin via reflection, and provides the `ApplicationApi` and `ContextPool` through which plugins publish and consume *contexts*.
+It also enforces which plugins may talk to each other, based on the declared connections.
 
 Emulation Engine::
 Owns the emulation lifecycle through one `EmulationController` per virtual computer.
-One command scheduler owns run-state transitions, cancellation, timed stepping,
-and frequency sampling; one machine worker invokes synchronous CPU operations,
-compilation, and machine edits. GUI, automation, and scripts use this same
-module. Memory edits also use it in configurations without a CPU.
+One command scheduler owns run-state transitions, cancellation, timed stepping, and frequency sampling; one machine worker invokes synchronous CPU operations, compilation, and machine edits.
+GUI, automation, and scripts use this same module.
+Memory edits also use it in configurations without a CPU.
 +
-Stopping is cooperative. Reset and close remain pending until execution actually
-exits, without a timeout or force kill. Resources stay intact and further
-mutations are rejected while the command is pending. GUI commands complete
-asynchronously so Swing stays responsive. `Automation` performs the unattended
+Stopping is cooperative.
+Reset and close remain pending until execution actually exits, without a timeout or force kill.
+Resources stay intact and further mutations are rejected while the command is pending.
+GUI commands complete asynchronously so Swing stays responsive. `Automation` performs the unattended
 *compile → reset → execute → report* flow through the same controller.
 
 Plugins::
 The interchangeable parts of a virtual computer, shipped as plugin JARs in the
-`compiler/`, `cpu/`, `memory/` and `device/` folders of the distribution. Each
-plugin implements one of the emuLib plugin interfaces and is annotated so the
-runtime can discover its root class. The distribution bundles the official
-compilers, CPUs, memories and devices for all supported virtual computers.
+`compiler/`, `cpu/`, `memory/` and `device/` folders of the distribution.
+Each plugin implements one of the emuLib plugin interfaces and is annotated so the runtime can discover its root class.
+The distribution bundles the official compilers, CPUs, memories and devices for all supported virtual computers.
 
 Configuration & Settings::
-Computer config files use TOML. Each file specifies the plugins (type, plugin JAR
-path, plugin settings, schema coordinates) and the *connections* between them.
+Computer config files use TOML.
+Each file specifies the plugins (type, plugin JAR path, plugin settings, schema coordinates) and the *connections* between them.
 A separate file holds application settings.
 
 == External dependencies
 
 * *emuLib* — the shared API/runtime library, loaded into the same JVM.
 * *JSR-305* — the application and bundled plugins use `javax.annotation.concurrent`
-  to document threading contracts. The application declares JSR-305 directly and
-  includes its JAR in the distribution's `lib/` directory.
+to document threading contracts.
+The application declares JSR-305 directly and includes its JAR in the distribution's `lib/` directory.
 * *Host File System* — source files, computer config files, application settings and output files.
 * *Host I/O* — screen, keyboard and audio driven by device plugins.
 
 == Notable design points
 
-* *Dynamic loading*: plugins are ordinary JARs discovered at runtime, not
-  compile-time dependencies of the application, which keeps the platform open
-  and extensible.
-* *Indirect communication*: plugins interact only through contexts in the
-  context pool, gated by the computer configuration's connections — never by direct
-  references.
-* *Two run modes*: the same runtime backs both the interactive GUI and the
-  headless automation used for testing and batch runs.
+* *Dynamic loading*: plugins are ordinary JARs discovered at runtime, not compile-time dependencies of the application, which keeps the platform open and extensible.
+* *Indirect communication*: plugins interact only through contexts in the context pool, gated by the computer configuration's connections — never by direct references.
+* *Two run modes*: the same runtime backs both the interactive GUI and the headless automation used for testing and batch runs.
 
 Continue to xref:components.adoc[Level 3 — Components].

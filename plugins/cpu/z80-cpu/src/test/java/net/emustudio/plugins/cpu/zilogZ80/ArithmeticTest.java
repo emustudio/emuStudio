@@ -37,6 +37,10 @@ import static net.emustudio.plugins.cpu.zilogZ80.suite.Utils.predicate8MSBplus8L
  */
 public class ArithmeticTest extends InstructionsTest {
 
+    private static RunnerContext<Byte> byteCtx(Byte value) {
+        return new RunnerContext<>(value, (byte) 0, 0);
+    }
+
     @Test
     public void testADD__A() {
         Function<RunnerContext<Byte>, Integer> add = c -> (c.first & 0xFF) + (c.second & 0xFF);
@@ -168,6 +172,8 @@ public class ArithmeticTest extends InstructionsTest {
         );
     }
 
+    // ---------- Helpers ----------
+
     @Test
     public void testNEG() {
         // ED 44 plus 7 undocumented aliases (ED 4C/54/5C/64/6C/74/7C). 8T, R+=2.
@@ -187,8 +193,6 @@ public class ArithmeticTest extends InstructionsTest {
                 test.run(0xED, 0x7C)
         );
     }
-
-    // ---------- Helpers ----------
 
     /**
      * ALU A,r (incl A,A) — 4T R+=1. opcodes in order: A,B,C,D,E,H,L.
@@ -339,10 +343,6 @@ public class ArithmeticTest extends InstructionsTest {
                     c -> (c.first & 0xFF00) | (op.apply(byteCtx((byte) (c.first & 0xFF))) & 0xFF));
         }
         Generator.forSome16bitUnary(test.run(prefix, opcode));
-    }
-
-    private static RunnerContext<Byte> byteCtx(Byte value) {
-        return new RunnerContext<>(value, (byte) 0, 0);
     }
 
     /**

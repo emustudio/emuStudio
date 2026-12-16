@@ -7,10 +7,11 @@ import org.junit.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertTrue;
 
 public class SourceEditingTest extends AbstractCompilerTest {
-    @Test public void sourceTokensDescribeBlocksAndDeclarations() {
+    @Test
+    public void sourceTokensDescribeBlocksAndDeclarations() {
         assertTrue(compiler.createLexer().analyze("work macro p\nld a,p\nendm\n").stream().anyMatch(t -> t.getType() == Token.BLOCK_START));
         assertTrue(compiler.createLexer().analyze("target: nop\njp target\n").stream().anyMatch(t -> t.getType() == Token.LABEL && "target:".equals(t.getText())));
     }

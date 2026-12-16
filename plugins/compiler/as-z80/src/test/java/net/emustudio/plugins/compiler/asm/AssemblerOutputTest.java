@@ -3,9 +3,9 @@
 package net.emustudio.plugins.compiler.asm;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.io.TapeListener;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -115,7 +115,7 @@ public class AssemblerOutputTest {
         assertArrayEquals(new byte[]{(byte) 0xff, 0x3e, 0x40, (byte) 0x81},
                 Arrays.copyOfRange(tape, tape.length - 4, tape.length));
         assertEquals(List.of("MEMORY BLOCK", "header:19", "pause:1000",
-                "pulses:3225/2168/667/735", "data:855/1710/8/[-1, 62, 64, -127]", "pause:1000"),
+                        "pulses:3225/2168/667/735", "data:855/1710/8/[-1, 62, 64, -127]", "pause:1000"),
                 playbackEvents(output));
     }
 

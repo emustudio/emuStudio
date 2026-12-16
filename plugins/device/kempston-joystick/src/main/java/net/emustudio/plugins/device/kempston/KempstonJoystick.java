@@ -13,7 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.Window;
+import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
@@ -24,29 +24,6 @@ import java.util.Map;
 final class KempstonJoystick implements DeviceContext<Integer, Integer>, KempstonInputContext {
     static final int PORT = 0x1F;
     private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
-
-    enum Control {
-        RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
-        LEFT("Left", 0x02, KeyEvent.VK_LEFT),
-        DOWN("Down", 0x04, KeyEvent.VK_DOWN),
-        UP("Up", 0x08, KeyEvent.VK_UP),
-        FIRE("Fire", 0x10, KeyEvent.VK_SPACE);
-
-        final String label;
-        final int mask;
-        private final int defaultKey;
-
-        Control(String label, int mask, int defaultKey) {
-            this.label = label;
-            this.mask = mask;
-            this.defaultKey = defaultKey;
-        }
-
-        private String setting() {
-            return name().toLowerCase(Locale.ROOT) + "Key";
-        }
-    }
-
     private final PluginSettings settings;
     private final Path gamepadDirectory;
     private final Dialogs dialogs;
@@ -56,7 +33,6 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
     private volatile LinuxGamepad gamepad;
     private boolean active;
     private DialogBase bindingsDialog;
-
     KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
         this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
     }
@@ -135,11 +111,25 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
         // The interface only responds to reads.
     }
 
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public String getName() { return "Kempston joystick"; }
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
 
-    @Override public boolean canWrite(int port) { return false; }
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
+
+    @Override
+    public String getName() {
+        return "Kempston joystick";
+    }
+
+    @Override
+    public boolean canWrite(int port) {
+        return false;
+    }
 
     void showBindings(Window parent) {
         if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
@@ -205,5 +195,27 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
     void closeBindings() {
         if (bindingsDialog != null) bindingsDialog.dispose();
         bindingsDialog = null;
+    }
+
+    enum Control {
+        RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
+        LEFT("Left", 0x02, KeyEvent.VK_LEFT),
+        DOWN("Down", 0x04, KeyEvent.VK_DOWN),
+        UP("Up", 0x08, KeyEvent.VK_UP),
+        FIRE("Fire", 0x10, KeyEvent.VK_SPACE);
+
+        final String label;
+        final int mask;
+        private final int defaultKey;
+
+        Control(String label, int mask, int defaultKey) {
+            this.label = label;
+            this.mask = mask;
+            this.defaultKey = defaultKey;
+        }
+
+        private String setting() {
+            return name().toLowerCase(Locale.ROOT) + "Key";
+        }
     }
 }

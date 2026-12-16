@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 
 /**
@@ -39,14 +39,55 @@ public interface Context8080 extends CPUContext {
      * Sets the target clock in kHz for the next run.
      *
      * @param frequency positive frequency in kHz
-     * @throws IllegalArgumentException if the frequency is zero or negative
+     * @throws IllegalArgumentException      if the frequency is zero or negative
      * @throws UnsupportedOperationException if this context exposes a read-only clock
      */
     default void setCPUFrequency(int frequency) {
         throw new UnsupportedOperationException("This context does not control the CPU clock");
     }
 
-    /** Signals displayed on an Intel 8080 front panel. */
+    /**
+     * Whether this CPU supports front panel bus capture and manual memory controls.
+     */
+    default boolean isFrontPanelSupported() {
+        return false;
+    }
+
+    /**
+     * Returns the latest logical bus transfer, which is safe to sample from the UI thread.
+     */
+    default Sample sample() {
+        throw new UnsupportedOperationException();
+    }
+
+    default void setBusCaptureEnabled(boolean enabled) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Reads memory and moves the instruction pointer. Call while paused on the machine worker.
+     */
+    default void examine(int address) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Writes memory and moves the instruction pointer. Call while paused on the machine worker.
+     */
+    default void deposit(int address, int data) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Controls writes from the CPU and panel. Call while paused on the machine worker.
+     */
+    default void setWriteProtected(boolean protectedMemory) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * Signals displayed on an Intel 8080 front panel.
+     */
     enum Signal {
         INTE, PROT, MEMR, INP, M1, OUT, HLTA, STACK, WO, INT;
 
@@ -69,34 +110,5 @@ public interface Context8080 extends CPUContext {
         public boolean isAsserted(Signal signal) {
             return (signals & signal.mask()) != 0;
         }
-    }
-
-    /** Whether this CPU supports front panel bus capture and manual memory controls. */
-    default boolean isFrontPanelSupported() {
-        return false;
-    }
-
-    /** Returns the latest logical bus transfer, which is safe to sample from the UI thread. */
-    default Sample sample() {
-        throw new UnsupportedOperationException();
-    }
-
-    default void setBusCaptureEnabled(boolean enabled) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Reads memory and moves the instruction pointer. Call while paused on the machine worker. */
-    default void examine(int address) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Writes memory and moves the instruction pointer. Call while paused on the machine worker. */
-    default void deposit(int address, int data) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Controls writes from the CPU and panel. Call while paused on the machine worker. */
-    default void setWriteProtected(boolean protectedMemory) {
-        throw new UnsupportedOperationException();
     }
 }

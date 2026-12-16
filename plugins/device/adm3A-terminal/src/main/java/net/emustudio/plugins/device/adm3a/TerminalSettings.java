@@ -15,10 +15,9 @@ import java.util.List;
 import java.util.Objects;
 
 public class TerminalSettings {
-    private final static Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
-
     public final static String DEFAULT_INPUT_FILE_NAME = "adm3A-terminal.in";
     public final static String DEFAULT_OUTPUT_FILE_NAME = "adm3A-terminal.out";
+    private final static Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
     private final static String HALF_DUPLEX = "halfDuplex";
     private final static String ALWAYS_ON_TOP = "alwaysOnTop";
     private final static String INPUT_FILE_NAME = "inputFileName";
@@ -78,13 +77,13 @@ public class TerminalSettings {
         return inputPath;
     }
 
-    public boolean isInputConfigured() {
-        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
-    }
-
     public void setInputPath(Path inputPath) throws IOException {
         this.inputPath = inputPath;
         notifyObservers();
+    }
+
+    public boolean isInputConfigured() {
+        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
     }
 
     public Path getOutputPath() {

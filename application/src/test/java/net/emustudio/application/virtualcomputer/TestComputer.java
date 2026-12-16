@@ -17,7 +17,9 @@ import net.emustudio.emulib.plugin.memory.Memory;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Builds a virtual computer from constructed plugins, numbered from 1 in argument order. */
+/**
+ * Builds a virtual computer from constructed plugins, numbered from 1 in argument order.
+ */
 public final class TestComputer {
     private TestComputer() {
     }

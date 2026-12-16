@@ -22,6 +22,14 @@ final class MdsController implements AutoCloseable {
         Arrays.setAll(drives, ignored -> new MdsDrive());
     }
 
+    private static void deselectUnchecked(MdsDrive drive) {
+        try {
+            drive.deselect();
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not flush minidisk image", e);
+        }
+    }
+
     DeviceContext<Integer, Integer> statusPort() {
         return port("status/select", this::readStatus, this::select);
     }
@@ -118,8 +126,15 @@ final class MdsController implements AutoCloseable {
 
     private DeviceContext<Integer, Integer> port(String name, IoRead read, IoWrite write) {
         return new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {
@@ -144,14 +159,6 @@ final class MdsController implements AutoCloseable {
                 return "MITS 88-MDS " + name + " port";
             }
         };
-    }
-
-    private static void deselectUnchecked(MdsDrive drive) {
-        try {
-            drive.deselect();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not flush minidisk image", e);
-        }
     }
 
     @Override

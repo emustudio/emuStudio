@@ -6,7 +6,7 @@ title = "MITS 88-SIO"
 description = "Emulates the MITS 88-SIO serial board between the Altair CPU and a serial terminal. Configure CPU port aliases, character conversions, and interrupt settings to match the guest software."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-sio"
 category = "controller"
-tags = ["serial","s-100"]
+tags = ["serial", "s-100"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
@@ -29,8 +29,8 @@ dataPorts = { label = "Data ports", type = "string", default = "" }
 inputInterruptVector = { label = "Input interrupt vector", type = "integer", default = 7 }
 inputToUpperCase = { label = "Uppercase input", type = "boolean", default = false }
 interruptsSupported = { label = "Enable interrupts", type = "boolean", default = true }
-mapBackspaceChar = { label = "Map Backspace", type = "string", default = "UNCHANGED", choices = ["BACKSPACE","DELETE","UNDERSCORE","UNCHANGED"] }
-mapDeleteChar = { label = "Map Delete", type = "string", default = "UNCHANGED", choices = ["BACKSPACE","DELETE","UNDERSCORE","UNCHANGED"] }
+mapBackspaceChar = { label = "Map Backspace", type = "string", default = "UNCHANGED", choices = ["BACKSPACE", "DELETE", "UNDERSCORE", "UNCHANGED"] }
+mapDeleteChar = { label = "Map Delete", type = "string", default = "UNCHANGED", choices = ["BACKSPACE", "DELETE", "UNDERSCORE", "UNCHANGED"] }
 outputInterruptVector = { label = "Output interrupt vector", type = "integer", default = 7 }
 statusPorts = { label = "Status ports", type = "string", default = "" }
 use2SioControlRegister = { label = "Use 2-SIO control register", type = "boolean", default = false }

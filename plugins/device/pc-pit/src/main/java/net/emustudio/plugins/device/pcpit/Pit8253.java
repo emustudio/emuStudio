@@ -4,38 +4,23 @@ package net.emustudio.plugins.device.pcpit;
 
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Three 8253 channels driven by the motherboard's PIT clock.
  */
 final class Pit8253 implements PitContext {
+    private final Counter[] counters = {new Counter(), new Counter(), new Counter()};
+
+    Pit8253() {
+        reset();
+    }
+
     @Override
     public String getName() {
         return "Intel 8253 PIT";
-    }
-
-    synchronized List<ChannelStatus> snapshot() {
-        List<ChannelStatus> channels = new ArrayList<>(counters.length);
-        for (Counter counter : counters) {
-            int mode = counter.mode;
-            boolean bcd = counter.bcd;
-            int count = counter.countValue();
-            channels.add(new ChannelStatus(mode, bcd, count, Counter.encodeCount(count, bcd)));
-        }
-        return channels;
-    }
-
-    private final Counter[] counters = {new Counter(), new Counter(), new Counter()};
-
-    synchronized void reset() {
-        for (int i = 0; i < 3; i++) counters[i].reset(i != 2);
-    }
-
-    @Override
-    public int advance(int channel, int ticks) {
-        return ticks > 0 ? counters[channel].advance(ticks) : 0;
     }
 
     @Override
@@ -50,8 +35,13 @@ final class Pit8253 implements PitContext {
     }
 
     @Override
-    public void gate(int channel, boolean gate) {
-        counters[channel].gate(gate);
+    public int advance(int channel, int ticks) {
+        return ticks > 0 ? counters[channel].advance(ticks) : 0;
+    }
+
+    @Override
+    public void gate(int channel, boolean high) {
+        counters[channel].gate(high);
     }
 
     @Override
@@ -59,17 +49,24 @@ final class Pit8253 implements PitContext {
         return counters[channel].output();
     }
 
-    static final class ChannelStatus {
-        final int mode;
-        final boolean bcd;
-        final int count;
-        final int registerValue;
+    synchronized void reset() {
+        // Gates 0 and 1 are tied high. The board drives gate 2.
+        for (int i = 0; i < counters.length; i++) counters[i].reset(i != 2);
+    }
 
-        private ChannelStatus(int mode, boolean bcd, int count, int registerValue) {
-            this.mode = mode;
-            this.bcd = bcd;
-            this.count = count;
-            this.registerValue = registerValue;
+    synchronized List<ChannelStatus> snapshot() {
+        return Arrays.stream(counters).map(ChannelStatus::new).collect(Collectors.toList());
+    }
+
+    static final class ChannelStatus {
+        final int mode, count, registerValue;
+        final boolean bcd;
+
+        private ChannelStatus(Counter counter) {
+            mode = counter.mode;
+            bcd = counter.bcd;
+            count = counter.countValue();
+            registerValue = Counter.encodeCount(count, bcd);
         }
     }
 
@@ -78,6 +75,21 @@ final class Pit8253 implements PitContext {
         // The GUI samples this while the emulation thread advances the timer.
         private volatile int remaining;
         private boolean gate, bcd, haveLower, readUpper, armed, triggered;
+
+        private static int encodeCount(int value, boolean bcd) {
+            if (!bcd) return value & 0xffff;
+            int packed = 0;
+            for (int i = 0; i < 4; i++) {
+                packed |= (value % 10) << (i * 4);
+                value /= 10;
+            }
+            return packed;
+        }
+
+        private static int decimal(int value) {
+            return (value & 15) + 10 * ((value >>> 4) & 15)
+                    + 100 * ((value >>> 8) & 15) + 1000 * (value >>> 12);
+        }
 
         void reset(boolean gate) {
             mode = reload = remaining = lower = 0;
@@ -174,21 +186,6 @@ final class Pit8253 implements PitContext {
                 value = value > half ? value * 2 - reload : value * 2;
             }
             return value;
-        }
-
-        private static int encodeCount(int value, boolean bcd) {
-            if (!bcd) return value & 0xffff;
-            int packed = 0;
-            for (int i = 0; i < 4; i++) {
-                packed |= (value % 10) << (i * 4);
-                value /= 10;
-            }
-            return packed;
-        }
-
-        private static int decimal(int value) {
-            return (value & 15) + 10 * ((value >>> 4) & 15)
-                    + 100 * ((value >>> 8) & 15) + 1000 * (value >>> 12);
         }
     }
 }

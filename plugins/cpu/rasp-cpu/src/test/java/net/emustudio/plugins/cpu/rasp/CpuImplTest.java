@@ -2,24 +2,24 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
 
 import javax.swing.*;
-import java.util.Optional;
 
-import static net.emustudio.programs.RaspOpcodes.*;
+import static net.emustudio.programs.RaspOpcodes.HALT;
+import static net.emustudio.programs.RaspOpcodes.JMP;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -47,7 +47,10 @@ public class CpuImplTest {
         expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("input"))).andReturn(inputTape).anyTimes();
         expect(contextPool.get(eq(0L), eq(AbstractTapeContext.class), eq("output"))).andReturn(outputTape).anyTimes();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
 
         execution = createNiceMock(CPUContext.class);
@@ -165,7 +168,10 @@ public class CpuImplTest {
 
         cpu.execute();
         // Wait briefly for execution to complete
-        try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+        try {
+            Thread.sleep(300);
+        } catch (InterruptedException ignored) {
+        }
     }
 
     @Test
@@ -268,6 +274,7 @@ public class CpuImplTest {
         cpu.execute();
         Thread.sleep(300);
     }
+
     @Test(timeout = 3000)
     public void recordingStopsContinuousExecutionAfterExactGuestInstruction() throws Exception {
         initCpu();
@@ -276,14 +283,18 @@ public class CpuImplTest {
         cpu.reset(0);
         java.util.List<StepView> events = new java.util.ArrayList<>();
         cpu.observe(new Debugging.Observer() {
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
                 StepView event = capture.orElseThrow();
                 events.add(event);
                 return true;
             }
 
-            @Override public boolean beforeStep() { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
         assertEquals(net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
         assertEquals(1, events.size());
         assertEquals(0, observedContext.getInstructionLocation());

@@ -6,7 +6,7 @@ title = "PC Display"
 description = "IBM-compatible RGBI color graphics or monochrome text adapter."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-video"
 category = "peripheral"
-tags = ["display","output","cga","mda"]
+tags = ["display", "output", "cga", "mda"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcvideo.api.VideoContext"
@@ -20,5 +20,5 @@ interface = "net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext"
 optional = true
 
 [settings]
-display = { label = "Display adapter", type = "string", default = "CGA", choices = ["CGA","MDA"] }
+display = { label = "Display adapter", type = "string", default = "CGA", choices = ["CGA", "MDA"] }
 outputFileName = { label = "Screen text output file", type = "string", default = "" }

@@ -20,6 +20,7 @@ public final class CheckDeclarationsVisitor extends NodeVisitor {
 
     /**
      * Creates the declaration pass with the names reserved by macro definitions.
+     *
      * @param macroNames case-folded names from macro expansion
      */
     public CheckDeclarationsVisitor(Set<String> macroNames) {
@@ -28,6 +29,7 @@ public final class CheckDeclarationsVisitor extends NodeVisitor {
 
     /**
      * Registers a declaration under its case-folded name and keeps its source spelling for diagnostics.
+     *
      * @param node declaration to register
      * @throws net.emustudio.emulib.plugin.compiler.CompileException if the name was already declared
      */

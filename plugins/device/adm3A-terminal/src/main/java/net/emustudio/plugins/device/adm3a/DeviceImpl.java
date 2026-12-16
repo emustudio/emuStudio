@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.adm3a;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.adm3a.api.ContextAdm3A;
 import net.emustudio.plugins.device.adm3a.api.Display;
 import net.emustudio.plugins.device.adm3a.api.Keyboard;
@@ -27,10 +27,9 @@ import javax.swing.*;
 import static net.emustudio.plugins.device.adm3a.gui.DisplayFont.fromTerminalFont;
 
 public class DeviceImpl extends AbstractPlugin implements Device, TerminalSettings.ChangedObserver {
-    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     public static final int DEFAULT_COLUMNS = 80;
     public static final int DEFAULT_ROWS = 24;
-
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
     private final TerminalSettings terminalSettings;
     private final ContextAdm3A context;
     private final Keyboard keyboard;

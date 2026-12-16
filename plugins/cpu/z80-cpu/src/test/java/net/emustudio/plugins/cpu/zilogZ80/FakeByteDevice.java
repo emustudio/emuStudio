@@ -5,10 +5,17 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 
 public class FakeByteDevice implements DeviceContext<Integer, Integer> {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     private byte value;
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     public byte getValue() {
         return value;

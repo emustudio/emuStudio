@@ -17,21 +17,64 @@ public class PcVideoTest {
     private static final int BLACK = 0xff000000;
     private static final int WHITE = 0xffffffff;
 
+    private static PcVideo attachedVideo(boolean monochrome, int address, byte[] vram) {
+        PcVideo video = new PcVideo(monochrome);
+        video.attach(videoMemory(address, vram));
+        video.reset();
+        return video;
+    }
+
+    private static void writeCrtc(PcVideo video, int basePort, int register, int value) {
+        video.writeData(basePort + 4, register);
+        video.writeData(basePort + 5, value);
+    }
+
+    private static void setDisplayStart(PcVideo video, int basePort, int wordAddress) {
+        writeCrtc(video, basePort, 12, wordAddress >>> 8);
+        writeCrtc(video, basePort, 13, wordAddress & 0xff);
+    }
+
+    private static void advanceCgaFrames(PcVideo video, int frames) {
+        for (int frame = 0; frame < frames; frame++) {
+            video.advance(16_768); // One frame at 1 MHz.
+        }
+    }
+
+    private static int[] pixels(BufferedImage image, int x, int y, int width, int height) {
+        return image.getRGB(x, y, width, height, null, 0, width);
+    }
+
+    private static boolean containsColor(BufferedImage image, int x, int y, int width, int height, int color) {
+        for (int pixel : pixels(image, x, y, width, height)) {
+            if (pixel == color) return true;
+        }
+        return false;
+    }
+
+    private static void assertSolidColor(BufferedImage image, int x, int y, int width, int height, int color) {
+        for (int row = y; row < y + height; row++) {
+            for (int column = x; column < x + width; column++) {
+                int actual = image.getRGB(column, row);
+                if (actual != color) {
+                    fail(String.format("Pixel at (%d, %d) expected #%08x but was #%08x", column, row, color, actual));
+                }
+            }
+        }
+    }
+
     @Test
     public void adaptersClaimOnlyTheirOwnPortRanges() {
         PcVideo cga = new PcVideo(false);
         PcVideo mda = new PcVideo(true);
 
-        assertTrue(cga.accepts(0x3d0));
-        assertTrue(cga.accepts(0x3df));
-        assertFalse(cga.accepts(0x3cf));
-        assertFalse(cga.accepts(0x3e0));
-        assertFalse(cga.accepts(0x3ba));
-        assertTrue(mda.accepts(0x3b0));
-        assertTrue(mda.accepts(0x3bf));
-        assertFalse(mda.accepts(0x3af));
-        assertFalse(mda.accepts(0x3c0));
-        assertFalse(mda.accepts(0x3da));
+        for (PcVideo video : new PcVideo[]{cga, mda}) {
+            int base = video.isMonochrome() ? MDA_BASE : CGA_BASE;
+            for (int port = 0x380; port < 0x400; port++) {
+                boolean decoded = port >= base && port <= base + 0xf && !(port >= 0x3bc && port <= 0x3be);
+                assertEquals("Read port 0x" + Integer.toHexString(port), decoded, video.canRead(port));
+                assertEquals("Write port 0x" + Integer.toHexString(port), decoded, video.canWrite(port));
+            }
+        }
     }
 
     @Test
@@ -339,6 +382,26 @@ public class PcVideoTest {
     }
 
     @Test
+    public void cgaTextUsesTheCharacterRomTopScanline() {
+        byte[] vram = new byte[16_384];
+        vram[0] = (byte) 0x83; // â, whose circumflex starts on scanline zero.
+        vram[1] = 0x0f;
+        PcVideo video = attachedVideo(false, CGA_MEMORY, vram);
+        writeCrtc(video, CGA_BASE, 10, 0x20); // Hide the cursor.
+        video.writeData(0x3d8, 0x09);
+
+        BufferedImage image = video.image();
+        int[] scanlines = new int[8];
+        for (int y = 0; y < scanlines.length; y++) {
+            for (int x = 0; x < 8; x++) {
+                scanlines[y] = (scanlines[y] << 1) | (image.getRGB(x, y * 2) == BLACK ? 0 : 1);
+            }
+        }
+
+        assertArrayEquals(new int[]{0x7e, 0xc3, 0x3c, 0x06, 0x3e, 0x66, 0x3f, 0x00}, scanlines);
+    }
+
+    @Test
     public void mdaTextRendersNormalBrightReverseAndInvisibleAttributes() {
         byte[] vram = new byte[4_096];
         vram[0] = 'A';
@@ -499,50 +562,5 @@ public class PcVideoTest {
         assertEquals(640, image.getWidth());
         assertEquals(200, image.getHeight());
         assertSolidColor(image, 0, 0, 640, 200, BLACK);
-    }
-
-    private static PcVideo attachedVideo(boolean monochrome, int address, byte[] vram) {
-        PcVideo video = new PcVideo(monochrome);
-        video.attach(videoMemory(address, vram));
-        video.reset();
-        return video;
-    }
-
-    private static void writeCrtc(PcVideo video, int basePort, int register, int value) {
-        video.writeData(basePort + 4, register);
-        video.writeData(basePort + 5, value);
-    }
-
-    private static void setDisplayStart(PcVideo video, int basePort, int wordAddress) {
-        writeCrtc(video, basePort, 12, wordAddress >>> 8);
-        writeCrtc(video, basePort, 13, wordAddress & 0xff);
-    }
-
-    private static void advanceCgaFrames(PcVideo video, int frames) {
-        for (int frame = 0; frame < frames; frame++) {
-            video.advance(16_768); // One frame at 1 MHz.
-        }
-    }
-
-    private static int[] pixels(BufferedImage image, int x, int y, int width, int height) {
-        return image.getRGB(x, y, width, height, null, 0, width);
-    }
-
-    private static boolean containsColor(BufferedImage image, int x, int y, int width, int height, int color) {
-        for (int pixel : pixels(image, x, y, width, height)) {
-            if (pixel == color) return true;
-        }
-        return false;
-    }
-
-    private static void assertSolidColor(BufferedImage image, int x, int y, int width, int height, int color) {
-        for (int row = y; row < y + height; row++) {
-            for (int column = x; column < x + width; column++) {
-                int actual = image.getRGB(column, row);
-                if (actual != color) {
-                    fail(String.format("Pixel at (%d, %d) expected #%08x but was #%08x", column, row, color, actual));
-                }
-            }
-        }
     }
 }

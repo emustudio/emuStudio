@@ -2,10 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 
 dependencies {
-  implementation libs.tomlj
   cpuLib project(":plugins:cpu:8080-cpu")
   deviceLib project(":plugins:device:88-pio")
+  deviceLib project(":plugins:device:88-dcdd")
 }
 
-sourceSets.main.java.srcDir "$rootDir/plugins/device/cpm-common/src/main/java"
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

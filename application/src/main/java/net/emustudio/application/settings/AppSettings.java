@@ -26,13 +26,9 @@ public class AppSettings extends PluginSettingsImpl {
 
     public transient final boolean noGUI;
 
-    public enum Theme {
-        LIGHT,
-        DARK
-    }
-
     public AppSettings(Config config, boolean nogui) {
-        super(config, PluginSettings.UNAVAILABLE, () -> {});
+        super(config, PluginSettings.UNAVAILABLE, () -> {
+        });
         this.noGUI = nogui;
     }
 
@@ -87,5 +83,10 @@ public class AppSettings extends PluginSettingsImpl {
             return Optional.of(noGUI);
         }
         return super.getBoolean(key);
+    }
+
+    public enum Theme {
+        LIGHT,
+        DARK
     }
 }

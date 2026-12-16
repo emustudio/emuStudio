@@ -12,9 +12,8 @@ import java.net.URLConnection;
 import java.util.Arrays;
 
 public class ReadURL implements Command {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ReadURL.class);
     public final static ReadURL INS = new ReadURL();
-
+    private static final Logger LOGGER = LoggerFactory.getLogger(ReadURL.class);
     private final static int URL_MAX_LENGTH = 1024;
 
     private final char[] urlStore = new char[URL_MAX_LENGTH];

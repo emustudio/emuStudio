@@ -26,8 +26,9 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
 
     /**
      * Parses a source snapshot and classifies its tokens, including whitespace and comments.
+     *
      * @param source editor snapshot
-     * @param types mapping from grammar tokens to editor token types
+     * @param types  mapping from grammar tokens to editor token types
      * @return immutable tokens in source order
      * @throws IllegalArgumentException if the syntax is incomplete or invalid
      */
@@ -35,7 +36,8 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
         As8086Parser parser = createParser(source);
         CommonTokenStream stream = (CommonTokenStream) parser.getInputStream();
         As8086Parser.ProgramContext program = parser.program();
-        if (parser.getNumberOfSyntaxErrors() != 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
+        if (parser.getNumberOfSyntaxErrors() != 0)
+            throw new IllegalArgumentException("Fix source syntax errors before analysis");
 
         SourceAnalysis analysis = new SourceAnalysis();
         analysis.visit(program);
@@ -92,6 +94,7 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
 
     /**
      * Records the label's name and colon as one declaration span.
+     *
      * @param context parsed label
      * @return no result
      */
@@ -103,6 +106,7 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
 
     /**
      * Marks a macro's name and parameters as declarations in the editor.
+     *
      * @param context parsed macro definition
      * @return no result
      */
@@ -115,6 +119,7 @@ final class SourceAnalysis extends As8086BaseVisitor<Void> {
 
     /**
      * Records the identifier introduced by a data declaration or {@code EQU}.
+     *
      * @param context parsed statement
      * @return no result
      */

@@ -3,9 +3,9 @@
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
 import net.emustudio.plugins.device.mits88dcdd.Resources;
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;

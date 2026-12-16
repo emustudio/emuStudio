@@ -2,29 +2,31 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.PioBoard;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 import org.easymock.Capture;
-import org.junit.Test;
 import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DeviceImplTest {
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
 
     private PluginSettings mutableSettings(Map<String, Object> values) {
         PluginSettings settings = createNiceMock(PluginSettings.class);
@@ -62,13 +64,15 @@ public class DeviceImplTest {
         return memory;
     }
 
-    @Test public void exposesVersionAndCopyright() {
+    @Test
+    public void exposesVersionAndCopyright() {
         DeviceImpl device = new DeviceImpl(0, application(createStrictMock(ContextPool.class)), PluginSettings.UNAVAILABLE);
         assertNotEquals("(unknown)", device.getPluginDescriptor().version());
         assertNotEquals("(unknown)", device.getPluginDescriptor().copyright());
     }
 
-    @Test public void defaultModePreservesSimhFdPortAndDmaMemoryConnection() throws Exception {
+    @Test
+    public void defaultModePreservesSimhFdPortAndDmaMemoryConnection() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         Context8080 cpu = createStrictMock(Context8080.class);
         MemoryContext<Byte> memory = memory();
@@ -87,7 +91,8 @@ public class DeviceImplTest {
         verify(pool, cpu, memory);
     }
 
-    @Test public void explicitSimhModeUsesExistingController() throws Exception {
+    @Test
+    public void explicitSimhModeUsesExistingController() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         Context8080 cpu = createStrictMock(Context8080.class);
         MemoryContext<Byte> memory = memory();
@@ -102,7 +107,8 @@ public class DeviceImplTest {
         verify(pool, cpu, memory);
     }
 
-    @Test public void mitsModeUsesPioOnlyAndDetachesItsOwnPeripheral() throws Exception {
+    @Test
+    public void mitsModeUsesPioOnlyAndDetachesItsOwnPeripheral() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         PioBoard pio = new PioBoard(0xA0, 2);
         expect(pool.get(0, PioContext.class)).andReturn(pio);
@@ -121,7 +127,8 @@ public class DeviceImplTest {
         verify(pool); // Any CPU/memory context request would fail the strict mock.
     }
 
-    @Test public void simhPortConflictDoesNotDetachSomeoneElsesPort() throws Exception {
+    @Test
+    public void simhPortConflictDoesNotDetachSomeoneElsesPort() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         Context8080 cpu = createStrictMock(Context8080.class);
         MemoryContext<Byte> memory = memory();
@@ -130,13 +137,17 @@ public class DeviceImplTest {
         expect(cpu.attachDevice(eq(0xFD), anyObject())).andReturn(false);
         replay(pool, cpu);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("SIMH"));
-        try { device.initialize(); fail("Port conflict must fail initialization"); }
-        catch (PluginInitializationException expected) { }
+        try {
+            device.initialize();
+            fail("Port conflict must fail initialization");
+        } catch (PluginInitializationException expected) {
+        }
         device.destroy();
         verify(pool, cpu);
     }
 
-    @Test public void mitsConnectorConflictPreservesExistingPeripheral() throws Exception {
+    @Test
+    public void mitsConnectorConflictPreservesExistingPeripheral() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         PioBoard pio = new PioBoard(0xA0, 2);
         MhdskController existing = new MhdskController(pio);
@@ -144,23 +155,35 @@ public class DeviceImplTest {
         expect(pool.get(0, PioContext.class)).andReturn(pio);
         replay(pool);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
-        try { device.initialize(); fail("Connector conflict must fail initialization"); }
-        catch (PluginInitializationException expected) { }
+        try {
+            device.initialize();
+            fail("Connector conflict must fail initialization");
+        } catch (PluginInitializationException expected) {
+        }
         device.destroy();
         MhdskController other = new MhdskController(pio);
-        try { pio.attachPeripheral(other); fail("Existing peripheral must remain connected"); }
-        catch (IllegalStateException expected) { }
-        finally { existing.close(); other.close(); }
+        try {
+            pio.attachPeripheral(other);
+            fail("Existing peripheral must remain connected");
+        } catch (IllegalStateException expected) {
+        } finally {
+            existing.close();
+            other.close();
+        }
         verify(pool);
     }
 
-    @Test public void mitsRequiresTwoPias() throws Exception {
+    @Test
+    public void mitsRequiresTwoPias() throws Exception {
         ContextPool pool = createStrictMock(ContextPool.class);
         expect(pool.get(0, PioContext.class)).andReturn(new PioBoard(0xA0, 1));
         replay(pool);
         DeviceImpl device = new DeviceImpl(0, application(pool), settings("MITS"));
-        try { device.initialize(); fail("One PIA cannot connect MHDSK"); }
-        catch (PluginInitializationException expected) { }
+        try {
+            device.initialize();
+            fail("One PIA cannot connect MHDSK");
+        } catch (PluginInitializationException expected) {
+        }
         device.destroy();
         verify(pool);
     }
@@ -170,7 +193,8 @@ public class DeviceImplTest {
         new DeviceImpl(0, createNiceMock(ApplicationApi.class), settings("typo"));
     }
 
-    @Test public void savedSimhSettingsApplyGeometryImagesAndUnmountsWithoutReattachingPorts() throws Exception {
+    @Test
+    public void savedSimhSettingsApplyGeometryImagesAndUnmountsWithoutReattachingPorts() throws Exception {
         Map<String, Object> values = new HashMap<>();
         ContextPool pool = createStrictMock(ContextPool.class);
         Context8080 cpu = createStrictMock(Context8080.class);
@@ -196,11 +220,14 @@ public class DeviceImplTest {
             values.remove("image15");
             device.applySettings();
             assertTrue(controller.imagePath(15).isEmpty());
-        } finally { device.destroy(); }
+        } finally {
+            device.destroy();
+        }
         verify(pool, cpu);
     }
 
-    @Test public void savedMitsSettingsApplyImagesWriteProtectionAndUnmounts() throws Exception {
+    @Test
+    public void savedMitsSettingsApplyImagesWriteProtectionAndUnmounts() throws Exception {
         Map<String, Object> values = new HashMap<>();
         values.put("controllerType", "MITS");
         ContextPool pool = createStrictMock(ContextPool.class);
@@ -227,11 +254,14 @@ public class DeviceImplTest {
             values.remove("image7");
             device.applySettings();
             assertNull(controller.getImage(7));
-        } finally { device.destroy(); }
+        } finally {
+            device.destroy();
+        }
         verify(pool, pio);
     }
 
-    @Test public void changingControllerIsDeferredWithoutChangingTheActiveController() throws Exception {
+    @Test
+    public void changingControllerIsDeferredWithoutChangingTheActiveController() throws Exception {
         Map<String, Object> values = new HashMap<>();
         ContextPool pool = createStrictMock(ContextPool.class);
         Context8080 cpu = createStrictMock(Context8080.class);
@@ -248,11 +278,14 @@ public class DeviceImplTest {
             values.put("sectorSize0", 512);
             device.applySettings();
             assertEquals(128, ((HdskController) captured.getValue()).sectorSize(0));
-        } finally { device.destroy(); }
+        } finally {
+            device.destroy();
+        }
         verify(pool, cpu);
     }
 
-    @Test public void settingsAreAvailableOnlyWhenGuiIsEnabled() {
+    @Test
+    public void settingsAreAvailableOnlyWhenGuiIsEnabled() {
         ApplicationApi api = createStrictMock(ApplicationApi.class);
         replay(api);
         assertTrue(new DeviceImpl(0, api, PluginSettings.UNAVAILABLE).isShowSettingsSupported());

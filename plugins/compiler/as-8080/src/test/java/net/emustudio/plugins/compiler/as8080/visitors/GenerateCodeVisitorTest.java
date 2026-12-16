@@ -3,7 +3,6 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
@@ -12,6 +11,7 @@ import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
 import net.emustudio.plugins.compiler.as8080.ast.instr.*;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroCall;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoOrg;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 import org.junit.Test;
 
 import java.util.Map;

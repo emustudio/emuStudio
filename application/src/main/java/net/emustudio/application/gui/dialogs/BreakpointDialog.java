@@ -5,37 +5,25 @@ package net.emustudio.application.gui.dialogs;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.util.Objects;
-import java.util.function.Predicate;
 import java.util.function.IntPredicate;
+import java.util.function.Predicate;
 
-/** Set or remove an execution breakpoint at a CPU address. */
+/**
+ * Set or remove an execution breakpoint at a CPU address.
+ */
 public class BreakpointDialog extends DialogBase {
     private static final Logger LOGGER = LoggerFactory.getLogger(BreakpointDialog.class);
-    public enum Operation { SET, UNSET }
-
-    public static final class Request {
-        public final Operation operation;
-        public final int address;
-
-        public Request(Operation operation, int address) {
-            this.operation = Objects.requireNonNull(operation);
-            this.address = address;
-        }
-    }
-
     private final GUI gui;
     private final int initialAddress, breakpointLimit;
     private final Predicate<Request> submit;
     private final IntPredicate breakpointSet;
     private JTextField txtAddress;
     private JButton unset;
-
     public BreakpointDialog(JFrame parent, GUI gui, int initialAddress, int breakpointLimit,
                             IntPredicate breakpointSet, Predicate<Request> submit) {
         super(parent, "Set breakpoint", true);
@@ -70,9 +58,17 @@ public class BreakpointDialog extends DialogBase {
 
         getRootPane().setDefaultButton(set);
         txtAddress.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent event) { refreshExistingState(); }
-            public void removeUpdate(javax.swing.event.DocumentEvent event) { refreshExistingState(); }
-            public void changedUpdate(javax.swing.event.DocumentEvent event) { refreshExistingState(); }
+            public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                refreshExistingState();
+            }
+
+            public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                refreshExistingState();
+            }
+
+            public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                refreshExistingState();
+            }
         });
         refreshExistingState();
         SwingUtilities.invokeLater(() -> txtAddress.requestFocusInWindow());
@@ -104,6 +100,18 @@ public class BreakpointDialog extends DialogBase {
             LOGGER.warn("Invalid address. Enter a value from 0 to " + (limit - 1) + ".", e);
             txtAddress.requestFocusInWindow();
             return null;
+        }
+    }
+
+    public enum Operation {SET, UNSET}
+
+    public static final class Request {
+        public final Operation operation;
+        public final int address;
+
+        public Request(Operation operation, int address) {
+            this.operation = Objects.requireNonNull(operation);
+            this.address = address;
         }
     }
 }

@@ -3,15 +3,13 @@
 package net.emustudio.application.gui.actions.emulator;
 
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.debugger.DebugTableModel;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Test;
 
 import javax.swing.*;
@@ -21,10 +19,38 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class EmulatorActionsTest {
+
+    private static EmulationController executionFor(VirtualComputer computer) {
+        EmulationController execution = mock(EmulationController.class);
+        CPU cpu = computer.getCPU().orElseThrow();
+        when(execution.cpuContext()).thenReturn(net.emustudio.application.TestCpu.context(cpu));
+        org.mockito.stubbing.Answer<CompletableFuture<Void>> apply = call -> {
+            CompletableFuture<Void> completed = new CompletableFuture<>();
+            try {
+                ((Runnable) call.getArgument(0)).run();
+                completed.complete(null);
+            } catch (RuntimeException failure) {
+                completed.completeExceptionally(failure);
+            }
+            return completed;
+        };
+        when(execution.runWhilePaused(any())).thenAnswer(apply);
+        return execution;
+    }
+
+    private static void flushEdt() {
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+            });
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
 
     @Test
     public void jumpActionShowsInfoWhenCpuIsMissing() {
@@ -32,7 +58,8 @@ public class EmulatorActionsTest {
         VirtualComputer computer = mock(VirtualComputer.class);
         when(computer.getCPU()).thenReturn(Optional.empty());
 
-        new JumpAction(computer, dialogs, () -> {}).actionPerformed(null);
+        new JumpAction(computer, dialogs, () -> {
+        }).actionPerformed(null);
 
         verify(dialogs).showInfo("CPU is not set", "Jump to address");
     }
@@ -47,7 +74,8 @@ public class EmulatorActionsTest {
         when(cpu.setInstructionLocation(42)).thenReturn(false);
         executionFor(computer);
 
-        new JumpAction(computer, dialogs, () -> {}).actionPerformed(null);
+        new JumpAction(computer, dialogs, () -> {
+        }).actionPerformed(null);
         flushEdt();
 
         verify(dialogs).showError("Invalid memory address (please check memory size)", "Jump to address");
@@ -61,7 +89,8 @@ public class EmulatorActionsTest {
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
         when(dialogs.readInteger("Memory address:", "Jump to address", 0)).thenThrow(new NumberFormatException("bad"));
 
-        new JumpAction(computer, dialogs, () -> {}).actionPerformed(null);
+        new JumpAction(computer, dialogs, () -> {
+        }).actionPerformed(null);
 
         verify(dialogs).showError("Invalid address format", "Jump to address");
     }
@@ -124,7 +153,8 @@ public class EmulatorActionsTest {
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0);
         EmulationController execution = executionFor(computer);
 
-        new StepBackAction(computer, execution, debugTableModel, () -> {}).actionPerformed(null);
+        new StepBackAction(computer, execution, debugTableModel, () -> {
+        }).actionPerformed(null);
 
         verify(debugTableModel, never()).guessPreviousInstructionLocation();
     }
@@ -172,7 +202,8 @@ public class EmulatorActionsTest {
         when(controller.step()).thenReturn(CompletableFuture.completedFuture(CPU.RunState.STATE_STOPPED_BREAK));
 
         new ResetAction(controller).actionPerformed(null);
-        Runnable stepCompleted = () -> {};
+        Runnable stepCompleted = () -> {
+        };
         new StepAction(controller, stepCompleted).actionPerformed(null);
         new StopAction(controller).actionPerformed(null);
 
@@ -286,28 +317,5 @@ public class EmulatorActionsTest {
         new ShowMemoryAction(parent, computer, dialogs).actionPerformed(null);
 
         verify(dialogs).showInfo("Memory GUI is not supported", "Show Memory");
-    }
-
-    private static EmulationController executionFor(VirtualComputer computer) {
-        EmulationController execution = mock(EmulationController.class);
-        CPU cpu = computer.getCPU().orElseThrow();
-        when(execution.cpuContext()).thenReturn(net.emustudio.application.TestCpu.context(cpu));
-        org.mockito.stubbing.Answer<CompletableFuture<Void>> apply = call -> {
-            CompletableFuture<Void> completed = new CompletableFuture<>();
-            try {
-                ((Runnable) call.getArgument(0)).run();
-                completed.complete(null);
-            } catch (RuntimeException failure) {
-                completed.completeExceptionally(failure);
-            }
-            return completed;
-        };
-        when(execution.runWhilePaused(any())).thenAnswer(apply);
-        return execution;
-    }
-
-    private static void flushEdt() {
-        try { SwingUtilities.invokeAndWait(() -> {}); }
-        catch (Exception failure) { throw new AssertionError(failure); }
     }
 }

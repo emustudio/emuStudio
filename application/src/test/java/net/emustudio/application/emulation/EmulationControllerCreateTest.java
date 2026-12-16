@@ -33,9 +33,16 @@ import static net.emustudio.application.virtualcomputer.TestComputer.plugin;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
-/** Wires the machine of an initialized virtual computer. */
+/**
+ * Wires the machine of an initialized virtual computer.
+ */
 public class EmulationControllerCreateTest {
-    @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
+
+    private static ApplicationApiImpl api(ContextPoolImpl contexts) {
+        return new ApplicationApiImpl(contexts, mock(Dialogs.class), null);
+    }
 
     @Test
     @SuppressWarnings("unchecked")
@@ -220,9 +227,5 @@ public class EmulationControllerCreateTest {
             assertThrows(net.emustudio.emulib.application.ContextNotFoundException.class,
                     () -> EmulationController.create(computer, contexts, api(contexts)));
         }
-    }
-
-    private static ApplicationApiImpl api(ContextPoolImpl contexts) {
-        return new ApplicationApiImpl(contexts, mock(Dialogs.class), null);
     }
 }

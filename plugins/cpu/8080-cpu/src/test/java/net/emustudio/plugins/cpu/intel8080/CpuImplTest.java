@@ -2,23 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
+import static org.easymock.EasyMock.*;
+import static org.junit.Assert.*;
 
 public class CpuImplTest {
     private CpuImpl cpu;
@@ -34,7 +30,10 @@ public class CpuImplTest {
         replay(memory);
         expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { context = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            context = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();

@@ -10,7 +10,7 @@ plugins {
 apply from: 'test_report.gradle'
 
 ext.versions = [
-        slf4j: '2.0.17',
+        slf4j  : '2.0.17',
         flatlaf: '3.7.1'
 ]
 
@@ -162,14 +162,14 @@ tasks.register('doc', org.asciidoctor.gradle.jvm.AsciidoctorTask) {
   }
 
   attributes(
-      'toc'              : 'left',
-      'icons'            : 'font',
-      'docinfo'          : 'shared',
-      'webfonts!'        : '',
-      'source-highlighter': 'rouge',
-      'sectanchors'      : '',
-      'docdate'          : new Date().format('yyyy-MM-dd'),
-      'imagesdir'        : 'images',
-      'imagesoutdir'     : file('docs/output/images')
+          'toc': 'left',
+          'icons': 'font',
+          'docinfo': 'shared',
+          'webfonts!': '',
+          'source-highlighter': 'rouge',
+          'sectanchors': '',
+          'docdate': new Date().format('yyyy-MM-dd'),
+          'imagesdir': 'images',
+          'imagesoutdir': file('docs/output/images')
   )
 }

@@ -4,16 +4,18 @@ package net.emustudio.plugins.device.mits88dcdd.drive;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import javax.annotation.concurrent.ThreadSafe;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.locks.ReadWriteLock;
@@ -227,11 +229,6 @@ public class Drive {
         } finally {
             positionLock.writeLock().unlock();
         }
-    }
-
-    @FunctionalInterface
-    public interface CpmOperation<T> {
-        T apply(CpmFileSystem files) throws IOException;
     }
 
     public byte getPort1status() {
@@ -453,5 +450,10 @@ public class Drive {
         } finally {
             positionLock.readLock().unlock();
         }
+    }
+
+    @FunctionalInterface
+    public interface CpmOperation<T> {
+        T apply(CpmFileSystem files) throws IOException;
     }
 }

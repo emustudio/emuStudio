@@ -23,8 +23,9 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     /**
      * Creates an annotation pass after successful code generation.
+     *
      * @param owner compiler plugin ID used to replace its previous annotations as a group
-     * @param code completed code generation pass that owns the address mappings
+     * @param code  completed code generation pass that owns the address mappings
      */
     public SourceCodeAnnotationsVisitor(long owner, GenerateCodeVisitor code) {
         this.owner = owner;
@@ -33,6 +34,7 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     /**
      * Returns the annotations collected so far.
+     *
      * @return immutable entries in source order
      */
     public List<Entry> annotations() {
@@ -41,6 +43,7 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     /**
      * Adds a debugger label for an addressable declaration. Constants have no memory address.
+     *
      * @param node declaration to look up in the resolved program
      */
     @Override
@@ -53,6 +56,7 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     /**
      * Maps a data directive to the first byte it emitted. Empty directives have no mapping.
+     *
      * @param node data directive to map
      */
     @Override
@@ -67,6 +71,7 @@ public final class SourceCodeAnnotationsVisitor extends NodeVisitor {
 
     /**
      * Maps an instruction to its starting address, including any prefix bytes.
+     *
      * @param node instruction to map
      */
     @Override

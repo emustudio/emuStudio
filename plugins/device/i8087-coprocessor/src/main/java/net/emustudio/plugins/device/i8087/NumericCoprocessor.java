@@ -14,8 +14,7 @@ import java.util.Arrays;
 import static java.math.BigInteger.ONE;
 import static net.emustudio.plugins.device.i8087.EscapeInstruction.Format;
 import static net.emustudio.plugins.device.i8087.EscapeInstruction.Operation;
-import static net.emustudio.plugins.device.i8087.ExtendedReal.MAX_EXPONENT;
-import static net.emustudio.plugins.device.i8087.ExtendedReal.MIN_EXPONENT;
+import static net.emustudio.plugins.device.i8087.ExtendedReal.*;
 
 final class NumericCoprocessor implements Coprocessor8087 {
     private static final int INVALID = 1, DENORMAL = 2, ZERO_DIVIDE = 4;
@@ -25,7 +24,8 @@ final class NumericCoprocessor implements Coprocessor8087 {
     private static final int CONDITION_CODES = C0 | C1 | C2 | C3;
     private static final int VALID = 0, ZERO = 1, SPECIAL = 2, EMPTY = 3;
     private static final int ADDRESS_MASK = 0xfffff;
-    private static final BigInteger BCD_LIMIT = BigInteger.TEN.pow(18);
+    private static final int[] PRECISIONS = {24, 64, 53, 64};
+    private static final BigInteger BCD_MAX = BigInteger.TEN.pow(18).subtract(ONE);
     private static final ExtendedReal[] CONSTANTS = {
             ExtendedReal.UNIT, new ExtendedReal(0x4000, 0xd49a784bcd1b8afeL),
             new ExtendedReal(0x3fff, 0xb8aa3b295c17f0bcL), new ExtendedReal(0x4000, 0xc90fdaa22168c235L),
@@ -45,6 +45,19 @@ final class NumericCoprocessor implements Coprocessor8087 {
         reset();
     }
 
+    private static int savedRegisterOffset(int register) {
+        return Format.ENVIRONMENT.size + register * Format.REAL80.size;
+    }
+
+    private static ExtendedReal readExtended(ByteBuffer data, int offset) {
+        return new ExtendedReal(data.getShort(offset + 8) & 0xffff, data.getLong(offset));
+    }
+
+    private static void writeExtended(ByteBuffer data, int offset, ExtendedReal value) {
+        data.putLong(offset, value.significand);
+        data.putShort(offset + 8, (short) value.signExponent);
+    }
+
     synchronized void reset() {
         Arrays.fill(registers, ExtendedReal.ZERO);
         command = queued = immediateStore = null;
@@ -60,8 +73,15 @@ final class NumericCoprocessor implements Coprocessor8087 {
         waitOverridesInterruptMask = false;
     }
 
-    @Override public String getName() { return "Intel 8087"; }
-    @Override public boolean isInstalled() { return installed; }
+    @Override
+    public String getName() {
+        return "Intel 8087";
+    }
+
+    @Override
+    public boolean isInstalled() {
+        return installed;
+    }
 
     @Override
     public synchronized void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
@@ -74,11 +94,12 @@ final class NumericCoprocessor implements Coprocessor8087 {
             case STORE_CONTROL:
                 // These no-wait forms can be used to examine a busy or faulted processor.
                 next.data.putShort(0, (short) (decoded.operation == Operation.STORE_STATUS ? statusWord() : control));
-                next.startStore();
+                next.storing = true;
                 immediateStore = next;
                 break;
             case CLEAR:
-                clearExceptions();
+                status &= ~EXCEPTIONS;
+                waitOverridesInterruptMask = false;
                 break;
             case ENABLE_INTERRUPTS:
                 control &= ~INTERRUPT_MASK;
@@ -105,17 +126,18 @@ final class NumericCoprocessor implements Coprocessor8087 {
         return hasPendingException() && ((control & INTERRUPT_MASK) == 0 || waitOverridesInterruptMask);
     }
 
-    private boolean hasPendingException() { return (status & ~control & EXCEPTIONS) != 0; }
+    private boolean hasPendingException() {
+        return (status & ~control & EXCEPTIONS) != 0;
+    }
 
     @Override
     public synchronized void advance(int clocks) {
         while (command != null && !command.requestingBus() && clocks >= command.clocks) {
             clocks -= command.clocks;
-            Command finished = command;
             try {
-                execute(finished);
-                if (finished.instruction.format.size != 0 && !finished.instruction.readsMemory()) {
-                    finished.startStore();
+                execute(command);
+                if (command.instruction.writesMemory) {
+                    command.storing = true;
                     return;
                 }
             } catch (UnmaskedException ignored) {
@@ -158,7 +180,8 @@ final class NumericCoprocessor implements Coprocessor8087 {
 
     private void execute(Command command) {
         EscapeInstruction instruction = command.instruction;
-        if (!instruction.operation.control()) {
+        Operation operation = instruction.operation;
+        if (!operation.control()) {
             instructionAddress = command.instructionAddress;
             if (command.operandAddress >= 0) operandAddress = command.operandAddress;
             opcode = command.opcode;
@@ -166,26 +189,34 @@ final class NumericCoprocessor implements Coprocessor8087 {
         int register = instruction.register;
         ByteBuffer data = command.data;
         Format format = instruction.format;
-        switch (instruction.operation) {
-            case ADD: case MUL: case SUB: case SUB_REVERSE: case DIV: case DIV_REVERSE:
+        switch (operation) {
+            case ADD:
+            case MUL:
+            case SUB:
+            case SUB_REVERSE:
+            case DIV:
+            case DIV_REVERSE:
                 int destination = instruction.registerDestination ? register : 0;
                 ExtendedReal source = operand(format, data, instruction.registerDestination ? 0 : register);
-                set(destination, arithmetic(instruction.operation, read(destination), source));
+                set(destination, arithmetic(operation, read(destination), source));
                 if (instruction.pop) pop();
                 break;
-            case COMPARE: case COMPARE_POP: case COMPARE_POP_TWICE:
+            case COMPARE:
+            case COMPARE_POP:
+            case COMPARE_POP_TWICE:
                 compare(read(0), operand(format, data, register));
-                if (instruction.operation != Operation.COMPARE) pop();
-                if (instruction.operation == Operation.COMPARE_POP_TWICE) pop();
+                if (operation != Operation.COMPARE) pop();
+                if (operation == Operation.COMPARE_POP_TWICE) pop();
                 break;
             case LOAD:
-                push(operand(format, data, register));
+                push(pushable(operand(format, data, register)));
                 break;
-            case STORE: case STORE_POP:
+            case STORE:
+            case STORE_POP:
                 ExtendedReal value = read(0);
                 if (format == Format.REGISTER) set(register, value);
                 else store(format, data, value);
-                if (instruction.operation == Operation.STORE_POP) pop();
+                if (operation == Operation.STORE_POP) pop();
                 break;
             case EXCHANGE:
                 ExtendedReal first = read(0);
@@ -196,36 +227,68 @@ final class NumericCoprocessor implements Coprocessor8087 {
             case FREE:
                 setTag(index(register), EMPTY);
                 break;
-            case CHANGE_SIGN: set(0, read(0).negate()); break;
-            case ABS: set(0, read(0).abs()); break;
-            case TEST: compare(read(0), ExtendedReal.ZERO); break;
-            case EXAMINE: examine(); break;
-            case CONSTANT: push(CONSTANTS[register]); break;
-            case DECREMENT_TOP: top = (top - 1) & 7; break;
-            case INCREMENT_TOP: top = (top + 1) & 7; break;
-            case REMAINDER: remainder(); break;
-            case SQRT: squareRoot(); break;
-            case ROUND: roundToInteger(); break;
-            case EXTRACT: extract(); break;
-            case SCALE: scale(); break;
-            case EXPONENT: case LOG: case LOG_PLUS_ONE: case TAN: case ATAN:
-                transcendental(instruction.operation);
+            case CHANGE_SIGN:
+                set(0, read(0).negate());
                 break;
-            case INITIALIZE: initialize(); break;
+            case ABS:
+                set(0, read(0).abs());
+                break;
+            case TEST:
+                compare(read(0), ExtendedReal.ZERO);
+                break;
+            case EXAMINE:
+                examine();
+                break;
+            case CONSTANT:
+                push(pushable(CONSTANTS[register]));
+                break;
+            case DECREMENT_TOP:
+                top = (top - 1) & 7;
+                break;
+            case INCREMENT_TOP:
+                top = (top + 1) & 7;
+                break;
+            case REMAINDER:
+                remainder();
+                break;
+            case SQRT:
+                squareRoot();
+                break;
+            case ROUND:
+                roundToInteger();
+                break;
+            case EXTRACT:
+                extract();
+                break;
+            case SCALE:
+                scale();
+                break;
+            case EXPONENT:
+            case LOG:
+            case LOG_PLUS_ONE:
+            case TAN:
+            case ATAN:
+                transcendental(operation);
+                break;
+            case INITIALIZE:
+                initialize();
+                break;
             case LOAD_CONTROL:
                 loadControl(data.getShort(0));
                 break;
-            case LOAD_ENV: case RESTORE:
+            case LOAD_ENV:
+            case RESTORE:
                 readEnvironment(data);
-                if (instruction.operation == Operation.RESTORE) {
+                if (operation == Operation.RESTORE) {
                     for (int i = 0; i < registers.length; i++) {
                         registers[index(i)] = readExtended(data, savedRegisterOffset(i));
                     }
                 }
                 break;
-            case STORE_ENV: case SAVE:
+            case STORE_ENV:
+            case SAVE:
                 writeEnvironment(data);
-                if (instruction.operation == Operation.SAVE) {
+                if (operation == Operation.SAVE) {
                     for (int i = 0; i < registers.length; i++) {
                         writeExtended(data, savedRegisterOffset(i), registers[index(i)]);
                     }
@@ -235,8 +298,10 @@ final class NumericCoprocessor implements Coprocessor8087 {
                     waitOverridesInterruptMask = false;
                 }
                 break;
-            case NOP: break;
-            default: throw new AssertionError(instruction.operation);
+            case NOP:
+                break;
+            default:
+                throw new AssertionError(operation);
         }
     }
 
@@ -247,11 +312,6 @@ final class NumericCoprocessor implements Coprocessor8087 {
 
     synchronized Snapshot snapshot() {
         return new Snapshot(control, statusWord(), tags, top, interruptRequested(), registers.clone());
-    }
-
-    private void clearExceptions() {
-        status &= ~EXCEPTIONS;
-        waitOverridesInterruptMask = false;
     }
 
     private void writeEnvironment(ByteBuffer data) {
@@ -281,52 +341,40 @@ final class NumericCoprocessor implements Coprocessor8087 {
         waitOverridesInterruptMask = false;
     }
 
-    private static int savedRegisterOffset(int register) {
-        return Format.ENVIRONMENT.size + register * Format.REAL80.size;
+    private int index(int register) {
+        return (top + register) & 7;
     }
 
-    private static ExtendedReal readExtended(ByteBuffer data, int offset) {
-        return new ExtendedReal(data.getShort(offset + 8) & 0xffff, data.getLong(offset));
+    private int tag(int index) {
+        return tags >>> (index * 2) & 3;
     }
 
-    private static void writeExtended(ByteBuffer data, int offset, ExtendedReal value) {
-        data.putLong(offset, value.significand);
-        data.putShort(offset + 8, (short) value.signExponent);
+    private void setTag(int index, int tag) {
+        tags = (tags & ~(3 << (index * 2))) | tag << (index * 2);
     }
-
-    private int index(int register) { return (top + register) & 7; }
-    private int tag(int index) { return tags >>> (index * 2) & 3; }
-    private void setTag(int index, int tag) { tags = (tags & ~(3 << (index * 2))) | tag << (index * 2); }
 
     private ExtendedReal read(int register) {
         int index = index(register);
-        if (tag(index) == EMPTY) {
-            raise(INVALID);
-            return ExtendedReal.INDEFINITE;
-        }
+        if (tag(index) == EMPTY) return invalid();
         return registers[index];
     }
 
     private void set(int register, ExtendedReal value) {
         int index = index(register);
         registers[index] = value;
-        int tag = value.isZero() ? ZERO : value.isDenormal() || value.exponent() == 0x7fff ? SPECIAL : VALID;
-        setTag(index, tag);
+        setTag(index, value.isZero() ? ZERO : value.isDenormal() || !value.isFinite() ? SPECIAL : VALID);
+    }
+
+    /**
+     * Returns the value to push: the indefinite if the push would overwrite a full register.
+     */
+    private ExtendedReal pushable(ExtendedReal value) {
+        return tag((top - 1) & 7) == EMPTY ? value : invalid();
     }
 
     private void push(ExtendedReal value) {
-        pushChecked(checkPush(value));
-    }
-
-    private void pushChecked(ExtendedReal value) {
         top = (top - 1) & 7;
         set(0, value);
-    }
-
-    private ExtendedReal checkPush(ExtendedReal value) {
-        if (tag((top - 1) & 7) == EMPTY) return value;
-        raise(INVALID);
-        return ExtendedReal.INDEFINITE;
     }
 
     private void pop() {
@@ -336,15 +384,24 @@ final class NumericCoprocessor implements Coprocessor8087 {
 
     private ExtendedReal operand(Format format, ByteBuffer data, int sourceRegister) {
         switch (format) {
-            case REGISTER: return read(sourceRegister);
-            case REAL32: return loadBinary(data.getInt(0) & 0xffffffffL, 23, 8);
-            case REAL64: return loadBinary(data.getLong(0), 52, 11);
-            case REAL80: return readExtended(data, 0);
-            case INT16: return ExtendedReal.integer(BigInteger.valueOf(data.getShort(0)));
-            case INT32: return ExtendedReal.integer(BigInteger.valueOf(data.getInt(0)));
-            case INT64: return ExtendedReal.integer(BigInteger.valueOf(data.getLong(0)));
-            case BCD: return loadBcd(data);
-            default: throw new AssertionError(format);
+            case REGISTER:
+                return read(sourceRegister);
+            case REAL32:
+                return loadBinary(data.getInt(0) & 0xffffffffL, 23, 8);
+            case REAL64:
+                return loadBinary(data.getLong(0), 52, 11);
+            case REAL80:
+                return readExtended(data, 0);
+            case INT16:
+                return ExtendedReal.integer(data.getShort(0));
+            case INT32:
+                return ExtendedReal.integer(data.getInt(0));
+            case INT64:
+                return ExtendedReal.integer(data.getLong(0));
+            case BCD:
+                return loadBcd(data);
+            default:
+                throw new AssertionError(format);
         }
     }
 
@@ -355,26 +412,40 @@ final class NumericCoprocessor implements Coprocessor8087 {
     }
 
     private ExtendedReal loadBcd(ByteBuffer data) {
-        BigInteger value = BigInteger.ZERO;
+        long value = 0;
         for (int i = 8; i >= 0; i--) {
             int digits = data.get(i) & 0xff;
             if ((digits & 15) > 9 || (digits >>> 4) > 9) return invalid();
-            value = value.multiply(BigInteger.valueOf(100)).add(BigInteger.valueOf((digits >>> 4) * 10 + (digits & 15)));
+            value = value * 100 + (digits >>> 4) * 10 + (digits & 15);
         }
-        return value.signum() == 0 ? ExtendedReal.zero(data.get(9) < 0)
-                : ExtendedReal.integer(data.get(9) < 0 ? value.negate() : value);
+        return ExtendedReal.exact(BigInteger.valueOf(value), 0, data.get(9) < 0);
     }
 
     private void store(Format format, ByteBuffer data, ExtendedReal value) {
         switch (format) {
-            case REAL32: data.putInt(0, (int) binary(value, 24, 8)); break;
-            case REAL64: data.putLong(0, binary(value, 53, 11)); break;
-            case REAL80: writeExtended(data, 0, value); break;
-            case INT16: data.putShort(0, (short) integer(value, 16)); break;
-            case INT32: data.putInt(0, (int) integer(value, 32)); break;
-            case INT64: data.putLong(0, integer(value, 64)); break;
-            case BCD: storeBcd(data, value); break;
-            default: throw new AssertionError(format);
+            case REAL32:
+                data.putInt(0, (int) binary(value, 24, 8));
+                break;
+            case REAL64:
+                data.putLong(0, binary(value, 53, 11));
+                break;
+            case REAL80:
+                writeExtended(data, 0, value);
+                break;
+            case INT16:
+                data.putShort(0, (short) integer(value, 16));
+                break;
+            case INT32:
+                data.putInt(0, (int) integer(value, 32));
+                break;
+            case INT64:
+                data.putLong(0, integer(value, 64));
+                break;
+            case BCD:
+                storeBcd(data, value);
+                break;
+            default:
+                throw new AssertionError(format);
         }
     }
 
@@ -390,37 +461,28 @@ final class NumericCoprocessor implements Coprocessor8087 {
         }
         ExtendedReal.Rounded rounded = ExtendedReal.round(value.magnitude(), ONE, value.scale(), value.negative(),
                 precision, 1 - exponent, exponent, rounding());
-        reportRounding(rounded);
+        if (rounded.overflow && (rounding() == 0 || rounding() == 3 || (control & OVERFLOW) == 0)) raise(OVERFLOW);
+        if (rounded.tiny) raise(UNDERFLOW);
+        reportPrecision(rounded);
         return rounded.binary(exponentBits);
     }
 
     private long integer(ExtendedReal value, int width) {
-        if (!canConvertToInteger(value)) {
-            raise(INVALID);
-            return 1L << (width - 1);
-        }
-        ExtendedReal.Quotient rounded = integerMagnitude(value, rounding());
         BigInteger limit = ONE.shiftLeft(width - 1);
-        if (rounded.value.compareTo(value.negative() ? limit : limit.subtract(ONE)) > 0) {
-            raise(INVALID);
-            return 1L << (width - 1);
-        }
-        reportPrecision(rounded.inexact, rounded.incremented);
-        return value.negative() ? rounded.value.negate().longValue() : rounded.value.longValue();
+        BigInteger magnitude = storedInteger(value, value.negative() ? limit : limit.subtract(ONE));
+        if (magnitude == null) return 1L << (width - 1);
+        return value.negative() ? magnitude.negate().longValue() : magnitude.longValue();
     }
 
     private void storeBcd(ByteBuffer data, ExtendedReal value) {
-        ExtendedReal.Quotient rounded = canConvertToInteger(value)
-                ? integerMagnitude(value, rounding()) : null;
-        if (rounded == null || rounded.value.compareTo(BCD_LIMIT) >= 0) {
-            raise(INVALID);
+        BigInteger magnitude = storedInteger(value, BCD_MAX);
+        if (magnitude == null) {
             data.put(7, (byte) 0xc0);
             data.put(8, (byte) 0xff);
             data.put(9, (byte) 0xff);
             return;
         }
-        reportPrecision(rounded.inexact, rounded.incremented);
-        long digits = rounded.value.longValue();
+        long digits = magnitude.longValue();
         for (int i = 0; i < 9; i++) {
             data.put(i, (byte) (((digits / 10) % 10 << 4) | digits % 10));
             digits /= 100;
@@ -428,17 +490,30 @@ final class NumericCoprocessor implements Coprocessor8087 {
         data.put(9, (byte) (value.negative() ? 0x80 : 0));
     }
 
-    private int rounding() { return control >>> 10 & 3; }
-
-    private int precision() {
-        switch ((control >>> 8) & 3) {
-            case 0: return 24;
-            case 2: return 53;
-            default: return 64;
+    /**
+     * Rounds the magnitude for an integer store, or returns null when the caller must store the indefinite.
+     */
+    private BigInteger storedInteger(ExtendedReal value, BigInteger max) {
+        ExtendedReal.Quotient rounded = value.isNormalizedOrZero() ? value.toInteger(rounding()) : null;
+        if (rounded == null || rounded.value.compareTo(max) > 0) {
+            raise(INVALID);
+            return null;
         }
+        reportPrecision(rounded);
+        return rounded.value;
     }
 
-    private boolean projective() { return (control & 0x1000) == 0; }
+    private int rounding() {
+        return control >>> 10 & 3;
+    }
+
+    private int precision() {
+        return PRECISIONS[control >>> 8 & 3];
+    }
+
+    private boolean projective() {
+        return (control & 0x1000) == 0;
+    }
 
     private ExtendedReal arithmetic(Operation operation, ExtendedReal left, ExtendedReal right) {
         if ((operation == Operation.DIV && (right.isDenormal() || right.isUnnormal()))
@@ -446,13 +521,20 @@ final class NumericCoprocessor implements Coprocessor8087 {
         ExtendedReal nan = checkOperands(left, right);
         if (nan != null) return nan;
         switch (operation) {
-            case ADD: return add(left, right);
-            case SUB: return add(left, right.negate());
-            case SUB_REVERSE: return add(right, left.negate());
-            case MUL: return multiply(left, right);
-            case DIV: return divide(left, right);
-            case DIV_REVERSE: return divide(right, left);
-            default: throw new AssertionError(operation);
+            case ADD:
+                return add(left, right);
+            case SUB:
+                return add(left, right.negate());
+            case SUB_REVERSE:
+                return add(right, left.negate());
+            case MUL:
+                return multiply(left, right);
+            case DIV:
+                return divide(left, right);
+            case DIV_REVERSE:
+                return divide(right, left);
+            default:
+                throw new AssertionError(operation);
         }
     }
 
@@ -474,13 +556,11 @@ final class NumericCoprocessor implements Coprocessor8087 {
         if (left.isInfinity()) return left;
         if (right.isInfinity()) return right;
         int scale = Math.min(left.scale(), right.scale());
-        BigInteger sum = left.signedSignificand().shiftLeft(left.scale() - scale)
-                .add(right.signedSignificand().shiftLeft(right.scale() - scale));
+        BigInteger leftValue = left.aligned(scale), rightValue = right.aligned(scale);
+        BigInteger sum = leftValue.add(rightValue);
         boolean negative = sum.signum() < 0 || sum.signum() == 0
                 && (left.negative() == right.negative() ? left.negative() : rounding() == 1);
-        int order = left.magnitude().shiftLeft(left.scale() - scale)
-                .compareTo(right.magnitude().shiftLeft(right.scale() - scale));
-        ExtendedReal dominant = order >= 0 ? left : right;
+        ExtendedReal dominant = leftValue.abs().compareTo(rightValue.abs()) >= 0 ? left : right;
         int floor = dominant.isUnnormal() ? dominant.exponent() - ExtendedReal.BIAS : MIN_EXPONENT;
         return roundedRegister(sum.abs(), ONE, scale, negative, precision(), floor);
     }
@@ -511,11 +591,9 @@ final class NumericCoprocessor implements Coprocessor8087 {
                 negative, precision(), floor);
     }
 
-    private ExtendedReal roundedRegister(BigInteger numerator, BigInteger denominator, int scale,
-                                         boolean negative, int precision) {
-        return roundedRegister(numerator, denominator, scale, negative, precision, MIN_EXPONENT);
-    }
-
+    /**
+     * Rounds a register result; an unnormal operand raises exponentFloor above the normal minimum.
+     */
     private ExtendedReal roundedRegister(BigInteger numerator, BigInteger denominator, int scale,
                                          boolean negative, int precision, int exponentFloor) {
         ExtendedReal.Rounded rounded = ExtendedReal.round(numerator, denominator, scale, negative, precision,
@@ -533,23 +611,13 @@ final class NumericCoprocessor implements Coprocessor8087 {
         }
         if (rounded.overflow && (rounding() == 0 || rounding() == 3)) raise(OVERFLOW);
         if (underflow) raise(UNDERFLOW);
-        reportPrecision(rounded.inexact, rounded.incremented);
+        reportPrecision(rounded);
         return rounded.extended();
     }
 
-    private void reportRounding(ExtendedReal.Rounded rounded) {
-        if (rounded.overflow && (rounding() == 0 || rounding() == 3 || (control & OVERFLOW) == 0)) raise(OVERFLOW);
-        if (rounded.tiny) raise(UNDERFLOW);
-        reportPrecision(rounded.inexact, rounded.incremented);
-    }
-
-    private void reportPrecision(boolean inexact, boolean incremented) {
-        setRoundingDirection(incremented);
-        if (inexact) status |= PRECISION;
-    }
-
-    private void setRoundingDirection(boolean incremented) {
-        status = status & ~C1 | (incremented ? C1 : 0);
+    private void reportPrecision(ExtendedReal.Quotient rounded) {
+        status = status & ~C1 | (rounded.incremented ? C1 : 0);
+        if (rounded.inexact) status |= PRECISION;
     }
 
     private void compare(ExtendedReal left, ExtendedReal right) {
@@ -569,8 +637,7 @@ final class NumericCoprocessor implements Coprocessor8087 {
             order = right.negative() ? 1 : -1;
         } else {
             int scale = Math.min(left.scale(), right.scale());
-            order = left.signedSignificand().shiftLeft(left.scale() - scale)
-                    .compareTo(right.signedSignificand().shiftLeft(right.scale() - scale));
+            order = left.aligned(scale).compareTo(right.aligned(scale));
         }
         status = status & ~CONDITION_CODES | (order < 0 ? C0 : order == 0 ? C3 : 0);
     }
@@ -612,7 +679,7 @@ final class NumericCoprocessor implements Coprocessor8087 {
         BigInteger numerator = dividend.magnitude().shiftLeft(dividend.scale() - scale);
         BigInteger denominator = divisor.magnitude().shiftLeft(divisorScale - scale);
         BigInteger[] result = numerator.divideAndRemainder(denominator);
-        set(0, roundedRegister(result[1], ONE, scale, dividend.negative(), 64));
+        set(0, roundedRegister(result[1], ONE, scale, dividend.negative(), 64, MIN_EXPONENT));
         if (reduction != 0) {
             status |= C2;
         } else {
@@ -641,7 +708,7 @@ final class NumericCoprocessor implements Coprocessor8087 {
         BigInteger[] root = operand.sqrtAndRemainder();
         BigInteger significand = root[0].shiftLeft(1);
         if (root[1].signum() != 0) significand = significand.setBit(0);
-        set(0, roundedRegister(significand, ONE, (scale >> 1) - guardBits - 1, false, precision()));
+        set(0, roundedRegister(significand, ONE, (scale >> 1) - guardBits - 1, false, precision(), MIN_EXPONENT));
     }
 
     private void roundToInteger() {
@@ -649,9 +716,9 @@ final class NumericCoprocessor implements Coprocessor8087 {
         ExtendedReal nan = checkOperands(value, ExtendedReal.ZERO);
         if (nan != null) set(0, nan);
         if (nan != null || value.isInfinity() || value.isZero() || value.scale() >= 0) return;
-        ExtendedReal.Quotient rounded = integerMagnitude(value, rounding());
-        reportPrecision(rounded.inexact, rounded.incremented);
-        set(0, ExtendedReal.round(rounded.value, ONE, 0, value.negative(), 64, MIN_EXPONENT, MAX_EXPONENT, 0).extended());
+        ExtendedReal.Quotient rounded = value.toInteger(rounding());
+        reportPrecision(rounded);
+        set(0, ExtendedReal.exact(rounded.value, 0, value.negative()));
     }
 
     private void extract() {
@@ -666,14 +733,13 @@ final class NumericCoprocessor implements Coprocessor8087 {
         } else if (value.isInfinity()) {
             exponent = fraction = invalid();
         } else {
-            int power = value.binaryExponent();
-            exponent = ExtendedReal.integer(BigInteger.valueOf(power));
+            exponent = ExtendedReal.integer(value.binaryExponent());
             fraction = new ExtendedReal((value.signExponent & 0x8000) | ExtendedReal.BIAS,
                     value.significand << Long.numberOfLeadingZeros(value.significand));
         }
-        fraction = checkPush(fraction);
+        fraction = pushable(fraction);
         set(0, exponent);
-        pushChecked(fraction);
+        push(fraction);
     }
 
     private void scale() {
@@ -684,8 +750,8 @@ final class NumericCoprocessor implements Coprocessor8087 {
             set(0, nan);
         } else if (factor.isInfinity() && !value.isZero()) {
             set(0, invalid());
-        } else if (isFinite(factor) && !value.isInfinity() && !value.isZero()) {
-            BigInteger power = integerMagnitude(factor, 3).value;
+        } else if (factor.isFinite() && !value.isInfinity() && !value.isZero()) {
+            BigInteger power = factor.toInteger(3).value;
             if (power.compareTo(BigInteger.valueOf(factor.negative() ? 32768 : 32767)) > 0) return;
             int delta = factor.negative() ? -power.intValue() : power.intValue();
             int floor = value.isUnnormal() ? value.exponent() - ExtendedReal.BIAS + delta : MIN_EXPONENT;
@@ -693,44 +759,50 @@ final class NumericCoprocessor implements Coprocessor8087 {
         }
     }
 
+    /**
+     * Arguments outside the documented reduced ranges leave the stack unchanged.
+     */
     private void transcendental(Operation operation) {
         ExtendedReal x = read(0);
-        if (!isFinite(x) || x.isDenormal() || x.isUnnormal()) return;
-        BigDecimal argument = x.decimal(Transcendentals.PRECISION);
+        if (!x.isNormalizedOrZero()) return;
+        BigDecimal argument = x.decimal();
         switch (operation) {
             case EXPONENT:
-                if (argument.signum() >= 0 && argument.compareTo(Transcendentals.HALF) <= 0) {
-                    set(0, fromDecimal(Transcendentals.exp2MinusOne(argument)));
+                if (argument.signum() >= 0 && argument.compareTo(ExtendedReal.HALF) <= 0) {
+                    set(0, fromDecimal(ExtendedReal.exp2MinusOne(argument)));
                 }
                 break;
             case TAN:
-                if (argument.signum() >= 0 && argument.compareTo(Transcendentals.QUARTER_PI) < 0) {
-                    BigDecimal[] ratio = Transcendentals.tangentRatio(argument);
-                    ExtendedReal divisor = checkPush(fromDecimal(ratio[1]));
+                if (argument.signum() >= 0 && argument.compareTo(ExtendedReal.QUARTER_PI) < 0) {
+                    BigDecimal[] ratio = ExtendedReal.tangentRatio(argument);
+                    ExtendedReal divisor = pushable(fromDecimal(ratio[1]));
                     set(0, fromDecimal(ratio[0]));
-                    pushChecked(divisor);
+                    push(divisor);
                 }
                 break;
-            case ATAN: case LOG: case LOG_PLUS_ONE:
+            case ATAN:
+            case LOG:
+            case LOG_PLUS_ONE:
                 ExtendedReal y = read(1);
-                if (!isFinite(y) || y.isDenormal() || y.isUnnormal()) return;
-                BigDecimal second = y.decimal(Transcendentals.PRECISION);
+                if (!y.isNormalizedOrZero()) return;
+                BigDecimal second = y.decimal();
                 BigDecimal result;
                 if (operation == Operation.ATAN) {
                     if (second.signum() < 0 || second.compareTo(argument) >= 0) return;
-                    result = Transcendentals.atan(second.divide(argument, Transcendentals.PRECISION));
+                    result = ExtendedReal.atan(second.divide(argument, DECIMAL));
                 } else if (operation == Operation.LOG) {
                     if (argument.signum() <= 0) return;
-                    result = second.multiply(Transcendentals.log2(x), Transcendentals.PRECISION);
+                    result = second.multiply(x.log2(), DECIMAL);
                 } else {
-                    if (argument.abs().compareTo(Transcendentals.LOG_PLUS_ONE_LIMIT) >= 0) return;
-                    result = second.multiply(Transcendentals.log2PlusOne(argument), Transcendentals.PRECISION);
+                    if (argument.abs().compareTo(ExtendedReal.LOG_PLUS_ONE_LIMIT) >= 0) return;
+                    result = second.multiply(ExtendedReal.log2PlusOne(argument), DECIMAL);
                 }
                 ExtendedReal rounded = fromDecimal(result);
                 pop();
                 set(0, rounded);
                 break;
-            default: throw new AssertionError(operation);
+            default:
+                throw new AssertionError(operation);
         }
     }
 
@@ -738,19 +810,8 @@ final class NumericCoprocessor implements Coprocessor8087 {
         BigInteger numerator = value.unscaledValue().abs();
         int scale = value.scale();
         if (scale < 0) numerator = numerator.multiply(BigInteger.TEN.pow(-scale));
-        return roundedRegister(numerator, BigInteger.TEN.pow(Math.max(0, scale)), 0, value.signum() < 0, 64);
-    }
-
-    private static ExtendedReal.Quotient integerMagnitude(ExtendedReal value, int mode) {
-        return ExtendedReal.quotient(value.magnitude(), ONE, value.scale(), value.negative(), mode);
-    }
-
-    private static boolean canConvertToInteger(ExtendedReal value) {
-        return isFinite(value) && !value.isUnnormal() && !value.isDenormal();
-    }
-
-    private static boolean isFinite(ExtendedReal value) {
-        return value.exponent() != 0x7fff;
+        return roundedRegister(numerator, BigInteger.TEN.pow(Math.max(0, scale)), 0, value.signum() < 0, 64,
+                MIN_EXPONENT);
     }
 
     private void raise(int exception) {
@@ -765,7 +826,10 @@ final class NumericCoprocessor implements Coprocessor8087 {
 
     private static final class UnmaskedException extends RuntimeException {
         static final UnmaskedException INSTANCE = new UnmaskedException();
-        private UnmaskedException() { super(null, null, false, false); }
+
+        private UnmaskedException() {
+            super(null, null, false, false);
+        }
     }
 
     private static final class Command {
@@ -782,14 +846,15 @@ final class NumericCoprocessor implements Coprocessor8087 {
             this.opcode = opcode;
             clocks = instruction.operation.clocks;
             data = ByteBuffer.allocate(instruction.format.size).order(ByteOrder.LITTLE_ENDIAN);
-            if (instruction.readsMemory()) {
+            if (instruction.readsMemory) {
                 data.putShort(0, (short) firstWord);
                 transferred = 2;
             }
         }
 
-        void startStore() { storing = true; }
-        boolean requestingBus() { return (storing || instruction.readsMemory()) && transferred < data.capacity(); }
+        boolean requestingBus() {
+            return (storing || instruction.readsMemory) && transferred < data.capacity();
+        }
     }
 
     static final class Snapshot {
@@ -806,8 +871,16 @@ final class NumericCoprocessor implements Coprocessor8087 {
             this.registers = registers;
         }
 
-        boolean busy() { return (status & BUSY) != 0; }
-        int tag(int register) { return tags >>> (((top + register) & 7) * 2) & 3; }
-        ExtendedReal register(int register) { return registers[(top + register) & 7]; }
+        boolean busy() {
+            return (status & BUSY) != 0;
+        }
+
+        int tag(int register) {
+            return tags >>> (((top + register) & 7) * 2) & 3;
+        }
+
+        ExtendedReal register(int register) {
+            return registers[(top + register) & 7];
+        }
     }
 }

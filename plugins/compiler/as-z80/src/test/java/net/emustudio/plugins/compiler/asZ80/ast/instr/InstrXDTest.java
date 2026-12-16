@@ -6,7 +6,8 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import org.junit.Test;
 
-import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.OPCODE_ADD;
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.OPCODE_LD;
 import static org.junit.Assert.*;
 
 public class InstrXDTest {

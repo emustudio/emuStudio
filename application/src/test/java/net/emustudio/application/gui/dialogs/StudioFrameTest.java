@@ -2,22 +2,20 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.formdev.flatlaf.FlatLaf;
+import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.debugger.DebugTableModel;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
@@ -27,11 +25,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.Insets;
-import java.awt.Rectangle;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -43,12 +37,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.*;
+import static net.emustudio.application.TestCpu.mockCpu;
+import static org.junit.Assert.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class StudioFrameTest extends AbstractSwingTest {
     @Rule
@@ -330,7 +322,7 @@ public class StudioFrameTest extends AbstractSwingTest {
     @Test
     public void enteringEmulatorSelectsDebuggerTab() throws Exception {
         CPU cpu = mockCpu();
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             StudioFrame frame = createFrame(null, session, machineExecution);
             showFrame(frame);

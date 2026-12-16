@@ -13,17 +13,6 @@ import static org.junit.Assert.*;
 
 public class KeyboardTest {
 
-    private static class TestKeyboard extends Keyboard {
-        @Override
-        public void process() {
-            // no-op for testing
-        }
-
-        public void pressKey(byte key) {
-            notifyOnKey(key);
-        }
-    }
-
     @Test
     public void testAddOnKeyHandlerReceivesKeys() {
         TestKeyboard keyboard = new TestKeyboard();
@@ -127,6 +116,17 @@ public class KeyboardTest {
         assertEquals((byte) 0x00, (byte) received.get(0));
         assertEquals((byte) 0x7F, (byte) received.get(1));
         assertEquals((byte) 0xFF, (byte) received.get(2));
+    }
+
+    private static class TestKeyboard extends Keyboard {
+        @Override
+        public void process() {
+            // no-op for testing
+        }
+
+        public void pressKey(byte key) {
+            notifyOnKey(key);
+        }
     }
 }
 

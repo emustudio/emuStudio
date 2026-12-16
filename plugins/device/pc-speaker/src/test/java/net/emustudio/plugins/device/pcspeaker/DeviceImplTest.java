@@ -10,11 +10,8 @@ import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 import org.easymock.Capture;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
-import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -30,58 +27,41 @@ public class DeviceImplTest {
     private static final int FRAMES_PER_BLOCK = 256;
     private static final int FULL_VOLUME_SAMPLE = 2600;
 
-    private final ApplicationApi api = mock(ApplicationApi.class);
-    private final ContextPool contexts = mock(ContextPool.class);
-    private final PluginSettings settings = mock(PluginSettings.class);
-    private final Capture<Context> registeredContext = newCapture();
     private final RecordingSink sink = new RecordingSink();
 
-    @Before
-    public void expectContextRegistration() {
-        expect(api.getContextPool()).andReturn(contexts);
-        contexts.register(eq(PLUGIN_ID), capture(registeredContext), eq(SpeakerContext.class));
-    }
-
-    @After
-    public void verifyMocks() {
-        verify(api, contexts, settings);
+    private static short[] constantBlock(int sample) {
+        short[] block = new short[FRAMES_PER_BLOCK];
+        Arrays.fill(block, (short) sample);
+        return block;
     }
 
     @Test
     public void registersSpeakerContextAndSupportsHeadlessAutomation() {
-        expect(settings.getBoolean("enabled")).andReturn(Optional.empty());
-        expect(api.getGUI()).andStubReturn(null);
-        DeviceImpl device = createDevice(Optional.empty());
+        DeviceImpl device = createDevice(null, null);
 
         device.initialize();
         assertTrue(device.isAutomationSupported());
         assertFalse(device.isGuiSupported());
         assertFalse(device.isShowSettingsSupported());
         device.showGUI(null);
-        device.showSettings(null);
         device.advance(25_456, true, true);
         device.reset();
         device.destroy();
     }
 
     @Test
-    public void skipsAudioInitializationWhenDisabledEvenWithGuiAvailable() {
-        GUI gui = mock(GUI.class);
-        expect(settings.getBoolean("enabled")).andReturn(Optional.of(false));
-        expect(api.getGUI()).andReturn(gui).times(2);
-        DeviceImpl device = createDevice(Optional.empty());
-
-        device.initialize();
+    public void supportsGuiWithoutSeparateSettings() {
+        DeviceImpl device = createDevice(null, mock(GUI.class));
 
         assertTrue(device.isGuiSupported());
-        assertTrue(device.isShowSettingsSupported());
+        assertFalse(device.isShowSettingsSupported());
         device.showGUI(null);
         device.destroy();
     }
 
     @Test
-    public void rendersSignedLittleEndianSamplesAndSilenceForBothDisabledLevels() throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.empty());
+    public void rendersSignedLittleEndianSamplesAndSilenceForBothDisabledLevels() {
+        SpeakerContext speaker = createSpeaker(null);
         assertEquals(Void.class, speaker.getReadType());
         assertEquals(SpeakerContext.Signal.class, speaker.getWriteType());
         speaker.setClockKhz(48); // One frame per input cycle.
@@ -99,8 +79,8 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void completesFirstBlockAtTheDefaultClockBoundary() throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.empty());
+    public void completesFirstBlockAtTheDefaultClockBoundary() {
+        SpeakerContext speaker = createSpeaker(null);
 
         // At 4.773 MHz, 256 frames at 48 kHz take exactly 25,456 cycles.
         speaker.advance(25_455, true, false);
@@ -116,8 +96,8 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void carriesFractionalFrameTimeAcrossInputChanges() throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.empty());
+    public void carriesFractionalFrameTimeAcrossInputChanges() {
+        SpeakerContext speaker = createSpeaker(null);
         speaker.setClockKhz(72); // Three input cycles produce two frames.
 
         speaker.advance(1, true, false);
@@ -136,8 +116,8 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void submitsMultipleBlocksAndRetainsTrailingFramesInOrder() throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.empty());
+    public void submitsMultipleBlocksAndRetainsTrailingFramesInOrder() {
+        SpeakerContext speaker = createSpeaker(null);
         speaker.setClockKhz(48);
 
         speaker.advance(2 * FRAMES_PER_BLOCK + 3, true, true);
@@ -153,32 +133,26 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void scalesBothPolaritiesByConfiguredVolume() throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.of(37));
-        speaker.setClockKhz(48);
+    public void scalesBothPolaritiesByClampedConfiguredVolume() {
+        int[][] volumeToSample = {{37, 962}, {-10, 0}, {150, FULL_VOLUME_SAMPLE}};
+        for (int[] testCase : volumeToSample) {
+            sink.blocks.clear();
+            SpeakerContext speaker = createSpeaker(testCase[0]);
+            speaker.setClockKhz(48);
 
-        speaker.advance(128, true, true);
-        speaker.advance(128, true, false);
+            speaker.advance(128, true, true);
+            speaker.advance(128, true, false);
 
-        short[] expected = constantBlock(962);
-        Arrays.fill(expected, 128, FRAMES_PER_BLOCK, (short) -962);
-        assertEquals(1, sink.blocks.size());
-        assertArrayEquals(expected, sink.blocks.get(0));
+            short[] expected = constantBlock(testCase[1]);
+            Arrays.fill(expected, 128, FRAMES_PER_BLOCK, (short) -testCase[1]);
+            assertEquals(1, sink.blocks.size());
+            assertArrayEquals("volume " + testCase[0], expected, sink.blocks.get(0));
+        }
     }
 
     @Test
-    public void clampsNegativeVolumeToSilence() throws Exception {
-        assertOutputAtVolume(-10, 0);
-    }
-
-    @Test
-    public void clampsExcessVolumeToFullVolume() throws Exception {
-        assertOutputAtVolume(150, FULL_VOLUME_SAMPLE);
-    }
-
-    @Test
-    public void resetFlushesAudioAndDiscardsPartialBlockAndFractionalFrame() throws Exception {
-        DeviceImpl device = createSpeakerWithSink(Optional.empty());
+    public void resetFlushesAudioAndDiscardsPartialBlockAndFractionalFrame() {
+        DeviceImpl device = createSpeaker(null);
         device.setClockKhz(72);
         // One complete block, two pending frames, and two thirds of a frame.
         device.advance(388, true, true);
@@ -195,8 +169,8 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void destroyClosesOutputOnceAndStopsSendingAudio() throws Exception {
-        DeviceImpl device = createSpeakerWithSink(Optional.empty());
+    public void destroyClosesOutputOnceAndStopsSendingAudio() {
+        DeviceImpl device = createSpeaker(null);
         device.setClockKhz(48);
         device.advance(FRAMES_PER_BLOCK, true, true);
         assertEquals(1, sink.blocks.size());
@@ -211,36 +185,28 @@ public class DeviceImplTest {
         assertEquals(1, sink.blocks.size());
     }
 
-    private void assertOutputAtVolume(int volume, int sample) throws Exception {
-        SpeakerContext speaker = createSpeakerWithSink(Optional.of(volume));
-        speaker.setClockKhz(48);
-        speaker.advance(FRAMES_PER_BLOCK, true, true);
-
-        assertEquals(1, sink.blocks.size());
-        assertArrayEquals(constantBlock(sample), sink.blocks.get(0));
-    }
-
-    private DeviceImpl createDevice(Optional<Integer> volume) {
-        expect(settings.getInt("volumePercent")).andReturn(volume);
+    private DeviceImpl createDevice(Integer volume, GUI gui) {
+        ApplicationApi api = mock(ApplicationApi.class);
+        ContextPool contexts = mock(ContextPool.class);
+        PluginSettings settings = mock(PluginSettings.class);
+        Capture<Context> registeredContext = newCapture();
+        expect(api.getContextPool()).andReturn(contexts);
+        expect(api.getGUI()).andStubReturn(gui);
+        expect(settings.getInt("volumePercent")).andReturn(Optional.ofNullable(volume));
+        contexts.register(eq(PLUGIN_ID), capture(registeredContext), eq(SpeakerContext.class));
         replay(api, contexts, settings);
+
         DeviceImpl device = new DeviceImpl(PLUGIN_ID, api, settings);
+
+        verify(api, contexts, settings);
         assertSame(device, registeredContext.getValue());
         return device;
     }
 
-    private DeviceImpl createSpeakerWithSink(Optional<Integer> volume) throws ReflectiveOperationException {
-        DeviceImpl device = createDevice(volume);
-        // Replace the Java Sound output at the sink boundary for deterministic PCM assertions.
-        Field audioSink = DeviceImpl.class.getDeclaredField("sink");
-        audioSink.setAccessible(true);
-        audioSink.set(device, sink);
+    private DeviceImpl createSpeaker(Integer volume) {
+        DeviceImpl device = createDevice(volume, null);
+        device.sink = sink;
         return device;
-    }
-
-    private static short[] constantBlock(int sample) {
-        short[] block = new short[FRAMES_PER_BLOCK];
-        Arrays.fill(block, (short) sample);
-        return block;
     }
 
     private static final class RecordingSink implements AudioSink {

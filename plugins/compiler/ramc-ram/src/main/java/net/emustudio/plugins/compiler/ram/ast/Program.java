@@ -6,8 +6,8 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
-import net.emustudio.programs.RamProgram;
 import net.emustudio.plugins.memory.ram.api.RamValue;
+import net.emustudio.programs.RamProgram;
 
 import java.util.*;
 
@@ -46,7 +46,7 @@ public class Program {
     }
 
     public void assignLabels() {
-        for (var iterator = instructions.listIterator(); iterator.hasNext();) {
+        for (var iterator = instructions.listIterator(); iterator.hasNext(); ) {
             Instruction instruction = iterator.next();
             RamValue operand = instruction.getOperand();
             if (operand != null && operand.getType() == RamValue.Type.ID) {

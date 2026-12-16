@@ -4,12 +4,8 @@ package net.emustudio.application.gui.debugger;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.debugger.FlowAnalysis;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
+import net.emustudio.emulib.plugin.cpu.*;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.*;
@@ -27,7 +23,12 @@ public class DebugTableModel extends AbstractTableModel {
     static final String TITLE_MNEMO = "instruction";
     static final String TITLE_OPCODE = "opcode";
     static final String TITLE_FLOW = "flow";
-
+    private final NavigableMap<Integer, InstructionRow> runsByStart = new TreeMap<>();
+    private final Set<Integer> expandedInstructions = new HashSet<>();
+    // No size limit; only changes to the memory view invalidate decoded presentation.
+    private final Map<Integer, DecodedInstruction> instructions = new HashMap<>();
+    private final Map<Integer, InvalidInstructionException> invalidInstructions = new HashMap<>();
+    private final Decoder rowDecoder = this::decode;
     private DebuggerColumn<?>[] columns = new DebuggerColumn[0];
     private IntFunction<String> labels = address -> "";
     private BooleanSupplier valuesVisible = () -> true;
@@ -47,12 +48,10 @@ public class DebugTableModel extends AbstractTableModel {
     private long observationsRevision = -1;
     private int cachedPc = -1;
     private Supplier<Set<Integer>> foldBoundaries = Set::of;
-    private final NavigableMap<Integer, InstructionRow> runsByStart = new TreeMap<>();
-    private final Set<Integer> expandedInstructions = new HashSet<>();
-    // No size limit; only changes to the memory view invalidate decoded presentation.
-    private final Map<Integer, DecodedInstruction> instructions = new HashMap<>();
-    private final Map<Integer, InvalidInstructionException> invalidInstructions = new HashMap<>();
-    private final Decoder rowDecoder = this::decode;
+
+    static List<DebuggerColumn<?>> defaultColumns(Decoder decoder) {
+        return List.of(DebuggerColumn.address("%04X"), DebuggerColumn.mnemo(decoder), DebuggerColumn.opcode(decoder));
+    }
 
     public void setCPU(CPU cpu, CPUContext cpuContext) {
         this.cpu = Objects.requireNonNull(cpu);
@@ -205,7 +204,7 @@ public class DebugTableModel extends AbstractTableModel {
     private List<InstructionRow> rowsBefore(int anchor, int count) {
         List<Integer> addresses = instructionsBefore(anchor, foldRepeats ? Integer.MAX_VALUE : count);
         List<InstructionRow> previous = new ArrayList<>();
-        for (int i = 0; i < addresses.size();) {
+        for (int i = 0; i < addresses.size(); ) {
             InstructionRow run = listingRow(addresses.get(i));
             previous.add(run);
             i += run.members.size();
@@ -269,7 +268,9 @@ public class DebugTableModel extends AbstractTableModel {
         if (members.size() > 1) runsByStart.put(members.get(0), new InstructionRow(members));
     }
 
-    public boolean isFoldRepeats() { return foldRepeats; }
+    public boolean isFoldRepeats() {
+        return foldRepeats;
+    }
 
     public void setFoldRepeats(boolean fold) {
         if (foldRepeats == fold || !valuesVisible.getAsBoolean() || !editingAllowed.getAsBoolean()) return;
@@ -289,7 +290,9 @@ public class DebugTableModel extends AbstractTableModel {
         refreshFolding();
     }
 
-    /** Metadata and breakpoint updates can change fold boundaries without changing memory. */
+    /**
+     * Metadata and breakpoint updates can change fold boundaries without changing memory.
+     */
     public void refreshFolding() {
         if (!foldRepeats || !valuesVisible.getAsBoolean() || !editingAllowed.getAsBoolean()) return;
         foldsDirty = true;
@@ -326,7 +329,9 @@ public class DebugTableModel extends AbstractTableModel {
         fireTableDataChanged();
     }
 
-    /** Keeps the clicked run in place when expanding instructions before the listing anchor. */
+    /**
+     * Keeps the clicked run in place when expanding instructions before the listing anchor.
+     */
     private long relativeRowOf(int address) {
         int anchor = viewLocation();
         if (address < anchor) {
@@ -364,15 +369,6 @@ public class DebugTableModel extends AbstractTableModel {
     private InstructionRow rowAt(int row) {
         materializePage();
         return rows == null || row < 0 || row >= rows.length ? null : rows[row];
-    }
-
-    private static final class InstructionRow {
-        final List<Integer> members;
-        InstructionRow(List<Integer> members) { this.members = List.copyOf(members); }
-        int first() { return members.get(0); }
-        int last() { return members.get(members.size() - 1); }
-        boolean folded() { return members.size() > 1; }
-        boolean contains(int address) { return Collections.binarySearch(members, address) >= 0; }
     }
 
     private DecodedInstruction decode(int address) throws InvalidInstructionException {
@@ -544,7 +540,27 @@ public class DebugTableModel extends AbstractTableModel {
         refreshFolding();
     }
 
-    static List<DebuggerColumn<?>> defaultColumns(Decoder decoder) {
-        return List.of(DebuggerColumn.address("%04X"), DebuggerColumn.mnemo(decoder), DebuggerColumn.opcode(decoder));
+    private static final class InstructionRow {
+        final List<Integer> members;
+
+        InstructionRow(List<Integer> members) {
+            this.members = List.copyOf(members);
+        }
+
+        int first() {
+            return members.get(0);
+        }
+
+        int last() {
+            return members.get(members.size() - 1);
+        }
+
+        boolean folded() {
+            return members.size() > 1;
+        }
+
+        boolean contains(int address) {
+            return Collections.binarySearch(members, address) >= 0;
+        }
     }
 }

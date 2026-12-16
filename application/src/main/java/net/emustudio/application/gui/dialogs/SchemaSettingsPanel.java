@@ -18,11 +18,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.function.Supplier;
 
 final class SchemaSettingsPanel extends JPanel {
@@ -99,6 +96,33 @@ final class SchemaSettingsPanel extends JPanel {
         add(tableScroll, BorderLayout.CENTER);
         add(controls, BorderLayout.SOUTH);
         updateButtons();
+    }
+
+    static Object readToml(String text) {
+        Config config = new TomlParser().parse(text);
+        if (config.valueMap().size() != 1 || !config.contains(VALUE)) {
+            throw new IllegalArgumentException("Enter one TOML value under the key 'value'.");
+        }
+        return config.get(VALUE);
+    }
+
+    static String toToml(Object value) {
+        Config document = Config.inMemory();
+        document.set(VALUE, value);
+        return new TomlWriter().writeToString(document);
+    }
+
+    private static boolean isCompound(PluginSetting definition) {
+        return definition != null && (definition.type() == PluginSetting.Type.TABLE
+                || definition.type() == PluginSetting.Type.LIST);
+    }
+
+    private static Object fromInput(JComponent field, PluginSetting definition) {
+        if (field instanceof JComboBox<?>) {
+            return ((JComboBox<?>) field).getSelectedItem();
+        }
+        String text = ((JTextField) field).getText();
+        return definition.type() == PluginSetting.Type.STRING ? text : readToml(VALUE + " = " + text);
     }
 
     void showSettings(Config settings, Map<String, PluginSetting> definitions) {
@@ -257,25 +281,6 @@ final class SchemaSettingsPanel extends JPanel {
         return null;
     }
 
-    static Object readToml(String text) {
-        Config config = new TomlParser().parse(text);
-        if (config.valueMap().size() != 1 || !config.contains(VALUE)) {
-            throw new IllegalArgumentException("Enter one TOML value under the key 'value'.");
-        }
-        return config.get(VALUE);
-    }
-
-    static String toToml(Object value) {
-        Config document = Config.inMemory();
-        document.set(VALUE, value);
-        return new TomlWriter().writeToString(document);
-    }
-
-    private static boolean isCompound(PluginSetting definition) {
-        return definition != null && (definition.type() == PluginSetting.Type.TABLE
-                || definition.type() == PluginSetting.Type.LIST);
-    }
-
     private JComponent scalarInput(PluginSetting definition, Object value) {
         List<?> choices = definition.choices();
         if (definition.type() == PluginSetting.Type.BOOLEAN && choices.isEmpty()) {
@@ -295,18 +300,25 @@ final class SchemaSettingsPanel extends JPanel {
         return gui.textField(value == null ? "" : value.toString(), 20);
     }
 
-    private static Object fromInput(JComponent field, PluginSetting definition) {
-        if (field instanceof JComboBox<?>) {
-            return ((JComboBox<?>) field).getSelectedItem();
+    private static final class Choice {
+        private final String key;
+        private final String name;
+
+        Choice(String key, PluginSetting definition) {
+            this.key = key;
+            this.name = definition.label() + " (" + key + ")";
         }
-        String text = ((JTextField) field).getText();
-        return definition.type() == PluginSetting.Type.STRING ? text : readToml(VALUE + " = " + text);
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 
     private final class Rows extends AbstractTableModel {
+        private final List<String> keys = new ArrayList<>();
         private Config settings = Config.inMemory();
         private Map<String, PluginSetting> definitions = Map.of();
-        private final List<String> keys = new ArrayList<>();
 
         PluginSetting definition(String key) {
             return definitions.get(key);
@@ -411,21 +423,6 @@ final class SchemaSettingsPanel extends JPanel {
         public void cancelCellEditing() {
             validation.setVisible(false);
             super.cancelCellEditing();
-        }
-    }
-
-    private static final class Choice {
-        private final String key;
-        private final String name;
-
-        Choice(String key, PluginSetting definition) {
-            this.key = key;
-            this.name = definition.label() + " (" + key + ")";
-        }
-
-        @Override
-        public String toString() {
-            return name;
         }
     }
 }

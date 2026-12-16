@@ -2,9 +2,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugger;
 
-import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.emulation.debugger.InstructionRecording;
+import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.debugger.SourceAddressMap;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
 import net.emustudio.application.gui.dialogs.BreakpointDialog;
@@ -23,23 +22,14 @@ import javax.swing.event.PopupMenuListener;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.util.LinkedHashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-import java.util.function.IntConsumer;
-import java.util.function.IntFunction;
-import java.util.function.Supplier;
+import java.util.function.*;
 import java.util.stream.Collectors;
 
-import static net.emustudio.application.gui.debugger.DebuggerWidgets.*;
+import static net.emustudio.application.gui.debugger.DebuggerWidgets.logFailure;
 
 /**
  * Unified debugger workspace over CPU-visible addresses; browsing never changes PC.
@@ -49,11 +39,6 @@ import static net.emustudio.application.gui.debugger.DebuggerWidgets.*;
  */
 public final class DebuggerPanel extends JPanel implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(DebuggerPanel.class);
-
-    private IntConsumer addressSelectionListener = address -> {};
-    private IntFunction<Optional<SourceCodePosition>> sourceAt;
-    private Supplier<Set<Integer>> sourceFoldBoundaries = Set::of;
-    private boolean sourceMappingsCurrent;
     private final DebuggerSession session;
     private final EmulationController execution;
     private final EmuStudioGui gui;
@@ -65,26 +50,44 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
     private final WatchesPanel watchesPanel;
     private final RecordingPanel recordingPanel;
     private final AnnotationEditor annotationEditor;
-    private AnnotationSearchPanel search;
     private final JTabbedPane tabs = new JTabbedPane();
     private final Map<JComponent, BooleanSupplier> enablers = new LinkedHashMap<>();
+    private final AtomicBoolean syncQueued = new AtomicBoolean();
+    private final Runnable annotationListener = this::changed;
+    private final Consumer<CPU.RunState> executionListener = state -> changed();
+    private final MemoryContext.MemoryListener memoryListener = new MemoryContext.MemoryListener() {
+        @Override
+        public void memoryContentChanged(int from, int to) {
+            changed();
+        }
+
+        @Override
+        public void memorySizeChanged() {
+            changed();
+        }
+    };
+    private final CPUContext.CPUListener stateListener = new CPUContext.CPUListener() {
+        @Override
+        public void runStateChanged(CPU.RunState state) {
+            changed();
+        }
+
+        @Override
+        public void internalStateChanged() {
+            changed();
+        }
+    };
+    private IntConsumer addressSelectionListener = address -> {
+    };
+    private IntFunction<Optional<SourceCodePosition>> sourceAt;
+    private Supplier<Set<Integer>> sourceFoldBoundaries = Set::of;
+    private boolean sourceMappingsCurrent;
+    private AnnotationSearchPanel search;
     private boolean disposed, running, pcMoved;
     private int selectedAddress, lastInstructionAddress;
     private CPU.RunState appliedState;
     private int appliedPc;
     private long appliedAnnotationRevision = -1;
-
-    private final AtomicBoolean syncQueued = new AtomicBoolean();
-    private final Runnable annotationListener = this::changed;
-    private final Consumer<CPU.RunState> executionListener = state -> changed();
-    private final MemoryContext.MemoryListener memoryListener = new MemoryContext.MemoryListener() {
-        @Override public void memoryContentChanged(int from, int to) { changed(); }
-        @Override public void memorySizeChanged() { changed(); }
-    };
-    private final CPUContext.CPUListener stateListener = new CPUContext.CPUListener() {
-        @Override public void runStateChanged(CPU.RunState state) { changed(); }
-        @Override public void internalStateChanged() { changed(); }
-    };
 
     public DebuggerPanel(
             DebuggerSession session,
@@ -115,10 +118,10 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         instructionModel.setFoldBoundaries(() -> sourceMappingsCurrent ? sourceFoldBoundaries.get() : Set.of());
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setInstructionRowPresentation(row -> {
-            if (!areListingValuesVisible()) return false;
-            int address = instructionModel.getLocationAt(row);
-            return address >= 0 && session.isBreakpointSet(address);
-        }, row -> areListingValuesVisible() ? annotationTooltip(instructionModel.getLocationAt(row)) : null,
+                    if (!areListingValuesVisible()) return false;
+                    int address = instructionModel.getLocationAt(row);
+                    return address >= 0 && session.isBreakpointSet(address);
+                }, row -> areListingValuesVisible() ? annotationTooltip(instructionModel.getLocationAt(row)) : null,
                 this::selectInstructionAddress);
         table.setRowBackground(row -> areListingValuesVisible()
                 ? annotationBackground(instructionModel.getLocationAt(row)) : null);
@@ -164,8 +167,12 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
                 toggleBreakpoint.setText(address >= 0 && session.isBreakpointSet(address)
                         ? "Unset breakpoint" : "Set breakpoint");
             }
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {}
-            public void popupMenuCanceled(PopupMenuEvent event) {}
+
+            public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+            }
+
+            public void popupMenuCanceled(PopupMenuEvent event) {
+            }
         });
         table.addMouseListener(new MouseAdapter() {
             private void selectPopupRow(MouseEvent event) {
@@ -176,8 +183,14 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
                     else table.clearSelection();
                 }
             }
-            @Override public void mousePressed(MouseEvent event) { selectPopupRow(event); }
-            @Override public void mouseReleased(MouseEvent event) {
+
+            @Override
+            public void mousePressed(MouseEvent event) {
+                selectPopupRow(event);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
                 // Right-button press already selected the instruction and may have recentered the listing.
                 if (!SwingUtilities.isRightMouseButton(event)) selectPopupRow(event);
             }
@@ -226,7 +239,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
                 && (execution.isStepping() || execution.getRunState() != CPU.RunState.STATE_RUNNING);
     }
 
-    /** Automatic source following keeps the active debugger view. */
+    /**
+     * Automatic source following keeps the active debugger view.
+     */
     public void synchronizeSourceAddress(SourceAddressMap.Location location) {
         if (!location.instruction) return;
         alignInstructionAddress(location.address);
@@ -245,10 +260,6 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         if (!disposed) changed();
     }
 
-    void addRecording(List<InstructionRecording.Event> captured) {
-        recordingPanel.addRecording(captured);
-    }
-
     @Override
     public void close() {
         if (disposed) return;
@@ -261,7 +272,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         if (session.memory != null) session.memory.removeMemoryListener(memoryListener);
     }
 
-    /** Called from any thread; schedules one {@link #sync()} for any number of changes. */
+    /**
+     * Called from any thread; schedules one {@link #sync()} for any number of changes.
+     */
     private void changed() {
         if (syncQueued.compareAndSet(false, true)) SwingUtilities.invokeLater(() -> {
             syncQueued.set(false);
@@ -269,7 +282,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         });
     }
 
-    /** Brings all views up to date with the emulator state; runs on the EDT. */
+    /**
+     * Brings all views up to date with the emulator state; runs on the EDT.
+     */
     private void sync() {
         if (disposed) return;
         watchesPanel.refresh();
@@ -294,7 +309,11 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         pcMoved = false;
         recordingPanel.updateControls();
         if (tabs.getSelectedComponent() == recordingPanel) {
-            try { recordingPanel.refresh(); } catch (IllegalArgumentException failure) { logFailure(LOGGER, failure); }
+            try {
+                recordingPanel.refresh();
+            } catch (IllegalArgumentException failure) {
+                logFailure(LOGGER, failure);
+            }
         }
         instructionModel.refreshFolding();
         table.repaint();
@@ -327,7 +346,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         }
     }
 
-    /** Runs a user action that needs a paused CPU; failures are reported. */
+    /**
+     * Runs a user action that needs a paused CPU; failures are reported.
+     */
     private void guard(Operation operation) {
         if (disposed || execution.isBusy()) return;
         try {
@@ -338,17 +359,28 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         }
     }
 
-    /** Runs a user action that does not require a paused CPU; failures are reported. */
+    /**
+     * Runs a user action that does not require a paused CPU; failures are reported.
+     */
     private void live(Operation operation) {
         if (disposed) return;
-        try { operation.run(); } catch (Exception failure) { logFailure(LOGGER, failure); }
+        try {
+            operation.run();
+        } catch (Exception failure) {
+            logFailure(LOGGER, failure);
+        }
     }
 
-    /** Applies a settings change; the session applies it immediately, even while the CPU runs. */
+    /**
+     * Applies a settings change; the session applies it immediately, even while the CPU runs.
+     */
     private void submitUpdate(Operation operation) {
         live(() -> session.update(() -> {
-            try { operation.run(); }
-            catch (Exception failure) { throw new CompletionException(failure); }
+            try {
+                operation.run();
+            } catch (Exception failure) {
+                throw new CompletionException(failure);
+            }
         }));
         if (disposed) return;
         watchesPanel.refresh();
@@ -381,7 +413,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         return address;
     }
 
-    /** Address of the selected listing row, or -1 when no row (or an empty row) is selected. */
+    /**
+     * Address of the selected listing row, or -1 when no row (or an empty row) is selected.
+     */
     private int selectedRowAddress() {
         int row = table.getSelectedRow();
         return row < 0 ? -1 : instructionModel.getLocationAt(table.convertRowIndexToModel(row));
@@ -431,7 +465,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         }
     }
 
-    /** Follows a listing selection made outside the panel. */
+    /**
+     * Follows a listing selection made outside the panel.
+     */
     public void followAddress(int at) {
         int row = table.getSelectedRow();
         if (row >= 0 && instructionModel.isFolded(table.convertRowIndexToModel(row)) && selectedRowAddress() == at) {
@@ -461,7 +497,9 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         if (row >= 0) table.setRowSelectionInterval(table.convertRowIndexToView(row), table.convertRowIndexToView(row));
     }
 
-    /** Selects the address, lets the views follow, then notifies listeners. */
+    /**
+     * Selects the address, lets the views follow, then notifies listeners.
+     */
     private void inspectAddress(int at, Runnable updateViews) {
         session.requirePaused();
         if (at < 0 || at >= session.cpu.getAddressSpaceSize())

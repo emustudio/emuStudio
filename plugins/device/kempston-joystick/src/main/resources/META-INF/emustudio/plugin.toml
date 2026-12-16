@@ -6,7 +6,7 @@ title = "Kempston"
 description = "Connects host keyboard and gamepad input to the ZX Spectrum Kempston joystick port."
 documentationUrl = "https://www.emustudio.net/documentation/user/zxspectrum48k/"
 category = "peripheral"
-tags = ["joystick","input","zx-spectrum"]
+tags = ["joystick", "input", "zx-spectrum"]
 provides = []
 
 [[requires]]

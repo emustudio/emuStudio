@@ -4,14 +4,10 @@ package net.emustudio.plugins.device.mits88pio;
 
 import java.util.Arrays;
 
-/** Motorola 6820 register and handshake behavior; one CPU access is one E pulse. */
+/**
+ * Motorola 6820 register and handshake behavior; one CPU access is one E pulse.
+ */
 public final class Pia6820 {
-    public interface Signals {
-        void outputChanged(int side, int data, int mask);
-        void controlOutputChanged(int side, boolean high);
-        void interruptChanged();
-    }
-
     private final Signals signals;
     private final int[] control = new int[2];
     private final int[] direction = new int[2];
@@ -22,8 +18,9 @@ public final class Pia6820 {
     private final boolean[] c2Output = {true, true};
     private final boolean[] irq1 = new boolean[2];
     private final boolean[] irq2 = new boolean[2];
-
-    public Pia6820(Signals signals) { this.signals = signals; }
+    public Pia6820(Signals signals) {
+        this.signals = signals;
+    }
 
     public int readControl(int side) {
         return control[side] | (irq1[side] ? 0x80 : 0) | (irq2[side] && (control[side] & 0x20) == 0 ? 0x40 : 0);
@@ -38,12 +35,16 @@ public final class Pia6820 {
     }
 
     public int readData(int side) {
-        if ((control[side] & 4) == 0) { return direction[side]; }
+        if ((control[side] & 4) == 0) {
+            return direction[side];
+        }
         int result = (output[side] & direction[side]) | (input[side] & ~direction[side] & 255);
         irq1[side] = false;
         irq2[side] = false;
         signals.interruptChanged();
-        if (side == 0) { strobe(side); }
+        if (side == 0) {
+            strobe(side);
+        }
         return result;
     }
 
@@ -54,19 +55,37 @@ public final class Pia6820 {
             output[side] = value & 255;
         }
         signals.outputChanged(side, getOutput(side), direction[side]);
-        if (side == 1 && (control[side] & 4) != 0) { strobe(side); }
+        if (side == 1 && (control[side] & 4) != 0) {
+            strobe(side);
+        }
     }
 
-    public void setInput(int side, int value) { input[side] = value & 255; }
-    public int getOutput(int side) { return output[side] & direction[side]; }
-    public int getDirection(int side) { return direction[side]; }
-    public int getInput(int side) { return input[side]; }
-    boolean getC1(int side) { return c1[side]; }
+    public void setInput(int side, int value) {
+        input[side] = value & 255;
+    }
+
+    public int getOutput(int side) {
+        return output[side] & direction[side];
+    }
+
+    public int getDirection(int side) {
+        return direction[side];
+    }
+
+    public int getInput(int side) {
+        return input[side];
+    }
+
+    boolean getC1(int side) {
+        return c1[side];
+    }
 
     public void setC1(int side, boolean high) {
         if (c1[side] != high && high == ((control[side] & 2) != 0)) {
             irq1[side] = true;
-            if (c2Mode(side) == 4) { setOutputLine(side, true); }
+            if (c2Mode(side) == 4) {
+                setOutputLine(side, true);
+            }
         }
         c1[side] = high;
         signals.interruptChanged();
@@ -103,13 +122,17 @@ public final class Pia6820 {
         signals.interruptChanged();
     }
 
-    private int c2Mode(int side) { return (control[side] >>> 3) & 7; }
+    private int c2Mode(int side) {
+        return (control[side] >>> 3) & 7;
+    }
 
     private void strobe(int side) {
         int mode = c2Mode(side);
         if (mode == 4 || mode == 5) {
             setOutputLine(side, false);
-            if (mode == 5) { setOutputLine(side, true); }
+            if (mode == 5) {
+                setOutputLine(side, true);
+            }
         }
     }
 
@@ -118,5 +141,13 @@ public final class Pia6820 {
             c2Output[side] = high;
             signals.controlOutputChanged(side, high);
         }
+    }
+
+    public interface Signals {
+        void outputChanged(int side, int data, int mask);
+
+        void controlOutputChanged(int side, boolean high);
+
+        void interruptChanged();
     }
 }

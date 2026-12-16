@@ -9,14 +9,15 @@ import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import java.util.*;
 
 public class MemoryStub extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
+    private final Integer[] memory = new Integer[1000];
+    private final Map<Integer, RaspLabel> labels = new HashMap<>();
+    private final List<Integer> inputs = new ArrayList<>();
+
     @Override
     public String getName() {
         return "Test memory";
     }
 
-    private final Integer[] memory = new Integer[1000];
-    private final Map<Integer, RaspLabel> labels = new HashMap<>();
-    private final List<Integer> inputs = new ArrayList<>();
     @Override
     public Integer read(int address) {
         return memory[address];
@@ -68,12 +69,12 @@ public class MemoryStub extends AbstractMemoryContext<Integer> implements RaspMe
     }
 
     @Override
-    public void setInputs(List<Integer> inputs) {
-        this.inputs.addAll(inputs);
+    public List<Integer> getInputs() {
+        return List.copyOf(inputs);
     }
 
     @Override
-    public List<Integer> getInputs() {
-        return List.copyOf(inputs);
+    public void setInputs(List<Integer> inputs) {
+        this.inputs.addAll(inputs);
     }
 }

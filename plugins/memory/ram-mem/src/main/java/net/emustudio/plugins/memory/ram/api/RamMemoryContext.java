@@ -3,8 +3,8 @@
 package net.emustudio.plugins.memory.ram.api;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import javax.annotation.concurrent.ThreadSafe;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,8 +20,10 @@ public interface RamMemoryContext extends MemoryContext<RamInstruction> {
 
     void setLabels(List<RamLabel> labels);
 
-    void setInputs(List<RamValue> inputs);
-
-    /** Immutable list of the program's configured input values. */
+    /**
+     * Immutable list of the program's configured input values.
+     */
     List<RamValue> getInputs();
+
+    void setInputs(List<RamValue> inputs);
 }

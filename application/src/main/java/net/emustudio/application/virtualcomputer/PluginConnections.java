@@ -31,12 +31,16 @@ public interface PluginConnections {
      */
     boolean isConnected(long pluginA, long pluginB);
 
-    /** Returns the remote endpoints accessible from the specified local port. */
+    /**
+     * Returns the remote endpoints accessible from the specified local port.
+     */
     default List<Port> findConnectedPorts(long requester, String localPort) {
         return List.of();
     }
 
-    /** Returns the plugin's display name for diagnostics, if available. */
+    /**
+     * Returns the plugin's display name for diagnostics, if available.
+     */
     default Optional<String> findPluginName(long pluginId) {
         return Optional.empty();
     }

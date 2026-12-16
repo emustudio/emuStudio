@@ -7,7 +7,8 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import java.util.stream.Collectors;
 
 public final class AnnotationLabels {
-    private AnnotationLabels() { }
+    private AnnotationLabels() {
+    }
 
     public static String at(MemoryAnnotations annotations, int address) {
         if (annotations == null) return "";

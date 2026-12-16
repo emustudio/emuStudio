@@ -8,9 +8,8 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.plugins.compiler.ram.ast.Instruction;
 import net.emustudio.plugins.compiler.ram.ast.Value;
 import net.emustudio.plugins.memory.ram.MemoryContextImpl;
@@ -22,11 +21,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InvalidClassException;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -185,10 +180,24 @@ public class RamMemoryContextTest {
             publishProgram(output, program);
         }
 
-        @Override protected void compile(Path inputPath, Path outputPath) {}
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
+        @Override
+        protected void compile(Path inputPath, Path outputPath) {
+        }
+
+        @Override
+        public LexicalAnalyzer createLexer() {
+            return null;
+        }
+
+        @Override
+        public List<FileType> getSourceFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<FileType> getOutputFileTypes() {
+            return List.of();
+        }
     }
 
 }

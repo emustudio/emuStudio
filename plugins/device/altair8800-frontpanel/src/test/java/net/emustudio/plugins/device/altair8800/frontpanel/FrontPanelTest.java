@@ -13,8 +13,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
+import java.awt.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
@@ -27,6 +26,23 @@ public class FrontPanelTest {
     private final GUI gui = createMock(GUI.class);
     private final MachineControl control = createNiceMock(MachineControl.class);
     private final Context8080 bus = createMock(Context8080.class);
+
+    private static long lampCount(JPanel panel) {
+        return components(panel).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                .filter(label -> label.getLabelFor() != null).count();
+    }
+
+    private static AbstractButton button(JPanel panel, String text) {
+        return components(panel).filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static Stream<Component> components(Component component) {
+        Stream<Component> children = component instanceof Container
+                ? Stream.of(((Container) component).getComponents()).flatMap(FrontPanelTest::components)
+                : Stream.empty();
+        return Stream.concat(Stream.of(component), children);
+    }
 
     @Before
     public void setUp() {
@@ -87,22 +103,5 @@ public class FrontPanelTest {
         DeviceImpl panelDevice = new DeviceImpl(1, api, PluginSettings.UNAVAILABLE);
         assertThrows(PluginInitializationException.class, panelDevice::initialize);
         verify(api, pool, bus);
-    }
-
-    private static long lampCount(JPanel panel) {
-        return components(panel).filter(JLabel.class::isInstance).map(JLabel.class::cast)
-                .filter(label -> label.getLabelFor() != null).count();
-    }
-
-    private static AbstractButton button(JPanel panel, String text) {
-        return components(panel).filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
-                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
-    }
-
-    private static Stream<Component> components(Component component) {
-        Stream<Component> children = component instanceof Container
-                ? Stream.of(((Container) component).getComponents()).flatMap(FrontPanelTest::components)
-                : Stream.empty();
-        return Stream.concat(Stream.of(component), children);
     }
 }

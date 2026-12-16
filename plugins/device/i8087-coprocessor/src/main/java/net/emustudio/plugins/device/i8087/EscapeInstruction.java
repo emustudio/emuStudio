@@ -2,8 +2,95 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.i8087;
 
-/** Documented Intel 8087 ESC encodings and operand sizes. */
+import static net.emustudio.plugins.device.i8087.EscapeInstruction.Format.*;
+import static net.emustudio.plugins.device.i8087.EscapeInstruction.Operation.*;
+
+/**
+ * Documented Intel 8087 ESC encodings and operand sizes.
+ */
 final class EscapeInstruction {
+    // Tables are indexed by the ModR/M reg field, and the D9 table also by the r/m field.
+    private static final Operation[] ARITHMETIC = {ADD, MUL, COMPARE, COMPARE_POP, SUB, SUB_REVERSE, DIV, DIV_REVERSE};
+    private static final Operation[] REVERSED_ARITHMETIC = {ADD, MUL, null, null, SUB_REVERSE, SUB, DIV_REVERSE, DIV};
+    private static final Operation[] DD_REGISTER = {FREE, null, STORE, STORE_POP, null, null, null, null};
+    private static final Operation[] DB_E0 = {ENABLE_INTERRUPTS, DISABLE_INTERRUPTS, CLEAR, INITIALIZE, null, null, null, null};
+    private static final Operation[][] D9_REGISTER = {
+            {LOAD, LOAD, LOAD, LOAD, LOAD, LOAD, LOAD, LOAD},
+            {EXCHANGE, EXCHANGE, EXCHANGE, EXCHANGE, EXCHANGE, EXCHANGE, EXCHANGE, EXCHANGE},
+            {NOP, null, null, null, null, null, null, null},
+            new Operation[8],
+            {CHANGE_SIGN, ABS, null, null, TEST, EXAMINE, null, null},
+            {CONSTANT, CONSTANT, CONSTANT, CONSTANT, CONSTANT, CONSTANT, CONSTANT, null},
+            {EXPONENT, LOG, TAN, ATAN, EXTRACT, null, DECREMENT_TOP, INCREMENT_TOP},
+            {REMAINDER, LOG_PLUS_ONE, SQRT, null, ROUND, SCALE, null, null}
+    };
+    // Memory forms of opcodes D8 to DF.
+    private static final EscapeInstruction[][] MEMORY = {
+            arithmetic(REAL32),
+            {memory(LOAD, REAL32), null, memory(STORE, REAL32), memory(STORE_POP, REAL32),
+                    memory(LOAD_ENV, ENVIRONMENT), memory(LOAD_CONTROL, WORD), memory(STORE_ENV, ENVIRONMENT),
+                    memory(STORE_CONTROL, WORD)},
+            arithmetic(INT32),
+            {memory(LOAD, INT32), null, memory(STORE, INT32), memory(STORE_POP, INT32),
+                    null, memory(LOAD, REAL80), null, memory(STORE_POP, REAL80)},
+            arithmetic(REAL64),
+            {memory(LOAD, REAL64), null, memory(STORE, REAL64), memory(STORE_POP, REAL64),
+                    memory(RESTORE, STATE), null, memory(SAVE, STATE), memory(STORE_STATUS, WORD)},
+            arithmetic(INT16),
+            {memory(LOAD, INT16), null, memory(STORE, INT16), memory(STORE_POP, INT16),
+                    memory(LOAD, BCD), memory(LOAD, INT64), memory(STORE_POP, BCD), memory(STORE_POP, INT64)}
+    };
+    final Operation operation;
+    final Format format;
+    final int register;
+    final boolean registerDestination, pop, readsMemory, writesMemory;
+    private EscapeInstruction(Operation operation, Format format, int register, boolean registerDestination, boolean pop) {
+        this.operation = operation;
+        this.format = format;
+        this.register = register;
+        this.registerDestination = registerDestination;
+        this.pop = pop;
+        readsMemory = format.size != 0 && !operation.stores();
+        writesMemory = format.size != 0 && operation.stores();
+    }
+
+    static EscapeInstruction decode(int opcode, int modRm) {
+        if ((opcode & 0xf8) != 0xd8) return null;
+        int group = (modRm >>> 3) & 7;
+        if (modRm < 0xc0) return MEMORY[opcode & 7][group];
+        int register = modRm & 7;
+        switch (opcode) {
+            case 0xd8:
+                return register(ARITHMETIC[group], register, false, false);
+            case 0xd9:
+                return register(D9_REGISTER[group][register], register, false, false);
+            case 0xdb:
+                return register(group == 4 ? DB_E0[register] : null, register, false, false);
+            case 0xdc:
+                return register(REVERSED_ARITHMETIC[group], register, true, false);
+            case 0xdd:
+                return register(DD_REGISTER[group], register, false, false);
+            case 0xde:
+                return register(modRm == 0xd9 ? COMPARE_POP_TWICE : REVERSED_ARITHMETIC[group], register, true, true);
+            default:
+                return null;
+        }
+    }
+
+    private static EscapeInstruction register(Operation operation, int register, boolean destination, boolean pop) {
+        return operation == null ? null : new EscapeInstruction(operation, REGISTER, register, destination, pop);
+    }
+
+    private static EscapeInstruction memory(Operation operation, Format format) {
+        return new EscapeInstruction(operation, format, 0, false, false);
+    }
+
+    private static EscapeInstruction[] arithmetic(Format format) {
+        EscapeInstruction[] forms = new EscapeInstruction[8];
+        for (int group = 0; group < 8; group++) forms[group] = memory(ARITHMETIC[group], format);
+        return forms;
+    }
+
     enum Operation {
         ADD(75), MUL(130), COMPARE(45), COMPARE_POP(45), SUB(75), SUB_REVERSE(75), DIV(195), DIV_REVERSE(195),
         LOAD(20), EXCHANGE(18), STORE(35), STORE_POP(35), FREE(18), COMPARE_POP_TWICE(45),
@@ -16,9 +103,18 @@ final class EscapeInstruction {
         // Approximate execution latency. The host bus accounts for memory transfers separately.
         final int clocks;
 
-        Operation(int clocks) { this.clocks = clocks; }
+        Operation(int clocks) {
+            this.clocks = clocks;
+        }
 
-        boolean control() { return ordinal() >= ENABLE_INTERRUPTS.ordinal(); }
+        boolean control() {
+            return ordinal() >= ENABLE_INTERRUPTS.ordinal();
+        }
+
+        boolean stores() {
+            return this == STORE || this == STORE_POP || this == STORE_ENV || this == STORE_CONTROL
+                    || this == SAVE || this == STORE_STATUS;
+        }
     }
 
     enum Format {
@@ -27,138 +123,8 @@ final class EscapeInstruction {
 
         final int size;
 
-        Format(int size) { this.size = size; }
-    }
-
-    private static final Operation[] ARITHMETIC = {
-            Operation.ADD, Operation.MUL, Operation.COMPARE, Operation.COMPARE_POP,
-            Operation.SUB, Operation.SUB_REVERSE, Operation.DIV, Operation.DIV_REVERSE
-    };
-    private static final Operation[] REVERSED_ARITHMETIC = {
-            Operation.ADD, Operation.MUL, null, null,
-            Operation.SUB_REVERSE, Operation.SUB, Operation.DIV_REVERSE, Operation.DIV
-    };
-    private static final Operation[] MISCELLANEOUS = {
-            Operation.EXPONENT, Operation.LOG, Operation.TAN, Operation.ATAN,
-            Operation.EXTRACT, null, Operation.DECREMENT_TOP, Operation.INCREMENT_TOP,
-            Operation.REMAINDER, Operation.LOG_PLUS_ONE, Operation.SQRT, null,
-            Operation.ROUND, Operation.SCALE, null, null
-    };
-    private static final Operation[] CONTROL = {
-            Operation.ENABLE_INTERRUPTS, Operation.DISABLE_INTERRUPTS, Operation.CLEAR, Operation.INITIALIZE
-    };
-
-    final Operation operation;
-    final Format format;
-    final int register;
-    final boolean registerDestination;
-    final boolean pop;
-
-    private EscapeInstruction(Operation operation, Format format, int register, boolean registerDestination, boolean pop) {
-        this.operation = operation;
-        this.format = format;
-        this.register = register;
-        this.registerDestination = registerDestination;
-        this.pop = pop;
-    }
-
-    boolean readsMemory() {
-        switch (operation) {
-            case STORE: case STORE_POP: case STORE_ENV: case STORE_CONTROL: case SAVE: case STORE_STATUS:
-                return false;
-            default:
-                return format.size != 0;
+        Format(int size) {
+            this.size = size;
         }
-    }
-
-    static EscapeInstruction decode(int opcode, int modRm) {
-        if (modRm < 0xc0) return memory(opcode, (modRm >>> 3) & 7);
-        int group = (modRm >>> 3) & 7;
-        int register = modRm & 7;
-        switch (opcode) {
-            case 0xd8: return registers(ARITHMETIC[group], register, false, false);
-            case 0xd9: return miscellaneous(modRm, register);
-            case 0xdb: return modRm >= 0xe0 && modRm <= 0xe3 ? registers(CONTROL[register], 0, false, false) : null;
-            case 0xdc: return registers(REVERSED_ARITHMETIC[group], register, true, false);
-            case 0xdd:
-                if (group == 0) return registers(Operation.FREE, register, false, false);
-                if (group == 2 || group == 3) {
-                    return registers(group == 2 ? Operation.STORE : Operation.STORE_POP, register, false, false);
-                }
-                return null;
-            case 0xde:
-                if (modRm == 0xd9) return registers(Operation.COMPARE_POP_TWICE, 1, false, false);
-                return registers(REVERSED_ARITHMETIC[group], register, true, true);
-            default: return null;
-        }
-    }
-
-    private static EscapeInstruction miscellaneous(int modRm, int register) {
-        if (modRm < 0xc8) return registers(Operation.LOAD, register, false, false);
-        if (modRm < 0xd0) return registers(Operation.EXCHANGE, register, false, false);
-        if (modRm >= 0xe8 && modRm <= 0xee) return registers(Operation.CONSTANT, register, false, false);
-        if (modRm >= 0xf0) return registers(MISCELLANEOUS[modRm & 15], 0, false, false);
-        switch (modRm) {
-            case 0xd0: return registers(Operation.NOP, 0, false, false);
-            case 0xe0: return registers(Operation.CHANGE_SIGN, 0, false, false);
-            case 0xe1: return registers(Operation.ABS, 0, false, false);
-            case 0xe4: return registers(Operation.TEST, 0, false, false);
-            case 0xe5: return registers(Operation.EXAMINE, 0, false, false);
-            default: return null;
-        }
-    }
-
-    private static EscapeInstruction registers(Operation op, int register, boolean destination, boolean pop) {
-        return op == null ? null : new EscapeInstruction(op, Format.REGISTER, register, destination, pop);
-    }
-
-    private static EscapeInstruction memory(int opcode, int group) {
-        switch (opcode) {
-            case 0xd8: return memory(ARITHMETIC[group], Format.REAL32);
-            case 0xda: return memory(ARITHMETIC[group], Format.INT32);
-            case 0xdc: return memory(ARITHMETIC[group], Format.REAL64);
-            case 0xde: return memory(ARITHMETIC[group], Format.INT16);
-            case 0xd9:
-                switch (group) {
-                    case 4: return memory(Operation.LOAD_ENV, Format.ENVIRONMENT);
-                    case 5: return memory(Operation.LOAD_CONTROL, Format.WORD);
-                    case 6: return memory(Operation.STORE_ENV, Format.ENVIRONMENT);
-                    case 7: return memory(Operation.STORE_CONTROL, Format.WORD);
-                    default: return transfer(group, Format.REAL32);
-                }
-            case 0xdb:
-                if (group == 5) return memory(Operation.LOAD, Format.REAL80);
-                if (group == 7) return memory(Operation.STORE_POP, Format.REAL80);
-                return transfer(group, Format.INT32);
-            case 0xdd:
-                switch (group) {
-                    case 4: return memory(Operation.RESTORE, Format.STATE);
-                    case 6: return memory(Operation.SAVE, Format.STATE);
-                    case 7: return memory(Operation.STORE_STATUS, Format.WORD);
-                    default: return transfer(group, Format.REAL64);
-                }
-            case 0xdf:
-                switch (group) {
-                    case 4: return memory(Operation.LOAD, Format.BCD);
-                    case 5: return memory(Operation.LOAD, Format.INT64);
-                    case 6: return memory(Operation.STORE_POP, Format.BCD);
-                    case 7: return memory(Operation.STORE_POP, Format.INT64);
-                    default: return transfer(group, Format.INT16);
-                }
-            default: return null;
-        }
-    }
-
-    private static EscapeInstruction transfer(int group, Format format) {
-        switch (group) {
-            case 0: return memory(Operation.LOAD, format);
-            case 2: return memory(Operation.STORE, format);
-            case 3: return memory(Operation.STORE_POP, format);
-            default: return null;
-        }
-    }
-
-    private static EscapeInstruction memory(Operation op, Format format) {
-        return new EscapeInstruction(op, format, 0, false, false);
     }
 }

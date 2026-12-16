@@ -14,6 +14,7 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
 
     /**
      * Creates an evaluator backed by the declarations for this assembly.
+     *
      * @param declarations symbol table populated by a completed declaration pass
      */
     public EvaluateExprVisitor(CheckDeclarationsVisitor declarations) {
@@ -25,13 +26,17 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
         return symbol == null ? 0 : symbol.declaration.width;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public long visit(Expression.NumberLiteral expression, Integer address) {
         return expression.value;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public long visit(Expression.Text expression, Integer address) {
         int[] characters = expression.value.codePoints().toArray();
@@ -72,7 +77,9 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
         }
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public long visit(Expression.Location expression, Integer address) {
         if (address == null) throw expression.error("Location counter is unavailable before this definition");
@@ -94,12 +101,17 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
                 } catch (ArithmeticException e) {
                     throw expression.error(e.getMessage());
                 }
-            case "NOT": return ~argument;
-            case "HIGH": return (argument >> 8) & 0xff;
-            case "LOW": return argument & 0xff;
+            case "NOT":
+                return ~argument;
+            case "HIGH":
+                return (argument >> 8) & 0xff;
+            case "LOW":
+                return argument & 0xff;
             case "+":
-            case "OFFSET": return argument;
-            default: throw new IllegalStateException("Unknown expression operator " + expression.operator);
+            case "OFFSET":
+                return argument;
+            default:
+                throw new IllegalStateException("Unknown expression operator " + expression.operator);
         }
     }
 
@@ -114,19 +126,28 @@ public final class EvaluateExprVisitor implements Expression.Visitor {
         long right = expression.right.accept(this, address);
         try {
             switch (expression.operator) {
-                case "+": return Math.addExact(left, right);
-                case "-": return Math.subtractExact(left, right);
-                case "*": return Math.multiplyExact(left, right);
-                case "/": return left / right;
-                case "MOD": return left % right;
+                case "+":
+                    return Math.addExact(left, right);
+                case "-":
+                    return Math.subtractExact(left, right);
+                case "*":
+                    return Math.multiplyExact(left, right);
+                case "/":
+                    return left / right;
+                case "MOD":
+                    return left % right;
                 case "SHL":
                 case "SHR":
                     if (right < 0 || right > 63) throw expression.error("Shift count out of range");
                     return expression.operator.equals("SHL") ? left << right : left >>> right;
-                case "AND": return left & right;
-                case "OR": return left | right;
-                case "XOR": return left ^ right;
-                default: throw new IllegalStateException("Unknown expression operator " + expression.operator);
+                case "AND":
+                    return left & right;
+                case "OR":
+                    return left | right;
+                case "XOR":
+                    return left ^ right;
+                default:
+                    throw new IllegalStateException("Unknown expression operator " + expression.operator);
             }
         } catch (ArithmeticException e) {
             throw expression.error(e.getMessage());

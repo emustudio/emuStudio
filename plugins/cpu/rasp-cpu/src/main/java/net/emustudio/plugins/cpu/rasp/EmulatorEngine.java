@@ -17,7 +17,6 @@ import static net.emustudio.programs.RaspOpcodes.HALT;
 public class EmulatorEngine {
     public final AtomicInteger IP = new AtomicInteger();
     public final MachineDebugging debugger;
-    boolean debugStopped;
     private final AbstractTapeContext inputTape;
     private final AbstractTapeContext outputTape;
     private final RaspMemoryContext memory;
@@ -42,6 +41,7 @@ public class EmulatorEngine {
             this::jgtz,
             this::halt
     };
+    boolean debugStopped;
 
     public EmulatorEngine(RaspMemoryContext memory, AbstractTapeContext inputTape, AbstractTapeContext outputTape) {
         this.inputTape = Objects.requireNonNull(inputTape);

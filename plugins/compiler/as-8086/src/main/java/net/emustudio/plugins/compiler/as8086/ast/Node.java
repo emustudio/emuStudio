@@ -11,11 +11,14 @@ import net.emustudio.plugins.compiler.as8086.visitors.NodeVisitor;
  * position and dispatches to the corresponding overload in a {@link NodeVisitor}.
  */
 public abstract class Node {
-    /** Source file, line, and column used for diagnostics and debugger mappings. */
+    /**
+     * Source file, line, and column used for diagnostics and debugger mappings.
+     */
     public final SourceCodePosition position;
 
     /**
      * Creates a node at a source position.
+     *
      * @param position the position of the node's leading token
      */
     protected Node(SourceCodePosition position) {
@@ -24,12 +27,14 @@ public abstract class Node {
 
     /**
      * Dispatches to the overload for this concrete node type.
+     *
      * @param visitor assembler pass to run on this node
      */
     public abstract void accept(NodeVisitor visitor);
 
     /**
      * Creates a diagnostic anchored at this node.
+     *
      * @param message explanation to show to the source author
      * @return the exception to report to the compiler
      */

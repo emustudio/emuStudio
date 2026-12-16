@@ -2,16 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ReadWriteLockSupport;
+import net.emustudio.emulib.io.audio.AudioSink;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.KeyboardDispatcher;
+
 import javax.annotation.concurrent.GuardedBy;
 import javax.annotation.concurrent.ThreadSafe;
-
 import java.awt.event.KeyEvent;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -80,21 +80,8 @@ import static java.awt.event.KeyEvent.*;
  */
 @ThreadSafe
 public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.OnKeyListener {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     private final static byte[] KEY_SHIFT = new byte[]{0, 1};
     private final static byte[] KEY_SYM_SHIFT = new byte[]{7, 2};
-    @GuardedBy("keymapLock")
-    private final byte[] keymap = new byte[8]; // effective keyboard state
-    // Guards keymap[]. Written by AWT thread (keyboard/mouse events), read by CPU thread (port reads).
-    private final ReadWriteLockSupport keymapLock = new ReadWriteLockSupport();
-
-    // accessible from outside
-    public final byte[][] videoMemory;
-    public final byte[][] attributeMemory;
-    public final byte[][] timexScreenBytes;
-
     // maps host characters to ZX Spectrum key "commands"
     // Byte[] = {key line, key value, shift, symshift}
     private final static Map<Integer, Byte[]> CHAR_MAPPING = new HashMap<>();
@@ -165,19 +152,24 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         CHAR_MAPPING.put(VK_DELETE, new Byte[]{4, 1, 1, 0}); // delete
     }
 
+    // accessible from outside
+    public final byte[][] videoMemory;
+    public final byte[][] attributeMemory;
+    public final byte[][] timexScreenBytes;
     // Written by CPU thread (onNextFrame), read by AWT thread (drawNextLine via redrawNow / paint)
     public final AtomicBoolean videoFlash = new AtomicBoolean();
-    // CPU-thread-confined: only accessed from onNextFrame()
-    private int flashFramesCount = 0;
-
+    @GuardedBy("keymapLock")
+    private final byte[] keymap = new byte[8]; // effective keyboard state
+    // Guards keymap[]. Written by AWT thread (keyboard/mouse events), read by CPU thread (port reads).
+    private final ReadWriteLockSupport keymapLock = new ReadWriteLockSupport();
     private final ZxSpectrumBus bus;
     private final ModelProfile profile;
     private final Beeper beeper;
     private final byte[] interruptData;
-
+    // CPU-thread-confined: only accessed from onNextFrame()
+    private int flashFramesCount = 0;
     // Written by CPU thread (write), read by AWT thread (getBorderColor from paint)
     private volatile int borderColor;
-
     // Tracks the current EAR/MIC output state written by the CPU, so that the tape input
     // signal can be continuously mixed into the beeper alongside the port-driven output.
     // Volatile because reset() may be called from any thread while the CPU thread is running.
@@ -187,11 +179,9 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
     private volatile int timexControl;
     private volatile int joystickPort;
     private volatile int joystickDirections;
-
     public ULA(ZxSpectrumBus bus) {
         this(bus, Beeper.silent(bus.getProfile(), () -> bus.getCPUFrequency() * 1000L));
     }
-
     public ULA(ZxSpectrumBus bus, Beeper beeper) {
         this.bus = Objects.requireNonNull(bus);
         this.profile = Objects.requireNonNull(bus.getProfile());
@@ -202,6 +192,16 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
                 ? new byte[profile.attributesWidth][profile.screenHeightPixels] : null;
         this.interruptData = new byte[]{(byte) profile.undrivenBusDataByte};
         resetKeyboard();
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
     }
 
     public void reset() {
@@ -270,10 +270,18 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
             byte extra;
             switch (mode) {
                 case 2:
-                case 6: extra = bus.readScreenMemory(address + 0x2000); break;
-                case 4: extra = attribute; break;
-                case 5: extra = bus.readScreenMemory(attrAddress + 0x2000); break;
-                default: extra = pixels; break; // Modes 3 and 7 use the same byte for both planes.
+                case 6:
+                    extra = bus.readScreenMemory(address + 0x2000);
+                    break;
+                case 4:
+                    extra = attribute;
+                    break;
+                case 5:
+                    extra = bus.readScreenMemory(attrAddress + 0x2000);
+                    break;
+                default:
+                    extra = pixels;
+                    break; // Modes 3 and 7 use the same byte for both planes.
             }
             timexScreenBytes[x][y] = extra;
         }
@@ -395,12 +403,23 @@ public class ULA implements DeviceContext<Integer, Integer>, KeyboardDispatcher.
         if (joystickPort == 0) return false;
         int direction;
         switch (event.getKeyCode()) {
-            case VK_RIGHT: direction = 1; break;
-            case VK_LEFT: direction = 2; break;
-            case VK_DOWN: direction = 4; break;
-            case VK_UP: direction = 8; break;
-            case VK_SPACE: direction = 16; break;
-            default: return false;
+            case VK_RIGHT:
+                direction = 1;
+                break;
+            case VK_LEFT:
+                direction = 2;
+                break;
+            case VK_DOWN:
+                direction = 4;
+                break;
+            case VK_UP:
+                direction = 8;
+                break;
+            case VK_SPACE:
+                direction = 16;
+                break;
+            default:
+                return false;
         }
         if (event.getID() == KEY_PRESSED) {
             joystickDirections |= direction;

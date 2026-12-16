@@ -2,15 +2,20 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.*;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
-import java.util.*;
-import java.util.function.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Machine-local expression and capture adapter. Never exposes machine data to the host.
@@ -35,6 +40,14 @@ public final class MachineDebugging implements Debugging {
         });
     }
 
+    static int location(List<Object> args) {
+        if (args.size() != 1 || !(args.get(0) instanceof Number))
+            throw new IllegalArgumentException("Expected one numeric location");
+        long value = ((Number) args.get(0)).longValue();
+        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
+        return (int) value;
+    }
+
     public void register(String name, LongSupplier read) {
         register(name, 8, read);
     }
@@ -55,9 +68,13 @@ public final class MachineDebugging implements Debugging {
         return support.requiresAccesses();
     }
 
-    public boolean canBatchInstructions() { return support.canBatchInstructions(); }
+    public boolean canBatchInstructions() {
+        return support.canBatchInstructions();
+    }
 
-    long observationVersion() { return observationVersion.get(); }
+    long observationVersion() {
+        return observationVersion.get();
+    }
 
     public void endBlock(ExecutedBlock block) {
         inStep = false;
@@ -126,14 +143,6 @@ public final class MachineDebugging implements Debugging {
         if (memoryFunction == null)
             throw new IllegalArgumentException("Unknown " + machine + " function: " + name);
         return memoryFunction;
-    }
-
-    static int location(List<Object> args) {
-        if (args.size() != 1 || !(args.get(0) instanceof Number))
-            throw new IllegalArgumentException("Expected one numeric location");
-        long value = ((Number) args.get(0)).longValue();
-        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
-        return (int) value;
     }
 
     private Supplier<Object> binding(String name) {

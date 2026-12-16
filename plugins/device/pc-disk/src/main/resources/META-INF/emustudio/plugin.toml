@@ -6,7 +6,7 @@ title = "PC Hard Disk"
 description = "8-bit ISA fixed-disk adapter with two raw disk image drives."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-disk"
 category = "controller"
-tags = ["storage","block","ibm-pc"]
+tags = ["storage", "block", "ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcdisk.api.PcDiskContext"

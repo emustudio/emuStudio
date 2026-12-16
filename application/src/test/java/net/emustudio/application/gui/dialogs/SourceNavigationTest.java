@@ -3,36 +3,33 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.TestCompilation;
-
-import static net.emustudio.application.TestCpu.mockCpu;
-
-import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.emulation.debugger.DebuggerSession;
-import net.emustudio.application.emulation.debugger.SourceAddressMap;
-import net.emustudio.application.gui.actions.CompileAction;
-import net.emustudio.application.gui.debugger.DebuggerPanel;
-import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.debugger.DebugTableImpl;
-import net.emustudio.application.gui.debugger.DebugTableModel;
-import net.emustudio.application.gui.editor.CompilerOutputPanel;
-import net.emustudio.application.gui.editor.TabbedEditor;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.compilation.ProgramLoadTarget;
 import net.emustudio.application.compilation.PublishedProgram;
+import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.emulation.debugger.SourceAddressMap;
+import net.emustudio.application.gui.AbstractSwingTest;
+import net.emustudio.application.gui.actions.CompileAction;
+import net.emustudio.application.gui.debugger.DebugTableImpl;
+import net.emustudio.application.gui.debugger.DebugTableModel;
+import net.emustudio.application.gui.debugger.DebuggerPanel;
+import net.emustudio.application.gui.editor.CompilerOutputPanel;
+import net.emustudio.application.gui.editor.TabbedEditor;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.io.FileType;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.junit.Rule;
 import org.junit.Test;
@@ -41,40 +38,37 @@ import org.mockito.ArgumentCaptor;
 
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
-import java.awt.BorderLayout;
-import java.awt.Rectangle;
+import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeListener;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class SourceNavigationTest extends AbstractSwingTest {
-    @Rule public TemporaryFolder files = new TemporaryFolder();
+    @Rule
+    public TemporaryFolder files = new TemporaryFolder();
 
     @Test(timeout = 10000)
-    public void clearingSessionMappingsAlsoClearsNavigationAndCompiledLabels() throws Exception {
+    public void programWithoutSourcesClearsNavigationAndCompiledLabels() throws Exception {
         try (Fixture f = new Fixture()) {
             f.loadBuild();
             assertTrue(f.session.sourceMappings().isPresent());
             assertEquals("first", onEdt(() -> f.table.getValueAt(0, 0)));
 
             runOnEdt(() -> {
-                f.session.clearSourceMappings();
+                f.session.installCompiledProgram(f.compiler, f.build(Map.of(), List.of()));
                 f.table.clearSelection();
             });
             f.sourceLine(2);
@@ -106,7 +100,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
                     f.table.prepareRenderer(f.table.getCellRenderer(1, 0), 1, 0).getBackground()));
             assertEquals(onEdt(f.table::getBackground), onEdt(() ->
                     f.table.prepareRenderer(f.table.getCellRenderer(3, 0), 3, 0).getBackground()));
-            runOnEdt(() -> { f.pane.insert("; edited\n", 0); f.table.clearSelection(); });
+            runOnEdt(() -> {
+                f.pane.insert("; edited\n", 0);
+                f.table.clearSelection();
+            });
             assertEquals("", onEdt(() -> f.table.getValueAt(1, 0)));
             assertEquals(onEdt(f.table::getBackground), onEdt(() ->
                     f.table.prepareRenderer(f.table.getCellRenderer(1, 0), 1, 0).getBackground()));
@@ -262,7 +259,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
             runOnEdt(() -> f.pane.insert("; edited\n", 0));
             f.sourceLine(3);
             assertEquals(1, onEdt(f.table::getSelectedRow).intValue());
-            runOnEdt(() -> { f.pane.setText(f.text); assertTrue(f.editor.saveFile()); });
+            runOnEdt(() -> {
+                f.pane.setText(f.text);
+                assertTrue(f.editor.saveFile());
+            });
             f.loadBuild();
             f.sourceLine(2);
             verify(f.cpu, never()).setInstructionLocation(anyInt());
@@ -414,7 +414,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
                     assertEquals(SourceCodePosition.of(1, 7, f.path.toString()), f.shownSource.get());
                 });
             } finally {
-                runOnEdt(() -> { navigation.close(); emulator.close(); });
+                runOnEdt(() -> {
+                    navigation.close();
+                    emulator.close();
+                });
             }
         }
     }
@@ -437,7 +440,9 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 assertTrue(resetting.await(2, TimeUnit.SECONDS));
                 assertTrue(f.session.sourceAt(2).isEmpty());
                 assertFalse(loading.isDone());
-            } finally { release.countDown(); }
+            } finally {
+                release.countDown();
+            }
 
             loading.get(2, TimeUnit.SECONDS);
             assertFalse(f.session.isSourceSteppingUnavailable());
@@ -624,7 +629,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
         final CompilerOutputPanel compilerOutput;
         final CompileAction compileAction;
 
-        Fixture() throws Exception { this("first: nop\nsecond: nop\nthird: nop\n"); }
+        Fixture() throws Exception {
+            this("first: nop\nsecond: nop\nthird: nop\n");
+        }
+
         @SuppressWarnings({"unchecked", "rawtypes"})
         Fixture(String program) throws Exception {
             text = program;
@@ -636,8 +644,11 @@ public class SourceNavigationTest extends AbstractSwingTest {
             when(memory.read(anyInt())).thenReturn((byte) 0);
             when(cpu.getAddressSpaceSize()).thenReturn(32);
             when(cpu.execute()).thenAnswer(call -> {
-                try { new java.util.concurrent.CountDownLatch(1).await(); }
-                catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+                try {
+                    new java.util.concurrent.CountDownLatch(1).await();
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
                 return CPU.RunState.STATE_RUNNING;
             });
             Decoder decoder = mock(Decoder.class);
@@ -682,7 +693,8 @@ public class SourceNavigationTest extends AbstractSwingTest {
                 JScrollPane scroll = gui.scrollPane(listing);
                 JPanel instructions = new JPanel(new BorderLayout());
                 instructions.add(scroll);
-                return new DebuggerPanel(session, execution, listing, instructions, shownSource::set, () -> {}, gui);
+                return new DebuggerPanel(session, execution, listing, instructions, shownSource::set, () -> {
+                }, gui);
             });
             table = findComponent(debugger, JTable.class, t -> true);
             runOnEdt(() -> table.getSelectionModel().addListSelectionListener(event -> {
@@ -698,7 +710,8 @@ public class SourceNavigationTest extends AbstractSwingTest {
                     .when(compilation).compileAsync(any(), any(), any());
             compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
             compileAction = onEdt(() -> {
-                CompileAction action = new CompileAction(compilation, execution, mock(Dialogs.class), editor, compilerOutput, () -> {});
+                CompileAction action = new CompileAction(compilation, execution, mock(Dialogs.class), editor, compilerOutput, () -> {
+                });
                 action.setProgramLoaded(() -> {
                     navigation.programLoaded();
                     loadFinished.getAndSet(null).countDown();
@@ -761,8 +774,13 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         private <C> PublishedProgram publication(CompiledProgram<C> program) {
             var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
-                @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
-                @Override public void loadProgram(CompiledProgram<C> build) {
+                @Override
+                public boolean canLoadProgram(CompiledProgram<C> build) {
+                    return true;
+                }
+
+                @Override
+                public void loadProgram(CompiledProgram<C> build) {
                     loadedBuild.set(build);
                     bank.set(0);
                 }
@@ -772,11 +790,13 @@ public class SourceNavigationTest extends AbstractSwingTest {
 
         CompiledProgram<?> build() {
             List<MemoryAnnotations.Entry> mappings = new ArrayList<>();
-            for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
-                    "source", "", SourceCodePosition.of(i + 1,
-                    text.lines().toArray(String[]::new)[i].indexOf(' ') + 1, path.toString())));
-            for (int i = 0; i < 3; i++) mappings.add(new MemoryAnnotations.Entry(7, i + 3,
-                    i * 2, i * 2 + 1, "label", List.of("first", "second", "third").get(i), null));
+            for (int i = 0; i < 3; i++)
+                mappings.add(new MemoryAnnotations.Entry(7, i, i * 2, i * 2 + 1,
+                        "source", "", SourceCodePosition.of(i + 1,
+                        text.lines().toArray(String[]::new)[i].indexOf(' ') + 1, path.toString())));
+            for (int i = 0; i < 3; i++)
+                mappings.add(new MemoryAnnotations.Entry(7, i + 3,
+                        i * 2, i * 2 + 1, "label", List.of("first", "second", "third").get(i), null));
             return build(Map.of(path, text), mappings);
         }
 
@@ -790,17 +810,24 @@ public class SourceNavigationTest extends AbstractSwingTest {
             runOnEdt(() -> editor.setPosition(SourceCodePosition.of(line, 0, path.toString())));
         }
 
-        int line() { return onEdt(() -> editor.currentSourcePosition().orElseThrow().line); }
+        int line() {
+            return onEdt(() -> editor.currentSourcePosition().orElseThrow().line);
+        }
 
         void running(boolean value) {
             if (value) execution.start().join();
             else execution.pause().join();
             net.emustudio.application.TestCpu.publish(cpu, value ? CPU.RunState.STATE_RUNNING : CPU.RunState.STATE_STOPPED_BREAK);
-            runOnEdt(() -> {});
+            runOnEdt(() -> {
+            });
         }
 
-        @Override public void close() {
-            runOnEdt(() -> { navigation.close(); debugger.close(); });
+        @Override
+        public void close() {
+            runOnEdt(() -> {
+                navigation.close();
+                debugger.close();
+            });
             execution.close();
             session.close();
         }

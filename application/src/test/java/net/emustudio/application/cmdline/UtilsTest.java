@@ -2,25 +2,22 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
-import static net.emustudio.application.TestCpu.context;
-import static net.emustudio.application.TestCpu.execution;
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.debugger.DebugTableImpl;
 import net.emustudio.application.gui.debugger.DebuggerPanel;
-import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.dialogs.StudioFrame;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
+import net.emustudio.application.gui.dialogs.StudioFrame;
 import net.emustudio.application.gui.framework.DialogsGui;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
@@ -39,11 +36,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.application.TestCpu.*;
+import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class UtilsTest extends AbstractSwingTest {
@@ -102,7 +96,7 @@ public class UtilsTest extends AbstractSwingTest {
         });
         when(inspectionMemory.getCellTypeClass()).thenReturn(Byte.class);
         when(inspectionMemory.getSize()).thenReturn(8);
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null, new MemoryAnnotations());
              EmulationController machineExecution = spy(execution(session))) {
             doReturn(Optional.of(inspectionMemory)).when(machineExecution).getInspectionMemory();
             Callable<Void> start = () -> {

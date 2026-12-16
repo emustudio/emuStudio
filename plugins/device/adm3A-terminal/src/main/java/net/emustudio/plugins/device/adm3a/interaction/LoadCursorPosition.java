@@ -14,6 +14,7 @@ public class LoadCursorPosition {
     private final Cursor cursor;
     private volatile ExpectedSequence expect = ESCAPE;
     private int cursorY;
+
     public LoadCursorPosition(Cursor cursor) {
         this.cursor = Objects.requireNonNull(cursor);
     }

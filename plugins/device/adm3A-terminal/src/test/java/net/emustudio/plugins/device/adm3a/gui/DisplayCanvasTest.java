@@ -5,8 +5,7 @@ package net.emustudio.plugins.device.adm3a.gui;
 import net.emustudio.plugins.device.adm3a.api.Display;
 import org.junit.Test;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 
 import static org.junit.Assert.assertEquals;

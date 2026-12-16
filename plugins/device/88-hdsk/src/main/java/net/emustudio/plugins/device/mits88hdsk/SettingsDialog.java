@@ -3,13 +3,13 @@
 package net.emustudio.plugins.device.mits88hdsk;
 
 import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,7 +75,9 @@ final class SettingsDialog extends DialogBase {
                 } else if (mitsController != null && i < MhdskController.PLATTER_COUNT) {
                     Path path = mitsController.getImage(i);
                     drive.image = path == null ? "" : path.toString();
-                    if (path != null) { drive.readOnly = mitsController.isReadOnly(i); }
+                    if (path != null) {
+                        drive.readOnly = mitsController.isReadOnly(i);
+                    }
                 }
             }
             drives[i] = drive;
@@ -113,9 +115,21 @@ final class SettingsDialog extends DialogBase {
             private void updateIcon() {
                 driveButtons[currentDrive].setIcon(image.getText().isBlank() ? ICON_OFF : ICON_ON);
             }
-            @Override public void insertUpdate(DocumentEvent e) { updateIcon(); }
-            @Override public void removeUpdate(DocumentEvent e) { updateIcon(); }
-            @Override public void changedUpdate(DocumentEvent e) { updateIcon(); }
+
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                updateIcon();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                updateIcon();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                updateIcon();
+            }
         });
 
         JButton browse = gui.button("Browse...");
@@ -190,7 +204,9 @@ final class SettingsDialog extends DialogBase {
         controllerType.addActionListener(e -> {
             storeDrive();
             displayedMits = isMits();
-            if (currentDrive >= driveCount()) { currentDrive = 0; }
+            if (currentDrive >= driveCount()) {
+                currentDrive = 0;
+            }
             updateMode();
             defaults.setEnabled(!displayedMits);
             pack();
@@ -220,7 +236,7 @@ final class SettingsDialog extends DialogBase {
                 + ". Sectors per track: " + HardDisk.MIN_SECTORS_PER_TRACK + "–" + HardDisk.MAX_SECTORS_PER_TRACK + ".");
         connection.setText(displayedMits
                 ? "<html>MITS 88-HDSK / MHDSK: connect to 88-PIO in 88-4PIO mode.<br>"
-                    + "At least two PIAs; bundled configuration uses A0h–A7h.</html>"
+                + "At least two PIAs; bundled configuration uses A0h–A7h.</html>"
                 : "<html>SIMH HDSK: connect to CPU port FDh and byte memory for DMA.</html>");
         loadDrive();
     }
@@ -266,8 +282,11 @@ final class SettingsDialog extends DialogBase {
             dialogs.chooseFile("Create disk image", "Create", directory, true, List.of(DISK_IMAGES))
                     .ifPresent(path -> {
                         try {
-                            if (isMits()) { MhdskController.createImage(path); }
-                            else { Files.createFile(path); }
+                            if (isMits()) {
+                                MhdskController.createImage(path);
+                            } else {
+                                Files.createFile(path);
+                            }
                             image.setText(path.toString());
                         } catch (IOException | IllegalArgumentException e) {
                             dialogs.showError("Could not create image: " + e.getMessage(), "Create disk image");

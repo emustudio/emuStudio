@@ -6,13 +6,28 @@ import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import org.junit.Test;
 
-import java.util.*;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 
 public class FlowAnalysisTest {
-    private final FlowAnalysis.Observations observations = new FlowAnalysis.Observations();
+    private final FlowAnalysis observations = new FlowAnalysis();
+
+    private static List<Integer> addresses(FlowAnalysis observations) {
+        return observations.instructionsBefore(Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    private static Set<String> edges(FlowAnalysis observations) {
+        Set<String> result = new TreeSet<>();
+        for (int address : addresses(observations)) {
+            for (FlowAnalysis.Edge edge : observations.edgesAt(address)) result.add(edge.from + ":" + edge.to);
+        }
+        return result;
+    }
 
     @Test
     public void repeatedSingleStepsKeepEveryExecutionAndNewBranchDestination() {
@@ -29,7 +44,6 @@ public class FlowAnalysisTest {
         observations.executed(branch, OptionalInt.empty());
 
         assertEquals(8, observations.revision());
-        assertEquals(101, observations.lastExecutedAddress());
         assertEquals(Set.of("100:101", "101:100", "101:200"), edges(observations));
         assertEquals(Set.of("100:101", "101:100"), before);
         assertEquals(-1, observations.nextInstruction(101));
@@ -64,7 +78,6 @@ public class FlowAnalysisTest {
 
         assertEquals(List.of(100), addresses(observations));
         assertEquals(Set.of("100:200"), edges(observations));
-        assertEquals(100, observations.lastExecutedAddress());
         assertEquals(4, observations.revision());
     }
 
@@ -78,17 +91,16 @@ public class FlowAnalysisTest {
         observations.executed(first, OptionalInt.of(101));
         observations.executed(loop, OptionalInt.of(200));
         observations.executed(last, OptionalInt.of(300));
-        FlowAnalysis.Observations expected = observations;
-        FlowAnalysis.Observations compact = new FlowAnalysis.Observations();
+        FlowAnalysis expected = observations;
+        FlowAnalysis compact = new FlowAnalysis();
 
         compact.executed(new ExecutedBlock(List.of(last, first, loop), List.of(
                 new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 100),
                 new ExecutedBlock.Transition(101, 200), new ExecutedBlock.Transition(200, 300)), 200, 300));
 
-        FlowAnalysis.Observations actual = compact;
+        FlowAnalysis actual = compact;
         assertEquals(addresses(expected), addresses(actual));
         assertEquals(edges(expected), edges(actual));
-        assertEquals(200, compact.lastExecutedAddress());
         assertEquals(1, compact.revision());
     }
 
@@ -105,7 +117,6 @@ public class FlowAnalysisTest {
         observations.executed(block);
 
         assertEquals(3, observations.revision());
-        assertEquals(101, observations.lastExecutedAddress());
         assertEquals(Set.of("100:101", "100:300", "101:200"), edges(observations));
         assertEquals(Set.of("100:101", "101:200"), before);
     }
@@ -146,7 +157,6 @@ public class FlowAnalysisTest {
 
         assertEquals(List.of(100), addresses(observations));
         assertEquals(Set.of("100:200"), edges(observations));
-        assertEquals(100, observations.lastExecutedAddress());
         assertEquals(3, observations.revision());
     }
 
@@ -185,21 +195,8 @@ public class FlowAnalysisTest {
     }
 
     @Test
-    public void lastExecutedAddressFollowsExecutionOrderAndReset() {
-        assertEquals(-1, observations.lastExecutedAddress());
-        observed(100, 1, "FIRST", "00", 200);
-        assertEquals(100, observations.lastExecutedAddress());
-        observed(200, 1, "SECOND", "00", 100);
-        assertEquals(200, observations.lastExecutedAddress());
-        observed(100, 1, "FIRST", "00", 200);
-        assertEquals(100, observations.lastExecutedAddress());
-        observations.reset();
-        assertEquals(-1, observations.lastExecutedAddress());
-    }
-
-    @Test
     public void noInstructionOrDestinationIsInventedBeforeExecution() {
-        FlowAnalysis.Observations analysis = observations;
+        FlowAnalysis analysis = observations;
 
         assertTrue(addresses(analysis).isEmpty());
         assertTrue(edges(analysis).isEmpty());
@@ -209,7 +206,7 @@ public class FlowAnalysisTest {
     public void observedNextPcIsKeptWithoutDecodingItsDestination() {
         observed(100, 3, "EXECUTED", "AA BB CC", 200);
 
-        FlowAnalysis.Observations analysis = observations;
+        FlowAnalysis analysis = observations;
 
         assertEquals(List.of(100), addresses(analysis));
         assertEquals(Set.of("100:200"), edges(analysis));
@@ -222,7 +219,7 @@ public class FlowAnalysisTest {
         observed(103, 1, "NEXT", "00", 300);
         observed(200, 1, "OTHER", "01", 100);
 
-        FlowAnalysis.Observations analysis = observations;
+        FlowAnalysis analysis = observations;
 
         assertEquals(Set.of("100:103", "100:200", "103:300", "200:100"), edges(analysis));
         assertEquals(List.of(100, 103, 200), addresses(analysis));
@@ -234,7 +231,7 @@ public class FlowAnalysisTest {
         for (int address = 0; address < count; address++)
             observed(address, 1, "NOP", "00", address == count - 1 ? 0 : address + 1);
 
-        FlowAnalysis.Observations analysis = observations;
+        FlowAnalysis analysis = observations;
 
         assertEquals(count, addresses(analysis).size());
         assertEquals(count, edges(analysis).size());
@@ -265,15 +262,5 @@ public class FlowAnalysisTest {
 
     private void observed(int address, int length, String mnemonic, String encoding, int next) {
         observations.executed(DecodedInstruction.of(address, length, mnemonic, encoding), OptionalInt.of(next));
-    }
-    private static List<Integer> addresses(FlowAnalysis.Observations observations) {
-        return observations.instructionsBefore(Integer.MAX_VALUE, Integer.MAX_VALUE);
-    }
-    private static Set<String> edges(FlowAnalysis.Observations observations) {
-        Set<String> result = new TreeSet<>();
-        for (int address : addresses(observations)) {
-            for (FlowAnalysis.Edge edge : observations.edgesAt(address)) result.add(edge.from + ":" + edge.to);
-        }
-        return result;
     }
 }

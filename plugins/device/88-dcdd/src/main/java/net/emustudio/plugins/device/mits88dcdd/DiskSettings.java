@@ -3,8 +3,8 @@
 package net.emustudio.plugins.device.mits88dcdd;
 
 import net.emustudio.emulib.application.settings.PluginSettings;
-import javax.annotation.concurrent.Immutable;
 
+import javax.annotation.concurrent.Immutable;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -19,11 +19,11 @@ import java.util.function.BiFunction;
 public class EmulatorEngine {
     public final AtomicInteger IP = new AtomicInteger();
     public final MachineDebugging debugger;
-    boolean debugStopped;
     private final AbstractTapeContext inputTape;
     private final AbstractTapeContext outputTape;
     private final AbstractTapeContext storageTape;
     private final RamMemoryContext memory;
+    boolean debugStopped;
 
     public EmulatorEngine(AbstractTapeContext inputTape, AbstractTapeContext outputTape,
                           AbstractTapeContext storageTape, RamMemoryContext memory) {

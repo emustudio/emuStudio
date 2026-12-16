@@ -3,8 +3,8 @@
 package net.emustudio.plugins.cpu.ssem;
 
 import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.*;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
@@ -12,7 +12,10 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.lang.reflect.Array;
 import java.util.*;
-import java.util.function.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Machine-local expression and capture adapter. Never exposes machine data to the host.
@@ -26,6 +29,8 @@ public final class MachineDebugging implements Debugging {
     private DecodedInstruction instruction;
     private int address;
     private boolean inStep;
+    private Consumer<Boolean> activityChanged = active -> {
+    };
 
     MachineDebugging(String machine, MemoryContext<Byte> memory, Decoder disassembler) {
         this.machine = machine;
@@ -33,6 +38,88 @@ public final class MachineDebugging implements Debugging {
         this.disassembler = disassembler;
         packed = new PackedCapture(machine, PackedStep.AccessFormat.BYTE);
         support = new DebuggingSupport(this::captureInstruction, packed::before, this::captureAfter, active -> activityChanged.accept(active));
+    }
+
+    private static ValueView formatWord(ValueView view) {
+        if (view.formats.isEmpty()) return view;
+        long value = Long.parseLong(view.text);
+        if (value < Integer.MIN_VALUE || value > 0xFFFF_FFFFL) return view;
+
+        int word = (int) value;
+        List<ValueView.Format> formats = new ArrayList<>();
+        for (ValueView.Format format : view.formats) {
+            switch (format.label) {
+                case "Hexadecimal":
+                    formats.add(new ValueView.Format(format.label, String.format(Locale.ROOT, "0x%08X", word)));
+                    break;
+                case "Binary":
+                    formats.add(new ValueView.Format(format.label, Numbers.formatBinary(word, Integer.SIZE, 4)));
+                    break;
+                default:
+                    formats.add(format);
+            }
+        }
+        formats.add(new ValueView.Format("Octal", "0o" + Integer.toOctalString(word)));
+        formats.add(new ValueView.Format("CRT order", Numbers.formatBinary(Integer.reverse(word), Integer.SIZE, 4)));
+        return new ValueView(view.text, formats, view.changed);
+    }
+
+    static int location(List<Object> args) {
+        if (args.size() != 1 || !(args.get(0) instanceof Number))
+            throw new IllegalArgumentException("Expected one numeric location");
+        long value = ((Number) args.get(0)).longValue();
+        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
+        return (int) value;
+    }
+
+    public static <T> MemoryContext<T> inspectionMemory(MemoryContext<T> memory) {
+        return new AbstractMemoryContext<T>() {
+            @Override
+            public String getName() {
+                return memory.getName();
+            }
+
+            @Override
+            public T read(int at) {
+                return memory.peek(at);
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public T[] read(int at, int count) {
+                Objects.checkFromIndexSize(at, 0, memory.getSize());
+                if (count < 0) throw new IndexOutOfBoundsException("Negative count");
+                int size = Math.min(count, memory.getSize() - at);
+                T[] cells = (T[]) Array.newInstance(memory.getCellTypeClass(), size);
+                for (int i = 0; i < size; i++) cells[i] = read(at + i);
+                return cells;
+            }
+
+            @Override
+            public int getSize() {
+                return memory.getSize();
+            }
+
+            @Override
+            public Class<T> getCellTypeClass() {
+                return memory.getCellTypeClass();
+            }
+
+            @Override
+            public void write(int at, T value) {
+                throw new UnsupportedOperationException("Read-only inspection");
+            }
+
+            @Override
+            public void write(int at, T[] value, int count) {
+                throw new UnsupportedOperationException("Read-only inspection");
+            }
+
+            @Override
+            public void clear() {
+                throw new UnsupportedOperationException("Read-only inspection");
+            }
+        };
     }
 
     public void register(String name, LongSupplier read) {
@@ -46,9 +133,6 @@ public final class MachineDebugging implements Debugging {
     public void onActivityChanged(Consumer<Boolean> callback) {
         activityChanged = callback;
     }
-
-    private Consumer<Boolean> activityChanged = active -> {
-    };
 
     public boolean isActive() {
         return support.isActive();
@@ -93,30 +177,6 @@ public final class MachineDebugging implements Debugging {
                 return formatWord(expression.display());
             }
         };
-    }
-
-    private static ValueView formatWord(ValueView view) {
-        if (view.formats.isEmpty()) return view;
-        long value = Long.parseLong(view.text);
-        if (value < Integer.MIN_VALUE || value > 0xFFFF_FFFFL) return view;
-
-        int word = (int) value;
-        List<ValueView.Format> formats = new ArrayList<>();
-        for (ValueView.Format format : view.formats) {
-            switch (format.label) {
-                case "Hexadecimal":
-                    formats.add(new ValueView.Format(format.label, String.format(Locale.ROOT, "0x%08X", word)));
-                    break;
-                case "Binary":
-                    formats.add(new ValueView.Format(format.label, Numbers.formatBinary(word, Integer.SIZE, 4)));
-                    break;
-                default:
-                    formats.add(format);
-            }
-        }
-        formats.add(new ValueView.Format("Octal", "0o" + Integer.toOctalString(word)));
-        formats.add(new ValueView.Format("CRT order", Numbers.formatBinary(Integer.reverse(word), Integer.SIZE, 4)));
-        return new ValueView(view.text, formats, view.changed);
     }
 
     @Override
@@ -173,14 +233,6 @@ public final class MachineDebugging implements Debugging {
         return line * Integer.BYTES;
     }
 
-    static int location(List<Object> args) {
-        if (args.size() != 1 || !(args.get(0) instanceof Number))
-            throw new IllegalArgumentException("Expected one numeric location");
-        long value = ((Number) args.get(0)).longValue();
-        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
-        return (int) value;
-    }
-
     private Supplier<Object> binding(String name) {
         Supplier<Object> binding = packed.binding(name.toUpperCase(Locale.ROOT));
         if (binding == null) throw new IllegalArgumentException("Unknown " + machine + " value: " + name);
@@ -197,56 +249,6 @@ public final class MachineDebugging implements Debugging {
 
     private StepView captureAfter() {
         return packed.after(instruction, address);
-    }
-
-    public static <T> MemoryContext<T> inspectionMemory(MemoryContext<T> memory) {
-        return new AbstractMemoryContext<T>() {
-            @Override
-            public String getName() {
-                return memory.getName();
-            }
-
-            @Override
-            public T read(int at) {
-                return memory.peek(at);
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public T[] read(int at, int count) {
-                Objects.checkFromIndexSize(at, 0, memory.getSize());
-                if (count < 0) throw new IndexOutOfBoundsException("Negative count");
-                int size = Math.min(count, memory.getSize() - at);
-                T[] cells = (T[]) Array.newInstance(memory.getCellTypeClass(), size);
-                for (int i = 0; i < size; i++) cells[i] = read(at + i);
-                return cells;
-            }
-
-            @Override
-            public int getSize() {
-                return memory.getSize();
-            }
-
-            @Override
-            public Class<T> getCellTypeClass() {
-                return memory.getCellTypeClass();
-            }
-
-            @Override
-            public void write(int at, T value) {
-                throw new UnsupportedOperationException("Read-only inspection");
-            }
-
-            @Override
-            public void write(int at, T[] value, int count) {
-                throw new UnsupportedOperationException("Read-only inspection");
-            }
-
-            @Override
-            public void clear() {
-                throw new UnsupportedOperationException("Read-only inspection");
-            }
-        };
     }
 
     public MemoryContext<Byte> instrumentedMemory() {

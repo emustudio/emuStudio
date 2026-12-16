@@ -17,10 +17,11 @@ public class Pic8259Test {
     private static final int ICW4_8086_MANUAL_EOI = 0x01;
     private static final int ICW4_8086_AUTOMATIC_EOI = 0x03;
 
+    private final Pic8259 pic = new Pic8259();
+
     @Test
     public void resetRestoresDefaultMaskVectorPriorityAndAcknowledgmentMode() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
+        initializeSinglePic(0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.writeData(COMMAND, 0x80); // Rotate on automatic EOI.
         pic.raise(2);
         pic.acknowledge(); // Move IRQ3 to highest priority.
@@ -43,7 +44,6 @@ public class Pic8259Test {
 
     @Test
     public void resetCancelsAnUnfinishedInitializationSequence() {
-        Pic8259 pic = new Pic8259();
         pic.writeData(COMMAND, 0x13); // The controller is waiting for ICW2.
 
         pic.reset();
@@ -58,8 +58,6 @@ public class Pic8259Test {
 
     @Test
     public void singleControllerWithoutIcw4AcceptsTheMaskAfterTheVectorBase() {
-        Pic8259 pic = new Pic8259();
-
         pic.writeData(COMMAND, 0x12); // Single controller, no ICW4.
         pic.writeData(DATA, 0xff); // ICW2 uses only the top five bits.
         pic.writeData(DATA, 0x01); // Mask IRQ0.
@@ -73,8 +71,6 @@ public class Pic8259Test {
 
     @Test
     public void cascadedInitializationWithoutIcw4AcceptsTheMaskAfterIcw3() {
-        Pic8259 pic = new Pic8259();
-
         pic.writeData(COMMAND, 0x10); // Cascaded initialization sequence, no ICW4.
         pic.writeData(DATA, 0x30); // ICW2: vector base.
         pic.writeData(DATA, 0x04); // ICW3: slave connected to IRQ2.
@@ -91,8 +87,6 @@ public class Pic8259Test {
 
     @Test
     public void cascadedInitializationUsesIcw4ToEnableAutomaticEoi() {
-        Pic8259 pic = new Pic8259();
-
         pic.writeData(COMMAND, 0x11); // Cascaded initialization sequence, ICW4 required.
         pic.writeData(DATA, 0x30); // ICW2: vector base.
         pic.writeData(DATA, 0x04); // ICW3: slave connected to IRQ2.
@@ -111,8 +105,6 @@ public class Pic8259Test {
 
     @Test
     public void startingInitializationClearsPendingAndInServiceInterruptsAndTheMask() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(2);
         pic.acknowledge(); // Put IRQ2 in service before reinitializing.
         pic.writeData(DATA, 0x80);
@@ -131,8 +123,6 @@ public class Pic8259Test {
 
     @Test
     public void maskedRequestStaysLatchedUntilTheGuestUnmasksIt() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.writeData(DATA, 0x80);
 
         pic.raise(7);
@@ -151,9 +141,8 @@ public class Pic8259Test {
 
     @Test
     public void repeatedEdgesBeforeAcknowledgmentLatchOneRequest() {
-        Pic8259 pic = new Pic8259();
         // Automatic EOI leaves no in-service IRQ to block a duplicate request.
-        initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
+        initializeSinglePic(0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.raise(4);
         pic.raise(4);
 
@@ -166,8 +155,6 @@ public class Pic8259Test {
 
     @Test
     public void edgeArrivingDuringServiceWaitsForEoiOnTheSameLine() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(4);
         pic.acknowledge(); // Start handling the first IRQ4 edge.
 
@@ -187,8 +174,7 @@ public class Pic8259Test {
 
     @Test
     public void fixedPriorityAllowsHigherIrqToPreemptAndReleasesNestedServiceInOrder() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x20, ICW4_8086_MANUAL_EOI);
+        initializeSinglePic(0x20, ICW4_8086_MANUAL_EOI);
         pic.raise(6);
         pic.raise(3);
 
@@ -226,8 +212,6 @@ public class Pic8259Test {
 
     @Test
     public void specificEoiClearsTheNamedIrqAndLeavesTheNestedHandlerActive() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(5);
         pic.acknowledge(); // Start IRQ5 service before letting IRQ2 preempt it.
         pic.raise(2);
@@ -242,8 +226,6 @@ public class Pic8259Test {
 
     @Test
     public void commandReadsSwitchBetweenPendingAndInServiceBits() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(2);
         pic.acknowledge(); // IRQ2 is in service when the lower-priority IRQ6 arrives.
         pic.writeData(DATA, 0x80);
@@ -266,8 +248,7 @@ public class Pic8259Test {
 
     @Test
     public void pollAcknowledgesOneIrqAndThenReturnsToTheSelectedStatusRegister() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x30, ICW4_8086_MANUAL_EOI);
+        initializeSinglePic(0x30, ICW4_8086_MANUAL_EOI);
         pic.writeData(DATA, 0x01);
         pic.raise(0);
         pic.raise(5);
@@ -288,8 +269,6 @@ public class Pic8259Test {
 
     @Test
     public void pollReturnsZeroWhenInServicePriorityBlocksThePendingIrq() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(1);
         pic.acknowledge(); // Keep IRQ1 in service so that it blocks IRQ3.
         pic.raise(3);
@@ -304,8 +283,6 @@ public class Pic8259Test {
 
     @Test
     public void rotateOnNonSpecificEoiLowersThePriorityOfTheCompletedIrq() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(2);
         pic.acknowledge(); // Put IRQ2 in service before queuing IRQ1 and IRQ3.
         pic.raise(1);
@@ -322,8 +299,6 @@ public class Pic8259Test {
 
     @Test
     public void rotateOnNonSpecificEoiWithoutAnActiveIrqPreservesRequestsAndPriority() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.writeData(COMMAND, 0xc3); // Make IRQ3 lowest priority so IRQ5 comes before IRQ0.
         pic.raise(0);
         pic.raise(5);
@@ -338,8 +313,6 @@ public class Pic8259Test {
 
     @Test
     public void rotateOnSpecificEoiUsesTheNamedIrqToSetPriority() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.raise(3);
         pic.acknowledge(); // Start IRQ3 service before letting IRQ1 preempt it.
         pic.raise(1);
@@ -357,8 +330,6 @@ public class Pic8259Test {
 
     @Test
     public void settingLowestPriorityOrdersIrqsAcrossTheWrapFromSevenToZero() {
-        Pic8259 pic = new Pic8259();
-        pic.reset();
         pic.writeData(COMMAND, 0xc5); // Make IRQ5 lowest priority. IRQ6 and IRQ7 precede IRQ0.
         pic.raise(0);
         pic.raise(7);
@@ -378,8 +349,7 @@ public class Pic8259Test {
 
     @Test
     public void automaticEoiLeavesNoIrqInServiceAndKeepsFixedPriorityByDefault() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
+        initializeSinglePic(0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.raise(1);
         pic.raise(5);
         pic.writeData(COMMAND, READ_IN_SERVICE);
@@ -397,8 +367,7 @@ public class Pic8259Test {
 
     @Test
     public void automaticEoiRotationGivesAnotherPendingLinePriorityOverARepeatedEdge() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
+        initializeSinglePic(0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.writeData(COMMAND, 0x80); // Enable rotation on automatic EOI.
         pic.raise(0);
         pic.raise(1);
@@ -414,8 +383,7 @@ public class Pic8259Test {
 
     @Test
     public void clearingAutomaticEoiRotationKeepsTheCurrentPriorityOnLaterAcknowledgments() {
-        Pic8259 pic = new Pic8259();
-        initializeSinglePic(pic, 0x20, ICW4_8086_AUTOMATIC_EOI);
+        initializeSinglePic(0x20, ICW4_8086_AUTOMATIC_EOI);
         pic.writeData(COMMAND, 0x80); // Enable rotation on automatic EOI.
         pic.raise(2);
         pic.acknowledge(); // Move IRQ3 to highest priority.
@@ -433,7 +401,7 @@ public class Pic8259Test {
         assertEquals("IRQ3 still leads the priority order", 0x23, nextVector);
     }
 
-    private static void initializeSinglePic(Pic8259 pic, int vectorBase, int icw4) {
+    private void initializeSinglePic(int vectorBase, int icw4) {
         pic.writeData(COMMAND, 0x13); // Single controller, ICW4 required.
         pic.writeData(DATA, vectorBase);
         pic.writeData(DATA, icw4);

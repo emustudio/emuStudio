@@ -14,6 +14,22 @@ import static org.junit.Assert.*;
 
 public class FadingBorderTest extends AbstractSwingTest {
 
+    private static void paint(FadingBorder border, JComponent component, int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            border.paintBorder(component, graphics, 0, 0, width, height);
+        } finally {
+            graphics.dispose();
+        }
+    }
+
+    private static BufferedImage cachedBorder(FadingBorder border) throws Exception {
+        Field field = FadingBorder.class.getDeclaredField("cachedBorder");
+        field.setAccessible(true);
+        return (BufferedImage) field.get(border);
+    }
+
     @Test
     public void paintBorderReusesCachedImageUntilSizeChanges() throws Exception {
         FadingBorder border = new FadingBorder(2, new Color(10, 20, 30));
@@ -45,21 +61,5 @@ public class FadingBorderTest extends AbstractSwingTest {
 
         assertEquals(new Insets(4, 4, 4, 4), border.getBorderInsets(component));
         assertFalse(border.isBorderOpaque());
-    }
-
-    private static void paint(FadingBorder border, JComponent component, int width, int height) {
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
-        try {
-            border.paintBorder(component, graphics, 0, 0, width, height);
-        } finally {
-            graphics.dispose();
-        }
-    }
-
-    private static BufferedImage cachedBorder(FadingBorder border) throws Exception {
-        Field field = FadingBorder.class.getDeclaredField("cachedBorder");
-        field.setAccessible(true);
-        return (BufferedImage) field.get(border);
     }
 }

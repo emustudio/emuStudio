@@ -9,7 +9,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 
 public class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;

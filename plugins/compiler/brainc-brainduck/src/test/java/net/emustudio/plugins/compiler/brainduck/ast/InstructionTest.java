@@ -7,7 +7,8 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.brainduck.BraincParser;
 import org.junit.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class InstructionTest {
     private static final SourceCodePosition POSITION = SourceCodePosition.of(1, 0, "test.b");

@@ -30,17 +30,35 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_COMMON;
 import static net.emustudio.application.gui.framework.EmuStudioGui.FONT_MONOSPACED;
 import static org.junit.Assert.*;
-import static org.junit.Assert.assertSame;
 
 public class EmuStudioGuiTest {
     private final String originalLookAndFeel = UIManager.getLookAndFeel().getClass().getName();
+
+    private static void assertSplitPaneArrowsFit(JSplitPane splitPane) {
+        splitPane.setSize(200, 200);
+        splitPane.setDividerLocation(100);
+        splitPane.doLayout();
+        Container divider = ((FlatSplitPaneUI) splitPane.getUI()).getDivider();
+        divider.doLayout();
+
+        assertEquals(2, divider.getComponentCount());
+        for (Component component : divider.getComponents()) {
+            FlatArrowButton arrow = (FlatArrowButton) component;
+            assertEquals(15, arrow.getArrowWidth());
+            boolean horizontalSplit = splitPane.getOrientation() == JSplitPane.HORIZONTAL_SPLIT;
+            int availableThickness = horizontalSplit ? arrow.getWidth() : arrow.getHeight();
+            int availableLength = horizontalSplit ? arrow.getHeight() : arrow.getWidth();
+            assertTrue(availableThickness >= UIScale.scale(8f));
+            assertTrue(availableLength >= UIScale.scale(15f));
+        }
+    }
 
     @After
     public void restoreLookAndFeel() throws Exception {
@@ -178,25 +196,6 @@ public class EmuStudioGuiTest {
         assertSplitPaneArrowsFit(vertical);
     }
 
-    private static void assertSplitPaneArrowsFit(JSplitPane splitPane) {
-        splitPane.setSize(200, 200);
-        splitPane.setDividerLocation(100);
-        splitPane.doLayout();
-        Container divider = ((FlatSplitPaneUI) splitPane.getUI()).getDivider();
-        divider.doLayout();
-
-        assertEquals(2, divider.getComponentCount());
-        for (Component component : divider.getComponents()) {
-            FlatArrowButton arrow = (FlatArrowButton) component;
-            assertEquals(15, arrow.getArrowWidth());
-            boolean horizontalSplit = splitPane.getOrientation() == JSplitPane.HORIZONTAL_SPLIT;
-            int availableThickness = horizontalSplit ? arrow.getWidth() : arrow.getHeight();
-            int availableLength = horizontalSplit ? arrow.getHeight() : arrow.getWidth();
-            assertTrue(availableThickness >= UIScale.scale(8f));
-            assertTrue(availableLength >= UIScale.scale(15f));
-        }
-    }
-
     @Test
     public void setThemeUpdatesCurrentThemeForVisibleWindows() {
         JFrame frame = new JFrame("theme");
@@ -297,9 +296,11 @@ public class EmuStudioGuiTest {
     @Test
     public void toolbarAndSearchControlsKeepTheirStateAcrossThemeChanges() throws Exception {
         EmuStudioGui gui = new EmuStudioGui();
-        JButton button = gui.toolbarTextButton(event -> {}, "/net/emustudio/application/gui/icons/find.png", "Follow link");
+        JButton button = gui.toolbarTextButton(event -> {
+        }, "/net/emustudio/application/gui/icons/find.png", "Follow link");
         button.setToolTipText("Follow the selected link");
-        JToggleButton toggle = gui.toolbarToggleButton(event -> {}, "/net/emustudio/application/gui/icons/record.png", "Record instructions");
+        JToggleButton toggle = gui.toolbarToggleButton(event -> {
+        }, "/net/emustudio/application/gui/icons/record.png", "Record instructions");
         toggle.setSelected(true);
         toggle.setEnabled(false);
         EmuStudioGui.toolbarIcon(toggle, "/net/emustudio/application/gui/icons/stop.png");

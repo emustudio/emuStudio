@@ -7,18 +7,23 @@ import net.emustudio.plugins.device.ay38910.Ay38910Chip;
 import net.emustudio.plugins.device.ay38910.AyPortWiring;
 import org.junit.Test;
 
-import java.awt.Graphics2D;
+import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class WaveformPanelTest {
+    private static void paint(WaveformPanel panel, BufferedImage image) {
+        Graphics2D graphics = image.createGraphics();
+        try {
+            panel.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+    }
+
     @Test
     public void paintingCompletesWhileAnotherThreadHoldsTheChipLock() throws Exception {
         try (Ay38910Chip chip = new Ay38910Chip(AudioSink.NULL, Ay38910Chip.DEFAULT_SAMPLE_RATE,
@@ -49,15 +54,6 @@ public class WaveformPanelTest {
                 workers.shutdownNow();
                 assertTrue("Both workers stopped", workers.awaitTermination(2, TimeUnit.SECONDS));
             }
-        }
-    }
-
-    private static void paint(WaveformPanel panel, BufferedImage image) {
-        Graphics2D graphics = image.createGraphics();
-        try {
-            panel.paint(graphics);
-        } finally {
-            graphics.dispose();
         }
     }
 }

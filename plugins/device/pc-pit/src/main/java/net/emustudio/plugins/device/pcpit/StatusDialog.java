@@ -7,7 +7,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
-import java.awt.Font;
+import java.awt.*;
 import java.util.Locale;
 
 final class StatusDialog extends DialogBase {
@@ -19,7 +19,8 @@ final class StatusDialog extends DialogBase {
     private final GUI gui;
     private final Pit8253 controller;
     private final Timer refreshTimer = new Timer(100, event -> refresh());
-    private final DefaultTableModel model = new DefaultTableModel(new String[]{"Channel", "Mode", "Counting", "Count"}, 0) {
+    private final DefaultTableModel model = new DefaultTableModel(
+            new Object[][]{{0}, {1}, {2}}, new String[]{"Channel", "Mode", "Counting", "Count"}) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -31,6 +32,12 @@ final class StatusDialog extends DialogBase {
         this.gui = gui;
         this.controller = controller;
         buildContent();
+    }
+
+    private static String formatCount(Pit8253.ChannelStatus status) {
+        String binary = Integer.toBinaryString(status.registerValue | 0x10000).substring(1)
+                .replaceAll("(.{4})(?=.)", "$1 ");
+        return String.format(Locale.ROOT, "Dec  %d\nHex  %04Xh\nBin  %s", status.count, status.registerValue, binary);
     }
 
     @Override
@@ -90,20 +97,11 @@ final class StatusDialog extends DialogBase {
 
     private void refresh() {
         var channels = controller.snapshot();
-        model.setRowCount(channels.size());
         for (int channel = 0; channel < channels.size(); channel++) {
             var status = channels.get(channel);
-            model.setValueAt(channel, channel, 0);
             model.setValueAt(MODES[status.mode], channel, 1);
             model.setValueAt(status.bcd ? "BCD" : "Binary", channel, 2);
             model.setValueAt(formatCount(status), channel, 3);
         }
-    }
-
-    private static String formatCount(Pit8253.ChannelStatus status) {
-        String bits = Integer.toBinaryString(status.registerValue | 0x10000);
-        String binary = bits.substring(1, 5) + " " + bits.substring(5, 9) + " "
-                + bits.substring(9, 13) + " " + bits.substring(13, 17);
-        return String.format(Locale.ROOT, "Dec  %d\nHex  %04Xh\nBin  %s", status.count, status.registerValue, binary);
     }
 }

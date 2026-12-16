@@ -9,19 +9,12 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage;
 
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
+import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
-import static net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl.DEFAULT_ROM;
-import static net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl.IMAGE_SETTING;
-import static net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl.ROM_SETTING;
+import static net.emustudio.plugins.device.zxspectrum.beta128.DeviceImpl.*;
 
 final class SettingsDialog extends DialogBase {
     private final GUI gui;

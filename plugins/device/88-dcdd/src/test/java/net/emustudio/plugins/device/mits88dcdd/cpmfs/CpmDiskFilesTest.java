@@ -6,10 +6,6 @@ import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
-import net.emustudio.plugins.device.cpmfs.Position;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.FileEntry;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
@@ -40,12 +36,52 @@ public class CpmDiskFilesTest {
     private static final String CPM_2 = "cpm2-simh";
     private static final String CPM_3 = "cpm3-simh";
 
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
     private final DriveCollection drives = new DriveCollection(createNiceMock(Context8080.class),
             new DiskSettings(PluginSettings.UNAVAILABLE), createNiceMock(Dialogs.class));
     private final CpmDiskFiles files = new CpmDiskFiles(drives, stoppedMachine(false));
 
-    @After public void closeDrives() {
+    private static void assertRejected(String message, Supplier<CompletableFuture<Void>> operation) {
+        CompletionException failure = assertThrows(CompletionException.class, () -> operation.get().join());
+        assertEquals(message, CpmDiskFiles.errorMessage(failure));
+    }
+
+    private static void seedFileInUserArea(Path image, String name, byte[] program, int user, int extents) throws IOException {
+        CpmFormat format = format(CPM_2);
+        try (DriveIO disk = new DriveIO(image, format, READ, WRITE)) {
+            CpmFileSystem filesystem = new CpmFileSystem(disk);
+            filesystem.writeFileBytes(name, program);
+            Position directory = format.blockToPosition(0);
+            ByteBuffer record = disk.readRecord(directory);
+            for (int i = 0; i < extents; i++) record.put(i * 32, (byte) user);
+            disk.writeRecord(directory, record);
+        }
+    }
+
+    private static CpmFormat format(String id) {
+        return CpmFormat.load(CpmFormat.defaultPath()).stream()
+                .filter(format -> format.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    private static MachineControl stoppedMachine(boolean timedRunning) {
+        MachineControl machine = mock(MachineControl.class);
+        expect(machine.isTimedRunning()).andReturn(timedRunning).anyTimes();
+        expect(machine.runWhilePaused(anyObject())).andAnswer(() -> {
+            Runnable mutation = getCurrentArgument(0);
+            try {
+                mutation.run();
+                return CompletableFuture.completedFuture(null);
+            } catch (RuntimeException failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        }).anyTimes();
+        replay(machine);
+        return machine;
+    }
+
+    @After
+    public void closeDrives() {
         drives.destroy();
     }
 
@@ -231,11 +267,6 @@ public class CpmDiskFilesTest {
         assertTrue(files.list(mounted).isEmpty());
     }
 
-    private static void assertRejected(String message, Supplier<CompletableFuture<Void>> operation) {
-        CompletionException failure = assertThrows(CompletionException.class, () -> operation.get().join());
-        assertEquals(message, CpmDiskFiles.errorMessage(failure));
-    }
-
     private MountedImage mount(int drive, Path image, String format, boolean readOnly) throws IOException {
         drives.get(drive).mount(image, format, readOnly);
         return files.mounted(drive);
@@ -245,38 +276,5 @@ public class CpmDiskFilesTest {
         Path image = temporary.getRoot().toPath().resolve(name);
         DriveIO.format(image, format(profile));
         return image;
-    }
-
-    private static void seedFileInUserArea(Path image, String name, byte[] program, int user, int extents) throws IOException {
-        CpmFormat format = format(CPM_2);
-        try (DriveIO disk = new DriveIO(image, format, READ, WRITE)) {
-            CpmFileSystem filesystem = new CpmFileSystem(disk);
-            filesystem.writeFileBytes(name, program);
-            Position directory = format.blockToPosition(0);
-            ByteBuffer record = disk.readRecord(directory);
-            for (int i = 0; i < extents; i++) record.put(i * 32, (byte) user);
-            disk.writeRecord(directory, record);
-        }
-    }
-
-    private static CpmFormat format(String id) {
-        return CpmFormat.load(CpmFormat.defaultPath()).stream()
-                .filter(format -> format.id.equals(id)).findFirst().orElseThrow();
-    }
-
-    private static MachineControl stoppedMachine(boolean timedRunning) {
-        MachineControl machine = mock(MachineControl.class);
-        expect(machine.isTimedRunning()).andReturn(timedRunning).anyTimes();
-        expect(machine.runWhilePaused(anyObject())).andAnswer(() -> {
-            Runnable mutation = getCurrentArgument(0);
-            try {
-                mutation.run();
-                return CompletableFuture.completedFuture(null);
-            } catch (RuntimeException failure) {
-                return CompletableFuture.failedFuture(failure);
-            }
-        }).anyTimes();
-        replay(machine);
-        return machine;
     }
 }

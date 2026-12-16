@@ -204,7 +204,9 @@ final class HdskGui extends DialogBase {
         if (visible) {
             loadDrive();
             refreshTimer.start();
-        } else { refreshTimer.stop(); }
+        } else {
+            refreshTimer.stop();
+        }
         super.setVisible(visible);
     }
 

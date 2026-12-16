@@ -17,12 +17,8 @@ import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.*;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -106,6 +102,59 @@ final class PluginLibraryPanel extends JPanel {
         body.add(scroll, BorderLayout.CENTER);
         body.add(empty, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
+    }
+
+    private static boolean matches(PluginCatalog.Entry entry, String term) {
+        PluginDescriptor descriptor = entry.descriptor().orElseThrow();
+        String searchable = String.join(" ", entry.filename(), descriptor.title(), descriptor.description(),
+                        PluginCatalog.typeLabel(entry.type()), descriptor.category().label(), String.join(" ", descriptor.tags()))
+                .toLowerCase(Locale.ROOT);
+        for (String word : term.split("\\s+")) {
+            if (!searchable.contains(word)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Item itemAt(TreePath path) {
+        if (path == null) {
+            return null;
+        }
+        Object value = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
+        return value instanceof Item ? (Item) value : null;
+    }
+
+    private static Transferable transferable(PluginCatalog.Entry entry) {
+        return new Transferable() {
+            @Override
+            public DataFlavor[] getTransferDataFlavors() {
+                return new DataFlavor[]{PLUGIN};
+            }
+
+            @Override
+            public boolean isDataFlavorSupported(DataFlavor flavor) {
+                return PLUGIN.equals(flavor);
+            }
+
+            @Override
+            public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
+                if (!isDataFlavorSupported(flavor)) {
+                    throw new UnsupportedFlavorException(flavor);
+                }
+                return entry;
+            }
+        };
+    }
+
+    static JLabel heading(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() + 2));
+        return label;
+    }
+
+    private static String html(String content) {
+        return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     void setPlugins(List<PluginCatalog.Entry> plugins) {
@@ -194,59 +243,6 @@ final class PluginLibraryPanel extends JPanel {
         empty.setText(entries.isEmpty() ? "No selectable plugins installed." : "No plugins match the search.");
     }
 
-    private static boolean matches(PluginCatalog.Entry entry, String term) {
-        PluginDescriptor descriptor = entry.descriptor().orElseThrow();
-        String searchable = String.join(" ", entry.filename(), descriptor.title(), descriptor.description(),
-                PluginCatalog.typeLabel(entry.type()), descriptor.category().label(), String.join(" ", descriptor.tags()))
-                .toLowerCase(Locale.ROOT);
-        for (String word : term.split("\\s+")) {
-            if (!searchable.contains(word)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static Item itemAt(TreePath path) {
-        if (path == null) {
-            return null;
-        }
-        Object value = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
-        return value instanceof Item ? (Item) value : null;
-    }
-
-    private static Transferable transferable(PluginCatalog.Entry entry) {
-        return new Transferable() {
-            @Override
-            public DataFlavor[] getTransferDataFlavors() {
-                return new DataFlavor[]{PLUGIN};
-            }
-
-            @Override
-            public boolean isDataFlavorSupported(DataFlavor flavor) {
-                return PLUGIN.equals(flavor);
-            }
-
-            @Override
-            public Object getTransferData(DataFlavor flavor) throws UnsupportedFlavorException {
-                if (!isDataFlavorSupported(flavor)) {
-                    throw new UnsupportedFlavorException(flavor);
-                }
-                return entry;
-            }
-        };
-    }
-
-    static JLabel heading(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() + 2));
-        return label;
-    }
-
-    private static String html(String content) {
-        return content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
-    }
-
     private static final class Item {
         final PluginCatalog.Entry entry;
         final ContextResolver.Result check;
@@ -271,7 +267,7 @@ final class PluginLibraryPanel extends JPanel {
     private static final class LibraryRenderer extends DefaultTreeCellRenderer {
         @Override
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded,
-                                                       boolean leaf, int row, boolean focus) {
+                                                      boolean leaf, int row, boolean focus) {
             super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
             Object item = ((DefaultMutableTreeNode) value).getUserObject();
             if (item instanceof Item) {

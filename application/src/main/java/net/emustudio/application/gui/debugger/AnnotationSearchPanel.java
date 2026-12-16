@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
-import static net.emustudio.application.gui.debugger.DebuggerWidgets.*;
+import static net.emustudio.application.gui.debugger.DebuggerWidgets.logFailure;
 
 /**
  * Annotation search field with a popup result list, plus the annotation toolbar actions.
@@ -59,7 +59,8 @@ final class AnnotationSearchPanel {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.addListSelectionListener(event -> updateState());
         list.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent event) {
+            @Override
+            public void mouseClicked(MouseEvent event) {
                 int row = list.locationToIndex(event.getPoint());
                 if (SwingUtilities.isLeftMouseButton(event) && row >= 0
                         && list.getCellBounds(row, row).contains(event.getPoint()))
@@ -79,7 +80,8 @@ final class AnnotationSearchPanel {
             if (filter.isShowing() && filter.hasFocus()) showResults();
         }, filter);
         filter.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent event) {
+            @Override
+            public void mouseClicked(MouseEvent event) {
                 if (!closed && SwingUtilities.isLeftMouseButton(event) && filter.isShowing()) showResults();
             }
         });
@@ -141,7 +143,11 @@ final class AnnotationSearchPanel {
 
     private void run(Operation operation) {
         if (closed) return;
-        try { operation.run(); } catch (Exception failure) { logFailure(LOGGER, failure); }
+        try {
+            operation.run();
+        } catch (Exception failure) {
+            logFailure(LOGGER, failure);
+        }
     }
 
     void updateState() {
@@ -165,7 +171,9 @@ final class AnnotationSearchPanel {
         filter.setComponentPopupMenu(null);
     }
 
-    /** Re-reads user annotations, keeping the previewed row. */
+    /**
+     * Re-reads user annotations, keeping the previewed row.
+     */
     void refresh() {
         List<MemoryAnnotations.Entry> all = AnnotationEditor.userAnnotations(session.annotationEngine.all());
         MemoryAnnotations.Entry previewed = list.getSelectedValue();
@@ -174,7 +182,8 @@ final class AnnotationSearchPanel {
                 .filter(entry -> entry.text.toLowerCase(Locale.ROOT).contains(needle))
                 .collect(Collectors.toList());
         EmuStudioGui.updateRows(rows, entries);
-        if (previewed != null) list.setSelectedIndex(EmuStudioGui.rowOf(rows, entry -> entry.entryId == previewed.entryId));
+        if (previewed != null)
+            list.setSelectedIndex(EmuStudioGui.rowOf(rows, entry -> entry.entryId == previewed.entryId));
         updateState();
         empty.setText(all.isEmpty()
                 ? "<html>No annotations yet.<br>Select an address and create an annotation.</html>"

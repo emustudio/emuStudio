@@ -16,7 +16,8 @@ import javax.swing.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class CpuImpl extends AbstractCPU implements Debugging {
-    private static final Context8086.Bus OPEN_BUS = new Context8086.Bus() {};
+    private static final Context8086.Bus OPEN_BUS = new Context8086.Bus() {
+    };
     private final Context context = new Context();
     private final AccurateFrequencyRunner clock = new AccurateFrequencyRunner();
     private final FrequencyCalculator frequency = new FrequencyCalculator();
@@ -109,7 +110,9 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     }
 
     @Override
-    protected RunState stepInternal() { return cycle(false); }
+    protected RunState stepInternal() {
+        return cycle(false);
+    }
 
     private RunState cycle(boolean running) {
         if (processor.stopped()) return RunState.STATE_STOPPED_NORMAL;
@@ -162,15 +165,49 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         return snapshot;
     }
 
-    @Override protected void destroyInternal() { context.removePassedCyclesListener(frequency); }
-    @Override protected AbstractCPUContext cpuContext() { return context; }
-    @Override public JPanel getStatusPanel() { return statusPanel; }
-    @Override public int getAddressSpaceSize() { return EmulatorEngine.ADDRESS_MASK + 1; }
-    @Override public Decoder getDecoder() { return decoder; }
-    EmulatorEngine getEngine() { return processor; }
-    @Override public Expression compile(String source) { return debugger.compile(source); }
-    @Override public String getExpressionsHelp() { return debugger.getExpressionsHelp(); }
-    @Override public AutoCloseable observe(Observer observer, Capture capture) { return debugger.observe(observer, capture); }
+    @Override
+    protected void destroyInternal() {
+        context.removePassedCyclesListener(frequency);
+    }
+
+    @Override
+    protected AbstractCPUContext cpuContext() {
+        return context;
+    }
+
+    @Override
+    public JPanel getStatusPanel() {
+        return statusPanel;
+    }
+
+    @Override
+    public int getAddressSpaceSize() {
+        return EmulatorEngine.ADDRESS_MASK + 1;
+    }
+
+    @Override
+    public Decoder getDecoder() {
+        return decoder;
+    }
+
+    EmulatorEngine getEngine() {
+        return processor;
+    }
+
+    @Override
+    public Expression compile(String source) {
+        return debugger.compile(source);
+    }
+
+    @Override
+    public String getExpressionsHelp() {
+        return debugger.getExpressionsHelp();
+    }
+
+    @Override
+    public AutoCloseable observe(Observer observer, Capture capture) {
+        return debugger.observe(observer, capture);
+    }
 
     private final class Context extends AbstractCPUContext implements Context8086 {
         @Override
@@ -178,14 +215,38 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
             return "Intel 8086/8088 CPU";
         }
 
-        @Override public void signalNonMaskableInterrupt() { processor.requestNonMaskableInterrupt(); }
+        @Override
+        public void signalNonMaskableInterrupt() {
+            processor.requestNonMaskableInterrupt();
+        }
 
-        @Override public int getInstructionLocation() { return processor == null ? -1 : processor.address(); }
-        @Override public int getCPUFrequency() { return frequencyKhz; }
-        @Override public float getCpuFrequencyKhz() { return frequency.sample(); }
-        @Override public boolean isPassedCyclesSupported() { return true; }
-        @Override public boolean isInterruptSupported() { return true; }
-        @Override public void signalInterrupt(byte[] data) {
+        @Override
+        public int getInstructionLocation() {
+            return processor == null ? -1 : processor.address();
+        }
+
+        @Override
+        public int getCPUFrequency() {
+            return frequencyKhz;
+        }
+
+        @Override
+        public float getCpuFrequencyKhz() {
+            return frequency.sample();
+        }
+
+        @Override
+        public boolean isPassedCyclesSupported() {
+            return true;
+        }
+
+        @Override
+        public boolean isInterruptSupported() {
+            return true;
+        }
+
+        @Override
+        public void signalInterrupt(byte[] data) {
             if (data.length == 1) interruptVector.set(data[0] & 0xff);
         }
     }

@@ -3,14 +3,14 @@
 package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.application.gui.LogCapture;
+import net.emustudio.emulib.application.AmbiguousContextException;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.AmbiguousContextException;
-import net.emustudio.emulib.application.ContextNotFoundException;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -18,9 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 public class ContextPoolImplTest {
     private static final int emuStudioId = 555;
@@ -33,6 +31,28 @@ public class ContextPoolImplTest {
     private DeviceContext<Short, Short> shortDeviceContextMock;
     private DeviceContext<Short, Short> shortDeviceContextMockAnother;
     private ContextPoolImpl contextPool;
+
+    private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {
+        return new AbstractCompilerContext<>() {
+            @Override
+            public Class<C> getPayloadClass() {
+                return payloadClass;
+            }
+
+            @Override
+            public String getName() {
+                return payloadClass.getSimpleName() + " program";
+            }
+        };
+    }
+
+    private static <T> T niceMock(Class<T> type) {
+        return mock(type);
+    }
+
+    private static PluginConnections connectedComputer(boolean connected) {
+        return (pluginID, toPluginID) -> pluginID != toPluginID && connected;
+    }
 
     @SuppressWarnings("unchecked")
     @Before
@@ -197,20 +217,6 @@ public class ContextPoolImplTest {
         assertThrows(IllegalArgumentException.class, () -> contexts.get(provider, CPUContext.class, ""));
     }
 
-    private static <C> CompilerContext<C> compilerOutput(Class<C> payloadClass) {
-        return new AbstractCompilerContext<>() {
-            @Override
-            public Class<C> getPayloadClass() {
-                return payloadClass;
-            }
-
-            @Override
-            public String getName() {
-                return payloadClass.getSimpleName() + " program";
-            }
-        };
-    }
-
     @Test
     public void getPrefersConnectedMemoryToTheRequestersRegistration() throws Exception {
         long backingMemoryId = 21L;
@@ -314,6 +320,9 @@ public class ContextPoolImplTest {
         assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, MemoryContext.class));
     }
 
+
+    //
+
     @Test
     public void testRegisterGetUnregisterCompiler() throws Exception {
         contextPool.register(0, compilerContextMock, OtherContext.class);
@@ -331,9 +340,6 @@ public class ContextPoolImplTest {
         assertThrows(ContextNotFoundException.class, () -> contextPool.get(1, DeviceContext.class));
     }
 
-
-    //
-
     @Test
     public void testUnregisterNotOwnerCPU() throws Exception {
         contextPool.register(0, cpuContextMock, CPUContext.class);
@@ -346,6 +352,8 @@ public class ContextPoolImplTest {
         assertFalse(contextPool.unregister(1, MemoryContext.class));
     }
 
+    //
+
     @Test
     public void testUnregisterNotOwnerCompiler() throws Exception {
         contextPool.register(0, compilerContextMock, OtherContext.class);
@@ -357,8 +365,6 @@ public class ContextPoolImplTest {
         contextPool.register(0, shortDeviceContextMock, DeviceContext.class);
         assertFalse(contextPool.unregister(1, DeviceContext.class));
     }
-
-    //
 
     @Test
     public void rejectsCompilerLookupFromAnUnconnectedPlugin() {
@@ -376,6 +382,8 @@ public class ContextPoolImplTest {
         assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, CPUContext.class));
     }
 
+    //
+
     @Test
     public void rejectsMemoryLookupFromAnUnconnectedPlugin() {
         contextPool.setComputer(connectedComputer(false));
@@ -392,8 +400,6 @@ public class ContextPoolImplTest {
         assertThrows(ContextNotFoundException.class, () -> contextPool.get(2, DeviceContext.class));
     }
 
-    //
-
     @Test(expected = ContextNotFoundException.class)
     public void testCannotGetUnregisteredCPU() throws ContextNotFoundException {
         contextPool.get(0, CPUContext.class);
@@ -403,6 +409,8 @@ public class ContextPoolImplTest {
     public void testCannotGetUnregisteredCompiler() throws ContextNotFoundException {
         contextPool.get(0, OtherContext.class);
     }
+
+    //
 
     @SuppressWarnings("unchecked")
     @Test(expected = ContextNotFoundException.class)
@@ -415,8 +423,6 @@ public class ContextPoolImplTest {
     public void testCannotGetUnregisteredDevice() throws ContextNotFoundException {
         contextPool.get(0, DeviceContext.class);
     }
-
-    //
 
     @Test
     public void testRejectsUnregisteredSubinterface() throws Exception {
@@ -444,10 +450,6 @@ public class ContextPoolImplTest {
         assertTrue(contextPool.unregister(0, FirstContext.class));
         assertEquals(2, contextPool.get(emuStudioId, SecondContext.class).value());
     }
-
-    interface FirstContext extends Context { int value(); }
-
-    interface SecondContext extends Context { int value(); }
 
     @Test(expected = ContextNotFoundException.class)
     public void testCannotGetGeneralInterfaceWhenNotRegisteredCPU() throws Exception {
@@ -580,12 +582,12 @@ public class ContextPoolImplTest {
     }
 
 
-    private static <T> T niceMock(Class<T> type) {
-        return mock(type);
+    interface FirstContext extends Context {
+        int value();
     }
 
-    private static PluginConnections connectedComputer(boolean connected) {
-        return (pluginID, toPluginID) -> pluginID != toPluginID && connected;
+    interface SecondContext extends Context {
+        int value();
     }
 
     interface TestOtherContext extends OtherContext {
@@ -617,6 +619,9 @@ public class ContextPoolImplTest {
     }
 
     static class ContextClass implements Context {
-        @Override public String getName() { return "Test context"; }
+        @Override
+        public String getName() {
+            return "Test context";
+        }
     }
 }

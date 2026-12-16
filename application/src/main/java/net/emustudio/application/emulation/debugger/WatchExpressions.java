@@ -5,14 +5,11 @@ package net.emustudio.application.emulation.debugger;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ValueView;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
-/** Session-confined evaluation with immutable snapshots for readers on other threads. */
+/**
+ * Session-confined evaluation with immutable snapshots for readers on other threads.
+ */
 final class WatchExpressions {
     private final Debugging debug;
     private final Map<String, Debugging.Expression> expressions = new HashMap<>();
@@ -23,8 +20,13 @@ final class WatchExpressions {
         this.debug = debug;
     }
 
-    Map<String, ValueView> values() { return values; }
-    Map<String, String> errors() { return errors; }
+    Map<String, ValueView> values() {
+        return values;
+    }
+
+    Map<String, String> errors() {
+        return errors;
+    }
 
     void refresh(Collection<String> watches) {
         Map<String, ValueView> currentValues = new LinkedHashMap<>();

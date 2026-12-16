@@ -3,11 +3,11 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import org.junit.Test;
 
@@ -20,6 +20,42 @@ import java.util.OptionalInt;
 import static org.junit.Assert.*;
 
 public class RuntimeFlowTest {
+    private static ByteMemoryStub memory(int... bytes) {
+        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
+        memory.setMemory(new byte[65536]);
+        for (int i = 0; i < bytes.length; i++) memory.write(i, (byte) bytes[i]);
+        return memory;
+    }
+
+    private static void requestIm0Interrupt(EmulatorEngine engine) throws Exception {
+        engine.interruptMode = 0;
+        engine.IFF[0] = true;
+        Field runState = EmulatorEngine.class.getDeclaredField("currentRunState");
+        runState.setAccessible(true);
+        runState.set(engine, net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING);
+        engine.requestMaskableInterrupt(new byte[]{(byte) 0xff});
+    }
+
+    private static void observe(EmulatorEngine engine, List<DecodedInstruction> instructions,
+                                List<Integer> destinations) {
+        engine.debugger.observe(new Debugging.Observer() {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
+                assertTrue(completed);
+                assertTrue(capture.isEmpty());
+                instructions.add(instruction.orElseThrow());
+                destinations.add(nextAddress.orElseThrow());
+                return false;
+            }
+        }, Debugging.Capture.INSTRUCTION);
+    }
+
     @Test
     public void im0ObserverCanStopAfterFirstInstructionAndResumeWithoutDuplicateCapture() throws Exception {
         ByteMemoryStub memory = memory(0x3c, 0x00);
@@ -28,9 +64,14 @@ public class RuntimeFlowTest {
         List<Integer> addresses = new ArrayList<>();
         List<Integer> destinations = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return false; }
-            @Override public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                                OptionalInt nextAddress, Optional<StepView> capture) {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
                 assertTrue(completed);
                 assertTrue(capture.isEmpty());
                 addresses.add(instruction.orElseThrow().address());
@@ -62,15 +103,18 @@ public class RuntimeFlowTest {
         List<Integer> destinations = new ArrayList<>();
         boolean[] refused = {false};
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() {
+            @Override
+            public boolean beforeStep() {
                 if (engine.PC == 1 && !refused[0]) {
                     refused[0] = true;
                     return true;
                 }
                 return false;
             }
-            @Override public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                                OptionalInt nextAddress, Optional<StepView> capture) {
+
+            @Override
+            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
                 assertTrue(completed);
                 assertTrue(capture.isEmpty());
                 addresses.add(instruction.orElseThrow().address());
@@ -128,9 +172,14 @@ public class RuntimeFlowTest {
         List<Optional<DecodedInstruction>> instructions = new ArrayList<>();
         List<OptionalInt> destinations = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return false; }
-            @Override public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                                OptionalInt nextAddress, Optional<StepView> capture) {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
                 assertTrue(completed);
                 assertTrue(capture.isEmpty());
                 instructions.add(instruction);
@@ -231,7 +280,9 @@ public class RuntimeFlowTest {
     public void lightObservationKeepsExecutionMemoryAndSkipsFullPresentation() throws Exception {
         ByteMemoryStub memory = memory(0);
         EmulatorEngine engine = new EmulatorEngine(memory, new ContextZ80Impl());
-        engine.debugger.register("BROKEN", () -> { throw new AssertionError("Full presentation requested"); });
+        engine.debugger.register("BROKEN", () -> {
+            throw new AssertionError("Full presentation requested");
+        });
         List<DecodedInstruction> instructions = new ArrayList<>();
         List<Integer> destinations = new ArrayList<>();
         observe(engine, instructions, destinations);
@@ -284,8 +335,13 @@ public class RuntimeFlowTest {
         byte[][] cells = {{0, 0x34, 0}, {(byte) 0xcd, 0, 0x12}};
         int[] wiring = {1, 0, 1};
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN) {
-            @Override public Byte read(int address) { return cells[wiring[address]][address]; }
-            @Override public Byte[] read(int address, int count) {
+            @Override
+            public Byte read(int address) {
+                return cells[wiring[address]][address];
+            }
+
+            @Override
+            public Byte[] read(int address, int count) {
                 Byte[] values = new Byte[count];
                 for (int i = 0; i < count; i++) values[i] = read(address + i);
                 return values;
@@ -303,36 +359,5 @@ public class RuntimeFlowTest {
         assertEquals("CD 78 12", after.encoding());
         assertEquals(3, before.length());
         assertEquals(3, after.length());
-    }
-
-    private static ByteMemoryStub memory(int... bytes) {
-        ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
-        memory.setMemory(new byte[65536]);
-        for (int i = 0; i < bytes.length; i++) memory.write(i, (byte) bytes[i]);
-        return memory;
-    }
-
-    private static void requestIm0Interrupt(EmulatorEngine engine) throws Exception {
-        engine.interruptMode = 0;
-        engine.IFF[0] = true;
-        Field runState = EmulatorEngine.class.getDeclaredField("currentRunState");
-        runState.setAccessible(true);
-        runState.set(engine, net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING);
-        engine.requestMaskableInterrupt(new byte[]{(byte) 0xff});
-    }
-
-    private static void observe(EmulatorEngine engine, List<DecodedInstruction> instructions,
-                                List<Integer> destinations) {
-        engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return false; }
-            @Override public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                                OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertTrue(capture.isEmpty());
-                instructions.add(instruction.orElseThrow());
-                destinations.add(nextAddress.orElseThrow());
-                return false;
-            }
-        }, Debugging.Capture.INSTRUCTION);
     }
 }

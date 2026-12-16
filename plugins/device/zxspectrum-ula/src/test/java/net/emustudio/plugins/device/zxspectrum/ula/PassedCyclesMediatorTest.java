@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula;
 
-import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
+import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.gui.DisplayCanvas;
 import org.junit.Test;
 
@@ -229,6 +229,13 @@ public class PassedCyclesMediatorTest {
             super(newMockBus());
         }
 
+        private static ZxSpectrumBus newMockBus() {
+            ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
+            expect(bus.getProfile()).andStubReturn(PROFILE);
+            replay(bus);
+            return bus;
+        }
+
         @Override
         public void onNextFrame() {
             framesStarted++;
@@ -242,13 +249,6 @@ public class PassedCyclesMediatorTest {
         @Override
         public void passedCycles(long cycles) {
             audioCycles += cycles;
-        }
-
-        private static ZxSpectrumBus newMockBus() {
-            ZxSpectrumBus bus = createNiceMock(ZxSpectrumBus.class);
-            expect(bus.getProfile()).andStubReturn(PROFILE);
-            replay(bus);
-            return bus;
         }
     }
 }

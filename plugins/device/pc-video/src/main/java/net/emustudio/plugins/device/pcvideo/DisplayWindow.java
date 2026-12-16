@@ -4,15 +4,10 @@ package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 
 import javax.swing.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
+import java.awt.event.*;
 
 final class DisplayWindow extends DialogBase {
     private static final Icon KEYBOARD_ICON = GUI.loadIcon("keyboard.png", DisplayWindow.class);
@@ -23,12 +18,12 @@ final class DisplayWindow extends DialogBase {
     private final JPanel screen;
     private final XtKeyboardPanel keyboardPanel;
 
-    DisplayWindow(JFrame parent, VideoContext video, XtKeyboardContext keyboard, GUI gui) {
+    DisplayWindow(JFrame parent, PcVideo video, XtKeyboardContext keyboard, GUI gui) {
         super(parent, video.isMonochrome() ? "IBM MDA display" : "IBM CGA display", false);
         this.gui = gui;
         this.keyboard = keyboard;
         setDefaultCloseOperation(HIDE_ON_CLOSE);
-        screen = new MonitorPanel(video);
+        screen = new MonitorPanel(video.isMonochrome(), video::image);
         screen.getAccessibleContext().setAccessibleName(getTitle());
         screen.setFocusable(true);
         screen.setFocusTraversalKeysEnabled(false);
@@ -117,10 +112,11 @@ final class DisplayWindow extends DialogBase {
 
     private void stopDisplay() {
         refresh.stop();
-        if (keyboard != null) releaseKeys();
+        releaseKeys();
     }
 
     private void releaseKeys() {
+        if (keyboard == null) return;
         keyboard.releaseKeys();
         keyboardPanel.clearModifiers();
     }

@@ -12,8 +12,8 @@ import net.emustudio.application.gui.schema.elements.Element;
 import org.junit.Test;
 
 import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.util.Collections;
 
 import static org.junit.Assert.*;

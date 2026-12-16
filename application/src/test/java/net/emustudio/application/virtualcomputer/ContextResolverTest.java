@@ -21,6 +21,24 @@ public class ContextResolverTest {
     private static final String MEMORY = "net.emustudio.emulib.plugin.memory.MemoryContext";
     private static final String DEVICE = "net.emustudio.emulib.plugin.device.DeviceContext";
 
+    private static ContextResolver.Node node(String title, String... declarations) throws IOException {
+        return new ContextResolver.Node(title, title, Optional.of(parse(String.join("\n", declarations))));
+    }
+
+    private static PluginContext requirement(String name, String port, String types) throws IOException {
+        return parse(entry("requires", name, port) + "\n" + types).requires().orElseThrow().get(0);
+    }
+
+    private static String entry(String list, String name, String port) {
+        return "[[" + list + "]]\ninterface = \"" + name + "\""
+                + (port == null ? "" : "\nport = \"" + port + "\"");
+    }
+
+    private static PluginDescriptor parse(String fields) throws IOException {
+        return PluginDescriptor.parse(new StringReader(
+                "pluginClass = \"example.Plugin\"\ntype = \"device\"\ntitle = \"Test\"\n" + fields));
+    }
+
     @Test
     public void namedLookupUsesTheConfiguredProviderPortAndDirection() throws Exception {
         var bound = node("bound", entry("provides", CPU8080, "api"));
@@ -172,23 +190,5 @@ public class ContextResolverTest {
         var resolver = new ContextResolver(List.of(provider), (from, to) -> true);
         assertEquals(MISMATCH, resolver.lookup("consumer", lookup).status);
         assertTrue(resolver.lookup("consumer", lookup).reason.contains("write type"));
-    }
-
-    private static ContextResolver.Node node(String title, String... declarations) throws IOException {
-        return new ContextResolver.Node(title, title, Optional.of(parse(String.join("\n", declarations))));
-    }
-
-    private static PluginContext requirement(String name, String port, String types) throws IOException {
-        return parse(entry("requires", name, port) + "\n" + types).requires().orElseThrow().get(0);
-    }
-
-    private static String entry(String list, String name, String port) {
-        return "[[" + list + "]]\ninterface = \"" + name + "\""
-                + (port == null ? "" : "\nport = \"" + port + "\"");
-    }
-
-    private static PluginDescriptor parse(String fields) throws IOException {
-        return PluginDescriptor.parse(new StringReader(
-                "pluginClass = \"example.Plugin\"\ntype = \"device\"\ntitle = \"Test\"\n" + fields));
     }
 }

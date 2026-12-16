@@ -16,22 +16,48 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class OptimizedFlowTest {
-    @Test public void oneBatchIncludesMixedInstructionsAndBothLoopOutcomes() {
-        compare("++[>+<-]>", run -> {}, true);
-        compare("+>[<+>-]<[>+<-]", run -> {}, true);
+    private static void compare(String code, Consumer<Run> prepare, boolean expectBatch) {
+        Run exact = new Run(code, false, Debugging.Capture.INSTRUCTION);
+        Run batched = new Run(code, true, Debugging.Capture.INSTRUCTION);
+        prepare.accept(exact);
+        prepare.accept(batched);
+        CPU.RunState exactState = exact.finish(false);
+        CPU.RunState batchedState = batched.finish(true);
+        String label = code + " at " + exact.engine.IP;
+        assertEquals(label, exactState, batchedState);
+        assertArrayEquals(label, exact.memory.getRawMemory()[0], batched.memory.getRawMemory()[0]);
+        assertEquals(label, exact.engine.IP, batched.engine.IP);
+        assertEquals(label, exact.engine.P, batched.engine.P);
+        assertEquals(label, exact.engine.getLoopLevel(), batched.engine.getLoopLevel());
+        assertEquals(label, exact.output, batched.output);
+        assertEquals(label, exact.trace.instructions, batched.trace.instructions);
+        assertEquals(label, exact.trace.edges, batched.trace.edges);
+        assertEquals(label, exact.trace.last, batched.trace.last);
+        if (expectBatch) assertTrue("Expected optimized execution: " + label, batched.trace.blocks > 0);
     }
 
-    @Test public void batchesStopBeforeDeviceEffectsAndKeepTheirFlow() {
+    @Test
+    public void oneBatchIncludesMixedInstructionsAndBothLoopOutcomes() {
+        compare("++[>+<-]>", run -> {
+        }, true);
+        compare("+>[<+>-]<[>+<-]", run -> {
+        }, true);
+    }
+
+    @Test
+    public void batchesStopBeforeDeviceEffectsAndKeepTheirFlow() {
         Run run = new Run("+>+<-.>.", true, Debugging.Capture.INSTRUCTION);
         run.engine.step(true);
         assertEquals(5, run.engine.IP);
         assertTrue(run.output.isEmpty());
         run.engine.step(true);
         assertEquals(List.of((byte) 0), run.output);
-        compare("+>+<-.>.", ignored -> {}, true);
+        compare("+>+<-.>.", ignored -> {
+        }, true);
     }
 
-    @Test public void infiniteLoopsReturnAtBoundedGuestBoundaries() {
+    @Test
+    public void infiniteLoopsReturnAtBoundedGuestBoundaries() {
         Run run = new Run("[><]", true, Debugging.Capture.INSTRUCTION);
         run.memory.write(run.engine.P, (byte) 1);
         run.engine.step(true);
@@ -40,7 +66,8 @@ public class OptimizedFlowTest {
         assertEquals(Set.of("0:1", "1:2", "2:3", "3:0"), run.trace.edges);
     }
 
-    @Test public void newObserverReceivesCompleteFactsAfterPreviouslyCompressedBatches() throws Exception {
+    @Test
+    public void newObserverReceivesCompleteFactsAfterPreviouslyCompressedBatches() throws Exception {
         Run run = new Run("[><]", true, Debugging.Capture.INSTRUCTION);
         run.memory.write(run.engine.P, (byte) 1);
         run.engine.step(true);
@@ -58,7 +85,8 @@ public class OptimizedFlowTest {
                 .findFirst().orElseThrow().split(":")[1]));
     }
 
-    @Test public void resetRepublishesPreviouslyReportedGraphFacts() {
+    @Test
+    public void resetRepublishesPreviouslyReportedGraphFacts() {
         Run run = new Run("[><]", true, Debugging.Capture.INSTRUCTION);
         run.memory.write(run.engine.P, (byte) 1);
         run.engine.step(true);
@@ -72,7 +100,8 @@ public class OptimizedFlowTest {
         assertEquals(Set.of(0, 1, 2, 3), run.trace.instructions.keySet());
     }
 
-    @Test public void newObserverReceivesPreviouslyCompressedOptimizedPaths() throws Exception {
+    @Test
+    public void newObserverReceivesPreviouslyCompressedOptimizedPaths() throws Exception {
         Run run = new Run("+[-]", true, Debugging.Capture.INSTRUCTION);
         run.engine.step(true);
         run.observation.close();
@@ -87,7 +116,8 @@ public class OptimizedFlowTest {
         assertEquals(3, replacement.last);
     }
 
-    @Test public void recordingAndCodeChangesCannotLeaveCompressedFactsStale() throws Exception {
+    @Test
+    public void recordingAndCodeChangesCannotLeaveCompressedFactsStale() throws Exception {
         Run run = new Run("+[-]", true, Debugging.Capture.INSTRUCTION);
         run.engine.step(true);
         run.observation.close();
@@ -110,13 +140,15 @@ public class OptimizedFlowTest {
         assertEquals(1, run.trace.captures);
     }
 
-    @Test public void repeatsPreserveWrappingStateAndEveryInstructionEdge() {
+    @Test
+    public void repeatsPreserveWrappingStateAndEveryInstructionEdge() {
         compare("+++++>>>---<<<----", run -> run.memory.write(run.engine.P, (byte) 254), true);
     }
 
-    @Test public void copyAndClearPreserveZeroOneAndRepeatedLoopPaths() {
+    @Test
+    public void copyAndClearPreserveZeroOneAndRepeatedLoopPaths() {
         for (String code : List.of("[-]", "[->++>---<<]", "[>++>---<<-]")) {
-            for (int initial : new int[] {0, 1, 2, 127, 255}) {
+            for (int initial : new int[]{0, 1, 2, 127, 255}) {
                 compare(code, run -> {
                     run.memory.write(run.engine.P, (byte) initial);
                     run.memory.write(run.engine.P + 1, (byte) 253);
@@ -126,8 +158,9 @@ public class OptimizedFlowTest {
         }
     }
 
-    @Test public void scansPreserveZeroOneMultipleAndChunkedPaths() {
-        for (int count : new int[] {0, 1, 2, 300}) {
+    @Test
+    public void scansPreserveZeroOneMultipleAndChunkedPaths() {
+        for (int count : new int[]{0, 1, 2, 300}) {
             compare("[>]", run -> {
                 for (int i = 0; i < count; i++) run.memory.write(run.engine.P + i, (byte) 1);
             }, true);
@@ -138,11 +171,14 @@ public class OptimizedFlowTest {
         }
     }
 
-    @Test public void nestedLoopsPreserveSurroundingLoopStack() {
-        compare("++[>++[>+<-]<-]", run -> {}, true);
+    @Test
+    public void nestedLoopsPreserveSurroundingLoopStack() {
+        compare("++[>++[>+<-]<-]", run -> {
+        }, true);
     }
 
-    @Test public void unsafePointerPathsFallBackWithoutLosingCompletedPrefix() {
+    @Test
+    public void unsafePointerPathsFallBackWithoutLosingCompletedPrefix() {
         compare(">>>", run -> run.engine.P = 998, false);
         compare("[>]", run -> {
             run.engine.P = 998;
@@ -155,7 +191,8 @@ public class OptimizedFlowTest {
         }, false);
     }
 
-    @Test public void changedCodeAndCodeWritesNeverUseStaleBlocks() {
+    @Test
+    public void changedCodeAndCodeWritesNeverUseStaleBlocks() {
         compare("++++", run -> run.memory.write(1, (byte) 4), false);
         Run run = new Run("++++", true, Debugging.Capture.INSTRUCTION);
         run.engine.P = 0;
@@ -166,7 +203,8 @@ public class OptimizedFlowTest {
         assertTrue(run.trace.instructions.get(0).endsWith(":03"));
     }
 
-    @Test public void instructionFactsFollowChangedBytesWithoutReset() {
+    @Test
+    public void instructionFactsFollowChangedBytesWithoutReset() {
         Run run = new Run("++++", true, Debugging.Capture.INSTRUCTION);
         run.memory.write(0, (byte) 4);
         run.engine.step(true);
@@ -179,7 +217,8 @@ public class OptimizedFlowTest {
         assertTrue(run.trace.instructions.get(0).endsWith(":03"));
     }
 
-    @Test public void detailedCaptureAndNonOptInObserversKeepOriginalBoundaries() {
+    @Test
+    public void detailedCaptureAndNonOptInObserversKeepOriginalBoundaries() {
         Run full = new Run("++++", true, Debugging.Capture.FULL);
         full.engine.step(true);
         assertEquals(1, full.engine.IP);
@@ -191,35 +230,18 @@ public class OptimizedFlowTest {
         assertEquals(0, exact.trace.blocks);
     }
 
-    @Test public void deviceOperationsKeepExactOrderAndFlow() {
-        compare("+++[->+.<]>>,,..", run -> {}, true);
+    @Test
+    public void deviceOperationsKeepExactOrderAndFlow() {
+        compare("+++[->+.<]>>,,..", run -> {
+        }, true);
     }
 
-    @Test public void zeroStrideScanRemainsBoundedWithoutSkippingItsLoop() {
+    @Test
+    public void zeroStrideScanRemainsBoundedWithoutSkippingItsLoop() {
         Run run = new Run("[><]", true, Debugging.Capture.INSTRUCTION);
         run.memory.write(run.engine.P, (byte) 1);
         for (int i = 0; i < 20; i++) run.engine.step(true);
         assertTrue(run.engine.IP >= 0 && run.engine.IP < 4);
-    }
-
-    private static void compare(String code, Consumer<Run> prepare, boolean expectBatch) {
-        Run exact = new Run(code, false, Debugging.Capture.INSTRUCTION);
-        Run batched = new Run(code, true, Debugging.Capture.INSTRUCTION);
-        prepare.accept(exact);
-        prepare.accept(batched);
-        CPU.RunState exactState = exact.finish(false);
-        CPU.RunState batchedState = batched.finish(true);
-        String label = code + " at " + exact.engine.IP;
-        assertEquals(label, exactState, batchedState);
-        assertArrayEquals(label, exact.memory.getRawMemory()[0], batched.memory.getRawMemory()[0]);
-        assertEquals(label, exact.engine.IP, batched.engine.IP);
-        assertEquals(label, exact.engine.P, batched.engine.P);
-        assertEquals(label, exact.engine.getLoopLevel(), batched.engine.getLoopLevel());
-        assertEquals(label, exact.output, batched.output);
-        assertEquals(label, exact.trace.instructions, batched.trace.instructions);
-        assertEquals(label, exact.trace.edges, batched.trace.edges);
-        assertEquals(label, exact.trace.last, batched.trace.last);
-        if (expectBatch) assertTrue("Expected optimized execution: " + label, batched.trace.blocks > 0);
     }
 
     private static final class Run {
@@ -236,7 +258,10 @@ public class OptimizedFlowTest {
             memory.setProgram(program);
             BrainCPUContextImpl context = createNiceMock(BrainCPUContextImpl.class);
             context.writeToDevice(anyByte());
-            expectLastCall().andAnswer(() -> { output.add(getCurrentArgument(0)); return null; }).anyTimes();
+            expectLastCall().andAnswer(() -> {
+                output.add(getCurrentArgument(0));
+                return null;
+            }).anyTimes();
             expect(context.readFromDevice()).andReturn((byte) 42).anyTimes();
             replay(context);
             engine = new EmulatorEngine(memory, context, new Profiler(memory));
@@ -263,11 +288,24 @@ public class OptimizedFlowTest {
         final Map<Integer, String> instructions = new TreeMap<>();
         final Set<String> edges = new TreeSet<>();
         int blocks, captures, last = -1;
-        Trace(boolean batching) { this.batching = batching; }
-        @Override public boolean beforeStep() { return false; }
-        @Override public boolean canBatchInstructions() { return batching; }
-        @Override public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                           OptionalInt nextAddress, Optional<StepView> capture) {
+
+        Trace(boolean batching) {
+            this.batching = batching;
+        }
+
+        @Override
+        public boolean beforeStep() {
+            return false;
+        }
+
+        @Override
+        public boolean canBatchInstructions() {
+            return batching;
+        }
+
+        @Override
+        public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
+                                 OptionalInt nextAddress, Optional<StepView> capture) {
             if (capture.isPresent()) captures++;
             if (completed && instruction.isPresent()) {
                 add(instruction.get());
@@ -276,12 +314,15 @@ public class OptimizedFlowTest {
             }
             return false;
         }
-        @Override public void afterBlock(ExecutedBlock block) {
+
+        @Override
+        public void afterBlock(ExecutedBlock block) {
             blocks++;
             block.instructions().forEach(this::add);
             block.transitions().forEach(edge -> edges.add(edge.from() + ":" + edge.to()));
             last = block.lastAddress();
         }
+
         private void add(DecodedInstruction instruction) {
             instructions.put(instruction.address(), instruction.length() + ":" + instruction.mnemonic() + ":" + instruction.encoding());
         }

@@ -8,7 +8,7 @@ import net.emustudio.plugins.memory.bytemem.gui.actions.find_sequence.PerformFin
 import net.emustudio.plugins.memory.bytemem.gui.actions.find_sequence.PerformFindSequenceAction.Format;
 
 import javax.swing.*;
-import java.awt.BorderLayout;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.nio.ByteOrder;
 import java.util.Objects;
@@ -82,7 +82,10 @@ public final class FindSequencePanel extends JPanel {
         updateEnabled();
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeFind");
         getActionMap().put("closeFind", new AbstractAction() {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) { close.run(); }
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                close.run();
+            }
         });
         setVisible(false);
     }
@@ -101,9 +104,12 @@ public final class FindSequencePanel extends JPanel {
 
     private Format selectedFormat() {
         switch (format.getSelectedIndex()) {
-            case 0: return Format.TEXT;
-            case 1: return Format.BYTES;
-            default: return Format.values()[numericFormat.getSelectedIndex() + 2];
+            case 0:
+                return Format.TEXT;
+            case 1:
+                return Format.BYTES;
+            default:
+                return Format.values()[numericFormat.getSelectedIndex() + 2];
         }
     }
 }

@@ -2,14 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.easymock.Capture;
 import org.junit.After;
@@ -42,7 +41,10 @@ public class CpuImplTest {
         contextPool.register(eq(0L), capture(cpuContextCapture), same(BrainCPUContext.class));
         expectLastCall().once();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
@@ -108,10 +110,17 @@ public class CpuImplTest {
     private void emulateWithBreakpoint(byte[] program, byte[] input, int breakpoint) throws Exception {
         setupEmulator(program, null, input);
         Debugging.Observer listener = new Debugging.Observer() {
-            @Override public boolean beforeStep() { int address = observedContext.getInstructionLocation(); return address == breakpoint; }
+            @Override
+            public boolean beforeStep() {
+                int address = observedContext.getInstructionLocation();
+                return address == breakpoint;
+            }
 
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) { return false; }
-};
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+                return false;
+            }
+        };
         AutoCloseable observation = cpu.observe(listener, Debugging.Capture.FULL);
         try {
             assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
@@ -378,17 +387,21 @@ public class CpuImplTest {
 
     @Test(timeout = 3000)
     public void recordingStopsContinuousExecutionAfterExactGuestInstruction() throws Exception {
-        setupEmulator(new byte[] {3, 3, 0}, null, null);
+        setupEmulator(new byte[]{3, 3, 0}, null, null);
         java.util.List<StepView> events = new java.util.ArrayList<>();
         cpu.observe(new Debugging.Observer() {
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
                 StepView event = capture.orElseThrow();
                 events.add(event);
                 return true;
             }
 
-            @Override public boolean beforeStep() { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, cpu.execute());
         assertEquals(1, events.size());
         assertEquals(1, observedContext.getInstructionLocation());

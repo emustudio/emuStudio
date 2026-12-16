@@ -2,10 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem;
 
-import net.emustudio.emulib.plugin.cpu.*;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.Numbers.Strategy;
+import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,10 +19,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class EmulatorEngine {
     public final static double INSTRUCTION_TIME_MS = 1.44;
     public final static double INSTRUCTIONS_PER_SECOND = 1.0 / (INSTRUCTION_TIME_MS / 1000.0);
-
+    final static int LINE_MASK = 0b11111000;
     private final static int INSTRUCTION_CYCLES = 100; // artificial number
     public final static double FREQUENCY_KHZ = (INSTRUCTIONS_PER_SECOND / 1000.0) * INSTRUCTION_CYCLES;
-    final static int LINE_MASK = 0b11111000;
     private final static Logger LOGGER = LoggerFactory.getLogger(EmulatorEngine.class);
     private static final Method[] DISPATCH_TABLE = new Method[8];
 
@@ -40,13 +41,9 @@ public class EmulatorEngine {
 
     public final AtomicInteger Acc = new AtomicInteger();
     public final AtomicInteger CI = new AtomicInteger();
-    private MemoryContext<Byte> memory;
     public final MachineDebugging debugger;
     private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
-
-    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
-        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
-    }
+    private MemoryContext<Byte> memory;
 
     EmulatorEngine(MemoryContext<Byte> memory) {
         this.memory = Objects.requireNonNull(memory);
@@ -56,6 +53,14 @@ public class EmulatorEngine {
         debugger.register("ACC", 4, () -> Integer.toUnsignedLong(Acc.get()));
         MemoryContext<Byte> instrumented = debugger.instrumentedMemory();
         debugger.onActivityChanged(active -> this.memory = active ? instrumented : memory);
+    }
+
+    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
+        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
+    }
+
+    static int operandLine(byte firstByte) {
+        return Numbers.reverseBits(firstByte & LINE_MASK, 8);
     }
 
     void reset(int startingPos) {
@@ -140,10 +145,6 @@ public class EmulatorEngine {
 
     private int readLineAddress(int lineAddress) {
         return 4 * operandLine(memory.read(lineAddress));
-    }
-
-    static int operandLine(byte firstByte) {
-        return Numbers.reverseBits(firstByte & LINE_MASK, 8);
     }
 
     private int readInt(int line) {

@@ -3,16 +3,12 @@
 package net.emustudio.plugins.compiler.asZ80.parser;
 
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.compiler.asZ80.CompilerTables;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprCurrentAddress;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.asZ80.ast.expr.InfixOperator;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
-import net.emustudio.plugins.compiler.asZ80.CompilerTables;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
+import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
 import org.junit.Test;
 
 import java.util.Random;
@@ -402,10 +398,10 @@ public class ParseInstrTest {
                 .addChild(new ExprNumber(POSITION, 5));
 
         forStringCaseVariations(instrPrefix, prefixVariation ->
-            forStringCaseVariations(instrPostfix, postfixVariation -> {
-                Program program = parseProgram(prefixVariation + " $ + 5" + postfixVariation);
-                assertTrees(new Program("").addChild(new InstrXD(POSITION, instrType, prefix, x, y, z).addChild(expr)), program);
-            })
+                forStringCaseVariations(instrPostfix, postfixVariation -> {
+                    Program program = parseProgram(prefixVariation + " $ + 5" + postfixVariation);
+                    assertTrees(new Program("").addChild(new InstrXD(POSITION, instrType, prefix, x, y, z).addChild(expr)), program);
+                })
         );
     }
 

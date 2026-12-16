@@ -3,8 +3,6 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry;
-import net.emustudio.plugins.compiler.asm.ProgramImage;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.asZ80.DeferredSource;
@@ -18,18 +16,19 @@ import net.emustudio.plugins.compiler.asZ80.ast.data.DataIncbin;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprString;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
+import net.emustudio.plugins.compiler.asm.SaveRequest;
 
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
 
-import static net.emustudio.plugins.compiler.asZ80.CompileError.addressSpaceExceeded;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.directiveError;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.unmatchedEnt;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.*;
 
-/** Executes active source in order and stages one assembly pass at a time. */
+/**
+ * Executes active source in order and stages one assembly pass at a time.
+ */
 public final class SourceAssembler extends EvaluateExprVisitor {
     private static final int MAX_ITERATIONS = 100_000;
     private static final int ADDRESS_SPACE_SIZE = 0x10000;
@@ -41,9 +40,6 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private final Set<SourceStatement> executedSites = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Deque<Path> includedFiles = new ArrayDeque<>();
     private final Deque<String> macroCalls = new ArrayDeque<>();
-
-    private Map<String, Evaluated> previousValues = Map.of();
-    private Map<String, Macro> previousMacros = Map.of();
     private final Map<String, Evaluated> values = new HashMap<>();
     private final Map<String, Macro> macros = new HashMap<>();
     private final Map<String, Macro> forwardMacroReads = new HashMap<>();
@@ -55,6 +51,8 @@ public final class SourceAssembler extends EvaluateExprVisitor {
     private final Set<SourceCodePosition> pendingExpressions = new LinkedHashSet<>();
     private final List<SaveRequest> saves = new ArrayList<>();
     private final Set<Path> inputFiles = new HashSet<>();
+    private Map<String, Evaluated> previousValues = Map.of();
+    private Map<String, Macro> previousMacros = Map.of();
     private long deferred;
     private SourceStatement statement;
     private Path sourcePath;
@@ -618,6 +616,11 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         warnings.add(node.position + " " + message);
     }
 
+    @FunctionalInterface
+    public interface SourceReader {
+        String read(Path path) throws IOException;
+    }
+
     private static final class Macro {
         final List<String> parameters;
         final SourceStatement definition;
@@ -636,11 +639,6 @@ public final class SourceAssembler extends EvaluateExprVisitor {
         public int hashCode() {
             return System.identityHashCode(definition);
         }
-    }
-
-    @FunctionalInterface
-    public interface SourceReader {
-        String read(Path path) throws IOException;
     }
 
     public static final class Result {

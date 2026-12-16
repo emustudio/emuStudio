@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import org.easymock.Capture;
@@ -18,23 +18,28 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DeviceImplTest {
-    @Test public void noGuiModeNeverReadsStartupPreferenceOrRequestsUiServices() throws Exception {
+    @Test
+    public void noGuiModeNeverReadsStartupPreferenceOrRequestsUiServices() throws Exception {
         checkPorts(true, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
     }
 
-    @Test public void defaultStartupLeavesGuiClosedAndEnablesSettings() throws Exception {
+    @Test
+    public void defaultStartupLeavesGuiClosedAndEnablesSettings() throws Exception {
         checkPorts(false, Optional.empty(), Optional.empty(), 0x12, 0x13, true);
     }
 
-    @Test public void configuredPortsAreUsedForIoAndReleasedOnDestroy() throws Exception {
+    @Test
+    public void configuredPortsAreUsedForIoAndReleasedOnDestroy() throws Exception {
         checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, true);
     }
 
-    @Test public void omittedStatusPortUsesItsOwnDefault() throws Exception {
+    @Test
+    public void omittedStatusPortUsesItsOwnDefault() throws Exception {
         checkPorts(true, Optional.empty(), Optional.of(0x7F), 0x12, 0x7F, true);
     }
 
-    @Test public void dataPortConflictReleasesOnlyTheAttachedStatusPort() throws Exception {
+    @Test
+    public void dataPortConflictReleasesOnlyTheAttachedStatusPort() throws Exception {
         checkPorts(true, Optional.of(0x20), Optional.of(0x7F), 0x20, 0x7F, false);
     }
 

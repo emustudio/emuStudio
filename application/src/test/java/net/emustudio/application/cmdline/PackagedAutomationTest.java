@@ -32,16 +32,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.jar.JarFile;
 import java.util.jar.Attributes;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
@@ -65,6 +59,10 @@ public class PackagedAutomationTest {
     private String nativeLauncher;
     private Path runDir;
     private Path log;
+
+    private static String file(String setting, String name) {
+        return setting + "=\"" + name + "\"";
+    }
 
     @Before
     public void setUp() throws Exception {
@@ -96,8 +94,8 @@ public class PackagedAutomationTest {
         normal("--computer-name", ALTAIR, "--input-file", "two-entry-points.asm",
                 "--set", file("device:adm3A-terminal.outputFileName", "default.out"));
 
-        assertArrayEquals(new byte[] {0x32}, read("override.out"));
-        assertArrayEquals(new byte[] {0x31}, read("default.out"));
+        assertArrayEquals(new byte[]{0x32}, read("override.out"));
+        assertArrayEquals(new byte[]{0x31}, read("default.out"));
     }
 
     @Test
@@ -667,7 +665,7 @@ public class PackagedAutomationTest {
         }
         Files.write(runDir.resolve("boot.rom"), rom);
         List<String> options = new ArrayList<>(List.of("--computer-name", model,
-                    "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
+                "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
         for (int page = 0; page < romPages; page++) {
             options.addAll(List.of("--set", file("device:zxspectrum-bus.rom" + page + "FileName", "boot.rom")));
         }
@@ -1121,10 +1119,6 @@ public class PackagedAutomationTest {
 
     private void writeSource(String name, String content) throws Exception {
         Files.writeString(runDir.resolve(name), content);
-    }
-
-    private static String file(String setting, String name) {
-        return setting + "=\"" + name + "\"";
     }
 
     @FunctionalInterface

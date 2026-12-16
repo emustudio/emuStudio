@@ -10,10 +10,12 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 
-/** Coordinates view selections; execution state and source editing histories remain their owners'. */
+/**
+ * Coordinates view selections; execution state and source editing histories remain their owners'.
+ */
 final class SourceNavigation implements AutoCloseable {
     private final DebuggerSession session;
     private final TabbedEditor editor;
@@ -37,15 +39,17 @@ final class SourceNavigation implements AutoCloseable {
 
     private boolean paused() {
         if (closed) return false;
-        try { session.requirePaused(); return true; }
-        catch (IllegalStateException e) { return false; }
+        try {
+            session.requirePaused();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     private Optional<SourceAddressMap> current() {
         SourceAddressMap snapshot = session.sourceMappings().orElse(null);
-        boolean valid = snapshot != null && !snapshot.sourceFiles().isEmpty()
-                && (session.memory == null || snapshot.session() == session)
-                && snapshot.inputsUnchanged();
+        boolean valid = snapshot != null && !snapshot.sourceFiles().isEmpty() && snapshot.inputsUnchanged();
         if (valid) {
             for (Path file : snapshot.sourceFiles()) {
                 if (editor.openSourceText(file).filter(text -> !snapshot.matches(file, text)).isPresent()) {
@@ -89,7 +93,9 @@ final class SourceNavigation implements AutoCloseable {
             synchronizing = true;
             try {
                 debugger.synchronizeSourceAddress(location);
-            } finally { synchronizing = false; }
+            } finally {
+                synchronizing = false;
+            }
         });
     }
 
@@ -101,15 +107,20 @@ final class SourceNavigation implements AutoCloseable {
                 if (location.instruction)
                     debugger.alignInstructionAddress(location.address);
                 editor.synchronizePosition(location.position);
-            } finally { synchronizing = false; }
+            } finally {
+                synchronizing = false;
+            }
         });
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         if (closed) return;
         closed = true;
-        editor.setSourcePositionChanged(position -> {});
-        debugger.setAddressSelectionListener(address -> {});
+        editor.setSourcePositionChanged(position -> {
+        });
+        debugger.setAddressSelectionListener(address -> {
+        });
         debugger.setSourceLookup(address -> Optional.empty());
     }
 }

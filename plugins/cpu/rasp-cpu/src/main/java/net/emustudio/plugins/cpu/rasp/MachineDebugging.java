@@ -2,13 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp;
 
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.*;
 
 import java.util.*;
-import java.util.function.*;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * Machine-local expression and capture adapter. Never exposes machine data to the host.
@@ -30,6 +33,14 @@ public final class MachineDebugging implements Debugging {
         packed = new PackedCapture(machine, PackedStep.AccessFormat.WORD);
         support = new DebuggingSupport(this::captureInstruction, packed::before, this::captureAfter, active -> {
         });
+    }
+
+    static int location(List<Object> args) {
+        if (args.size() != 1 || !(args.get(0) instanceof Number))
+            throw new IllegalArgumentException("Expected one numeric location");
+        long value = ((Number) args.get(0)).longValue();
+        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
+        return (int) value;
     }
 
     public void register(String name, LongSupplier read) {
@@ -117,14 +128,6 @@ public final class MachineDebugging implements Debugging {
             return packed.accessed(at, fn.equals("write"));
         };
         throw new IllegalArgumentException("Unknown " + machine + " function: " + name);
-    }
-
-    static int location(List<Object> args) {
-        if (args.size() != 1 || !(args.get(0) instanceof Number))
-            throw new IllegalArgumentException("Expected one numeric location");
-        long value = ((Number) args.get(0)).longValue();
-        if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Location outside machine");
-        return (int) value;
     }
 
     private Supplier<Object> binding(String name) {

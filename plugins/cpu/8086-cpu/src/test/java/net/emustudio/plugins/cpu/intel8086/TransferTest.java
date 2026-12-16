@@ -14,7 +14,8 @@ public class TransferTest extends InstructionsTest {
 
     @Test
     public void testMOV() {
-        check(r -> {}, r -> expectRegister(AX, 0x1234), 0xb8, 0x34, 0x12);
+        check(r -> {
+        }, r -> expectRegister(AX, 0x1234), 0xb8, 0x34, 0x12);
         check(r -> {
             r.setSegment(ES, 0x20);
             r.storeWord(0x200 + SOURCE, 0xabcd);

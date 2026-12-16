@@ -2,11 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcdisk;
 
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
-import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
-
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -14,92 +13,75 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.function.IntConsumer;
 
-/** IBM 5160 Xebec fixed-disk adapter, DMA channel 3 / IRQ 5. */
+import static net.emustudio.plugins.device.pcdisk.DiskDrive.SECTOR_BYTES;
+
+/**
+ * IBM 5160 Xebec fixed-disk adapter with two drives.
+ */
 final class FixedDiskController implements PcDiskContext, DmaContext.Completion {
+    private static final System.Logger LOG = System.getLogger(FixedDiskController.class.getName());
+    private static final int REQUEST = 1, INPUT = 2, COMMAND = 4, BUSY = 8, IRQ = 0x20;
+    private static final int DMA_ENABLE = 1, IRQ_ENABLE = 2;
+    private static final int TRANSFER_PENDING = -1;
+
+    private final DiskDrive[] drives;
+    private final Deque<Integer> result = new ArrayDeque<>();
+    private final int[] command = new int[14];
+    private final byte[] sectorBuffer = new byte[SECTOR_BYTES];
+    private DmaContext dma;
+    private PicContext pic;
+    private MemoryContext<Byte> memory;
+    private int irq, dmaChannel;
+    private byte[] optionRom = new byte[0];
+    private int length, status, pattern, error, errorHead, errorChs, errorCylinder, selectedDrive;
+    private boolean pendingDma;
+    private IntConsumer pendingCompletion;
+    private DiskGeometry geometry;
+    private long mediaGeneration;
+
+    FixedDiskController(DiskDrive drive0, DiskDrive drive1) {
+        drives = new DiskDrive[]{drive0, drive1};
+    }
+
+    private static boolean isDmaCommand(int command) {
+        return command == 8 || command == 0x0a || command == 0x0e || command == 0x0f;
+    }
+
+    void attach(DmaContext dma, PicContext pic, MemoryContext<Byte> memory, int irq, int dmaChannel, byte[] optionRom) {
+        this.dma = dma;
+        this.pic = pic;
+        this.memory = memory;
+        this.irq = irq;
+        this.dmaChannel = dmaChannel;
+        this.optionRom = optionRom;
+    }
+
     @Override
     public String getName() {
         return "IBM Xebec fixed-disk adapter";
     }
 
-    static final int DRIVE_COUNT = 2;
-    private static final System.Logger LOG = System.getLogger(FixedDiskController.class.getName());
-    private static final int REQUEST = 1, INPUT = 2, COMMAND = 4, BUSY = 8, IRQ = 0x20;
-    private static final int DMA_ENABLE = 1, IRQ_ENABLE = 2;
-    private static final int TRANSFER_PENDING = -1;
-    private DmaContext dma;
-    private int irq, dmaChannel;
-    private PicContext pic;
-    private MemoryContext<Byte> memory;
-    private final Deque<Integer> result = new ArrayDeque<>();
-    private final int[] command = new int[14];
-    private final byte[] sectorBuffer = new byte[DiskDrive.SECTOR_BYTES];
-    private int length, status, pattern, error, errorHead, errorChs, errorCylinder;
-    private boolean pendingDma;
-    private IntConsumer pendingCompletion;
-    private DiskGeometry geometry;
-    private long mediaGeneration;
-    private int selectedDrive;
-    private final DriveState[] drives;
-    private byte[] optionRom = new byte[0];
-
-    FixedDiskController(DiskDrive... disks) {
-        if (disks.length != DRIVE_COUNT) throw new IllegalArgumentException("Expected two fixed disk drives");
-        drives = Arrays.stream(disks).map(DriveState::new).toArray(DriveState[]::new);
+    @Override
+    public byte[] optionRom() {
+        return optionRom.clone();
     }
 
-    void attach(DmaContext dma, PicContext pic, MemoryContext<Byte> memory, int irq, int dmaChannel) {
-        this.irq = irq;
-        this.dmaChannel = dmaChannel;
-        this.dma = dma;
-        this.pic = pic;
-        this.memory = memory;
-    }
-
-    void setOptionRom(byte[] optionRom) {
-        this.optionRom = optionRom;
-    }
-
-    @Override public byte[] optionRom() { return optionRom.clone(); }
-
-    synchronized Status snapshot(int driveIndex) {
-        DriveState drive = drives[driveIndex];
-        return new Status(irq, dmaChannel, selectedDrive, drive.cylinder, drive.head, drive.sector, status, pattern, error,
-                pendingDma, result.size());
-    }
-
-    static final class Status {
-        final int irq, dmaChannel, selectedDrive, cylinder, head, sector, status, mask, sense, resultBytes;
-        final boolean pendingDma, busy;
-
-        private Status(int irq, int dmaChannel, int selectedDrive, int cylinder, int head, int sector,
-                       int status, int mask, int sense, boolean pendingDma, int resultBytes) {
-            this.irq = irq;
-            this.dmaChannel = dmaChannel;
-            this.selectedDrive = selectedDrive;
-            this.cylinder = cylinder;
-            this.head = head;
-            this.sector = sector;
-            this.status = status;
-            this.mask = mask;
-            this.sense = sense;
-            this.pendingDma = pendingDma;
-            this.resultBytes = resultBytes;
-            busy = (status & BUSY) != 0;
-        }
+    synchronized Status status() {
+        return new Status();
     }
 
     synchronized void reset() {
         dma.cancelTransfer(dmaChannel);
         pendingCompletion = null;
-        length = status = pattern = error = errorHead = errorChs = errorCylinder = 0;
-        selectedDrive = 0;
-        for (DriveState drive : drives) drive.cylinder = drive.head = drive.sector = 0;
+        length = status = pattern = error = errorHead = errorChs = errorCylinder = selectedDrive = 0;
         pendingDma = false;
         result.clear();
         Arrays.fill(sectorBuffer, (byte) 0);
+        for (DiskDrive drive : drives) drive.seek(0, 0, 0);
     }
 
-    @Override public synchronized Integer readData(int port) {
+    @Override
+    public synchronized Integer readData(int port) {
         switch (port) {
             case 0x320:
                 status &= ~IRQ;
@@ -113,24 +95,25 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
                 return current;
             case 0x322:
                 // The option ROM reads Drive 0 in bits 3–2 and Drive 1 in bits 1–0.
-                return 0xf0 | (drives[0].disk.geometry().switchType() << 2) | drives[1].disk.geometry().switchType();
-            default: return 0xff;
+                return 0xf0 | drives[0].geometry().switchType << 2 | drives[1].geometry().switchType;
+            default:
+                return 0xff;
         }
     }
 
-    @Override public synchronized void writeData(int port, Integer value) {
+    @Override
+    public synchronized void writeData(int port, Integer value) {
         switch (port) {
             case 0x320:
                 if ((status & (COMMAND | INPUT)) != COMMAND) break;
                 command[length++] = value;
                 if (length == 6) status &= ~REQUEST;
-                int expected = command[0] == 0x0c ? command.length : 6;
-                if (length == expected) {
+                if (length == (command[0] == 0x0c ? command.length : 6)) {
                     selectedDrive = (command[1] >>> 5) & 1;
-                    DiskDrive disk = drives[selectedDrive].disk;
-                    synchronized (disk) {
-                        mediaGeneration = disk.generation();
-                        geometry = disk.geometry();
+                    DiskDrive drive = drives[selectedDrive];
+                    synchronized (drive) {
+                        mediaGeneration = drive.generation();
+                        geometry = drive.geometry();
                     }
                     if ((pattern & DMA_ENABLE) != 0 && isDmaCommand(command[0]) && !dma.isEnabled(dmaChannel)) {
                         pendingDma = true;
@@ -140,7 +123,9 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
                     }
                 }
                 break;
-            case 0x321: reset(); break;
+            case 0x321:
+                reset();
+                break;
             case 0x322:
                 dma.cancelTransfer(dmaChannel);
                 pendingCompletion = null;
@@ -149,25 +134,24 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
                 pendingDma = false;
                 status = REQUEST | COMMAND | BUSY;
                 break;
-            case 0x323: pattern = value; break;
-            default: break;
+            case 0x323:
+                pattern = value;
+                break;
+            default:
+                break;
         }
     }
 
-    @Override public synchronized void advance() {
+    @Override
+    public synchronized void advance() {
         if (pendingDma && dma.isEnabled(dmaChannel)) {
             pendingDma = false;
             execute();
         }
     }
 
-    private static boolean isDmaCommand(int command) {
-        return command == 8 || command == 0x0a || command == 0x0e || command == 0x0f;
-    }
-
     private void execute() {
         int op = command[0];
-        DriveState drive = drives[selectedDrive];
         int failure = 0;
         try {
             switch (op) {
@@ -179,14 +163,19 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
                     error = 0;
                     break;
                 case 0x0c: // INITIALIZE DRIVE CHARACTERISTICS
-                case 0xe0: case 0xe4: // RAM and controller diagnostics
+                case 0xe0:
+                case 0xe4: // RAM and controller diagnostics
                     break;
-                case 0x0d: result.add(0); break;
-                case 0x0e: case 0x0f:
-                    failure = requestDma(sectorBuffer, op == 0x0e, this::finishBufferTransfer);
+                case 0x0d:
+                    result.add(0);
+                    break;
+                case 0x0e:
+                case 0x0f: // READ / WRITE SECTOR BUFFER
+                    failure = requestDma(sectorBuffer, op == 0x0e,
+                            bytes -> finishCommand(bytes == sectorBuffer.length ? 0 : 0x20));
                     break;
                 default:
-                    failure = driveCommand(op, drive);
+                    failure = driveCommand(op, drives[selectedDrive]);
                     break;
             }
         } catch (IOException io) {
@@ -212,69 +201,71 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
         }
     }
 
-    private int driveCommand(int op, DriveState drive) throws IOException {
-        DiskDrive disk = drive.disk;
-        drive.head = command[1] & 0x1f;
-        drive.cylinder = ((command[2] & 0xc0) << 2) | command[3];
-        drive.sector = command[2] & 0x3f;
-        if (!disk.isMounted() || mediaGeneration != disk.generation()) return 4;
-        if (drive.head >= geometry.heads() || drive.cylinder >= geometry.cylinders()
-                || drive.sector >= geometry.sectorsPerTrack()) return 0x21;
-        int address = (drive.cylinder * geometry.heads() + drive.head) * geometry.sectorsPerTrack() + drive.sector;
+    private int driveCommand(int op, DiskDrive drive) throws IOException {
+        int head = command[1] & 0x1f;
+        int cylinder = ((command[2] & 0xc0) << 2) | command[3];
+        int sector = command[2] & 0x3f;
+        drive.seek(cylinder, head, sector);
+        if (!drive.isMounted() || mediaGeneration != drive.generation()) return 4;
+        if (head >= geometry.heads || cylinder >= geometry.cylinders || sector >= geometry.sectorsPerTrack) return 0x21;
+        int address = (cylinder * geometry.heads + head) * geometry.sectorsPerTrack + sector;
         int count = command[4] == 0 ? 256 : command[4];
         switch (op) {
-            case 0: case 1: case 0x0b: case 0xe3: return 0;
-            case 4: case 6: case 7:
-                if (disk.isReadOnly()) return 3;
-                int start = op == 4 ? 0 : address - address % geometry.sectorsPerTrack();
-                int sectors = op == 4 ? geometry.sectors() : geometry.sectorsPerTrack();
-                byte[] blank = new byte[sectors * DiskDrive.SECTOR_BYTES];
-                Arrays.fill(blank, (byte) 0xf6);
-                disk.write(mediaGeneration, start, blank, blank.length);
+            case 0:
+            case 1:
+            case 0x0b:
+            case 0xe3:
                 return 0;
-            case 5: case 8: case 0x0a:
-                if (address + count > geometry.sectors()) return 0x14;
+            case 4:
+            case 6:
+            case 7: // FORMAT DRIVE / FORMAT TRACK / FORMAT BAD TRACK
+                if (drive.isReadOnly()) return 3;
+                int start = op == 4 ? 0 : address - address % geometry.sectorsPerTrack;
+                int sectors = op == 4 ? geometry.sectors : geometry.sectorsPerTrack;
+                byte[] blank = new byte[sectors * SECTOR_BYTES];
+                Arrays.fill(blank, (byte) 0xf6);
+                drive.write(mediaGeneration, start, blank);
+                return 0;
+            case 5:
+            case 8:
+            case 0x0a: // VERIFY / READ / WRITE
+                if (address + count > geometry.sectors) return 0x14;
                 if (op == 5) return 0;
-                return transfer(disk, op == 0x0a, address, count);
-            default: return 0x20;
+                return transfer(drive, op == 0x0a, address, count);
+            default:
+                return 0x20;
         }
     }
 
-    private int transfer(DiskDrive disk, boolean write, int address, int count) throws IOException {
-        if (write && disk.isReadOnly()) return 3;
-        byte[] buffer = new byte[count * DiskDrive.SECTOR_BYTES];
+    private int transfer(DiskDrive drive, boolean write, int address, int count) throws IOException {
+        if (write && drive.isReadOnly()) return 3;
+        byte[] buffer = new byte[count * SECTOR_BYTES];
         long generation = mediaGeneration;
-        if (!write) disk.read(generation, address, buffer);
-        return requestDma(buffer, !write, bytes -> finishDiskTransfer(disk, generation, write, address, buffer, bytes));
+        if (!write) drive.read(generation, address, buffer);
+        return requestDma(buffer, !write, bytes -> finishDiskTransfer(drive, generation, write, address, buffer, bytes));
     }
 
     private int requestDma(byte[] buffer, boolean toMemory, IntConsumer completion) {
-        if ((pattern & DMA_ENABLE) == 0 || !dma.transfer(dmaChannel, memory, buffer, toMemory, this)) {
-            return 0x20;
-        }
+        if ((pattern & DMA_ENABLE) == 0 || !dma.transfer(dmaChannel, memory, buffer, toMemory, this)) return 0x20;
         pendingCompletion = completion;
         status = BUSY;
         return TRANSFER_PENDING;
     }
 
-    @Override public synchronized void transferCompleted(int bytes) {
+    @Override
+    public synchronized void transferCompleted(int bytes) {
         IntConsumer completion = pendingCompletion;
         pendingCompletion = null;
         if (completion != null) completion.accept(bytes);
     }
 
-    private synchronized void finishBufferTransfer(int bytes) {
-        finishCommand(bytes == sectorBuffer.length ? 0 : 0x20);
-    }
-
-    private synchronized void finishDiskTransfer(DiskDrive disk, long generation, boolean write, int address,
-                                                 byte[] buffer, int bytes) {
-        if (bytes != buffer.length || generation != disk.generation()) {
+    private void finishDiskTransfer(DiskDrive drive, long generation, boolean write, int address, byte[] buffer, int bytes) {
+        if (bytes != buffer.length || generation != drive.generation()) {
             finishCommand(0x20);
             return;
         }
         try {
-            if (write) disk.write(generation, address, buffer, bytes);
+            if (write) drive.write(generation, address, buffer);
             System.arraycopy(buffer, bytes - sectorBuffer.length, sectorBuffer, 0, sectorBuffer.length);
             finishCommand(0);
         } catch (IOException failure) {
@@ -283,12 +274,18 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
         }
     }
 
-    private static final class DriveState {
-        final DiskDrive disk;
-        int cylinder, head, sector;
-
-        DriveState(DiskDrive disk) {
-            this.disk = disk;
-        }
+    /**
+     * Consistent copy of the registers shown in the status window.
+     */
+    final class Status {
+        final int irq = FixedDiskController.this.irq;
+        final int dmaChannel = FixedDiskController.this.dmaChannel;
+        final int selectedDrive = FixedDiskController.this.selectedDrive;
+        final int status = FixedDiskController.this.status;
+        final int mask = pattern;
+        final int sense = error;
+        final int resultBytes = result.size();
+        final boolean pendingDma = FixedDiskController.this.pendingDma;
+        final boolean busy = (status & BUSY) != 0;
     }
 }

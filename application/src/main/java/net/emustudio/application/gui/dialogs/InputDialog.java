@@ -43,6 +43,15 @@ public class InputDialog extends DialogBase {
         return owner;
     }
 
+    /**
+     * Shows an input dialog and returns the user's input, or empty if cancelled/ESC.
+     */
+    public static Optional<String> showInputDialog(Component parent, String message, String title, Object initialValue, GUI gui) {
+        InputDialog dialog = new InputDialog(parent, message, title, initialValue, gui);
+        dialog.setVisible(true);
+        return Optional.ofNullable(dialog.result);
+    }
+
     @Override
     protected JComponent initializeComponents() {
         JPanel panel = gui.panel("insets dialog", "[grow]", "[]6[]6[]");
@@ -65,14 +74,5 @@ public class InputDialog extends DialogBase {
 
         SwingUtilities.invokeLater(txtInput::selectAll);
         return panel;
-    }
-
-    /**
-     * Shows an input dialog and returns the user's input, or empty if cancelled/ESC.
-     */
-    public static Optional<String> showInputDialog(Component parent, String message, String title, Object initialValue, GUI gui) {
-        InputDialog dialog = new InputDialog(parent, message, title, initialValue, gui);
-        dialog.setVisible(true);
-        return Optional.ofNullable(dialog.result);
     }
 }

@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.drive;
 
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -17,7 +17,9 @@ import java.nio.file.attribute.BasicFileAttributes;
 import static java.nio.file.StandardOpenOption.READ;
 import static java.nio.file.StandardOpenOption.WRITE;
 
-/** A drive's open image. Replacing the mount or its format invalidates existing file selections. */
+/**
+ * A drive's open image. Replacing the mount or its format invalidates existing file selections.
+ */
 public final class MountedImage {
     public final int driveIndex;
     public final Path path;
@@ -65,7 +67,8 @@ public final class MountedImage {
         return new MountedImage(driveIndex, path, format, readOnly, channel, fileKey, sectorSize, sectorsPerTrack);
     }
 
-    @Override public String toString() {
+    @Override
+    public String toString() {
         return (char) ('A' + driveIndex) + ": " + path.getFileName();
     }
 

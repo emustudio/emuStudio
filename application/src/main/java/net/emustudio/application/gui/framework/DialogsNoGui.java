@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.framework;
 
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,6 +16,11 @@ public class DialogsNoGui implements Dialogs {
 
     public static String formatMessage(String title, String message) {
         return "[" + title + "] " + message;
+    }
+
+    private static <T> Optional<T> cannotRead(String message, String title) {
+        LOGGER.warn("Cannot read value without GUI: {}", formatMessage(title, message));
+        return Optional.empty();
     }
 
     @Override
@@ -57,11 +62,6 @@ public class DialogsNoGui implements Dialogs {
 
     @Override
     public Optional<Path> chooseDirectory(String title, String approveButtonText, Path baseDirectory) {
-        return Optional.empty();
-    }
-
-    private static <T> Optional<T> cannotRead(String message, String title) {
-        LOGGER.warn("Cannot read value without GUI: {}", formatMessage(title, message));
         return Optional.empty();
     }
 }

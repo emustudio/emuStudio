@@ -2,17 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
-import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataAlign;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataIncbin;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
+import net.emustudio.plugins.compiler.as8080.ast.data.*;
 import net.emustudio.plugins.compiler.as8080.ast.instr.*;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoOrg;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoSet;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 
 import java.util.Objects;
 

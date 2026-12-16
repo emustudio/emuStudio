@@ -11,15 +11,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** CPCEMU disk image, with the on-disk order and CHRN IDs of each sector. */
+/**
+ * CPCEMU disk image, with the on-disk order and CHRN IDs of each sector.
+ */
 final class DskImage {
     private static final int HEADER_BYTES = 0x100;
     private static final int MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-    private final List<List<Sector>> tracks;
     final Path path;
     final boolean extended;
     final int cylinders;
     final int sides;
+    private final List<List<Sector>> tracks;
 
     private DskImage(Path path, byte[] image) throws IOException {
         this.path = path;
@@ -63,6 +65,19 @@ final class DskImage {
         }
     }
 
+    private static boolean hasPrefix(byte[] image, int offset, String prefix) {
+        byte[] signature = prefix.getBytes(StandardCharsets.US_ASCII);
+        return Arrays.equals(image, offset, offset + signature.length, signature, 0, signature.length);
+    }
+
+    private static int littleEndian(byte[] data, int offset) {
+        return unsigned(data, offset) | unsigned(data, offset + 1) << 8;
+    }
+
+    private static int unsigned(byte[] data, int offset) {
+        return data[offset] & 0xFF;
+    }
+
     List<Sector> track(int cylinder, int head) {
         return cylinder >= 0 && cylinder < cylinders && head >= 0 && head < sides
                 ? tracks.get(cylinder * sides + head) : List.of();
@@ -92,19 +107,6 @@ final class DskImage {
             dataOffset += length;
         }
         return sectors;
-    }
-
-    private static boolean hasPrefix(byte[] image, int offset, String prefix) {
-        byte[] signature = prefix.getBytes(StandardCharsets.US_ASCII);
-        return Arrays.equals(image, offset, offset + signature.length, signature, 0, signature.length);
-    }
-
-    private static int littleEndian(byte[] data, int offset) {
-        return unsigned(data, offset) | unsigned(data, offset + 1) << 8;
-    }
-
-    private static int unsigned(byte[] data, int offset) {
-        return data[offset] & 0xFF;
     }
 
     static final class Sector {

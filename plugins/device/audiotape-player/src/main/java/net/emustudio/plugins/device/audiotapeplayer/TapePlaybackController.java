@@ -15,17 +15,11 @@ import java.util.concurrent.CompletableFuture;
 
 public class TapePlaybackController implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(TapePlaybackController.class);
-
-    public enum CassetteState {
-        UNLOADED, PLAYING, STOPPED, CLOSED
-    }
-
     private final TapePlayback listener;
     private CassetteState state = CassetteState.UNLOADED;
     private FileLoader.Format format;
     private Path path;
     private TapeTask playback;
-
     public TapePlaybackController(TapePlayback listener) {
         this.listener = Objects.requireNonNull(listener);
     }
@@ -137,5 +131,9 @@ public class TapePlaybackController implements AutoCloseable {
 
     public synchronized Optional<Path> getLoadedTape() {
         return Optional.ofNullable(path);
+    }
+
+    public enum CassetteState {
+        UNLOADED, PLAYING, STOPPED, CLOSED
     }
 }

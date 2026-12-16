@@ -46,14 +46,13 @@ import java.util.Objects;
  * </ul>
  */
 public class PassedCyclesMediator implements CPUContext.PassedCyclesListener {
+    private final ULA ula;
+    private final ModelProfile profile;
     private long frameCycles = 0;
     private long lineCycles = 0;
     private int lastLinePainted = 0;
     private boolean interruptActive = false;
-
     private volatile DisplayCanvas canvas;
-    private final ULA ula;
-    private final ModelProfile profile;
 
     public PassedCyclesMediator(ULA ula, ModelProfile profile) {
         this.ula = Objects.requireNonNull(ula);

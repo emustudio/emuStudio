@@ -3,11 +3,11 @@
 package net.emustudio.application.gui.actions.opencomputer;
 
 import net.emustudio.application.gui.dialogs.SchemaEditorDialog;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;

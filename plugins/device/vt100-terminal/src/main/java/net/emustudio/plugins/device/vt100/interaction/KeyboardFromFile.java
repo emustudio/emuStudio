@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.vt100.interaction;
 import net.emustudio.emulib.SleepUtils;
 import net.emustudio.plugins.device.vt100.TerminalSettings;
 import net.emustudio.plugins.device.vt100.api.Keyboard;
+
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;

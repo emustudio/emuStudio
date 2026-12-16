@@ -4,11 +4,7 @@ package net.emustudio.plugins.device.pcparallel;
 
 import org.junit.Test;
 
-import javax.print.Doc;
-import javax.print.DocFlavor;
-import javax.print.DocPrintJob;
-import javax.print.PrintException;
-import javax.print.PrintService;
+import javax.print.*;
 import java.awt.image.BufferedImage;
 import java.awt.print.PageFormat;
 import java.awt.print.Printable;

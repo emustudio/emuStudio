@@ -12,8 +12,8 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.Objects;
 
-import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 import static net.emustudio.emulib.application.ui.GUI.loadIcon;
+import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 public class MemoryGui extends DialogBase {
     private final GUI gui;

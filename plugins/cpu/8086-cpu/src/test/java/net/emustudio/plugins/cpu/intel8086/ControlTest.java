@@ -56,6 +56,7 @@ public class ControlTest extends InstructionsTest {
         flagInstruction(0xf5, CF, 0, CF);
         flagInstruction(0xf5, 0, CF, 0);
     }
+
     @Test
     public void testCLI() {
         flagInstruction(0xfa, IF, 0, IF);
@@ -76,19 +77,31 @@ public class ControlTest extends InstructionsTest {
         flagInstruction(0xfd, 0, DF, 0);
     }
 
-    @Test public void testJO()  { conditionalJump(0x70, OF, 0); }
+    @Test
+    public void testJO() {
+        conditionalJump(0x70, OF, 0);
+    }
+
     @Test
     public void testJNO() {
         conditionalJump(0x71, 0, OF);
     }
 
-    @Test public void testJB()  { conditionalJump(0x72, CF, 0); }
+    @Test
+    public void testJB() {
+        conditionalJump(0x72, CF, 0);
+    }
+
     @Test
     public void testJAE() {
         conditionalJump(0x73, 0, CF);
     }
 
-    @Test public void testJE()  { conditionalJump(0x74, ZF, 0); }
+    @Test
+    public void testJE() {
+        conditionalJump(0x74, ZF, 0);
+    }
+
     @Test
     public void testJNE() {
         conditionalJump(0x75, 0, ZF);
@@ -99,20 +112,36 @@ public class ControlTest extends InstructionsTest {
         conditionalJump(0x76, CF, 0);
     }
 
-    @Test public void testJA()  { conditionalJump(0x77, 0, ZF); }
-    @Test public void testJS()  { conditionalJump(0x78, SF, 0); }
+    @Test
+    public void testJA() {
+        conditionalJump(0x77, 0, ZF);
+    }
+
+    @Test
+    public void testJS() {
+        conditionalJump(0x78, SF, 0);
+    }
+
     @Test
     public void testJNS() {
         conditionalJump(0x79, 0, SF);
     }
 
-    @Test public void testJP()  { conditionalJump(0x7a, PF, 0); }
+    @Test
+    public void testJP() {
+        conditionalJump(0x7a, PF, 0);
+    }
+
     @Test
     public void testJNP() {
         conditionalJump(0x7b, 0, PF);
     }
 
-    @Test public void testJL()  { conditionalJump(0x7c, SF, SF | OF); }
+    @Test
+    public void testJL() {
+        conditionalJump(0x7c, SF, SF | OF);
+    }
+
     @Test
     public void testJGE() {
         conditionalJump(0x7d, SF | OF, SF);
@@ -123,12 +152,17 @@ public class ControlTest extends InstructionsTest {
         conditionalJump(0x7e, ZF, 0);
     }
 
-    @Test public void testJG()  { conditionalJump(0x7f, 0, ZF); }
+    @Test
+    public void testJG() {
+        conditionalJump(0x7f, 0, ZF);
+    }
 
     @Test
     public void testJMP() {
-        check(r -> {}, r -> assertEquals(CODE + 7, r.getPC()), 0xeb, 5);
-        check(r -> {}, r -> assertEquals(0x21234, r.getPC()), 0xea, 0x34, 0x12, 0, 0x20);
+        check(r -> {
+        }, r -> assertEquals(CODE + 7, r.getPC()), 0xeb, 5);
+        check(r -> {
+        }, r -> assertEquals(0x21234, r.getPC()), 0xea, 0x34, 0x12, 0, 0x20);
     }
 
     @Test
@@ -180,7 +214,8 @@ public class ControlTest extends InstructionsTest {
     @Test
     public void testINTO() {
         interrupt(4, IF | OF, 0xce);
-        check(r -> {}, r -> assertEquals(CODE + 1, r.getPC()), 0xce);
+        check(r -> {
+        }, r -> assertEquals(CODE + 1, r.getPC()), 0xce);
     }
 
     @Test
@@ -202,7 +237,10 @@ public class ControlTest extends InstructionsTest {
         countedBranch(0xe0, 0, ZF);
     }
 
-    @Test public void testLOOPE()  { countedBranch(0xe1, ZF, 0); }
+    @Test
+    public void testLOOPE() {
+        countedBranch(0xe1, ZF, 0);
+    }
 
     @Test
     public void testLOOP() {
@@ -218,7 +256,8 @@ public class ControlTest extends InstructionsTest {
 
     @Test
     public void testJCXZ() {
-        check(r -> {}, r -> assertEquals(CODE + 7, r.getPC()), 0xe3, 5);
+        check(r -> {
+        }, r -> assertEquals(CODE + 7, r.getPC()), 0xe3, 5);
         check(r -> r.setRegister(CX, 1), r -> {
             assertEquals(CODE + 2, r.getPC());
             expectRegister(CX, 1);
@@ -232,7 +271,8 @@ public class ControlTest extends InstructionsTest {
 
     @Test
     public void testWAIT() {
-        check(r -> {}, r -> assertEquals(CODE + 1, r.getPC()), 0x9b);
+        check(r -> {
+        }, r -> assertEquals(CODE + 1, r.getPC()), 0x9b);
     }
 
     @Test

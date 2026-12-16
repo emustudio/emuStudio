@@ -3,19 +3,28 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.LogCapture;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
+import java.awt.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import static org.junit.Assert.*;
 
 public class BreakpointDialogTest extends AbstractSwingTest {
+    private static void assertNoInspectionControls(Component component) {
+        assertFalse("Breakpoint dialog must not select memory banks", component instanceof JComboBox);
+        if (component instanceof AbstractButton) {
+            String text = ((AbstractButton) component).getText();
+            assertFalse(text != null && text.contains("Inspect"));
+        }
+        if (component instanceof Container)
+            for (Component child : ((Container) component).getComponents()) assertNoInspectionControls(child);
+    }
+
     @Test
     public void existingBreakpointFollowsTheAddressAndPreventsMeaninglessUnset() {
         BreakpointDialog dialog = onEdt(() -> new BreakpointDialog(new JFrame(),
@@ -38,7 +47,10 @@ public class BreakpointDialogTest extends AbstractSwingTest {
     public void setSubmitsCpuAddress() {
         AtomicReference<BreakpointDialog.Request> submitted = new AtomicReference<>();
         BreakpointDialog dialog = createDialog(
-                request -> { submitted.set(request); return true; });
+                request -> {
+                    submitted.set(request);
+                    return true;
+                });
         showDialog(dialog);
         setText(findComponent(dialog, JTextField.class, field -> true), "0xFF");
         triggerButton(findButton(dialog, "Set"));
@@ -51,7 +63,10 @@ public class BreakpointDialogTest extends AbstractSwingTest {
     public void unsetSubmitsCpuAddress() {
         AtomicReference<BreakpointDialog.Request> submitted = new AtomicReference<>();
         BreakpointDialog dialog = createDialog(
-                request -> { submitted.set(request); return true; });
+                request -> {
+                    submitted.set(request);
+                    return true;
+                });
         showDialog(dialog);
         setText(findComponent(dialog, JTextField.class, field -> true), "21");
         triggerButton(findButton(dialog, "Unset"));
@@ -64,7 +79,10 @@ public class BreakpointDialogTest extends AbstractSwingTest {
     public void invalidAddressKeepsTheDialogAndDoesNotSubmit() {
         AtomicReference<BreakpointDialog.Request> submitted = new AtomicReference<>();
         BreakpointDialog dialog = createDialog(
-                request -> { submitted.set(request); return true; });
+                request -> {
+                    submitted.set(request);
+                    return true;
+                });
         showDialog(dialog);
         JTextField address = findComponent(dialog, JTextField.class, field -> true);
         try (LogCapture logs = new LogCapture(BreakpointDialog.class)) {
@@ -86,16 +104,6 @@ public class BreakpointDialogTest extends AbstractSwingTest {
         triggerButton(findButton(dialog, "Set"));
         assertTrue(onEdt(dialog::isDisplayable));
         assertEquals("0x0007", onEdt(findComponent(dialog, JTextField.class, field -> true)::getText));
-    }
-
-    private static void assertNoInspectionControls(Component component) {
-        assertFalse("Breakpoint dialog must not select memory banks", component instanceof JComboBox);
-        if (component instanceof AbstractButton) {
-            String text = ((AbstractButton) component).getText();
-            assertFalse(text != null && text.contains("Inspect"));
-        }
-        if (component instanceof Container)
-            for (Component child : ((Container) component).getComponents()) assertNoInspectionControls(child);
     }
 
     private BreakpointDialog createDialog(Predicate<BreakpointDialog.Request> submit) {

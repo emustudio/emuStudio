@@ -4,13 +4,13 @@ package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
 import net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 import net.emustudio.plugins.compiler.as8080.As8080ParserBaseVisitor;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprString;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
+import net.emustudio.plugins.compiler.asm.SaveRequest;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -177,6 +177,7 @@ public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
     private CreateExprVisitor exprVisitor() {
         return CreateVisitors.expr(sourceFileName);
     }
+
     private CreateLineVisitor lineVisitor() {
         return CreateVisitors.line(sourceFileName);
     }

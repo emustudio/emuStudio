@@ -8,14 +8,8 @@ import net.emustudio.plugins.device.pcvideo.api.XtKeyboardContext;
 import net.miginfocom.swing.MigLayout;
 import org.junit.Test;
 
-import javax.swing.AbstractButton;
-import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JPanel;
-import javax.swing.JToolBar;
-import javax.swing.JToggleButton;
-import java.awt.Component;
-import java.awt.Rectangle;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -30,6 +24,10 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DisplayWindowTest extends AbstractSwingTest {
+    private static void mouse(AbstractButton button, int id) {
+        button.dispatchEvent(new MouseEvent(button, id, 0, 0, 10, 10, 1, false, MouseEvent.BUTTON1));
+    }
+
     @Test
     public void dockGrowsDownwardWithoutResizingTheMonitorAndReleasesInputOnHideAndFocusLoss() {
         GUI gui = mock(GUI.class);
@@ -145,9 +143,5 @@ public class DisplayWindowTest extends AbstractSwingTest {
             assertEquals(Set.of(0x1d, 0x2a, 0x36, 0x38), modifiers);
         });
         verify(gui, keyboard);
-    }
-
-    private static void mouse(AbstractButton button, int id) {
-        button.dispatchEvent(new MouseEvent(button, id, 0, 0, 10, 10, 1, false, MouseEvent.BUTTON1));
     }
 }

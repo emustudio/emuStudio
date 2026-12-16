@@ -7,21 +7,19 @@ import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.editor.TabbedEditor;
+import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.application.ui.Dialogs;
-import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.fife.ui.rtextarea.RTextArea;
 import org.junit.Test;
 
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicSplitPaneDivider;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.Graphics2D;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -37,11 +35,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.Constants.FONT_CODE;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class EditorPanelTest extends AbstractSwingTest {
@@ -68,7 +62,10 @@ public class EditorPanelTest extends AbstractSwingTest {
                 assertToolbarIcons(toolbar, "");
             });
         } finally {
-            onEdt(() -> { UIManager.setLookAndFeel(original); return null; });
+            onEdt(() -> {
+                UIManager.setLookAndFeel(original);
+                return null;
+            });
         }
     }
 
@@ -111,7 +108,10 @@ public class EditorPanelTest extends AbstractSwingTest {
             frame.validate();
         });
         assertTrue(onEdt(() -> editor.getView().getHeight() > 300));
-        runOnEdt(() -> { editor.searchBar().showReplace(); frame.validate(); });
+        runOnEdt(() -> {
+            editor.searchBar().showReplace();
+            frame.validate();
+        });
         assertTrue(onEdt(() -> editor.searchBar().getHeight() < 120));
         assertTrue(onEdt(() -> editor.getView().getHeight() > 300));
     }
@@ -128,13 +128,19 @@ public class EditorPanelTest extends AbstractSwingTest {
         JTextField replacement = findComponent(panel, JTextField.class,
                 field -> "Replacement text".equals(field.getAccessibleContext().getAccessibleName()));
         assertFalse(onEdt(replacement::isVisible));
-        int findHeight = onEdt(() -> { frame.validate(); return editor.searchBar().getHeight(); });
+        int findHeight = onEdt(() -> {
+            frame.validate();
+            return editor.searchBar().getHeight();
+        });
         setText(find, "counter");
         triggerButton(findComponent(panel, JToggleButton.class,
                 button -> "Show replacement controls".equals(button.getToolTipText())));
         assertTrue(onEdt(replacement::isVisible));
         assertEquals("counter", onEdt(find::getText));
-        assertTrue(onEdt(() -> { frame.validate(); return editor.searchBar().getHeight(); }) > findHeight);
+        assertTrue(onEdt(() -> {
+            frame.validate();
+            return editor.searchBar().getHeight();
+        }) > findHeight);
         runOnEdt(() -> panel.getFindAction().actionPerformed(new ActionEvent(panel, 0, "Find")));
         assertFalse(onEdt(replacement::isVisible));
         runOnEdt(() -> panel.getReplaceAction().actionPerformed(new ActionEvent(panel, 0, "Replace")));
@@ -173,13 +179,19 @@ public class EditorPanelTest extends AbstractSwingTest {
     @Test
     public void findToolbarUsesStandardButtonSizeAndSpacingAndPaintsCloseHoverWithoutFocus() {
         LookAndFeel previous = onEdt(UIManager::getLookAndFeel);
-        onEdt(() -> { UIManager.setLookAndFeel(new FlatLightLaf()); return null; });
+        onEdt(() -> {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+            return null;
+        });
         try {
             Dialogs dialogs = mock(Dialogs.class);
             TabbedEditor editor = onEdt(() -> new TabbedEditor(dialogs, null));
             EditorPanel panel = createPanel(dialogs, editor);
             JFrame frame = showInFrame(panel);
-            runOnEdt(() -> { editor.searchBar().showReplace(); frame.validate(); });
+            runOnEdt(() -> {
+                editor.searchBar().showReplace();
+                frame.validate();
+            });
             JToggleButton mainFind = findToggleButtonByTooltip(panel, "Find text...");
             JToggleButton matchCase = findToggleButtonByTooltip(editor.searchBar(), "Match case");
             JButton close = findButtonByTooltip(panel, "Close search");
@@ -208,7 +220,10 @@ public class EditorPanelTest extends AbstractSwingTest {
                 assertNotEquals(idle, paintToolbarButtonEdge(close));
             });
         } finally {
-            onEdt(() -> { UIManager.setLookAndFeel(previous); return null; });
+            onEdt(() -> {
+                UIManager.setLookAndFeel(previous);
+                return null;
+            });
         }
     }
 
@@ -383,7 +398,8 @@ public class EditorPanelTest extends AbstractSwingTest {
             frame.setContentPane(panel);
             frame.validate();
         });
-        runOnEdt(() -> {});
+        runOnEdt(() -> {
+        });
         int initialOutputHeight = onEdt(() -> {
             frame.validate();
             int height = split.getBottomComponent().getHeight();

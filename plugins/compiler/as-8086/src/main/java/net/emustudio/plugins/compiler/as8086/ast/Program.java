@@ -13,18 +13,23 @@ import java.util.List;
  * lets visitors assign addresses consistently during layout and emission.
  */
 public final class Program extends Node {
-    /** Nodes appended by the parse-tree visitor and read in source order by assembler passes. */
+    /**
+     * Nodes appended by the parse-tree visitor and read in source order by assembler passes.
+     */
     public final List<Node> statements = new ArrayList<>();
 
     /**
      * Creates an empty translation unit.
+     *
      * @param position start of the source file
      */
     public Program(SourceCodePosition position) {
         super(position);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void accept(NodeVisitor visitor) {
         visitor.visit(this);

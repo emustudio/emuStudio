@@ -15,12 +15,12 @@ public interface Display extends AutoCloseable, Cursor.LineRoller {
      * Dummy display (does nothing useful).
      */
     Display DUMMY = new Display() {
+        private final Point point = new Point(0, 0);
+
         @Override
         public void rollLine() {
 
         }
-
-        private final Point point = new Point(0, 0);
 
         @Override
         public void write(byte data) {

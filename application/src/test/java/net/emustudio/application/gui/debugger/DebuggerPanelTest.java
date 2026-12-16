@@ -3,26 +3,21 @@
 package net.emustudio.application.gui.debugger;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.emulation.debugger.DebuggerTestMachine;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
-import net.emustudio.application.emulation.debugger.UserAnnotations;
+import net.emustudio.application.emulation.debugger.DebuggerTestMachine;
 import net.emustudio.application.emulation.debugger.InstructionRecording;
-
+import net.emustudio.application.emulation.debugger.UserAnnotations;
+import net.emustudio.application.gui.LogCapture;
 import net.emustudio.application.gui.dialogs.BreakpointDialog;
 import net.emustudio.application.gui.dialogs.RecordingDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.DebuggerConfig;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.NavLink;
-import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.ValueView;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
-import net.emustudio.application.gui.LogCapture;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.debugger.*;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExternalResource;
@@ -31,11 +26,7 @@ import org.junit.rules.TemporaryFolder;
 import javax.swing.*;
 import javax.swing.event.TableModelEvent;
 import javax.swing.event.TableModelListener;
-import java.awt.BorderLayout;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.Rectangle;
-import java.awt.Window;
+import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,13 +35,16 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.recordedEvents;
 import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 public class DebuggerPanelTest {
@@ -72,10 +66,258 @@ public class DebuggerPanelTest {
             UIManager.put(key, previous);
         }
     };
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
+
+    private static void clickFlowEndpoint(DebugTableImpl table, int address) {
+        for (int row = 0; row < table.getRowCount(); row++) {
+            if (table.instructionModel().getLocationAt(row) != address) continue;
+            int column = table.convertColumnIndexToView(table.instructionModel().flowColumnIndex());
+            java.awt.Rectangle cell = table.getCellRect(row, column, true);
+            for (int type : new int[]{java.awt.event.MouseEvent.MOUSE_PRESSED,
+                    java.awt.event.MouseEvent.MOUSE_RELEASED, java.awt.event.MouseEvent.MOUSE_CLICKED}) {
+                table.dispatchEvent(new java.awt.event.MouseEvent(table, type, System.currentTimeMillis(), 0,
+                        cell.x + 11, (int) cell.getCenterY(), 1, false, java.awt.event.MouseEvent.BUTTON1));
+            }
+            return;
+        }
+        throw new AssertionError("Missing flow endpoint " + address);
+    }
+
+    private static void rightClick(JTable table, Rectangle cell) {
+        table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_RELEASED, 0, 0,
+                cell.x + 4, cell.y + 4, 1, true, MouseEvent.BUTTON3));
+    }
+
+    private static void addWatch(Container watches, String source) {
+        AtomicBoolean opened = new AtomicBoolean();
+        SwingUtilities.invokeLater(() -> {
+            for (Window window : Window.getWindows()) {
+                if (window instanceof JDialog && window.isShowing() && ((JDialog) window).getTitle().equals("Add watch")) {
+                    JDialog dialog = (JDialog) window;
+                    try {
+                        component(dialog, JTextField.class, "Expression").setText(source);
+                        JButton add = dialog.getRootPane().getDefaultButton();
+                        opened.set(add.getText().equals("Add"));
+                        add.doClick(0);
+                    } finally {
+                        dialog.dispose();
+                    }
+                    return;
+                }
+            }
+        });
+        button(watches, "Add watch").doClick(0);
+        assertTrue(opened.get());
+    }
+
+    private static RecordingDialog activeRecordingDialog() {
+        for (Window window : Window.getWindows())
+            if (window instanceof RecordingDialog && window.isShowing()) return (RecordingDialog) window;
+        throw new AssertionError("Recording dialog missing");
+    }
+
+    private static void awaitRecordingPage(Workspace workspace, int address, int rows, Runnable action) throws Exception {
+        CountDownLatch displayed = new CountDownLatch(1);
+        String firstAddress = String.format("%04X", address);
+        SwingUtilities.invokeAndWait(() -> {
+            JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
+            timeline.getModel().addTableModelListener(new TableModelListener() {
+                @Override
+                public void tableChanged(TableModelEvent event) {
+                    if (timeline.getRowCount() == rows && firstAddress.equals(timeline.getValueAt(0, 0))) {
+                        timeline.getModel().removeTableModelListener(this);
+                        displayed.countDown();
+                    }
+                }
+            });
+            action.run();
+        });
+        assertTrue("Recording page beginning at " + firstAddress, displayed.await(5, TimeUnit.SECONDS));
+    }
+
+    private static InstructionRecording.Event traceEvent(long sequence, String mnemonic, String opcode, boolean completed) {
+        return event(sequence, 0, mnemonic, opcode, List.of(), completed);
+    }
+
+    private static InstructionRecording.Event event(long sequence, int address, String summary, String foldKey,
+                                                    List<ViewRow> rows, boolean completed) {
+        return new InstructionRecording.Event(sequence, completed,
+                new StepView(summary, summary + "/" + foldKey, OptionalInt.of(address), rows));
+    }
+
+    private static ViewRow changed(String name, int before, int after) {
+        return new ViewRow("Machine state", name, Integer.toHexString(before).toUpperCase(),
+                Integer.toHexString(after).toUpperCase(), before != after, List.of(), List.of());
+    }
+
+    private static ViewRow access(boolean write, String before, String after) {
+        return new ViewRow("Memory accesses", (write ? "WRITE" : "READ") + " 0003", before, after, write,
+                write ? List.of("test/write/3") : List.of(),
+                List.of(new NavLink("Find earlier write", "test/write/3")));
+    }
+
+    private static void capture(DebuggerSession session, InstructionRecording.Event event) {
+        session.afterStep(event.completed, Optional.empty(), OptionalInt.empty(), Optional.of(event.view));
+    }
+
+    private static void showRecording(Workspace workspace, List<InstructionRecording.Event> events) {
+        workspace.session.startRecording(new InstructionRecording.Options(
+                InstructionRecording.Mode.LAST, InstructionRecording.DEFAULT_LIMIT, null));
+        long previous = events.isEmpty() ? 0 : events.get(0).sequence - 1;
+        for (InstructionRecording.Event event : events) {
+            // Steps without a view still consume sequence numbers, which keeps the given gaps.
+            for (long gap = previous + 1; gap < event.sequence; gap++)
+                workspace.session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+            capture(workspace.session, event);
+            previous = event.sequence;
+        }
+        workspace.session.stopRecording();
+        selectRecording(workspace);
+        component(workspace.panel, RecordingPanel.class, null).refresh();
+    }
+
+    private static void selectRecording(Workspace workspace) {
+        JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
+        tabs.setSelectedIndex(tabs.indexOfTab("Recording"));
+    }
+
+    private static JButton recordingControl(Workspace workspace) {
+        return component(workspace.panel, JButton.class, "recordInstructions");
+    }
+
+    private static RecordingPanel recordingPanel(Workspace workspace) {
+        JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
+        return (RecordingPanel) tabs.getComponentAt(tabs.indexOfTab("Recording"));
+    }
+
+    private static void flushUiEvents() {
+        java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        SwingUtilities.invokeLater(loop::exit);
+        Timer timeout = new Timer(5000, event -> loop.exit());
+        timeout.setRepeats(false);
+        timeout.start();
+        try {
+            loop.enter();
+        } finally {
+            timeout.stop();
+        }
+    }
+
+    private static void pressKey(JComponent component, String key) {
+        Object binding = component.getInputMap().get(KeyStroke.getKeyStroke(key));
+        assertNotNull("Missing key binding: " + key, binding);
+        Action action = component.getActionMap().get(binding);
+        assertNotNull("Missing key action: " + key, action);
+        action.actionPerformed(new java.awt.event.ActionEvent(component, java.awt.event.ActionEvent.ACTION_PERFORMED, key));
+    }
+
+    private static void chooseAnnotationFile(Container panel, String action, Path file) {
+        AtomicReference<String> dialogTitle = new AtomicReference<>();
+        Timer timer = new Timer(100, event -> {
+            for (Window window : Window.getWindows()) {
+                if (!(window instanceof JDialog) || !window.isShowing()) continue;
+                JFileChooser chooser = findComponent((Container) window, JFileChooser.class, null);
+                if (chooser == null) continue;
+                ((Timer) event.getSource()).stop();
+                chooser.setSelectedFile(file.toFile());
+                dialogTitle.set(((JDialog) window).getTitle());
+                chooser.approveSelection();
+            }
+        });
+        timer.start();
+        try {
+            button(panel, action).doClick(0);
+        } finally {
+            timer.stop();
+        }
+        assertEquals("File chooser title", action, dialogTitle.get());
+    }
+
+    private static JTextField annotationField(Container dialog, String name) {
+        return (JTextField) component(dialog, JLabel.class, name).getLabelFor();
+    }
+
+    private static void editAnnotationDialog(Container panel, String title, String buttonName, Consumer<Container> edit) {
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicBoolean opened = new AtomicBoolean();
+        Timer timer = new Timer(100, event -> {
+            for (java.awt.Window window : java.awt.Window.getWindows()) {
+                if (!(window instanceof JDialog) || !window.isShowing() || !title.equals(((JDialog) window).getTitle()))
+                    continue;
+                ((Timer) event.getSource()).stop();
+                opened.set(true);
+                try {
+                    edit.accept((Container) window);
+                    button((Container) window, "Save annotation").doClick(0);
+                    if (window.isShowing()) throw new AssertionError("Annotation dialog did not close after save");
+                } catch (Throwable error) {
+                    failure.set(error);
+                } finally {
+                    window.dispose();
+                }
+            }
+        });
+        timer.start();
+        try {
+            button(panel, buttonName).doClick(0);
+        } finally {
+            timer.stop();
+        }
+        if (failure.get() != null) throw new AssertionError(failure.get());
+        assertTrue("Expected annotation dialog", opened.get());
+    }
+
+    private static DecodedInstruction instruction(int address) {
+        return DecodedInstruction.of(address, 1, "NOP", "00");
+    }
+
+    private static void observed(DebuggerSession session, int address, OptionalInt next) {
+        observed(session, instruction(address), next);
+    }
+
+    private static void observed(DebuggerSession session, DecodedInstruction instruction, OptionalInt next) {
+        session.afterStep(true, Optional.of(instruction), next, Optional.empty());
+    }
+
+    private static AbstractButton button(Container root, String name) {
+        return component(root, AbstractButton.class, name);
+    }
+
+    private static <T> String renderedRowTooltip(JList<T> list, int row) {
+        return ((JComponent) list.getCellRenderer().getListCellRendererComponent(
+                list, list.getModel().getElementAt(row), row, false, false)).getToolTipText();
+    }
+
+    private static String renderedRowTooltip(JTable table, int row) {
+        return ((JComponent) table.prepareRenderer(table.getCellRenderer(row, 0), row, 0)).getToolTipText();
+    }
+
+    private static <T extends Component> T component(Container root, Class<T> type, String name) {
+        T found = findComponent(root, type, name);
+        if (found == null) throw new AssertionError("Missing " + type.getSimpleName() + ": " + name);
+        return found;
+    }
+
+    private static <T extends Component> T findComponent(Container root, Class<T> type, String name) {
+        for (Component child : root.getComponents()) {
+            String accessible = child instanceof JComponent
+                    ? ((JComponent) child).getAccessibleContext().getAccessibleName() : null;
+            String tooltip = child instanceof JComponent ? ((JComponent) child).getToolTipText() : null;
+            if (type.isInstance(child) && (name == null || name.equals(child.getName()) || name.equals(accessible)
+                    || name.equals(tooltip))) return type.cast(child);
+            if (child instanceof Container) {
+                T nested = findComponent((Container) child, type, name);
+                if (nested != null) return nested;
+            }
+        }
+        return null;
+    }
 
     @Test
     public void instructionTracingHasNoSeparateRunControl() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertNull(findComponent(workspace.panel, AbstractButton.class, "Trace instructions during Run"));
             });
@@ -89,7 +331,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void runningHidesFoldedRowsBeforeTheQueuedUiUpdate() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
             for (int at = 0; at < 12; at++) observed(session, at, OptionalInt.of(at + 1));
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -114,7 +356,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void foldedListingSelectionKeepsSummaryAndDisablesAmbiguousPopupActions() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
             for (int at = 0; at < 12; at++) observed(session, at, OptionalInt.of(at + 1));
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -151,7 +393,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void flowArrowClicksFollowOutgoingAndIncomingAddressesWithoutMovingPc() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session -> {
             observed(session, 0, OptionalInt.of(1));
             observed(session, 1, OptionalInt.of(3));
         })) {
@@ -172,25 +414,10 @@ public class DebuggerPanelTest {
         }
     }
 
-    private static void clickFlowEndpoint(DebugTableImpl table, int address) {
-        for (int row = 0; row < table.getRowCount(); row++) {
-            if (table.instructionModel().getLocationAt(row) != address) continue;
-            int column = table.convertColumnIndexToView(table.instructionModel().flowColumnIndex());
-            java.awt.Rectangle cell = table.getCellRect(row, column, true);
-            for (int type : new int[] {java.awt.event.MouseEvent.MOUSE_PRESSED,
-                    java.awt.event.MouseEvent.MOUSE_RELEASED, java.awt.event.MouseEvent.MOUSE_CLICKED}) {
-                table.dispatchEvent(new java.awt.event.MouseEvent(table, type, System.currentTimeMillis(), 0,
-                        cell.x + 11, (int) cell.getCenterY(), 1, false, java.awt.event.MouseEvent.BUTTON1));
-            }
-            return;
-        }
-        throw new AssertionError("Missing flow endpoint " + address);
-    }
-
     @Test
     public void annotationsAndBreakpointNavigationUseCpuAddressesRegardlessOfMemoryCellType() throws Exception {
         for (Class<?> cellType : List.of(Integer.class, Byte.class)) {
-            try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {
+            try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
                 doReturn(cellType).when(session.memory).getCellTypeClass();
                 when(session.memory.getSize()).thenReturn(0);
                 session.annotations().add(new UserAnnotations.Entry(1, "entry", "CODE"));
@@ -223,7 +450,7 @@ public class DebuggerPanelTest {
     @Test
     public void stepDoesNotRenderCellsForSizingOrResetUserColumnWidths() throws Exception {
         AtomicInteger pc = new AtomicInteger();
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session -> {
             when(net.emustudio.application.TestCpu.context(session.cpu).getInstructionLocation())
                     .thenAnswer(call -> pc.get());
             when(session.cpu.step()).thenAnswer(call -> {
@@ -237,8 +464,9 @@ public class DebuggerPanelTest {
                 flushUiEvents();
                 workspace.table.instructionModel().addTableModelListener(event -> updates.incrementAndGet());
                 workspace.table.setDefaultRenderer(String.class, new javax.swing.table.DefaultTableCellRenderer() {
-                    @Override public Component getTableCellRendererComponent(JTable table, Object value,
-                            boolean selected, boolean focus, int row, int column) {
+                    @Override
+                    public Component getTableCellRendererComponent(JTable table, Object value,
+                                                                   boolean selected, boolean focus, int row, int column) {
                         rendered.incrementAndGet();
                         return super.getTableCellRendererComponent(table, value, selected, focus, row, column);
                     }
@@ -265,7 +493,7 @@ public class DebuggerPanelTest {
                 "CODE", "original", null);
         MemoryAnnotations.Entry replacement = new MemoryAnnotations.Entry(UserAnnotations.OWNER, 100, 1, 4,
                 "CODE", "updated", null);
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session -> {
             session.annotationEngine.replaceOwner(UserAnnotations.OWNER, List.of(initial));
             session.annotationEngine.replaceOwner(42, List.of(new MemoryAnnotations.Entry(42, 1, 1, 4,
                     "label", "compiler label", null)));
@@ -291,7 +519,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void refreshingUnchangedAnnotationsDoesNotRebuildListOrClearSelection() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session ->
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session ->
                 session.annotations().add(new UserAnnotations.Entry(0, "start", "CODE")))) {
             AtomicInteger changes = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
@@ -299,9 +527,17 @@ public class DebuggerPanelTest {
                 JList<?> list = component(search.getComponentPopupMenu(), JList.class, "Annotations");
                 list.setSelectedIndex(0);
                 list.getModel().addListDataListener(new javax.swing.event.ListDataListener() {
-                    public void intervalAdded(javax.swing.event.ListDataEvent event) { changes.incrementAndGet(); }
-                    public void intervalRemoved(javax.swing.event.ListDataEvent event) { changes.incrementAndGet(); }
-                    public void contentsChanged(javax.swing.event.ListDataEvent event) { changes.incrementAndGet(); }
+                    public void intervalAdded(javax.swing.event.ListDataEvent event) {
+                        changes.incrementAndGet();
+                    }
+
+                    public void intervalRemoved(javax.swing.event.ListDataEvent event) {
+                        changes.incrementAndGet();
+                    }
+
+                    public void contentsChanged(javax.swing.event.ListDataEvent event) {
+                        changes.incrementAndGet();
+                    }
                 });
                 workspace.panel.stepCompleted();
                 flushUiEvents();
@@ -317,7 +553,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void annotationEventsUpdateSearchOnSwingAndIgnoreQueuedChangesAfterClose() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session ->
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session ->
                 session.annotations().add(new UserAnnotations.Entry(0, "start", "CODE")))) {
             AtomicInteger changes = new AtomicInteger();
             java.util.concurrent.atomic.AtomicReference<JList<?>> rows = new java.util.concurrent.atomic.AtomicReference<>();
@@ -331,9 +567,18 @@ public class DebuggerPanelTest {
                         assertTrue(SwingUtilities.isEventDispatchThread());
                         changes.incrementAndGet();
                     }
-                    public void intervalAdded(javax.swing.event.ListDataEvent event) { changed(); }
-                    public void intervalRemoved(javax.swing.event.ListDataEvent event) { changed(); }
-                    public void contentsChanged(javax.swing.event.ListDataEvent event) { changed(); }
+
+                    public void intervalAdded(javax.swing.event.ListDataEvent event) {
+                        changed();
+                    }
+
+                    public void intervalRemoved(javax.swing.event.ListDataEvent event) {
+                        changed();
+                    }
+
+                    public void contentsChanged(javax.swing.event.ListDataEvent event) {
+                        changed();
+                    }
                 });
             });
             // Model updates may arrive from a compiler or another worker, without a CPU step.
@@ -358,7 +603,7 @@ public class DebuggerPanelTest {
     @Test
     public void defaultInstructionSelectionStaysEmptyThroughTabsRefreshAndStepping() throws Exception {
         AtomicInteger pc = new AtomicInteger();
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session ->
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session ->
                 when(net.emustudio.application.TestCpu.context(session.cpu).getInstructionLocation())
                         .thenAnswer(call -> pc.get()))) {
             SwingUtilities.invokeAndWait(() -> {
@@ -394,8 +639,8 @@ public class DebuggerPanelTest {
     @Test
     public void recordingFailureIsLoggedWhileRunningAndFreshCaptureCanStart() throws Exception {
         try (LogCapture logs = new LogCapture(InstructionRecording.class);
-             Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session ->
-                session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 10, null)))) {
+             Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session ->
+                     session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 10, null)))) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             workspace.session.failed("Instruction recording failed: disk full");
             assertTrue(logs.contains("Instruction recording failed: disk full"));
@@ -416,7 +661,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void watchEditsKeepInvalidTextInactiveUntilCorrected() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             workspace.machine.values.put("A", 65L);
             SwingUtilities.invokeAndWait(() -> {
                 Container watches = workspace.panel.watchesPanel();
@@ -448,9 +694,10 @@ public class DebuggerPanelTest {
 
     @Test
     public void watchCellsEditOnDoubleClickAndEscapeDiscardsDraftAcrossRefresh() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
             session.editWatches(expressions -> expressions.add("A"));
-            session.update(() -> { });
+            session.update(() -> {
+            });
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -477,7 +724,8 @@ public class DebuggerPanelTest {
                     editor.setText("mem[0x0001]");
                     workspace.machine.values.put("A", 7L);
                     button(frame, "Refresh").doClick(0);
-                    workspace.session.update(() -> { });
+                    workspace.session.update(() -> {
+                    });
                     flushUiEvents();
                     assertTrue(values.isEditing());
                     assertEquals("mem[0x0001]", editor.getText());
@@ -489,7 +737,9 @@ public class DebuggerPanelTest {
                     assertEquals(List.of("A"), workspace.session.config.getWatches());
                     assertEquals("A", values.getValueAt(0, 0));
                     assertTrue(values.getValueAt(0, 1).toString(), values.getValueAt(0, 1).toString().startsWith("0x7"));
-                } finally { frame.dispose(); }
+                } finally {
+                    frame.dispose();
+                }
             });
         }
     }
@@ -497,7 +747,8 @@ public class DebuggerPanelTest {
     @Test
     public void watchesShowValuesWithoutTabsAndEvaluateMemoryExpressions() throws Exception {
         byte[] memory = {0, 17, 0, 0};
-        try (Workspace workspace = workspace(new byte[][] {memory}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{memory}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 Container watches = workspace.panel.watchesPanel();
                 assertNull(findComponent(watches, JTabbedPane.class, null));
@@ -518,7 +769,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void watchHelpShowsTheReferenceSuppliedByTheCpu() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0}}, 1, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0}}, 1, session -> {
+        })) {
             String reference = "Test CPU\nUse A for the accumulator.";
             when(workspace.machine.debug.getExpressionsHelp()).thenReturn(reference);
             SwingUtilities.invokeAndWait(() -> {
@@ -544,9 +796,10 @@ public class DebuggerPanelTest {
 
     @Test
     public void watchValueMenuFormatsOnlyTheClickedRowAndKeepsItsChoiceOnRefresh() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{65, 0}}, 2, session -> {
+        try (Workspace workspace = workspace(new byte[][]{{65, 0}}, 2, session -> {
             session.editWatches(expressions -> expressions.addAll(List.of("mem[0]", "mem[0]")));
-            session.update(() -> { });
+            session.update(() -> {
+            });
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -586,7 +839,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void watchValueMenuOffersFormatsSuppliedByTheCpu() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0}}, 1, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0}}, 1, session -> {
+        })) {
             Debugging.Expression watch = mock(Debugging.Expression.class);
             ValueView value = new ValueView("1", List.of(new ValueView.Format("CRT order", "1000 0000")), false);
             when(watch.display()).thenReturn(value);
@@ -616,9 +870,10 @@ public class DebuggerPanelTest {
     public void movingWatchesKeepsTheirFormatsAndSavesTheirOrder() throws Exception {
         Path file = temporary.getRoot().toPath().resolve("watch-order.toml");
         try (ComputerConfig computer = ComputerConfig.create("Watches", file);
-             Workspace workspace = workspace(new byte[][] {{65, 66}}, 2, computer.getConfig(), session -> {
+             Workspace workspace = workspace(new byte[][]{{65, 66}}, 2, computer.getConfig(), session -> {
                  session.editWatches(expressions -> expressions.addAll(List.of("mem[0]", "mem[1]", "mem[0]")));
-                 session.update(() -> { });
+                 session.update(() -> {
+                 });
              })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -656,36 +911,10 @@ public class DebuggerPanelTest {
         }
     }
 
-    private static void rightClick(JTable table, Rectangle cell) {
-        table.dispatchEvent(new MouseEvent(table, MouseEvent.MOUSE_RELEASED, 0, 0,
-                cell.x + 4, cell.y + 4, 1, true, MouseEvent.BUTTON3));
-    }
-
-    private static void addWatch(Container watches, String source) {
-        AtomicBoolean opened = new AtomicBoolean();
-        SwingUtilities.invokeLater(() -> {
-            for (Window window : Window.getWindows()) {
-                if (window instanceof JDialog && window.isShowing() && ((JDialog) window).getTitle().equals("Add watch")) {
-                    JDialog dialog = (JDialog) window;
-                    try {
-                        component(dialog, JTextField.class, "Expression").setText(source);
-                        JButton add = dialog.getRootPane().getDefaultButton();
-                        opened.set(add.getText().equals("Add"));
-                        add.doClick(0);
-                    } finally {
-                        dialog.dispose();
-                    }
-                    return;
-                }
-            }
-        });
-        button(watches, "Add watch").doClick(0);
-        assertTrue(opened.get());
-    }
-
     @Test
     public void recordingTabOwnsCaptureAndAnalysisControls() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
                 assertEquals(List.of("Debugger", "Recording"),
@@ -714,7 +943,8 @@ public class DebuggerPanelTest {
     public void recordingsHaveStableNumbersAndDefaultNamesAcrossCaptureModes() throws Exception {
         List<InstructionRecording.Event> events = new ArrayList<>();
         for (int i = 0; i < 4; i++) events.add(event(i + 1, i, "NOP", "00", List.of(), true));
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 button(recordingPanel(workspace), "Fold identical repeats").doClick(0);
                 JComboBox<?> recordings = component(workspace.panel, JComboBox.class, "Recording");
@@ -737,7 +967,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void startRecordingTooltipFollowsPreparedRecordingSelection() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[256]}, 256, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[256]}, 256, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 JButton start = recordingControl(workspace);
                 String defaultTooltip = "Start recording (last 1000 instructions)";
@@ -768,7 +999,7 @@ public class DebuggerPanelTest {
     @Test
     public void creatingARecordingKeepsTheOldCaptureUntilStart() throws Exception {
         try (LogCapture logs = new LogCapture(RecordingDialog.class);
-             Workspace workspace = workspace(new byte[][] {new byte[4]}, 4,
+             Workspace workspace = workspace(new byte[][]{new byte[4]}, 4,
                      session -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 10, null)))) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> {
@@ -778,8 +1009,8 @@ public class DebuggerPanelTest {
                     component(dialog, JTextField.class, "Instructions").setText("0");
                     button(dialog, "Create recording").doClick(0);
                     assertTrue(workspace.session.recording.isRecording());
-                    assertEquals(10, workspace.session.recording.current().options().limit);
-                    assertEquals(1, workspace.session.recording.events().size());
+                    assertEquals(10, activeRecording(workspace.session).options().limit);
+                    assertEquals(1, recordedEvents(workspace.session).size());
                     assertTrue(logs.contains("Recording limit must be 1..1000000"));
                     dialog.dispose();
                 });
@@ -798,13 +1029,13 @@ public class DebuggerPanelTest {
 
                 assertEquals(2, recordings.getItemCount());
                 assertEquals("2 | Unnamed", recordings.getSelectedItem().toString());
-                assertEquals(10, workspace.session.recording.current().options().limit);
+                assertEquals(10, activeRecording(workspace.session).options().limit);
                 assertTrue(((InstructionRecording.Recording) recordings.getSelectedItem()).isPending());
                 assertFalse(button(workspace.panel, "Save recording").isEnabled());
                 recordingControl(workspace).doClick(0);
-                assertEquals(5, workspace.session.recording.current().options().limit);
-                assertSame(recordings.getSelectedItem(), workspace.session.recording.current());
-                assertTrue(workspace.session.recording.events().isEmpty());
+                assertEquals(5, activeRecording(workspace.session).options().limit);
+                assertSame(recordings.getSelectedItem(), activeRecording(workspace.session));
+                assertTrue(recordedEvents(workspace.session).isEmpty());
                 assertEquals(CPU.RunState.STATE_RUNNING, workspace.machine.execution.getRunState());
                 recordings.setSelectedIndex(0);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -817,7 +1048,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void pauseAndContinueKeepOneRecordingAndStopDisablesBothControls() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4,
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4,
                 session -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 10, null)))) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> {
@@ -848,7 +1079,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void recordingRenameAndDeletePreserveOtherCapturesAndNeverReuseNumbers() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(traceEvent(1, "FIRST", "00", true)));
                 showRecording(workspace, List.of(traceEvent(2, "SECOND", "01", true)));
@@ -890,7 +1122,8 @@ public class DebuggerPanelTest {
                 List.of(new NavLink("Find earlier write", "memory/write/16")));
         ViewRow unchanged = new ViewRow("State", "A", "0", "0", false, List.of(), List.of());
         ViewRow pc = new ViewRow("State", "PC", "1135", "1137", true, List.of(), List.of());
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(
                         event(1, 0, "WRITE", "01", List.of(write), true),
@@ -931,15 +1164,16 @@ public class DebuggerPanelTest {
 
     @Test
     public void toolbarStartsRecentHistoryAndEscapeCancelsNewRecording() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 Icon recordIcon = recordingControl(workspace).getIcon();
                 recordingControl(workspace).doClick(0);
                 flushUiEvents();
 
                 assertTrue(workspace.session.recording.isRecording());
-                assertEquals(InstructionRecording.Mode.LAST, workspace.session.recording.current().options().mode);
-                assertEquals(1_000, workspace.session.recording.current().options().limit);
+                assertEquals(InstructionRecording.Mode.LAST, activeRecording(workspace.session).options().mode);
+                assertEquals(1_000, activeRecording(workspace.session).options().limit);
                 assertTrue(recordingControl(workspace).isEnabled());
                 assertEquals(recordIcon, recordingControl(workspace).getIcon());
                 assertTrue(button(workspace.panel, "Stop recording").isEnabled());
@@ -959,24 +1193,20 @@ public class DebuggerPanelTest {
 
                 assertFalse(workspace.session.recording.isRecording());
                 assertTrue(recordingControl(workspace).isEnabled());
-                assertEquals(1, workspace.session.recording.events().size());
+                assertEquals(1, recordedEvents(workspace.session).size());
             });
         }
-    }
-
-    private static RecordingDialog activeRecordingDialog() {
-        for (Window window : Window.getWindows())
-            if (window instanceof RecordingDialog && window.isShowing()) return (RecordingDialog) window;
-        throw new AssertionError("Recording dialog missing");
     }
 
     @Test
     public void dialogEnablesOnlyRelevantFieldsAndRejectsInvalidInput() throws Exception {
         try (LogCapture logs = new LogCapture(RecordingDialog.class);
-             Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+             Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+             })) {
             SwingUtilities.invokeAndWait(() -> {
                 RecordingDialog dialog = new RecordingDialog(null, new EmuStudioGui(),
-                        workspace.session, () -> {});
+                        workspace.session, () -> {
+                });
                 try {
                     assertEquals("New recording", dialog.getTitle());
                     JCheckBox range = component(dialog, JCheckBox.class, "Specific address range");
@@ -1031,9 +1261,11 @@ public class DebuggerPanelTest {
     @Test
     public void recordingFoldsNopsAcrossChangingAddressesAndRegistersAndUnfoldsEveryEvent() throws Exception {
         List<InstructionRecording.Event> events = new ArrayList<>();
-        for (int i = 0; i < 3; i++) events.add(event(3617234 + i, 0x2FBA + i, "nop", "00", List.of(
-                changed("PC", 0x2FBA + i, 0x2FBB + i), changed("R", 0x5A + i, 0x5B + i)), true));
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        for (int i = 0; i < 3; i++)
+            events.add(event(3617234 + i, 0x2FBA + i, "nop", "00", List.of(
+                    changed("PC", 0x2FBA + i, 0x2FBB + i), changed("R", 0x5A + i, 0x5B + i)), true));
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, events);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -1067,7 +1299,7 @@ public class DebuggerPanelTest {
                 timeline.setRowSelectionInterval(1, 1);
                 assertTrue(component(workspace.panel, JTextPane.class, "Recorded instruction state")
                         .getText().startsWith("2FBB · nop\n"));
-                assertTrue(workspace.session.recording.events().isEmpty());
+                assertEquals(events.size(), recordedEvents(workspace.session).size());
             });
         }
     }
@@ -1079,7 +1311,8 @@ public class DebuggerPanelTest {
                 traceEvent(3, "NOP", "DD00", true), traceEvent(4, "INC A", "DD00", true),
                 traceEvent(6, "INC A", "DD00", true), traceEvent(7, "INC A", "DD00", false),
                 traceEvent(8, "INC A", "DD00", false), traceEvent(9, "INC A", "DD00", true));
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, events);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -1098,7 +1331,8 @@ public class DebuggerPanelTest {
     public void singletonRecordingPreservesReadAndWriteRowsAtTheSameAddress() throws Exception {
         InstructionRecording.Event increment = event(1, 0, "INC (HL)", "34",
                 List.of(access(false, "03", "03"), access(true, "03", "04")), true);
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(increment));
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -1117,7 +1351,8 @@ public class DebuggerPanelTest {
         List<InstructionRecording.Event> events = List.of(
                 event(1, 0, "INC (HL)", "34", List.of(changed("A", 0, 1), access(false, "00", "00"), access(true, "00", "01")), true),
                 event(2, 1, "INC (HL)", "34", List.of(changed("A", 1, 0), access(false, "01", "01"), access(true, "01", "02")), true));
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, events);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -1145,7 +1380,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void findingNoPreviousWriteShowsATooltip() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(
                         event(1, 0, "READ", "02", List.of(access(false, "01", "01")), true)));
@@ -1175,7 +1411,8 @@ public class DebuggerPanelTest {
         for (int i = 2; i <= InstructionRecording.PAGE_SIZE; i++) events.add(traceEvent(i, "NOP", "00", true));
         events.add(event(InstructionRecording.PAGE_SIZE + 1, 3, "READ", "02", List.of(access(false, "01", "01")), true));
         CountDownLatch found = new CountDownLatch(1);
-        try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, events);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -1207,7 +1444,8 @@ public class DebuggerPanelTest {
         int pageSize = InstructionRecording.PAGE_SIZE;
         int tailSize = pageSize / 2;
         Path path = temporary.getRoot().toPath().resolve("continuous-pages.emutrace");
-        try (Workspace workspace = workspace(new byte[][] {new byte[limit + pageSize]}, limit + pageSize, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[limit + pageSize]}, limit + pageSize, session -> {
+        })) {
             JFrame frame = new JFrame();
             try {
                 awaitRecordingPage(workspace, limit, tailSize, () -> {
@@ -1251,85 +1489,14 @@ public class DebuggerPanelTest {
         }
     }
 
-    private static void awaitRecordingPage(Workspace workspace, int address, int rows, Runnable action) throws Exception {
-        CountDownLatch displayed = new CountDownLatch(1);
-        String firstAddress = String.format("%04X", address);
-        SwingUtilities.invokeAndWait(() -> {
-            JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
-            timeline.getModel().addTableModelListener(new TableModelListener() {
-                @Override public void tableChanged(TableModelEvent event) {
-                    if (timeline.getRowCount() == rows && firstAddress.equals(timeline.getValueAt(0, 0))) {
-                        timeline.getModel().removeTableModelListener(this);
-                        displayed.countDown();
-                    }
-                }
-            });
-            action.run();
-        });
-        assertTrue("Recording page beginning at " + firstAddress, displayed.await(5, TimeUnit.SECONDS));
-    }
-
-    private static InstructionRecording.Event traceEvent(long sequence, String mnemonic, String opcode, boolean completed) {
-        return event(sequence, 0, mnemonic, opcode, List.of(), completed);
-    }
-
-    private static InstructionRecording.Event event(long sequence, int address, String summary, String foldKey,
-                                                     List<ViewRow> rows, boolean completed) {
-        return new InstructionRecording.Event(sequence, completed,
-                new StepView(summary, summary + "/" + foldKey, OptionalInt.of(address), rows));
-    }
-
-    private static ViewRow changed(String name, int before, int after) {
-        return new ViewRow("Machine state", name, Integer.toHexString(before).toUpperCase(),
-                Integer.toHexString(after).toUpperCase(), before != after, List.of(), List.of());
-    }
-
-    private static ViewRow access(boolean write, String before, String after) {
-        return new ViewRow("Memory accesses", (write ? "WRITE" : "READ") + " 0003", before, after, write,
-                write ? List.of("test/write/3") : List.of(),
-                List.of(new NavLink("Find earlier write", "test/write/3")));
-    }
-
-    private static void capture(DebuggerSession session, InstructionRecording.Event event) {
-        session.afterStep(event.completed, Optional.empty(), OptionalInt.empty(), Optional.of(event.view));
-    }
-
-    private static void showRecording(Workspace workspace, List<InstructionRecording.Event> events) {
-        workspace.panel.addRecording(events);
-        selectRecording(workspace);
-    }
-
-    private static void selectRecording(Workspace workspace) {
-        JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
-        tabs.setSelectedIndex(tabs.indexOfTab("Recording"));
-    }
-
-    private static JButton recordingControl(Workspace workspace) {
-        return component(workspace.panel, JButton.class, "recordInstructions");
-    }
-
-    private static RecordingPanel recordingPanel(Workspace workspace) {
-        JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
-        return (RecordingPanel) tabs.getComponentAt(tabs.indexOfTab("Recording"));
-    }
-
-    private static void flushUiEvents() {
-        java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-        SwingUtilities.invokeLater(loop::exit);
-        Timer timeout = new Timer(5000, event -> loop.exit());
-        timeout.setRepeats(false);
-        timeout.start();
-        try { loop.enter(); }
-        finally { timeout.stop(); }
-    }
-
     @Test
     public void recordingTabBrowsesIndependentRecordingsWithoutChangingLiveMachine() throws Exception {
         InstructionRecording.Event first =
                 event(1, 0, "INC A", "3C", List.of(changed("A", 1, 2)), true);
         InstructionRecording.Event second =
                 event(2, 1, "NOP", "00", List.of(), true);
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
                 tabs.setSelectedIndex(tabs.indexOfTab("Debugger"));
@@ -1367,7 +1534,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void instructionPopupTogglesBreakpointAtRightClickedAddress() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 workspace.table.setRowSelectionInterval(0, 0);
                 int address = workspace.table.instructionModel().getLocationAt(2);
@@ -1408,7 +1576,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void instructionPopupDisablesBreakpointWithoutSelectionOrWhileRunning() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 workspace.table.clearSelection();
                 JPopupMenu popup = workspace.table.getComponentPopupMenu();
@@ -1438,7 +1607,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void instructionViewUsesInstructionModelDirectlyForCustomColumns() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 DebugTableModel model = workspace.table.instructionModel();
                 model.setDebuggerColumns(List.of(net.emustudio.emulib.application.ui.debugger.DebuggerColumn
@@ -1452,7 +1622,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void newAnnotationUsesDialogInsteadOfInlineEditor() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
@@ -1468,12 +1639,12 @@ public class DebuggerPanelTest {
                         try {
                             JLabel label = component((Container) window, JLabel.class, "Label");
                             ((JTextField) label.getLabelFor()).setText("entry");
-                                JLabel type = component((Container) window, JLabel.class, "Type");
-                                JComboBox<?> kind = (JComboBox<?>) type.getLabelFor();
-                                assertEquals(2, kind.getItemCount());
-                                assertEquals("Code", kind.getItemAt(0));
-                                assertEquals("Data", kind.getItemAt(1));
-                                assertEquals("Code", kind.getSelectedItem());
+                            JLabel type = component((Container) window, JLabel.class, "Type");
+                            JComboBox<?> kind = (JComboBox<?>) type.getLabelFor();
+                            assertEquals(2, kind.getItemCount());
+                            assertEquals("Code", kind.getItemAt(0));
+                            assertEquals("Data", kind.getItemAt(1));
+                            assertEquals("Code", kind.getSelectedItem());
                             JLabel address = component((Container) window, JLabel.class, "From:");
                             ((JTextField) address.getLabelFor()).setText("0x0001");
                             JLabel end = component((Container) window, JLabel.class, "To:");
@@ -1498,7 +1669,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void listingToolbarShowsAllAnnotationsWhenEmptySearchIsClicked() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 3, 4, "first", "CODE"));
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 8, 9, "second", "DATA"));
             SwingUtilities.invokeAndWait(() -> {
@@ -1528,14 +1700,17 @@ public class DebuggerPanelTest {
                             0, 0, selected.x + 2, selected.y + 2, 1, false, java.awt.event.MouseEvent.BUTTON1));
                     assertFalse(popup.isVisible());
                     assertEquals(8, workspace.table.instructionModel().getLocationAt(workspace.table.getSelectedRow()));
-                } finally { frame.dispose(); }
+                } finally {
+                    frame.dispose();
+                }
             });
         }
     }
 
     @Test
     public void annotationSearchKeyboardPreviewsThenActivatesTheChosenResult() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 3, 4, "first", "CODE"));
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 8, 9, "second", "DATA"));
             List<Integer> visits = new ArrayList<>();
@@ -1581,13 +1756,16 @@ public class DebuggerPanelTest {
                     assertFalse(popup.isVisible());
                     assertEquals(List.of(8, 8, 3), visits);
                 });
-            } finally { SwingUtilities.invokeAndWait(frame::dispose); }
+            } finally {
+                SwingUtilities.invokeAndWait(frame::dispose);
+            }
         }
     }
 
     @Test
     public void annotationSearchHandlesEmptyResultsAndClosesWithTheWorkspace() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 3, 4, "first", "CODE"));
             List<Integer> visits = new ArrayList<>();
             JFrame frame = new JFrame();
@@ -1625,21 +1803,16 @@ public class DebuggerPanelTest {
                     assertFalse(popup.isVisible());
                     assertTrue(visits.isEmpty());
                 });
-            } finally { SwingUtilities.invokeAndWait(frame::dispose); }
+            } finally {
+                SwingUtilities.invokeAndWait(frame::dispose);
+            }
         }
-    }
-
-    private static void pressKey(JComponent component, String key) {
-        Object binding = component.getInputMap().get(KeyStroke.getKeyStroke(key));
-        assertNotNull("Missing key binding: " + key, binding);
-        Action action = component.getActionMap().get(binding);
-        assertNotNull("Missing key action: " + key, action);
-        action.actionPerformed(new java.awt.event.ActionEvent(component, java.awt.event.ActionEvent.ACTION_PERFORMED, key));
     }
 
     @Test
     public void searchingNavigatesToDistantAnnotation() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 12, 14, "buffer", "DATA"));
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
@@ -1671,7 +1844,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void annotationsCanBeCreatedAndEditedWhileCpuRuns() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8]}, 8, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8]}, 8, session -> {
+        })) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
@@ -1703,12 +1877,13 @@ public class DebuggerPanelTest {
     @Test
     public void annotationToolbarSavesAndOpensUserAnnotations() throws Exception {
         Path file = temporary.getRoot().toPath().resolve("annotations.properties");
-        try (Workspace workspace = workspace(new byte[][] {new byte[16]}, 16, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[16]}, 16, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 3, 5, "buffer", "DATA"));
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Save annotations", file));
             assertTrue(java.nio.file.Files.isRegularFile(file));
-            workspace.session.annotations().replace(List.of());
+            workspace.session.annotations().entries().forEach(workspace.session.annotations()::remove);
 
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Open annotations", file));
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Open annotations", file));
@@ -1718,28 +1893,10 @@ public class DebuggerPanelTest {
         }
     }
 
-    private static void chooseAnnotationFile(Container panel, String action, Path file) {
-        AtomicReference<String> dialogTitle = new AtomicReference<>();
-        Timer timer = new Timer(100, event -> {
-            for (Window window : Window.getWindows()) {
-                if (!(window instanceof JDialog) || !window.isShowing()) continue;
-                JFileChooser chooser = findComponent((Container) window, JFileChooser.class, null);
-                if (chooser == null) continue;
-                ((Timer) event.getSource()).stop();
-                chooser.setSelectedFile(file.toFile());
-                dialogTitle.set(((JDialog) window).getTitle());
-                chooser.approveSelection();
-            }
-        });
-        timer.start();
-        try { button(panel, action).doClick(0); }
-        finally { timer.stop(); }
-        assertEquals("File chooser title", action, dialogTitle.get());
-    }
-
     @Test
     public void annotationNavigationReplacesUnsavedDraftAndEscapeClosesEditor() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             workspace.session.annotations().add(new UserAnnotations.Entry(-1, 1, 2, "saved", "CODE"));
             List<Integer> visits = new ArrayList<>();
             java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
@@ -1789,7 +1946,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void annotationEditorCreatesAndEditsOverlappingRangesIndependently() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {new byte[8], new byte[8]}, 8, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{new byte[8], new byte[8]}, 8, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
                 tabs.setSelectedIndex(tabs.indexOfTab("Debugger"));
@@ -1826,39 +1984,10 @@ public class DebuggerPanelTest {
         }
     }
 
-    private static JTextField annotationField(Container dialog, String name) {
-        return (JTextField) component(dialog, JLabel.class, name).getLabelFor();
-    }
-
-    private static void editAnnotationDialog(Container panel, String title, String buttonName, Consumer<Container> edit) {
-        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
-        AtomicBoolean opened = new AtomicBoolean();
-        Timer timer = new Timer(100, event -> {
-            for (java.awt.Window window : java.awt.Window.getWindows()) {
-                if (!(window instanceof JDialog) || !window.isShowing() || !title.equals(((JDialog) window).getTitle())) continue;
-                ((Timer) event.getSource()).stop();
-                opened.set(true);
-                try {
-                    edit.accept((Container) window);
-                    button((Container) window, "Save annotation").doClick(0);
-                    if (window.isShowing()) throw new AssertionError("Annotation dialog did not close after save");
-                } catch (Throwable error) {
-                    failure.set(error);
-                } finally {
-                    window.dispose();
-                }
-            }
-        });
-        timer.start();
-        try { button(panel, buttonName).doClick(0); }
-        finally { timer.stop(); }
-        if (failure.get() != null) throw new AssertionError(failure.get());
-        assertTrue("Expected annotation dialog", opened.get());
-    }
-
     @Test
     public void memoryInspectionTabAndControlsAreAbsent() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
                 assertEquals(-1, tabs.indexOfTab("Memory"));
@@ -1872,9 +2001,10 @@ public class DebuggerPanelTest {
 
     @Test
     public void rapidExecutionSnapshotsKeepThePublishedWatchRowsStable() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
             session.editWatches(expressions -> expressions.add("A"));
-            session.update(() -> { });
+            session.update(() -> {
+            });
         })) {
             AtomicInteger changes = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
@@ -1882,7 +2012,8 @@ public class DebuggerPanelTest {
                 values.getModel().addTableModelListener(event -> changes.incrementAndGet());
                 for (int i = 0; i < 100; i++) workspace.machine.execution.step().join();
             });
-            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+            });
             SwingUtilities.invokeAndWait(() -> {
                 JTable values = component(workspace.panel.watchesPanel(), JTable.class, "Watch expressions and values");
                 assertEquals(1, values.getRowCount());
@@ -1892,11 +2023,10 @@ public class DebuggerPanelTest {
         }
     }
 
-    @Rule public TemporaryFolder temporary = new TemporaryFolder();
-
     @Test
     public void browsingAnAddressChangesSelectionWithoutMovingCpu() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{1, 2, 3}, {4, 5, 3}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{1, 2, 3}, {4, 5, 3}}, 2, session -> {
+        })) {
             List<Integer> selections = new ArrayList<>();
             SwingUtilities.invokeAndWait(() -> {
                 workspace.panel.setAddressSelectionListener(selections::add);
@@ -1913,7 +2043,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void navigationRejectsAddressesOutsideMemory() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{1, 2}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{1, 2}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertThrows(IllegalArgumentException.class, () -> workspace.panel.navigate(-1));
                 assertThrows(IllegalArgumentException.class, () -> workspace.panel.navigate(2));
@@ -1924,7 +2055,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void executionDisablesTableWithoutHidingInstructionListing() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{1, 2}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{1, 2}}, 2, session -> {
+        })) {
             Icon[] marker = new Icon[1];
             SwingUtilities.invokeAndWait(() -> {
                 DebugTableModel model = workspace.table.instructionModel();
@@ -1983,7 +2115,7 @@ public class DebuggerPanelTest {
 
     @Test
     public void debuggerTabsExcludeBreakpointManagerAndRetainExistingBreakpoints() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0, 0}}, 3, session -> {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0, 0}}, 3, session -> {
             session.setBreakpoint(1, true);
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -1999,7 +2131,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void executionControlsUseCpuVisibleAddresses() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0}, {0, 0}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0}, {0, 0}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(workspace.panel.applyBreakpointRequest(new BreakpointDialog.Request(
                         BreakpointDialog.Operation.SET, 0)));
@@ -2012,10 +2145,12 @@ public class DebuggerPanelTest {
 
     @Test
     public void instructionRowsShowLabelFirstAndBreakpointsAsBoldText() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{1, 2}}, 2, session -> {
+        try (Workspace workspace = workspace(new byte[][]{{1, 2}}, 2, session -> {
             try {
                 session.annotations().add(new UserAnnotations.Entry(0, "start", "CODE"));
-            } catch (Exception e) { throw new RuntimeException(e); }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals(workspace.table.getColumnCount(), workspace.table.getModel().getColumnCount());
@@ -2046,11 +2181,13 @@ public class DebuggerPanelTest {
 
     @Test
     public void instructionRowsAndTooltipsCoverAnnotationRangeWithStableColors() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0, 0}}, 3, session -> {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0, 0}}, 3, session -> {
             try {
                 session.annotations().add(new UserAnnotations.Entry(-1, 0, 2, "range", "CODE"));
                 session.annotations().add(new UserAnnotations.Entry(-1, 1, 2, "inner", "CODE"));
-            } catch (Exception e) { throw new RuntimeException(e); }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 workspace.table.instructionModel().setMaxRows(7);
@@ -2095,7 +2232,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void setAndUnsetRequestsOnlyEditTheBreakpoint() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{1, 2}}, 2, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{1, 2}}, 2, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(workspace.panel.applyBreakpointRequest(new BreakpointDialog.Request(
                         BreakpointDialog.Operation.SET, 1)));
@@ -2116,7 +2254,8 @@ public class DebuggerPanelTest {
     @Test
     public void invalidBreakpointRequestLogsErrorWithoutChangingRules() throws Exception {
         try (LogCapture logs = new LogCapture(DebuggerPanel.class);
-             Workspace workspace = workspace(new byte[][] {{1, 2}}, 2, session -> {})) {
+             Workspace workspace = workspace(new byte[][]{{1, 2}}, 2, session -> {
+             })) {
             SwingUtilities.invokeAndWait(() -> {
                 assertFalse(workspace.panel.applyBreakpointRequest(new BreakpointDialog.Request(
                         BreakpointDialog.Operation.SET, 2)));
@@ -2129,14 +2268,16 @@ public class DebuggerPanelTest {
 
     @Test
     public void closingPanelDetachesItsListenerWhileSessionRemainsUsable() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0}}, 1, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0}}, 1, session -> {
+        })) {
             SwingUtilities.invokeAndWait(() -> {
                 workspace.panel.close();
                 workspace.panel.close();
             });
             clearInvocations(workspace.machine.debug);
             workspace.machine.execution.step().join();
-            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+            });
             verify(workspace.machine.debug, never()).compile(anyString());
             workspace.session.requirePaused();
         }
@@ -2145,7 +2286,7 @@ public class DebuggerPanelTest {
     @Test
     public void breakpointHitsFollowTheNextPc() throws Exception {
         AtomicInteger pc = new AtomicInteger(1);
-        try (Workspace workspace = workspace(new byte[][] {{0, 0, 0, 0}}, 4,
+        try (Workspace workspace = workspace(new byte[][]{{0, 0, 0, 0}}, 4,
                 session -> {
                     when(net.emustudio.application.TestCpu.context(session.cpu).getInstructionLocation()).thenAnswer(call -> pc.get());
                     session.setBreakpoint(1, true);
@@ -2182,7 +2323,8 @@ public class DebuggerPanelTest {
 
     @Test
     public void goToSourcePopupUsesSelectedInstruction() throws Exception {
-        try (Workspace workspace = workspace(new byte[][] {{0, 0, 0}}, 3, session -> {})) {
+        try (Workspace workspace = workspace(new byte[][]{{0, 0, 0}}, 3, session -> {
+        })) {
             net.emustudio.emulib.plugin.compiler.SourceCodePosition position =
                     mock(net.emustudio.emulib.plugin.compiler.SourceCodePosition.class);
             workspace.session.annotationEngine.put(new net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry(
@@ -2226,7 +2368,8 @@ public class DebuggerPanelTest {
                 instructions.add(pages, BorderLayout.SOUTH);
                 workspace.panel.addInstructionAnnotations(pages.toolbar());
             });
-            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+            });
             return workspace;
         } catch (Exception | AssertionError failure) {
             workspace.close();
@@ -2239,63 +2382,21 @@ public class DebuggerPanelTest {
         void accept(DebuggerSession session) throws Exception;
     }
 
-    private static DecodedInstruction instruction(int address) {
-        return DecodedInstruction.of(address, 1, "NOP", "00");
-    }
-
-    private static void observed(DebuggerSession session, int address, OptionalInt next) {
-        observed(session, instruction(address), next);
-    }
-
-    private static void observed(DebuggerSession session, DecodedInstruction instruction, OptionalInt next) {
-        session.afterStep(true, Optional.of(instruction), next, Optional.empty());
-    }
-
-    private static AbstractButton button(Container root, String name) {
-        return component(root, AbstractButton.class, name);
-    }
-
-    private static <T> String renderedRowTooltip(JList<T> list, int row) {
-        return ((JComponent) list.getCellRenderer().getListCellRendererComponent(
-                list, list.getModel().getElementAt(row), row, false, false)).getToolTipText();
-    }
-
-    private static String renderedRowTooltip(JTable table, int row) {
-        return ((JComponent) table.prepareRenderer(table.getCellRenderer(row, 0), row, 0)).getToolTipText();
-    }
-
-    private static <T extends Component> T component(Container root, Class<T> type, String name) {
-        T found = findComponent(root, type, name);
-        if (found == null) throw new AssertionError("Missing " + type.getSimpleName() + ": " + name);
-        return found;
-    }
-
-    private static <T extends Component> T findComponent(Container root, Class<T> type, String name) {
-        for (Component child : root.getComponents()) {
-            String accessible = child instanceof JComponent
-                    ? ((JComponent) child).getAccessibleContext().getAccessibleName() : null;
-            String tooltip = child instanceof JComponent ? ((JComponent) child).getToolTipText() : null;
-            if (type.isInstance(child) && (name == null || name.equals(child.getName()) || name.equals(accessible)
-                    || name.equals(tooltip))) return type.cast(child);
-            if (child instanceof Container) {
-                T nested = findComponent((Container) child, type, name);
-                if (nested != null) return nested;
-            }
-        }
-        return null;
-    }
-
     private static final class Workspace implements AutoCloseable {
+        final AtomicInteger breakpointChanges = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicReference<net.emustudio.emulib.plugin.compiler.SourceCodePosition> sourcePosition = new java.util.concurrent.atomic.AtomicReference<>();
         DebuggerTestMachine machine;
         DebuggerSession session;
         DebuggerPanel panel;
         DebugTableImpl table;
-        final AtomicInteger breakpointChanges = new AtomicInteger();
-        final java.util.concurrent.atomic.AtomicReference<net.emustudio.emulib.plugin.compiler.SourceCodePosition> sourcePosition = new java.util.concurrent.atomic.AtomicReference<>();
 
-        @Override public void close() throws Exception {
+        @Override
+        public void close() throws Exception {
             if (panel != null) SwingUtilities.invokeAndWait(panel::close);
-            if (session != null) { machine.execution.close(); session.close(); }
+            if (session != null) {
+                machine.execution.close();
+                session.close();
+            }
         }
     }
 }

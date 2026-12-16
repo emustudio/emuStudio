@@ -24,8 +24,8 @@ and plugin developers.
 ## Product Purpose
 
 Make historic and teaching-oriented computers accessible for learning,
-experimentation, and emulator development. The central workflow is
-**compile → load → emulate**. Success means users can prepare a program, run it
+experimentation, and emulator development. The central workflow is **compile → load → emulate**. Success means users can
+prepare a program, run it
 on the intended virtual computer, and inspect its behavior.
 
 ## Positioning

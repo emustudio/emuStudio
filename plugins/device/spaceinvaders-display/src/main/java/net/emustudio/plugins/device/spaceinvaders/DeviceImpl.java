@@ -2,19 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.spaceinvaders;
 
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.audio.SamplePlayer;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.io.audio.SamplePlayer;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 
+import javax.imageio.ImageIO;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
-import javax.imageio.ImageIO;
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -105,7 +105,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
             }
             try {
                 sound.load(sample, path);
-            } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException e) {
+            } catch (IOException | UnsupportedAudioFileException | LineUnavailableException |
+                     IllegalArgumentException e) {
                 LOGGER.log(System.Logger.Level.WARNING, "Could not load Space Invaders sound {0}: {1}", path, e.toString());
             }
         }
@@ -141,15 +142,31 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SoundOut
             if (input.isPresent()) {
                 for (String line : Files.readAllLines(input.get())) {
                     switch (line.strip()) {
-                        case "COIN": hardware.setInput1(SpaceInvadersHardware.COIN, true); break;
-                        case "START_1": hardware.setInput1(SpaceInvadersHardware.START_1, true); break;
-                        case "START_2": hardware.setInput1(SpaceInvadersHardware.START_2, true); break;
-                        case "FIRE": hardware.setInput1(SpaceInvadersHardware.FIRE, true); break;
-                        case "LEFT": hardware.setInput1(SpaceInvadersHardware.LEFT, true); break;
-                        case "RIGHT": hardware.setInput1(SpaceInvadersHardware.RIGHT, true); break;
-                        case "TILT": hardware.setInput2(SpaceInvadersHardware.TILT, true); break;
-                        case "": break;
-                        default: throw new IOException("Unknown cabinet control '" + line + "' in " + input.get());
+                        case "COIN":
+                            hardware.setInput1(SpaceInvadersHardware.COIN, true);
+                            break;
+                        case "START_1":
+                            hardware.setInput1(SpaceInvadersHardware.START_1, true);
+                            break;
+                        case "START_2":
+                            hardware.setInput1(SpaceInvadersHardware.START_2, true);
+                            break;
+                        case "FIRE":
+                            hardware.setInput1(SpaceInvadersHardware.FIRE, true);
+                            break;
+                        case "LEFT":
+                            hardware.setInput1(SpaceInvadersHardware.LEFT, true);
+                            break;
+                        case "RIGHT":
+                            hardware.setInput1(SpaceInvadersHardware.RIGHT, true);
+                            break;
+                        case "TILT":
+                            hardware.setInput2(SpaceInvadersHardware.TILT, true);
+                            break;
+                        case "":
+                            break;
+                        default:
+                            throw new IOException("Unknown cabinet control '" + line + "' in " + input.get());
                     }
                 }
             }

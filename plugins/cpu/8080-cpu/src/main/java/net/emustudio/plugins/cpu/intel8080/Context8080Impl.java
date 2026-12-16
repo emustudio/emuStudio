@@ -3,14 +3,26 @@
 package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import javax.annotation.concurrent.ThreadSafe;
 
 @ThreadSafe
 public class Context8080Impl extends AbstractCpuPortContext {
 
+    public final static int DEFAULT_FREQUENCY_KHZ = 2000;
+    private final static Logger LOGGER = LoggerFactory.getLogger(Context8080Impl.class);
     final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
+    private volatile EmulatorEngine cpu;
+    private volatile int clockFrequency;
+    public Context8080Impl() {
+        this(DEFAULT_FREQUENCY_KHZ);
+    }
+    Context8080Impl(int frequency) {
+        super("8080", LOGGER);
+        setCPUFrequency(frequency);
+    }
 
     @Override
     public int getInstructionLocation() {
@@ -20,28 +32,6 @@ public class Context8080Impl extends AbstractCpuPortContext {
     @Override
     public float getCpuFrequencyKhz() {
         return frequencyCalculator.sample();
-    }
-
-    public final static int DEFAULT_FREQUENCY_KHZ = 2000;
-    private final static Logger LOGGER = LoggerFactory.getLogger(Context8080Impl.class);
-    private volatile EmulatorEngine cpu;
-    private volatile int clockFrequency;
-
-    public Context8080Impl() {
-        this(DEFAULT_FREQUENCY_KHZ);
-    }
-
-    Context8080Impl(int frequency) {
-        super("8080", LOGGER);
-        setCPUFrequency(frequency);
-    }
-
-    @Override
-    public final void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
-        }
-        clockFrequency = frequency;
     }
 
     public void setCpu(EmulatorEngine cpu) {
@@ -124,5 +114,13 @@ public class Context8080Impl extends AbstractCpuPortContext {
     @Override
     public int getCPUFrequency() {
         return clockFrequency;
+    }
+
+    @Override
+    public final void setCPUFrequency(int frequency) {
+        if (frequency <= 0) {
+            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
+        }
+        clockFrequency = frequency;
     }
 }

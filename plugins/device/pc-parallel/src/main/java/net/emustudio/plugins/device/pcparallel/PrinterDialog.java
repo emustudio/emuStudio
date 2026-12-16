@@ -23,6 +23,7 @@ final class PrinterDialog extends DialogBase {
     private final GUI gui;
     private final Dialogs dialogs;
     private final Map<DeviceImpl.Port, PrinterCapture> captures;
+    private final Timer refresh = new Timer(250, event -> updateStatus());
     private JComboBox<DeviceImpl.Port> ports;
     private JButton save;
     private JButton clear;
@@ -30,7 +31,6 @@ final class PrinterDialog extends DialogBase {
     private JButton printRaw;
     private JLabel status;
     private boolean running;
-    private final Timer refresh = new Timer(250, event -> updateStatus());
 
     PrinterDialog(JFrame parent, GUI gui, Dialogs dialogs, Map<DeviceImpl.Port, PrinterCapture> captures) {
         super(parent, "PC Parallel Printer", false);
@@ -116,7 +116,8 @@ final class PrinterDialog extends DialogBase {
         PrinterCapture capture = selected();
         if (dialogs.ask("Clear buffered bytes for port " + ports.getSelectedItem() + "?", getTitle())
                 != Dialogs.Answer.YES) return;
-        if (!capture.clear()) dialogs.showInfo("The capture file is still being written. Try again shortly.", getTitle());
+        if (!capture.clear())
+            dialogs.showInfo("The capture file is still being written. Try again shortly.", getTitle());
         updateStatus();
     }
 
@@ -151,11 +152,6 @@ final class PrinterDialog extends DialogBase {
         run(() -> PrinterOutput.sendRaw(queue, data), "Bytes submitted to " + queue.getName() + ".");
     }
 
-    @FunctionalInterface
-    private interface PrinterAction {
-        void run() throws IOException, PrinterException, PrintException, InterruptedException;
-    }
-
     private void run(PrinterAction operation, String successMessage) {
         running = true;
         updateStatus();
@@ -186,5 +182,10 @@ final class PrinterDialog extends DialogBase {
     public void dispose() {
         refresh.stop();
         super.dispose();
+    }
+
+    @FunctionalInterface
+    private interface PrinterAction {
+        void run() throws IOException, PrinterException, PrintException, InterruptedException;
     }
 }

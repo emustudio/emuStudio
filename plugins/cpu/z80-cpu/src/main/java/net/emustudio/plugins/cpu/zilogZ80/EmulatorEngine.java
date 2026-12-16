@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.SleepUtils;
 import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
-import net.emustudio.emulib.SleepUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,36 +43,29 @@ public class EmulatorEngine {
     private final static int[] CONDITION_VALUES = new int[]{
             0, FLAG_Z, 0, FLAG_C, 0, FLAG_PV, 0, FLAG_S
     };
-
-    private final ContextZ80Impl context;
-    private MemoryContext<Byte> memory;
     public final MachineDebugging debugger;
-    private final CPUContext.PassedCyclesListener passiveMemoryCycleListener;
-    private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
-
     public final int[] regs = new int[8];
     public final int[] regs2 = new int[8];
     public final boolean[] IFF = new boolean[2]; // interrupt enable flip-flops
-
+    private final ContextZ80Impl context;
+    private final CPUContext.PassedCyclesListener passiveMemoryCycleListener;
+    private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
+    private final Queue<byte[]> pendingInterrupts = new ConcurrentLinkedQueue<>(); // must be thread-safe; can cause stack overflow
+    // non-maskable interrupts are always executed
+    private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
     public int flags = 2;
     public int flags2 = 2;
-
     // special registers
     public int PC = 0, SP = 0, IX = 0, IY = 0;
     public int I = 0, R = 0; // interrupt r., refresh r.
     public int memptr = 0; // internal register, https://gist.github.com/drhelius/8497817
     public int Q = 0; // internal register
     public int lastQ = 0; // internal register
-
-    private final Queue<byte[]> pendingInterrupts = new ConcurrentLinkedQueue<>(); // must be thread-safe; can cause stack overflow
-    // non-maskable interrupts are always executed
-    private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
-
+    public byte interruptMode = 0;
+    private MemoryContext<Byte> memory;
     // Level-triggered interrupt support (for devices like ZX Spectrum ULA that hold INT low for N T-states)
     private volatile byte[] levelInterrupt = null;
     private int interruptDuration = 0; // 0 = edge-triggered (queue), >0 = level-triggered (external control)
-
-    public byte interruptMode = 0;
     private boolean interruptSkip; // when EI enabled, skip next instruction interrupt
 
     private int lastOpcode;
@@ -81,10 +74,6 @@ public class EmulatorEngine {
     // True only while an instruction (or interrupt) is being dispatched.
     // Guards cycle accounting so external memory reads do not affect active CPU timing state.
     private boolean dispatching = false;
-
-    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
-        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
-    }
 
     public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
         this.debugger = new MachineDebugging("Z80", memory, recordingDecoder(memory));
@@ -127,6 +116,10 @@ public class EmulatorEngine {
                         ? (CPUContext.PassedCyclesListener) memory
                         : null;
         LOGGER.info("Sleep precision: {} nanoseconds.", SleepUtils.SLEEP_PRECISION);
+    }
+
+    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
+        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
     }
 
     @SuppressWarnings("unused")

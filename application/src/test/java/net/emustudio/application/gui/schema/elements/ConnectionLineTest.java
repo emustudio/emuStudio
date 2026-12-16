@@ -7,8 +7,8 @@ import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
-import org.junit.Test;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
+import org.junit.Test;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;

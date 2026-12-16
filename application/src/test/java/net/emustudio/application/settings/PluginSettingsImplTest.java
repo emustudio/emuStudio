@@ -17,7 +17,8 @@ import static org.junit.Assert.*;
 
 public class PluginSettingsImplTest {
     private static final String PREFIX = PluginSettings.EMUSTUDIO_PREFIX;
-    private static final Runnable NOOP = () -> {};
+    private static final Runnable NOOP = () -> {
+    };
 
     private AppSettings application;
     private Config pluginConfig;

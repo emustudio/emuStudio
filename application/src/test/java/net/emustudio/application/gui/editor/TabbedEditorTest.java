@@ -13,8 +13,8 @@ import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.InputEvent;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
 import java.nio.file.Files;
@@ -28,6 +28,13 @@ import static org.mockito.Mockito.*;
 public class TabbedEditorTest extends AbstractSwingTest {
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    private static TabbedEditor editor(Dialogs dialogs, net.emustudio.emulib.plugin.compiler.Compiler compiler,
+                                       List<Path> files) {
+        TabbedEditor editor = new TabbedEditor(dialogs, compiler);
+        files.forEach(file -> assertTrue(editor.openFile(file)));
+        return editor;
+    }
 
     @Test
     public void updatesTitleWhileTabHeaderIsAbsent() throws Exception {
@@ -284,7 +291,10 @@ public class TabbedEditorTest extends AbstractSwingTest {
         });
         findLabel((Container) split.getRightComponent(), "Right — panes.asm — Active");
         InlineSearchBar search = onEdt(editor::searchBar);
-        runOnEdt(() -> { search.find.setText("inr"); search.next(true); });
+        runOnEdt(() -> {
+            search.find.setText("inr");
+            search.next(true);
+        });
         assertEquals("inr", onEdt(right::getSelectedText));
         List<SourceCodePosition> notifications = new ArrayList<>();
         runOnEdt(() -> {
@@ -302,19 +312,15 @@ public class TabbedEditorTest extends AbstractSwingTest {
         Path splitFile = source("split.asm", "nop\n"), otherFile = source("other.asm", "hlt\n");
         TabbedEditor editor = onEdt(() -> editor(mock(Dialogs.class), null, List.of(splitFile, otherFile)));
         JTabbedPane tabs = (JTabbedPane) editor.getView();
-        runOnEdt(() -> { tabs.setSelectedIndex(0); editor.split(true); });
+        runOnEdt(() -> {
+            tabs.setSelectedIndex(0);
+            editor.split(true);
+        });
         Component split = onEdt(tabs::getSelectedComponent);
         runOnEdt(() -> tabs.setSelectedIndex(1));
         assertEquals(otherFile, onEdt(() -> editor.getCurrentFile().orElseThrow().toPath()));
         runOnEdt(() -> tabs.setSelectedIndex(0));
         assertSame(split, onEdt(tabs::getSelectedComponent));
-    }
-
-    private static TabbedEditor editor(Dialogs dialogs, net.emustudio.emulib.plugin.compiler.Compiler compiler,
-                                       List<Path> files) {
-        TabbedEditor editor = new TabbedEditor(dialogs, compiler);
-        files.forEach(file -> assertTrue(editor.openFile(file)));
-        return editor;
     }
 
     private Path source(String name, String text) throws Exception {

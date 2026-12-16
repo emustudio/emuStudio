@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.adm3a.interaction;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -12,8 +13,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static net.emustudio.plugins.device.adm3a.DeviceImpl.DEFAULT_COLUMNS;
 import static net.emustudio.plugins.device.adm3a.DeviceImpl.DEFAULT_ROWS;
 import static org.junit.Assert.*;
-
-import java.awt.*;
 
 public class KeyboardGuiTest {
     private KeyboardGui keyboard;

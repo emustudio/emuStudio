@@ -3,16 +3,28 @@ SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.Numbers;
 import org.junit.Test;
+
 import java.util.*;
 import java.util.stream.Collectors;
+
 import static org.junit.Assert.*;
 
 public class DebugHooksTest {
+
+    private static String encoding(net.emustudio.emulib.plugin.debugger.StepView event) {
+        return event.rows.stream().filter(row -> row.group.equals("Instruction") && row.label.equals("Encoding")).findFirst().orElseThrow().after;
+    }
+
+    private static Long state(net.emustudio.emulib.plugin.debugger.StepView event, String name, boolean before) {
+        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
+                .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
+        return Long.valueOf(before ? row.before : row.after);
+    }
 
     @Test
     public void watchesDecodeSignedWordsBySsemLineNumber() {
@@ -62,10 +74,15 @@ public class DebugHooksTest {
         debug.register("CUSTOM", value::get);
         List<StepView> events = new ArrayList<>();
         debug.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return false; }
-            @Override public boolean afterStep(boolean completed,
-                    Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
-                    OptionalInt nextAddress, Optional<StepView> capture) {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed,
+                                     Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
                 events.add(capture.orElseThrow());
                 return false;
             }
@@ -86,6 +103,7 @@ public class DebugHooksTest {
         assertEquals(Long.valueOf(42), state(events.get(1), "ADDED", false));
         assertTrue(debug.compile("CUSTOM == 0").test());
     }
+
     @Test
     public void lightObservationReportsActualConditionalSkipWithoutFullCapture() {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
@@ -94,10 +112,15 @@ public class DebugHooksTest {
         EmulatorEngine engine = new EmulatorEngine(memory);
         List<Integer> nextAddresses = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return false; }
-            @Override public boolean afterStep(boolean completed,
-                    Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
-                    OptionalInt nextAddress, Optional<StepView> capture) {
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+
+            @Override
+            public boolean afterStep(boolean completed,
+                                     Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
+                                     OptionalInt nextAddress, Optional<StepView> capture) {
                 assertTrue(completed);
                 assertEquals(0, instruction.orElseThrow().address());
                 assertEquals(4, instruction.orElseThrow().length());
@@ -125,10 +148,17 @@ public class DebugHooksTest {
         EmulatorEngine engine = new EmulatorEngine(memory);
         engine.reset(-4);
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { int address = engine.CI.get() + 4; return address == 8; }
+            @Override
+            public boolean beforeStep() {
+                int address = engine.CI.get() + 4;
+                return address == 8;
+            }
 
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
 
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.run());
 
@@ -136,7 +166,8 @@ public class DebugHooksTest {
         assertEquals(0, engine.Acc.get());
     }
 
-    @Test public void recordsActualFetchAddressAndRegistersDuringRun() {
+    @Test
+    public void recordsActualFetchAddressAndRegistersDuringRun() {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
         memory.setMemory(new short[128]);
         memory.write(1, (byte) 3); // CMP skips the following instruction when ACC is negative.
@@ -146,14 +177,18 @@ public class DebugHooksTest {
         engine.Acc.set(-1);
         List<StepView> events = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
                 StepView event = capture.orElseThrow();
                 events.add(event);
                 return false;
             }
 
-            @Override public boolean beforeStep() { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, engine.run());
         assertEquals(2, events.size());
         assertEquals(0, events.get(0).programLocation.orElseThrow());
@@ -165,35 +200,48 @@ public class DebugHooksTest {
         assertTrue(events.get(0).rows.stream().filter(row -> row.group.equals("Memory")).anyMatch(a -> !a.label.equals("Write @0000")));
     }
 
-    @Test public void stopBeforeInstructionLeavesCiAndAccumulatorUntouched() {
+    @Test
+    public void stopBeforeInstructionLeavesCiAndAccumulatorUntouched() {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
         memory.setMemory(new short[128]);
         EmulatorEngine engine = new EmulatorEngine(memory);
         engine.reset(-4);
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean beforeStep() { return true; }
+            @Override
+            public boolean beforeStep() {
+                return true;
+            }
 
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step());
         assertEquals(-4, engine.CI.get());
         assertEquals(0, engine.Acc.get());
     }
-    @Test public void repeatedAddressUsesCurrentCodeAfterMutationAndReset() {
+
+    @Test
+    public void repeatedAddressUsesCurrentCodeAfterMutationAndReset() {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.REVERSE_BITS);
         memory.setMemory(new short[128]);
         memory.write(1, (byte) 3); // CMP.
         EmulatorEngine engine = new EmulatorEngine(memory);
         List<StepView> events = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
                 StepView event = capture.orElseThrow();
                 events.add(event);
                 return false;
             }
 
-            @Override public boolean beforeStep() { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
         engine.reset(-4);
         engine.step();
         memory.write(1, (byte) 7); // Replace same address with STP.
@@ -212,23 +260,19 @@ public class DebugHooksTest {
         EmulatorEngine engine = new EmulatorEngine(memory);
         engine.reset(-4);
         engine.debugger.observe(new Debugging.Observer() {
-            @Override public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
-                StepView event = capture.orElseThrow(); return true; }
+            @Override
+            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+                StepView event = capture.orElseThrow();
+                return true;
+            }
 
-            @Override public boolean beforeStep() { return false; }
-}, Debugging.Capture.FULL);
+            @Override
+            public boolean beforeStep() {
+                return false;
+            }
+        }, Debugging.Capture.FULL);
 
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, engine.run());
         assertEquals(0, engine.CI.get());
-    }
-
-    private static String encoding(net.emustudio.emulib.plugin.debugger.StepView event) {
-        return event.rows.stream().filter(row -> row.group.equals("Instruction") && row.label.equals("Encoding")).findFirst().orElseThrow().after;
-    }
-
-    private static Long state(net.emustudio.emulib.plugin.debugger.StepView event, String name, boolean before) {
-        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
-                .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
-        return Long.valueOf(before ? row.before : row.after);
     }
 }

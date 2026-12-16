@@ -8,7 +8,9 @@ import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bounded, instruction-only graph contributions; known facts are retained until an observer/mode/reset change. */
+/**
+ * Bounded, instruction-only graph contributions; known facts are retained until an observer/mode/reset change.
+ */
 final class ExecutionBatch {
     private final long[] instructionEpoch, edgeEpoch, pendingEpoch;
     private final int[] pendingIndex;
@@ -37,7 +39,9 @@ final class ExecutionBatch {
         last = null;
     }
 
-    void reset() { epoch++; }
+    void reset() {
+        epoch++;
+    }
 
     void executed(DecodedInstruction instruction, int next) {
         instruction(instruction);
@@ -67,7 +71,8 @@ final class ExecutionBatch {
         if (instructionEpoch[at] == epoch) {
             DecodedInstruction before = facts[at];
             if (before == instruction || before.length() == instruction.length()
-                    && before.mnemonic().equals(instruction.mnemonic()) && before.encoding().equals(instruction.encoding())) return;
+                    && before.mnemonic().equals(instruction.mnemonic()) && before.encoding().equals(instruction.encoding()))
+                return;
             // Code changed within this batch. Revisit previously compressed operation paths as needed.
             epoch++;
         }

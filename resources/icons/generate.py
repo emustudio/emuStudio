@@ -5,9 +5,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 
 def render_icon(source, output, size, flip=False):

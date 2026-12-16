@@ -47,6 +47,30 @@ public class TransferTest extends InstructionsTest {
 
     // ---- LD r,r' / r,(HL) / (HL),r --------------------------------------------------------
 
+    private static Function<RunnerContext<Integer>, Integer> blockRepeatCycles() {
+        return c -> (((c.first - 1) & 0xFFFF) == 0) ? 16 : 21;
+    }
+
+    private static Function<RunnerContext<Integer>, Integer> blockRepeatPC() {
+        return c -> (((c.first - 1) & 0xFFFF) == 0) ? (c.PC + 2) & 0xFFFF : c.PC;
+    }
+
+    private static Function<RunnerContext<Integer>, Integer> blockCompareCycles(boolean unused) {
+        return c -> {
+            boolean equal = c.registers.get(REG_A) == (c.second & 0xFF);
+            boolean bcZero = (((c.getRegister(REG_B) << 8 | c.getRegister(REG_C)) - 1) & 0xFFFF) == 0;
+            return (equal || bcZero) ? 16 : 21;
+        };
+    }
+
+    private static Function<RunnerContext<Integer>, Integer> blockComparePC(boolean unused) {
+        return c -> {
+            boolean equal = c.registers.get(REG_A) == (c.second & 0xFF);
+            boolean bcZero = (((c.getRegister(REG_B) << 8 | c.getRegister(REG_C)) - 1) & 0xFFFF) == 0;
+            return (equal || bcZero) ? c.PC + 2 : c.PC;
+        };
+    }
+
     @Test
     public void testLD__r__r() {
         // LD r,r' covers 7 destinations × 7 sources (B,C,D,E,H,L,A). r=(HL) is excluded here.
@@ -124,6 +148,8 @@ public class TransferTest extends InstructionsTest {
         }
     }
 
+    // ---- LD A,(rr) / (rr),A / A,(nn) / (nn),A --------------------------------------------
+
     @Test
     public void testLD__mHL__n() {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -190,7 +216,7 @@ public class TransferTest extends InstructionsTest {
         }
     }
 
-    // ---- LD A,(rr) / (rr),A / A,(nn) / (nn),A --------------------------------------------
+    // ---- LD A,I / A,R / I,A / R,A ---------------------------------------------------------
 
     @Test
     public void testLD__A__mrr() {
@@ -239,7 +265,7 @@ public class TransferTest extends InstructionsTest {
         Generator.forSome16bitBinary(test.runWithFirstOperand(0x32));
     }
 
-    // ---- LD A,I / A,R / I,A / R,A ---------------------------------------------------------
+    // ---- LD rr,nn / IX,IY,nn --------------------------------------------------------------
 
     @Test
     public void testLD__A__I() {
@@ -265,6 +291,8 @@ public class TransferTest extends InstructionsTest {
         Generator.forSome8bitBinary(test.run(0xED, 0x5F));
     }
 
+    // ---- LD HL/rr/IX/IY,(nn) / (nn),HL/rr/IX/IY -------------------------------------------
+
     @Test
     public void testLD__I__A() {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -286,8 +314,6 @@ public class TransferTest extends InstructionsTest {
                 .verifyCycles(9);
         Generator.forSome8bitBinary(test.run(0xED, 0x4F));
     }
-
-    // ---- LD rr,nn / IX,IY,nn --------------------------------------------------------------
 
     @Test
     public void testLD__rr__nn() {
@@ -313,8 +339,6 @@ public class TransferTest extends InstructionsTest {
         );
     }
 
-    // ---- LD HL/rr/IX/IY,(nn) / (nn),HL/rr/IX/IY -------------------------------------------
-
     @Test
     public void testLD__HL__mnn() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -339,6 +363,8 @@ public class TransferTest extends InstructionsTest {
         );
     }
 
+    // ---- LD SP,HL / LD SP,IX/IY -----------------------------------------------------------
+
     @Test
     public void testLD__II__mnn() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -361,6 +387,8 @@ public class TransferTest extends InstructionsTest {
                 .verifyR(1).verifyCycles(16);
         Generator.forSome16bitBinary(3, test.runWithFirstOperand(0x22));
     }
+
+    // ---- LD IIH/IIL,n  /  LD IIH/IIL,r  /  LD r,IIH/IIL ----------------------------------
 
     @Test
     public void testLD__mnn__rr() {
@@ -390,8 +418,6 @@ public class TransferTest extends InstructionsTest {
         );
     }
 
-    // ---- LD SP,HL / LD SP,IX/IY -----------------------------------------------------------
-
     @Test
     public void testLD__SP__HL() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -413,8 +439,6 @@ public class TransferTest extends InstructionsTest {
         );
     }
 
-    // ---- LD IIH/IIL,n  /  LD IIH/IIL,r  /  LD r,IIH/IIL ----------------------------------
-
     @Test
     public void testLD__IIhl__n() {
         // 11T R+=2 — DD/FD 26/2E nn
@@ -434,6 +458,8 @@ public class TransferTest extends InstructionsTest {
                 c -> (c.second & 0xFF00) | (c.first & 0xFF));
         Generator.forSome16bitBinary(test.runWithFirst8bitOperand(prefix, opcode));
     }
+
+    // ---- EX / EXX -------------------------------------------------------------------------
 
     @Test
     public void testLD__r__IIhl() {
@@ -500,8 +526,6 @@ public class TransferTest extends InstructionsTest {
         Generator.forSome16bitBinary(test.run(prefix, opcode));
     }
 
-    // ---- EX / EXX -------------------------------------------------------------------------
-
     @Test
     public void testEX__DE__HL() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -512,6 +536,8 @@ public class TransferTest extends InstructionsTest {
                 .verifyR(1).verifyCycles(4);
         Generator.forSome16bitBinary(test.run(0xEB));
     }
+
+    // ---- Block transfers / compares ------------------------------------------------------
 
     @Test
     public void testEX__AF__AF2() {
@@ -565,8 +591,6 @@ public class TransferTest extends InstructionsTest {
                 test.firstIsIY().verifyIY(c -> c.second).run(0xFD, 0xE3)
         );
     }
-
-    // ---- Block transfers / compares ------------------------------------------------------
 
     @Test
     public void testLDI() {
@@ -641,9 +665,9 @@ public class TransferTest extends InstructionsTest {
                 .verifyPair(REG_PAIR_BC, c -> (c.first - 1) & 0xFFFF);
         return increment
                 ? test.verifyPair(REG_PAIR_DE, c -> (c.first + 1) & 0xFFFF)
-                  .verifyPair(REG_PAIR_HL, c -> (c.second + 1) & 0xFFFF)
+                .verifyPair(REG_PAIR_HL, c -> (c.second + 1) & 0xFFFF)
                 : test.verifyPair(REG_PAIR_DE, c -> (c.first - 1) & 0xFFFF)
-                  .verifyPair(REG_PAIR_HL, c -> (c.second - 1) & 0xFFFF);
+                .verifyPair(REG_PAIR_HL, c -> (c.second - 1) & 0xFFFF);
     }
 
     private IntegerTestBuilder blockCompareBuilder(boolean increment) {
@@ -657,33 +681,9 @@ public class TransferTest extends InstructionsTest {
                         ((c.getRegister(REG_B) << 8 | c.getRegister(REG_C)) - 1));
         return increment
                 ? test.verifyPair(REG_PAIR_HL, c ->
-                                               ((c.getRegister(REG_H) << 8 | c.getRegister(REG_L)) + 1))
+                ((c.getRegister(REG_H) << 8 | c.getRegister(REG_L)) + 1))
                 : test.verifyPair(REG_PAIR_HL, c ->
-                                               ((c.getRegister(REG_H) << 8 | c.getRegister(REG_L)) - 1));
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockRepeatCycles() {
-        return c -> (((c.first - 1) & 0xFFFF) == 0) ? 16 : 21;
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockRepeatPC() {
-        return c -> (((c.first - 1) & 0xFFFF) == 0) ? (c.PC + 2) & 0xFFFF : c.PC;
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockCompareCycles(boolean unused) {
-        return c -> {
-            boolean equal = c.registers.get(REG_A) == (c.second & 0xFF);
-            boolean bcZero = (((c.getRegister(REG_B) << 8 | c.getRegister(REG_C)) - 1) & 0xFFFF) == 0;
-            return (equal || bcZero) ? 16 : 21;
-        };
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockComparePC(boolean unused) {
-        return c -> {
-            boolean equal = c.registers.get(REG_A) == (c.second & 0xFF);
-            boolean bcZero = (((c.getRegister(REG_B) << 8 | c.getRegister(REG_C)) - 1) & 0xFFFF) == 0;
-            return (equal || bcZero) ? c.PC + 2 : c.PC;
-        };
+                ((c.getRegister(REG_H) << 8 | c.getRegister(REG_L)) - 1));
     }
 
     // ---- RLD / RRD -----------------------------------------------------------------------

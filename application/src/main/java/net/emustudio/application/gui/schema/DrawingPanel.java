@@ -55,7 +55,8 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     private boolean dragging;
     private Consumer<Point> placement;
     private BooleanSupplier canInteract = () -> true;
-    private Runnable onInteraction = () -> {};
+    private Runnable onInteraction = () -> {
+    };
     private Map<Element, String> warnings = Map.of();
     private Element previewFrom;
     private Element previewTo;

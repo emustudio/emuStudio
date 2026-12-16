@@ -11,7 +11,6 @@ import net.emustudio.application.gui.dialogs.RecordingDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.debugger.NavLink;
 import net.emustudio.emulib.plugin.debugger.ViewRow;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +32,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static net.emustudio.application.gui.debugger.DebuggerWidgets.*;
+import static net.emustudio.application.gui.debugger.DebuggerWidgets.logFailure;
 
 /**
  * Browses the current instruction recording and completed captures.
@@ -45,7 +44,6 @@ final class RecordingPanel extends JPanel {
 
     private final EmuStudioGui gui;
     private final DebuggerSession session;
-    private List<InstructionRecording.Event> displayed = List.of();
     private final List<Step> steps = new ArrayList<>();
     private final HistoryModel model = new HistoryModel();
     private final JTable history = new JTable(model);
@@ -53,6 +51,16 @@ final class RecordingPanel extends JPanel {
     private final JComboBox<Link> navigation = new JComboBox<>();
     private final JToggleButton fold;
     private final JComboBox<Recording> origin = new JComboBox<>();
+    private final JToggleButton showUnchangedValues;
+    private final JTextPane state = new JTextPane();
+    private final JButton create, open, save, start, stop, edit, delete, earlierWrite, first, previous, latest, next;
+    private final JLabel pageLabel = new JLabel();
+    private final JToggleButton pause;
+    private final javax.swing.Timer writeFeedbackTimer = new javax.swing.Timer(2500, event -> hideWriteFeedback());
+    private final javax.swing.Timer liveRefresh = new javax.swing.Timer(250, event -> {
+        if (isShowing()) refresh();
+    });
+    private List<InstructionRecording.Event> displayed = List.of();
     private List<Recording> catalog = List.of();
     private Recording pageSource;
     private Page page;
@@ -63,16 +71,7 @@ final class RecordingPanel extends JPanel {
     private SwingWorker<Long, Void> writeSearch;
     private SwingWorker<Void, Void> fileAction;
     private boolean updatingOrigin, disposed, foldedPage;
-    private final JToggleButton showUnchangedValues;
-    private final JTextPane state = new JTextPane();
-    private final JButton create, open, save, start, stop, edit, delete, earlierWrite, first, previous, latest, next;
-    private final JLabel pageLabel = new JLabel();
-    private final JToggleButton pause;
     private Popup writeFeedback;
-    private final javax.swing.Timer writeFeedbackTimer = new javax.swing.Timer(2500, event -> hideWriteFeedback());
-    private final javax.swing.Timer liveRefresh = new javax.swing.Timer(250, event -> {
-        if (isShowing()) refresh();
-    });
 
     RecordingPanel(EmuStudioGui gui, DebuggerSession session) {
         super(new BorderLayout(0, 0));
@@ -111,7 +110,8 @@ final class RecordingPanel extends JPanel {
             refresh();
         }), "/net/emustudio/application/gui/icons/pause.png", "Pause recording");
         stop = gui.toolbarButton(event -> run(this::stopRecording), "/net/emustudio/application/gui/icons/stop.png", "Stop recording");
-        fold = gui.toolbarToggleButton(event -> {}, "/net/emustudio/application/gui/icons/emulation/fold.png", "Fold identical repeats");
+        fold = gui.toolbarToggleButton(event -> {
+        }, "/net/emustudio/application/gui/icons/emulation/fold.png", "Fold identical repeats");
         fold.setSelected(true);
         edit = gui.toolbarButton(event -> editRecording(), RECORDING_ICONS + "edit-recording.png", "Edit recording");
         delete = gui.toolbarButton(event -> deleteRecording(), RECORDING_ICONS + "delete-recording.png", "Delete recording");
@@ -187,6 +187,84 @@ final class RecordingPanel extends JPanel {
         refresh();
     }
 
+    private static String describeStart(Recording chosen) {
+        if (chosen == null || !chosen.isPending())
+            return "last " + InstructionRecording.DEFAULT_LIMIT + " instructions";
+
+        InstructionRecording.AddressRange range = chosen.range();
+        String addresses = range == null ? ""
+                : String.format(Locale.ROOT, "between 0x%04X and 0x%04X", range.from, range.through);
+        InstructionRecording.Options options = chosen.options();
+        if (options == null) return addresses.isEmpty() ? "until stopped" : addresses;
+
+        String order = options.mode == InstructionRecording.Mode.FIRST ? "keep first " : "last ";
+        String count = order + options.limit + (options.limit == 1 ? " instruction" : " instructions");
+        return addresses.isEmpty() ? count : count + " " + addresses;
+    }
+
+    private static String pageAddressRange(List<InstructionRecording.Event> events) {
+        if (events.isEmpty()) return "";
+        OptionalInt first = events.get(0).view.programLocation;
+        OptionalInt last = events.get(events.size() - 1).view.programLocation;
+        return first.isPresent() && last.isPresent()
+                ? String.format("%04X – %04X", first.getAsInt(), last.getAsInt()) : "";
+    }
+
+    private static boolean sameEvents(List<InstructionRecording.Event> first, List<InstructionRecording.Event> second) {
+        int last = first.size() - 1;
+        return first.size() == second.size()
+                && (last < 0 || first.get(0).sequence == second.get(0).sequence && first.get(last).sequence == second.get(last).sequence);
+    }
+
+    private static boolean sameStep(InstructionRecording.Event first, InstructionRecording.Event second) {
+        return second.sequence == first.sequence + 1 && first.completed && second.completed
+                && !first.view.foldKey.isBlank() && first.view.foldKey.equals(second.view.foldKey);
+    }
+
+    private static boolean navigational(ViewRow row) {
+        return !row.tags.isEmpty() || !row.links.isEmpty();
+    }
+
+    private static List<ViewRow> combinedRows(List<InstructionRecording.Event> events) {
+        List<ViewRow> rows = new ArrayList<>();
+        Map<List<String>, Integer> stateRows = new LinkedHashMap<>();
+        for (InstructionRecording.Event event : events) {
+            for (ViewRow row : event.view.rows) {
+                if (navigational(row)) {
+                    rows.add(row);
+                    continue;
+                }
+                List<String> key = List.of(row.group, row.label);
+                Integer previousIndex = stateRows.get(key);
+                if (previousIndex == null) {
+                    stateRows.put(key, rows.size());
+                    rows.add(row);
+                } else {
+                    ViewRow previous = rows.get(previousIndex);
+                    rows.set(previousIndex, new ViewRow(row.group, row.label,
+                            previous.before, row.after, previous.changed || row.changed, List.of(), List.of()));
+                }
+            }
+        }
+        return rows;
+    }
+
+    private static String navigationLabel(String label) {
+        Matcher access = MEMORY_ACCESS.matcher(label);
+        if (!access.matches()) return label;
+        return access.group(1).substring(0, 1).toUpperCase(Locale.ROOT)
+                + access.group(1).substring(1).toLowerCase(Locale.ROOT) + " 0x" + access.group(2);
+    }
+
+    private static String appendSection(StringBuilder text, String current, String section, List<int[]> headings) {
+        if (!section.equals(current)) {
+            text.append("\n");
+            headings.add(new int[]{text.length(), section.length()});
+            text.append(section).append("\n");
+        }
+        return section;
+    }
+
     void close() {
         disposed = true;
         liveRefresh.stop();
@@ -197,19 +275,25 @@ final class RecordingPanel extends JPanel {
         updateControls();
     }
 
-    @Override public void addNotify() {
+    @Override
+    public void addNotify() {
         super.addNotify();
         if (!disposed) liveRefresh.start();
     }
 
-    @Override public void removeNotify() {
+    @Override
+    public void removeNotify() {
         liveRefresh.stop();
         super.removeNotify();
     }
 
     private void run(Operation operation) {
         if (disposed) return;
-        try { operation.run(); } catch (Exception failure) { logFailure(LOGGER, failure); }
+        try {
+            operation.run();
+        } catch (Exception failure) {
+            logFailure(LOGGER, failure);
+        }
     }
 
     private void newRecording() {
@@ -222,7 +306,8 @@ final class RecordingPanel extends JPanel {
         Recording selected = (Recording) origin.getSelectedItem();
         try {
             if (selected != null && selected.isPending()) session.startPreparedRecording(selected);
-            else session.record(InstructionRecording.DEFAULT_LIMIT);
+            else session.startRecording(new InstructionRecording.Options(
+                    InstructionRecording.Mode.LAST, InstructionRecording.DEFAULT_LIMIT, null));
             refresh();
         } catch (IOException failure) {
             showFileError("Start recording", failure);
@@ -238,22 +323,19 @@ final class RecordingPanel extends JPanel {
         Recording selected = (Recording) origin.getSelectedItem();
         if (selected == null) return;
         Path path = RecordingDialog.chooseFile(this, "Save recording", true);
-        if (path != null) runFileAction("Save recording", () -> session.recording.save(selected, path, false));
-    }
-
-    @FunctionalInterface
-    private interface FileAction {
-        void run() throws IOException;
+        if (path != null) runFileAction("Save recording", () -> session.recording.save(selected, path));
     }
 
     private void runFileAction(String title, FileAction operation) {
         fileAction = new SwingWorker<>() {
-            @Override protected Void doInBackground() throws IOException {
+            @Override
+            protected Void doInBackground() throws IOException {
                 operation.run();
                 return null;
             }
 
-            @Override protected void done() {
+            @Override
+            protected void done() {
                 fileAction = null;
                 if (disposed || isCancelled()) return;
                 try {
@@ -279,11 +361,6 @@ final class RecordingPanel extends JPanel {
 
     private void stopRecording() {
         session.stopRecording();
-        refresh();
-    }
-
-    void addRecording(List<InstructionRecording.Event> captured) {
-        session.recording.addRecording(captured);
         refresh();
     }
 
@@ -358,20 +435,6 @@ final class RecordingPanel extends JPanel {
         updateNavigation();
     }
 
-    private static String describeStart(Recording chosen) {
-        if (chosen == null || !chosen.isPending()) return "last " + InstructionRecording.DEFAULT_LIMIT + " instructions";
-
-        InstructionRecording.AddressRange range = chosen.range();
-        String addresses = range == null ? ""
-                : String.format(Locale.ROOT, "between 0x%04X and 0x%04X", range.from, range.through);
-        InstructionRecording.Options options = chosen.options();
-        if (options == null) return addresses.isEmpty() ? "until stopped" : addresses;
-
-        String order = options.mode == InstructionRecording.Mode.FIRST ? "keep first " : "last ";
-        String count = order + options.limit + (options.limit == 1 ? " instruction" : " instructions");
-        return addresses.isEmpty() ? count : count + " " + addresses;
-    }
-
     private void updateNavigation() {
         Link selected = (Link) navigation.getSelectedItem();
         earlierWrite.setEnabled(!disposed && selected != null && writeSearch == null);
@@ -397,7 +460,8 @@ final class RecordingPanel extends JPanel {
         writeSearch = new SwingWorker<>() {
             private OptionalLong sequence = OptionalLong.empty();
 
-            @Override protected Long doInBackground() throws IOException {
+            @Override
+            protected Long doInBackground() throws IOException {
                 long start = original.previous;
                 while (start >= 0 && !isCancelled()) {
                     Page earlier = session.recording.page(source, start);
@@ -408,7 +472,8 @@ final class RecordingPanel extends JPanel {
                 return -1L;
             }
 
-            @Override protected void done() {
+            @Override
+            protected void done() {
                 writeSearch = null;
                 if (!disposed && !isCancelled() && pageSource == source && navigation.getSelectedItem() == link) {
                     RecordingPanel.this.run(() -> {
@@ -502,11 +567,13 @@ final class RecordingPanel extends JPanel {
         if (page != null && page.start == requested && page.next >= 0) return;
         boolean finished = source.isFileFinished();
         pageRead = new SwingWorker<>() {
-            @Override protected Page doInBackground() throws IOException {
+            @Override
+            protected Page doInBackground() throws IOException {
                 return session.recording.page(source, requested);
             }
 
-            @Override protected void done() {
+            @Override
+            protected void done() {
                 if (pageRead != this || isCancelled() || disposed) return;
                 pageRead = null;
                 RecordingPanel.this.run(() -> {
@@ -559,146 +626,15 @@ final class RecordingPanel extends JPanel {
         updateControls();
     }
 
-    private static String pageAddressRange(List<InstructionRecording.Event> events) {
-        if (events.isEmpty()) return "";
-        OptionalInt first = events.get(0).view.programLocation;
-        OptionalInt last = events.get(events.size() - 1).view.programLocation;
-        return first.isPresent() && last.isPresent()
-                ? String.format("%04X – %04X", first.getAsInt(), last.getAsInt()) : "";
-    }
-
     private boolean selectSequence(long sequence, boolean scroll) {
         selectRow(step -> sequence >= step.first().sequence && sequence <= step.last().sequence, scroll);
         int selected = history.getSelectedRow();
         return selected >= 0 && sequence >= steps.get(selected).first().sequence && sequence <= steps.get(selected).last().sequence;
     }
 
-    private static boolean sameEvents(List<InstructionRecording.Event> first, List<InstructionRecording.Event> second) {
-        int last = first.size() - 1;
-        return first.size() == second.size()
-                && (last < 0 || first.get(0).sequence == second.get(0).sequence && first.get(last).sequence == second.get(last).sequence);
-    }
-
     private void setState(String text) {
         state.setText(text);
         state.setCaretPosition(0);
-    }
-
-    private static boolean sameStep(InstructionRecording.Event first, InstructionRecording.Event second) {
-        return second.sequence == first.sequence + 1 && first.completed && second.completed
-                && !first.view.foldKey.isBlank() && first.view.foldKey.equals(second.view.foldKey);
-    }
-
-    private static boolean navigational(ViewRow row) {
-        return !row.tags.isEmpty() || !row.links.isEmpty();
-    }
-
-    /** Run of displayed events shown as one history row; identical repeats fold into one step. */
-    private final class Step {
-        final int from, to;
-        private List<ViewRow> rows;
-
-        Step(int from, int to) {
-            this.from = from;
-            this.to = to;
-        }
-
-        InstructionRecording.Event first() { return displayed.get(from); }
-        InstructionRecording.Event last() { return displayed.get(to); }
-        int size() { return to - from + 1; }
-        boolean folded() { return from != to; }
-        List<InstructionRecording.Event> events() { return displayed.subList(from, to + 1); }
-        String summary() { return first().view.summary + (first().completed ? "" : " (failed)"); }
-
-        String location() {
-            InstructionRecording.Event first = first(), last = last();
-            if (first.view.programLocation.isEmpty()) return "";
-            int start = first.view.programLocation.getAsInt();
-            return last.view.programLocation.isPresent() && start != last.view.programLocation.getAsInt()
-                    ? String.format("%04X → %04X", start, last.view.programLocation.getAsInt())
-                    : String.format("%04X", start);
-        }
-
-        /** Rows of all events; state rows merge first-before with last-after, navigation rows are kept. */
-        List<ViewRow> rows() {
-            if (rows == null) rows = folded() ? combinedRows(events()) : first().view.rows;
-            return rows;
-        }
-    }
-
-    /** Navigation combo item bound to the event whose row declared the link. */
-    private static final class Link {
-        final long sequence;
-        final NavLink link;
-        final String label;
-
-        Link(long sequence, NavLink link, String label) {
-            this.sequence = sequence;
-            this.link = link;
-            this.label = label;
-        }
-
-        @Override public String toString() { return label; }
-    }
-
-    private static List<ViewRow> combinedRows(List<InstructionRecording.Event> events) {
-        List<ViewRow> rows = new ArrayList<>();
-        Map<List<String>, Integer> stateRows = new LinkedHashMap<>();
-        for (InstructionRecording.Event event : events) {
-            for (ViewRow row : event.view.rows) {
-                if (navigational(row)) {
-                    rows.add(row);
-                    continue;
-                }
-                List<String> key = List.of(row.group, row.label);
-                Integer previousIndex = stateRows.get(key);
-                if (previousIndex == null) {
-                    stateRows.put(key, rows.size());
-                    rows.add(row);
-                } else {
-                    ViewRow previous = rows.get(previousIndex);
-                    rows.set(previousIndex, new ViewRow(row.group, row.label,
-                            previous.before, row.after, previous.changed || row.changed, List.of(), List.of()));
-                }
-            }
-        }
-        return rows;
-    }
-
-    private final class HistoryModel extends AbstractTableModel {
-        private final String[] columns = {"Address", "Step", "Changes"};
-
-        @Override
-        public int getRowCount() {
-            return steps.size();
-        }
-
-        @Override
-        public int getColumnCount() {
-            return columns.length;
-        }
-
-        @Override
-        public String getColumnName(int column) {
-            return columns[column];
-        }
-
-        @Override
-        public Object getValueAt(int row, int column) {
-            Step step = steps.get(row);
-            switch (column) {
-                case 0:
-                    return step.location();
-                case 1:
-                    return step.summary() + (step.folded() ? " × " + step.size() : "");
-                default: {
-                    List<String> values = new ArrayList<>();
-                    for (ViewRow value : step.rows())
-                        if (value.changed) values.add(value.label + "=" + value.before + "→" + value.after);
-                    return String.join(" ", values);
-                }
-            }
-        }
     }
 
     private void showState(int selected) {
@@ -758,19 +694,118 @@ final class RecordingPanel extends JPanel {
         updateNavigation();
     }
 
-    private static String navigationLabel(String label) {
-        Matcher access = MEMORY_ACCESS.matcher(label);
-        if (!access.matches()) return label;
-        return access.group(1).substring(0, 1).toUpperCase(Locale.ROOT)
-                + access.group(1).substring(1).toLowerCase(Locale.ROOT) + " 0x" + access.group(2);
+    @FunctionalInterface
+    private interface FileAction {
+        void run() throws IOException;
     }
 
-    private static String appendSection(StringBuilder text, String current, String section, List<int[]> headings) {
-        if (!section.equals(current)) {
-            text.append("\n");
-            headings.add(new int[]{text.length(), section.length()});
-            text.append(section).append("\n");
+    /**
+     * Navigation combo item bound to the event whose row declared the link.
+     */
+    private static final class Link {
+        final long sequence;
+        final NavLink link;
+        final String label;
+
+        Link(long sequence, NavLink link, String label) {
+            this.sequence = sequence;
+            this.link = link;
+            this.label = label;
         }
-        return section;
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /**
+     * Run of displayed events shown as one history row; identical repeats fold into one step.
+     */
+    private final class Step {
+        final int from, to;
+        private List<ViewRow> rows;
+
+        Step(int from, int to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        InstructionRecording.Event first() {
+            return displayed.get(from);
+        }
+
+        InstructionRecording.Event last() {
+            return displayed.get(to);
+        }
+
+        int size() {
+            return to - from + 1;
+        }
+
+        boolean folded() {
+            return from != to;
+        }
+
+        List<InstructionRecording.Event> events() {
+            return displayed.subList(from, to + 1);
+        }
+
+        String summary() {
+            return first().view.summary + (first().completed ? "" : " (failed)");
+        }
+
+        String location() {
+            InstructionRecording.Event first = first(), last = last();
+            if (first.view.programLocation.isEmpty()) return "";
+            int start = first.view.programLocation.getAsInt();
+            return last.view.programLocation.isPresent() && start != last.view.programLocation.getAsInt()
+                    ? String.format("%04X → %04X", start, last.view.programLocation.getAsInt())
+                    : String.format("%04X", start);
+        }
+
+        /**
+         * Rows of all events; state rows merge first-before with last-after, navigation rows are kept.
+         */
+        List<ViewRow> rows() {
+            if (rows == null) rows = folded() ? combinedRows(events()) : first().view.rows;
+            return rows;
+        }
+    }
+
+    private final class HistoryModel extends AbstractTableModel {
+        private final String[] columns = {"Address", "Step", "Changes"};
+
+        @Override
+        public int getRowCount() {
+            return steps.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return columns.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return columns[column];
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+            Step step = steps.get(row);
+            switch (column) {
+                case 0:
+                    return step.location();
+                case 1:
+                    return step.summary() + (step.folded() ? " × " + step.size() : "");
+                default: {
+                    List<String> values = new ArrayList<>();
+                    for (ViewRow value : step.rows())
+                        if (value.changed) values.add(value.label + "=" + value.before + "→" + value.after);
+                    return String.join(" ", values);
+                }
+            }
+        }
     }
 }

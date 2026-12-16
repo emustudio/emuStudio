@@ -14,15 +14,13 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.WritableToken;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Finds block delimiters without parsing the statements inside them. */
+/**
+ * Finds block delimiters without parsing the statements inside them.
+ */
 public final class DeferredSource {
     private static final String IDENTIFIER = "[a-z_?@.][a-z_?@.0-9]*";
     private static final Pattern LABEL = Pattern.compile("^\\s*" + IDENTIFIER + ":", Pattern.CASE_INSENSITIVE);
@@ -226,12 +224,24 @@ public final class DeferredSource {
                 return STATEMENT;
             }
             switch (words.group(1).toLowerCase(Locale.ROOT)) {
-                case "if": return IF;
-                case "dup": case ".dup": case "rept": case ".rept": return REPEAT;
-                case "endif": return ENDIF;
-                case "edup": case ".edup": case "endr": case ".endr": return ENDREPEAT;
-                case "endm": return ENDM;
-                case "end": return END;
+                case "if":
+                    return IF;
+                case "dup":
+                case ".dup":
+                case "rept":
+                case ".rept":
+                    return REPEAT;
+                case "endif":
+                    return ENDIF;
+                case "edup":
+                case ".edup":
+                case "endr":
+                case ".endr":
+                    return ENDREPEAT;
+                case "endm":
+                    return ENDM;
+                case "end":
+                    return END;
                 default:
                     return "macro".equalsIgnoreCase(words.group(2)) ? MACRO : STATEMENT;
             }

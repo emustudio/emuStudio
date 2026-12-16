@@ -3,11 +3,11 @@
 package net.emustudio.application.gui.schema.mode;
 
 import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.gui.schema.DrawingModel;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaTestSupport;
+import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import org.junit.Test;
 

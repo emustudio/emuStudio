@@ -13,25 +13,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
-/** Runs a tape event sequence and acknowledges when its worker has stopped. */
+/**
+ * Runs a tape event sequence and acknowledges when its worker has stopped.
+ */
 public class AutomationController implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(AutomationController.class);
-
-    public enum State {
-        PLAYING, STOPPED, CLOSED
-    }
-
-    public interface AutomationListener {
-        void stateChanged(State state);
-
-        void currentIndexChanged(int index);
-    }
-
     private final TapePlaybackController controller;
     private volatile AutomationListener listener;
     private boolean closed;
     private TapeTask task;
-
     public AutomationController(TapePlaybackController controller) {
         this.controller = Objects.requireNonNull(controller);
     }
@@ -158,5 +148,15 @@ public class AutomationController implements AutoCloseable {
                 controller.stop(true).get();
                 break;
         }
+    }
+
+    public enum State {
+        PLAYING, STOPPED, CLOSED
+    }
+
+    public interface AutomationListener {
+        void stateChanged(State state);
+
+        void currentIndexChanged(int index);
     }
 }

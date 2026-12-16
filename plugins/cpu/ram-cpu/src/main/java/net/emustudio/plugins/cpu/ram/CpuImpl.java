@@ -3,14 +3,13 @@
 package net.emustudio.plugins.cpu.ram;
 
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.cpu.AbstractCPU;
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.cpu.ram.gui.LabelDebugColumn;
 import net.emustudio.plugins.cpu.ram.gui.RamDecoder;
 import net.emustudio.plugins.cpu.ram.gui.RamStatusPanel;
@@ -118,13 +117,19 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     }
 
     @Override
-    public Expression compile(String source) { return engine.debugger.compile(source); }
+    public Expression compile(String source) {
+        return engine.debugger.compile(source);
+    }
 
     @Override
-    public String getExpressionsHelp() { return engine.debugger.getExpressionsHelp(); }
+    public String getExpressionsHelp() {
+        return engine.debugger.getExpressionsHelp();
+    }
 
     @Override
-    public AutoCloseable observe(Observer observer, Capture capture) { return engine.debugger.observe(observer, capture); }
+    public AutoCloseable observe(Observer observer, Capture capture) {
+        return engine.debugger.observe(observer, capture);
+    }
 
     @Override
     public Decoder getDecoder() {

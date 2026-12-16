@@ -14,62 +14,10 @@ import java.util.stream.Collectors;
 
 import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
 
-/** Evaluates descriptor lookups using the context pool's registration and access rules. */
+/**
+ * Evaluates descriptor lookups using the context pool's registration and access rules.
+ */
 public final class ContextResolver {
-    public enum Status {
-        MATCH("Context match"),
-        MISSING("Missing connection"),
-        MISMATCH("Context mismatch"),
-        AMBIGUOUS("Ambiguous context"),
-        UNVERIFIED("Unverified");
-
-        private final String label;
-
-        Status(String label) {
-            this.label = label;
-        }
-
-        public String label() {
-            return label;
-        }
-    }
-
-    public static final class Node {
-        public final String id;
-        public final String title;
-        public final Optional<List<PluginContext>> provides;
-
-        public Node(String id, String title, Optional<PluginDescriptor> descriptor) {
-            this.id = id;
-            this.title = title;
-            this.provides = descriptor.flatMap(PluginDescriptor::provides);
-        }
-    }
-
-    public static final class Result {
-        public final Status status;
-        public final Node provider;
-        public final String reason;
-        public final String providerPort;
-        private final boolean declaredRegistration;
-
-        public Result(Status status, Node provider, String reason) {
-            this(status, provider, reason, DEFAULT_PORT);
-        }
-
-        private Result(Status status, Node provider, String reason, String providerPort) {
-            this(status, provider, reason, providerPort, false);
-        }
-
-        private Result(Status status, Node provider, String reason, String providerPort, boolean declaredRegistration) {
-            this.status = status;
-            this.provider = provider;
-            this.reason = reason;
-            this.providerPort = providerPort;
-            this.declaredRegistration = declaredRegistration;
-        }
-    }
-
     private final List<Node> registrationOrder;
     private final BiPredicate<String, String> canAccess;
     private final List<PluginConnection> connections;
@@ -77,7 +25,6 @@ public final class ContextResolver {
     public ContextResolver(List<Node> registrationOrder, BiPredicate<String, String> canAccess) {
         this(registrationOrder, canAccess, List.of());
     }
-
     public ContextResolver(List<Node> registrationOrder, BiPredicate<String, String> canAccess,
                            List<PluginConnection> connections) {
         this.registrationOrder = List.copyOf(registrationOrder);
@@ -85,12 +32,51 @@ public final class ContextResolver {
         this.connections = List.copyOf(connections);
     }
 
+    private static Optional<PluginContext> findRegistration(Node node, PluginContext requirement, String port) {
+        return node.provides.orElseThrow().stream()
+                .filter(entry -> sameInterface(requirement, entry) && portId(entry).equals(port))
+                .findFirst();
+    }
+
+    private static String portId(PluginContext context) {
+        return context.port().orElse(DEFAULT_PORT);
+    }
+
+    private static boolean sameInterface(PluginContext lookup, PluginContext registration) {
+        return lookup.interfaceName().equals(registration.interfaceName());
+    }
+
+    private static Result checkTypes(PluginContext required, PluginContext provided, Node node) {
+        List<String> expected = List.of(required.cellType(), required.readType(), required.writeType());
+        List<String> actual = List.of(provided.cellType(), provided.readType(), provided.writeType());
+        List<String> use = List.of("cell", "read", "write");
+        boolean incomplete = false;
+        for (int i = 0; i < expected.size(); i++) {
+            String expectedType = expected.get(i);
+            if (expectedType.isEmpty()) {
+                continue;
+            }
+            String actualType = actual.get(i);
+            if (actualType.isEmpty()) {
+                incomplete = true;
+            } else if (!expectedType.equals(actualType)) {
+                return new Result(Status.MISMATCH, node, node.title + " supplies " + actualType
+                        + " as the " + use.get(i) + " type. The lookup needs " + expectedType + ".", portId(provided), true);
+            }
+        }
+        return incomplete ? new Result(Status.UNVERIFIED, node,
+                node.title + " does not declare every requested data type.", portId(provided), true)
+                : new Result(Status.MATCH, node, "Resolves to " + node.title + ".", portId(provided), true);
+    }
+
     public Result lookup(String consumer, PluginContext requirement) {
         return requirement.port().map(port -> lookupNamed(consumer, port, requirement, Optional.empty()))
                 .orElseGet(() -> lookupOrdinary(consumer, requirement, canAccess));
     }
 
-    /** Returns the compatible endpoints on a prospective provider, or one diagnostic if none are known to work. */
+    /**
+     * Returns the compatible endpoints on a prospective provider, or one diagnostic if none are known to work.
+     */
     public List<Result> candidates(String consumer, PluginContext requirement, Node candidate) {
         if (candidate.provides.isEmpty()) {
             return List.of(new Result(Status.UNVERIFIED, candidate,
@@ -194,40 +180,57 @@ public final class ContextResolver {
                         + requirement.interfaceName() + " on port " + port + ".", port));
     }
 
-    private static Optional<PluginContext> findRegistration(Node node, PluginContext requirement, String port) {
-        return node.provides.orElseThrow().stream()
-                .filter(entry -> sameInterface(requirement, entry) && portId(entry).equals(port))
-                .findFirst();
-    }
+    public enum Status {
+        MATCH("Context match"),
+        MISSING("Missing connection"),
+        MISMATCH("Context mismatch"),
+        AMBIGUOUS("Ambiguous context"),
+        UNVERIFIED("Unverified");
 
-    private static String portId(PluginContext context) {
-        return context.port().orElse(DEFAULT_PORT);
-    }
+        private final String label;
 
-    private static boolean sameInterface(PluginContext lookup, PluginContext registration) {
-        return lookup.interfaceName().equals(registration.interfaceName());
-    }
-
-    private static Result checkTypes(PluginContext required, PluginContext provided, Node node) {
-        List<String> expected = List.of(required.cellType(), required.readType(), required.writeType());
-        List<String> actual = List.of(provided.cellType(), provided.readType(), provided.writeType());
-        List<String> use = List.of("cell", "read", "write");
-        boolean incomplete = false;
-        for (int i = 0; i < expected.size(); i++) {
-            String expectedType = expected.get(i);
-            if (expectedType.isEmpty()) {
-                continue;
-            }
-            String actualType = actual.get(i);
-            if (actualType.isEmpty()) {
-                incomplete = true;
-            } else if (!expectedType.equals(actualType)) {
-                return new Result(Status.MISMATCH, node, node.title + " supplies " + actualType
-                        + " as the " + use.get(i) + " type. The lookup needs " + expectedType + ".", portId(provided), true);
-            }
+        Status(String label) {
+            this.label = label;
         }
-        return incomplete ? new Result(Status.UNVERIFIED, node,
-                node.title + " does not declare every requested data type.", portId(provided), true)
-                : new Result(Status.MATCH, node, "Resolves to " + node.title + ".", portId(provided), true);
+
+        public String label() {
+            return label;
+        }
+    }
+
+    public static final class Node {
+        public final String id;
+        public final String title;
+        public final Optional<List<PluginContext>> provides;
+
+        public Node(String id, String title, Optional<PluginDescriptor> descriptor) {
+            this.id = id;
+            this.title = title;
+            this.provides = descriptor.flatMap(PluginDescriptor::provides);
+        }
+    }
+
+    public static final class Result {
+        public final Status status;
+        public final Node provider;
+        public final String reason;
+        public final String providerPort;
+        private final boolean declaredRegistration;
+
+        public Result(Status status, Node provider, String reason) {
+            this(status, provider, reason, DEFAULT_PORT);
+        }
+
+        private Result(Status status, Node provider, String reason, String providerPort) {
+            this(status, provider, reason, providerPort, false);
+        }
+
+        private Result(Status status, Node provider, String reason, String providerPort, boolean declaredRegistration) {
+            this.status = status;
+            this.provider = provider;
+            this.reason = reason;
+            this.providerPort = providerPort;
+            this.declaredRegistration = declaredRegistration;
+        }
     }
 }

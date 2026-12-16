@@ -2,21 +2,20 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem.gui.actions;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.ssem.MemoryContextImpl;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
+import java.beans.PropertyChangeListener;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
-
-import java.beans.PropertyChangeListener;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -29,6 +28,23 @@ public class LoadImageActionTest {
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+
+    private static ApplicationApi mockApi() {
+        return mockApi(null);
+    }
+
+    private static ApplicationApi mockApi(Path chosenPath) {
+        Dialogs dialogs = createNiceMock(Dialogs.class);
+        expect(dialogs.chooseFile(anyString(), anyString(), anyObject(Path.class),
+                eq(false), anyObject(List.class)))
+                .andReturn(Optional.ofNullable(chosenPath)).anyTimes();
+        replay(dialogs);
+        ApplicationApi api = createNiceMock(ApplicationApi.class);
+        expect(api.getDialogs()).andReturn(dialogs).anyTimes();
+        expect(api.getProgramLocation()).andReturn(PROGRAM_LOCATION).anyTimes();
+        replay(api);
+        return api;
+    }
 
     @Test
     public void testNoFileIsChosenWorks() {
@@ -96,20 +112,5 @@ public class LoadImageActionTest {
         try (FileOutputStream fos = new FileOutputStream(path.toFile())) {
             fos.getChannel().write(buffer);
         }
-    }
-
-    private static ApplicationApi mockApi() { return mockApi(null); }
-
-    private static ApplicationApi mockApi(Path chosenPath) {
-        Dialogs dialogs = createNiceMock(Dialogs.class);
-        expect(dialogs.chooseFile(anyString(), anyString(), anyObject(Path.class),
-                eq(false), anyObject(List.class)))
-                .andReturn(Optional.ofNullable(chosenPath)).anyTimes();
-        replay(dialogs);
-        ApplicationApi api = createNiceMock(ApplicationApi.class);
-        expect(api.getDialogs()).andReturn(dialogs).anyTimes();
-        expect(api.getProgramLocation()).andReturn(PROGRAM_LOCATION).anyTimes();
-        replay(api);
-        return api;
     }
 }

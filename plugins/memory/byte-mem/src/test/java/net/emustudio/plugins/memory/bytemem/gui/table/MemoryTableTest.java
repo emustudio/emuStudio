@@ -2,24 +2,22 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui.table;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.memory.bytemem.RangeTree;
 import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Color;
+import java.awt.*;
 import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.*;
 
 public class MemoryTableTest {
-    private MemoryTableModel tableModel;
     private final MemoryAnnotations metadata = new MemoryAnnotations();
     private final CPUContext execution = new AbstractCPUContext() {
         @Override
@@ -27,9 +25,17 @@ public class MemoryTableTest {
             return "Test CPU";
         }
 
-        @Override public boolean isPassedCyclesSupported() { return false; }
-        @Override public int getInstructionLocation() { return 3; }
+        @Override
+        public boolean isPassedCyclesSupported() {
+            return false;
+        }
+
+        @Override
+        public int getInstructionLocation() {
+            return 3;
+        }
     };
+    private MemoryTableModel tableModel;
 
     @Before
     public void setUp() {

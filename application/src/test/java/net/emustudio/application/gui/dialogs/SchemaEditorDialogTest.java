@@ -9,12 +9,7 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.settings.AppSettings;
-import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.settings.ConfigFiles;
-import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.PluginConnection;
-import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.application.settings.*;
 import net.emustudio.application.virtualcomputer.JarCreator;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
@@ -26,7 +21,7 @@ import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import javax.swing.tree.TreePath;
-import java.awt.Component;
+import java.awt.*;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -43,6 +38,28 @@ import static org.mockito.Mockito.mock;
 public class SchemaEditorDialogTest extends AbstractSwingTest {
     @Rule
     public final TemporaryFolder temporary = new TemporaryFolder();
+
+    private static MouseEvent mouse(Component source, int id, int button, int x, int y) {
+        int modifiers = id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0;
+        return new MouseEvent(source, id, System.currentTimeMillis(), modifiers, x, y, 1, false, button);
+    }
+
+    private static int row(JTable table, String label) {
+        int row = rowOrMissing(table, label);
+        if (row < 0) {
+            throw new AssertionError("Could not find settings row " + label);
+        }
+        return row;
+    }
+
+    private static int rowOrMissing(JTable table, String label) {
+        for (int row = 0; row < table.getRowCount(); row++) {
+            if (label.equals(table.getValueAt(row, 0))) {
+                return row;
+            }
+        }
+        return -1;
+    }
 
     @Before
     public void openPackagedLibrary() {
@@ -596,11 +613,6 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
         });
     }
 
-    private static MouseEvent mouse(Component source, int id, int button, int x, int y) {
-        int modifiers = id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0;
-        return new MouseEvent(source, id, System.currentTimeMillis(), modifiers, x, y, 1, false, button);
-    }
-
     private TreePath treeItem(JTree tree, String title) {
         return onEdt(() -> {
             for (int row = 0; row < tree.getRowCount(); row++) {
@@ -634,23 +646,6 @@ public class SchemaEditorDialogTest extends AbstractSwingTest {
             pane.setValue(JOptionPane.OK_OPTION);
         });
         waitUntil(() -> !valueDialog.isShowing());
-    }
-
-    private static int row(JTable table, String label) {
-        int row = rowOrMissing(table, label);
-        if (row < 0) {
-            throw new AssertionError("Could not find settings row " + label);
-        }
-        return row;
-    }
-
-    private static int rowOrMissing(JTable table, String label) {
-        for (int row = 0; row < table.getRowCount(); row++) {
-            if (label.equals(table.getValueAt(row, 0))) {
-                return row;
-            }
-        }
-        return -1;
     }
 
     private void waitUntil(BooleanSupplier condition) throws InterruptedException {

@@ -4,8 +4,8 @@ package net.emustudio.plugins.device.simh;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
 import java.util.Map;
@@ -47,17 +47,22 @@ import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
  * 4)  Commands requiring parameters and returning results do not exist currently.
  */
 class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     private ByteMemoryContext memory;
     private Context8080 cpu;
     private PaperTapeContext paperTape;
-
     private Commands lastReadCommand = unknownCmd;
     private Commands lastWriteCommand = unknownCmd;
     private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpu.setCPUFrequency(frequency));
 
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     @Override
     public void clearCommand() {

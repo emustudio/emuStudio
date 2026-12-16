@@ -6,7 +6,7 @@ import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 
 import java.util.ArrayDeque;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntPredicate;
+import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
 final class Uart8250 implements XtExpansionContext.PortDevice {
@@ -22,7 +22,7 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
     private static final int INPUT_CAPACITY = 4096;
 
     private final Runnable raiseInterrupt;
-    private final IntPredicate transmit;
+    private final IntConsumer transmit;
     private final IntSupplier fileInput;
     private final ArrayDeque<Integer> terminalInput = new ArrayDeque<>();
     private final BooleanSupplier connected;
@@ -33,7 +33,7 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
     private long receiveCycles, transmitCycles;
     private boolean overrun, transmitterInterrupt = true, interruptRaised, internalTransmit;
 
-    Uart8250(Runnable raiseInterrupt, IntPredicate transmit, IntSupplier fileInput, BooleanSupplier connected) {
+    Uart8250(Runnable raiseInterrupt, IntConsumer transmit, IntSupplier fileInput, BooleanSupplier connected) {
         this.raiseInterrupt = raiseInterrupt;
         this.transmit = transmit;
         this.fileInput = fileInput;
@@ -77,8 +77,10 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
                 result = interruptIdentification();
                 if (result == TRANSMITTER_INTERRUPT) transmitterInterrupt = false;
                 break;
-            case 3: return lineControl;
-            case 4: return modemControl;
+            case 3:
+                return lineControl;
+            case 4:
+                return modemControl;
             case 5:
                 result = (receiver != EMPTY ? 1 : 0) | (overrun ? OVERRUN : 0)
                         | (holding == EMPTY ? 0x20 : 0)
@@ -89,8 +91,10 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
                 result = modemStatus() | modemDelta;
                 modemDelta = 0;
                 break;
-            case 7: return scratch;
-            default: return 0xff;
+            case 7:
+                return scratch;
+            default:
+                return 0xff;
         }
         updateInterrupt();
         return result;
@@ -119,14 +123,19 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
                     interruptEnable = data & 0x0f;
                 }
                 break;
-            case 3: lineControl = data; break;
+            case 3:
+                lineControl = data;
+                break;
             case 4:
                 int previousStatus = modemStatus();
                 modemControl = data & 0x1f;
                 latchModemDelta(previousStatus);
                 break;
-            case 7: scratch = data; break;
-            default: return; // No FIFO control register on the 8250.
+            case 7:
+                scratch = data;
+                break;
+            default:
+                return; // No FIFO control register on the 8250.
         }
         updateInterrupt();
     }
@@ -155,12 +164,9 @@ final class Uart8250 implements XtExpansionContext.PortDevice {
         }
 
         if (transmitter != EMPTY && (transmitCycles -= cycles) <= 0) {
-            if (internalTransmit) {
-                receive(transmitter);
-                transmitter = EMPTY;
-            } else if (transmit.test(transmitter)) {
-                transmitter = EMPTY;
-            }
+            if (internalTransmit) receive(transmitter);
+            else transmit.accept(transmitter);
+            transmitter = EMPTY;
         }
         updateInterrupt();
     }

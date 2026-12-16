@@ -7,8 +7,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
-import java.awt.Dimension;
-import java.awt.Font;
+import java.awt.*;
 import java.util.Locale;
 import java.util.StringJoiner;
 
@@ -22,7 +21,10 @@ final class StatusDialog extends DialogBase {
     private final NumericCoprocessor coprocessor;
     private final Timer refreshTimer = new Timer(150, event -> refresh());
     private final DefaultTableModel model = new DefaultTableModel(new String[]{"Stack", "Value (80-bit hex)", "Tag"}, 8) {
-        @Override public boolean isCellEditable(int row, int column) { return false; }
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
     };
     private JLabel state, control, status, tags, top, interrupt, exceptions;
 
@@ -31,6 +33,22 @@ final class StatusDialog extends DialogBase {
         this.gui = gui;
         this.coprocessor = coprocessor;
         buildContent();
+    }
+
+    private static Font monospace(Font font) {
+        return new Font(Font.MONOSPACED, font.getStyle(), font.getSize());
+    }
+
+    private static String word(int value) {
+        return String.format(Locale.ROOT, "%04Xh", value);
+    }
+
+    private static String exceptions(int status) {
+        var names = new StringJoiner(", ");
+        for (int bit = 0; bit < EXCEPTIONS.length; bit++) {
+            if ((status & (1 << bit)) != 0) names.add(EXCEPTIONS[bit]);
+        }
+        return names.length() == 0 ? "None" : names.toString();
     }
 
     @Override
@@ -76,10 +94,6 @@ final class StatusDialog extends DialogBase {
         return value;
     }
 
-    private static Font monospace(Font font) {
-        return new Font(Font.MONOSPACED, font.getStyle(), font.getSize());
-    }
-
     @Override
     public void setVisible(boolean visible) {
         if (visible) {
@@ -119,17 +133,5 @@ final class StatusDialog extends DialogBase {
 
     private void setCell(int row, int column, String value) {
         if (!value.equals(model.getValueAt(row, column))) model.setValueAt(value, row, column);
-    }
-
-    private static String word(int value) {
-        return String.format(Locale.ROOT, "%04Xh", value);
-    }
-
-    private static String exceptions(int status) {
-        var names = new StringJoiner(", ");
-        for (int bit = 0; bit < EXCEPTIONS.length; bit++) {
-            if ((status & (1 << bit)) != 0) names.add(EXCEPTIONS[bit]);
-        }
-        return names.length() == 0 ? "None" : names.toString();
     }
 }

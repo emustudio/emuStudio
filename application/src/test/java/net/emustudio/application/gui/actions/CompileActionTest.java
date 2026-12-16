@@ -3,7 +3,6 @@
 package net.emustudio.application.gui.actions;
 
 import net.emustudio.application.TestCompilation;
-
 import net.emustudio.application.TestCpu;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.compilation.ProgramLoadTarget;
@@ -13,15 +12,11 @@ import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -32,22 +27,14 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeListener;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -57,10 +44,9 @@ import static org.mockito.Mockito.*;
 public class CompileActionTest {
     private static final Path SOURCE = Path.of("program.asm");
     private static final FileType HEX = new FileType("Intel HEX", "hex");
-
+    private final AtomicReference<PublishedProgram> publishedBuild = new AtomicReference<>();
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
-
     private CompilerSession compilation;
     private EmulationController emulation;
     private Dialogs dialogs;
@@ -68,7 +54,51 @@ public class CompileActionTest {
     private Compiler compiler;
     private CompilerOutputPanel compilerOutput;
     private AtomicInteger titleUpdates;
-    private final AtomicReference<PublishedProgram> publishedBuild = new AtomicReference<>();
+
+    private static <C> ProgramLoadTarget<C> memoryTarget(CompiledProgram<C> program) {
+        return new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<>() {
+            @Override
+            public boolean canLoadProgram(CompiledProgram<C> build) {
+                return true;
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<C> build) {
+            }
+        }, true);
+    }
+
+    private static PropertyChangeListener enabledListener(CountDownLatch completed) {
+        return change -> {
+            if ("enabled".equals(change.getPropertyName()) && Boolean.TRUE.equals(change.getNewValue())) {
+                completed.countDown();
+            }
+        };
+    }
+
+    private static CompiledProgram<ByteCode> program(int entryPoint, List<Artifact> artifacts) {
+        return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
+                List.of(), Map.of(), artifacts);
+    }
+
+    private static <T extends Component> List<T> components(Container parent, Class<T> type) {
+        List<T> matches = new ArrayList<>();
+        for (Component component : parent.getComponents()) {
+            if (type.isInstance(component)) matches.add(type.cast(component));
+            if (component instanceof Container) matches.addAll(components((Container) component, type));
+        }
+        return matches;
+    }
+
+    private static void onEdt(Runnable task) throws Exception {
+        SwingUtilities.invokeAndWait(task);
+    }
+
+    private static <T> T onEdt(Callable<T> task) throws Exception {
+        FutureTask<T> result = new FutureTask<>(task);
+        SwingUtilities.invokeAndWait(result);
+        return result.get();
+    }
 
     @Before
     public void setUp() throws Exception {
@@ -270,13 +300,6 @@ public class CompileActionTest {
                 .anyMatch(button -> button.getText().startsWith("Load to "))));
     }
 
-    private static <C> ProgramLoadTarget<C> memoryTarget(CompiledProgram<C> program) {
-        return new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<>() {
-            @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
-            @Override public void loadProgram(CompiledProgram<C> build) { }
-        }, true);
-    }
-
     @Test
     public void successfulBuildDoesNotOfferLoadWithoutCompatibleMemory() throws Exception {
         CompiledProgram<?> snapshot = program(0, List.of());
@@ -361,19 +384,6 @@ public class CompileActionTest {
         }
     }
 
-    private static PropertyChangeListener enabledListener(CountDownLatch completed) {
-        return change -> {
-            if ("enabled".equals(change.getPropertyName()) && Boolean.TRUE.equals(change.getNewValue())) {
-                completed.countDown();
-            }
-        };
-    }
-
-    private static CompiledProgram<ByteCode> program(int entryPoint, List<Artifact> artifacts) {
-        return new CompiledProgram<>(new ByteCode(entryPoint, new byte[]{42}), OptionalInt.of(entryPoint),
-                List.of(), Map.of(), artifacts);
-    }
-
     private JButton loadButton() {
         return targetButton("Load to memory");
     }
@@ -398,24 +408,5 @@ public class CompileActionTest {
 
     private String outputText() throws Exception {
         return onEdt(() -> components(compilerOutput, JTextArea.class).get(0).getText());
-    }
-
-    private static <T extends Component> List<T> components(Container parent, Class<T> type) {
-        List<T> matches = new ArrayList<>();
-        for (Component component : parent.getComponents()) {
-            if (type.isInstance(component)) matches.add(type.cast(component));
-            if (component instanceof Container) matches.addAll(components((Container) component, type));
-        }
-        return matches;
-    }
-
-    private static void onEdt(Runnable task) throws Exception {
-        SwingUtilities.invokeAndWait(task);
-    }
-
-    private static <T> T onEdt(Callable<T> task) throws Exception {
-        FutureTask<T> result = new FutureTask<>(task);
-        SwingUtilities.invokeAndWait(result);
-        return result.get();
     }
 }

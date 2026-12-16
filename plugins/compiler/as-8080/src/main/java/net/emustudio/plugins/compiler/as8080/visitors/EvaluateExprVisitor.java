@@ -15,10 +15,7 @@ import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
 
 import java.util.*;
 
-import static net.emustudio.plugins.compiler.as8080.CompileError.ambiguousExpression;
-import static net.emustudio.plugins.compiler.as8080.CompileError.directiveError;
-import static net.emustudio.plugins.compiler.as8080.CompileError.expressionIsBiggerThanExpected;
-import static net.emustudio.plugins.compiler.as8080.CompileError.valueOutOfBounds;
+import static net.emustudio.plugins.compiler.as8080.CompileError.*;
 
 /**
  * The goal is to replace all Expr* with Evaluated
@@ -42,8 +39,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private final Map<String, List<String>> macroArguments = new HashMap<>();
     private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
     protected int currentAddress = 0;
-    private int sizeBytes = 0;
     protected boolean doNotEvaluateCurrentAddress = false;
+    private int sizeBytes = 0;
     private Evaluated latestEval;
     // Track unresolved nodes by identity and keep the underlying operand for repeat diagnostics.
     private Map<Node, Node> unresolved = new IdentityHashMap<>();

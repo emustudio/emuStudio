@@ -5,13 +5,12 @@ package net.emustudio.plugins.cpu.ssem;
 import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 
 final class CpuContextImpl extends AbstractCPUContext {
+    private volatile EmulatorEngine engine;
+
     @Override
     public String getName() {
         return "SSEM CPU";
     }
-
-
-    private volatile EmulatorEngine engine;
 
     void setEngine(EmulatorEngine engine) {
         this.engine = engine;
@@ -22,5 +21,8 @@ final class CpuContextImpl extends AbstractCPUContext {
         return engine == null ? -1 : Math.max(0, engine.CI.get() + 4);
     }
 
-    @Override public boolean isPassedCyclesSupported() { return false; }
+    @Override
+    public boolean isPassedCyclesSupported() {
+        return false;
+    }
 }

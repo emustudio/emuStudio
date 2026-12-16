@@ -6,8 +6,8 @@ import net.emustudio.application.gui.components.P;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPalette;
 import net.emustudio.application.settings.PluginConnection;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.emulib.application.ContextPool;
 
 import java.awt.*;
 import java.awt.geom.Line2D;
@@ -269,10 +269,6 @@ public class ConnectionLine {
         return new Point(Math.max(Schema.MIN_LEFT_MARGIN, point.ix()), Math.max(Schema.MIN_TOP_MARGIN, point.iy()));
     }
 
-    private Route route() {
-        return route(elementFrom.getRectangle(), elementTo.getRectangle(), points);
-    }
-
     private static Route route(Rectangle from, Rectangle to, List<P> waypoints) {
         int first = 0;
         int last = waypoints.size() - 1;
@@ -332,88 +328,24 @@ public class ConnectionLine {
         return route;
     }
 
-    private static final class Anchor {
-        final Point point;
-        final boolean horizontal;
-
-        Anchor(Point point, boolean horizontal) {
-            this.point = point;
-            this.horizontal = horizontal;
-        }
-
-        static Anchor toward(Rectangle bounds, Point target) {
-            int centerX = (int) bounds.getCenterX();
-            int centerY = (int) bounds.getCenterY();
-            int gapX = Math.abs(target.x - centerX) - bounds.width / 2;
-            int gapY = Math.abs(target.y - centerY) - bounds.height / 2;
-            if (gapX >= gapY) {
-                int x = target.x >= centerX ? bounds.x + bounds.width : bounds.x;
-                return new Anchor(new Point(x, inset(target.y, bounds.y, bounds.height)), true);
-            }
-            int y = target.y >= centerY ? bounds.y + bounds.height : bounds.y;
-            return new Anchor(new Point(inset(target.x, bounds.x, bounds.width), y), false);
-        }
-
-        private static int inset(int coordinate, int edge, int size) {
-            int padding = Math.min(12, size / 2);
-            return Math.max(edge + padding, Math.min(edge + size - padding, coordinate));
-        }
+    private static void drawArrow(Graphics2D g, Point tip, Point next) {
+        int length = Math.min(ARROW_LENGTH, (int) tip.distance(next));
+        int halfWidth = Math.min(4, length / 2);
+        int dx = Integer.compare(next.x, tip.x);
+        int dy = Integer.compare(next.y, tip.y);
+        int baseX = tip.x + length * dx;
+        int baseY = tip.y + length * dy;
+        g.fillPolygon(
+                new int[]{tip.x, baseX - halfWidth * dy, baseX + halfWidth * dy},
+                new int[]{tip.y, baseY + halfWidth * dx, baseY - halfWidth * dx}, 3);
     }
 
-    private static final class Route {
-        final List<Point> vertices = new ArrayList<>();
-        final List<Integer> insertionIndices = new ArrayList<>();
+    private static void drawHandle(Graphics2D g, Point point) {
+        g.fillOval(point.x - 3, point.y - 3, 6, 6);
+    }
 
-        Route(Point start) {
-            vertices.add(start);
-        }
-
-        void lineTo(Point end, int insertionIndex) {
-            if (!vertices.get(vertices.size() - 1).equals(end)) {
-                vertices.add(end);
-                insertionIndices.add(insertionIndex);
-            }
-        }
-
-        void connect(Point end, boolean horizontalFirst, int insertionIndex) {
-            Point start = vertices.get(vertices.size() - 1);
-            Point bend = horizontalFirst ? new Point(end.x, start.y) : new Point(start.x, end.y);
-            lineTo(bend, insertionIndex);
-            lineTo(end, insertionIndex);
-        }
-
-        Path2D path() {
-            Path2D path = new Path2D.Double();
-            Point start = vertices.get(0);
-            path.moveTo(start.x, start.y);
-            for (int i = 1; i < vertices.size() - 1; i++) {
-                Point before = vertices.get(i - 1);
-                Point bend = vertices.get(i);
-                Point after = vertices.get(i + 1);
-                if ((before.x == bend.x) == (bend.x == after.x)) {
-                    path.lineTo(bend.x, bend.y);
-                    continue;
-                }
-
-                double incoming = before.distance(bend);
-                double outgoing = bend.distance(after);
-                double radius = Math.min(CORNER_RADIUS, Math.min(incoming, outgoing) / 2);
-                path.lineTo(bend.x + (before.x - bend.x) * radius / incoming,
-                        bend.y + (before.y - bend.y) * radius / incoming);
-                path.quadTo(bend.x, bend.y,
-                        bend.x + (after.x - bend.x) * radius / outgoing,
-                        bend.y + (after.y - bend.y) * radius / outgoing);
-            }
-            Point end = vertices.get(vertices.size() - 1);
-            path.lineTo(end.x, end.y);
-            return path;
-        }
-
-        double distanceTo(Point point, int segment) {
-            Point start = vertices.get(segment);
-            Point end = vertices.get(segment + 1);
-            return Line2D.ptSegDist(start.x, start.y, end.x, end.y, point.x, point.y);
-        }
+    private Route route() {
+        return route(elementFrom.getRectangle(), elementTo.getRectangle(), points);
     }
 
     public boolean isAreaCrossing(Point selectionStart, Point selectionEnd) {
@@ -488,22 +420,6 @@ public class ConnectionLine {
             points.forEach(point -> drawHandle(g, visiblePoint(point)));
         }
         g.setStroke(stroke);
-    }
-
-    private static void drawArrow(Graphics2D g, Point tip, Point next) {
-        int length = Math.min(ARROW_LENGTH, (int) tip.distance(next));
-        int halfWidth = Math.min(4, length / 2);
-        int dx = Integer.compare(next.x, tip.x);
-        int dy = Integer.compare(next.y, tip.y);
-        int baseX = tip.x + length * dx;
-        int baseY = tip.y + length * dy;
-        g.fillPolygon(
-                new int[]{tip.x, baseX - halfWidth * dy, baseX + halfWidth * dy},
-                new int[]{tip.y, baseY + halfWidth * dx, baseY - halfWidth * dx}, 3);
-    }
-
-    private static void drawHandle(Graphics2D g, Point point) {
-        g.fillOval(point.x - 3, point.y - 3, 6, 6);
     }
 
     /**
@@ -700,5 +616,89 @@ public class ConnectionLine {
                 fromPort,
                 toPort
         );
+    }
+
+    private static final class Anchor {
+        final Point point;
+        final boolean horizontal;
+
+        Anchor(Point point, boolean horizontal) {
+            this.point = point;
+            this.horizontal = horizontal;
+        }
+
+        static Anchor toward(Rectangle bounds, Point target) {
+            int centerX = (int) bounds.getCenterX();
+            int centerY = (int) bounds.getCenterY();
+            int gapX = Math.abs(target.x - centerX) - bounds.width / 2;
+            int gapY = Math.abs(target.y - centerY) - bounds.height / 2;
+            if (gapX >= gapY) {
+                int x = target.x >= centerX ? bounds.x + bounds.width : bounds.x;
+                return new Anchor(new Point(x, inset(target.y, bounds.y, bounds.height)), true);
+            }
+            int y = target.y >= centerY ? bounds.y + bounds.height : bounds.y;
+            return new Anchor(new Point(inset(target.x, bounds.x, bounds.width), y), false);
+        }
+
+        private static int inset(int coordinate, int edge, int size) {
+            int padding = Math.min(12, size / 2);
+            return Math.max(edge + padding, Math.min(edge + size - padding, coordinate));
+        }
+    }
+
+    private static final class Route {
+        final List<Point> vertices = new ArrayList<>();
+        final List<Integer> insertionIndices = new ArrayList<>();
+
+        Route(Point start) {
+            vertices.add(start);
+        }
+
+        void lineTo(Point end, int insertionIndex) {
+            if (!vertices.get(vertices.size() - 1).equals(end)) {
+                vertices.add(end);
+                insertionIndices.add(insertionIndex);
+            }
+        }
+
+        void connect(Point end, boolean horizontalFirst, int insertionIndex) {
+            Point start = vertices.get(vertices.size() - 1);
+            Point bend = horizontalFirst ? new Point(end.x, start.y) : new Point(start.x, end.y);
+            lineTo(bend, insertionIndex);
+            lineTo(end, insertionIndex);
+        }
+
+        Path2D path() {
+            Path2D path = new Path2D.Double();
+            Point start = vertices.get(0);
+            path.moveTo(start.x, start.y);
+            for (int i = 1; i < vertices.size() - 1; i++) {
+                Point before = vertices.get(i - 1);
+                Point bend = vertices.get(i);
+                Point after = vertices.get(i + 1);
+                if ((before.x == bend.x) == (bend.x == after.x)) {
+                    path.lineTo(bend.x, bend.y);
+                    continue;
+                }
+
+                double incoming = before.distance(bend);
+                double outgoing = bend.distance(after);
+                double radius = Math.min(CORNER_RADIUS, Math.min(incoming, outgoing) / 2);
+                path.lineTo(bend.x + (before.x - bend.x) * radius / incoming,
+                        bend.y + (before.y - bend.y) * radius / incoming);
+                path.quadTo(bend.x, bend.y,
+                        bend.x + (after.x - bend.x) * radius / outgoing,
+                        bend.y + (after.y - bend.y) * radius / outgoing);
+            }
+            Point end = vertices.get(vertices.size() - 1);
+            path.lineTo(end.x, end.y);
+            return path;
+        }
+
+        double distanceTo(Point point, int segment) {
+            Point start = vertices.get(segment);
+            Point end = vertices.get(segment + 1);
+            return Line2D.ptSegDist(start.x, start.y, end.x, end.y, point.x, point.y);
+        }
     }
 }

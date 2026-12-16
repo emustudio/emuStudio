@@ -47,6 +47,14 @@ public class SelectBankAddressDialog extends DialogBase {
         });
     }
 
+    private static int parseNonNegative(String text) {
+        int value = Numbers.parseRadix(text);
+        if (value < 0) {
+            throw new NumberFormatException("Negative number: " + text);
+        }
+        return value;
+    }
+
     public int getBank() {
         return bank;
     }
@@ -107,13 +115,5 @@ public class SelectBankAddressDialog extends DialogBase {
         }
         okPressed = true;
         dispose();
-    }
-
-    private static int parseNonNegative(String text) {
-        int value = Numbers.parseRadix(text);
-        if (value < 0) {
-            throw new NumberFormatException("Negative number: " + text);
-        }
-        return value;
     }
 }

@@ -2,25 +2,23 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
-import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.Context;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
+import javax.swing.Timer;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.easymock.EasyMock.*;
@@ -36,7 +34,39 @@ public class PioGuiTest {
     private PioGui status;
     private RuntimeException persistenceFailure;
 
-    @Before public void setUp() {
+    private static void escape(JDialog window) {
+        JRootPane root = window.getRootPane();
+        Object action = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+        root.getActionMap().get(action).actionPerformed(new ActionEvent(root, 0, "escape"));
+    }
+
+    private static List<String> labels(Container container) {
+        List<String> result = new ArrayList<>();
+        for (JLabel label : components(container, JLabel.class)) {
+            result.add(label.getText());
+        }
+        return result;
+    }
+
+    private static AbstractButton button(Container container, String text) {
+        return components(container, AbstractButton.class).stream().filter(b -> text.equals(b.getText())).findFirst().orElseThrow();
+    }
+
+    private static <T> List<T> components(Container container, Class<T> type) {
+        List<T> result = new ArrayList<>();
+        for (Component component : container.getComponents()) {
+            if (type.isInstance(component)) {
+                result.add(type.cast(component));
+            }
+            if (component instanceof Container) {
+                result.addAll(components((Container) component, type));
+            }
+        }
+        return result;
+    }
+
+    @Before
+    public void setUp() {
         assumeFalse(GraphicsEnvironment.isHeadless());
         expect(settings.getString(anyString())).andAnswer(() ->
                 Optional.ofNullable((String) values.get(getCurrentArgument(0)))).anyTimes();
@@ -56,28 +86,48 @@ public class PioGuiTest {
     }
 
     private Object put() {
-        if (persistenceFailure != null) { throw persistenceFailure; }
+        if (persistenceFailure != null) {
+            throw persistenceFailure;
+        }
         values.put(getCurrentArgument(0), getCurrentArgument(1));
         return null;
     }
 
-    @After public void tearDown() throws Exception {
+    @After
+    public void tearDown() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            if (configuration != null) { configuration.dispose(); }
-            if (status != null) { status.dispose(); }
+            if (configuration != null) {
+                configuration.dispose();
+            }
+            if (status != null) {
+                status.dispose();
+            }
         });
     }
 
-    private void configure() { configuration = new SettingsDialog(null, settings, dialogs, gui); }
-    private JComboBox<?> mode() { return components(configuration, JComboBox.class).get(0); }
+    private void configure() {
+        configuration = new SettingsDialog(null, settings, dialogs, gui);
+    }
+
+    private JComboBox<?> mode() {
+        return components(configuration, JComboBox.class).get(0);
+    }
+
     private JTextField base() {
         return components(configuration, JTextField.class).stream()
                 .filter(field -> !(field instanceof JFormattedTextField)).findFirst().orElseThrow();
     }
-    private JSpinner count() { return components(configuration, JSpinner.class).get(0); }
-    private JSpinner vector() { return components(configuration, JSpinner.class).get(1); }
 
-    @Test public void saveFourPioPersistsCompleteValidatedConfiguration() throws Exception {
+    private JSpinner count() {
+        return components(configuration, JSpinner.class).get(0);
+    }
+
+    private JSpinner vector() {
+        return components(configuration, JSpinner.class).get(1);
+    }
+
+    @Test
+    public void saveFourPioPersistsCompleteValidatedConfiguration() throws Exception {
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
             configure();
@@ -93,7 +143,8 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void saveOriginalBoardUsesTwoPortsAndDisablesPiaCount() throws Exception {
+    @Test
+    public void saveOriginalBoardUsesTwoPortsAndDisablesPiaCount() throws Exception {
         values.put("boardType", "88-PIO");
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -108,7 +159,8 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void switchingBoardsKeepsSeparatePortDraftsAndModeDefaults() throws Exception {
+    @Test
+    public void switchingBoardsKeepsSeparatePortDraftsAndModeDefaults() throws Exception {
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
             configure();
@@ -127,15 +179,18 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void invalidOriginalBaseIsRejectedBeforeAnyPersistence() throws Exception {
+    @Test
+    public void invalidOriginalBaseIsRejectedBeforeAnyPersistence() throws Exception {
         rejectBase("88-PIO", "255", "even address");
     }
 
-    @Test public void misalignedFourPioBaseIsRejectedBeforeAnyPersistence() throws Exception {
+    @Test
+    public void misalignedFourPioBaseIsRejectedBeforeAnyPersistence() throws Exception {
         rejectBase("88-4PIO", "0xA1", "aligned to 16 ports");
     }
 
-    @Test public void invalidNumberIsRejectedBeforeAnyPersistence() throws Exception {
+    @Test
+    public void invalidNumberIsRejectedBeforeAnyPersistence() throws Exception {
         rejectBase("88-4PIO", "garbage", "decimal or 0x hexadecimal");
     }
 
@@ -153,7 +208,8 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void invalidTypedVectorDoesNotPersistOtherChanges() throws Exception {
+    @Test
+    public void invalidTypedVectorDoesNotPersistOtherChanges() throws Exception {
         dialogs.showError(anyString(), eq("Save settings"));
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -167,7 +223,8 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void escapeDiscardsDraftsWithoutACancelButton() throws Exception {
+    @Test
+    public void escapeDiscardsDraftsWithoutACancelButton() throws Exception {
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
             configure();
@@ -181,7 +238,8 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void persistenceFailureKeepsSettingsOpen() throws Exception {
+    @Test
+    public void persistenceFailureKeepsSettingsOpen() throws Exception {
         persistenceFailure = new CannotUpdateSettingException("Read-only settings");
         dialogs.showError(contains("Read-only settings"), eq("Save settings"));
         replay(dialogs);
@@ -194,14 +252,17 @@ public class PioGuiTest {
         verify(dialogs);
     }
 
-    @Test public void originalStatusDoesNotAcknowledgeInputOrOutput() throws Exception {
+    @Test
+    public void originalStatusDoesNotAcknowledgeInputOrOutput() throws Exception {
         PioUnit pio = new PioUnit(4);
         pio.strobeInput(42);
         pio.writeData(5, 99);
         pio.setOutputReady(true);
         SwingUtilities.invokeAndWait(() -> {
             status = new PioGui(null, pio, null, 4, gui, () -> null);
-            for (int i = 0; i < 3; i++) { status.refresh(); }
+            for (int i = 0; i < 3; i++) {
+                status.refresh();
+            }
             assertTrue(labels(status).contains("R D"));
             assertTrue(labels(status).contains("0x2A"));
             assertTrue(labels(status).contains("0x63"));
@@ -211,7 +272,8 @@ public class PioGuiTest {
         assertEquals(99, pio.getOutputLatch());
     }
 
-    @Test public void attachedDeviceFieldShowsOnlyTheLiveIdentityInBothBoardModes() throws Exception {
+    @Test
+    public void attachedDeviceFieldShowsOnlyTheLiveIdentityInBothBoardModes() throws Exception {
         AtomicReference<Context> connected = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             for (boolean original : new boolean[]{true, false}) {
@@ -230,7 +292,8 @@ public class PioGuiTest {
         });
     }
 
-    @Test public void fourPioStatusSwitchesAllChannelsWithoutClearingIrqFlags() throws Exception {
+    @Test
+    public void fourPioStatusSwitchesAllChannelsWithoutClearingIrqFlags() throws Exception {
         PioBoard board = new PioBoard(0xF0, 4);
         board.writeData(0xFF, 0xF0); // PIA4-B DDR.
         board.writeData(0xFE, 5); // Data selected; C1 falling-edge IRQ enabled.
@@ -255,7 +318,8 @@ public class PioGuiTest {
         assertFalse(board.getControlLine1(7));
     }
 
-    @Test public void originalManualInputStrobesAndReadyReflectsLiveState() throws Exception {
+    @Test
+    public void originalManualInputStrobesAndReadyReflectsLiveState() throws Exception {
         PioUnit pio = new PioUnit(4);
         SwingUtilities.invokeAndWait(() -> {
             status = new PioGui(null, pio, null, 4, gui, () -> null);
@@ -271,7 +335,8 @@ public class PioGuiTest {
         });
     }
 
-    @Test public void fourPioStatusHasNoManualPeripheralControls() throws Exception {
+    @Test
+    public void fourPioStatusHasNoManualPeripheralControls() throws Exception {
         PioBoard board = new PioBoard(0xA0, 2);
         SwingUtilities.invokeAndWait(() -> {
             status = new PioGui(null, null, board, 0xA0, gui, () -> null);
@@ -281,7 +346,8 @@ public class PioGuiTest {
         });
     }
 
-    @Test public void statusPollingStopsOnEscapeAndRestartsOnReopen() throws Exception {
+    @Test
+    public void statusPollingStopsOnEscapeAndRestartsOnReopen() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             status = new PioGui(null, new PioUnit(4), null, 4, gui, () -> null);
             Timer timer = timer();
@@ -302,31 +368,8 @@ public class PioGuiTest {
             Field field = PioGui.class.getDeclaredField("timer");
             field.setAccessible(true);
             return (Timer) field.get(status);
-        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-    }
-
-    private static void escape(JDialog window) {
-        JRootPane root = window.getRootPane();
-        Object action = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
-        root.getActionMap().get(action).actionPerformed(new ActionEvent(root, 0, "escape"));
-    }
-
-    private static List<String> labels(Container container) {
-        List<String> result = new ArrayList<>();
-        for (JLabel label : components(container, JLabel.class)) { result.add(label.getText()); }
-        return result;
-    }
-
-    private static AbstractButton button(Container container, String text) {
-        return components(container, AbstractButton.class).stream().filter(b -> text.equals(b.getText())).findFirst().orElseThrow();
-    }
-
-    private static <T> List<T> components(Container container, Class<T> type) {
-        List<T> result = new ArrayList<>();
-        for (Component component : container.getComponents()) {
-            if (type.isInstance(component)) { result.add(type.cast(component)); }
-            if (component instanceof Container) { result.addAll(components((Container) component, type)); }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
-        return result;
     }
 }

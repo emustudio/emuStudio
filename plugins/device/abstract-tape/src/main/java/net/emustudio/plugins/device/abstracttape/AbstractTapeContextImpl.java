@@ -4,12 +4,14 @@ package net.emustudio.plugins.device.abstracttape;
 
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
-import javax.annotation.concurrent.GuardedBy;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.*;
+import javax.annotation.concurrent.GuardedBy;
+import javax.annotation.concurrent.ThreadSafe;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -43,12 +45,6 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
     private final SortedMap<Integer, TapeSymbol> content = new TreeMap<>();
     @GuardedBy("rwl")
     private int position = 0;
-
-    @FunctionalInterface
-    public interface TapeListener {
-
-        void tapeChanged();
-    }
 
     AbstractTapeContextImpl(Consumer<String> titleSetter) {
         this.titleSetter = Objects.requireNonNull(titleSetter);
@@ -325,7 +321,6 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
         this.listener.set(listener);
     }
 
-
     private void fireChange() {
         TapeListener tmp = listener.get();
         if (tmp != null) {
@@ -373,5 +368,11 @@ public class AbstractTapeContextImpl implements AbstractTapeContext {
         } finally {
             rwl.writeLock().unlock();
         }
+    }
+
+    @FunctionalInterface
+    public interface TapeListener {
+
+        void tapeChanged();
     }
 }

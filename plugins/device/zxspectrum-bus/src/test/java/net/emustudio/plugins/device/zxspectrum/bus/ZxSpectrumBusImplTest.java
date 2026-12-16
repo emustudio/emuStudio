@@ -2,26 +2,20 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.easymock.Capture;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -38,14 +32,34 @@ public class ZxSpectrumBusImplTest {
     private static final long FIRST_CONTENDED = PROFILE.firstContendedTstate;
     private static final long FIRST_FLOATING_BUS = PROFILE.firstFloatingBusTstate;
 
+    @SuppressWarnings("unchecked")
+    private static AbstractMemoryContext<Byte> memoryThatNotifiesOnWrite() {
+        AbstractMemoryContext<Byte> memory = createMockBuilder(AbstractMemoryContext.class)
+                .withConstructor().createMock();
+        memory.write(anyInt(), anyByte());
+        expectLastCall().andAnswer(() -> {
+            memory.notifyMemoryContentChanged((int) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(memory);
+        return memory;
+    }
+
     @Test
     public void testAllCpuPortsAreDispatchedAndDeferredDeviceIsRouted() {
         TestEnvironment env = newTestEnvironment();
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
         DeviceContext<Integer, Integer> ula = new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {
@@ -352,6 +366,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Memory contention tests ==========
+
     @Test
     public void testBusExposesReadOnlyCpuFrequency() {
         TestEnvironment env = new TestEnvironment();
@@ -385,8 +401,6 @@ public class ZxSpectrumBusImplTest {
 
         verify(env.cpu, env.memory);
     }
-
-    // ========== Memory contention tests ==========
 
     @Test
     public void testReadContendedMemoryAddsCycles() {
@@ -516,6 +530,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Non-contended memory access tests ==========
+
     @Test
     public void testMemoryContentionDelayDecreasesAcrossPattern() {
         // Pattern: 6,5,4,3,2,1,0,0 repeating every 8 cycles
@@ -533,8 +549,6 @@ public class ZxSpectrumBusImplTest {
             verify(env.cpu, env.memory);
         }
     }
-
-    // ========== Non-contended memory access tests ==========
 
     @Test
     public void testReadMemoryNotContendedBypassesContention() {
@@ -586,7 +600,8 @@ public class ZxSpectrumBusImplTest {
             }
 
             @Override
-            public void memorySizeChanged() { }
+            public void memorySizeChanged() {
+            }
         };
         bus.addMemoryListener(listener);
 
@@ -620,6 +635,8 @@ public class ZxSpectrumBusImplTest {
         assertEquals(deliveredRanges, changedRanges);
     }
 
+    // ========== Bus data tests ==========
+
     @Test
     public void testWriteMemoryNotContendedBypassesContention() {
         TestEnvironment env = newTestEnvironment();
@@ -633,8 +650,6 @@ public class ZxSpectrumBusImplTest {
         assertEquals(0L, env.addedCycles.get()); // No contention cycles added
         verify(env.cpu, env.memory);
     }
-
-    // ========== Bus data tests ==========
 
     @Test
     public void testReadWriteBusData() {
@@ -709,6 +724,8 @@ public class ZxSpectrumBusImplTest {
         verify(cpu, memory);
     }
 
+    // ========== Port contention pattern tests ==========
+
     @Test
     public void testClearInterruptDelegatesToCpu() {
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
@@ -731,8 +748,6 @@ public class ZxSpectrumBusImplTest {
 
         verify(cpu, memory);
     }
-
-    // ========== Port contention pattern tests ==========
 
     @Test
     public void testContendedPortEvenLowBitPattern() {
@@ -782,6 +797,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Port write tests ==========
+
     @Test
     public void testNonContendedPortOddLowBitNoContention() {
         // High byte NOT in 0x40-0x7F, low bit set: N:4 (no contention at all)
@@ -798,8 +815,6 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
-    // ========== Port write tests ==========
-
     @Test
     public void testPortWriteDispatchesToAttachedDevice() {
         TestEnvironment env = newTestEnvironment();
@@ -807,8 +822,15 @@ public class ZxSpectrumBusImplTest {
 
         AtomicBoolean written = new AtomicBoolean(false);
         DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {
@@ -848,6 +870,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Device attachment tests ==========
+
     @Test
     public void testReadFromUnattachedPortOutsideFloatingBusReturnsFF() {
         TestEnvironment env = newTestEnvironment();
@@ -860,8 +884,6 @@ public class ZxSpectrumBusImplTest {
         assertEquals((byte) 0xFF, value);
         verify(env.cpu, env.memory);
     }
-
-    // ========== Device attachment tests ==========
 
     @Test(expected = NullPointerException.class)
     public void testAttachNullDeviceThrows() {
@@ -912,8 +934,15 @@ public class ZxSpectrumBusImplTest {
         bus.initialize(env.cpu, env.memory);
 
         DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {
@@ -941,8 +970,15 @@ public class ZxSpectrumBusImplTest {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
 
         DeviceContext<Integer, Integer> device = new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {
@@ -969,7 +1005,8 @@ public class ZxSpectrumBusImplTest {
     @Test
     public void testAddPassedCyclesListenerBeforeInit() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        CPUContext.PassedCyclesListener listener = (cycles) -> {};
+        CPUContext.PassedCyclesListener listener = (cycles) -> {
+        };
 
         bus.addPassedCyclesListener(listener);
         // initialize will call cpu.addPassedCyclesListener for the deferred one + for bus itself
@@ -982,7 +1019,8 @@ public class ZxSpectrumBusImplTest {
     @Test
     public void testRemovePassedCyclesListenerBeforeInit() {
         ZxSpectrumBusImpl bus = new ZxSpectrumBusImpl();
-        CPUContext.PassedCyclesListener listener = (cycles) -> {};
+        CPUContext.PassedCyclesListener listener = (cycles) -> {
+        };
 
         bus.addPassedCyclesListener(listener);
         bus.removePassedCyclesListener(listener);
@@ -996,7 +1034,8 @@ public class ZxSpectrumBusImplTest {
 
     @Test
     public void testAddPassedCyclesListenerAfterInit() {
-        CPUContext.PassedCyclesListener listener = (cycles) -> {};
+        CPUContext.PassedCyclesListener listener = (cycles) -> {
+        };
 
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
@@ -1019,9 +1058,12 @@ public class ZxSpectrumBusImplTest {
         verify(cpu, memory);
     }
 
+    // ========== Proxy method tests ==========
+
     @Test
     public void testRemovePassedCyclesListenerAfterInit() {
-        CPUContext.PassedCyclesListener listener = (cycles) -> {};
+        CPUContext.PassedCyclesListener listener = (cycles) -> {
+        };
 
         ContextZ80 cpu = createStrictMock(ContextZ80.class);
         cpu.setInterruptDuration(INTERRUPT_TSTATES);
@@ -1043,8 +1085,6 @@ public class ZxSpectrumBusImplTest {
 
         verify(cpu, memory);
     }
-
-    // ========== Proxy method tests ==========
 
     @Test
     public void testGetCellTypeClassReturnsByte() {
@@ -1075,6 +1115,8 @@ public class ZxSpectrumBusImplTest {
         verify(memory);
     }
 
+    // ========== Frame cycle management tests ==========
+
     @Test
     public void testGetSizeDelegatesToMemory() {
         ContextZ80 cpu = createNiceMock(ContextZ80.class);
@@ -1090,8 +1132,6 @@ public class ZxSpectrumBusImplTest {
         assertEquals(65536, bus.getSize());
         verify(memory);
     }
-
-    // ========== Frame cycle management tests ==========
 
     @Test
     public void testDeviceResetRestartsMemoryAndPortContentionTiming() throws Exception {
@@ -1147,6 +1187,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Floating bus edge-case tests ==========
+
     @Test
     public void testPassedCyclesMultipleFrames() {
         TestEnvironment env = newTestEnvironment();
@@ -1161,8 +1203,6 @@ public class ZxSpectrumBusImplTest {
 
         verify(env.cpu, env.memory);
     }
-
-    // ========== Floating bus edge-case tests ==========
 
     @Test
     public void testFloatingBusReturnsFFBeforeScreenArea() {
@@ -1193,6 +1233,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Port dispatcher name test ==========
+
     @Test
     public void testFloatingBusReturnsFFDuringHorizontalRetrace() {
         TestEnvironment env = newTestEnvironment();
@@ -1209,7 +1251,7 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
-    // ========== Port dispatcher name test ==========
+    // ========== Port contention with write ==========
 
     @Test
     public void testPortDispatcherHasName() {
@@ -1223,8 +1265,6 @@ public class ZxSpectrumBusImplTest {
 
         verify(env.cpu, env.memory);
     }
-
-    // ========== Port contention with write ==========
 
     @Test
     public void testContendedPortWriteAddsCycles() {
@@ -1240,6 +1280,8 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
+    // ========== Helper methods ==========
+
     @Test
     public void testNonContendedPortWriteOddLowBitNoContention() {
         TestEnvironment env = newTestEnvironment();
@@ -1254,25 +1296,17 @@ public class ZxSpectrumBusImplTest {
         verify(env.cpu, env.memory);
     }
 
-    // ========== Helper methods ==========
-
-    @SuppressWarnings("unchecked")
-    private static AbstractMemoryContext<Byte> memoryThatNotifiesOnWrite() {
-        AbstractMemoryContext<Byte> memory = createMockBuilder(AbstractMemoryContext.class)
-                .withConstructor().createMock();
-        memory.write(anyInt(), anyByte());
-        expectLastCall().andAnswer(() -> {
-            memory.notifyMemoryContentChanged((int) getCurrentArguments()[0]);
-            return null;
-        }).anyTimes();
-        replay(memory);
-        return memory;
-    }
-
     private DeviceContext<Integer, Integer> createDevice(String name) {
         return new DeviceContext<Integer, Integer>() {
-            @Override public Class<Integer> getReadType() { return Integer.class; }
-            @Override public Class<Integer> getWriteType() { return Integer.class; }
+            @Override
+            public Class<Integer> getReadType() {
+                return Integer.class;
+            }
+
+            @Override
+            public Class<Integer> getWriteType() {
+                return Integer.class;
+            }
 
             @Override
             public Integer readData(int portAddress) {

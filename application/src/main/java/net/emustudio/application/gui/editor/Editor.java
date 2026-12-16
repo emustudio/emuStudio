@@ -37,7 +37,9 @@ public interface Editor {
 
     void setFontSize(float size);
 
-    /** Called when the active editor's font size changes, including tab switches. */
+    /**
+     * Called when the active editor's font size changes, including tab switches.
+     */
     void addFontSizeChangeListener(Runnable listener);
 
     /**

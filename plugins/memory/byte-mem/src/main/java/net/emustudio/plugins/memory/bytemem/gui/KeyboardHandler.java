@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui;
 
-import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTableModel;
 import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTable;
+import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTableModel;
 
 import javax.swing.*;
 import java.awt.event.KeyAdapter;

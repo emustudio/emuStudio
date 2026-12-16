@@ -4,10 +4,10 @@ package net.emustudio.plugins.device.mits88sio;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.Lock;
@@ -75,6 +75,10 @@ public class UART {
         });
     }
 
+    public DeviceContext<Byte, Byte> getDevice() {
+        return device;
+    }
+
     public void setDevice(DeviceContext<Byte, Byte> device) {
         this.device = device;
         if (device == null) {
@@ -82,10 +86,6 @@ public class UART {
         } else {
             LOGGER.info("[88-SIO, device={}] Device was attached", device.getName());
         }
-    }
-
-    public DeviceContext<Byte, Byte> getDevice() {
-        return device;
     }
 
     void reset(boolean guiSupported) {
@@ -220,8 +220,15 @@ public class UART {
             }
         }
 
-        @Override public Class<Byte> getReadType() { return Byte.class; }
-        @Override public Class<Byte> getWriteType() { return Byte.class; }
+        @Override
+        public Class<Byte> getReadType() {
+            return Byte.class;
+        }
+
+        @Override
+        public Class<Byte> getWriteType() {
+            return Byte.class;
+        }
 
         @Override
         public String getName() {

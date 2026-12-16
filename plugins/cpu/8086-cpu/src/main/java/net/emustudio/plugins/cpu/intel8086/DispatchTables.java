@@ -5,13 +5,27 @@ package net.emustudio.plugins.cpu.intel8086;
 import java.util.Arrays;
 
 final class DispatchTables {
-    @FunctionalInterface
-    interface Operation {
-        void run(EmulatorEngine engine, boolean word, int instructionStart);
-    }
-
-    /** One handler per opcode, in encoding order. Prefixes are consumed before dispatch. */
+    /**
+     * One handler per opcode, in encoding order. Prefixes are consumed before dispatch.
+     */
     static final Operation[] OPCODES = createOpcodes();
+    /**
+     * FE opcode extensions, indexed by the ModR/M reg field.
+     */
+    static final Operation[] CONTROL_BYTE = {
+            EmulatorEngine::I_INC_RM, EmulatorEngine::I_DEC_RM, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID,
+            EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID,
+    };
+    /**
+     * FF opcode extensions, indexed by the ModR/M reg field.
+     */
+    static final Operation[] CONTROL_WORD = {
+            EmulatorEngine::I_INC_RM, EmulatorEngine::I_DEC_RM, EmulatorEngine::I_CALL_RM, EmulatorEngine::I_CALL_FAR_RM,
+            EmulatorEngine::I_JMP_RM, EmulatorEngine::I_JMP_FAR_RM, EmulatorEngine::I_PUSH_RM, EmulatorEngine::I_INVALID,
+    };
+
+    private DispatchTables() {
+    }
 
     private static Operation[] createOpcodes() {
         Operation[] handlers = new Operation[256];
@@ -80,17 +94,8 @@ final class DispatchTables {
         System.arraycopy(operations, 0, handlers, opcode, operations.length);
     }
 
-    /** FE opcode extensions, indexed by the ModR/M reg field. */
-    static final Operation[] CONTROL_BYTE = {
-        EmulatorEngine::I_INC_RM, EmulatorEngine::I_DEC_RM, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID,
-        EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID, EmulatorEngine::I_INVALID,
-    };
-
-    /** FF opcode extensions, indexed by the ModR/M reg field. */
-    static final Operation[] CONTROL_WORD = {
-        EmulatorEngine::I_INC_RM, EmulatorEngine::I_DEC_RM, EmulatorEngine::I_CALL_RM, EmulatorEngine::I_CALL_FAR_RM,
-        EmulatorEngine::I_JMP_RM, EmulatorEngine::I_JMP_FAR_RM, EmulatorEngine::I_PUSH_RM, EmulatorEngine::I_INVALID,
-    };
-
-    private DispatchTables() { }
+    @FunctionalInterface
+    interface Operation {
+        void run(EmulatorEngine engine, boolean word, int instructionStart);
+    }
 }

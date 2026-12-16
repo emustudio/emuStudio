@@ -12,13 +12,8 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
-import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -41,6 +36,11 @@ import static org.mockito.Mockito.*;
 
 public class CompilerSessionTest {
 
+    private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[]{0x76}), OptionalInt.of(address),
+                List.of(), Map.of(), List.of());
+    }
+
     @Test
     public void closeWaitsForTheRunningCompilationAndRejectsNewOnes() throws Exception {
         Compiler compiler = mock(Compiler.class);
@@ -54,7 +54,8 @@ public class CompilerSessionTest {
         doAnswer(call -> {
             buildStarted.countDown();
             try {
-                if (!finishBuild.await(2, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting to finish the build");
+                if (!finishBuild.await(2, TimeUnit.SECONDS))
+                    throw new IllegalStateException("Timed out waiting to finish the build");
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(stopped);
@@ -91,7 +92,8 @@ public class CompilerSessionTest {
     @Test
     public void compilingWithoutCompilerFails() {
         CompletableFuture<Optional<PublishedProgram>> compilation = new CompilerSession(null, null, List.of())
-                .compileAsync(Path.of("source.asm"), Optional.empty(), message -> {});
+                .compileAsync(Path.of("source.asm"), Optional.empty(), message -> {
+                });
 
         assertTrue(compilation.isCompletedExceptionally());
     }
@@ -105,7 +107,8 @@ public class CompilerSessionTest {
         Path source = Path.of("source.asm");
         Path unchanged = Path.of("unchanged.asm");
         Optional<Path> output = Optional.of(Path.of("program.hex"));
-        CompilerListener listener = message -> {};
+        CompilerListener listener = message -> {
+        };
         doNothing().when(compiler).compile(unchanged, output);
         CPU cpu = mockCpu();
         CountDownLatch resetStarted = new CountDownLatch(1);
@@ -183,7 +186,8 @@ public class CompilerSessionTest {
                         .get(2, TimeUnit.SECONDS).orElseThrow();
                 assertTrue(unchangedPublication.getProgram().isEmpty());
                 assertTrue(unchangedPublication.getTargets().stream().noneMatch(target -> target.enabled));
-                publisher.buildAction = () -> {};
+                publisher.buildAction = () -> {
+                };
                 var noPublication = compilation.compileAsync(source, output, listener)
                         .get(2, TimeUnit.SECONDS).orElseThrow();
                 assertTrue(noPublication.getProgram().isEmpty());
@@ -215,11 +219,6 @@ public class CompilerSessionTest {
     private interface ProgramMemory extends Memory, CompilerContext.CompiledProgramListener<ByteCode> {
     }
 
-    private static CompiledProgram<ByteCode> compiledProgramAt(int address) {
-        return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), List.of());
-    }
-
     private static final class PublishingCompiler extends AbstractCompiler {
         private Runnable buildAction;
 
@@ -231,11 +230,24 @@ public class CompilerSessionTest {
             publishProgram(context, program);
         }
 
-        @Override protected void compile(Path inputPath, Path outputPath) {
+        @Override
+        protected void compile(Path inputPath, Path outputPath) {
             buildAction.run();
         }
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
+
+        @Override
+        public LexicalAnalyzer createLexer() {
+            return null;
+        }
+
+        @Override
+        public List<FileType> getSourceFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<FileType> getOutputFileTypes() {
+            return List.of();
+        }
     }
 }

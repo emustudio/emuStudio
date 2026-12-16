@@ -38,11 +38,25 @@ final class CpuDebugging implements Debugging {
         capture.register("IP", 2, () -> cpu.ip);
         capture.register("FLAGS", 2, () -> cpu.flags);
         capture.register("PC", 4, cpu::address);
-        support = new DebuggingSupport(() -> {}, capture::before, () -> capture.after(instruction, address),
-                active -> {});
+        support = new DebuggingSupport(() -> {
+        }, capture::before, () -> capture.after(instruction, address),
+                active -> {
+                });
     }
 
-    boolean active() { return support.isActive(); }
+    private static int location(List<Object> args) {
+        if (args.size() != 1 || !(args.get(0) instanceof Number)) {
+            throw new IllegalArgumentException("Expected one numeric address");
+        }
+        long value = ((Number) args.get(0)).longValue();
+        if (value < 0 || value > EmulatorEngine.ADDRESS_MASK)
+            throw new IllegalArgumentException("Outside 20-bit memory");
+        return (int) value;
+    }
+
+    boolean active() {
+        return support.isActive();
+    }
 
     boolean begin() {
         capture.clearAccesses();
@@ -79,15 +93,6 @@ final class CpuDebugging implements Debugging {
         });
     }
 
-    private static int location(List<Object> args) {
-        if (args.size() != 1 || !(args.get(0) instanceof Number)) {
-            throw new IllegalArgumentException("Expected one numeric address");
-        }
-        long value = ((Number) args.get(0)).longValue();
-        if (value < 0 || value > EmulatorEngine.ADDRESS_MASK) throw new IllegalArgumentException("Outside 20-bit memory");
-        return (int) value;
-    }
-
     @Override
     public String getExpressionsHelp() {
         return "AX CX DX BX SP BP SI DI ES CS SS DS IP FLAGS PC\n"
@@ -96,5 +101,7 @@ final class CpuDebugging implements Debugging {
     }
 
     @Override
-    public AutoCloseable observe(Observer observer, Capture detail) { return support.observe(observer, detail); }
+    public AutoCloseable observe(Observer observer, Capture detail) {
+        return support.observe(observer, detail);
+    }
 }

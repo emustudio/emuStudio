@@ -17,13 +17,20 @@ import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE
  * OUT: set flags
  */
 public class ControlPort implements DeviceContext<Integer, Integer> {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     private final DriveCollection disk;
 
     public ControlPort(DriveCollection disk) {
         this.disk = Objects.requireNonNull(disk);
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
     }
 
     @Override

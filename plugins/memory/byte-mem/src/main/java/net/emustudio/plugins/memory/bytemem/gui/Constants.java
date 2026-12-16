@@ -10,7 +10,6 @@ import java.util.Arrays;
 import java.util.List;
 
 
-
 public class Constants {
     public final static Color ROM_COLOR = new Color(0xE8, 0x68, 0x50);
     public final static Color BANK_COLOR = new Color(0xFF, 0xE6, 0xBF);

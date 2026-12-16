@@ -8,8 +8,7 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.pcpit.api.PitContext;
 
-import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
     private final Pit8253 controller = new Pit8253();
@@ -20,9 +19,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         api.getContextPool().register(id, controller, PitContext.class);
     }
 
-    @Override
-    public void initialize() {
-        controller.reset();
+    private static void onEventThread(Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) action.run();
+        else SwingUtilities.invokeLater(action);
     }
 
     @Override
@@ -61,10 +60,5 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                 statusDialog = null;
             }
         });
-    }
-
-    private static void onEventThread(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
     }
 }

@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88sio.gui;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88sio.UART;
 
@@ -12,10 +12,9 @@ import java.awt.*;
 import java.util.Objects;
 
 public class SioGui extends DialogBase {
-    private final GUI gui;
     private final static Font FONT_BOLD_14 = new Font("sansserif", Font.BOLD, 14);
     private final static Font FONT_MONOSPACED_BOLD_14 = new Font("Monospaced", Font.BOLD, 14);
-
+    private final GUI gui;
     private final UART uart;
     private final JButton btnClearBuffer = new JButton("Clear buffer");
     private final JLabel lblData = new JLabel("0x00");

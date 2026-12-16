@@ -24,22 +24,6 @@ public class CpuVerifierImpl extends CpuVerifier {
         this.devices = List.copyOf(Objects.requireNonNull(devices));
     }
 
-    public void checkCycles(long expected) {
-        long actual = memory.getTotalCycles();
-        assertEquals(
-                String.format("Expected cycles=%d, but was %d (PC=%04x)", expected, actual, cpu.getEngine().PC),
-                expected, actual
-        );
-    }
-
-    public void checkMemptr(int expected) {
-        int actual = cpu.getEngine().memptr & 0xFFFF;
-        assertEquals(
-                String.format("Expected MEMPTR=%04x, but was %04x", expected & 0xFFFF, actual),
-                expected & 0xFFFF, actual
-        );
-    }
-
     public static String intToFlags(int flags) {
         String flagsString = "";
         if ((flags & FLAG_S) == FLAG_S) {
@@ -67,6 +51,22 @@ public class CpuVerifierImpl extends CpuVerifier {
             flagsString += "C";
         }
         return flagsString;
+    }
+
+    public void checkCycles(long expected) {
+        long actual = memory.getTotalCycles();
+        assertEquals(
+                String.format("Expected cycles=%d, but was %d (PC=%04x)", expected, actual, cpu.getEngine().PC),
+                expected, actual
+        );
+    }
+
+    public void checkMemptr(int expected) {
+        int actual = cpu.getEngine().memptr & 0xFFFF;
+        assertEquals(
+                String.format("Expected MEMPTR=%04x, but was %04x", expected & 0xFFFF, actual),
+                expected & 0xFFFF, actual
+        );
     }
 
     public void checkRegister(int register, int value) {

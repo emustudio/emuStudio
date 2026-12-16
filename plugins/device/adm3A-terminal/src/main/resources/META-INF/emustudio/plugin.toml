@@ -6,7 +6,7 @@ title = "ADM-3A"
 description = "Emulates the Lear Siegler ADM-3A text terminal used by the bundled Altair configurations. Use its keyboard and display to interact with guest programs through the serial board. It interprets ADM-3A cursor and screen control codes."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/adm3a-terminal"
 category = "peripheral"
-tags = ["display","input","serial"]
+tags = ["display", "input", "serial"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"
@@ -21,7 +21,7 @@ optional = true
 
 [settings]
 alwaysOnTop = { label = "Always on top", type = "boolean", default = false }
-font = { label = "Font", type = "string", default = "original", choices = ["original","modern"] }
+font = { label = "Font", type = "string", default = "original", choices = ["original", "modern"] }
 halfDuplex = { label = "Half duplex", type = "boolean", default = false }
 inputFileName = { label = "Input file", type = "string", default = "adm3A-terminal.in" }
 inputReadDelayMillis = { label = "Input delay (ms)", type = "integer", default = 0 }

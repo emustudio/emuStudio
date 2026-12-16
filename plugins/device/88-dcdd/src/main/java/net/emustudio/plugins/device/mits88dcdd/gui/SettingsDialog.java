@@ -2,16 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,11 +35,10 @@ import static net.emustudio.plugins.device.mits88dcdd.DiskSettings.*;
 import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.*;
 
 public class SettingsDialog extends DialogBase {
-    private final GUI gui;
     private final static Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
     private static final String CREATE_IMAGE = "Create CP/M Image";
     private static final String UNSPECIFIED_FORMAT = "Unspecified";
-
+    private final GUI gui;
     private final Dialogs dialogs;
     private final DiskSettings settings;
     private final DriveCollection drives;
@@ -80,6 +79,19 @@ public class SettingsDialog extends DialogBase {
         driveButtons.get(0).setSelected(true);
         updateGUI(0);
         buildContent();
+    }
+
+    private static boolean hasImage(String image) {
+        return image != null && !image.isEmpty();
+    }
+
+    private static List<String> readCpmFormats(CpmDiskFiles files) {
+        try {
+            return files.formatIds();
+        } catch (IllegalArgumentException ex) {
+            LOGGER.error(ex.getMessage(), ex);
+            return List.of();
+        }
     }
 
     private void readSettings() {
@@ -129,10 +141,6 @@ public class SettingsDialog extends DialogBase {
         });
     }
 
-    private static boolean hasImage(String image) {
-        return image != null && !image.isEmpty();
-    }
-
     private void updateGUI(int index) {
         this.currentDriveIndex = index;
         DriveSettingsUI dsui = driveSettingsUI.get(index);
@@ -159,15 +167,6 @@ public class SettingsDialog extends DialogBase {
             return Optional.of(Path.of(input));
         } catch (InvalidPathException invalid) {
             return Optional.empty();
-        }
-    }
-
-    private static List<String> readCpmFormats(CpmDiskFiles files) {
-        try {
-            return files.formatIds();
-        } catch (IllegalArgumentException ex) {
-            LOGGER.error(ex.getMessage(), ex);
-            return List.of();
         }
     }
 
@@ -449,9 +448,20 @@ public class SettingsDialog extends DialogBase {
     private void setupTextField(JTextField textField, BiConsumer<DriveSettingsUI, String> property) {
         Consumer<DocumentEvent> handler = e -> property.accept(driveSettingsUI.get(currentDriveIndex), textField.getText());
         textField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { handler.accept(e); }
-            @Override public void removeUpdate(DocumentEvent e) { handler.accept(e); }
-            @Override public void changedUpdate(DocumentEvent e) { handler.accept(e); }
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                handler.accept(e);
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                handler.accept(e);
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                handler.accept(e);
+            }
         });
     }
 

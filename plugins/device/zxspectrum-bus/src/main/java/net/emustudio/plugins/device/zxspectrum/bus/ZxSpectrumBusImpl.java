@@ -12,10 +12,10 @@ import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import net.emustudio.plugins.device.zxspectrum.bus.api.SpectrumRomOverlay;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
-import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.util.*;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
@@ -34,7 +34,9 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     private final ModelProfile profile;
     private final IntConsumer m1FetchListener = this::onM1Fetch;
-
+    private final Map<Integer, List<DeviceContext<Integer, Integer>>> attachedDevices = new HashMap<>();
+    private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
+    private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
     private ContextZ80 cpu;
     private MemoryContext<Byte> memory;
     private SpectrumMemory mappedMemory;
@@ -42,13 +44,8 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
     private volatile int kempstonState;
     // Null means the cassette player has released EAR and the line reads idle low.
     private volatile Byte tapeEarData;
-
     private long frameCycles;
     private boolean startupPortsLogged;
-
-    private final Map<Integer, List<DeviceContext<Integer, Integer>>> attachedDevices = new HashMap<>();
-    private final Set<CPUContext.PassedCyclesListener> deferredListeners = new HashSet<>();
-    private final Set<CPUContext.CPUListener> deferredCPUListeners = new HashSet<>();
 
     public ZxSpectrumBusImpl() {
         this(ModelProfile.DEFAULT);
@@ -56,6 +53,20 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
     public ZxSpectrumBusImpl(ModelProfile profile) {
         this.profile = Objects.requireNonNull(profile);
+    }
+
+    private static String describePorts(List<Integer> addresses) {
+        int first = addresses.get(0);
+        int last = addresses.get(addresses.size() - 1);
+        if (first != last && addresses.size() == last - first + 1) {
+            return String.format("0x%02X–0x%02X", first, last);
+        }
+        int variableBits = addresses.stream().reduce(0, (bits, address) -> bits | (first ^ address));
+        if (addresses.size() > 1 && addresses.size() == 1 << Integer.bitCount(variableBits)) {
+            int mask = 0xFF ^ variableBits;
+            return String.format("(port & 0x%02X) == 0x%02X", mask, first & mask);
+        }
+        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
     }
 
     public void initialize(ContextZ80 cpu, MemoryContext<Byte> memory) {
@@ -90,9 +101,20 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         return mappedMemory != null && mappedMemory.isPagingLocked();
     }
 
-    @Override public CPU.RunState getRunState() { return cpu.getRunState(); }
-    @Override public int getInstructionLocation() { return cpu.getInstructionLocation(); }
-    @Override public float getCpuFrequencyKhz() { return cpu.getCpuFrequencyKhz(); }
+    @Override
+    public CPU.RunState getRunState() {
+        return cpu.getRunState();
+    }
+
+    @Override
+    public int getInstructionLocation() {
+        return cpu.getInstructionLocation();
+    }
+
+    @Override
+    public float getCpuFrequencyKhz() {
+        return cpu.getCpuFrequencyKhz();
+    }
 
     @Override
     public void addM1FetchListener(IntConsumer listener) {
@@ -104,12 +126,14 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         cpu.removeM1FetchListener(listener);
     }
 
-    @Override public void addCPUListener(CPUContext.CPUListener listener) {
+    @Override
+    public void addCPUListener(CPUContext.CPUListener listener) {
         if (cpu == null) deferredCPUListeners.add(Objects.requireNonNull(listener));
         else cpu.addCPUListener(listener);
     }
 
-    @Override public void removeCPUListener(CPUContext.CPUListener listener) {
+    @Override
+    public void removeCPUListener(CPUContext.CPUListener listener) {
         if (cpu == null) deferredCPUListeners.remove(listener);
         else cpu.removeCPUListener(listener);
     }
@@ -142,20 +166,6 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         StringJoiner assignments = new StringJoiner(System.lineSeparator() + "  ").setEmptyValue("none");
         byDevice.forEach((name, addresses) -> assignments.add(describePorts(addresses) + " -> " + name));
         LOGGER.info("ZX Spectrum bus I/O port slots{}  {}", System.lineSeparator(), assignments);
-    }
-
-    private static String describePorts(List<Integer> addresses) {
-        int first = addresses.get(0);
-        int last = addresses.get(addresses.size() - 1);
-        if (first != last && addresses.size() == last - first + 1) {
-            return String.format("0x%02X–0x%02X", first, last);
-        }
-        int variableBits = addresses.stream().reduce(0, (bits, address) -> bits | (first ^ address));
-        if (addresses.size() > 1 && addresses.size() == 1 << Integer.bitCount(variableBits)) {
-            int mask = 0xFF ^ variableBits;
-            return String.format("(port & 0x%02X) == 0x%02X", mask, first & mask);
-        }
-        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
     }
 
     @Override
@@ -375,8 +385,15 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
         return Byte.class;
     }
 
-    @Override public Class<Byte> getReadType() { return Byte.class; }
-    @Override public Class<Byte> getWriteType() { return Byte.class; }
+    @Override
+    public Class<Byte> getReadType() {
+        return Byte.class;
+    }
+
+    @Override
+    public Class<Byte> getWriteType() {
+        return Byte.class;
+    }
 
     @Override
     public String getName() {
@@ -462,15 +479,22 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
      * Unclaimed reads sample the floating bus.
      */
     private class PortDispatcher implements DeviceContext<Integer, Integer> {
-        @Override public Class<Integer> getReadType() { return Integer.class; }
-        @Override public Class<Integer> getWriteType() { return Integer.class; }
-
         // Sample on the last T-state of the 4T I/O read cycle, after contention.
         private static final int IO_READ_SAMPLE_OFFSET = 3;
         private final int lowPort;
 
         private PortDispatcher(int lowPort) {
             this.lowPort = lowPort;
+        }
+
+        @Override
+        public Class<Integer> getReadType() {
+            return Integer.class;
+        }
+
+        @Override
+        public Class<Integer> getWriteType() {
+            return Integer.class;
         }
 
         @Override
@@ -519,11 +543,13 @@ public class ZxSpectrumBusImpl extends AbstractMemoryContext<Byte> implements Zx
 
         private boolean isKempstonPort(int address) {
             switch (profile.paging) {
-                case TIMEX: return (address & 0x20) == 0;
+                case TIMEX:
+                    return (address & 0x20) == 0;
                 case PENTAGON:
                     SpectrumRomOverlay overlay = romOverlay;
                     return lowPort == 0x1F && (overlay == null || !overlay.isActive());
-                default: return false;
+                default:
+                    return false;
             }
         }
 

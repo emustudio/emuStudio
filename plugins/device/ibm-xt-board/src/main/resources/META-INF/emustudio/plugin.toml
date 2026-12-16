@@ -6,14 +6,11 @@ title = "PC/XT Board"
 description = "IBM 5160 memory map, PPI, XT keyboard, and expansion bus."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/ibm-xt-board"
 category = "composite"
-tags = ["bus","keyboard","isa","ibm-pc"]
+tags = ["bus", "keyboard", "isa", "ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.memory.MemoryContext"
 cellType = "java.lang.Byte"
-
-[[provides]]
-interface = "net.emustudio.plugins.device.ibmxt.api.XtCheckContext"
 
 [[provides]]
 interface = "net.emustudio.plugins.device.ibmxt.api.XtExpansionContext"

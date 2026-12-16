@@ -4,19 +4,10 @@ package net.emustudio.plugins.compiler.as8086.visitors;
 
 import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.plugins.compiler.as8086.InstructionEncoder;
-import net.emustudio.plugins.compiler.as8086.ast.Declaration;
-import net.emustudio.plugins.compiler.as8086.ast.Directive;
-import net.emustudio.plugins.compiler.as8086.ast.Expression;
-import net.emustudio.plugins.compiler.as8086.ast.Instruction;
+import net.emustudio.plugins.compiler.as8086.ast.*;
 import net.emustudio.plugins.compiler.as8086.ast.Instruction.Register;
-import net.emustudio.plugins.compiler.as8086.ast.Node;
-import net.emustudio.plugins.compiler.as8086.ast.Program;
 
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.OptionalInt;
+import java.util.*;
 
 /**
  * Lays out and emits a flat 16-bit program. The layout walk records label addresses using the
@@ -42,8 +33,9 @@ public final class GenerateCodeVisitor extends NodeVisitor {
 
     /**
      * Creates a code generation pass for one program.
+     *
      * @param declarations previously collected declarations
-     * @param hex empty Intel HEX image that receives emitted bytes
+     * @param hex          empty Intel HEX image that receives emitted bytes
      */
     public GenerateCodeVisitor(CheckDeclarationsVisitor declarations, IntelHEX hex) {
         this.declarations = declarations;
@@ -53,6 +45,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
 
     /**
      * Returns the entry specified by {@code END}, or the lowest emitted address.
+     *
      * @return the entry address if specified or emitted
      */
     public OptionalInt programLocation() {
@@ -64,6 +57,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
 
     /**
      * Looks up a label or the start of an emitted statement for source mapping.
+     *
      * @param node statement or declaration from this pass's AST
      * @return its 16-bit address, or {@code null} when it has no addressable output
      */
@@ -74,6 +68,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     /**
      * Walks the complete program for layout and again for emission. The initial counter is zero
      * on each walk. The declaration table survives between walks so forward references can resolve.
+     *
      * @param program AST whose declarations have been checked
      */
     @Override
@@ -88,6 +83,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     /**
      * Associates the declaration with the current address. During emission, validates constant
      * definitions even if the program never references them.
+     *
      * @param node declaration at the current location
      */
     @Override
@@ -100,6 +96,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     /**
      * Sets the location counter to the evaluated origin. The next emitted byte starts at
      * that address, leaving gaps in the Intel HEX image where no bytes were emitted.
+     *
      * @param node origin directive
      */
     @Override
@@ -109,6 +106,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
 
     /**
      * Resolves an explicit entry point once label addresses are available.
+     *
      * @param node end directive, with an optional entry expression
      */
     @Override
@@ -140,6 +138,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     /**
      * Advances through the directive's initializer list. Nested repetitions expand in order
      * and cannot extend past the 16-bit address space.
+     *
      * @param node byte, word, or doubleword directive
      */
     @Override
@@ -152,6 +151,7 @@ public final class GenerateCodeVisitor extends NodeVisitor {
     /**
      * Resolves operand types and selects an 8086 instruction encoding. The layout walk uses
      * placeholder values for unresolved operands while retaining the final encoding width.
+     *
      * @param node instruction to size or emit
      */
     @Override

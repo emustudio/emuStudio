@@ -19,7 +19,9 @@ public interface Coprocessor8087 extends Context {
      */
     void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord);
 
-    /** Sample BUSY while the host CPU is executing WAIT. */
+    /**
+     * Sample BUSY while the host CPU is executing WAIT.
+     */
     boolean testWhileWaiting();
 
     boolean interruptRequested();

@@ -2,13 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ram;
 
-import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.ReadWriteLockSupport;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamValue;
-
 import net.emustudio.programs.RamProgram;
 
 import java.io.IOException;
@@ -17,17 +16,16 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> implements RamMemoryContext {
-    @Override
-    public String getName() {
-        return "RAM program memory";
-    }
-
     private final Map<Integer, RamInstruction> memory = new HashMap<>();
     private final Map<Integer, RamLabel> labels = new HashMap<>();
     private final List<RamValue> inputs = new ArrayList<>();
     private final ReadWriteLockSupport rwl = new ReadWriteLockSupport();
-
     protected MemoryContextImpl() {
+    }
+
+    @Override
+    public String getName() {
+        return "RAM program memory";
     }
 
     @Override
@@ -107,14 +105,6 @@ public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> imp
         return rwl.lockRead(() -> Optional.ofNullable(labels.get(address)));
     }
 
-    @Override
-    public void setInputs(List<RamValue> inputs) {
-        rwl.lockWrite(() -> {
-            this.inputs.clear();
-            this.inputs.addAll(inputs);
-        });
-    }
-
     void replaceProgram(RamProgram program) {
         rwl.lockWrite(() -> {
             labels.clear();
@@ -149,5 +139,13 @@ public class MemoryContextImpl extends AbstractMemoryContext<RamInstruction> imp
     @Override
     public List<RamValue> getInputs() {
         return rwl.lockRead(() -> List.copyOf(inputs));
+    }
+
+    @Override
+    public void setInputs(List<RamValue> inputs) {
+        rwl.lockWrite(() -> {
+            this.inputs.clear();
+            this.inputs.addAll(inputs);
+        });
     }
 }

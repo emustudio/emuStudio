@@ -4,15 +4,8 @@ package net.emustudio.plugins.device.spaceinvaders;
 
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
-import javax.swing.AbstractAction;
-import javax.swing.JComponent;
-import javax.swing.JPanel;
-import javax.swing.KeyStroke;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
@@ -23,8 +16,8 @@ final class DisplayPanel extends JPanel {
     static final int FRAMEBUFFER = 0x2400;
 
     private final MemoryContext<Byte> memory;
-    private volatile boolean colorOverlay;
     private final BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    private volatile boolean colorOverlay;
 
     DisplayPanel(MemoryContext<Byte> memory, SpaceInvadersHardware hardware, int scale, boolean colorOverlay) {
         this.memory = memory;
@@ -40,27 +33,10 @@ final class DisplayPanel extends JPanel {
         bind(hardware, KeyEvent.VK_T, SpaceInvadersHardware.TILT, 2);
     }
 
-    void applySettings(int scale, boolean colorOverlay) {
-        this.colorOverlay = colorOverlay;
-        int displayScale = Math.max(1, scale);
-        setPreferredSize(new Dimension(WIDTH * displayScale, HEIGHT * displayScale));
-        revalidate();
-        repaint();
-    }
-
     static boolean pixelOn(MemoryContext<Byte> memory, int x, int y) {
         int hardwareY = HEIGHT - 1 - y;
         int address = FRAMEBUFFER + x * 32 + hardwareY / 8;
         return ((memory.read(address) & 0xFF) & (1 << (hardwareY & 7))) != 0;
-    }
-
-    private void bind(SpaceInvadersHardware hardware, int keyCode, int mask, int port) {
-        String pressed = "pressed-" + keyCode;
-        String released = "released-" + keyCode;
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0, false), pressed);
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0, true), released);
-        getActionMap().put(pressed, action(() -> setInput(hardware, port, mask, true)));
-        getActionMap().put(released, action(() -> setInput(hardware, port, mask, false)));
     }
 
     private static AbstractAction action(Runnable runnable) {
@@ -78,26 +54,6 @@ final class DisplayPanel extends JPanel {
         } else {
             hardware.setInput2(mask, pressed);
         }
-    }
-
-    @Override
-    protected void paintComponent(Graphics graphics) {
-        super.paintComponent(graphics);
-        renderPixels(memory, colorOverlay, image);
-        drawImage(graphics, image, getWidth(), getHeight());
-    }
-
-    BufferedImage captureFrame(int width, int height) {
-        BufferedImage pixels = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
-        renderPixels(memory, colorOverlay, pixels);
-        if (width == WIDTH && height == HEIGHT) {
-            return pixels;
-        }
-        BufferedImage frame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        Graphics2D graphics = frame.createGraphics();
-        drawImage(graphics, pixels, width, height);
-        graphics.dispose();
-        return frame;
     }
 
     static void renderPixels(MemoryContext<Byte> memory, boolean overlay, BufferedImage pixels) {
@@ -124,5 +80,42 @@ final class DisplayPanel extends JPanel {
             return new Color(80, 255, 80).getRGB();
         }
         return Color.WHITE.getRGB();
+    }
+
+    void applySettings(int scale, boolean colorOverlay) {
+        this.colorOverlay = colorOverlay;
+        int displayScale = Math.max(1, scale);
+        setPreferredSize(new Dimension(WIDTH * displayScale, HEIGHT * displayScale));
+        revalidate();
+        repaint();
+    }
+
+    private void bind(SpaceInvadersHardware hardware, int keyCode, int mask, int port) {
+        String pressed = "pressed-" + keyCode;
+        String released = "released-" + keyCode;
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0, false), pressed);
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0, true), released);
+        getActionMap().put(pressed, action(() -> setInput(hardware, port, mask, true)));
+        getActionMap().put(released, action(() -> setInput(hardware, port, mask, false)));
+    }
+
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        renderPixels(memory, colorOverlay, image);
+        drawImage(graphics, image, getWidth(), getHeight());
+    }
+
+    BufferedImage captureFrame(int width, int height) {
+        BufferedImage pixels = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        renderPixels(memory, colorOverlay, pixels);
+        if (width == WIDTH && height == HEIGHT) {
+            return pixels;
+        }
+        BufferedImage frame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = frame.createGraphics();
+        drawImage(graphics, pixels, width, height);
+        graphics.dispose();
+        return frame;
     }
 }

@@ -17,10 +17,9 @@ import java.util.Objects;
  * Settings dialog for configuring tape player options.
  */
 public class SettingsDialog extends DialogBase {
-    private static final Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
     public static final String SETTINGS_KEY_EVENTS = "automationEvents";
     public static final String SETTINGS_KEY_SHOW_GUI_AT_STARTUP = "showGuiAtStartup";
-
+    private static final Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
     private final PluginSettings settings;
     private final Dialogs dialogs;
     private final GUI gui;

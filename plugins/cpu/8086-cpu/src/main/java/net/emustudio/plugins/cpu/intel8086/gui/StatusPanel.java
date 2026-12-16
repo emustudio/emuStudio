@@ -8,8 +8,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
-import java.awt.BorderLayout;
-import java.awt.Font;
+import java.awt.*;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
@@ -17,7 +16,9 @@ import java.util.function.Supplier;
 import static net.emustudio.emulib.ui.Constants.CPU_RUN_STATE_COLOR;
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED_BIG_BOLD;
 
-/** Register, flag, and clock view for an Intel 8088 or 8086. */
+/**
+ * Register, flag, and clock view for an Intel 8088 or 8086.
+ */
 public final class StatusPanel extends JPanel {
     private static final String[] NAMES = {
             "AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI", "ES", "CS", "SS", "DS", "IP", "FLAGS", "PC"
@@ -33,9 +34,10 @@ public final class StatusPanel extends JPanel {
 
     /**
      * Create the status view for one CPU.
-     * @param gui emuStudio component factory
-     * @param context run state and frequency source
-     * @param registers current register snapshot in display order
+     *
+     * @param gui             emuStudio component factory
+     * @param context         run state and frequency source
+     * @param registers       current register snapshot in display order
      * @param changeFrequency callback for a new target frequency in kHz
      */
     public StatusPanel(GUI gui, CPUContext context, Supplier<int[]> registers, IntConsumer changeFrequency) {
@@ -84,11 +86,13 @@ public final class StatusPanel extends JPanel {
         updateFrequency(context);
         refresh = new Timer(1000, event -> updateFrequency(context));
         context.addCPUListener(new CPUContext.CPUListener() {
-            @Override public void runStateChanged(CPU.RunState next) {
+            @Override
+            public void runStateChanged(CPU.RunState next) {
                 SwingUtilities.invokeLater(() -> showRunState(next));
             }
 
-            @Override public void internalStateChanged() {
+            @Override
+            public void internalStateChanged() {
                 int[] captured = registers.get();
                 SwingUtilities.invokeLater(() -> {
                     showRegisters(captured);
@@ -115,16 +119,33 @@ public final class StatusPanel extends JPanel {
         measured.setText(Float.isNaN(khz) ? "N/A" : String.format(Locale.ROOT, "%.2f kHz", khz));
     }
 
-    @Override public void addNotify() { super.addNotify(); refresh.start(); }
-    @Override public void removeNotify() { refresh.stop(); super.removeNotify(); }
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        refresh.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        refresh.stop();
+        super.removeNotify();
+    }
 
     private static final class FlagsModel extends AbstractTableModel {
         private int value;
 
-        @Override public int getRowCount() { return 2; }
-        @Override public int getColumnCount() { return FLAGS.length; }
+        @Override
+        public int getRowCount() {
+            return 2;
+        }
 
-        @Override public Object getValueAt(int row, int column) {
+        @Override
+        public int getColumnCount() {
+            return FLAGS.length;
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
             return row == 0 ? FLAGS[column] : Integer.toString((value >>> FLAG_BITS[column]) & 1);
         }
 

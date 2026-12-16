@@ -5,7 +5,6 @@ package net.emustudio.plugins.device.simh.commands;
 import org.junit.Before;
 import org.junit.Test;
 
-import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class GetClockZSDOSTest extends CommandTestBase {

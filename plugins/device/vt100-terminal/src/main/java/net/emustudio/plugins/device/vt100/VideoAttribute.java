@@ -29,22 +29,6 @@ public final class VideoAttribute {
     // Default attribute: white foreground (7), black background (0), no flags
     public static final int DEFAULT_FG = 7;
     public static final int DEFAULT_BG = 0;
-    public static final int DEFAULT = pack(DEFAULT_FG, DEFAULT_BG, 0);
-
-    // Bit masks and shifts
-    private static final int FG_MASK = 0xFF;
-    private static final int BG_SHIFT = 8;
-    private static final int BG_MASK = 0xFF00;
-    private static final int FLAG_BOLD = 1 << 16;
-    private static final int FLAG_DIM = 1 << 17;
-    private static final int FLAG_ITALIC = 1 << 18;
-    private static final int FLAG_UNDERLINE = 1 << 19;
-    private static final int FLAG_BLINK = 1 << 20;
-    private static final int FLAG_INVERSE = 1 << 21;
-    private static final int FLAG_HIDDEN = 1 << 22;
-    private static final int FLAG_STRIKETHROUGH = 1 << 23;
-    private static final int ALL_FLAGS = FLAG_BOLD | FLAG_DIM | FLAG_ITALIC | FLAG_UNDERLINE | FLAG_BLINK | FLAG_INVERSE | FLAG_HIDDEN | FLAG_STRIKETHROUGH;
-
     /**
      * Indexed palette with 16 ANSI colors followed by the xterm color cube and grayscale ramp.
      */
@@ -69,6 +53,20 @@ public final class VideoAttribute {
             new Color(85, 255, 255),    // 14: Bright Cyan
             new Color(255, 255, 255),   // 15: Bright White
     });
+    // Bit masks and shifts
+    private static final int FG_MASK = 0xFF;
+    private static final int BG_SHIFT = 8;
+    private static final int BG_MASK = 0xFF00;
+    private static final int FLAG_BOLD = 1 << 16;
+    private static final int FLAG_DIM = 1 << 17;
+    private static final int FLAG_ITALIC = 1 << 18;
+    private static final int FLAG_UNDERLINE = 1 << 19;
+    private static final int FLAG_BLINK = 1 << 20;
+    private static final int FLAG_INVERSE = 1 << 21;
+    private static final int FLAG_HIDDEN = 1 << 22;
+    private static final int FLAG_STRIKETHROUGH = 1 << 23;
+    private static final int ALL_FLAGS = FLAG_BOLD | FLAG_DIM | FLAG_ITALIC | FLAG_UNDERLINE | FLAG_BLINK | FLAG_INVERSE | FLAG_HIDDEN | FLAG_STRIKETHROUGH;
+    public static final int DEFAULT = pack(DEFAULT_FG, DEFAULT_BG, 0);
 
     private VideoAttribute() {
     }

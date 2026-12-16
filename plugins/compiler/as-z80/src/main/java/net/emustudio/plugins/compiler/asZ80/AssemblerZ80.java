@@ -2,17 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.antlr.CharArrayCharStream;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.plugins.compiler.asZ80.visitors.*;
+import net.emustudio.plugins.compiler.asZ80.visitors.SourceAssembler;
 import net.emustudio.plugins.compiler.asm.AssemblerCompiler;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -28,14 +28,8 @@ public class AssemblerZ80 extends AssemblerCompiler {
             new FileType("Assembler source file", "asm"),
             new FileType("Include file", "inc")
     );
-
-    private List<Path> includePaths = List.of(Path.of("."));
-
-    void setIncludePaths(List<Path> includePaths) {
-        this.includePaths = List.copyOf(includePaths);
-    }
-
     private final AbstractCompilerContext<ByteCode> compilerContext;
+    private List<Path> includePaths = List.of(Path.of("."));
 
     public AssemblerZ80(long pluginID, ApplicationApi applicationApi, PluginSettings pluginSettings) {
         super(pluginID, applicationApi, pluginSettings);
@@ -56,6 +50,10 @@ public class AssemblerZ80 extends AssemblerCompiler {
             };
             pool.register(pluginID, compilerContext, CompilerContext.class);
         }
+    }
+
+    void setIncludePaths(List<Path> includePaths) {
+        this.includePaths = List.copyOf(includePaths);
     }
 
     @Override

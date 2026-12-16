@@ -36,6 +36,14 @@ final class AssemblerSettingsDialog extends DialogBase {
         buildContent();
     }
 
+    private static int readTiming(TzxTiming.Field field, JTextField input) {
+        try {
+            return Integer.parseInt(input.getText().strip());
+        } catch (NumberFormatException failure) {
+            throw new IllegalArgumentException(field.label + " must be a whole number", failure);
+        }
+    }
+
     @Override
     protected JComponent initializeComponents() {
         JPanel content = gui.panel("insets dialog, wrap 2", "[][grow,fill]", "");
@@ -77,14 +85,6 @@ final class AssemblerSettingsDialog extends DialogBase {
             dispose();
         } catch (IllegalArgumentException | CannotUpdateSettingException failure) {
             dialogs.showError(failure.getMessage(), "Assembler settings");
-        }
-    }
-
-    private static int readTiming(TzxTiming.Field field, JTextField input) {
-        try {
-            return Integer.parseInt(input.getText().strip());
-        } catch (NumberFormatException failure) {
-            throw new IllegalArgumentException(field.label + " must be a whole number", failure);
         }
     }
 }

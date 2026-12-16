@@ -21,11 +21,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public void initialize() {
-        controller.reset();
-    }
-
-    @Override
     public void reset() {
         controller.reset();
     }
@@ -42,29 +37,20 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showGUI(JFrame parent) {
-        if (parent == null || !isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog == null) {
-                statusDialog = new StatusDialog(parent, applicationApi.getGUI(), controller);
-            }
-            statusDialog.setVisible(true);
-            statusDialog.toFront();
-        });
+        // Automation passes no parent; the status window opens only on request.
+        if (parent == null) return;
+        if (statusDialog == null) {
+            statusDialog = new StatusDialog(parent, applicationApi.getGUI(), controller);
+        }
+        statusDialog.setVisible(true);
     }
 
     @Override
     public void destroy() {
-        if (!isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog != null) {
-                statusDialog.dispose();
-                statusDialog = null;
-            }
-        });
-    }
-
-    private static void onEventThread(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
+        if (isGuiSupported()) {
+            SwingUtilities.invokeLater(() -> {
+                if (statusDialog != null) statusDialog.dispose();
+            });
+        }
     }
 }

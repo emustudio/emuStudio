@@ -6,11 +6,8 @@ title = "PC Speaker"
 description = "Renders the PC speaker input as PCM audio."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-speaker"
 category = "peripheral"
-tags = ["audio","output","ibm-pc"]
+tags = ["audio", "output", "ibm-pc"]
 requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcspeaker.api.SpeakerContext"
-
-[settings]
-enabled = { label = "Enabled", type = "boolean", default = true }

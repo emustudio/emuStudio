@@ -23,7 +23,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-/** Proves that explicit loading follows the packaged Spectrum compiler's configured memory route. */
+/**
+ * Proves that explicit loading follows the packaged Spectrum compiler's configured memory route.
+ */
 public class PackagedSpectrumLoadProbe {
     public static void main(String[] args) throws Exception {
         Path installation = Path.of(args[0]);
@@ -52,7 +54,8 @@ public class PackagedSpectrumLoadProbe {
     private static void verifyLoadThroughTheSelectedPage(EmulationController execution, CompilerSession compilation,
                                                          Path source) throws Exception {
         MemoryContext<?> addressView = execution.getInspectionMemory().orElseThrow();
-        PublishedProgram program = compilation.compileAsync(source, Optional.empty(), message -> {})
+        PublishedProgram program = compilation.compileAsync(source, Optional.empty(), message -> {
+                })
                 .join().orElseThrow();
         assert program.isLoadable() : "The Spectrum memory accepts the Z80 build";
         int programAddress = 0xc000;
@@ -68,7 +71,8 @@ public class PackagedSpectrumLoadProbe {
             }
 
             @Override
-            public void memorySizeChanged() { }
+            public void memorySizeChanged() {
+            }
         };
         addressView.addMemoryListener(listener);
         try {

@@ -1,328 +1,325 @@
 name = "IBM PC/XT (5160)"
 
 [COMPILER]
-    schemaPoint = "100,80"
-    path = "as-8086.jar"
-    name = "as-8086"
-    id = "550e350c-37da-4c94-98ae-f39c70eedb6f"
-    type = "COMPILER"
-    settings = {}
+schemaPoint = "100,80"
+path = "as-8086.jar"
+name = "as-8086"
+id = "550e350c-37da-4c94-98ae-f39c70eedb6f"
+type = "COMPILER"
+settings = { }
 
 [MEMORY]
-    schemaPoint = "100,220"
-    path = "byte-mem.jar"
-    name = "byte-mem"
-    id = "b328217a-a415-4967-853b-57adf1bfab9b"
-    type = "MEMORY"
+schemaPoint = "100,220"
+path = "byte-mem.jar"
+name = "byte-mem"
+id = "b328217a-a415-4967-853b-57adf1bfab9b"
+type = "MEMORY"
 
-    [MEMORY.settings]
-        size = "1M"
+[MEMORY.settings]
+size = "1M"
 
 [CPU]
-    schemaPoint = "280,80"
-    path = "8086-cpu.jar"
-    name = "8086-cpu"
-    id = "78a66dc6-6073-4827-b332-0ef765f82316"
-    type = "CPU"
+schemaPoint = "280,80"
+path = "8086-cpu.jar"
+name = "8086-cpu"
+id = "78a66dc6-6073-4827-b332-0ef765f82316"
+type = "CPU"
 
-    [CPU.settings]
-        model = "8088"
-        frequency_khz = 4773
-
-[[DEVICE]]
-    schemaPoint = "160,500"
-    path = "pc-pic.jar"
-    name = "pc-pic"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    type = "DEVICE"
-    settings = {}
+[CPU.settings]
+model = "8088"
+frequency_khz = 4773
 
 [[DEVICE]]
-    schemaPoint = "440,80"
-    path = "pc-pit.jar"
-    name = "pc-pit"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
-    type = "DEVICE"
-    settings = {}
+schemaPoint = "160,500"
+path = "pc-pic.jar"
+name = "pc-pic"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+type = "DEVICE"
+settings = { }
 
 [[DEVICE]]
-    schemaPoint = "610,380"
-    path = "pc-dma.jar"
-    name = "pc-dma"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-    type = "DEVICE"
-    settings = {}
+schemaPoint = "440,80"
+path = "pc-pit.jar"
+name = "pc-pit"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
+type = "DEVICE"
+settings = { }
 
 [[DEVICE]]
-    schemaPoint = "740,500"
-    path = "pc-floppy.jar"
-    name = "pc-floppy"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        # A: uses the unsuffixed keys. B:, C:, and D: have separate media.
-        sectors = 720
-        imageFileName = ""
-        readOnly = true
-        sectorsB = 720
-        imageFileNameB = ""
-        readOnlyB = true
-        sectorsC = 720
-        imageFileNameC = ""
-        readOnlyC = true
-        sectorsD = 720
-        imageFileNameD = ""
-        readOnlyD = true
+schemaPoint = "610,380"
+path = "pc-dma.jar"
+name = "pc-dma"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+type = "DEVICE"
+settings = { }
 
 [[DEVICE]]
-    schemaPoint = "270,380"
-    path = "pc-disk.jar"
-    name = "pc-disk"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    type = "DEVICE"
+schemaPoint = "740,500"
+path = "pc-floppy.jar"
+name = "pc-floppy"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+type = "DEVICE"
 
-    [DEVICE.settings]
-        firmwareFileName = ""
-        sectors = 20808
-        imageFileName = ""
-        readOnly = false
-        sectors1 = 20808
-        imageFileName1 = ""
-        readOnly1 = false
-
-[[DEVICE]]
-    schemaPoint = "740,220"
-    path = "pc-video.jar"
-    name = "pc-video"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        display = "CGA"
+[DEVICE.settings]
+# A: uses the unsuffixed keys. B:, C:, and D: have separate media.
+sectors = 720
+imageFileName = ""
+readOnly = true
+sectorsB = 720
+imageFileNameB = ""
+readOnlyB = true
+sectorsC = 720
+imageFileNameC = ""
+readOnlyC = true
+sectorsD = 720
+imageFileNameD = ""
+readOnlyD = true
 
 [[DEVICE]]
-    schemaPoint = "610,80"
-    path = "pc-speaker.jar"
-    name = "pc-speaker"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
-    type = "DEVICE"
+schemaPoint = "270,380"
+path = "pc-disk.jar"
+name = "pc-disk"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+type = "DEVICE"
 
-    [DEVICE.settings]
-        enabled = true
-
-[[DEVICE]]
-    schemaPoint = "440,220"
-    path = "ibm-xt-board.jar"
-    name = "ibm-xt-board"
-    id = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        firmwareFileName = "xt-bios.bin"
+[DEVICE.settings]
+firmwareFileName = ""
+sectors = 20808
+imageFileName = ""
+readOnly = false
+sectors1 = 20808
+imageFileName1 = ""
+readOnly1 = false
 
 [[DEVICE]]
-    schemaPoint = "760,140"
-    path = "i8087-coprocessor.jar"
-    name = "i8087"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
-    type = "DEVICE"
+schemaPoint = "740,220"
+path = "pc-video.jar"
+name = "pc-video"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
+type = "DEVICE"
 
-    [DEVICE.settings]
-        enabled = false
-
-[[DEVICE]]
-    schemaPoint = "180,630"
-    path = "pc-parallel.jar"
-    name = "pc-parallel"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        enabled3bc = true
-        enabled378 = true
-        enabled278 = true
+[DEVICE.settings]
+display = "CGA"
 
 [[DEVICE]]
-    schemaPoint = "370,630"
-    path = "pc-serial.jar"
-    name = "pc-serial-com1"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        port = "COM1"
-        mode = "TERMINAL"
+schemaPoint = "610,80"
+path = "pc-speaker.jar"
+name = "pc-speaker"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
+type = "DEVICE"
 
 [[DEVICE]]
-    schemaPoint = "700,630"
-    path = "pc-serial.jar"
-    name = "pc-serial-com2"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
-    type = "DEVICE"
+schemaPoint = "440,220"
+path = "ibm-xt-board.jar"
+name = "ibm-xt-board"
+id = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+type = "DEVICE"
 
-    [DEVICE.settings]
-        port = "COM2"
-        mode = "TERMINAL"
-
-[[DEVICE]]
-    schemaPoint = "535,630"
-    path = "vt100-terminal.jar"
-    name = "vt100-com1"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
-    type = "DEVICE"
-
-    [DEVICE.settings]
-        windowTitle = "COM1 Terminal"
-        inputFileName = ""
-        outputFileName = ""
+[DEVICE.settings]
+firmwareFileName = "xt-bios.bin"
 
 [[DEVICE]]
-    schemaPoint = "865,630"
-    path = "vt100-terminal.jar"
-    name = "vt100-com2"
-    id = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
-    type = "DEVICE"
+schemaPoint = "760,140"
+path = "i8087-coprocessor.jar"
+name = "i8087"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
+type = "DEVICE"
 
-    [DEVICE.settings]
-        windowTitle = "COM2 Terminal"
-        inputFileName = ""
-        outputFileName = ""
+[DEVICE.settings]
+enabled = false
 
-[[connections]]
-    bidirectional = false
-    from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
-    points = ["540,185", "760,185"]
+[[DEVICE]]
+schemaPoint = "180,630"
+path = "pc-parallel.jar"
+name = "pc-parallel"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+type = "DEVICE"
 
-[[connections]]
-    bidirectional = false
-    from = "b328217a-a415-4967-853b-57adf1bfab9b"
-    to = "550e350c-37da-4c94-98ae-f39c70eedb6f"
-    points = []
+[DEVICE.settings]
+enabled3bc = true
+enabled378 = true
+enabled278 = true
 
-[[connections]]
-    bidirectional = false
-    from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    to = "b328217a-a415-4967-853b-57adf1bfab9b"
-    points = []
+[[DEVICE]]
+schemaPoint = "370,630"
+path = "pc-serial.jar"
+name = "pc-serial-com1"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+type = "DEVICE"
 
-[[connections]]
-    bidirectional = true
-    from = "78a66dc6-6073-4827-b332-0ef765f82316"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["280,150", "400,150"]
+[DEVICE.settings]
+port = "COM1"
+mode = "TERMINAL"
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["75,500", "75,296", "422,296"]
+[[DEVICE]]
+schemaPoint = "700,630"
+path = "pc-serial.jar"
+name = "pc-serial-com2"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+type = "DEVICE"
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+[DEVICE.settings]
+port = "COM2"
+mode = "TERMINAL"
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["610,310", "460,310"]
+[[DEVICE]]
+schemaPoint = "535,630"
+path = "vt100-terminal.jar"
+name = "vt100-com1"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
+type = "DEVICE"
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["840,500", "840,280", "490,280"]
+[DEVICE.settings]
+windowTitle = "COM1 Terminal"
+inputFileName = ""
+outputFileName = ""
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["270,310", "440,310"]
+[[DEVICE]]
+schemaPoint = "865,630"
+path = "vt100-terminal.jar"
+name = "vt100-com2"
+id = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
+type = "DEVICE"
 
-[[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = []
+[DEVICE.settings]
+windowTitle = "COM2 Terminal"
+inputFileName = ""
+outputFileName = ""
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["610,150", "480,150"]
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab0a"
+points = ["540,185", "760,185"]
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-    points = []
+bidirectional = false
+from = "b328217a-a415-4967-853b-57adf1bfab9b"
+to = "550e350c-37da-4c94-98ae-f39c70eedb6f"
+points = []
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
-    points = ["610,440", "740,440"]
+bidirectional = false
+from = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+to = "b328217a-a415-4967-853b-57adf1bfab9b"
+points = []
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    points = ["160,440", "270,440"]
+bidirectional = true
+from = "78a66dc6-6073-4827-b332-0ef765f82316"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["280,150", "400,150"]
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
-    points = []
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["75,500", "75,296", "422,296"]
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["180,690", "60,690", "60,283", "409,283"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab04"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = []
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["370,720", "40,720", "40,270", "397,270"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["610,310", "460,310"]
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
-    to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
-    points = ["700,750", "20,750", "20,257", "385,257"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["840,500", "840,280", "490,280"]
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = ["180,580", "120,580"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["270,310", "440,310"]
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = ["370,565", "155,565"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab08"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = []
 
 [[connections]]
-    bidirectional = false
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
-    points = ["700,550", "190,550"]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab09"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["610,150", "480,150"]
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
-    points = []
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+points = []
 
 [[connections]]
-    bidirectional = true
-    from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
-    to = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
-    points = []
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab06"
+points = ["610,440", "740,440"]
+
+[[connections]]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+points = ["160,440", "270,440"]
+
+[[connections]]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab05"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab07"
+points = []
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["180,690", "60,690", "60,283", "409,283"]
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["370,720", "40,720", "40,270", "397,270"]
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+to = "a462546f-d404-4d40-bad4-6fb273a3fbf7"
+points = ["700,750", "20,750", "20,257", "385,257"]
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0b"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+points = ["180,580", "120,580"]
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+points = ["370,565", "155,565"]
+
+[[connections]]
+bidirectional = false
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab03"
+points = ["700,550", "190,550"]
+
+[[connections]]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0c"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab0e"
+points = []
+
+[[connections]]
+bidirectional = true
+from = "45fe91e4-87c9-4c63-a4a0-45886515ab0d"
+to = "45fe91e4-87c9-4c63-a4a0-45886515ab0f"
+points = []

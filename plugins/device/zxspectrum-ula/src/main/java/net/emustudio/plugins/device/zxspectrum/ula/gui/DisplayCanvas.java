@@ -26,23 +26,8 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
     // ZX Spectrum palette, bit 0 = blue, bit 1 = red, bit 2 = green
     private static final Color[] COLOR_MAP = palette(0xD8);
     private static final Color[] BRIGHT_COLOR_MAP = palette(0xFF);
-
-    private static Color[] palette(int intensity) {
-        Color[] colors = new Color[8];
-        for (int i = 0; i < 8; i++) {
-            colors[i] = new Color(
-                    (i & 2) == 0 ? 0 : intensity,
-                    (i & 4) == 0 ? 0 : intensity,
-                    (i & 1) == 0 ? 0 : intensity);
-        }
-        return colors;
-    }
-
     private static final Color KEYBOARD_OVERLAY_COLOR = new Color(0, 0, 0, 127);
-
-    private volatile Dimension size;
     private final Dimension minimumSize;
-
     private final ULA ula;
     private final ModelProfile profile;
     private final KeyboardCanvas keyboardCanvas;
@@ -54,9 +39,9 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
     private final int keyboardTop;
     private final BufferedImage screenImage;
     private final int[] screenImageData;
+    private volatile Dimension size;
     private volatile Consumer<BufferedImage> frameListener;
     private volatile BufferedImage backBuffer;
-
     public DisplayCanvas(ULA ula, ModelProfile profile, KeyboardCanvas keyboardCanvas) {
         this.ula = Objects.requireNonNull(ula);
         this.profile = Objects.requireNonNull(profile);
@@ -99,16 +84,31 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         });
     }
 
+    private static Color[] palette(int intensity) {
+        Color[] colors = new Color[8];
+        for (int i = 0; i < 8; i++) {
+            colors[i] = new Color(
+                    (i & 2) == 0 ? 0 : intensity,
+                    (i & 4) == 0 ? 0 : intensity,
+                    (i & 1) == 0 ? 0 : intensity);
+        }
+        return colors;
+    }
+
     public void setFrameListener(Consumer<BufferedImage> frameListener) {
         this.frameListener = frameListener;
     }
 
-    /** Native raster dimensions, padded to even dimensions for H.264. Independent of window size. */
+    /**
+     * Native raster dimensions, padded to even dimensions for H.264. Independent of window size.
+     */
     public Dimension getRecordingSize() {
         return new Dimension((screenImageWidth + 1) & ~1, (screenImageHeight * horizontalScale + 1) & ~1);
     }
 
-    /** Captures a completed emulated frame, independently of Swing painting. */
+    /**
+     * Captures a completed emulated frame, independently of Swing painting.
+     */
     public void frameReady() {
         Consumer<BufferedImage> listener = frameListener;
         if (listener != null) {
@@ -123,7 +123,9 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         }
     }
 
-    /** Paints the border at the beam position, preserving changes within a raster line. */
+    /**
+     * Paints the border at the beam position, preserving changes within a raster line.
+     */
     public void drawBorderCycles(long frameCycle, long cycles, int color) {
         int rgb = borderRgb(color);
         long origin = profile.firstContendedTstate + 1L
@@ -152,12 +154,16 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         }
     }
 
-    /** Renders a complete line for a paused display or an explicit redraw. */
+    /**
+     * Renders a complete line for a paused display or an explicit redraw.
+     */
     public void drawNextLine(int line) {
         drawNextLine(line, true);
     }
 
-    /** Renders the bitmap; live border pixels are painted separately as the beam advances. */
+    /**
+     * Renders the bitmap; live border pixels are painted separately as the beam advances.
+     */
     public void drawNextLine(int line, boolean drawBorder) {
         if (line < 0 || line >= screenImageHeight) {
             return;

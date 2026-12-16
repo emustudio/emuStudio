@@ -20,9 +20,40 @@ import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
  * within each binary precedence level.
  */
 final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
+    static SourceCodePosition position(Token token) {
+        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
+    }
+
+    static String unquote(String text) {
+        String quote = text.substring(0, 1);
+        return text.substring(1, text.length() - 1).replace(quote + quote, quote);
+    }
+
+    static String upper(String text) {
+        return text.toUpperCase(Locale.ROOT);
+    }
+
+    private static long number(String text) {
+        int end = text.length() - 1;
+        switch (text.charAt(end)) {
+            case 'H':
+                return Long.parseLong(text.substring(0, end), 16);
+            case 'B':
+                return Long.parseLong(text.substring(0, end), 2);
+            case 'O':
+            case 'Q':
+                return Long.parseLong(text.substring(0, end), 8);
+            case 'D':
+                return Long.parseLong(text.substring(0, end));
+            default:
+                return Long.parseLong(text);
+        }
+    }
+
     /**
      * Folds a grammar rule containing operands and binary operators at one precedence level.
      * A rule with a single child returns that child's expression directly.
+     *
      * @param node expression rule
      * @return the expression for the whole rule
      */
@@ -40,6 +71,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
     /**
      * Builds a bitwise complement node. In MASM mode, {@code NOT} binds after arithmetic
      * and before the binary bitwise operators.
+     *
      * @param context parsed bitwise complement level
      * @return the complement expression, or the underlying arithmetic expression
      */
@@ -51,6 +83,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
 
     /**
      * Wraps the nested expression in a unary operator, or unwraps the underlying atom.
+     *
      * @param context parsed unary expression
      * @return expression with its operator at the root, if present
      */
@@ -63,6 +96,7 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
     /**
      * Converts a literal, symbol, or location counter into a leaf. Parentheses are represented
      * by the resulting tree shape.
+     *
      * @param context parsed atom
      * @return expression for the atom
      * @throws CompileException if a numeric literal exceeds the supported range
@@ -81,31 +115,6 @@ final class CreateExprVisitor extends As8086BaseVisitor<Expression> {
             return new Expression.NumberLiteral(position, number(upper(text)));
         } catch (NumberFormatException e) {
             throw new CompileException(position, "Number out of range: " + text, e);
-        }
-    }
-
-    static SourceCodePosition position(Token token) {
-        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), token.getInputStream().getSourceName());
-    }
-
-    static String unquote(String text) {
-        String quote = text.substring(0, 1);
-        return text.substring(1, text.length() - 1).replace(quote + quote, quote);
-    }
-
-    static String upper(String text) {
-        return text.toUpperCase(Locale.ROOT);
-    }
-
-    private static long number(String text) {
-        int end = text.length() - 1;
-        switch (text.charAt(end)) {
-            case 'H': return Long.parseLong(text.substring(0, end), 16);
-            case 'B': return Long.parseLong(text.substring(0, end), 2);
-            case 'O':
-            case 'Q': return Long.parseLong(text.substring(0, end), 8);
-            case 'D': return Long.parseLong(text.substring(0, end));
-            default: return Long.parseLong(text);
         }
     }
 }

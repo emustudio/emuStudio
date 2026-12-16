@@ -23,6 +23,10 @@ public abstract class Node {
         this.position = Objects.requireNonNull(position);
     }
 
+    public static SourceCodePosition positionFromToken(String fileName, Token token) {
+        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
+    }
+
     public void addChildFirst(Node node) {
         node.parent = this;
         children.add(0, node);
@@ -195,9 +199,5 @@ public abstract class Node {
         this.sizeBytes = bytes;
         this.maxValue = value;
         return this;
-    }
-
-    public static SourceCodePosition positionFromToken(String fileName, Token token) {
-        return SourceCodePosition.of(token.getLine(), token.getCharPositionInLine(), fileName);
     }
 }

@@ -17,7 +17,8 @@ import org.junit.Test;
 
 import java.util.List;
 
-import static net.emustudio.plugins.compiler.as8080.As8080Lexer.*;
+import static net.emustudio.plugins.compiler.as8080.As8080Lexer.OPCODE_ANI;
+import static net.emustudio.plugins.compiler.as8080.As8080Lexer.OPCODE_RRC;
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.as8080.Utils.parseProgram;
 

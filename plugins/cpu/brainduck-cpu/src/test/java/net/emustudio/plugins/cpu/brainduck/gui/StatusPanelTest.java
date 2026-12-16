@@ -2,34 +2,39 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck.gui;
 
-import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.plugins.cpu.brainduck.CpuImpl;
 import net.emustudio.plugins.cpu.brainduck.MemoryStub;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
+import java.awt.*;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertTrue;
 
 public class StatusPanelTest {
+    private final TestContext context = new TestContext();
     private CpuImpl cpu;
     private StatusPanel panel;
-    private final TestContext context = new TestContext();
-    private static final class TestContext extends AbstractCPUContext {
-        @Override public String getName() { return "Test CPU"; }
-        @Override public boolean isPassedCyclesSupported() { return false; }
-        void publish(CPU.RunState state, int address) { fireStateChanged(state, address, Float.NaN); }
+
+    private static boolean containsText(Component component, String text) {
+        if (component instanceof JLabel && text.equals(((JLabel) component).getText())) return true;
+        if (component instanceof JTextField && text.equals(((JTextField) component).getText())) return true;
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (containsText(child, text)) return true;
+            }
+        }
+        return false;
     }
 
     @Before
@@ -92,14 +97,19 @@ public class StatusPanelTest {
         context.publish(state, cpu.getEngine().IP);
     }
 
-    private static boolean containsText(Component component, String text) {
-        if (component instanceof JLabel && text.equals(((JLabel) component).getText())) return true;
-        if (component instanceof JTextField && text.equals(((JTextField) component).getText())) return true;
-        if (component instanceof Container) {
-            for (Component child : ((Container) component).getComponents()) {
-                if (containsText(child, text)) return true;
-            }
+    private static final class TestContext extends AbstractCPUContext {
+        @Override
+        public String getName() {
+            return "Test CPU";
         }
-        return false;
+
+        @Override
+        public boolean isPassedCyclesSupported() {
+            return false;
+        }
+
+        void publish(CPU.RunState state, int address) {
+            fireStateChanged(state, address, Float.NaN);
+        }
     }
 }

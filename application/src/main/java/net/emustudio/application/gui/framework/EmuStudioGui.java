@@ -43,6 +43,9 @@ import static java.lang.StackWalker.Option.RETAIN_CLASS_REFERENCE;
  * Concrete implementation of the GUI interface using MigLayout for panel layouts.
  */
 public class EmuStudioGui implements GUI {
+    public static final Font FONT_COMMON = platformFont("Liberation Sans", Font.DIALOG, Font.PLAIN);
+    public static final Font FONT_TITLE_BORDER = platformFont("Liberation Sans", Font.SANS_SERIF, Font.BOLD);
+    public static final Font FONT_MONOSPACED = platformFont("Liberation Mono", Font.MONOSPACED, Font.PLAIN);
     private static final Logger LOGGER = LoggerFactory.getLogger(EmuStudioGui.class);
     private static final int ICON_SIZE = 22;
     private static final int SPLIT_PANE_ARROW_WIDTH = 15;
@@ -62,10 +65,6 @@ public class EmuStudioGui implements GUI {
             }
         }
     }
-
-    public static final Font FONT_COMMON = platformFont("Liberation Sans", Font.DIALOG, Font.PLAIN);
-    public static final Font FONT_TITLE_BORDER = platformFont("Liberation Sans", Font.SANS_SERIF, Font.BOLD);
-    public static final Font FONT_MONOSPACED = platformFont("Liberation Mono", Font.MONOSPACED, Font.PLAIN);
 
     private AppSettings.Theme currentTheme = AppSettings.Theme.LIGHT;
 
@@ -97,6 +96,103 @@ public class EmuStudioGui implements GUI {
         return fallback;
     }
 
+    static String customKey(String resource) {
+        return CUSTOM_PREFIX + resource;
+    }
+
+    private static void enlargeSplitPaneArrows(JSplitPane splitPane) {
+        if (splitPane.getUI() instanceof FlatSplitPaneUI) {
+            FlatSplitPaneUI ui = (FlatSplitPaneUI) splitPane.getUI();
+            splitPane.setDividerSize(Math.max(splitPane.getDividerSize(), SPLIT_PANE_DIVIDER_SIZE));
+            for (Component component : ui.getDivider().getComponents()) {
+                if (component instanceof FlatArrowButton) {
+                    ((FlatArrowButton) component).setArrowWidth(SPLIT_PANE_ARROW_WIDTH);
+                }
+            }
+        }
+    }
+
+    public static void toolbarIcon(AbstractButton button, String resource) {
+        toolbarIcon(button, resource, StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass());
+    }
+
+    private static void toolbarIcon(AbstractButton button, String resource, Class<?> callerClass) {
+        if (resource == null) return;
+        if (button.getClientProperty(TOOLBAR_ICON) == null)
+            button.addPropertyChangeListener("UI", event -> updateToolbarIcon(button));
+        button.putClientProperty(TOOLBAR_ICON, resource);
+        button.putClientProperty(TOOLBAR_ICON_CALLER, callerClass);
+        updateToolbarIcon(button);
+    }
+
+    private static void updateToolbarIcon(AbstractButton button) {
+        String resource = (String) button.getClientProperty(TOOLBAR_ICON);
+        Class<?> callerClass = (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER);
+        if (FlatLaf.isLafDark() && resource.endsWith(".png")) {
+            String dark = resource.substring(0, resource.length() - 4) + "-dark.png";
+            if (callerClass.getResource(dark) != null) {
+                resource = dark;
+            }
+        }
+        Icon icon = loadIcon(resource, callerClass);
+        Icon disabled = UIManager.getLookAndFeel().getDisabledIcon(button, icon);
+        button.setIcon(scaledIcon(icon));
+        button.setDisabledIcon(scaledIcon(disabled));
+    }
+
+    private static Icon scaledIcon(Icon icon) {
+        return icon instanceof ImageIcon ? new ScaledImageIcon((ImageIcon) icon) : icon;
+    }
+
+    public static Font monospaced(Component component) {
+        return FONT_MONOSPACED.deriveFont((float) component.getFont().getSize());
+    }
+
+    public static Font monospaced(Font font) {
+        return FONT_MONOSPACED.deriveFont(font.getStyle(), font.getSize2D());
+    }
+
+    public static void onTextChange(Runnable action, JTextComponent... fields) {
+        DocumentListener listener = new DocumentListener() {
+            public void insertUpdate(DocumentEvent event) {
+                action.run();
+            }
+
+            public void removeUpdate(DocumentEvent event) {
+                action.run();
+            }
+
+            public void changedUpdate(DocumentEvent event) {
+                action.run();
+            }
+        };
+        for (JTextComponent field : fields) field.getDocument().addDocumentListener(listener);
+    }
+
+    public static void bindKey(JComponent component, KeyStroke key, String name, Runnable action) {
+        component.getInputMap().put(key, name);
+        component.getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                action.run();
+            }
+        });
+    }
+
+    public static <T> int rowOf(ListModel<T> model, Predicate<T> matches) {
+        for (int row = 0; row < model.getSize(); row++)
+            if (matches.test(model.getElementAt(row))) return row;
+        return -1;
+    }
+
+    public static <T> void updateRows(DefaultListModel<T> model, List<T> values) {
+        for (int i = 0; i < values.size(); i++) {
+            if (i >= model.size()) model.addElement(values.get(i));
+            else if (!Objects.equals(model.get(i), values.get(i))) model.set(i, values.get(i));
+        }
+        while (model.size() > values.size()) model.remove(model.size() - 1);
+    }
+
     public void setWindowIcon(Window window) {
         String fileName = System.getProperty("os.name", "").startsWith("Windows") ? "favicon-light.png" : "favicon.png";
         ImageIcon icon = GUI.loadIcon("/net/emustudio/application/gui/icons/" + fileName, EmuStudioGui.class);
@@ -106,10 +202,6 @@ public class EmuStudioGui implements GUI {
                     ? ((MultiResolutionImage) image).getResolutionVariants()
                     : List.of(image));
         }
-    }
-
-    static String customKey(String resource) {
-        return CUSTOM_PREFIX + resource;
     }
 
     public void openWebPage(Component parent, String title, String address) {
@@ -232,7 +324,6 @@ public class EmuStudioGui implements GUI {
         UIManager.put("Tree.font", FONT_COMMON);
         UIManager.put("Viewport.font", FONT_COMMON);
     }
-
 
     public void setTheme(AppSettings config) {
         initialize(config);
@@ -368,18 +459,6 @@ public class EmuStudioGui implements GUI {
         return splitPane;
     }
 
-    private static void enlargeSplitPaneArrows(JSplitPane splitPane) {
-        if (splitPane.getUI() instanceof FlatSplitPaneUI) {
-            FlatSplitPaneUI ui = (FlatSplitPaneUI) splitPane.getUI();
-            splitPane.setDividerSize(Math.max(splitPane.getDividerSize(), SPLIT_PANE_DIVIDER_SIZE));
-            for (Component component : ui.getDivider().getComponents()) {
-                if (component instanceof FlatArrowButton) {
-                    ((FlatArrowButton) component).setArrowWidth(SPLIT_PANE_ARROW_WIDTH);
-                }
-            }
-        }
-    }
-
     @Override
     public JScrollPane scrollPane(Component view) {
         JScrollPane scrollPane = new JScrollPane(view);
@@ -434,38 +513,6 @@ public class EmuStudioGui implements GUI {
         return scroll;
     }
 
-    public static void toolbarIcon(AbstractButton button, String resource) {
-        toolbarIcon(button, resource, StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass());
-    }
-
-    private static void toolbarIcon(AbstractButton button, String resource, Class<?> callerClass) {
-        if (resource == null) return;
-        if (button.getClientProperty(TOOLBAR_ICON) == null)
-            button.addPropertyChangeListener("UI", event -> updateToolbarIcon(button));
-        button.putClientProperty(TOOLBAR_ICON, resource);
-        button.putClientProperty(TOOLBAR_ICON_CALLER, callerClass);
-        updateToolbarIcon(button);
-    }
-
-    private static void updateToolbarIcon(AbstractButton button) {
-        String resource = (String) button.getClientProperty(TOOLBAR_ICON);
-        Class<?> callerClass = (Class<?>) button.getClientProperty(TOOLBAR_ICON_CALLER);
-        if (FlatLaf.isLafDark() && resource.endsWith(".png")) {
-            String dark = resource.substring(0, resource.length() - 4) + "-dark.png";
-            if (callerClass.getResource(dark) != null) {
-                resource = dark;
-            }
-        }
-        Icon icon = loadIcon(resource, callerClass);
-        Icon disabled = UIManager.getLookAndFeel().getDisabledIcon(button, icon);
-        button.setIcon(scaledIcon(icon));
-        button.setDisabledIcon(scaledIcon(disabled));
-    }
-
-    private static Icon scaledIcon(Icon icon) {
-        return icon instanceof ImageIcon ? new ScaledImageIcon((ImageIcon) icon) : icon;
-    }
-
     public JTextField searchField(String prompt, int columns, String iconResource) {
         JTextField field = textField("", columns);
         field.setToolTipText(prompt);
@@ -478,57 +525,8 @@ public class EmuStudioGui implements GUI {
         return field;
     }
 
-    public static Font monospaced(Component component) {
-        return FONT_MONOSPACED.deriveFont((float) component.getFont().getSize());
-    }
-
-    public static Font monospaced(Font font) {
-        return FONT_MONOSPACED.deriveFont(font.getStyle(), font.getSize2D());
-    }
-
-    public static void onTextChange(Runnable action, JTextComponent... fields) {
-        DocumentListener listener = new DocumentListener() {
-            public void insertUpdate(DocumentEvent event) {
-                action.run();
-            }
-
-            public void removeUpdate(DocumentEvent event) {
-                action.run();
-            }
-
-            public void changedUpdate(DocumentEvent event) {
-                action.run();
-            }
-        };
-        for (JTextComponent field : fields) field.getDocument().addDocumentListener(listener);
-    }
-
-    public static void bindKey(JComponent component, KeyStroke key, String name, Runnable action) {
-        component.getInputMap().put(key, name);
-        component.getActionMap().put(name, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                action.run();
-            }
-        });
-    }
-
     public JPanel toolbarPanel() {
         return new ToolbarPanel();
-    }
-
-    public static <T> int rowOf(ListModel<T> model, Predicate<T> matches) {
-        for (int row = 0; row < model.getSize(); row++)
-            if (matches.test(model.getElementAt(row))) return row;
-        return -1;
-    }
-
-    public static <T> void updateRows(DefaultListModel<T> model, List<T> values) {
-        for (int i = 0; i < values.size(); i++) {
-            if (i >= model.size()) model.addElement(values.get(i));
-            else if (!Objects.equals(model.get(i), values.get(i))) model.set(i, values.get(i));
-        }
-        while (model.size() > values.size()) model.remove(model.size() - 1);
     }
 
 

@@ -9,7 +9,9 @@ import java.util.List;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Lexer.*;
 
-/** Adapts ANTLR tokens to the editor's highlighting and whole-source navigation contracts. */
+/**
+ * Adapts ANTLR tokens to the editor's highlighting and whole-source navigation contracts.
+ */
 final class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
     private static final int[] TYPES = new int[ERROR + 1];
 
@@ -30,12 +32,12 @@ final class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         map(Token.ERROR, ERROR);
     }
 
-    private static void map(int editorType, int... antlrTypes) {
-        for (int type : antlrTypes) TYPES[type] = editorType;
-    }
-
     LexicalAnalyzerImpl(As8086Lexer lexer) {
         super(lexer, TYPES, ";");
+    }
+
+    private static void map(int editorType, int... antlrTypes) {
+        for (int type : antlrTypes) TYPES[type] = editorType;
     }
 
     @Override

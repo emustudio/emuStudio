@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.adm3a.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+
 import javax.annotation.concurrent.ThreadSafe;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -51,8 +52,15 @@ public class ContextAdm3A implements DeviceContext<Byte, Byte> {
         }
     }
 
-    @Override public Class<Byte> getReadType() { return Byte.class; }
-    @Override public Class<Byte> getWriteType() { return Byte.class; }
+    @Override
+    public Class<Byte> getReadType() {
+        return Byte.class;
+    }
+
+    @Override
+    public Class<Byte> getWriteType() {
+        return Byte.class;
+    }
 
     @Override
     public String getName() {

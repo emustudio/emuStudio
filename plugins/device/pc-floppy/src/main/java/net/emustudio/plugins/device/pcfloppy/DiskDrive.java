@@ -5,140 +5,181 @@ package net.emustudio.plugins.device.pcfloppy;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 
+import java.io.EOFException;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.util.Objects;
 
-/** Raw image mounted in a floppy drive. */
-public final class DiskDrive implements AutoCloseable {
-    public static final int SECTOR_BYTES = 512;
+import static java.nio.file.StandardOpenOption.READ;
+import static java.nio.file.StandardOpenOption.WRITE;
+
+/**
+ * Drive with a raw, sector-linear image. The image stays locked while mounted, and completed writes are forced to disk.
+ * Drive A: uses unsuffixed settings keys; drives B: to D: append their letter.
+ */
+final class DiskDrive implements AutoCloseable {
+    static final int SECTOR_BYTES = 512;
     private static final System.Logger LOG = System.getLogger(DiskDrive.class.getName());
+
+    final String name;
     private final PluginSettings settings;
     private final String settingsSuffix;
-    private DiskImage media;
-    private int sectors, nextSector;
-    private boolean readOnly;
+    private FileChannel image;
+    private Path path;
+    private DiskGeometry geometry = DiskGeometry.FLOPPY_360;
+    private boolean readOnly = true;
+    private int nextSector;
     private long generation;
-    private Path mountedPath;
 
-    DiskDrive(PluginSettings settings, String settingsSuffix) {
+    DiskDrive(PluginSettings settings, int index) {
+        char letter = (char) ('A' + index);
         this.settings = settings;
-        this.settingsSuffix = settingsSuffix;
+        name = letter + ":";
+        settingsSuffix = index == 0 ? "" : String.valueOf(letter);
     }
 
-    public void initialize() throws PluginInitializationException {
-        int capacity = settings.getInt("sectors" + settingsSuffix)
-                .orElse(DiskGeometry.FLOPPY_360.sectors());
-        boolean protect = settings.getBoolean("readOnly" + settingsSuffix).orElse(true);
-        String filename = settings.getString("imageFileName" + settingsSuffix).orElse("");
+    private static FileChannel open(Path path, DiskGeometry geometry, boolean readOnly) throws IOException {
+        FileChannel channel = readOnly ? FileChannel.open(path, READ) : FileChannel.open(path, READ, WRITE);
         try {
-            changeMedia(filename.isBlank() ? null : Path.of(filename), capacity, protect);
-        } catch (IOException | RuntimeException error) {
-            throw new PluginInitializationException("Cannot configure PC disk: " + error.getMessage(), error);
+            // Closing the channel releases the lock.
+            if (channel.tryLock(0, Long.MAX_VALUE, readOnly) == null)
+                throw new IOException("Image already mounted: " + path);
+            long bytes = (long) geometry.sectors * SECTOR_BYTES;
+            if (channel.size() != bytes) throw new IOException(path + " must contain exactly " + bytes + " bytes");
+            return channel;
+        } catch (IOException | RuntimeException failure) {
+            try {
+                channel.close();
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 
-    private synchronized void changeMedia(Path path, int capacity, boolean protect) throws IOException {
-        DiskGeometry.find(capacity).orElseThrow(() ->
-                new IllegalArgumentException("Unsupported disk geometry: " + capacity + " sectors"));
-        Path nextPath = path == null ? null : path.toAbsolutePath().normalize();
-        if (Objects.equals(nextPath, mountedPath) && readOnly == protect && sectors == capacity) return;
-        DiskImage next;
-        if (nextPath != null && nextPath.equals(mountedPath)) {
-            int oldSize = sectors;
-            boolean oldProtection = readOnly;
-            closeMedia();
+    void initialize() throws PluginInitializationException {
+        int sectors = settings.getInt("sectors" + settingsSuffix).orElse(DiskGeometry.FLOPPY_360.sectors);
+        boolean protect = settings.getBoolean("readOnly" + settingsSuffix).orElse(true);
+        String filename = settings.getString("imageFileName" + settingsSuffix).orElse("");
+        try {
+            DiskGeometry configured = DiskGeometry.find(sectors).orElseThrow(() ->
+                    new IllegalArgumentException("Unsupported disk geometry: " + sectors + " sectors"));
+            mount(filename.isBlank() ? null : Path.of(filename), configured, protect);
+        } catch (IOException | RuntimeException error) {
+            throw new PluginInitializationException("Cannot configure drive " + name + " " + error.getMessage(), error);
+        }
+    }
+
+    /**
+     * Mounts the image, or unmounts with {@code null}, and saves the choice to plugin settings.
+     */
+    synchronized void selectMedia(Path file, DiskGeometry geometry, boolean protect) throws IOException {
+        mount(file, geometry, protect);
+        settings.set("imageFileName" + settingsSuffix, mountedImage());
+        settings.set("sectors" + settingsSuffix, geometry.sectors);
+        settings.set("readOnly" + settingsSuffix, protect);
+    }
+
+    private synchronized void mount(Path file, DiskGeometry newGeometry, boolean protect) throws IOException {
+        Path target = file == null ? null : file.toAbsolutePath().normalize();
+        if (Objects.equals(target, path) && newGeometry == geometry && protect == readOnly) return;
+        FileChannel next;
+        if (target != null && target.equals(path)) {
+            unmount(); // Release the lock so the same file can be reopened; restore it if that fails.
             try {
-                next = DiskImage.open(nextPath, capacity * SECTOR_BYTES, protect);
+                next = open(target, newGeometry, protect);
             } catch (IOException | RuntimeException failure) {
                 try {
-                    media = DiskImage.open(nextPath, oldSize * SECTOR_BYTES, oldProtection);
-                    mountedPath = nextPath;
+                    image = open(target, geometry, readOnly);
+                    path = target;
                 } catch (IOException | RuntimeException recovery) {
                     failure.addSuppressed(recovery);
                 }
                 throw failure;
             }
         } else {
-            next = nextPath == null ? null : DiskImage.open(nextPath, capacity * SECTOR_BYTES, protect);
-            closeMedia();
+            next = target == null ? null : open(target, newGeometry, protect);
+            unmount();
         }
-        media = next;
-        mountedPath = nextPath;
-        sectors = capacity;
-        nextSector = 0;
+        image = next;
+        path = target;
+        geometry = newGeometry;
         readOnly = protect;
-    }
-
-    public synchronized void selectMedia(Path image, DiskGeometry geometry, boolean protect) throws IOException {
-        changeMedia(image, geometry.sectors(), protect);
-        settings.set("imageFileName" + settingsSuffix, mountedImage());
-        settings.set("sectors" + settingsSuffix, geometry.sectors());
-        settings.set("readOnly" + settingsSuffix, protect);
-    }
-
-    public synchronized void reset() {
         nextSector = 0;
     }
 
-    public synchronized DiskGeometry geometry() {
-        return DiskGeometry.find(sectors).orElseThrow();
+    synchronized void reset() {
+        nextSector = 0;
     }
 
-    public synchronized int nextSector() {
+    synchronized DiskGeometry geometry() {
+        return geometry;
+    }
+
+    synchronized int nextSector() {
         return nextSector;
     }
 
-    public synchronized boolean isMounted() {
-        return media != null;
+    synchronized boolean isMounted() {
+        return image != null;
     }
 
-    public synchronized boolean isReadOnly() {
+    synchronized boolean isReadOnly() {
         return readOnly;
     }
 
-    public synchronized long generation() {
+    synchronized long generation() {
         return generation;
     }
 
-    public synchronized String mountedImage() {
-        return mountedPath == null ? "" : mountedPath.toString();
+    synchronized String mountedImage() {
+        return path == null ? "" : path.toString();
     }
 
-    public synchronized void read(long generation, int sector, byte[] data) throws IOException {
+    synchronized void read(long generation, int sector, byte[] data) throws IOException {
         requireMedia(generation);
-        media.read(sector, data);
+        ByteBuffer buffer = ByteBuffer.wrap(data);
+        long offset = (long) sector * SECTOR_BYTES;
+        while (buffer.hasRemaining()) {
+            if (image.read(buffer, offset + buffer.position()) < 0)
+                throw new EOFException("Disk image ended during sector read");
+        }
         nextSector = sector + (data.length + SECTOR_BYTES - 1) / SECTOR_BYTES;
     }
 
-    public synchronized void write(long generation, int sector, byte[] data, int length) throws IOException {
+    synchronized void write(long generation, int sector, byte[] data, int length) throws IOException {
         requireMedia(generation);
         if (readOnly) throw new IOException("Disk is write-protected");
-        media.write(sector, data, length);
+        long offset = (long) sector * SECTOR_BYTES;
+        if (offset + length > image.size()) throw new EOFException("Disk write exceeds image geometry");
+        ByteBuffer buffer = ByteBuffer.wrap(data, 0, length);
+        while (buffer.hasRemaining()) image.write(buffer, offset + buffer.position());
+        image.force(false);
         nextSector = sector + (length + SECTOR_BYTES - 1) / SECTOR_BYTES;
     }
 
     private void requireMedia(long generation) throws IOException {
-        if (media == null || this.generation != generation)
+        if (image == null || this.generation != generation)
             throw new IOException("Drive media has changed or is absent");
     }
 
     @Override
     public synchronized void close() {
-        closeMedia();
+        unmount();
     }
 
-    private void closeMedia() {
-        DiskImage closing = media;
-        media = null;
-        mountedPath = null;
+    private void unmount() {
+        FileChannel closing = image;
+        image = null;
+        path = null;
         generation++;
-        if (closing != null) {
-            try {
-                closing.close();
-            } catch (IOException failure) {
-                LOG.log(System.Logger.Level.ERROR, "Cannot close PC disk image", failure);
-            }
+        if (closing == null) return;
+        try {
+            closing.close();
+        } catch (IOException failure) {
+            LOG.log(System.Logger.Level.ERROR, "Cannot close floppy image", failure);
         }
     }
 }

@@ -7,7 +7,9 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
-/** BIU instruction fetch with READY wait states and arbitration between transfers. */
+/**
+ * BIU instruction fetch with READY wait states and arbitration between transfers.
+ */
 final class PrefetchQueue {
     private final int[] queue;
     private final boolean narrow;
@@ -62,13 +64,17 @@ final class PrefetchQueue {
         return value;
     }
 
-    /** A data or I/O request waits for the current fetch, but takes priority over the next fetch. */
+    /**
+     * A data or I/O request waits for the current fetch, but takes priority over the next fetch.
+     */
     void finishTransfer() {
         if (dataTail) advance(1);
         while (remaining > 0) advance(remaining);
     }
 
-    /** Let an active fetch finish while the EU works out the replacement instruction stream. */
+    /**
+     * Let an active fetch finish while the EU works out the replacement instruction stream.
+     */
     void suspend() {
         suspended = true;
     }
@@ -107,7 +113,9 @@ final class PrefetchQueue {
         segment = newSegment;
     }
 
-    /** The EU has received the data, but T4 still uses the bus for one clock. */
+    /**
+     * The EU has received the data, but T4 still uses the bus for one clock.
+     */
     void finishDataTransferNextClock() {
         dataTail = true;
     }
@@ -165,5 +173,7 @@ final class PrefetchQueue {
         }
     }
 
-    private int nextWidth() { return !narrow && (offset & 1) == 0 ? 2 : 1; }
+    private int nextWidth() {
+        return !narrow && (offset & 1) == 0 ? 2 : 1;
+    }
 }

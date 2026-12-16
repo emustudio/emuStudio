@@ -22,11 +22,6 @@ public class MemoryContextImplTest {
         if (context != null && context.getRawMemory() != null) context.destroy();
     }
 
-    @FunctionalInterface
-    private interface ThrowingRunnable {
-        void run();
-    }
-
     private void expect(Class<? extends Throwable> type, ThrowingRunnable run) {
         try {
             run.run();
@@ -122,6 +117,11 @@ public class MemoryContextImplTest {
         context.destroy();
         assertEquals(0, context.getBanksCount());
         context.init(256, 2, 128);
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run();
     }
 
 }

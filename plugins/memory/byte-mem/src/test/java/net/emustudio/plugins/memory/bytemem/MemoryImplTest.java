@@ -2,18 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem;
 
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
 import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
@@ -26,15 +25,9 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.*;
 
-import static org.easymock.EasyMock.createNiceMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class MemoryImplTest {
@@ -43,6 +36,52 @@ public class MemoryImplTest {
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
     private MemoryImpl memory;
+
+    private static MemoryImpl createMemory(PluginSettings settings) {
+        ContextPool pool = createNiceMock(ContextPool.class);
+        try {
+            expect(pool.getCompiler(0L, ByteCode.class))
+                    .andThrow(new ContextNotFoundException("No compiler is configured")).anyTimes();
+        } catch (ContextNotFoundException failure) {
+            throw new AssertionError(failure);
+        }
+        replay(pool);
+        return createMemory(0L, settings, pool);
+    }
+
+    private static MemoryImpl connectProgramCompiler(ContextPool pool, CompilerBuilds compiler)
+            throws ContextNotFoundException {
+        expect(pool.getCompiler(PROGRAM_MEMORY_ID, ByteCode.class)).andReturn(compiler.output);
+        replay(pool);
+        return createMemory(PROGRAM_MEMORY_ID, settings().mock(), pool);
+    }
+
+    private static MemoryImpl createMemory(long pluginId, PluginSettings settings, ContextPool pool) {
+        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
+        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getDialogs()).andReturn(createNiceMock(Dialogs.class)).anyTimes();
+        replay(applicationApi);
+        return new MemoryImpl(pluginId, applicationApi, settings);
+    }
+
+    private static CompiledProgram<ByteCode> programAt(int address, byte value) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
+                List.of(), Map.of(), List.of());
+    }
+
+    static MemoryContextImpl context(MemoryImpl memory) {
+        try {
+            Field field = MemoryImpl.class.getDeclaredField("context");
+            field.setAccessible(true);
+            return (MemoryContextImpl) field.get(memory);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    static PluginSettingsMock settings() {
+        return new PluginSettingsMock().set("banksCount", 1).set("commonBoundary", 0).set("memorySize", 256);
+    }
 
     @Before
     public void setUp() {
@@ -363,38 +402,6 @@ public class MemoryImplTest {
         return Files.write(tempFolder.newFile(name).toPath(), bytes);
     }
 
-    private static MemoryImpl createMemory(PluginSettings settings) {
-        ContextPool pool = createNiceMock(ContextPool.class);
-        try {
-            expect(pool.getCompiler(0L, ByteCode.class))
-                    .andThrow(new ContextNotFoundException("No compiler is configured")).anyTimes();
-        } catch (ContextNotFoundException failure) {
-            throw new AssertionError(failure);
-        }
-        replay(pool);
-        return createMemory(0L, settings, pool);
-    }
-
-    private static MemoryImpl connectProgramCompiler(ContextPool pool, CompilerBuilds compiler)
-            throws ContextNotFoundException {
-        expect(pool.getCompiler(PROGRAM_MEMORY_ID, ByteCode.class)).andReturn(compiler.output);
-        replay(pool);
-        return createMemory(PROGRAM_MEMORY_ID, settings().mock(), pool);
-    }
-
-    private static MemoryImpl createMemory(long pluginId, PluginSettings settings, ContextPool pool) {
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
-        expect(applicationApi.getDialogs()).andReturn(createNiceMock(Dialogs.class)).anyTimes();
-        replay(applicationApi);
-        return new MemoryImpl(pluginId, applicationApi, settings);
-    }
-
-    private static CompiledProgram<ByteCode> programAt(int address, byte value) {
-        return new CompiledProgram<>(new ByteCode(address, new byte[]{value}), OptionalInt.empty(),
-                List.of(), Map.of(), List.of());
-    }
-
     private static final class CompilerBuilds extends AbstractCompiler {
         private final AbstractCompilerContext<ByteCode> output = new AbstractCompilerContext<>() {
             @Override
@@ -416,23 +423,23 @@ public class MemoryImplTest {
             publishProgram(output, program);
         }
 
-        @Override protected void compile(Path inputPath, Path outputPath) {}
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
-    }
-
-    static MemoryContextImpl context(MemoryImpl memory) {
-        try {
-            Field field = MemoryImpl.class.getDeclaredField("context");
-            field.setAccessible(true);
-            return (MemoryContextImpl) field.get(memory);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
+        @Override
+        protected void compile(Path inputPath, Path outputPath) {
         }
-    }
 
-    static PluginSettingsMock settings() {
-        return new PluginSettingsMock().set("banksCount", 1).set("commonBoundary", 0).set("memorySize", 256);
+        @Override
+        public LexicalAnalyzer createLexer() {
+            return null;
+        }
+
+        @Override
+        public List<FileType> getSourceFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<FileType> getOutputFileTypes() {
+            return List.of();
+        }
     }
 }

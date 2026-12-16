@@ -10,7 +10,9 @@ import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.*;
 
-/** The TR-DOS directory and append-only allocation map. Deleted space is reclaimed by TR-DOS MOVE. */
+/**
+ * The TR-DOS directory and append-only allocation map. Deleted space is reclaimed by TR-DOS MOVE.
+ */
 public final class TrdDirectory {
     private static final int ENTRY_BYTES = 16;
     private static final int DELETED_ENTRY = 1;
@@ -19,6 +21,34 @@ public final class TrdDirectory {
 
     public TrdDirectory(TrdImage image) {
         this.image = image;
+    }
+
+    private static List<Entry> files(byte[] header) {
+        List<Entry> files = new ArrayList<>();
+        for (int offset = 0; offset < DIRECTORY_BYTES && header[offset] != 0; offset += ENTRY_BYTES) {
+            if (header[offset] != DELETED_ENTRY) {
+                files.add(new Entry(header, offset));
+            }
+        }
+        return files;
+    }
+
+    private static Entry requireFile(byte[] header, String name, Character type) throws IOException {
+        List<Entry> matches = files(header).stream().filter(entry -> entry.matches(name, type))
+                .collect(Collectors.toList());
+        if (matches.size() != 1) {
+            throw new IOException(matches.isEmpty() ? "TR-DOS file not found: " + name
+                    : "More than one file has this name. Specify --type.");
+        }
+        return matches.get(0);
+    }
+
+    private static int sectorFrom(byte[] header, int sectorOffset, int trackOffset) throws IOException {
+        int sector = Byte.toUnsignedInt(header[sectorOffset]);
+        if (sector >= SECTORS_PER_TRACK) {
+            throw new IOException("Invalid sector in TR-DOS directory");
+        }
+        return Byte.toUnsignedInt(header[trackOffset]) * SECTORS_PER_TRACK + sector;
     }
 
     public String label() throws IOException {
@@ -102,41 +132,13 @@ public final class TrdDirectory {
         }
     }
 
-    private static List<Entry> files(byte[] header) {
-        List<Entry> files = new ArrayList<>();
-        for (int offset = 0; offset < DIRECTORY_BYTES && header[offset] != 0; offset += ENTRY_BYTES) {
-            if (header[offset] != DELETED_ENTRY) {
-                files.add(new Entry(header, offset));
-            }
-        }
-        return files;
-    }
-
-    private static Entry requireFile(byte[] header, String name, Character type) throws IOException {
-        List<Entry> matches = files(header).stream().filter(entry -> entry.matches(name, type))
-                .collect(Collectors.toList());
-        if (matches.size() != 1) {
-            throw new IOException(matches.isEmpty() ? "TR-DOS file not found: " + name
-                    : "More than one file has this name. Specify --type.");
-        }
-        return matches.get(0);
-    }
-
-    private static int sectorFrom(byte[] header, int sectorOffset, int trackOffset) throws IOException {
-        int sector = Byte.toUnsignedInt(header[sectorOffset]);
-        if (sector >= SECTORS_PER_TRACK) {
-            throw new IOException("Invalid sector in TR-DOS directory");
-        }
-        return Byte.toUnsignedInt(header[trackOffset]) * SECTORS_PER_TRACK + sector;
-    }
-
     public static final class Entry {
-        private final int offset;
         public final String name;
         public final char type;
         public final int start;
         public final int length;
         public final int sectors;
+        private final int offset;
 
         private Entry(byte[] header, int offset) {
             this.offset = offset;

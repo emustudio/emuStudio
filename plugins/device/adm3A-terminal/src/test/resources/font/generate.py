@@ -19,7 +19,6 @@ import shutil
 
 import fontforge
 
-
 DIRECTORY = Path(__file__).resolve().parent
 X_PITCH = 137
 Y_PITCH = 240

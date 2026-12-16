@@ -2,10 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp.gui;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.cpu.rasp.CpuImpl;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
@@ -24,6 +23,9 @@ public class RaspStatusPanel extends JPanel {
     private final JTextField txtInput = readOnlyField("N/A");
     private final JTextField txtOutput = readOnlyField("N/A");
     private final JTextField txtR0 = readOnlyField("0");
+    private final CPUContext cpuContext;
+    private CPUContext.CPUListener cpuListener;
+    private boolean listening;
 
     public RaspStatusPanel(final CpuImpl cpu, AbstractTapeContext input, AbstractTapeContext output, GUI gui, CPUContext execution) {
         this.gui = gui;
@@ -34,6 +36,13 @@ public class RaspStatusPanel extends JPanel {
         initComponents();
 
         observeCPU(new PanelUpdater());
+    }
+
+    private static JTextField readOnlyField(String text) {
+        JTextField field = new JTextField(text);
+        field.setEditable(false);
+        field.setFont(FONT_MONOSPACED);
+        return field;
     }
 
     private void initComponents() {
@@ -64,11 +73,26 @@ public class RaspStatusPanel extends JPanel {
         add(content, BorderLayout.CENTER);
     }
 
-    private static JTextField readOnlyField(String text) {
-        JTextField field = new JTextField(text);
-        field.setEditable(false);
-        field.setFont(FONT_MONOSPACED);
-        return field;
+    private void observeCPU(CPUContext.CPUListener listener) {
+        cpuListener = listener;
+        cpuContext.addCPUListener(listener);
+        listening = true;
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!listening) {
+            cpuContext.addCPUListener(cpuListener);
+            listening = true;
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        if (listening) cpuContext.removeCPUListener(cpuListener);
+        listening = false;
+        super.removeNotify();
     }
 
     private final class PanelUpdater implements CPUContext.CPUListener {
@@ -90,29 +114,5 @@ public class RaspStatusPanel extends JPanel {
             });
         }
 
-    }
-
-    private CPUContext.CPUListener cpuListener;
-    private boolean listening;
-    private final CPUContext cpuContext;
-
-    private void observeCPU(CPUContext.CPUListener listener) {
-        cpuListener = listener;
-        cpuContext.addCPUListener(listener);
-        listening = true;
-    }
-
-    @Override public void addNotify() {
-        super.addNotify();
-        if (!listening) {
-            cpuContext.addCPUListener(cpuListener);
-            listening = true;
-        }
-    }
-
-    @Override public void removeNotify() {
-        if (listening) cpuContext.removeCPUListener(cpuListener);
-        listening = false;
-        super.removeNotify();
     }
 }

@@ -7,16 +7,12 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class SpaceInvadersHardware implements DeviceContext<Integer, Integer> {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     static final int INPUT_1_PORT = 1;
     static final int INPUT_2_PORT = 2;
     static final int SHIFT_RESULT_PORT = 3;
     static final int SHIFT_DATA_PORT = 4;
     static final int SOUND_1_PORT = 3;
     static final int SOUND_2_PORT = 5;
-
     static final int COIN = 0x01;
     static final int START_2 = 0x02;
     static final int START_1 = 0x04;
@@ -25,21 +21,32 @@ final class SpaceInvadersHardware implements DeviceContext<Integer, Integer> {
     static final int LEFT = 0x20;
     static final int RIGHT = 0x40;
     static final int TILT = 0x04;
-
     private final AtomicInteger input1 = new AtomicInteger(ALWAYS_ON);
     private final AtomicInteger input2 = new AtomicInteger();
+    private final SoundOutput sound;
     private int shiftRegister;
     private int shiftAmount;
-    private final SoundOutput sound;
     private int sound1;
     private int sound2;
-
     SpaceInvadersHardware() {
         this(SoundOutput.SILENT);
     }
-
     SpaceInvadersHardware(SoundOutput sound) {
         this.sound = sound;
+    }
+
+    private static void update(AtomicInteger input, int mask, boolean pressed) {
+        input.updateAndGet(value -> pressed ? value | mask : value & ~mask);
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
     }
 
     @Override
@@ -130,10 +137,6 @@ final class SpaceInvadersHardware implements DeviceContext<Integer, Integer> {
             sound2 = 0;
             sound.stopAll();
         }
-    }
-
-    private static void update(AtomicInteger input, int mask, boolean pressed) {
-        input.updateAndGet(value -> pressed ? value | mask : value & ~mask);
     }
 
     @Override

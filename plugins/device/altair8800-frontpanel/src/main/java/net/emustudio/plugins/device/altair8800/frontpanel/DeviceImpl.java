@@ -100,9 +100,27 @@ public final class DeviceImpl extends AbstractPlugin implements Device, DeviceCo
         return addressSwitches;
     }
 
-    @Override public String getName() { return "Altair front panel sense switches"; }
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public Integer readData(int port) { return addressSwitches >>> 8; }
-    @Override public void writeData(int port, Integer value) { }
+    @Override
+    public String getName() {
+        return "Altair front panel sense switches";
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Integer readData(int port) {
+        return addressSwitches >>> 8;
+    }
+
+    @Override
+    public void writeData(int port, Integer value) {
+    }
 }

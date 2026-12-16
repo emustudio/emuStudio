@@ -7,7 +7,9 @@ import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListe
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** A registered target bound to the exact publication from its compiler context. */
+/**
+ * A registered target bound to the exact publication from its compiler context.
+ */
 public final class ProgramLoadTarget<C> {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProgramLoadTarget.class);
 

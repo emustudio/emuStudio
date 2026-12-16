@@ -9,11 +9,11 @@ import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.application.ui.Dialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -35,7 +35,8 @@ public class CompileAction extends AbstractAction {
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
     private FileType outputFileType;
-    private Runnable programLoaded = () -> {};
+    private Runnable programLoaded = () -> {
+    };
 
     public CompileAction(CompilerSession compilation, EmulationController emulation, Dialogs dialogs, Editor editor,
                          CompilerOutputPanel compilerOutput, Runnable updateTitle) {
@@ -52,6 +53,20 @@ public class CompileAction extends AbstractAction {
         putValue(MNEMONIC_KEY, KeyEvent.VK_C);
 
         setEnabled(compilation.getCompiler().isPresent());
+    }
+
+    private static String messageOf(Throwable failure) {
+        Throwable cause = causeOf(failure);
+        return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
+    }
+
+    private static Throwable causeOf(Throwable failure) {
+        return failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+    }
+
+    private static void runOnEdt(Runnable operation) {
+        if (SwingUtilities.isEventDispatchThread()) operation.run();
+        else SwingUtilities.invokeLater(operation);
     }
 
     public void setProgramLoaded(Runnable listener) {
@@ -96,19 +111,5 @@ public class CompileAction extends AbstractAction {
             compilerOutput.loadFinished(target, sourceUnavailable, causeOf(failure));
             if (failure == null && target.loadsMemory) programLoaded.run();
         }));
-    }
-
-    private static String messageOf(Throwable failure) {
-        Throwable cause = causeOf(failure);
-        return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
-    }
-
-    private static Throwable causeOf(Throwable failure) {
-        return failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
-    }
-
-    private static void runOnEdt(Runnable operation) {
-        if (SwingUtilities.isEventDispatchThread()) operation.run();
-        else SwingUtilities.invokeLater(operation);
     }
 }

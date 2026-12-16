@@ -11,8 +11,11 @@ import java.util.Objects;
 
 class TextCellRenderer extends DefaultTableCellRenderer {
 
+    private static final Icon EMPTY_MARKER = new Marker(false);
+    private static final Icon CURRENT_INSTRUCTION = new Marker(true);
+    private static final Icon COLLAPSED = new FoldMarker(false);
+    private static final Icon EXPANDED = new FoldMarker(true);
     private final DebugTableModel model;
-
     TextCellRenderer(DebugTableModel model) {
         this.model = Objects.requireNonNull(model);
         setDoubleBuffered(true);
@@ -38,33 +41,56 @@ class TextCellRenderer extends DefaultTableCellRenderer {
         return this;
     }
 
-    private static final Icon EMPTY_MARKER = new Marker(false);
-    private static final Icon CURRENT_INSTRUCTION = new Marker(true);
-    private static final Icon COLLAPSED = new FoldMarker(false);
-    private static final Icon EXPANDED = new FoldMarker(true);
-
     private static final class FoldMarker implements Icon {
         private final boolean expanded;
-        private FoldMarker(boolean expanded) { this.expanded = expanded; }
-        @Override public int getIconWidth() { return 12; }
-        @Override public int getIconHeight() { return 10; }
-        @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+
+        private FoldMarker(boolean expanded) {
+            this.expanded = expanded;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 12;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 10;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
             graphics.setColor(component.getForeground());
-            if (expanded) graphics.fillPolygon(new int[] {x + 1, x + 9, x + 5}, new int[] {y + 3, y + 3, y + 8}, 3);
-            else graphics.fillPolygon(new int[] {x + 3, x + 8, x + 3}, new int[] {y + 1, y + 5, y + 9}, 3);
+            if (expanded) graphics.fillPolygon(new int[]{x + 1, x + 9, x + 5}, new int[]{y + 3, y + 3, y + 8}, 3);
+            else graphics.fillPolygon(new int[]{x + 3, x + 8, x + 3}, new int[]{y + 1, y + 5, y + 9}, 3);
         }
     }
 
-    /** PC remains visible independently of the selected row and its keyboard focus border. */
+    /**
+     * PC remains visible independently of the selected row and its keyboard focus border.
+     */
     private static final class Marker implements Icon {
         private final boolean current;
-        private Marker(boolean current) { this.current = current; }
-        @Override public int getIconWidth() { return 12; }
-        @Override public int getIconHeight() { return 14; }
-        @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+
+        private Marker(boolean current) {
+            this.current = current;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 12;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 14;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
             if (current) {
                 graphics.setColor(component.getForeground());
-                graphics.fillPolygon(new int[] {x + 1, x + 11, x + 1}, new int[] {y + 1, y + 7, y + 13}, 3);
+                graphics.fillPolygon(new int[]{x + 1, x + 11, x + 1}, new int[]{y + 1, y + 7, y + 13}, 3);
             }
         }
     }

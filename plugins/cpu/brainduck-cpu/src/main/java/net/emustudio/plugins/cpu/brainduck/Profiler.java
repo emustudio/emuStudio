@@ -265,6 +265,7 @@ public class Profiler {
         short operation;
         // for copyloops
         List<CopyLoop> copyLoops;
+
         CachedOperation(TYPE type) {
             this.type = type;
         }

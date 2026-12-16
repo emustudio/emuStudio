@@ -2,11 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp;
 
-import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-
-
-import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.plugins.cpu.rasp.api.RaspCpuContext;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
@@ -14,13 +12,14 @@ import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import java.util.Optional;
 
 public class RaspCpuContextImpl extends AbstractCPUContext implements RaspCpuContext {
+    private volatile EmulatorEngine engine;
+    private AbstractTapeContext inputTape;
+    private AbstractTapeContext outputTape;
+
     @Override
     public String getName() {
         return "RASP CPU";
     }
-
-
-    private volatile EmulatorEngine engine;
 
     void setEngine(EmulatorEngine engine) {
         this.engine = engine;
@@ -30,9 +29,6 @@ public class RaspCpuContextImpl extends AbstractCPUContext implements RaspCpuCon
     public int getInstructionLocation() {
         return engine == null ? -1 : engine.IP.get();
     }
-
-    private AbstractTapeContext inputTape;
-    private AbstractTapeContext outputTape;
 
     public void init(long pluginID, ContextPool contextPool) throws PluginInitializationException {
         inputTape = contextPool.get(pluginID, AbstractTapeContext.class, "input");

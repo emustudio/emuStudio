@@ -21,11 +21,7 @@ import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
+import java.awt.event.*;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -187,15 +183,23 @@ public class OpenComputerDialog extends DialogBase {
 
         Icon logo = lblLogo.getIcon();
         lblLogo.setIcon(new Icon() {
-            public int getIconWidth() { return 56; }
-            public int getIconHeight() { return 56; }
+            public int getIconWidth() {
+                return 56;
+            }
+
+            public int getIconHeight() {
+                return 56;
+            }
+
             public void paintIcon(Component component, Graphics graphics, int x, int y) {
                 Graphics2D scaled = (Graphics2D) graphics.create();
                 try {
                     scaled.translate(x, y);
                     scaled.scale(56.0 / logo.getIconWidth(), 56.0 / logo.getIconHeight());
                     logo.paintIcon(component, scaled, 0, 0);
-                } finally { scaled.dispose(); }
+                } finally {
+                    scaled.dispose();
+                }
             }
         });
         JPanel headerPanel = gui.panel("insets dialog", "[]12[grow]", "[]");

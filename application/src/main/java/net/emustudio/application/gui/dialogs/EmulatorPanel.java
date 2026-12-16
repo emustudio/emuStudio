@@ -2,27 +2,24 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.actions.emulator.*;
 import net.emustudio.application.gui.debugger.DebugTableImpl;
 import net.emustudio.application.gui.debugger.DebugTableModel;
+import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.debugger.PagesPanel;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 
 import javax.swing.*;
-import java.awt.BorderLayout;
-import java.awt.Dimension;
-import java.awt.Rectangle;
+import java.awt.*;
 import java.awt.event.*;
 import java.util.Collections;
 import java.util.List;
@@ -45,11 +42,8 @@ public class EmulatorPanel extends JPanel {
     private final JSplitPane splitLeftRight;
     private final JSplitPane sidebar;
     private final JSplitPane cpuWatches;
-    private boolean dividersInitialized;
-
     private final DebugTableModel debugTableModel;
     private final JTable debugTable;
-
     private final StepBackAction stepBackAction;
     private final ResetAction resetAction;
     private final JumpToBeginningAction jumpToBeginningAction;
@@ -61,16 +55,15 @@ public class EmulatorPanel extends JPanel {
     private final JumpAction jumpAction;
     private final BreakpointAction breakpointAction;
     private final ShowMemoryAction showMemoryAction;
-
     private final ShowDeviceSettingsAction showDeviceSettingsAction;
     private final ShowDeviceGuiAction showDeviceGuiAction;
-
     private final MemoryContext<?> memoryContext;
     private final net.emustudio.application.emulation.debugger.DebuggerSession session;
     private final MemoryContext.MemoryListener memoryListener;
     private final DebuggerPanel debugger;
     private final CPU cpu;
     private final EmulationController execution;
+    private boolean dividersInitialized;
     private CPUContext.CPUListener executionListener;
     private Consumer<CPU.RunState> hostExecutionListener;
     private boolean closed;
@@ -161,7 +154,8 @@ public class EmulatorPanel extends JPanel {
         });
         debugTable.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "showSource");
         debugTable.getActionMap().put("showSource", new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
                 if (debugger != null && !debugger.isInstructionView()) {
                     return;
                 }
@@ -251,7 +245,8 @@ public class EmulatorPanel extends JPanel {
         splitLeftRight.setName("debuggerColumns");
         splitLeftRight.setDividerLocation(700);
         splitLeftRight.addComponentListener(new ComponentAdapter() {
-            @Override public void componentResized(ComponentEvent event) {
+            @Override
+            public void componentResized(ComponentEvent event) {
                 if (isShowing()) resizeComponents(getHeight());
             }
         });
@@ -286,10 +281,13 @@ public class EmulatorPanel extends JPanel {
 
         if (cpu != null && execution != null) {
             executionListener = new CPUContext.CPUListener() {
-                @Override public void runStateChanged(CPU.RunState state) {
+                @Override
+                public void runStateChanged(CPU.RunState state) {
                     runOnEdt(EmulatorPanel.this::refreshExecutionState);
                 }
-                @Override public void internalStateChanged() {
+
+                @Override
+                public void internalStateChanged() {
                     runOnEdt(() -> {
                         if (closed || execution.isStepping()) return;
                         commandBusy = false;
@@ -308,6 +306,14 @@ public class EmulatorPanel extends JPanel {
 
         // initial state
         setStateNotRunning(runState, false);
+    }
+
+    private static void runOnEdt(Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            action.run();
+        } else {
+            SwingUtilities.invokeLater(action);
+        }
     }
 
     public Optional<DebuggerPanel> getDebuggerPanel() {
@@ -487,27 +493,34 @@ public class EmulatorPanel extends JPanel {
         }
     }
 
-    private static void runOnEdt(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            action.run();
-        } else {
-            SwingUtilities.invokeLater(action);
-        }
-    }
-
     private static final class CpuStatusView extends JPanel implements Scrollable {
         private CpuStatusView(JPanel statusWindow) {
             super(new BorderLayout());
             add(statusWindow);
         }
 
-        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
-        @Override public boolean getScrollableTracksViewportWidth() { return true; }
-        @Override public boolean getScrollableTracksViewportHeight() {
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
             return getParent() instanceof JViewport && getParent().getHeight() >= getPreferredSize().height;
         }
-        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 16; }
-        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
             return Math.max(16, visible.height - 16);
         }
     }

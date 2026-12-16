@@ -4,9 +4,9 @@ package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.gui.actions.editor.CloseTabAction;
 import net.emustudio.application.settings.AppSettings;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.application.ui.Dialogs;
 
 import javax.swing.*;
 import javax.swing.event.MenuEvent;
@@ -38,7 +38,8 @@ public class TabbedEditor implements Editor {
     private int splitIndex = -1, secondaryIndex = -1;
     private InlineSearchBar searchBar;
     private boolean synchronizingPosition;
-    private Consumer<SourceCodePosition> sourcePositionChanged = position -> {};
+    private Consumer<SourceCodePosition> sourcePositionChanged = position -> {
+    };
 
     private Runnable activeEditorChanged = () -> {
     };
@@ -78,32 +79,6 @@ public class TabbedEditor implements Editor {
         if (rightSplit != null) rightSplit.update(active);
     }
 
-    private final class SplitPaneView extends JPanel {
-        final REditor editor;
-        final String side;
-        final JLabel heading = new JLabel();
-
-        SplitPaneView(REditor editor, String side) {
-            super(new BorderLayout());
-            this.editor = editor;
-            this.side = side;
-            heading.setName("splitPaneTitle");
-            heading.setOpaque(true);
-            heading.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-            add(heading, BorderLayout.NORTH);
-            add(editor.getView());
-        }
-
-        void update(REditor active) {
-            boolean selected = editor == active;
-            heading.setText(side + " — " + title(editor) + (selected ? " — Active" : ""));
-            heading.setToolTipText(editor.getCurrentFile().map(File::getAbsolutePath).orElse(UNTITLED));
-            heading.setBackground(UIManager.getColor(selected ? "Table.selectionBackground" : "Panel.background"));
-            heading.setForeground(UIManager.getColor(selected ? "Table.selectionForeground" : "Label.foreground"));
-            heading.getAccessibleContext().setAccessibleName(heading.getText());
-        }
-    }
-
     public void setSourcePositionChanged(Consumer<SourceCodePosition> listener) {
         sourcePositionChanged = Objects.requireNonNull(listener);
     }
@@ -119,11 +94,15 @@ public class TabbedEditor implements Editor {
                 String prefix = active.textPane().getText(start, offset - start);
                 return Optional.of(SourceCodePosition.of(line + 1, prefix.codePointCount(0, prefix.length()),
                         file.toPath().toAbsolutePath().normalize().toString()));
-            } catch (BadLocationException e) { return Optional.empty(); }
+            } catch (BadLocationException e) {
+                return Optional.empty();
+            }
         });
     }
 
-    /** Open buffer text, including unsaved edits and split mirrors; empty for files not open. */
+    /**
+     * Open buffer text, including unsaved edits and split mirrors; empty for files not open.
+     */
     public Optional<String> openSourceText(Path path) {
         return openSourceEditor(path).map(candidate -> candidate.textPane().getText());
     }
@@ -142,7 +121,9 @@ public class TabbedEditor implements Editor {
         return Optional.empty();
     }
 
-    /** Follow a debugger selection without stealing focus or closing a split. */
+    /**
+     * Follow a debugger selection without stealing focus or closing a split.
+     */
     public boolean synchronizePosition(SourceCodePosition position) {
         synchronizingPosition = true;
         try {
@@ -150,10 +131,16 @@ public class TabbedEditor implements Editor {
             REditor target = null;
             for (REditor candidate : editors)
                 if (candidate.getCurrentFile().map(File::toPath).map(Path::toAbsolutePath)
-                        .map(Path::normalize).filter(path::equals).isPresent()) { target = candidate; break; }
+                        .map(Path::normalize).filter(path::equals).isPresent()) {
+                    target = candidate;
+                    break;
+                }
             if (target == null) {
                 target = createEditor();
-                if (!target.openFile(path)) { target.dispose(); return false; }
+                if (!target.openFile(path)) {
+                    target.dispose();
+                    return false;
+                }
                 addEditor(target);
                 tabs.setSelectedIndex(editors.indexOf(target));
             } else if (target != activeEditor().sourceEditor()) {
@@ -357,54 +344,6 @@ public class TabbedEditor implements Editor {
         tabs.setTabComponentAt(editors.size() - 1, new TabHeader(editor));
     }
 
-    private final class TabHeader extends JPanel {
-        private final JLabel label = new JLabel();
-        private final JButton close = new JButton(new Icon() {
-            public int getIconWidth() {
-                return 10;
-            }
-
-            public int getIconHeight() {
-                return 10;
-            }
-
-            public void paintIcon(Component component, Graphics graphics, int x, int y) {
-                Graphics2D g = (Graphics2D) graphics.create();
-                try {
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g.setColor(component.getForeground());
-                    g.setStroke(new BasicStroke(1.5f));
-                    g.drawLine(x + 1, y + 1, x + 8, y + 8);
-                    g.drawLine(x + 8, y + 1, x + 1, y + 8);
-                } finally {
-                    g.dispose();
-                }
-            }
-        });
-
-        TabHeader(REditor editor) {
-            super(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            setOpaque(false);
-            label.setOpaque(false);
-            label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 5));
-            close.setFocusable(false);
-            close.setContentAreaFilled(false);
-            close.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
-            KeyStroke shortcut = CloseTabAction.SHORTCUT;
-            close.setToolTipText("Close tab (" + KeyEvent.getModifiersExText(shortcut.getModifiers())
-                    + "+" + KeyEvent.getKeyText(shortcut.getKeyCode()) + ")");
-            close.addActionListener(e -> closeEditor(editor));
-            add(label);
-            add(close);
-            updateTitle(title(editor));
-        }
-
-        void updateTitle(String title) {
-            label.setText(title);
-            close.getAccessibleContext().setAccessibleName("Close " + title);
-        }
-    }
-
     REditor activeEditor() {
         return focusedEditor != null ? focusedEditor : editors.get(Math.max(0, tabs.getSelectedIndex()));
     }
@@ -530,7 +469,6 @@ public class TabbedEditor implements Editor {
         notifyActiveEditorChanged();
     }
 
-
     private Optional<REditor> reusableUntitledEditor() {
         if (editors.size() == 1) {
             REditor editor = editors.get(0);
@@ -568,6 +506,80 @@ public class TabbedEditor implements Editor {
     private String title(REditor editor) {
         String title = editor.getCurrentFile().map(File::getName).orElse(UNTITLED);
         return editor.isDirty() ? title + "*" : title;
+    }
+
+    private final class SplitPaneView extends JPanel {
+        final REditor editor;
+        final String side;
+        final JLabel heading = new JLabel();
+
+        SplitPaneView(REditor editor, String side) {
+            super(new BorderLayout());
+            this.editor = editor;
+            this.side = side;
+            heading.setName("splitPaneTitle");
+            heading.setOpaque(true);
+            heading.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+            add(heading, BorderLayout.NORTH);
+            add(editor.getView());
+        }
+
+        void update(REditor active) {
+            boolean selected = editor == active;
+            heading.setText(side + " — " + title(editor) + (selected ? " — Active" : ""));
+            heading.setToolTipText(editor.getCurrentFile().map(File::getAbsolutePath).orElse(UNTITLED));
+            heading.setBackground(UIManager.getColor(selected ? "Table.selectionBackground" : "Panel.background"));
+            heading.setForeground(UIManager.getColor(selected ? "Table.selectionForeground" : "Label.foreground"));
+            heading.getAccessibleContext().setAccessibleName(heading.getText());
+        }
+    }
+
+    private final class TabHeader extends JPanel {
+        private final JLabel label = new JLabel();
+        private final JButton close = new JButton(new Icon() {
+            public int getIconWidth() {
+                return 10;
+            }
+
+            public int getIconHeight() {
+                return 10;
+            }
+
+            public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(component.getForeground());
+                    g.setStroke(new BasicStroke(1.5f));
+                    g.drawLine(x + 1, y + 1, x + 8, y + 8);
+                    g.drawLine(x + 8, y + 1, x + 1, y + 8);
+                } finally {
+                    g.dispose();
+                }
+            }
+        });
+
+        TabHeader(REditor editor) {
+            super(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            setOpaque(false);
+            label.setOpaque(false);
+            label.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 5));
+            close.setFocusable(false);
+            close.setContentAreaFilled(false);
+            close.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
+            KeyStroke shortcut = CloseTabAction.SHORTCUT;
+            close.setToolTipText("Close tab (" + KeyEvent.getModifiersExText(shortcut.getModifiers())
+                    + "+" + KeyEvent.getKeyText(shortcut.getKeyCode()) + ")");
+            close.addActionListener(e -> closeEditor(editor));
+            add(label);
+            add(close);
+            updateTitle(title(editor));
+        }
+
+        void updateTitle(String title) {
+            label.setText(title);
+            close.getAccessibleContext().setAccessibleName("Close " + title);
+        }
     }
 
 }

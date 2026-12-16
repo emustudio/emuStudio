@@ -133,7 +133,9 @@ public class ByteTestBuilder extends TestBuilder<Byte, ByteTestBuilder, CpuRunne
         return this;
     }
 
-    /** See {@link IntegerTestBuilder#verifyCycles(int)}. */
+    /**
+     * See {@link IntegerTestBuilder#verifyCycles(int)}.
+     */
     public ByteTestBuilder verifyCycles(int expectedCycles) {
         runner.injectFirst((tmpRunner, first) -> tmpRunner.clearCycles());
         runner.verifyAfterTest(context -> cpuVerifier.checkCycles(expectedCycles));

@@ -9,15 +9,11 @@ import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
-/** Snapshot of the installed plugin library and the artifacts referenced by a computer. */
+/**
+ * Snapshot of the installed plugin library and the artifacts referenced by a computer.
+ */
 public final class PluginCatalog {
     private final Map<Path, Entry> entries;
     private final List<Entry> library;
@@ -50,18 +46,6 @@ public final class PluginCatalog {
         return new PluginCatalog(entries, library);
     }
 
-    public List<Entry> library() {
-        return library;
-    }
-
-    public Entry entry(Path path, PLUGIN_TYPE type) {
-        Entry entry = entries.get(path.toAbsolutePath().normalize());
-        if (entry == null) {
-            return new Entry(path, type, null, "JAR was not found in the plugin library");
-        }
-        return entry.forExpectedType(path, type, "the computer config uses it as");
-    }
-
     public static String typeLabel(PLUGIN_TYPE type) {
         String name = type.name();
         return type == PLUGIN_TYPE.CPU ? name : name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
@@ -88,6 +72,18 @@ public final class PluginCatalog {
         } catch (IOException | InvalidPluginException | SecurityException invalid) {
             return new Entry(path, type, null, invalid.getMessage());
         }
+    }
+
+    public List<Entry> library() {
+        return library;
+    }
+
+    public Entry entry(Path path, PLUGIN_TYPE type) {
+        Entry entry = entries.get(path.toAbsolutePath().normalize());
+        if (entry == null) {
+            return new Entry(path, type, null, "JAR was not found in the plugin library");
+        }
+        return entry.forExpectedType(path, type, "the computer config uses it as");
     }
 
     public static final class Entry {

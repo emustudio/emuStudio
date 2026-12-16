@@ -2,10 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80.gui;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.CpuImpl;
 import net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine;
@@ -21,9 +20,6 @@ public class StatusPanel extends JPanel {
     private final CpuImpl cpu;
     private final FlagsModel flagModel1;
     private final FlagsModel flagModel2;
-
-    private volatile CPU.RunState runState = CPU.RunState.STATE_STOPPED_NORMAL;
-
     // Set 1
     private final JTextField txtA1 = regField();
     private final JTextField txtF1 = regField();
@@ -37,7 +33,6 @@ public class StatusPanel extends JPanel {
     private final JTextField txtL1 = regField();
     private final JTextField txtHL1 = regField();
     private final JTable tblFlags1 = new JTable();
-
     // Set 2
     private final JTextField txtA2 = regField();
     private final JTextField txtF2 = regField();
@@ -51,7 +46,6 @@ public class StatusPanel extends JPanel {
     private final JTextField txtL2 = regField();
     private final JTextField txtHL2 = regField();
     private final JTable tblFlags2 = new JTable();
-
     // Extra registers
     private final JTextField txtPC = regField();
     private final JTextField txtSP = regField();
@@ -59,12 +53,16 @@ public class StatusPanel extends JPanel {
     private final JTextField txtIY = regField();
     private final JTextField txtI = regField();
     private final JTextField txtR = regField();
-
     // Run control
     private final JLabel lblRunState = new JLabel("BREAKPOINT");
     private final JLabel lblFrequency = new JLabel("0.00 kHz");
     private final JSpinner spnFrequency;
+    private final Timer frequencyRefresh = new Timer(1000, event -> updateFrequency());
+    private final Context8080 cpuContext;
+    private volatile CPU.RunState runState = CPU.RunState.STATE_STOPPED_NORMAL;
     private boolean updatingFrequency;
+    private CPUContext.CPUListener cpuListener;
+    private boolean listening;
 
     public StatusPanel(CpuImpl cpu, Context8080 context, GUI gui) {
         this.gui = gui;
@@ -82,6 +80,13 @@ public class StatusPanel extends JPanel {
         tblFlags1.setModel(flagModel1);
         tblFlags2.setModel(flagModel2);
         observeCPU(new PanelUpdater());
+    }
+
+    private static JTextField regField() {
+        JTextField field = new JTextField("00");
+        field.setEditable(false);
+        field.setFont(FONT_MONOSPACED);
+        return field;
     }
 
     private String wordHex(int upper, int lower) {
@@ -246,11 +251,39 @@ public class StatusPanel extends JPanel {
         return panel;
     }
 
-    private static JTextField regField() {
-        JTextField field = new JTextField("00");
-        field.setEditable(false);
-        field.setFont(FONT_MONOSPACED);
-        return field;
+    private void updateFrequency() {
+        updatingFrequency = true;
+        try {
+            spnFrequency.setValue(cpuContext.getCPUFrequency());
+        } finally {
+            updatingFrequency = false;
+        }
+        float frequencyKhz = cpuContext.getCpuFrequencyKhz();
+        lblFrequency.setText(Float.isNaN(frequencyKhz) ? "N/A" : String.format("%.2f kHz", frequencyKhz));
+    }
+
+    private void observeCPU(CPUContext.CPUListener listener) {
+        cpuListener = listener;
+        cpuContext.addCPUListener(listener);
+        listening = true;
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        frequencyRefresh.start();
+        if (!listening) {
+            cpuContext.addCPUListener(cpuListener);
+            listening = true;
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        if (listening) cpuContext.removeCPUListener(cpuListener);
+        listening = false;
+        frequencyRefresh.stop();
+        super.removeNotify();
     }
 
     private final class PanelUpdater implements CPUContext.CPUListener {
@@ -264,44 +297,5 @@ public class StatusPanel extends JPanel {
             updateGUI();
         }
 
-    }
-
-    private final Timer frequencyRefresh = new Timer(1000, event -> updateFrequency());
-
-    private void updateFrequency() {
-        updatingFrequency = true;
-        try {
-            spnFrequency.setValue(cpuContext.getCPUFrequency());
-        } finally {
-            updatingFrequency = false;
-        }
-        float frequencyKhz = cpuContext.getCpuFrequencyKhz();
-        lblFrequency.setText(Float.isNaN(frequencyKhz) ? "N/A" : String.format("%.2f kHz", frequencyKhz));
-    }
-
-    private CPUContext.CPUListener cpuListener;
-    private boolean listening;
-    private final Context8080 cpuContext;
-
-    private void observeCPU(CPUContext.CPUListener listener) {
-        cpuListener = listener;
-        cpuContext.addCPUListener(listener);
-        listening = true;
-    }
-
-    @Override public void addNotify() {
-        super.addNotify();
-        frequencyRefresh.start();
-        if (!listening) {
-            cpuContext.addCPUListener(cpuListener);
-            listening = true;
-        }
-    }
-
-    @Override public void removeNotify() {
-        if (listening) cpuContext.removeCPUListener(cpuListener);
-        listening = false;
-        frequencyRefresh.stop();
-        super.removeNotify();
     }
 }

@@ -4,8 +4,12 @@ package net.emustudio.application.gui.debugger;
 
 import net.emustudio.application.TestCpu;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
-import net.emustudio.emulib.plugin.cpu.*;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import org.junit.After;
 import org.junit.Test;
@@ -15,21 +19,28 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 public class DebugTableModelTest {
     private final List<DebuggerSession> sessions = new ArrayList<>();
 
-    @After public void closeSessions() { sessions.forEach(session -> { session.close(); }); }
+    @After
+    public void closeSessions() {
+        sessions.forEach(session -> {
+            session.close();
+        });
+    }
 
     private DebuggerSession session(int size, int pc) throws Exception {
         CPU cpu = TestCpu.mockCpu(withSettings().extraInterfaces(Debugging.class));
         when(cpu.getAddressSpaceSize()).thenReturn(size);
         when(TestCpu.context(cpu).getInstructionLocation()).thenReturn(pc);
-        when(((Debugging) cpu).observe(any(), any(Debugging.Capture.class))).thenReturn(() -> {});
+        when(((Debugging) cpu).observe(any(), any(Debugging.Capture.class))).thenReturn(() -> {
+        });
         when(cpu.getDecoder()).thenReturn(address -> DecodedInstruction.of(address, 1, "NOP", "00"));
-        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, new MemoryAnnotations());
         sessions.add(session);
         return session;
     }
@@ -47,7 +58,8 @@ public class DebugTableModelTest {
                 OptionalInt.of(next), Optional.empty());
     }
 
-    @Test public void columnMetadataUsesCpuPresentationAndEmptyRowsStayEmpty() throws Exception {
+    @Test
+    public void columnMetadataUsesCpuPresentationAndEmptyRowsStayEmpty() throws Exception {
         DebugTableModel empty = new DebugTableModel();
         assertEquals(0, empty.getRowCount());
         assertNull(empty.getValueAt(0, 0));
@@ -72,7 +84,8 @@ public class DebugTableModelTest {
         assertEquals("label-0", model.getValueAt(2, 1));
     }
 
-    @Test public void pcStaysCenteredAtStartAndEndAndAfterResize() throws Exception {
+    @Test
+    public void pcStaysCenteredAtStartAndEndAndAfterResize() throws Exception {
         DebuggerSession session = session(8, 0);
         DebugTableModel model = model(session, 5);
         assertEquals(-1, model.getLocationAt(0));
@@ -92,7 +105,8 @@ public class DebugTableModelTest {
         assertEquals(7, model.getLocationAt(0));
     }
 
-    @Test public void sharedObservedInstructionsSurviveWritesAndShowBehindPc() throws Exception {
+    @Test
+    public void sharedObservedInstructionsSurviveWritesAndShowBehindPc() throws Exception {
         DebuggerSession session = session(256, 104);
         executed(session, 0, 3, 3);
         executed(session, 3, 2, 100);
@@ -110,7 +124,8 @@ public class DebugTableModelTest {
         assertEquals(100, model.guessPreviousInstructionLocation());
     }
 
-    @Test public void steppingRetainsObservedHistory() throws Exception {
+    @Test
+    public void steppingRetainsObservedHistory() throws Exception {
         DebuggerSession session = session(32, 0);
         DebugTableModel model = model(session, 5);
         assertEquals(0, model.getLocationAt(2));
@@ -127,7 +142,8 @@ public class DebugTableModelTest {
         assertEquals(5, model.getLocationAt(2));
     }
 
-    @Test public void historyHasNoViewportOrAnalysisSizeLimit() throws Exception {
+    @Test
+    public void historyHasNoViewportOrAnalysisSizeLimit() throws Exception {
         DebuggerSession session = session(10000, 5000);
         for (int at = 0; at < 5000; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 5);
@@ -141,7 +157,8 @@ public class DebugTableModelTest {
         assertEquals(5000, session.flow.instructionsBefore(5000, Integer.MAX_VALUE).size());
     }
 
-    @Test public void incompleteInstructionsAreNotAddedAndResetClearsSharedHistory() throws Exception {
+    @Test
+    public void incompleteInstructionsAreNotAddedAndResetClearsSharedHistory() throws Exception {
         DebuggerSession session = session(16, 4);
         executed(session, 0, 2, 2);
         session.afterStep(false, Optional.of(DecodedInstruction.of(2, 2, "FAILED", "00")),
@@ -155,7 +172,8 @@ public class DebugTableModelTest {
         assertEquals(4, model.getLocationAt(2));
     }
 
-    @Test public void browsingPagingAndResizeLeaveCpuAndMarkerIndependent() throws Exception {
+    @Test
+    public void browsingPagingAndResizeLeaveCpuAndMarkerIndependent() throws Exception {
         DebuggerSession session = session(64, 20);
         for (int at = 0; at < 20; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 5);
@@ -180,7 +198,8 @@ public class DebugTableModelTest {
         return result;
     }
 
-    @Test public void foldsObservedRepeatsAndRevealsExactNavigationTargets() throws Exception {
+    @Test
+    public void foldsObservedRepeatsAndRevealsExactNavigationTargets() throws Exception {
         DebuggerSession session = session(32, 12);
         for (int at = 0; at < 12; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 7);
@@ -203,7 +222,8 @@ public class DebugTableModelTest {
         verify(session.cpu, never()).setInstructionLocation(anyInt());
     }
 
-    @Test public void individualRunsExpandAndCollapseWhileOtherRunsStayFolded() throws Exception {
+    @Test
+    public void individualRunsExpandAndCollapseWhileOtherRunsStayFolded() throws Exception {
         DebuggerSession session = session(32, 0);
         for (int at = 0; at < 20; at++) executed(session, at, 1, at + 1);
         when(session.cpu.getDecoder()).thenReturn(at -> DecodedInstruction.of(at, 1, at == 8 ? "OTHER" : "NOP", "00"));
@@ -221,7 +241,8 @@ public class DebugTableModelTest {
         assertEquals("NOP × 11", model.getValueAt(6, 2));
     }
 
-    @Test public void foldBoundariesKeepPcBreakpointsLabelsSymbolsAndAnnotationEdgesVisible() throws Exception {
+    @Test
+    public void foldBoundariesKeepPcBreakpointsLabelsSymbolsAndAnnotationEdgesVisible() throws Exception {
         DebuggerSession session = session(40, 30);
         for (int at = 0; at < 30; at++) executed(session, at, 1, at + 1);
         session.setBreakpoint(12, true);
@@ -241,7 +262,8 @@ public class DebugTableModelTest {
         assertTrue(model.isRowAtCurrentInstruction(model.rowForAddress(30)));
     }
 
-    @Test public void foldedPagesCountDisplayedRunsAndRoundTripAcrossBothEnds() throws Exception {
+    @Test
+    public void foldedPagesCountDisplayedRunsAndRoundTripAcrossBothEnds() throws Exception {
         DebuggerSession session = session(25, 20);
         for (int at = 0; at < 20; at++) executed(session, at, 1, at + 1);
         when(session.cpu.getDecoder()).thenReturn(at -> DecodedInstruction.of(at, 1, at % 4 == 3 ? "OTHER" : "NOP", "00"));
@@ -267,7 +289,8 @@ public class DebugTableModelTest {
         assertEquals(current, locations(model));
     }
 
-    @Test public void expandingLongRunBeforePcKeepsItsStartVisibleAndPagingReversible() throws Exception {
+    @Test
+    public void expandingLongRunBeforePcKeepsItsStartVisibleAndPagingReversible() throws Exception {
         DebuggerSession session = session(128, 100);
         for (int at = 0; at < 100; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 7);
@@ -287,7 +310,8 @@ public class DebugTableModelTest {
         assertTrue(model.isRowAtCurrentInstruction(row + 1));
     }
 
-    @Test public void foldingRechecksLiveEncodingAndLengthAfterWritesAndClearsAfterReset() throws Exception {
+    @Test
+    public void foldingRechecksLiveEncodingAndLengthAfterWritesAndClearsAfterReset() throws Exception {
         DebuggerSession session = session(32, 0);
         for (int at = 0; at < 16; at++) executed(session, at, 1, at + 1);
         AtomicInteger changed = new AtomicInteger(-1);
@@ -310,7 +334,8 @@ public class DebugTableModelTest {
         assertFalse(model.isFolded(4));
     }
 
-    @Test public void unobservedInstructionsStaySeparateAndReadsReusePreparedFolds() throws Exception {
+    @Test
+    public void unobservedInstructionsStaySeparateAndReadsReusePreparedFolds() throws Exception {
         DebuggerSession session = session(32, 0);
         AtomicInteger calls = new AtomicInteger(), boundaries = new AtomicInteger();
         when(session.cpu.getDecoder()).thenReturn(at -> {
@@ -318,7 +343,10 @@ public class DebugTableModelTest {
             return DecodedInstruction.of(at, 1, "NOP", "00");
         });
         DebugTableModel model = model(session, 5);
-        model.setFoldBoundaries(() -> { boundaries.incrementAndGet(); return Set.of(); });
+        model.setFoldBoundaries(() -> {
+            boundaries.incrementAndGet();
+            return Set.of();
+        });
         model.setFoldRepeats(true);
         assertEquals(List.of(-1, -1, 0, 1, 2), locations(model));
         for (int at = 0; at < 10; at++) executed(session, at, 1, at + 1);
@@ -333,7 +361,8 @@ public class DebugTableModelTest {
         assertEquals(prepared, boundaries.get());
     }
 
-    @Test public void sourceLineMappingsDoNotPreventFoldingAndNewBranchesRefreshIt() throws Exception {
+    @Test
+    public void sourceLineMappingsDoNotPreventFoldingAndNewBranchesRefreshIt() throws Exception {
         DebuggerSession session = session(16, 0);
         for (int at = 0; at < 8; at++) {
             executed(session, at, 1, at + 1);
@@ -348,16 +377,31 @@ public class DebugTableModelTest {
         assertEquals("NOP × 3", model.getValueAt(5, 2));
     }
 
-    @Test public void foldedSummaryCannotEditAnyMemberUntilExpanded() throws Exception {
+    @Test
+    public void foldedSummaryCannotEditAnyMemberUntilExpanded() throws Exception {
         DebuggerSession session = session(16, 0);
         for (int at = 0; at < 8; at++) executed(session, at, 1, at + 1);
         AtomicInteger edited = new AtomicInteger(-1);
         DebuggerColumn<String> editable = new DebuggerColumn<>() {
-            public String getTitle() { return "Editable"; }
-            public Class<String> getClassType() { return String.class; }
-            public boolean isEditable() { return true; }
-            public String getValue(int address) { return "value-" + address; }
-            public void setValue(int address, Object value) { edited.set(address); }
+            public String getTitle() {
+                return "Editable";
+            }
+
+            public Class<String> getClassType() {
+                return String.class;
+            }
+
+            public boolean isEditable() {
+                return true;
+            }
+
+            public String getValue(int address) {
+                return "value-" + address;
+            }
+
+            public void setValue(int address, Object value) {
+                edited.set(address);
+            }
         };
         DebugTableModel model = model(session, 5);
         model.setDebuggerColumns(List.of(editable));
@@ -372,7 +416,8 @@ public class DebugTableModelTest {
         assertEquals(1, edited.get());
     }
 
-    @Test public void hiddenValuesMakePagingAndFoldingSafeWithoutDecoding() throws Exception {
+    @Test
+    public void hiddenValuesMakePagingAndFoldingSafeWithoutDecoding() throws Exception {
         DebuggerSession session = session(32, 0);
         AtomicInteger decodes = new AtomicInteger();
         when(session.cpu.getDecoder()).thenReturn(at -> {
@@ -400,7 +445,8 @@ public class DebugTableModelTest {
         assertTrue(model.isFoldRepeats());
     }
 
-    @Test public void forwardPagesReplaceBothHalvesAndPreviousReturnsTheExactPage() throws Exception {
+    @Test
+    public void forwardPagesReplaceBothHalvesAndPreviousReturnsTheExactPage() throws Exception {
         DebuggerSession session = session(64, 20);
         for (int at = 0; at < 20; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 5);
@@ -416,7 +462,8 @@ public class DebugTableModelTest {
         assertTrue(model.isRowAtCurrentInstruction(2));
     }
 
-    @Test public void unexecutedVariableLengthPagesRoundTripWithoutHistory() throws Exception {
+    @Test
+    public void unexecutedVariableLengthPagesRoundTripWithoutHistory() throws Exception {
         DebuggerSession session = session(32, 0);
         when(session.cpu.getDecoder()).thenReturn(at -> DecodedInstruction.of(at, 2, "TWO", "00 00"));
         DebugTableModel model = model(session, 5);
@@ -435,7 +482,8 @@ public class DebugTableModelTest {
         assertEquals(List.of(20, 22, 24, 26, 28), locations(model));
     }
 
-    @Test public void pagingAcrossSparseObservedInstructionsUsesTheSameOrderedStartsBothWays() throws Exception {
+    @Test
+    public void pagingAcrossSparseObservedInstructionsUsesTheSameOrderedStartsBothWays() throws Exception {
         DebuggerSession session = session(256, 104);
         executed(session, 0, 3, 3);
         executed(session, 3, 2, 100);
@@ -452,7 +500,8 @@ public class DebugTableModelTest {
         assertEquals(List.of(100, 104, 105), locations(model));
     }
 
-    @Test public void partialPagesAtBothEndsRemainReversible() throws Exception {
+    @Test
+    public void partialPagesAtBothEndsRemainReversible() throws Exception {
         DebuggerSession session = session(8, 3);
         for (int at = 0; at < 3; at++) executed(session, at, 1, at + 1);
         DebugTableModel model = model(session, 5);
@@ -474,7 +523,8 @@ public class DebugTableModelTest {
         assertEquals(List.of(-1, -1, -1, 0, 1), locations(model));
     }
 
-    @Test public void liveDecodeRemainsIndependentOfHistoricalInstructionLength() throws Exception {
+    @Test
+    public void liveDecodeRemainsIndependentOfHistoricalInstructionLength() throws Exception {
         DebuggerSession session = session(16, 0);
         executed(session, 0, 2, 2);
         DebugTableModel model = model(session, 3);
@@ -482,7 +532,8 @@ public class DebugTableModelTest {
         assertEquals(1, model.getLocationAt(2));
     }
 
-    @Test public void columnsReuseUnboundedDecodedCacheUntilMemoryChanges() throws Exception {
+    @Test
+    public void columnsReuseUnboundedDecodedCacheUntilMemoryChanges() throws Exception {
         DebuggerSession session = session(16, 0);
         AtomicInteger calls = new AtomicInteger(), length = new AtomicInteger(2);
         when(session.cpu.getDecoder()).thenReturn(at -> {
@@ -506,7 +557,8 @@ public class DebugTableModelTest {
         assertTrue(calls.get() > initial);
     }
 
-    @Test public void invalidCellsStayBrowsableAndDoNotDecodeOutsideAddressSpace() throws Exception {
+    @Test
+    public void invalidCellsStayBrowsableAndDoNotDecodeOutsideAddressSpace() throws Exception {
         DebuggerSession session = session(2, 1);
         Decoder decoder = mock(Decoder.class);
         when(decoder.decode(1)).thenThrow(mock(InvalidInstructionException.class));
@@ -517,7 +569,8 @@ public class DebugTableModelTest {
         verify(decoder, never()).decode(2);
     }
 
-    @Test public void unmappedCpuAddressesStayBrowsableAndRenderIncomplete() throws Exception {
+    @Test
+    public void unmappedCpuAddressesStayBrowsableAndRenderIncomplete() throws Exception {
         DebuggerSession session = session(0x10000, 0x7FFC);
         when(session.cpu.getDecoder()).thenReturn(address -> {
             if (address >= 0x8000) throw new IndexOutOfBoundsException("Instruction address outside memory");
@@ -540,7 +593,8 @@ public class DebugTableModelTest {
         assertEquals("[incomplete]", model.getValueAt(2, 2));
     }
 
-    @Test public void foldingLeavesPreviouslyExecutedUnmappedAddressesSeparate() throws Exception {
+    @Test
+    public void foldingLeavesPreviouslyExecutedUnmappedAddressesSeparate() throws Exception {
         DebuggerSession session = session(8, 6);
         for (int at = 0; at < 6; at++) executed(session, at, 1, at + 1);
         when(session.cpu.getDecoder()).thenReturn(address -> {
@@ -557,15 +611,30 @@ public class DebugTableModelTest {
         assertEquals("[incomplete]", model.getValueAt(2, 2));
     }
 
-    @Test public void editableColumnsUseResolvedAddressAndIgnoreWrongTypes() throws Exception {
+    @Test
+    public void editableColumnsUseResolvedAddressAndIgnoreWrongTypes() throws Exception {
         DebuggerSession session = session(8, 2);
         AtomicInteger edited = new AtomicInteger(-1);
         DebuggerColumn<String> column = new DebuggerColumn<>() {
-            public String getTitle() { return "Editable"; }
-            public Class<String> getClassType() { return String.class; }
-            public boolean isEditable() { return true; }
-            public String getValue(int address) { return Integer.toString(address); }
-            public void setValue(int address, Object value) { edited.set(address); }
+            public String getTitle() {
+                return "Editable";
+            }
+
+            public Class<String> getClassType() {
+                return String.class;
+            }
+
+            public boolean isEditable() {
+                return true;
+            }
+
+            public String getValue(int address) {
+                return Integer.toString(address);
+            }
+
+            public void setValue(int address, Object value) {
+                edited.set(address);
+            }
         };
         DebugTableModel model = model(session, 3);
         model.setDebuggerColumns(List.of(column));

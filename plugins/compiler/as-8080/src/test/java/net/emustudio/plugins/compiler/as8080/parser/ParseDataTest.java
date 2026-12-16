@@ -15,7 +15,6 @@ import net.emustudio.plugins.compiler.as8080.ast.instr.InstrNoArgs;
 import org.junit.Test;
 
 import static net.emustudio.plugins.compiler.as8080.As8080Parser.OPCODE_STC;
-import static net.emustudio.plugins.compiler.as8080.As8080Parser.OP_SUBTRACT;
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.as8080.Utils.parseProgram;
 

@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.loaders;
 
+import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.io.FileLoader;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -13,9 +13,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 
-/** Bank selection, byte placement and strict Spectrum CODE policy; emuLib decodes files. */
+/**
+ * Bank selection, byte placement and strict Spectrum CODE policy; emuLib decodes files.
+ */
 public final class MemoryImageLoader {
-    private MemoryImageLoader() { }
+    private MemoryImageLoader() {
+    }
 
     public static FileLoader.Format formatOf(Path path) {
         return FileLoader.Format.fromPath(path).orElse(FileLoader.Format.BIN);
@@ -113,6 +116,8 @@ public final class MemoryImageLoader {
             this.address = address;
         }
 
-        public static MemoryBank of(int bank, int address) { return new MemoryBank(bank, address); }
+        public static MemoryBank of(int bank, int address) {
+            return new MemoryBank(bank, address);
+        }
     }
 }

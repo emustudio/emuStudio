@@ -6,17 +6,12 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.plugin.cpu.AbstractCPU;
-import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
+import net.emustudio.emulib.plugin.cpu.*;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import org.junit.Test;
 
-import javax.swing.JPanel;
+import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +26,41 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class EmulationControllerTest {
+
+    private static CompiledProgram<?> compiledProgramAt(int address) {
+        return new CompiledProgram<>(new ByteCode(address, new byte[]{0x76}), OptionalInt.of(address),
+                List.of(), Map.of(), List.of());
+    }
+
+    static EmulationController controller(CPU cpu) {
+        return new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null);
+    }
+
+    static CPUContext.CPUListener listener(java.util.function.Consumer<CPU.RunState> changed) {
+        return new CPUContext.CPUListener() {
+            @Override
+            public void runStateChanged(CPU.RunState state) {
+                changed.accept(state);
+            }
+
+            @Override
+            public void internalStateChanged() {
+            }
+        };
+    }
+
+    static <T> T await(CompletableFuture<T> future) throws Exception {
+        return future.get(2, TimeUnit.SECONDS);
+    }
+
+    static void assertPending(CompletableFuture<?> future) {
+        assertThrows(TimeoutException.class, () -> future.get(100, TimeUnit.MILLISECONDS));
+        assertFalse(future.isDone());
+    }
+
+    static void assertRejected(CompletableFuture<?> future) throws Exception {
+        assertTrue(assertThrows(ExecutionException.class, () -> await(future)).getCause() instanceof IllegalStateException);
+    }
 
     @Test(timeout = 5000)
     public void executionListenersObservePublishedStateWithoutADebuggerAndCanUnsubscribe() throws Exception {
@@ -117,9 +147,18 @@ public class EmulationControllerTest {
             order.add("exit");
             return result;
         });
-        doAnswer(call -> { order.add("memory"); return null; }).when(memory).reset();
-        doAnswer(call -> { order.add("device"); return null; }).when(device).reset();
-        doAnswer(call -> { order.add("cpu"); return null; }).when(cpu).reset(123);
+        doAnswer(call -> {
+            order.add("memory");
+            return null;
+        }).when(memory).reset();
+        doAnswer(call -> {
+            order.add("device");
+            return null;
+        }).when(device).reset();
+        doAnswer(call -> {
+            order.add("cpu");
+            return null;
+        }).when(cpu).reset(123);
         EmulationController controller = new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), memory, List.of(device), null);
 
         try {
@@ -421,7 +460,9 @@ public class EmulationControllerTest {
         when(cpu.step()).thenReturn(STATE_STOPPED_BREAK);
 
         try (EmulationController controller = controller(cpu)) {
-            controller.cpuContext().addCPUListener(listener(state -> { throw new IllegalStateException("observer failed"); }));
+            controller.cpuContext().addCPUListener(listener(state -> {
+                throw new IllegalStateException("observer failed");
+            }));
 
             assertEquals(STATE_STOPPED_BREAK, await(controller.step()));
             assertEquals(STATE_STOPPED_BREAK, await(controller.reset()));
@@ -435,7 +476,9 @@ public class EmulationControllerTest {
         AtomicBoolean edited = new AtomicBoolean();
 
         try (EmulationController controller = controller(cpu)) {
-            CompletableFuture<Void> rejected = controller.runWhilePaused(() -> { throw failure; });
+            CompletableFuture<Void> rejected = controller.runWhilePaused(() -> {
+                throw failure;
+            });
 
             assertSame(failure, assertThrows(ExecutionException.class, () -> await(rejected)).getCause());
             assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
@@ -514,7 +557,8 @@ public class EmulationControllerTest {
 
         try (EmulationController controller = new EmulationController(
                 cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
-            CompletableFuture<Void> firstLoad = controller.loadProgram(firstProgram, () -> {}, null);
+            CompletableFuture<Void> firstLoad = controller.loadProgram(firstProgram, () -> {
+            }, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
                 CompletableFuture<Void> queued = controller.loadProgram(retryProgram, loadProgram, null);
@@ -536,44 +580,18 @@ public class EmulationControllerTest {
         }
     }
 
-    private static CompiledProgram<?> compiledProgramAt(int address) {
-        return new CompiledProgram<>(new ByteCode(address, new byte[] {0x76}), OptionalInt.of(address),
-                List.of(), Map.of(), List.of());
-    }
-
-    static EmulationController controller(CPU cpu) {
-        return new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null);
-    }
-
-    static CPUContext.CPUListener listener(java.util.function.Consumer<CPU.RunState> changed) {
-        return new CPUContext.CPUListener() {
-            @Override public void runStateChanged(CPU.RunState state) { changed.accept(state); }
-            @Override public void internalStateChanged() { }
-        };
-    }
-
-    static <T> T await(CompletableFuture<T> future) throws Exception {
-        return future.get(2, TimeUnit.SECONDS);
-    }
-
-    static void assertPending(CompletableFuture<?> future) {
-        assertThrows(TimeoutException.class, () -> future.get(100, TimeUnit.MILLISECONDS));
-        assertFalse(future.isDone());
-    }
-
-    static void assertRejected(CompletableFuture<?> future) throws Exception {
-        assertTrue(assertThrows(ExecutionException.class, () -> await(future)).getCause() instanceof IllegalStateException);
-    }
-
     private static final class FailingStepCpu extends AbstractCPU {
         private final Exception failure;
         private final AbstractCPUContext context = new AbstractCPUContext() {
-        @Override
-        public String getName() {
-            return "Test CPU";
-        }
+            @Override
+            public String getName() {
+                return "Test CPU";
+            }
 
-            @Override public boolean isPassedCyclesSupported() { return false; }
+            @Override
+            public boolean isPassedCyclesSupported() {
+                return false;
+            }
         };
 
         FailingStepCpu(Exception failure) {
@@ -581,15 +599,48 @@ public class EmulationControllerTest {
             this.failure = failure;
         }
 
-        @Override protected AbstractCPUContext cpuContext() { return context; }
-        @Override protected RunState stepInternal() throws Exception { throw failure; }
-        @Override protected RunState executeInternal() { throw new UnsupportedOperationException(); }
-        @Override protected void resetInternal(int location) {}
-        @Override protected boolean setInstructionLocationInternal(int location) { return false; }
-        @Override protected void destroyInternal() {}
-        @Override public JPanel getStatusPanel() { return null; }
-        @Override public int getAddressSpaceSize() { return 1; }
-        @Override public Decoder getDecoder() { return null; }
+        @Override
+        protected AbstractCPUContext cpuContext() {
+            return context;
+        }
+
+        @Override
+        protected RunState stepInternal() throws Exception {
+            throw failure;
+        }
+
+        @Override
+        protected RunState executeInternal() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        protected void resetInternal(int location) {
+        }
+
+        @Override
+        protected boolean setInstructionLocationInternal(int location) {
+            return false;
+        }
+
+        @Override
+        protected void destroyInternal() {
+        }
+
+        @Override
+        public JPanel getStatusPanel() {
+            return null;
+        }
+
+        @Override
+        public int getAddressSpaceSize() {
+            return 1;
+        }
+
+        @Override
+        public Decoder getDecoder() {
+            return null;
+        }
     }
 
     static final class RunGate {
@@ -599,7 +650,9 @@ public class EmulationControllerTest {
         final AtomicBoolean exited = new AtomicBoolean();
         private final CPU.RunState result;
 
-        RunGate(CPU.RunState result) { this.result = result; }
+        RunGate(CPU.RunState result) {
+            this.result = result;
+        }
 
         CPU.RunState run() {
             entered.countDown();
@@ -608,11 +661,18 @@ public class EmulationControllerTest {
                     release.await();
                     exited.set(true);
                     return result;
-                } catch (InterruptedException ignored) { interrupted.countDown(); }
+                } catch (InterruptedException ignored) {
+                    interrupted.countDown();
+                }
             }
         }
 
-        void awaitEntered() throws InterruptedException { assertTrue(entered.await(2, TimeUnit.SECONDS)); }
-        void awaitInterrupted() throws InterruptedException { assertTrue(interrupted.await(2, TimeUnit.SECONDS)); }
+        void awaitEntered() throws InterruptedException {
+            assertTrue(entered.await(2, TimeUnit.SECONDS));
+        }
+
+        void awaitInterrupted() throws InterruptedException {
+            assertTrue(interrupted.await(2, TimeUnit.SECONDS));
+        }
     }
 }

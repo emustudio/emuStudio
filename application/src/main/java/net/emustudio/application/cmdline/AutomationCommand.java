@@ -8,11 +8,11 @@ import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.dialogs.AutoDialog;
-import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.framework.DialogsNoGui;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.SwingEdt;
-import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -28,7 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
-import javax.swing.JOptionPane;
+import javax.swing.*;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,6 +66,56 @@ public class AutomationCommand implements Callable<Integer> {
     @CommandLine.Option(names = "--set", paramLabel = "TARGET.KEY=VALUE",
             description = "override a plugin setting for this run (repeatable, VALUE is a TOML literal)")
     private List<String> overrides = List.of();
+
+    private static PluginConfig findPlugin(ComputerConfig config, String target) {
+        Optional<PluginConfig> matched;
+        switch (target) {
+            case "compiler":
+                matched = config.getCompiler();
+                break;
+            case "cpu":
+                matched = config.getCPU();
+                break;
+            case "memory":
+                matched = config.getMemory();
+                break;
+            default:
+                matched = Optional.empty();
+                if (target.startsWith("device:")) {
+                    String selector = target.substring("device:".length());
+                    List<PluginConfig> devices = config.getDevices();
+                    if (selector.matches("[0-9]+")) {
+                        int index = Integer.parseInt(selector);
+                        if (index < devices.size()) return devices.get(index);
+                    } else {
+                        List<PluginConfig> matches = devices.stream()
+                                .filter(device -> selector.equals(device.getPluginName()) || selector.equals(device.getPluginId()))
+                                .collect(Collectors.toList());
+                        if (matches.size() == 1) return matches.get(0);
+                        if (matches.size() > 1) throw new IllegalArgumentException("Ambiguous --set target " + target);
+                    }
+                }
+        }
+        return matched.orElseThrow(() -> new IllegalArgumentException("Unknown --set target " + target));
+    }
+
+    private static void runHeadless(Automation automation) {
+        Runtime runtime = Runtime.getRuntime();
+        Thread shutdown = new Thread(() -> {
+            automation.cancel();
+            automation.result();
+        }, "automation-shutdown");
+        runtime.addShutdownHook(shutdown);
+        try {
+            automation.run();
+        } finally {
+            try {
+                runtime.removeShutdownHook(shutdown);
+            } catch (IllegalStateException shuttingDown) {
+                LOGGER.debug("Automation shutdown hook remains active during JVM shutdown");
+            }
+        }
+    }
 
     boolean opensGui() {
         return gui;
@@ -196,7 +246,8 @@ public class AutomationCommand implements Callable<Integer> {
                     try {
                         var literal = new TomlParser().parse("value = " + override.substring(equals + 1));
                         if (literal.size() != 1 || !literal.contains("value")) throw new IllegalArgumentException();
-                        new PluginSettingsImpl(plugin.getPluginSettings(), appSettings, () -> {})
+                        new PluginSettingsImpl(plugin.getPluginSettings(), appSettings, () -> {
+                        })
                                 .set(key, literal.get("value"));
                         run.recordOverriddenSetting(plugin, key);
                     } catch (RuntimeException e) {
@@ -207,50 +258,6 @@ public class AutomationCommand implements Callable<Integer> {
             } catch (RuntimeException e) {
                 run.close();
                 throw e;
-            }
-        }
-    }
-
-    private static PluginConfig findPlugin(ComputerConfig config, String target) {
-        Optional<PluginConfig> matched;
-        switch (target) {
-            case "compiler": matched = config.getCompiler(); break;
-            case "cpu": matched = config.getCPU(); break;
-            case "memory": matched = config.getMemory(); break;
-            default:
-                matched = Optional.empty();
-                if (target.startsWith("device:")) {
-                    String selector = target.substring("device:".length());
-                    List<PluginConfig> devices = config.getDevices();
-                    if (selector.matches("[0-9]+")) {
-                        int index = Integer.parseInt(selector);
-                        if (index < devices.size()) return devices.get(index);
-                    } else {
-                        List<PluginConfig> matches = devices.stream()
-                                .filter(device -> selector.equals(device.getPluginName()) || selector.equals(device.getPluginId()))
-                                .collect(Collectors.toList());
-                        if (matches.size() == 1) return matches.get(0);
-                        if (matches.size() > 1) throw new IllegalArgumentException("Ambiguous --set target " + target);
-                    }
-                }
-        }
-        return matched.orElseThrow(() -> new IllegalArgumentException("Unknown --set target " + target));
-    }
-
-    private static void runHeadless(Automation automation) {
-        Runtime runtime = Runtime.getRuntime();
-        Thread shutdown = new Thread(() -> {
-            automation.cancel();
-            automation.result();
-        }, "automation-shutdown");
-        runtime.addShutdownHook(shutdown);
-        try {
-            automation.run();
-        } finally {
-            try {
-                runtime.removeShutdownHook(shutdown);
-            } catch (IllegalStateException shuttingDown) {
-                LOGGER.debug("Automation shutdown hook remains active during JVM shutdown");
             }
         }
     }
