@@ -56,6 +56,32 @@ final class CpmFileBrowser {
         updateActions();
     }
 
+    private static String directoryStatus(HdskCpmFiles.Image selected, boolean empty) {
+        String text = empty ? "No files on " + selected.path.getFileName() : selected.path.getFileName().toString();
+        return selected.readOnly ? text + " (read-only)" : text;
+    }
+
+    private static Action action(String name, String icon, Runnable run) {
+        AbstractAction action = new AbstractAction(name, GUI.loadIcon(ICONS + icon, CpmFileBrowser.class)) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                run.run();
+            }
+        };
+        action.putValue(Action.SHORT_DESCRIPTION, name);
+        return action;
+    }
+
+    private static <T> CompletableFuture<T> background(IOOperation<T> operation) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return operation.run();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+    }
+
     JPanel panel() {
         return panel;
     }
@@ -95,11 +121,6 @@ final class CpmFileBrowser {
             }
             updateActions();
         }));
-    }
-
-    private static String directoryStatus(HdskCpmFiles.Image selected, boolean empty) {
-        String text = empty ? "No files on " + selected.path.getFileName() : selected.path.getFileName().toString();
-        return selected.readOnly ? text + " (read-only)" : text;
     }
 
     private void updateActions() {
@@ -156,26 +177,6 @@ final class CpmFileBrowser {
             }
             updateActions();
         }));
-    }
-
-    private static Action action(String name, String icon, Runnable run) {
-        AbstractAction action = new AbstractAction(name, GUI.loadIcon(ICONS + icon, CpmFileBrowser.class)) {
-            @Override public void actionPerformed(ActionEvent event) {
-                run.run();
-            }
-        };
-        action.putValue(Action.SHORT_DESCRIPTION, name);
-        return action;
-    }
-
-    private static <T> CompletableFuture<T> background(IOOperation<T> operation) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return operation.run();
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        });
     }
 
     private interface IOOperation<T> {

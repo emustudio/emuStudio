@@ -3,8 +3,8 @@
 package net.emustudio.plugins.device.mits88dcdd.drive;
 
 import net.emustudio.emulib.Numbers;
-import javax.annotation.concurrent.Immutable;
 
+import javax.annotation.concurrent.Immutable;
 import java.nio.file.Path;
 
 @Immutable

@@ -23,8 +23,6 @@ public class DiskGui extends DialogBase {
     private final JLabel lblTrack = createMonospacedLabel("0");
     private final JLabel lblPort1Status = createMonospacedLabel(DriveParameters.port1StatusString(Drive.DEAD_DRIVE));
     private final JLabel lblPort2Status = createMonospacedLabel(DriveParameters.port2StatusString(Drive.SECTOR0));
-    private JTextArea txtMountedImage;
-
     private final DriveButton[] driveButtons = new DriveButton[]{
             new DriveButton("A", () -> updateDriveInfo(0)),
             new DriveButton("B", () -> updateDriveInfo(1)),
@@ -43,6 +41,7 @@ public class DiskGui extends DialogBase {
             new DriveButton("O", () -> updateDriveInfo(14)),
             new DriveButton("P", () -> updateDriveInfo(15)),
     };
+    private JTextArea txtMountedImage;
 
     public DiskGui(JFrame parent, DriveCollection drives, GUI gui) {
         super(parent, DIALOG_TITLE, false);

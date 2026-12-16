@@ -3,20 +3,16 @@
 package net.emustudio.plugins.device.mits88hdsk;
 
 import net.emustudio.emulib.application.MachineControl;
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Pattern;
@@ -36,6 +32,20 @@ final class HdskCpmFiles {
         this.simh = simh;
         this.mits = mits;
         this.machine = machine;
+    }
+
+    private static String checkedName(String name) throws IOException {
+        String upper = name.toUpperCase(Locale.ROOT);
+        if (!upper.equalsIgnoreCase(name) || !CPM_NAME.matcher(upper).matches()) {
+            throw new IOException("Use a CP/M 8.3 file name: " + name);
+        }
+        return upper;
+    }
+
+    static String errorMessage(Throwable failure) {
+        while ((failure instanceof CompletionException || failure instanceof UncheckedIOException)
+                && failure.getCause() != null) failure = failure.getCause();
+        return Objects.toString(failure.getMessage(), failure.getClass().getSimpleName());
     }
 
     CpmFormat format() {
@@ -93,7 +103,8 @@ final class HdskCpmFiles {
             Path folder = file.entry.user == 0 ? directory : directory.resolve("user-" + file.entry.user);
             if (!folder.equals(directory)) {
                 Files.createDirectories(folder);
-                if (Files.isSymbolicLink(folder)) throw new IOException("Download folder is a symbolic link: " + folder);
+                if (Files.isSymbolicLink(folder))
+                    throw new IOException("Download folder is a symbolic link: " + folder);
             }
             Path destination = folder.resolve(checkedName(file.entry.name));
             if (Files.exists(destination)) throw new IOException("Host file already exists: " + destination);
@@ -129,20 +140,6 @@ final class HdskCpmFiles {
 
     private <T> T access(Image image, boolean write, Operation<T> operation) throws IOException {
         return mits != null ? mits.accessCpmImage(image, write, operation) : simh.accessCpmImage(image, write, operation);
-    }
-
-    private static String checkedName(String name) throws IOException {
-        String upper = name.toUpperCase(Locale.ROOT);
-        if (!upper.equalsIgnoreCase(name) || !CPM_NAME.matcher(upper).matches()) {
-            throw new IOException("Use a CP/M 8.3 file name: " + name);
-        }
-        return upper;
-    }
-
-    static String errorMessage(Throwable failure) {
-        while ((failure instanceof CompletionException || failure instanceof UncheckedIOException)
-                && failure.getCause() != null) failure = failure.getCause();
-        return Objects.toString(failure.getMessage(), failure.getClass().getSimpleName());
     }
 
     interface Operation<T> {
@@ -190,17 +187,20 @@ final class HdskCpmFiles {
             this.name = name;
         }
 
-        @Override public boolean equals(Object other) {
+        @Override
+        public boolean equals(Object other) {
             if (!(other instanceof Entry)) return false;
             Entry entry = (Entry) other;
             return user == entry.user && name.equals(entry.name);
         }
 
-        @Override public int hashCode() {
+        @Override
+        public int hashCode() {
             return Objects.hash(user, name);
         }
 
-        @Override public String toString() {
+        @Override
+        public String toString() {
             return "User " + user + "   " + name;
         }
     }

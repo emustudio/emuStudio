@@ -8,23 +8,22 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.AWTEvent;
-import java.awt.Toolkit;
+import java.awt.*;
 import java.awt.event.AWTEventListener;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -33,18 +32,20 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class CompilerSaveContextTest extends AbstractSwingTest {
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
+
+    private static CompiledProgram<ByteCode> build(ByteCode code, int entryPoint) {
+        return new CompiledProgram<>(code, OptionalInt.of(entryPoint), List.of(), Map.of(),
+                List.of());
+    }
 
     @Test
     public void comPayloadUsesImmutableBuildBytesAfterExportDisappears() throws IOException {
@@ -119,10 +120,5 @@ public class CompilerSaveContextTest extends AbstractSwingTest {
             target.close();
             drives.destroy();
         }
-    }
-
-    private static CompiledProgram<ByteCode> build(ByteCode code, int entryPoint) {
-        return new CompiledProgram<>(code, OptionalInt.of(entryPoint), List.of(), Map.of(),
-                List.of());
     }
 }

@@ -6,7 +6,7 @@ title = "Altair HDSK"
 description = "Operates Altair disk images over CPU port FDh in SIMH mode or through the 88-4PIO board in MITS mode."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-hdsk"
 category = "controller"
-tags = ["storage","block","s-100"]
+tags = ["storage", "block", "s-100"]
 provides = []
 
 [[contextNotes]]
@@ -28,4 +28,4 @@ mode = "SIMH"
 purpose = "Transfers disk sectors to and from byte memory."
 
 [settings]
-controllerType = { label = "Controller", type = "string", default = "SIMH", choices = ["SIMH","MITS"] }
+controllerType = { label = "Controller", type = "string", default = "SIMH", choices = ["SIMH", "MITS"] }

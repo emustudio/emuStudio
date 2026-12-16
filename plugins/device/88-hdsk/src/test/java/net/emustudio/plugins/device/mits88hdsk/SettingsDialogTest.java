@@ -2,17 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.PioBoard;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
-import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.easymock.Capture;
 import org.junit.After;
 import org.junit.Before;
@@ -24,13 +24,10 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.nio.file.Path;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.nio.file.Path;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.easymock.EasyMock.*;
@@ -38,7 +35,8 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
 public class SettingsDialogTest {
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
     private final Map<String, Object> values = new HashMap<>();
     private final PluginSettings settings = createMock(PluginSettings.class);
     private final Dialogs dialogs = createMock(Dialogs.class);
@@ -50,7 +48,21 @@ public class SettingsDialogTest {
     private HdskController liveSimh;
     private MhdskController liveMits;
 
-    @Before public void setUp() {
+    private static <T> List<T> components(Container container, Class<T> type) {
+        List<T> result = new ArrayList<>();
+        for (Component component : container.getComponents()) {
+            if (type.isInstance(component)) {
+                result.add(type.cast(component));
+            }
+            if (component instanceof Container) {
+                result.addAll(components((Container) component, type));
+            }
+        }
+        return result;
+    }
+
+    @Before
+    public void setUp() {
         assumeFalse(GraphicsEnvironment.isHeadless());
         expect(settings.getString(anyString())).andAnswer(() ->
                 Optional.ofNullable((String) values.get(getCurrentArgument(0)))).anyTimes();
@@ -71,16 +83,26 @@ public class SettingsDialogTest {
     }
 
     private Object put() {
-        if (persistenceFailure != null) { throw persistenceFailure; }
+        if (persistenceFailure != null) {
+            throw persistenceFailure;
+        }
         Object value = getCurrentArgument(1);
-        if (value == null) { values.remove(getCurrentArgument(0)); }
-        else { values.put(getCurrentArgument(0), value); }
+        if (value == null) {
+            values.remove(getCurrentArgument(0));
+        } else {
+            values.put(getCurrentArgument(0), value);
+        }
         return null;
     }
 
-    @After public void tearDown() throws Exception {
-        if (dialog != null) { SwingUtilities.invokeAndWait(dialog::dispose); }
-        if (device != null) { device.destroy(); }
+    @After
+    public void tearDown() throws Exception {
+        if (dialog != null) {
+            SwingUtilities.invokeAndWait(dialog::dispose);
+        }
+        if (device != null) {
+            device.destroy();
+        }
     }
 
     private void createDialog(boolean mits) {
@@ -113,10 +135,15 @@ public class SettingsDialogTest {
             replay(pool, api);
             device = new DeviceImpl(0, api, settings);
             device.initialize();
-            if (mits) { liveMits = (MhdskController) physical.getValue(); }
-            else { liveSimh = (HdskController) synthetic.getValue(); }
+            if (mits) {
+                liveMits = (MhdskController) physical.getValue();
+            } else {
+                liveSimh = (HdskController) synthetic.getValue();
+            }
             reopenLiveDialog(mits);
-        } catch (Exception e) { throw new AssertionError(e); }
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
     }
 
     private void reopenLiveDialog(boolean mits) {
@@ -126,7 +153,8 @@ public class SettingsDialogTest {
         });
     }
 
-    @Test public void savePreservesEditsAcrossAllSixteenDrives() throws Exception {
+    @Test
+    public void savePreservesEditsAcrossAllSixteenDrives() throws Exception {
         Path path = temporary.newFile("simh.dsk").toPath();
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -148,7 +176,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void mitsHasEightPlattersWithFixedGeometryAndWriteProtection() throws Exception {
+    @Test
+    public void mitsHasEightPlattersWithFixedGeometryAndWriteProtection() throws Exception {
         Path path = temporary.getRoot().toPath().resolve("mits.dsk");
         MhdskController.createImage(path);
         values.put("controllerType", "MITS");
@@ -177,7 +206,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void escapeDiscardsUnmountAndDoesNotTouchLiveMedia() throws Exception {
+    @Test
+    public void escapeDiscardsUnmountAndDoesNotTouchLiveMedia() throws Exception {
         Path path = temporary.getRoot().toPath().resolve("live.dsk");
         MhdskController.createImage(path);
         values.put("controllerType", "MITS");
@@ -208,7 +238,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void invalidUnselectedDriveIsShownAndNothingIsPersisted() throws Exception {
+    @Test
+    public void invalidUnselectedDriveIsShownAndNothingIsPersisted() throws Exception {
         dialogs.showError(contains("Sector size must be one of"), eq("Save settings"));
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -227,7 +258,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void typedGeometryEnforcesTheSimhLimits() throws Exception {
+    @Test
+    public void typedGeometryEnforcesTheSimhLimits() throws Exception {
         dialogs.showError(contains("Sectors per track"), eq("Save settings"));
         expectLastCall().times(2);
         replay(dialogs);
@@ -254,7 +286,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void truncatedMitsImageIsRejectedBeforeSaving() throws Exception {
+    @Test
+    public void truncatedMitsImageIsRejectedBeforeSaving() throws Exception {
         Path path = temporary.newFile("short.dsk").toPath();
         values.put("controllerType", "MITS");
         dialogs.showError(contains("MHDSK platter must contain exactly"), eq("Save settings"));
@@ -270,7 +303,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void browseUpdatesImageAndCancelKeepsDraft() throws Exception {
+    @Test
+    public void browseUpdatesImageAndCancelKeepsDraft() throws Exception {
         Path path = temporary.newFile("selected.dsk").toPath();
         expect(dialogs.chooseFile(eq("Open disk image"), eq("Open"), anyObject(Path.class), eq(false),
                 anyObject())).andReturn(Optional.of(path));
@@ -288,7 +322,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void switchingControllerPreservesGeometryAndExplainsReopening() throws Exception {
+    @Test
+    public void switchingControllerPreservesGeometryAndExplainsReopening() throws Exception {
         dialogs.showInfo(contains("Reopen the computer"), eq("88-HDSK Settings"));
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -306,7 +341,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void persistenceFailureKeepsDialogOpenWithoutApplying() throws Exception {
+    @Test
+    public void persistenceFailureKeepsDialogOpenWithoutApplying() throws Exception {
         persistenceFailure = new CannotUpdateSettingException("Read-only settings");
         dialogs.showError(contains("Read-only settings"), eq("Save settings"));
         replay(dialogs);
@@ -319,7 +355,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void settingsMountAndUnmountTheSelectedSimhDriveOnSave() throws Exception {
+    @Test
+    public void settingsMountAndUnmountTheSelectedSimhDriveOnSave() throws Exception {
         Path path = temporary.newFile("simh-mounted.dsk").toPath();
         replay(dialogs);
         SwingUtilities.invokeAndWait(() -> {
@@ -344,7 +381,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void settingsCreateMitsImageAndMountItOnSaveWithWriteProtection() throws Exception {
+    @Test
+    public void settingsCreateMitsImageAndMountItOnSaveWithWriteProtection() throws Exception {
         Path path = temporary.getRoot().toPath().resolve("created-mits.dsk");
         expect(dialogs.chooseFile(eq("Create disk image"), eq("Create"), anyObject(Path.class), eq(true),
                 anyObject())).andReturn(Optional.of(path));
@@ -370,7 +408,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void settingsCreateSimhImageWithoutMountingBeforeSave() throws Exception {
+    @Test
+    public void settingsCreateSimhImageWithoutMountingBeforeSave() throws Exception {
         Path path = temporary.getRoot().toPath().resolve("created-simh.dsk");
         expect(dialogs.chooseFile(eq("Create disk image"), eq("Create"), anyObject(Path.class), eq(true),
                 anyObject())).andReturn(Optional.of(path));
@@ -388,7 +427,8 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    @Test public void settingsCreateNeverOverwritesExistingMedia() throws Exception {
+    @Test
+    public void settingsCreateNeverOverwritesExistingMedia() throws Exception {
         Path path = temporary.newFile("existing.dsk").toPath();
         byte[] bytes = {5, 6, 7};
         Files.write(path, bytes);
@@ -407,20 +447,23 @@ public class SettingsDialogTest {
         verify(dialogs);
     }
 
-    private JTextField image() { return components(dialog, JTextField.class).get(0); }
-    private JTextField sectors() { return components(dialog, JTextField.class).get(1); }
-    private JTextField sectorSize() { return components(dialog, JTextField.class).get(2); }
-    private JComboBox<?> mode() { return components(dialog, JComboBox.class).get(0); }
-    private AbstractButton button(String text) {
-        return components(dialog, AbstractButton.class).stream().filter(b -> text.equals(b.getText())).findFirst().orElseThrow();
+    private JTextField image() {
+        return components(dialog, JTextField.class).get(0);
     }
 
-    private static <T> List<T> components(Container container, Class<T> type) {
-        List<T> result = new ArrayList<>();
-        for (Component component : container.getComponents()) {
-            if (type.isInstance(component)) { result.add(type.cast(component)); }
-            if (component instanceof Container) { result.addAll(components((Container) component, type)); }
-        }
-        return result;
+    private JTextField sectors() {
+        return components(dialog, JTextField.class).get(1);
+    }
+
+    private JTextField sectorSize() {
+        return components(dialog, JTextField.class).get(2);
+    }
+
+    private JComboBox<?> mode() {
+        return components(dialog, JComboBox.class).get(0);
+    }
+
+    private AbstractButton button(String text) {
+        return components(dialog, AbstractButton.class).stream().filter(b -> text.equals(b.getText())).findFirst().orElseThrow();
     }
 }

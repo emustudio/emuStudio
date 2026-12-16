@@ -10,9 +10,9 @@ import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.After;
 import org.junit.Before;
@@ -21,7 +21,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Window;
+import java.awt.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,7 +38,8 @@ import static org.junit.Assert.*;
 
 public class SettingsDialogTest extends AbstractSwingTest {
     private static final String CREATE_IMAGE = "Create CP/M Image";
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
     private final Dialogs dialogs = createStrictMock(Dialogs.class);
     private final GUI gui = createNiceMock(GUI.class);
     private final DiskSettings settings = new DiskSettings(PluginSettings.UNAVAILABLE);

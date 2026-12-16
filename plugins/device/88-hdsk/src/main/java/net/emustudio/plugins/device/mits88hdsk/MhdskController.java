@@ -32,12 +32,6 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
     // Status byte flags reported back to the firmware after a command completes.
     private static final int NOT_READY = 1, BAD_SECTOR = 2, DATA_CRC = 4, BAD_CYLINDER = 0x20;
     private static final int BAD_HEAD = 0x40, WRITE_PROTECT = 0x80;
-
-    /**
-     * Multi-byte transfer the controller is currently in the middle of, if any.
-     */
-    private enum Transfer {NONE, READ_BUFFER, WRITE_BUFFER, SET_IV, READ_STATUS}
-
     private final PioContext pio;
     /**
      * Disk images; index {@code 2*unit + surface}. A {@code null} entry means no media attached.
@@ -65,7 +59,6 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
      * Human-readable description of the last command, for the GUI.
      */
     private String activity = "Reset";
-
     /**
      * @param pio the 88-4PIO this controller is wired to; must provide at least four channels
      * @throws IllegalArgumentException if fewer than two 6820 PIAs (four channels) are available
@@ -75,6 +68,13 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
             throw new IllegalArgumentException("MHDSK requires two 6820 PIAs");
         }
         this.pio = pio;
+    }
+
+    /**
+     * Create a new blank, correctly sized MHDSK image at the given path.
+     */
+    public static void createImage(Path path) throws IOException {
+        Platter.create(path);
     }
 
     @Override
@@ -413,13 +413,6 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
     }
 
     /**
-     * Create a new blank, correctly sized MHDSK image at the given path.
-     */
-    public static void createImage(Path path) throws IOException {
-        Platter.create(path);
-    }
-
-    /**
      * @return the image path attached to the slot, or {@code null} if empty.
      */
     public Path getImage(int index) {
@@ -488,4 +481,9 @@ public final class MhdskController implements PioContext.Peripheral, AutoCloseab
             }
         }
     }
+
+    /**
+     * Multi-byte transfer the controller is currently in the middle of, if any.
+     */
+    private enum Transfer {NONE, READ_BUFFER, WRITE_BUFFER, SET_IV, READ_STATUS}
 }

@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import net.emustudio.emulib.application.MachineControl;
-import net.emustudio.plugins.device.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
@@ -11,16 +10,14 @@ import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** CP/M file operations on images mounted by this controller. */
+/**
+ * CP/M file operations on images mounted by this controller.
+ */
 public final class CpmDiskFiles {
     private static final Pattern COM_NAME = Pattern.compile("[A-Za-z0-9!#$%&'()@^_`{}~+\\-]{1,8}\\.[cC][oO][mM]");
 
@@ -31,6 +28,13 @@ public final class CpmDiskFiles {
     public CpmDiskFiles(DriveCollection drives, MachineControl machineControl) {
         this.drives = drives;
         this.machineControl = machineControl;
+    }
+
+    public static String errorMessage(Throwable failure) {
+        Throwable cause = failure;
+        while ((cause instanceof java.util.concurrent.CompletionException || cause instanceof UncheckedIOException)
+                && cause.getCause() != null) cause = cause.getCause();
+        return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
     }
 
     public List<MountedImage> writableTargets() {
@@ -122,13 +126,6 @@ public final class CpmDiskFiles {
         throw new IOException("Select a supported CP/M format for the mounted image");
     }
 
-    public static String errorMessage(Throwable failure) {
-        Throwable cause = failure;
-        while ((cause instanceof java.util.concurrent.CompletionException || cause instanceof UncheckedIOException)
-                && cause.getCause() != null) cause = cause.getCause();
-        return Objects.toString(cause.getMessage(), cause.getClass().getSimpleName());
-    }
-
     public static final class FileEntry {
         public final int user;
         public final String name;
@@ -138,17 +135,20 @@ public final class CpmDiskFiles {
             this.name = name;
         }
 
-        @Override public boolean equals(Object other) {
+        @Override
+        public boolean equals(Object other) {
             if (!(other instanceof FileEntry)) return false;
             FileEntry file = (FileEntry) other;
             return user == file.user && name.equals(file.name);
         }
 
-        @Override public int hashCode() {
+        @Override
+        public int hashCode() {
             return Objects.hash(user, name);
         }
 
-        @Override public String toString() {
+        @Override
+        public String toString() {
             return "User " + user + "   " + name;
         }
     }

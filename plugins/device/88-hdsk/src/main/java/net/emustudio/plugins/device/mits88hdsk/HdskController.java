@@ -11,9 +11,6 @@ import java.util.Arrays;
 import java.util.Optional;
 
 final class HdskController implements DeviceContext<Integer, Integer>, AutoCloseable {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     static final int PORT = 0xFD;
     static final int DRIVE_COUNT = 16;
     static final int RESET = 1;
@@ -22,7 +19,6 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     static final int PARAM = 4;
     static final int OK = 0;
     static final int ERROR = 1;
-
     private final MemoryContext<Byte> memory;
     private final HardDisk[] drives = new HardDisk[DRIVE_COUNT];
     private final int[] command = new int[6];
@@ -30,10 +26,19 @@ final class HdskController implements DeviceContext<Integer, Integer>, AutoClose
     private int lastCommand;
     private int commandPosition;
     private int parameterPosition;
-
     HdskController(MemoryContext<Byte> memory) {
         this.memory = memory;
         Arrays.setAll(drives, ignored -> new HardDisk());
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
     }
 
     synchronized void configure(int drive, int sectorSize, int sectorsPerTrack) {

@@ -13,8 +13,7 @@ import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
 import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
 
 import javax.swing.*;
-import java.awt.KeyboardFocusManager;
-import java.awt.Window;
+import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
@@ -35,11 +34,28 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
         this.files = files;
     }
 
-    @Override public boolean canLoadProgram(CompiledProgram<ByteCode> build) {
+    static byte[] comBytes(CompiledProgram<ByteCode> build) {
+        List<ByteBlock> blocks = build.getPayload().getBlocks();
+        if (build.getEntryPoint().orElse(-1) != COM_ENTRY || blocks.size() != 1) return null;
+        ByteBlock block = blocks.get(0);
+        byte[] bytes = block.getData();
+        return block.getAddress() == COM_ENTRY && bytes.length > 0 && bytes.length <= 0x10000 - COM_ENTRY ? bytes : null;
+    }
+
+    private static String suggestName(Path source) {
+        String basename = source.getFileName().toString().replaceFirst("\\.[^.]*$", "")
+                .replaceAll("[^A-Za-z0-9_-]", "").toUpperCase(Locale.ROOT);
+        if (basename.isEmpty()) return "PROGRAM.COM";
+        return basename.substring(0, Math.min(8, basename.length())) + ".COM";
+    }
+
+    @Override
+    public boolean canLoadProgram(CompiledProgram<ByteCode> build) {
         return comBytes(build) != null && !files.writableTargets().isEmpty();
     }
 
-    @Override public void loadProgram(CompiledProgram<ByteCode> build) {
+    @Override
+    public void loadProgram(CompiledProgram<ByteCode> build) {
         byte[] program = comBytes(build);
         if (program == null) throw new IllegalArgumentException("The build cannot be saved as a CP/M program");
         List<MountedImage> targets = files.writableTargets();
@@ -54,7 +70,8 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
     private void showDialog(byte[] program, List<MountedImage> targets, String filename, CompletableFuture<Void> saved) {
         try {
             if (closed) throw new IllegalStateException("88-DCDD is closed");
-            if (dialog != null && dialog.isDisplayable()) throw new IllegalStateException("A CP/M save is already open");
+            if (dialog != null && dialog.isDisplayable())
+                throw new IllegalStateException("A CP/M save is already open");
             Window owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
             dialog = new SaveDialog(owner, program, targets, filename, saved);
             dialog.setVisible(true);
@@ -86,7 +103,8 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
             this.drive = new JComboBox<>(targets.toArray(new MountedImage[0]));
             this.filename = gui.textField(filename, 12);
             addWindowListener(new WindowAdapter() {
-                @Override public void windowClosed(WindowEvent event) {
+                @Override
+                public void windowClosed(WindowEvent event) {
                     saved.cancel(false);
                     if (dialog == SaveDialog.this) dialog = null;
                 }
@@ -94,7 +112,8 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
             buildContent();
         }
 
-        @Override protected JComponent initializeComponents() {
+        @Override
+        protected JComponent initializeComponents() {
             JPanel panel = gui.panel("insets dialog, fillx", "[][grow,fill]", "");
             JLabel driveLabel = gui.label("Drive");
             driveLabel.setLabelFor(drive);
@@ -115,7 +134,8 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
             return panel;
         }
 
-        @Override protected boolean shouldCloseOnEscape() {
+        @Override
+        protected boolean shouldCloseOnEscape() {
             return cancel.isEnabled();
         }
 
@@ -143,20 +163,5 @@ public final class CompilerSaveContext implements CompiledProgramListener<ByteCo
             cancel.setEnabled(!saving);
             setDefaultCloseOperation(saving ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         }
-    }
-
-    static byte[] comBytes(CompiledProgram<ByteCode> build) {
-        List<ByteBlock> blocks = build.getPayload().getBlocks();
-        if (build.getEntryPoint().orElse(-1) != COM_ENTRY || blocks.size() != 1) return null;
-        ByteBlock block = blocks.get(0);
-        byte[] bytes = block.getData();
-        return block.getAddress() == COM_ENTRY && bytes.length > 0 && bytes.length <= 0x10000 - COM_ENTRY ? bytes : null;
-    }
-
-    private static String suggestName(Path source) {
-        String basename = source.getFileName().toString().replaceFirst("\\.[^.]*$", "")
-                .replaceAll("[^A-Za-z0-9_-]", "").toUpperCase(Locale.ROOT);
-        if (basename.isEmpty()) return "PROGRAM.COM";
-        return basename.substring(0, Math.min(8, basename.length())) + ".COM";
     }
 }

@@ -3,7 +3,7 @@
 package net.emustudio.plugins.device.mits88hdsk;
 
 import net.emustudio.emulib.application.MachineControl;
-import net.emustudio.plugins.device.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88pio.PioBoard;
 import org.junit.Rule;
 import org.junit.Test;
@@ -20,7 +20,24 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class HdskCpmFilesTest {
-    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temporary = new TemporaryFolder();
+
+    private static MachineControl pausedMachine() {
+        MachineControl machine = mock(MachineControl.class);
+        expect(machine.isTimedRunning()).andReturn(false).anyTimes();
+        expect(machine.runWhilePaused(anyObject())).andAnswer(() -> {
+            Runnable mutation = getCurrentArgument(0);
+            try {
+                mutation.run();
+                return CompletableFuture.completedFuture(null);
+            } catch (RuntimeException failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        }).anyTimes();
+        replay(machine);
+        return machine;
+    }
 
     @Test
     public void aConflictingUploadLeavesTheEntireBatchUnwritten() throws Exception {
@@ -86,21 +103,5 @@ public class HdskCpmFilesTest {
             assertThrows(CompletionException.class, () -> files.delete(mounted, entries).join());
             assertEquals(entries, files.list(mounted));
         }
-    }
-
-    private static MachineControl pausedMachine() {
-        MachineControl machine = mock(MachineControl.class);
-        expect(machine.isTimedRunning()).andReturn(false).anyTimes();
-        expect(machine.runWhilePaused(anyObject())).andAnswer(() -> {
-            Runnable mutation = getCurrentArgument(0);
-            try {
-                mutation.run();
-                return CompletableFuture.completedFuture(null);
-            } catch (RuntimeException failure) {
-                return CompletableFuture.failedFuture(failure);
-            }
-        }).anyTimes();
-        replay(machine);
-        return machine;
     }
 }

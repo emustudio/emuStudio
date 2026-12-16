@@ -6,8 +6,8 @@ package net.emustudio.plugins.device.mits88dcdd.gui;
 import javax.swing.*;
 import java.awt.*;
 
-import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 import static net.emustudio.emulib.application.ui.GUI.loadIcon;
+import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 public class Constants {
     public final static String DIALOG_TITLE = "MITS 88-DCDD";

@@ -9,7 +9,9 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Raw sectors in cylinder, surface, sector order, compatible with SIMH MHDSK. */
+/**
+ * Raw sectors in cylinder, surface, sector order, compatible with SIMH MHDSK.
+ */
 final class Platter implements AutoCloseable {
     static final int CYLINDERS = 406;
     static final int SECTORS = 24;
@@ -41,8 +43,12 @@ final class Platter implements AutoCloseable {
     }
 
     void write(int cylinder, int surface, int sector, byte[] buffer) throws IOException {
-        if (readOnly) { throw new IOException("Platter is write protected"); }
-        if (file.length() != CAPACITY) { throw new EOFException("Platter was truncated"); }
+        if (readOnly) {
+            throw new IOException("Platter is write protected");
+        }
+        if (file.length() != CAPACITY) {
+            throw new EOFException("Platter was truncated");
+        }
         file.seek(offset(cylinder, surface, sector));
         file.write(buffer);
     }
@@ -55,5 +61,8 @@ final class Platter implements AutoCloseable {
         return ((long) cylinder * 2 + surface) * SECTORS * SECTOR_SIZE + (long) sector * SECTOR_SIZE;
     }
 
-    @Override public void close() throws IOException { file.close(); }
+    @Override
+    public void close() throws IOException {
+        file.close();
+    }
 }
