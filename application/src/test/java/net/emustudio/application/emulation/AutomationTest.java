@@ -16,6 +16,7 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.CompileException;
@@ -321,7 +322,7 @@ public class AutomationTest {
         debuggerConfig.setBreakpoints(List.of(0));
         Machine computer = mockComputer(machine.cpu);
         EmulationController execution = computer.emulation;
-        try (DebuggerSession debugger = new DebuggerSession(machine.cpu, "Test CPU", execution.cpuContext(), machine.memory, config)) {
+        try (DebuggerSession debugger = new DebuggerSession(machine.cpu, "Test CPU", execution.cpuContext(), machine.memory, config, new MemoryAnnotations())) {
             execution.attachDebugger(debugger);
             doAnswer(call -> debugger.beforeStep()
                     ? CPU.RunState.STATE_STOPPED_BREAK : CPU.RunState.STATE_STOPPED_NORMAL).when(machine.cpu).execute();

@@ -14,8 +14,6 @@ public final class UserAnnotations {
     private final int addressSpaceSize;
     private final MemoryAnnotations engine;
 
-    private enum Edit { APPEND, UPDATE, REPLACE }
-
     public UserAnnotations(int addressSpaceSize, MemoryAnnotations engine) {
         if (addressSpaceSize < 1) throw new IllegalArgumentException("Invalid memory layout");
         this.addressSpaceSize = addressSpaceSize;
@@ -33,14 +31,14 @@ public final class UserAnnotations {
     /** Adds an independent annotation even when another starts at the same address. */
     public Entry add(Entry entry) {
         Entry added = withFreshIdentity(entry);
-        edit(List.of(added), Edit.APPEND);
+        edit(List.of(added), false);
         return added;
     }
 
     /** Updates an existing annotation by identity. */
     public void update(Entry entry) {
         if (entry.id < 0) throw new IllegalArgumentException("Unknown annotation");
-        edit(List.of(entry), Edit.UPDATE);
+        edit(List.of(entry), true);
     }
 
     public void remove(Entry entry) {
@@ -48,36 +46,22 @@ public final class UserAnnotations {
         engine.remove(OWNER, entry.id);
     }
 
-    private static void validateKind(String kind) {
-        if (!List.of("CODE", "DATA").contains(kind))
-            throw new IllegalArgumentException("Invalid annotation kind");
-    }
-
-    private static void validateRange(int size, Entry entry) {
-        if (entry.address < 0 || entry.end <= entry.address || entry.end > size)
-            throw new IllegalArgumentException("Invalid annotation range");
-    }
-
-    private void edit(List<Entry> entries, Edit operation) {
-        entries.forEach(this::validate);
-        while (true) {
-            long revision = engine.revision();
-            List<MemoryAnnotations.Entry> values = operation == Edit.REPLACE ? new ArrayList<>() : userEntries();
-            for (Entry entry : entries) {
-                if (operation == Edit.UPDATE && values.stream().noneMatch(existing -> existing.entryId == entry.id)) {
-                    if (engine.revision() != revision) break;
+    /** Optimistic edit of the user owner; a concurrent engine change retries it. */
+    private void edit(List<Entry> changes, boolean update) {
+        changes.forEach(this::validate);
+        long revision;
+        List<MemoryAnnotations.Entry> values;
+        do {
+            revision = engine.revision();
+            values = userEntries();
+            for (Entry entry : changes) {
+                if (!values.removeIf(existing -> existing.entryId == entry.id) && update && engine.revision() == revision)
                     throw new IllegalArgumentException("Unknown annotation");
-                }
-                values.removeIf(existing -> existing.entryId == entry.id);
                 values.add(new MemoryAnnotations.Entry(OWNER, entry.id, entry.address, entry.end,
                         entry.kind, entry.label, null));
             }
-            if (engine.compareAndReplaceOwner(revision, OWNER, values)) break;
-        }
+        } while (!engine.compareAndReplaceOwner(revision, OWNER, values));
     }
-
-    /** Replaces all user annotations, keeping the given identities. */
-    public void replace(List<Entry> entries) { edit(entries, Edit.REPLACE); }
 
     public List<Entry> entries() {
         List<Entry> result = new ArrayList<>();
@@ -89,14 +73,6 @@ public final class UserAnnotations {
     private List<MemoryAnnotations.Entry> userEntries() {
         List<MemoryAnnotations.Entry> result = new ArrayList<>();
         for (MemoryAnnotations.Entry entry : engine.all()) if (entry.ownerId == OWNER) result.add(entry);
-        return result;
-    }
-
-    public List<Entry> search(String text) {
-        String needle = text.toLowerCase(Locale.ROOT);
-        List<Entry> result = new ArrayList<>();
-        for (Entry entry : entries())
-            if (entry.label.toLowerCase(Locale.ROOT).contains(needle)) result.add(entry);
         return result;
     }
 
@@ -116,13 +92,15 @@ public final class UserAnnotations {
             if (known.add(key(entry)))
                 added.add(withFreshIdentity(entry));
         }
-        edit(added, Edit.APPEND);
+        edit(added, false);
         return skipped;
     }
 
     private void validate(Entry entry) {
-        validateKind(entry.kind);
-        validateRange(addressSpaceSize, entry);
+        if (!entry.kind.equals("CODE") && !entry.kind.equals("DATA"))
+            throw new IllegalArgumentException("Invalid annotation kind");
+        if (entry.address < 0 || entry.end <= entry.address || entry.end > addressSpaceSize)
+            throw new IllegalArgumentException("Invalid annotation range");
     }
 
     private static Entry withFreshIdentity(Entry entry) {

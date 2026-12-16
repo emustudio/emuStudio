@@ -7,7 +7,6 @@ import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,47 +25,35 @@ public final class SourceAddressMap {
             Comparator.comparingInt((MemoryAnnotations.Entry entry) -> entry.start)
                     .thenComparing(entry -> entry.source.fileName).thenComparingInt(entry -> entry.source.line)
                     .thenComparingInt(entry -> entry.source.column).thenComparingLong(entry -> entry.ownerId);
-    private final MemoryContext<?> memory;
-    private final MemoryAnnotations annotations;
     private final DebuggerSession session;
+    private final MemoryAnnotations annotations;
     private final int addressSpaceSize;
     private final long memoryImageRevision;
     private final Map<Path, Source> sources;
-    private final List<String> diagnostics = new ArrayList<>();
     private volatile Projection cachedProjection;
 
-    private SourceAddressMap(MemoryContext<?> memory, DebuggerSession session,
-                             MemoryAnnotations annotations, Map<Path, Source> sources) {
-        this.memory = memory;
+    private SourceAddressMap(DebuggerSession session, Map<Path, Source> sources) {
         this.session = session;
-        this.annotations = annotations;
         this.sources = sources;
-        addressSpaceSize = session == null ? 0 : session.addressSpaceSize();
-        memoryImageRevision = session == null ? 0 : session.memoryImageRevision();
+        annotations = session.annotationEngine;
+        // Without memory, sources stay comparable with editors, but no address is navigable.
+        addressSpaceSize = session.memory == null ? 0 : session.addressSpaceSize();
+        memoryImageRevision = session.memoryImageRevision();
     }
 
-    public DebuggerSession session() { return session; }
-
-    /** Unsupported compiler positions are excluded from bindings, with their reason retained here. */
-    public List<String> diagnostics() { return List.copyOf(diagnostics); }
-
     /** Capture source inputs, then validate the current compiler mappings. */
-    static SourceAddressMap capture(Compiler compiler, Map<Path, String> texts, MemoryContext<?> memory,
-                                    DebuggerSession session, MemoryAnnotations annotations) throws IOException {
-        if (memory != null && session == null)
-            throw new IllegalArgumentException("Source capture with memory requires its debugger session");
+    static SourceAddressMap capture(Compiler compiler, Map<Path, String> texts, DebuggerSession session)
+            throws IOException {
         Map<Path, Source> sources = prepareSources(compiler, texts);
-        long programRevision = session == null ? 0 : session.programRevision();
-        SourceAddressMap result = new SourceAddressMap(memory, session, annotations, sources);
-        long annotationRevision = annotations == null ? 0 : annotations.revision();
+        long programRevision = session.programRevision();
+        SourceAddressMap result = new SourceAddressMap(session, sources);
         for (Source source : sources.values()) source.validateOnDisk();
-        result.cachedProjection = result.project(annotationRevision, true);
-        Path missingSource = result.cachedProjection.missingSource;
-        if (missingSource != null)
-            throw new IOException("Source was not captured during compilation: " + missingSource);
-        if (session != null && (session.programRevision() != programRevision
-                || annotations != null && annotations.revision() != annotationRevision))
+        Projection projection = result.project(result.annotations.revision());
+        if (projection.missingSource != null)
+            throw new IOException("Source was not captured during compilation: " + projection.missingSource);
+        if (session.programRevision() != programRevision)
             throw new IOException("Source mappings discarded: memory or metadata changed during capture");
+        result.cachedProjection = projection;
         return result;
     }
 
@@ -86,33 +73,26 @@ public final class SourceAddressMap {
         return path.toAbsolutePath().normalize();
     }
 
-    private Projection project(long annotationRevision, boolean capture) {
+    /** Positions outside the captured content (EOF has no extent) or the CPU address space are not bound. */
+    private Projection project(long annotationRevision) {
         Projection projection = new Projection(annotationRevision);
-        if (annotations == null || session == null) return projection;
+        if (session.memory == null) return projection;
         annotations.all().stream()
                 .filter(annotation -> annotation.kind.equals("source") && annotation.source != null)
                 .sorted(SOURCE_ORDER)
-                .forEach(annotation -> addMapping(projection, annotation, capture));
+                .forEach(annotation -> {
+                    Path path = normalize(Path.of(annotation.source.fileName));
+                    Source source = sources.get(path);
+                    if (source == null) {
+                        if (projection.missingSource == null) projection.missingSource = path;
+                        return;
+                    }
+                    int offset = source.offset(annotation.source);
+                    if (annotation.start >= 0 && annotation.start < addressSpaceSize && offset >= 0)
+                        projection.entries.add(new Entry(annotation, source, offset));
+                });
         collectLabelTargets(projection);
         return projection;
-    }
-
-    private void addMapping(Projection projection, MemoryAnnotations.Entry annotation, boolean capture) {
-        int address = annotation.start;
-        SourceCodePosition position = annotation.source;
-        Path path = normalize(Path.of(position.fileName));
-        Source source = sources.get(path);
-        if (source == null) {
-            if (capture && projection.missingSource == null) projection.missingSource = path;
-            return;
-        }
-        int offset = source.offset(position);
-        if (address < 0 || address >= addressSpaceSize || offset < 0) {
-            if (capture) diagnostics.add("Unsupported source mapping " + position + " at cell " + address
-                    + ": address or source coordinate is outside captured content (EOF has no extent)");
-            return;
-        }
-        projection.entries.add(new Entry(annotation, source, offset));
     }
 
     public boolean matches(Path path, String text) {
@@ -134,33 +114,42 @@ public final class SourceAddressMap {
         if (source == null || source.offset(position) < 0) return Optional.empty();
         int start = source.lineStarts[position.line - 1];
         int end = source.lineEnd(position.line);
-        return navigate(projection -> {
+        return read(projection -> {
             Entry entry = uniqueEntry(projection,
                     candidate -> candidate.source == source && candidate.startOffset < end && start < candidate.endOffset);
-            if (entry != null) return entry;
-            Entry target = projection.labelTargets.getOrDefault(source, Map.of()).get(position.line);
-            return live(target) ? target : null;
-        });
+            if (entry == null) entry = projection.labelTargets.getOrDefault(source, Map.of()).get(position.line);
+            return live(entry) ? Optional.of(entry.location) : Optional.<Location>empty();
+        }, Optional.empty());
     }
 
     public Optional<Location> sourceAt(int address) {
         if (address < 0 || address >= addressSpaceSize) return Optional.empty();
-        return navigate(projection -> uniqueEntry(projection,
-                entry -> entry.annotation.start <= address && address < entry.annotation.end));
+        return read(projection -> Optional.ofNullable(uniqueEntry(projection,
+                entry -> entry.annotation.start <= address && address < entry.annotation.end))
+                .map(entry -> entry.location), Optional.empty());
     }
 
-    private Optional<Location> navigate(Function<Projection, Entry> findEntry) {
-        if (!sameLayout() || !inputsUnchanged()) return Optional.empty();
+    public Set<Integer> foldBoundaries() {
+        return read(projection -> {
+            Set<Integer> addresses = new HashSet<>();
+            for (Map<Integer, Entry> targets : projection.labelTargets.values())
+                for (Entry target : targets.values())
+                    if (live(target)) addresses.add(target.location.address);
+            return Set.copyOf(addresses);
+        }, Set.of());
+    }
+
+    /** Reads the projection lock-free; a concurrent memory or annotation change retries the read. */
+    private <T> T read(Function<Projection, T> query, T unavailable) {
+        if (!sameLayout() || !inputsUnchanged()) return unavailable;
         for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
             long annotationRevision = annotations.revision();
             long memoryRevision = session.memoryRevision();
-            if (memoryRevision < 0) return Optional.empty();
-            Entry entry = findEntry.apply(currentProjection(annotationRevision));
-            if (memoryRevision != session.memoryRevision()) return Optional.empty();
-            if (annotations.revision() == annotationRevision)
-                return entry == null ? Optional.empty() : Optional.of(entry.location);
+            T result = query.apply(currentProjection(annotationRevision));
+            if (memoryRevision == session.memoryRevision() && annotations.revision() == annotationRevision)
+                return result;
         }
-        return Optional.empty();
+        return unavailable;
     }
 
     private Entry uniqueEntry(Projection projection, Predicate<Entry> accepts) {
@@ -173,26 +162,10 @@ public final class SourceAddressMap {
         return match;
     }
 
-    public Set<Integer> foldBoundaries() {
-        if (!sameLayout() || !inputsUnchanged()) return Set.of();
-        for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
-            long annotationRevision = annotations.revision();
-            long memoryRevision = session.memoryRevision();
-            if (memoryRevision < 0) return Set.of();
-            Set<Integer> addresses = new HashSet<>();
-            for (Map<Integer, Entry> targets : currentProjection(annotationRevision).labelTargets.values())
-                for (Entry target : targets.values())
-                    if (live(target)) addresses.add(target.location.address);
-            if (memoryRevision != session.memoryRevision()) continue;
-            if (annotations.revision() == annotationRevision) return Set.copyOf(addresses);
-        }
-        return Set.of();
-    }
-
     private Projection currentProjection(long annotationRevision) {
         Projection cached = cachedProjection;
         if (cached != null && cached.annotationRevision == annotationRevision) return cached;
-        Projection current = project(annotationRevision, false);
+        Projection current = project(annotationRevision);
         if (annotations.revision() == annotationRevision) cachedProjection = current;
         return current;
     }
@@ -202,20 +175,17 @@ public final class SourceAddressMap {
         for (Entry entry : projection.entries)
             lines.computeIfAbsent(entry.source, source -> new TreeMap<>())
                     .computeIfAbsent(entry.location.position.line, line -> new ArrayList<>()).add(entry);
-        lines.forEach((source, sourceLines) -> collectLabelTargets(source, sourceLines, projection));
+        lines.forEach((source, sourceLines) -> {
+            for (Token token : source.tokens) {
+                if (token.getType() != Token.LABEL || !token.getText().endsWith(":")) continue;
+                int line = source.lineAt(token.getOffset());
+                Entry entry = line < 1 ? null : labelTarget(source, sourceLines, token, line);
+                if (entry != null) projection.labelTargets.computeIfAbsent(source, key -> new HashMap<>()).put(line, entry);
+            }
+        });
     }
 
-    private void collectLabelTargets(Source source, NavigableMap<Integer, List<Entry>> lines, Projection projection) {
-        for (Token token : source.tokens) {
-            if (token.getType() != Token.LABEL || !token.getText().endsWith(":")) continue;
-            int line = source.lineAt(token.getOffset());
-            if (line < 1) continue;
-            Entry entry = labelTarget(source, lines, token, line);
-            if (entry != null) projection.labelTargets.computeIfAbsent(source, key -> new HashMap<>()).put(line, entry);
-        }
-    }
-
-    private Entry labelTarget(Source source, NavigableMap<Integer, List<Entry>> lines, Token token, int line) {
+    private static Entry labelTarget(Source source, NavigableMap<Integer, List<Entry>> lines, Token token, int line) {
         Map.Entry<Integer, List<Entry>> next = lines.ceilingEntry(line);
         if (next == null || next.getValue().size() != 1) return null;
         Entry candidate = next.getValue().get(0);
@@ -225,8 +195,7 @@ public final class SourceAddressMap {
     }
 
     private boolean sameLayout() {
-        return memory != null && annotations != null && session != null
-                && session.isCurrentMemoryImage(addressSpaceSize, memoryImageRevision);
+        return session.memory != null && session.isCurrentMemoryImage(addressSpaceSize, memoryImageRevision);
     }
 
     private boolean live(Entry entry) {

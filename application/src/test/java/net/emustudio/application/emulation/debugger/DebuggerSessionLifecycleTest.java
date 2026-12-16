@@ -4,6 +4,7 @@ package net.emustudio.application.emulation.debugger;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.Test;
@@ -20,17 +21,15 @@ public class DebuggerSessionLifecycleTest {
         CPU cpu = mockCpu();
         when(cpu.getAddressSpaceSize()).thenReturn(1);
         Set<Thread> before = commandThreads();
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null)) {
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, new MemoryAnnotations())) {
             session.requirePaused();
             session.executionChanged(CPU.RunState.STATE_STOPPED_BREAK, CPU.RunState.STATE_RUNNING);
 
             assertEquals(CPU.RunState.STATE_STOPPED_BREAK, session.cpuContext.getRunState());
-            assertTrue(session.isRunning());
             assertThrows(IllegalStateException.class, session::requirePaused);
 
             session.executionChanged(CPU.RunState.STATE_RUNNING, CPU.RunState.STATE_STOPPED_BREAK);
             session.requirePaused();
-            assertFalse(session.isRunning());
         }
         Set<Thread> after = commandThreads();
         after.removeAll(before);
@@ -43,7 +42,7 @@ public class DebuggerSessionLifecycleTest {
         when(cpu.getAddressSpaceSize()).thenReturn(1);
         java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController execution = net.emustudio.application.TestCpu.execution(session)) {
             java.util.concurrent.CompletableFuture<Void> edit = execution.runWhilePaused(() -> {
                 entered.countDown();
@@ -72,7 +71,7 @@ public class DebuggerSessionLifecycleTest {
         when(cpu.getAddressSpaceSize()).thenReturn(1);
         MemoryContext<?> memory = mock(MemoryContext.class);
         try (net.emustudio.application.emulation.EmulationController execution = net.emustudio.application.TestCpu.execution(cpu)) {
-            DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null);
+            DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, new MemoryAnnotations());
 
             session.close();
             session.close();
@@ -92,7 +91,7 @@ public class DebuggerSessionLifecycleTest {
         doThrow(failure).when(memory).addMemoryListener(any());
         Set<Thread> before = commandThreads();
 
-        assertSame(failure, assertThrows(IllegalStateException.class, () -> new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null)));
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, new MemoryAnnotations())));
 
         Set<Thread> after = commandThreads();
         after.removeAll(before);

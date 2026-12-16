@@ -37,6 +37,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.recordedEvents;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -55,11 +57,10 @@ public class DebuggerSessionTest {
 
             assertEquals(List.of(0), before);
             assertEquals(revision + 1, session.flow.revision());
-            assertEquals(2, session.flow.lastExecutedAddress());
             assertEquals(List.of(0, 1, 2), session.flow.instructionsBefore(3, 8));
             assertEquals(List.of("1:2", "2:3"), session.flow.edgesAt(2).stream()
                     .map(edge -> edge.from + ":" + edge.to).collect(Collectors.toList()));
-            assertTrue(session.recording.events().isEmpty());
+            assertTrue(recordedEvents(session).isEmpty());
         }
     }
 
@@ -73,13 +74,13 @@ public class DebuggerSessionTest {
             assertFalse(session.canBatchInstructions());
             session.setBreakpoint(3, false);
             assertTrue(session.canBatchInstructions());
-            session.record(2);
+            session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null));
             assertFalse(session.canBatchInstructions());
             session.setRecordingPaused(true);
             assertTrue(session.canBatchInstructions());
             session.setRecordingPaused(false);
             assertFalse(session.canBatchInstructions());
-            session.record(0);
+            session.stopRecording();
             assertTrue(session.canBatchInstructions());
             session.recording.prepare(temporary.newFolder().toPath().resolve("batch.emutrace"), null);
             session.startPreparedRecording(session.recording.recordings().get(1));
@@ -105,13 +106,13 @@ public class DebuggerSessionTest {
 
             assertEquals(List.of(0), session.flow.instructionsBefore(1, 8));
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
-            assertTrue(session.recording.events().isEmpty());
+            assertTrue(recordedEvents(session).isEmpty());
             StepView captured = addressInstruction(1, 1);
             session.afterStep(true, Optional.of(DecodedInstruction.of(1, 1, "NOP", "00")),
                     OptionalInt.of(2), Optional.of(captured));
             assertEquals(List.of(0, 1), session.flow.instructionsBefore(2, 8));
             assertEquals(List.of(captured), views(session));
-            assertEquals(1, session.recording.events().get(0).sequence);
+            assertEquals(1, recordedEvents(session).get(0).sequence);
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
         }
     }
@@ -204,10 +205,10 @@ public class DebuggerSessionTest {
             assertEquals(List.of(first), views(session));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
             machine.observedStep(DecodedInstruction.of(1, 1, "NOP", "00"), OptionalInt.of(2), true);
-            session.record(2);
+            session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null));
             assertFalse(machine.beforeStep(0));
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
-            session.record(0);
+            session.stopRecording();
             assertFalse(machine.beforeStep(0));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
             assertEquals(List.of(0, 1), session.flow.instructionsBefore(2, 8));
@@ -229,16 +230,15 @@ public class DebuggerSessionTest {
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
             capture(session, instruction(1));
             capture(session, instruction(2));
-            assertTrue(session.recording.events().isEmpty());
+            assertTrue(recordedEvents(session).isEmpty());
             session.stopRecording();
             assertFalse(machine.beforeStep(0));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
         }
-        try (InstructionRecording.Reader reader = new InstructionRecording.Reader(file)) {
-            assertEquals(2, reader.nextPage(10).size());
-            assertTrue(reader.complete());
-        }
+        RecordingFile recorded = new RecordingFile(file);
+        assertEquals(2, recorded.page(InstructionRecording.FIRST_PAGE).events.size());
+        assertTrue(recorded.complete());
     }
 
     @Test
@@ -258,12 +258,12 @@ public class DebuggerSessionTest {
             assertFalse(support.isCapturing());
             support.end(true, Optional.of(DecodedInstruction.of(0, 1, "NOP", "00")), OptionalInt.of(1));
             assertEquals(1, session.flow.edgesAt(0).size());
-            assertTrue(session.recording.events().isEmpty());
+            assertTrue(recordedEvents(session).isEmpty());
             assertEquals(0, after.get());
 
             assertTrue(support.begin());
             support.end(true, Optional.of(DecodedInstruction.of(1, 1, "NOP", "00")), OptionalInt.of(2));
-            assertEquals(1, session.recording.events().size());
+            assertEquals(1, recordedEvents(session).size());
             assertEquals(1, before.get());
             assertEquals(1, after.get());
 
@@ -271,7 +271,7 @@ public class DebuggerSessionTest {
             session.setRecordingPaused(true);
             support.end(true, Optional.of(DecodedInstruction.of(2, 1, "NOP", "00")), OptionalInt.of(3));
             assertEquals(List.of(0, 1, 2), session.flow.instructionsBefore(3, 8));
-            assertEquals(1, session.recording.events().size());
+            assertEquals(1, recordedEvents(session).size());
             assertEquals(2, before.get());
             assertEquals(2, after.get());
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
@@ -589,7 +589,6 @@ public class DebuggerSessionTest {
 
             observed(session, 0, 1, "DONE", OptionalInt.empty());
             assertEquals(List.of(0), session.flow.instructionsBefore(2, 8));
-            assertEquals(0, session.flow.lastExecutedAddress());
         }
     }
 
@@ -605,7 +604,7 @@ public class DebuggerSessionTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
             assertThrows(IllegalStateException.class, session::requirePaused);
-            session.update(() -> session.record(2));
+            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
             assertTrue(session.recording.isRecording());
 
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
@@ -631,7 +630,7 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         DebuggerSession session = machine.session(null);
         net.emustudio.application.emulation.EmulationController machineExecution = machine.execution;
-        session.update(() -> session.record(2));
+        session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
         machine.state(CPU.RunState.STATE_RUNNING);
 
         assertThrows(IllegalStateException.class, session::close);
@@ -654,14 +653,13 @@ public class DebuggerSessionTest {
         StepView third = instruction(3);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.record(2));
+            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
             capture(session, first);
             capture(session, second);
             capture(session, third);
             assertEquals(List.of(second, third), views(session));
-            assertThrows(UnsupportedOperationException.class, () -> session.recording.events().clear());
 
-            session.update(() -> session.record(0));
+            session.update(() -> session.stopRecording());
             capture(session, instruction(4));
             assertFalse(session.recording.isRecording());
             assertEquals(List.of(second, third), views(session));
@@ -675,10 +673,10 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1, false);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            assertThrows(IllegalStateException.class, () -> session.record(1));
-            assertThrows(IllegalArgumentException.class, () -> session.record(-1));
+            assertThrows(IllegalStateException.class, () -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 1, null)));
+            assertThrows(IllegalArgumentException.class, () -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, -1, null)));
             assertThrows(IllegalStateException.class,
-                    () -> session.recording.saveHistory(temporary.getRoot().toPath().resolve("unsupported.emutrace"), false));
+                    () -> session.recording.prepare(temporary.getRoot().toPath().resolve("unsupported.emutrace"), null));
             assertFalse(session.recording.isRecording());
         }
     }
@@ -688,20 +686,20 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.record(2));
+            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
             capture(session, instruction(1));
-            List<InstructionRecording.Event> previous = session.recording.events();
+            List<InstructionRecording.Event> previous = recordedEvents(session);
 
             assertThrows(IllegalArgumentException.class, () -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 0, null)));
             assertThrows(IllegalArgumentException.class, () -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 1_000_001, null)));
-            assertEquals(previous, session.recording.events());
+            assertEquals(previous, recordedEvents(session));
             session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 1, null)));
             capture(session, instruction(2));
             capture(session, instruction(3));
 
             assertEquals(1, previous.size());
-            assertEquals(1, session.recording.events().size());
-            assertEquals(3, session.recording.events().get(0).sequence);
+            assertEquals(1, recordedEvents(session).size());
+            assertEquals(3, recordedEvents(session).get(0).sequence);
         }
     }
 
@@ -722,7 +720,7 @@ public class DebuggerSessionTest {
                 assertTrue(session.recording.isRecording());
                 assertTrue(session.recording.isPaused());
                 assertEquals(List.of(first), views(session));
-                assertEquals(mode, session.recording.current().options().mode);
+                assertEquals(mode, activeRecording(session).options().mode);
                 verify(machine.debug, atLeastOnce()).observe(session, Debugging.Capture.INSTRUCTION);
 
                 session.setRecordingPaused(false);
@@ -730,11 +728,11 @@ public class DebuggerSessionTest {
                 capture(session, addressInstruction(4, 0));
 
                 assertFalse(session.recording.isPaused());
-                assertTrue(session.isRunning());
+                assertThrows(IllegalStateException.class, session::requirePaused);
                 assertEquals(2, views(session).size());
                 assertTrue(views(session).contains(second));
                 verify(machine.debug, atLeastOnce()).observe(session, Debugging.Capture.FULL);
-                session.record(0);
+                session.stopRecording();
                 assertFalse(session.recording.isPaused());
                 assertThrows(IllegalStateException.class, () -> session.setRecordingPaused(true));
                 session.executionChanged(CPU.RunState.STATE_RUNNING, CPU.RunState.STATE_STOPPED_BREAK);
@@ -756,8 +754,8 @@ public class DebuggerSessionTest {
 
             assertEquals(List.of(first, second), views(session));
             assertFalse(session.recording.isRecording());
-            assertTrue(session.recording.current().isComplete());
-            session.update(() -> session.record(0));
+            assertTrue(activeRecording(session).isComplete());
+            session.update(() -> session.stopRecording());
             capture(session, instruction(4));
             assertEquals(List.of(first, second), views(session));
         }
@@ -781,7 +779,7 @@ public class DebuggerSessionTest {
             capture(session, addressInstruction(5, 6));
 
             assertEquals(List.of(through, latest), views(session));
-            session.update(() -> session.record(0));
+            session.update(() -> session.stopRecording());
             capture(session, addressInstruction(6, 3));
             assertEquals(List.of(through, latest), views(session));
         }
@@ -940,7 +938,7 @@ public class DebuggerSessionTest {
             reopened.state(CPU.RunState.STATE_STOPPED_BREAK);
             MemoryAnnotations.Entry compiler = new MemoryAnnotations.Entry(17, 1, 0, 1, "source", "compiler", null);
             session.annotationEngine.put(compiler);
-            session.editAnnotations(annotations -> annotations.replace(List.of()));
+            session.editAnnotations(annotations -> annotations.entries().forEach(annotations::remove));
 
             assertSame(compiler, session.annotationEngine.get(17, 1));
             assertEquals(List.of(), config.getConfig().get("debugger.annotations"));
@@ -1050,18 +1048,18 @@ public class DebuggerSessionTest {
     public void annotationsAreRestoredRegardlessOfProgramOrLayout() throws Exception {
         Config settings = Config.inMemory();
         DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2}}, 2);
-        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> annotations.add(new UserAnnotations.Entry(1, "buffer", "DATA")));
         }
         DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{9, 8}}, 2);
-        try (DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
             verify(reopened.memory, never()).read(anyInt());
         }
         DebuggerTestMachine otherLayout = new DebuggerTestMachine(new byte[][] {{9, 8, 7}}, 3);
-        try (DebuggerSession session = new DebuggerSession(otherLayout.cpu, "Test CPU", net.emustudio.application.TestCpu.context(otherLayout.cpu), otherLayout.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(otherLayout.cpu, "Test CPU", net.emustudio.application.TestCpu.context(otherLayout.cpu), otherLayout.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
         }
@@ -1071,7 +1069,7 @@ public class DebuggerSessionTest {
     public void metadataLoadRetriesConcurrentChangesAndPreservesLiveUserEdits() throws Exception {
         Config settings = Config.inMemory();
         DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2, 3}}, 3);
-        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings);
+        try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> {
                 annotations.add(new UserAnnotations.Entry(0, "disk old", "CODE"));
@@ -1120,6 +1118,6 @@ public class DebuggerSessionTest {
     }
 
     private static List<StepView> views(DebuggerSession session) {
-        return session.recording.events().stream().map(event -> event.view).collect(java.util.stream.Collectors.toList());
+        return recordedEvents(session).stream().map(event -> event.view).collect(java.util.stream.Collectors.toList());
     }
 }

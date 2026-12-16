@@ -4,6 +4,7 @@ package net.emustudio.application.emulation.debugger;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.Test;
@@ -30,7 +31,7 @@ public class SparseDebuggerSessionTest {
         when(memory.getSize()).thenAnswer(call -> occupancy.get());
         doAnswer(call -> { listener.set(call.getArgument(0)); return null; }).when(memory).addMemoryListener(any());
 
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals(0, memory.getSize());
             assertEquals(Integer.MAX_VALUE, session.addressSpaceSize());

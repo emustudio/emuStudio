@@ -222,7 +222,8 @@ final class RecordingPanel extends JPanel {
         Recording selected = (Recording) origin.getSelectedItem();
         try {
             if (selected != null && selected.isPending()) session.startPreparedRecording(selected);
-            else session.record(InstructionRecording.DEFAULT_LIMIT);
+            else session.startRecording(new InstructionRecording.Options(
+                    InstructionRecording.Mode.LAST, InstructionRecording.DEFAULT_LIMIT, null));
             refresh();
         } catch (IOException failure) {
             showFileError("Start recording", failure);
@@ -238,7 +239,7 @@ final class RecordingPanel extends JPanel {
         Recording selected = (Recording) origin.getSelectedItem();
         if (selected == null) return;
         Path path = RecordingDialog.chooseFile(this, "Save recording", true);
-        if (path != null) runFileAction("Save recording", () -> session.recording.save(selected, path, false));
+        if (path != null) runFileAction("Save recording", () -> session.recording.save(selected, path));
     }
 
     @FunctionalInterface
@@ -279,11 +280,6 @@ final class RecordingPanel extends JPanel {
 
     private void stopRecording() {
         session.stopRecording();
-        refresh();
-    }
-
-    void addRecording(List<InstructionRecording.Event> captured) {
-        session.recording.addRecording(captured);
         refresh();
     }
 

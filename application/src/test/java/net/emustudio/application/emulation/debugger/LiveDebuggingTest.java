@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.recordedEvents;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -30,10 +32,10 @@ public class LiveDebuggingTest {
             assertEquals("0", session.watchValues().get("mem[0]").text);
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
 
-            session.update(() -> session.record(2));
+            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
 
-            session.update(() -> session.record(0));
+            session.update(() -> session.stopRecording());
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
         }
     }
@@ -51,10 +53,10 @@ public class LiveDebuggingTest {
             for (int i = 0; i < 1001; i++)
                 session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
 
-            List<InstructionRecording.Event> retained = session.recording.events();
+            List<InstructionRecording.Event> retained = recordedEvents(session);
             assertEquals(1000, retained.size());
             assertEquals(1000L, retained.get(retained.size() - 1).sequence);
-            assertTrue(session.recording.current().isComplete());
+            assertTrue(activeRecording(session).isComplete());
         }
     }
 

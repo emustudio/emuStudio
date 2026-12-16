@@ -4,6 +4,7 @@ package net.emustudio.application.gui.debugger;
 
 import net.emustudio.application.TestCpu;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.*;
 import net.emustudio.emulib.plugin.debugger.Debugging;
@@ -29,7 +30,7 @@ public class DebugTableModelTest {
         when(TestCpu.context(cpu).getInstructionLocation()).thenReturn(pc);
         when(((Debugging) cpu).observe(any(), any(Debugging.Capture.class))).thenReturn(() -> {});
         when(cpu.getDecoder()).thenReturn(address -> DecodedInstruction.of(address, 1, "NOP", "00"));
-        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null, new MemoryAnnotations());
         sessions.add(session);
         return session;
     }

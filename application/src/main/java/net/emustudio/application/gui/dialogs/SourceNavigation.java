@@ -43,9 +43,7 @@ final class SourceNavigation implements AutoCloseable {
 
     private Optional<SourceAddressMap> current() {
         SourceAddressMap snapshot = session.sourceMappings().orElse(null);
-        boolean valid = snapshot != null && !snapshot.sourceFiles().isEmpty()
-                && (session.memory == null || snapshot.session() == session)
-                && snapshot.inputsUnchanged();
+        boolean valid = snapshot != null && !snapshot.sourceFiles().isEmpty() && snapshot.inputsUnchanged();
         if (valid) {
             for (Path file : snapshot.sourceFiles()) {
                 if (editor.openSourceText(file).filter(text -> !snapshot.matches(file, text)).isPresent()) {

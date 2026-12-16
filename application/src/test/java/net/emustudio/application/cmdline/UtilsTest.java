@@ -21,6 +21,7 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
@@ -102,7 +103,7 @@ public class UtilsTest extends AbstractSwingTest {
         });
         when(inspectionMemory.getCellTypeClass()).thenReturn(Byte.class);
         when(inspectionMemory.getSize()).thenReturn(8);
-        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null);
+        try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null, new MemoryAnnotations());
              EmulationController machineExecution = spy(execution(session))) {
             doReturn(Optional.of(inspectionMemory)).when(machineExecution).getInspectionMemory();
             Callable<Void> start = () -> {

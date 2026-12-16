@@ -4,7 +4,6 @@ package net.emustudio.application.gui.debugger;
 
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.emulation.debugger.InstructionRecording;
 import net.emustudio.application.emulation.debugger.SourceAddressMap;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
 import net.emustudio.application.gui.dialogs.BreakpointDialog;
@@ -243,10 +242,6 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
 
     public void stepCompleted() {
         if (!disposed) changed();
-    }
-
-    void addRecording(List<InstructionRecording.Event> captured) {
-        recordingPanel.addRecording(captured);
     }
 
     @Override

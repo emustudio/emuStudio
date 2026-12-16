@@ -2,17 +2,19 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.compiler.Compiler;
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ExpressionParser;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,7 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -151,11 +155,35 @@ public final class DebuggerTestMachine {
     }
 
     DebuggerSession session(Config settings, boolean withMemory, Compiler compiler) {
-        session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings);
+        session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings, new MemoryAnnotations());
         execution = new net.emustudio.application.emulation.EmulationController(
                 cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler);
         execution.attachDebugger(session);
         return session;
+    }
+
+    /** Recording that captures now or captured last; prepared recordings stay pending until started. */
+    public static InstructionRecording.Recording activeRecording(DebuggerSession session) {
+        List<InstructionRecording.Recording> started = session.recording.recordings().stream()
+                .filter(recording -> !recording.isPending()).collect(Collectors.toList());
+        return started.isEmpty() ? null : started.get(started.size() - 1);
+    }
+
+    /** In-memory events of the active recording; file recordings retain none in memory. */
+    public static List<InstructionRecording.Event> recordedEvents(DebuggerSession session) {
+        InstructionRecording.Recording active = activeRecording(session);
+        if (active == null || active.isFile()) return List.of();
+        List<InstructionRecording.Event> events = new ArrayList<>();
+        try {
+            for (long page = InstructionRecording.FIRST_PAGE; page >= 0; ) {
+                InstructionRecording.Page next = session.recording.page(active, page);
+                events.addAll(next.events);
+                page = next.next;
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        return Collections.unmodifiableList(events);
     }
 
     public void memoryChanged(int address) {

@@ -49,7 +49,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     public final MemoryAnnotations annotationEngine;
     public final DebuggerConfig config;
     public final InstructionRecording recording;
-    public final FlowAnalysis.Observations flow = new FlowAnalysis.Observations();
+    public final FlowAnalysis flow = new FlowAnalysis();
     private final WatchExpressions watches;
     private final Set<Integer> breakpoints = new ConcurrentSkipListSet<>();
     // Advances on every memory write and execution boundary.
@@ -82,10 +82,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
             memoryChanged();
         }
     };
-
-    public DebuggerSession(CPU cpu, String cpuTitle, CPUContext cpuContext, MemoryContext<?> memory, Config settings) {
-        this(cpu, cpuTitle, cpuContext, memory, settings, new MemoryAnnotations());
-    }
 
     public DebuggerSession(CPU cpu, String cpuTitle, CPUContext cpuContext, MemoryContext<?> memory, Config settings,
                            MemoryAnnotations annotationEngine) {
@@ -120,10 +116,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     /** Inspection eligibility follows host notifications, even before the CPU context updates. */
-    public synchronized boolean isRunning() {
-        return running;
-    }
-
     public synchronized void requirePaused() {
         if (closed) throw new IllegalStateException("Debugger session closed");
         if (running) throw new IllegalStateException("Pause CPU first");
@@ -199,14 +191,16 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
 
     /** Installs source mappings after the loaded program becomes the active memory image. */
     public void installCompiledProgram(Compiler compiler, CompiledProgram<?> program) {
-        clearSourceMappings();
+        synchronized (this) {
+            sourceMappings = null;
+            pluginSourcesStale = true;
+        }
         replaceCompiledAnnotations(program.getSourceMappings());
         sourceSteppingUnavailable = false;
         if (program.getSourceTexts().isEmpty()) return;
         try {
             requirePaused();
-            SourceAddressMap mappings = SourceAddressMap.capture(compiler, program.getSourceTexts(), memory,
-                    memory == null ? null : this, annotationEngine);
+            SourceAddressMap mappings = SourceAddressMap.capture(compiler, program.getSourceTexts(), this);
             synchronized (this) {
                 requirePaused();
                 sourceMappings = mappings;
@@ -230,7 +224,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     /** Captured mappings take precedence over plugin source annotations. */
     public synchronized Optional<SourceCodePosition> sourceAt(int address) {
         if (sourceMappings == null) return annotatedSourceAt(address);
-        if (sourceMappings.session() != this) return Optional.empty();
         return sourceMappings.sourceAt(address).map(location -> location.position);
     }
 
@@ -240,12 +233,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         return annotationEngine.at(address).stream().filter(entry -> entry.source != null)
                 .min(Comparator.comparingLong(entry -> entry.ownerId)).map(entry -> entry.source);
     }
-
-    public synchronized void clearSourceMappings() {
-        sourceMappings = null;
-        pluginSourcesStale = true;
-    }
-
 
     /** Applies debugger settings immediately without pausing execution. */
     public synchronized void update(Runnable change) {
@@ -326,11 +313,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         return hit;
     }
 
-
-    public synchronized void record(int limit) {
-        if (limit == 0) stopRecording();
-        else startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, limit, null));
-    }
 
     public synchronized void startRecording(InstructionRecording.Options options) {
         recording.start(options);

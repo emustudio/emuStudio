@@ -67,14 +67,14 @@ public class SourceNavigationTest extends AbstractSwingTest {
     @Rule public TemporaryFolder files = new TemporaryFolder();
 
     @Test(timeout = 10000)
-    public void clearingSessionMappingsAlsoClearsNavigationAndCompiledLabels() throws Exception {
+    public void programWithoutSourcesClearsNavigationAndCompiledLabels() throws Exception {
         try (Fixture f = new Fixture()) {
             f.loadBuild();
             assertTrue(f.session.sourceMappings().isPresent());
             assertEquals("first", onEdt(() -> f.table.getValueAt(0, 0)));
 
             runOnEdt(() -> {
-                f.session.clearSourceMappings();
+                f.session.installCompiledProgram(f.compiler, f.build(Map.of(), List.of()));
                 f.table.clearSelection();
             });
             f.sourceLine(2);

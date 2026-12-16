@@ -49,6 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
+import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.recordedEvents;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -778,8 +780,8 @@ public class DebuggerPanelTest {
                     component(dialog, JTextField.class, "Instructions").setText("0");
                     button(dialog, "Create recording").doClick(0);
                     assertTrue(workspace.session.recording.isRecording());
-                    assertEquals(10, workspace.session.recording.current().options().limit);
-                    assertEquals(1, workspace.session.recording.events().size());
+                    assertEquals(10, activeRecording(workspace.session).options().limit);
+                    assertEquals(1, recordedEvents(workspace.session).size());
                     assertTrue(logs.contains("Recording limit must be 1..1000000"));
                     dialog.dispose();
                 });
@@ -798,13 +800,13 @@ public class DebuggerPanelTest {
 
                 assertEquals(2, recordings.getItemCount());
                 assertEquals("2 | Unnamed", recordings.getSelectedItem().toString());
-                assertEquals(10, workspace.session.recording.current().options().limit);
+                assertEquals(10, activeRecording(workspace.session).options().limit);
                 assertTrue(((InstructionRecording.Recording) recordings.getSelectedItem()).isPending());
                 assertFalse(button(workspace.panel, "Save recording").isEnabled());
                 recordingControl(workspace).doClick(0);
-                assertEquals(5, workspace.session.recording.current().options().limit);
-                assertSame(recordings.getSelectedItem(), workspace.session.recording.current());
-                assertTrue(workspace.session.recording.events().isEmpty());
+                assertEquals(5, activeRecording(workspace.session).options().limit);
+                assertSame(recordings.getSelectedItem(), activeRecording(workspace.session));
+                assertTrue(recordedEvents(workspace.session).isEmpty());
                 assertEquals(CPU.RunState.STATE_RUNNING, workspace.machine.execution.getRunState());
                 recordings.setSelectedIndex(0);
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
@@ -938,8 +940,8 @@ public class DebuggerPanelTest {
                 flushUiEvents();
 
                 assertTrue(workspace.session.recording.isRecording());
-                assertEquals(InstructionRecording.Mode.LAST, workspace.session.recording.current().options().mode);
-                assertEquals(1_000, workspace.session.recording.current().options().limit);
+                assertEquals(InstructionRecording.Mode.LAST, activeRecording(workspace.session).options().mode);
+                assertEquals(1_000, activeRecording(workspace.session).options().limit);
                 assertTrue(recordingControl(workspace).isEnabled());
                 assertEquals(recordIcon, recordingControl(workspace).getIcon());
                 assertTrue(button(workspace.panel, "Stop recording").isEnabled());
@@ -959,7 +961,7 @@ public class DebuggerPanelTest {
 
                 assertFalse(workspace.session.recording.isRecording());
                 assertTrue(recordingControl(workspace).isEnabled());
-                assertEquals(1, workspace.session.recording.events().size());
+                assertEquals(1, recordedEvents(workspace.session).size());
             });
         }
     }
@@ -1067,7 +1069,7 @@ public class DebuggerPanelTest {
                 timeline.setRowSelectionInterval(1, 1);
                 assertTrue(component(workspace.panel, JTextPane.class, "Recorded instruction state")
                         .getText().startsWith("2FBB · nop\n"));
-                assertTrue(workspace.session.recording.events().isEmpty());
+                assertEquals(events.size(), recordedEvents(workspace.session).size());
             });
         }
     }
@@ -1295,8 +1297,19 @@ public class DebuggerPanelTest {
     }
 
     private static void showRecording(Workspace workspace, List<InstructionRecording.Event> events) {
-        workspace.panel.addRecording(events);
+        workspace.session.startRecording(new InstructionRecording.Options(
+                InstructionRecording.Mode.LAST, InstructionRecording.DEFAULT_LIMIT, null));
+        long previous = events.isEmpty() ? 0 : events.get(0).sequence - 1;
+        for (InstructionRecording.Event event : events) {
+            // Steps without a view still consume sequence numbers, which keeps the given gaps.
+            for (long gap = previous + 1; gap < event.sequence; gap++)
+                workspace.session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+            capture(workspace.session, event);
+            previous = event.sequence;
+        }
+        workspace.session.stopRecording();
         selectRecording(workspace);
+        component(workspace.panel, RecordingPanel.class, null).refresh();
     }
 
     private static void selectRecording(Workspace workspace) {
@@ -1708,7 +1721,7 @@ public class DebuggerPanelTest {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Save annotations", file));
             assertTrue(java.nio.file.Files.isRegularFile(file));
-            workspace.session.annotations().replace(List.of());
+            workspace.session.annotations().entries().forEach(workspace.session.annotations()::remove);
 
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Open annotations", file));
             SwingUtilities.invokeAndWait(() -> chooseAnnotationFile(workspace.panel, "Open annotations", file));
