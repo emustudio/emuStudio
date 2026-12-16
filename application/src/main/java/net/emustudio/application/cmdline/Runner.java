@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -103,12 +104,23 @@ public class Runner implements Callable<Integer> {
         return cmdline;
     }
 
-    static Path resolveDirectory(Path commandLineValue, String environmentValue) {
+    /**
+     * Installers copy the configuration for the user and pass its directory as {@code userValue}. A leading
+     * {@code ~/} stands for the user's home directory. Without that copy, emuStudio uses the bundled files.
+     */
+    static Path resolveDirectory(Path commandLineValue, String environmentValue, String userValue) {
         if (commandLineValue != null) {
             return commandLineValue;
         }
         if (environmentValue != null && !environmentValue.isBlank()) {
             return Path.of(environmentValue);
+        }
+        if (userValue != null) {
+            Path userDirectory = Path.of(userValue.startsWith("~/")
+                    ? System.getProperty("user.home") + userValue.substring(1) : userValue);
+            if (Files.isDirectory(userDirectory)) {
+                return userDirectory;
+            }
         }
         return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }
@@ -197,8 +209,9 @@ public class Runner implements Callable<Integer> {
 
     void configureDirectories() {
         ConfigFiles.setBasePaths(
-                resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR")),
-                resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"))
+                resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"),
+                        System.getProperty("emustudio.config")),
+                resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"), null)
         );
     }
 

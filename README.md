@@ -45,18 +45,22 @@ transcendental results are approximations of the original chip.
 
 ## Getting started
 
-[Download a stable release](https://www.emustudio.net/download/)
-or [build a native application image](#building-and-contributing).
+[Download emuStudio](https://www.emustudio.net/download/) or [build it from source](#building-and-contributing).
+Release packages include Java:
 
-The stable release archives for Linux and Windows require Java 11 or newer. The native application
-images for Linux, Windows, and macOS include Java.
+- **Linux.** Unpack the portable archive from [GitHub Releases](https://github.com/emustudio/emuStudio/releases)
+  and run `emuStudio/bin/emuStudio`.
+- **Windows.** Run the `.exe` installer. It installs emuStudio for your user account, without administrator
+  rights, and adds it to the Start menu.
+- **macOS.** Open the `.pkg` for Apple Silicon or Intel. For an unnotarized build, follow
+  [Apple's instructions for opening apps from unknown developers](https://support.apple.com/en-us/102445).
 
-After unpacking the release package, start emuStudio with:
+The installers copy the computer config files and `emuStudio.toml` to `%APPDATA%\emuStudio` on Windows or
+`~/Library/Application Support/emuStudio` on macOS. They copy the examples and media to `Documents/emuStudio`.
+Updates add new files and keep the files you changed. The portable archive uses its own folders.
 
-- Linux: `./emuStudio`
-- Windows: `emuStudio.bat`
-
-Useful CLI entry points:
+Older release archives require Java 11 or newer. Unpack them and run `./emuStudio` on Linux or
+`emuStudio.bat` on Windows. Useful CLI entry points:
 
 ```bash
 ./emuStudio --help
@@ -125,6 +129,21 @@ Open `emuStudio.app` in Finder for the GUI. For terminal commands, run
 
 The `:application:testLinuxPackage`, `:application:testWindowsPackage`, and `:application:testMacOSPackage`
 tasks check headless automation through the native launchers.
+
+Build the release packages on their target platforms with `:application:archiveLinuxImage`,
+`:application:packageWindowsInstaller` (WiX 3 required), or `:application:packageMacOSInstaller`.
+Find the resulting archive, EXE, or PKG in `application/build/installers/`. The installer scripts in
+`packaging/windows` and `packaging/macos` copy the user files.
+
+Build and install a development Flatpak from the checkout. Gradle downloads dependencies during this build.
+After each install or update, the Flatpak launcher copies the user files to
+`~/.var/app/net.emustudio.emuStudio/config/emustudio` and `Documents/emuStudio`:
+
+```bash
+flatpak-builder --user --install-deps-from=flathub --force-clean --install \
+  build-flatpak packaging/flatpak/net.emustudio.emuStudio.yml
+flatpak run net.emustudio.emuStudio
+```
 
 ### Related projects
 

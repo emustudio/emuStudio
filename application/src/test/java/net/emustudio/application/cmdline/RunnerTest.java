@@ -10,8 +10,10 @@ import org.junit.rules.TemporaryFolder;
 import picocli.CommandLine;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -112,9 +114,19 @@ public class RunnerTest {
     }
 
     @Test
-    public void directoryResolutionUsesCliThenEnvironmentThenWorkingDirectory() {
-        assertEquals(Path.of("cli"), Runner.resolveDirectory(Path.of("cli"), "environment"));
-        assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment"));
-        assertEquals(Path.of(System.getProperty("user.dir")), Runner.resolveDirectory(null, ""));
+    public void directoryResolutionUsesCliThenEnvironmentThenUserCopyThenWorkingDirectory() throws IOException {
+        Path home = temporaryFolder.newFolder("home").toPath();
+        Files.createDirectories(home.resolve("emuStudio"));
+        String originalHome = System.getProperty("user.home");
+        System.setProperty("user.home", home.toString());
+        try {
+            assertEquals(Path.of("cli"), Runner.resolveDirectory(Path.of("cli"), "environment", "~/emuStudio"));
+            assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment", "~/emuStudio"));
+            assertEquals(home.resolve("emuStudio"), Runner.resolveDirectory(null, "", "~/emuStudio"));
+            assertEquals(Path.of(System.getProperty("user.dir")), Runner.resolveDirectory(null, "", "~/missing"));
+            assertEquals(Path.of(System.getProperty("user.dir")), Runner.resolveDirectory(null, "", null));
+        } finally {
+            System.setProperty("user.home", originalHome);
+        }
     }
 }

@@ -31,10 +31,14 @@ since 2007.
 
 # Examples and media
 
+The Windows and macOS installers copy `examples/` and `media/` to `Documents/emuStudio`.
+Edit the copies there.
+
 - `examples/` groups programming examples by virtual computer. Open the source in
   the editor for that virtual computer, then follow the instructions in the same folder.
 - The [bundled media guide](media/README.md) lists ROMs, disk images, and tapes by
-  virtual computer. Put your Space Invaders sound samples in `media/space-invaders/sounds/`.
+  virtual computer. For Space Invaders sound, select the folder with `0.wav` through `9.wav`
+  as **Samples directory** in the display device settings.
 - `config/88-dcdd/cpm-formats.toml` lists CP/M disk formats. From the installation
   directory, run `bin/88-dcdd --list-formats` on Linux or
   `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
@@ -43,15 +47,9 @@ since 2007.
 
 This project is released under GNU GPL v3 license.
 
-# Supported host platform
-
-The distributed launchers support Linux and Windows. macOS operation has not been verified for this development version.
-
 # Installation
 
-Please follow the instructions on [project's web page](https://www.emustudio.net/download/).
-Install Java 11 or later, then run the launcher from the unpacked distribution directory:
-
-- Linux: `./emuStudio`
-- Windows: `emuStudio.bat`
+See the [download page](https://www.emustudio.net/download/) for Linux, Windows, and macOS packages.
+Archives without bundled Java need Java 11 or newer. Run `./emuStudio` on Linux or `emuStudio.bat`
+on Windows from the unpacked directory.
 

@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# jpackage fills in the install and app locations. The first three commands come from its default script.
+chown root:wheel "INSTALL_LOCATION"
+chmod a+rX "INSTALL_LOCATION"
+chmod +r "APP_LOCATION/"*.jar
+
+# Copies the editable files for every local account. Files that an account already has stay.
+# Accounts created later get the files when they install emuStudio again.
+app="APP_LOCATION"
+resources="$(dirname "$app")/Resources"
+
+merge() {
+  sudo -u "$user" mkdir -p "$2" && sudo -u "$user" cp -Rn "$1" "$2" ||
+    echo "emuStudio: could not copy $1 to $2" >&2
+}
+
+dscl . -list /Users UniqueID | while read -r user uid; do
+  [ "$uid" -ge 501 ] 2>/dev/null || continue
+  # dscl prints values with spaces on the next line.
+  home=$(dscl . -read "/Users/$user" NFSHomeDirectory |
+    awk '{ sub(/^NFSHomeDirectory:/, ""); sub(/^ +/, ""); if ($0 != "") print }')
+  if [ ! -d "$home" ] || [ "$(stat -f%Su "$home")" != "$user" ]; then
+    continue
+  fi
+  # Matches -Demustudio.config in application/build.gradle.
+  merge "$app/config/." "$home/Library/Application Support/emuStudio/config"
+  merge "$app/emuStudio.toml" "$home/Library/Application Support/emuStudio"
+  merge "$resources/examples/." "$home/Documents/emuStudio/examples"
+  merge "$resources/media/." "$home/Documents/emuStudio/media"
+done
+exit 0
