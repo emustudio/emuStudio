@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import org.junit.Test;
 
 import java.util.List;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 
 import static org.junit.Assert.*;
 

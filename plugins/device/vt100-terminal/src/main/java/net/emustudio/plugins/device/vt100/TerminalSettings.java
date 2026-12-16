@@ -5,10 +5,10 @@ package net.emustudio.plugins.device.vt100;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
-import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,14 +16,12 @@ import java.util.Objects;
 
 @NotThreadSafe
 public class TerminalSettings {
-    private final static Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
-
     public final static String DEFAULT_INPUT_FILE_NAME = "vt100-terminal.in";
     public final static String DEFAULT_OUTPUT_FILE_NAME = "vt100-terminal.out";
     public final static int DEFAULT_COLUMNS = 80;
     public final static int DEFAULT_ROWS = 24;
     public final static int DEFAULT_INPUT_READ_DELAY_MILLIS = 0;
-
+    private final static Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
     private final static String KEY_INPUT_FILE_NAME = "inputFileName";
     private final static String KEY_OUTPUT_FILE_NAME = "outputFileName";
     private final static String KEY_INPUT_READ_DELAY_MILLIS = "inputReadDelayMillis";
@@ -41,10 +39,6 @@ public class TerminalSettings {
     private int inputReadDelayMillis = DEFAULT_INPUT_READ_DELAY_MILLIS;
     private int columns = DEFAULT_COLUMNS;
     private int rows = DEFAULT_ROWS;
-
-    public interface SizeChangedObserver {
-        void sizeChanged(int columns, int rows);
-    }
 
     TerminalSettings(PluginSettings settings, Dialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -78,12 +72,12 @@ public class TerminalSettings {
         return inputPath;
     }
 
-    public boolean isInputConfigured() {
-        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
-    }
-
     public void setInputPath(Path inputPath) {
         this.inputPath = inputPath;
+    }
+
+    public boolean isInputConfigured() {
+        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
     }
 
     public Path getOutputPath() {
@@ -162,5 +156,9 @@ public class TerminalSettings {
             this.inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
             this.outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);
         }
+    }
+
+    public interface SizeChangedObserver {
+        void sizeChanged(int columns, int rows);
     }
 }

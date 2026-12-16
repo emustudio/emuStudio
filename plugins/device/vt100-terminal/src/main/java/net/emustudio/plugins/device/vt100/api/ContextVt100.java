@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.vt100.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
+
 import javax.annotation.concurrent.ThreadSafe;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
@@ -59,8 +60,15 @@ public class ContextVt100 implements DeviceContext<Byte, Byte> {
         display.write(data);
     }
 
-    @Override public Class<Byte> getReadType() { return Byte.class; }
-    @Override public Class<Byte> getWriteType() { return Byte.class; }
+    @Override
+    public Class<Byte> getReadType() {
+        return Byte.class;
+    }
+
+    @Override
+    public Class<Byte> getWriteType() {
+        return Byte.class;
+    }
 
     @Override
     public String getName() {

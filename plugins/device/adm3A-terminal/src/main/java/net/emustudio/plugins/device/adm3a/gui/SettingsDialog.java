@@ -8,7 +8,6 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.adm3a.TerminalSettings;
 
 import javax.swing.*;
-import java.awt.*;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;

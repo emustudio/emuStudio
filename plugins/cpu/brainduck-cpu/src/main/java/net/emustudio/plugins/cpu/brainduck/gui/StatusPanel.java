@@ -2,10 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.brainduck.gui;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.cpu.brainduck.CpuImpl;
 import net.emustudio.plugins.cpu.brainduck.EmulatorEngine;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
@@ -31,6 +30,9 @@ public class StatusPanel extends JPanel {
     private final JTextField txtIP = readOnlyField("0");
     private final JTextField txtMemP = readOnlyField("0");
     private final JTextField txtP = readOnlyField("0");
+    private final CPUContext cpuContext;
+    private CPUContext.CPUListener cpuListener;
+    private boolean listening;
 
     public StatusPanel(ByteMemoryContext memory, CpuImpl cpu, GUI gui, CPUContext execution) {
         this.gui = gui;
@@ -45,6 +47,13 @@ public class StatusPanel extends JPanel {
         columnsRepainter.setMainColumn(2, tblMemory);
 
         observeCPU(new CPUStatusListener());
+    }
+
+    private static JTextField readOnlyField(String text) {
+        JTextField field = new JTextField(text);
+        field.setEditable(false);
+        field.setFont(FONT_MONOSPACED);
+        return field;
     }
 
     private void initComponents() {
@@ -91,9 +100,32 @@ public class StatusPanel extends JPanel {
         add(content, BorderLayout.CENTER);
     }
 
+    private void observeCPU(CPUContext.CPUListener listener) {
+        cpuListener = listener;
+        cpuContext.addCPUListener(listener);
+        listening = true;
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!listening) {
+            cpuContext.addCPUListener(cpuListener);
+            listening = true;
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        if (listening) cpuContext.removeCPUListener(cpuListener);
+        listening = false;
+        super.removeNotify();
+    }
+
     private class CPUStatusListener implements CPUContext.CPUListener {
         private volatile long nanoStartTime;
         private CPU.RunState lastRunState;
+
         public void runStateChanged(CPU.RunState state) {
             if (state == lastRunState) return;
             lastRunState = state;
@@ -128,6 +160,7 @@ public class StatusPanel extends JPanel {
                 nanoStartTime = System.nanoTime();
             }
         }
+
         public void internalStateChanged() {
             int P = cpu.getP();
             int instruction = cpu.IP;
@@ -150,36 +183,5 @@ public class StatusPanel extends JPanel {
                 tblMemory.repaint();
             });
         }
-    }
-
-    private static JTextField readOnlyField(String text) {
-        JTextField field = new JTextField(text);
-        field.setEditable(false);
-        field.setFont(FONT_MONOSPACED);
-        return field;
-    }
-
-    private CPUContext.CPUListener cpuListener;
-    private boolean listening;
-    private final CPUContext cpuContext;
-
-    private void observeCPU(CPUContext.CPUListener listener) {
-        cpuListener = listener;
-        cpuContext.addCPUListener(listener);
-        listening = true;
-    }
-
-    @Override public void addNotify() {
-        super.addNotify();
-        if (!listening) {
-            cpuContext.addCPUListener(cpuListener);
-            listening = true;
-        }
-    }
-
-    @Override public void removeNotify() {
-        if (listening) cpuContext.removeCPUListener(cpuListener);
-        listening = false;
-        super.removeNotify();
     }
 }

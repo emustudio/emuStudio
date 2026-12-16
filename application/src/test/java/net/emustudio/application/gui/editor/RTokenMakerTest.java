@@ -6,11 +6,52 @@ import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import org.junit.Test;
 
 import javax.swing.text.Segment;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.Assert.*;
 
 public class RTokenMakerTest {
+
+    private static Segment segment(String text) {
+        return new Segment(text.toCharArray(), 0, text.length());
+    }
+
+    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
+        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
+    }
+
+    /**
+     * Collects all tokens (including the null terminator) into a list.
+     */
+    private static List<org.fife.ui.rsyntaxtextarea.Token> collectTokens(org.fife.ui.rsyntaxtextarea.Token head) {
+        List<org.fife.ui.rsyntaxtextarea.Token> list = new ArrayList<>();
+        org.fife.ui.rsyntaxtextarea.Token current = head;
+        int safety = 1000;
+        while (current != null && safety-- > 0) {
+            list.add(current);
+            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
+                break;
+            }
+            current = current.getNextToken();
+        }
+        return list;
+    }
+
+    /**
+     * Returns the last token in the linked list.
+     */
+    private static org.fife.ui.rsyntaxtextarea.Token lastToken(org.fife.ui.rsyntaxtextarea.Token head) {
+        org.fife.ui.rsyntaxtextarea.Token current = head;
+        int safety = 1000;
+        while (current.getNextToken() != null && safety-- > 0) {
+            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
+                break;
+            }
+            current = current.getNextToken();
+        }
+        return current;
+    }
 
     @Test
     public void testConsumesLexerViaNextHasNext() {
@@ -483,15 +524,6 @@ public class RTokenMakerTest {
         assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(1).getType());
     }
 
-
-    private static Segment segment(String text) {
-        return new Segment(text.toCharArray(), 0, text.length());
-    }
-
-    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
-    }
-
     /**
      * Asserts that a single-token input produces the expected RSyntaxTextArea token type.
      */
@@ -509,38 +541,6 @@ public class RTokenMakerTest {
         assertNotNull(head);
         assertEquals("Token type mismatch for '" + text + "'", expectedRstaType, head.getType());
         assertEquals(text, head.getLexeme());
-    }
-
-    /**
-     * Collects all tokens (including the null terminator) into a list.
-     */
-    private static List<org.fife.ui.rsyntaxtextarea.Token> collectTokens(org.fife.ui.rsyntaxtextarea.Token head) {
-        List<org.fife.ui.rsyntaxtextarea.Token> list = new ArrayList<>();
-        org.fife.ui.rsyntaxtextarea.Token current = head;
-        int safety = 1000;
-        while (current != null && safety-- > 0) {
-            list.add(current);
-            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
-                break;
-            }
-            current = current.getNextToken();
-        }
-        return list;
-    }
-
-    /**
-     * Returns the last token in the linked list.
-     */
-    private static org.fife.ui.rsyntaxtextarea.Token lastToken(org.fife.ui.rsyntaxtextarea.Token head) {
-        org.fife.ui.rsyntaxtextarea.Token current = head;
-        int safety = 1000;
-        while (current.getNextToken() != null && safety-- > 0) {
-            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
-                break;
-            }
-            current = current.getNextToken();
-        }
-        return current;
     }
 
 }

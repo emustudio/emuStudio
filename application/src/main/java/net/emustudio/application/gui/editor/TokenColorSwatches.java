@@ -7,7 +7,9 @@ import javax.swing.border.Border;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import java.awt.*;
 
-/** Swatches whose selection follows the chooser model even when another component has focus. */
+/**
+ * Swatches whose selection follows the chooser model even when another component has focus.
+ */
 final class TokenColorSwatches extends AbstractColorChooserPanel {
     private static final int ROWS = 9;
     private static final int HUES = 30;
@@ -24,6 +26,33 @@ final class TokenColorSwatches extends AbstractColorChooserPanel {
     private JList<Color> palette;
     private JList<Color> recent;
     private boolean updatingSelection;
+
+    private static Color[] paletteColors() {
+        Color[] colors = new Color[ROWS * (HUES + 1)];
+        for (int row = 0; row < ROWS; row++) {
+            int start = row * (HUES + 1);
+            int gray = GRAYS[row];
+            colors[start] = new Color(gray, gray, gray);
+            // Clamp RGB channels to retain the color steps of Swing's default palette.
+            int min = Math.max(0, (4 - row) * CHANNEL_STEP);
+            int max = Math.min(255, (ROWS - row) * CHANNEL_STEP);
+            for (int hue = 0; hue < HUES; hue++) {
+                Color base = Color.getHSBColor(0.5f + (float) hue / HUES, 1, 1);
+                colors[start + hue + 1] = new Color(clamp(base.getRed(), min, max),
+                        clamp(base.getGreen(), min, max), clamp(base.getBlue(), min, max));
+            }
+        }
+        // The darkest row ends with two shifted greens and a gray swatch in the default palette.
+        int lastRow = (ROWS - 1) * (HUES + 1);
+        colors[lastRow + 25] = new Color(0, CHANNEL_STEP, 0);
+        colors[lastRow + 26] = new Color(0, CHANNEL_STEP, CHANNEL_STEP);
+        colors[lastRow + HUES] = new Color(CHANNEL_STEP, CHANNEL_STEP, CHANNEL_STEP);
+        return colors;
+    }
+
+    private static int clamp(int channel, int min, int max) {
+        return Math.max(min, Math.min(channel, max));
+    }
 
     @Override
     protected void buildChooser() {
@@ -64,9 +93,20 @@ final class TokenColorSwatches extends AbstractColorChooserPanel {
         }
     }
 
-    @Override public String getDisplayName() { return "Swatches"; }
-    @Override public Icon getSmallDisplayIcon() { return null; }
-    @Override public Icon getLargeDisplayIcon() { return null; }
+    @Override
+    public String getDisplayName() {
+        return "Swatches";
+    }
+
+    @Override
+    public Icon getSmallDisplayIcon() {
+        return null;
+    }
+
+    @Override
+    public Icon getLargeDisplayIcon() {
+        return null;
+    }
 
     private void configure(JList<Color> swatches, String name) {
         swatches.setLayoutOrientation(JList.HORIZONTAL_WRAP);
@@ -99,32 +139,5 @@ final class TokenColorSwatches extends AbstractColorChooserPanel {
         if (recentColors.contains(color)) return;
         recentColors.add(0, color);
         if (recentColors.size() > RECENT_COLUMNS * RECENT_ROWS) recentColors.remove(recentColors.size() - 1);
-    }
-
-    private static Color[] paletteColors() {
-        Color[] colors = new Color[ROWS * (HUES + 1)];
-        for (int row = 0; row < ROWS; row++) {
-            int start = row * (HUES + 1);
-            int gray = GRAYS[row];
-            colors[start] = new Color(gray, gray, gray);
-            // Clamp RGB channels to retain the color steps of Swing's default palette.
-            int min = Math.max(0, (4 - row) * CHANNEL_STEP);
-            int max = Math.min(255, (ROWS - row) * CHANNEL_STEP);
-            for (int hue = 0; hue < HUES; hue++) {
-                Color base = Color.getHSBColor(0.5f + (float) hue / HUES, 1, 1);
-                colors[start + hue + 1] = new Color(clamp(base.getRed(), min, max),
-                        clamp(base.getGreen(), min, max), clamp(base.getBlue(), min, max));
-            }
-        }
-        // The darkest row ends with two shifted greens and a gray swatch in the default palette.
-        int lastRow = (ROWS - 1) * (HUES + 1);
-        colors[lastRow + 25] = new Color(0, CHANNEL_STEP, 0);
-        colors[lastRow + 26] = new Color(0, CHANNEL_STEP, CHANNEL_STEP);
-        colors[lastRow + HUES] = new Color(CHANNEL_STEP, CHANNEL_STEP, CHANNEL_STEP);
-        return colors;
-    }
-
-    private static int clamp(int channel, int min, int max) {
-        return Math.max(min, Math.min(channel, max));
     }
 }

@@ -2,14 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.brainduck.BrainCPUContext;
 import net.emustudio.plugins.device.vt100.api.ContextVt100;
 import net.emustudio.plugins.device.vt100.api.Keyboard;

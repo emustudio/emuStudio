@@ -2,18 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
-import net.emustudio.emulib.plugin.compiler.AbstractCompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.antlr.ParserErrorListener;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import net.emustudio.plugins.compiler.ssem.ast.ProgramParser;
 import org.antlr.v4.runtime.*;

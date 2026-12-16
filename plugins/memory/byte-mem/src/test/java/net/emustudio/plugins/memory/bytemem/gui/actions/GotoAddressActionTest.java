@@ -1,27 +1,35 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui.actions;
+
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.Test;
+
 import java.awt.event.ActionEvent;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+
 public class GotoAddressActionTest {
     @Test(expected = NullPointerException.class)
     public void testConstructorNullDialogsThrows() {
         ByteMemoryContext context = createNiceMock(ByteMemoryContext.class);
         replay(context);
-        new GotoAddressAction(null, context, addr -> {});
+        new GotoAddressAction(null, context, addr -> {
+        });
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullContextThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
         replay(dialogs);
-        new GotoAddressAction(dialogs, null, addr -> {});
+        new GotoAddressAction(dialogs, null, addr -> {
+        });
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullConsumerThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -29,6 +37,7 @@ public class GotoAddressActionTest {
         replay(dialogs, context);
         new GotoAddressAction(dialogs, context, null);
     }
+
     @Test
     public void testActionPerformedWithValidAddress() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -43,6 +52,7 @@ public class GotoAddressActionTest {
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "goto"));
         assertEquals(100, receivedAddress.get());
     }
+
     @Test
     public void testActionPerformedWithOutOfBoundsAddress() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -60,6 +70,7 @@ public class GotoAddressActionTest {
         assertEquals(-1, receivedAddress.get()); // should not have been called
         verify(dialogs);
     }
+
     @Test
     public void testActionPerformedWithNegativeAddress() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -77,6 +88,7 @@ public class GotoAddressActionTest {
         assertEquals(-1, receivedAddress.get());
         verify(dialogs);
     }
+
     @Test
     public void testActionPerformedWithEmptyInput() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -91,6 +103,7 @@ public class GotoAddressActionTest {
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "goto"));
         assertEquals(-1, receivedAddress.get());
     }
+
     @Test
     public void testActionPerformedWithZeroAddress() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -105,6 +118,7 @@ public class GotoAddressActionTest {
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "goto"));
         assertEquals(0, receivedAddress.get());
     }
+
     @Test
     public void testActionPerformedWithMaxValidAddress() {
         Dialogs dialogs = createNiceMock(Dialogs.class);

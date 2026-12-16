@@ -73,7 +73,9 @@ public interface ByteMemoryContext extends MemoryContext<Byte> {
      */
     int getCommonBoundary();
 
-    /** Reads a physical bank without changing the selected mapping. */
+    /**
+     * Reads a physical bank without changing the selected mapping.
+     */
     Byte readBank(int address, int bank);
 
     /**

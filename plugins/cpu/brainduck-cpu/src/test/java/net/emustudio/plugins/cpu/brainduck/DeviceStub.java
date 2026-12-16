@@ -10,11 +10,18 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class DeviceStub implements DeviceContext<Byte, Byte> {
-    @Override public Class<Byte> getReadType() { return Byte.class; }
-    @Override public Class<Byte> getWriteType() { return Byte.class; }
-
     private final List<Byte> output = new CopyOnWriteArrayList<>();
     private final Queue<Byte> input = new ConcurrentLinkedQueue<>();
+
+    @Override
+    public Class<Byte> getReadType() {
+        return Byte.class;
+    }
+
+    @Override
+    public Class<Byte> getWriteType() {
+        return Byte.class;
+    }
 
     public void setInput(byte[] input) {
         for (byte value : input) {

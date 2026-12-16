@@ -6,9 +6,8 @@ import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
 import org.junit.Test;
 
-import javax.swing.LookAndFeel;
-import javax.swing.UIManager;
-import java.awt.Graphics2D;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;

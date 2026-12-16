@@ -51,7 +51,9 @@ final class RecordingFile {
     private boolean finishing;
     private volatile String error = "";
 
-    /** Creates a new file and starts its writer. */
+    /**
+     * Creates a new file and starts its writer.
+     */
     RecordingFile(Path path, String processor) throws IOException {
         this.path = path.toAbsolutePath().normalize();
         writer = new Writer(this.path, processor);
@@ -61,7 +63,9 @@ final class RecordingFile {
         worker.start();
     }
 
-    /** Opens an existing file; a truncated file keeps its readable prefix and reports why it is incomplete. */
+    /**
+     * Opens an existing file; a truncated file keeps its readable prefix and reports why it is incomplete.
+     */
     RecordingFile(Path path) throws IOException {
         this.path = path.toAbsolutePath().normalize();
         writer = null;
@@ -69,7 +73,8 @@ final class RecordingFile {
             long position = readHeader(in);
             long count = 0, last = 0;
             while (true) {
-                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Recording scan interrupted");
+                if (Thread.currentThread().isInterrupted())
+                    throw new InterruptedIOException("Recording scan interrupted");
                 Event event;
                 try {
                     int marker = in.readUnsignedByte();
@@ -96,243 +101,12 @@ final class RecordingFile {
         finished.complete(null);
     }
 
-    /** Writes a complete recording at once. */
+    /**
+     * Writes a complete recording at once.
+     */
     static void write(Path path, String processor, List<Event> events) throws IOException {
         try (Writer writer = new Writer(path, processor)) {
             for (Event event : events) writer.append(event);
-        }
-    }
-
-    synchronized void append(Event event) {
-        if (finishing) return;
-        int size;
-        try {
-            size = sizeOf(event);
-        } catch (IOException failure) {
-            fail(failure.getMessage());
-            return;
-        }
-        if (queue.size() >= QUEUE_EVENTS || queuedBytes + size > MAX_PAGE_BYTES) {
-            fail("File writer fell behind");
-            return;
-        }
-        if (queue.isEmpty()) notifyAll();
-        queue.addLast(event);
-        queuedBytes += size;
-    }
-
-    synchronized void finish() {
-        finishing = true;
-        notifyAll();
-    }
-
-    synchronized void fail(String message) {
-        error = "Incomplete recording. " + message;
-        finish();
-    }
-
-    String error() {
-        return error;
-    }
-
-    boolean complete() {
-        return isFinished() && error.isEmpty();
-    }
-
-    boolean isFinished() {
-        return finished.isDone();
-    }
-
-    void awaitFinished() {
-        finished.join();
-    }
-
-    void save(Path destination) throws IOException {
-        if (!isFinished()) throw new IOException("Stop the recording before exporting it");
-        Files.copy(path, destination);
-    }
-
-    Page page(long requested) throws IOException {
-        long start, end;
-        int index, pages;
-        synchronized (this) {
-            pages = offsets.size();
-            if (pages == 0) return new Page(List.of(), 0, -1, -1, 1);
-            index = requested == LATEST_PAGE ? pages - 1 : (int) Math.max(0, Math.min(requested, pages - 1));
-            start = offsets.get(index);
-            end = index + 1 < pages ? offsets.get(index + 1) : publishedEnd;
-        }
-        List<Event> events = new ArrayList<>(PAGE_SIZE);
-        try (FileChannel channel = FileChannel.open(path)) {
-            channel.position(start);
-            DataInputStream in = new DataInputStream(new BufferedInputStream(Channels.newInputStream(channel)));
-            while (start < end) {
-                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
-                Event event = readFrame(in, in.readUnsignedByte());
-                events.add(event);
-                start += FRAME + event.encodedSize;
-            }
-        }
-        return new Page(List.copyOf(events), index, index > 0 ? index - 1 : -1,
-                index + 1 < pages ? index + 1 : -1, index + 1L);
-    }
-
-    /** Pages hold up to {@link InstructionRecording#PAGE_SIZE} events within a byte budget. */
-    private boolean startsPage(long frameBytes) {
-        boolean starts = pageEvents == 0 || pageEvents == PAGE_SIZE || pageBytes + frameBytes > MAX_PAGE_BYTES;
-        if (starts) {
-            pageEvents = 0;
-            pageBytes = 0;
-        }
-        pageEvents++;
-        pageBytes += frameBytes;
-        return starts;
-    }
-
-    private void write() {
-        List<Event> batch = new ArrayList<>(PAGE_SIZE);
-        List<Long> newOffsets = new ArrayList<>();
-        long lastFlush = System.nanoTime();
-        try {
-            while (take(batch, writer.position() > publishedEnd)) {
-                for (Event event : batch) {
-                    if (startsPage(FRAME + sizeOf(event))) newOffsets.add(writer.position());
-                    writer.append(event);
-                }
-                if (System.nanoTime() - lastFlush >= 50_000_000L) {
-                    publish(newOffsets);
-                    lastFlush = System.nanoTime();
-                }
-                batch.clear();
-            }
-            publish(newOffsets);
-            if (error.isEmpty()) writer.close();
-            else writer.abort();
-        } catch (IOException | RuntimeException | InterruptedException failure) {
-            fail(failure.toString());
-            try {
-                writer.abort();
-            } catch (IOException closing) {
-                fail(failure + " (" + closing + ")");
-            }
-        } finally {
-            synchronized (this) {
-                queue.clear();
-                queuedBytes = 0;
-            }
-            finished.complete(null);
-        }
-    }
-
-    private synchronized boolean take(List<Event> batch, boolean unflushed) throws InterruptedException {
-        if (unflushed && queue.isEmpty() && !finishing) wait(50);
-        else while (queue.isEmpty() && !finishing) wait();
-        while (!queue.isEmpty() && batch.size() < PAGE_SIZE) {
-            Event event = queue.removeFirst();
-            queuedBytes -= event.encodedSize;
-            batch.add(event);
-        }
-        return !batch.isEmpty() || !finishing;
-    }
-
-    private void publish(List<Long> newOffsets) throws IOException {
-        writer.flush();
-        synchronized (this) {
-            offsets.addAll(newOffsets);
-            publishedEnd = writer.position();
-        }
-        newOffsets.clear();
-    }
-
-    static final class Writer implements AutoCloseable {
-        private final DataOutputStream out;
-        private ByteBuffer frame = ByteBuffer.allocate(4_096);
-        private long count, lastSequence, position;
-        private boolean closed, failed;
-
-        Writer(Path path, String processor) throws IOException {
-            this(create(path, processor), processor);
-        }
-
-        // Stream seam lets tests exercise failures without depending on a particular filesystem.
-        Writer(OutputStream stream, String processor) throws IOException {
-            out = new DataOutputStream(new BufferedOutputStream(stream, 65536));
-            try {
-                requireProcessor(processor);
-                byte[] name = processor.getBytes(StandardCharsets.UTF_8);
-                out.writeInt(MAGIC);
-                out.writeInt(VERSION);
-                out.writeInt(name.length);
-                out.write(name);
-                out.flush();
-                position = 12L + name.length;
-            } catch (IOException | RuntimeException e) {
-                try {
-                    out.close();
-                } catch (IOException closing) {
-                    e.addSuppressed(closing);
-                }
-                throw e;
-            }
-        }
-
-        private static OutputStream create(Path path, String processor) throws IOException {
-            requireProcessor(processor);
-            return Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        }
-
-        void append(Event event) throws IOException {
-            if (closed || failed) throw new IOException("Recording is closed or failed");
-            try {
-                if (event.sequence <= lastSequence) throw new IOException("Recording sequence is not increasing");
-                int size = sizeOf(event);
-                if (frame.capacity() < FRAME + size) frame = ByteBuffer.allocate(Math.max(FRAME + size, frame.capacity() * 2));
-                frame.clear();
-                PackedStep packed = event.view.packed();
-                frame.put((byte) (packed == null ? EVENT : PACKED_EVENT)).putLong(event.sequence).putInt(size);
-                frame.put((byte) (event.completed ? 1 : 0));
-                writeText(frame, event.view.summary);
-                if (packed == null) writeRows(frame, event.view);
-                else {
-                    frame.putInt(event.view.programLocation.orElse(-1));
-                    packed.write(frame);
-                }
-                out.write(frame.array(), 0, frame.position());
-                count++;
-                lastSequence = event.sequence;
-                position += FRAME + size;
-            } catch (IOException | RuntimeException failure) {
-                failed = true;
-                if (failure instanceof IOException) throw (IOException) failure;
-                throw new IOException("Invalid recording event", failure);
-            }
-        }
-
-        long position() {
-            return position;
-        }
-
-        void flush() throws IOException {
-            out.flush();
-        }
-
-        @Override
-        public void close() throws IOException {
-            if (closed) return;
-            closed = true;
-            try (out) {
-                if (!failed) {
-                    out.writeByte(END);
-                    out.writeLong(count);
-                    out.writeLong(lastSequence);
-                }
-            }
-        }
-
-        /** Keeps the readable prefix without claiming a failed capture is complete. */
-        void abort() throws IOException {
-            failed = true;
-            close();
         }
     }
 
@@ -371,7 +145,9 @@ final class RecordingFile {
         }
     }
 
-    /** Encoded presentation size; also validates the individual-record byte limit. */
+    /**
+     * Encoded presentation size; also validates the individual-record byte limit.
+     */
     static int sizeOf(Event event) throws IOException {
         if (event.encodedSize >= 0) return event.encodedSize;
         StepView view = event.view;
@@ -481,5 +257,243 @@ final class RecordingFile {
         int count = in.readInt();
         countSize(count, maximum, what);
         return count;
+    }
+
+    synchronized void append(Event event) {
+        if (finishing) return;
+        int size;
+        try {
+            size = sizeOf(event);
+        } catch (IOException failure) {
+            fail(failure.getMessage());
+            return;
+        }
+        if (queue.size() >= QUEUE_EVENTS || queuedBytes + size > MAX_PAGE_BYTES) {
+            fail("File writer fell behind");
+            return;
+        }
+        if (queue.isEmpty()) notifyAll();
+        queue.addLast(event);
+        queuedBytes += size;
+    }
+
+    synchronized void finish() {
+        finishing = true;
+        notifyAll();
+    }
+
+    synchronized void fail(String message) {
+        error = "Incomplete recording. " + message;
+        finish();
+    }
+
+    String error() {
+        return error;
+    }
+
+    boolean complete() {
+        return isFinished() && error.isEmpty();
+    }
+
+    boolean isFinished() {
+        return finished.isDone();
+    }
+
+    void awaitFinished() {
+        finished.join();
+    }
+
+    void save(Path destination) throws IOException {
+        if (!isFinished()) throw new IOException("Stop the recording before exporting it");
+        Files.copy(path, destination);
+    }
+
+    Page page(long requested) throws IOException {
+        long start, end;
+        int index, pages;
+        synchronized (this) {
+            pages = offsets.size();
+            if (pages == 0) return new Page(List.of(), 0, -1, -1, 1);
+            index = requested == LATEST_PAGE ? pages - 1 : (int) Math.max(0, Math.min(requested, pages - 1));
+            start = offsets.get(index);
+            end = index + 1 < pages ? offsets.get(index + 1) : publishedEnd;
+        }
+        List<Event> events = new ArrayList<>(PAGE_SIZE);
+        try (FileChannel channel = FileChannel.open(path)) {
+            channel.position(start);
+            DataInputStream in = new DataInputStream(new BufferedInputStream(Channels.newInputStream(channel)));
+            while (start < end) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                Event event = readFrame(in, in.readUnsignedByte());
+                events.add(event);
+                start += FRAME + event.encodedSize;
+            }
+        }
+        return new Page(List.copyOf(events), index, index > 0 ? index - 1 : -1,
+                index + 1 < pages ? index + 1 : -1, index + 1L);
+    }
+
+    /**
+     * Pages hold up to {@link InstructionRecording#PAGE_SIZE} events within a byte budget.
+     */
+    private boolean startsPage(long frameBytes) {
+        boolean starts = pageEvents == 0 || pageEvents == PAGE_SIZE || pageBytes + frameBytes > MAX_PAGE_BYTES;
+        if (starts) {
+            pageEvents = 0;
+            pageBytes = 0;
+        }
+        pageEvents++;
+        pageBytes += frameBytes;
+        return starts;
+    }
+
+    private void write() {
+        List<Event> batch = new ArrayList<>(PAGE_SIZE);
+        List<Long> newOffsets = new ArrayList<>();
+        long lastFlush = System.nanoTime();
+        try {
+            while (take(batch, writer.position() > publishedEnd)) {
+                for (Event event : batch) {
+                    if (startsPage(FRAME + sizeOf(event))) newOffsets.add(writer.position());
+                    writer.append(event);
+                }
+                if (System.nanoTime() - lastFlush >= 50_000_000L) {
+                    publish(newOffsets);
+                    lastFlush = System.nanoTime();
+                }
+                batch.clear();
+            }
+            publish(newOffsets);
+            if (error.isEmpty()) writer.close();
+            else writer.abort();
+        } catch (IOException | RuntimeException | InterruptedException failure) {
+            fail(failure.toString());
+            try {
+                writer.abort();
+            } catch (IOException closing) {
+                fail(failure + " (" + closing + ")");
+            }
+        } finally {
+            synchronized (this) {
+                queue.clear();
+                queuedBytes = 0;
+            }
+            finished.complete(null);
+        }
+    }
+
+    private synchronized boolean take(List<Event> batch, boolean unflushed) throws InterruptedException {
+        if (unflushed && queue.isEmpty() && !finishing) wait(50);
+        else while (queue.isEmpty() && !finishing) wait();
+        while (!queue.isEmpty() && batch.size() < PAGE_SIZE) {
+            Event event = queue.removeFirst();
+            queuedBytes -= event.encodedSize;
+            batch.add(event);
+        }
+        return !batch.isEmpty() || !finishing;
+    }
+
+    private void publish(List<Long> newOffsets) throws IOException {
+        writer.flush();
+        synchronized (this) {
+            offsets.addAll(newOffsets);
+            publishedEnd = writer.position();
+        }
+        newOffsets.clear();
+    }
+
+    static final class Writer implements AutoCloseable {
+        private final DataOutputStream out;
+        private ByteBuffer frame = ByteBuffer.allocate(4_096);
+        private long count, lastSequence, position;
+        private boolean closed, failed;
+
+        Writer(Path path, String processor) throws IOException {
+            this(create(path, processor), processor);
+        }
+
+        // Stream seam lets tests exercise failures without depending on a particular filesystem.
+        Writer(OutputStream stream, String processor) throws IOException {
+            out = new DataOutputStream(new BufferedOutputStream(stream, 65536));
+            try {
+                requireProcessor(processor);
+                byte[] name = processor.getBytes(StandardCharsets.UTF_8);
+                out.writeInt(MAGIC);
+                out.writeInt(VERSION);
+                out.writeInt(name.length);
+                out.write(name);
+                out.flush();
+                position = 12L + name.length;
+            } catch (IOException | RuntimeException e) {
+                try {
+                    out.close();
+                } catch (IOException closing) {
+                    e.addSuppressed(closing);
+                }
+                throw e;
+            }
+        }
+
+        private static OutputStream create(Path path, String processor) throws IOException {
+            requireProcessor(processor);
+            return Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        }
+
+        void append(Event event) throws IOException {
+            if (closed || failed) throw new IOException("Recording is closed or failed");
+            try {
+                if (event.sequence <= lastSequence) throw new IOException("Recording sequence is not increasing");
+                int size = sizeOf(event);
+                if (frame.capacity() < FRAME + size)
+                    frame = ByteBuffer.allocate(Math.max(FRAME + size, frame.capacity() * 2));
+                frame.clear();
+                PackedStep packed = event.view.packed();
+                frame.put((byte) (packed == null ? EVENT : PACKED_EVENT)).putLong(event.sequence).putInt(size);
+                frame.put((byte) (event.completed ? 1 : 0));
+                writeText(frame, event.view.summary);
+                if (packed == null) writeRows(frame, event.view);
+                else {
+                    frame.putInt(event.view.programLocation.orElse(-1));
+                    packed.write(frame);
+                }
+                out.write(frame.array(), 0, frame.position());
+                count++;
+                lastSequence = event.sequence;
+                position += FRAME + size;
+            } catch (IOException | RuntimeException failure) {
+                failed = true;
+                if (failure instanceof IOException) throw (IOException) failure;
+                throw new IOException("Invalid recording event", failure);
+            }
+        }
+
+        long position() {
+            return position;
+        }
+
+        void flush() throws IOException {
+            out.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (closed) return;
+            closed = true;
+            try (out) {
+                if (!failed) {
+                    out.writeByte(END);
+                    out.writeLong(count);
+                    out.writeLong(lastSequence);
+                }
+            }
+        }
+
+        /**
+         * Keeps the readable prefix without claiming a failed capture is complete.
+         */
+        void abort() throws IOException {
+            failed = true;
+            close();
+        }
     }
 }

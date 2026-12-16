@@ -10,7 +10,9 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Captures messages from one logger without changing its level or other appenders. */
+/**
+ * Captures messages from one logger without changing its level or other appenders.
+ */
 public final class LogCapture extends AppenderBase<ILoggingEvent> implements AutoCloseable {
     private final Logger logger;
     private final List<String> messages = new CopyOnWriteArrayList<>();

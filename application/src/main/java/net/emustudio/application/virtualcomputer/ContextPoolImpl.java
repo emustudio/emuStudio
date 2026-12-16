@@ -3,9 +3,9 @@
 package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.emulib.application.AmbiguousContextException;
-import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -27,6 +27,17 @@ public class ContextPoolImpl implements ContextPool {
 
     public ContextPoolImpl(long alwaysAllowedPluginId) {
         this.alwaysAllowedPluginId = alwaysAllowedPluginId;
+    }
+
+    private static void checkDataType(String kind, Class<?> expected, Class<?> actual) throws ContextNotFoundException {
+        if (actual != expected) {
+            throw new ContextNotFoundException("Unexpected " + kind + " type. Expected " + expected + " but was: " + actual);
+        }
+    }
+
+    private static String pluginName(PluginConnections connections, long pluginId) {
+        return connections == null ? Long.toString(pluginId)
+                : connections.findPluginName(pluginId).orElseGet(() -> Long.toString(pluginId));
     }
 
     @Override
@@ -61,7 +72,8 @@ public class ContextPoolImpl implements ContextPool {
 
     @Override
     public <T extends Context> T get(long pluginID, Class<T> contextInterface) throws ContextNotFoundException {
-        return get(pluginID, contextInterface, context -> { });
+        return get(pluginID, contextInterface, context -> {
+        });
     }
 
     @Override
@@ -86,7 +98,8 @@ public class ContextPoolImpl implements ContextPool {
                     + " (" + entry.context.getName() + ")").collect(Collectors.joining(", "));
             throw new AmbiguousContextException(lookup + ", which matches multiple registrations: " + candidates);
         }
-        return resolve(pluginID, contextInterface, context -> { }, connections, matches.get(0));
+        return resolve(pluginID, contextInterface, context -> {
+        }, connections, matches.get(0));
     }
 
     @Override
@@ -101,7 +114,8 @@ public class ContextPoolImpl implements ContextPool {
     public <C> CompilerContext<C> getCompiler(long pluginID, Class<C> payloadClass) throws ContextNotFoundException {
         Objects.requireNonNull(payloadClass);
         CompilerContext<?> compiler = get(pluginID, CompilerContext.class,
-                candidate -> candidate.getPayloadClass() == payloadClass, context -> { });
+                candidate -> candidate.getPayloadClass() == payloadClass, context -> {
+                });
         return (CompilerContext<C>) compiler;
     }
 
@@ -162,13 +176,9 @@ public class ContextPoolImpl implements ContextPool {
         return resolved;
     }
 
-    private static void checkDataType(String kind, Class<?> expected, Class<?> actual) throws ContextNotFoundException {
-        if (actual != expected) {
-            throw new ContextNotFoundException("Unexpected " + kind + " type. Expected " + expected + " but was: " + actual);
-        }
-    }
-
-    /** Finds a context the plugin registered itself, ignoring connections. */
+    /**
+     * Finds a context the plugin registered itself, ignoring connections.
+     */
     public <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
         return ownedContexts(ownerId, contextInterface).findFirst();
     }
@@ -192,9 +202,17 @@ public class ContextPoolImpl implements ContextPool {
         this.computer = Objects.requireNonNull(computer);
     }
 
-    private static String pluginName(PluginConnections connections, long pluginId) {
-        return connections == null ? Long.toString(pluginId)
-                : connections.findPluginName(pluginId).orElseGet(() -> Long.toString(pluginId));
+    private void verifyContextInterface(Class<? extends Context> contextInterface) {
+        Objects.requireNonNull(contextInterface);
+
+        if (!contextInterface.isInterface()) {
+            throw new IllegalArgumentException("Given class is not an interface");
+        }
+    }
+
+    @FunctionalInterface
+    private interface ContextCheck<T extends Context> {
+        void validate(T context) throws ContextNotFoundException;
     }
 
     private static final class Registration {
@@ -207,18 +225,5 @@ public class ContextPoolImpl implements ContextPool {
             this.port = port;
             this.context = context;
         }
-    }
-
-    private void verifyContextInterface(Class<? extends Context> contextInterface) {
-        Objects.requireNonNull(contextInterface);
-
-        if (!contextInterface.isInterface()) {
-            throw new IllegalArgumentException("Given class is not an interface");
-        }
-    }
-
-    @FunctionalInterface
-    private interface ContextCheck<T extends Context> {
-        void validate(T context) throws ContextNotFoundException;
     }
 }

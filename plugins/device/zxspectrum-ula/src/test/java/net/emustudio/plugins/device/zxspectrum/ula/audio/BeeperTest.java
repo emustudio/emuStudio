@@ -4,7 +4,6 @@ package net.emustudio.plugins.device.zxspectrum.ula.audio;
 
 import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
-
 import org.junit.Test;
 
 import java.util.function.Consumer;
@@ -18,6 +17,88 @@ public class BeeperTest {
     private static final LongSupplier CPU_FREQ = () -> TEST_CPU_FREQUENCY_HZ;
     private static final int TEST_SAMPLE_RATE = 100;
     private static final long CYCLES_PER_SAMPLE = TEST_CPU_FREQUENCY_HZ / TEST_SAMPLE_RATE;
+
+    private static void playPattern(Beeper b) {
+        b.passedCycles(CYCLES_PER_SAMPLE);
+        b.setLevel(true, false, false);
+        b.passedCycles(CYCLES_PER_SAMPLE);
+        b.setLevel(false, false, false);
+        b.passedCycles(CYCLES_PER_SAMPLE);
+        b.setLevel(true, false, false);
+        b.passedCycles(CYCLES_PER_SAMPLE);
+    }
+
+    private static void playMelody(Beeper b) {
+        int[] hz = {262, 294, 330, 392}, ms = {120, 120, 120, 240};
+        boolean level = false;
+        for (int i = 0; i < hz.length; i++) {
+            level = playNote(b, level, hz[i], ms[i]);
+            if (i + 1 < hz.length) {
+                level = false;
+                b.setLevel(false, false, false);
+                b.passedCycles(toCycles(20));
+            }
+        }
+    }
+
+    private static boolean playNote(Beeper b, boolean level, int hz, int ms) {
+        long noteCycles = toCycles(ms), halfPeriod = Math.max(1L, Math.round(TEST_CPU_FREQUENCY_HZ / (hz * 2.0)));
+        for (long played = 0; played < noteCycles; ) {
+            level = !level;
+            b.setLevel(level, false, false);
+            long chunk = Math.min(halfPeriod, noteCycles - played);
+            b.passedCycles(chunk);
+            played += chunk;
+        }
+        return level;
+    }
+
+    private static short[] capture(Consumer<Beeper> script) {
+        return capture(TEST_SAMPLE_RATE, script);
+    }
+
+    private static short[] capture(int rate, Consumer<Beeper> script) {
+        RecordingAudioSink sink = new RecordingAudioSink();
+        try (Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, sink, rate, CPU_FREQ)) {
+            script.accept(beeper);
+        }
+        return sink.toShortArray();
+    }
+
+    private static short[] captureSink(Consumer<RecordingAudioSink> script) {
+        RecordingAudioSink sink = new RecordingAudioSink();
+        script.accept(sink);
+        return sink.toShortArray();
+    }
+
+    private static boolean containsNonZero(short[] samples) {
+        for (short sample : samples) if (sample != 0) return true;
+        return false;
+    }
+
+    private static boolean containsPositive(short[] samples) {
+        for (short sample : samples) if (sample > 0) return true;
+        return false;
+    }
+
+    private static boolean containsNegative(short[] samples) {
+        for (short sample : samples) if (sample < 0) return true;
+        return false;
+    }
+
+    private static short firstNonZero(short[] samples) {
+        for (short sample : samples) if (sample != 0) return sample;
+        return 0;
+    }
+
+    private static void assertStereoFrames(short[] samples) {
+        assertEquals(0, samples.length % 2);
+        for (int i = 0; i < samples.length; i += 2) assertEquals(samples[i], samples[i + 1]);
+    }
+
+    private static long toCycles(int ms) {
+        return Math.round(TEST_CPU_FREQUENCY_HZ * (ms / 1000.0));
+    }
 
     @Test
     public void passedCyclesUsesSuppliedRuntimeCpuFrequency() {
@@ -41,7 +122,6 @@ public class BeeperTest {
             assertEquals(baseline + 10, after);
         }
     }
-
 
     @Test
     public void constructorAndAccessorsValidateInputs() {
@@ -229,41 +309,6 @@ public class BeeperTest {
         assertStereoFrames(melody);
     }
 
-    private static void playPattern(Beeper b) {
-        b.passedCycles(CYCLES_PER_SAMPLE);
-        b.setLevel(true, false, false);
-        b.passedCycles(CYCLES_PER_SAMPLE);
-        b.setLevel(false, false, false);
-        b.passedCycles(CYCLES_PER_SAMPLE);
-        b.setLevel(true, false, false);
-        b.passedCycles(CYCLES_PER_SAMPLE);
-    }
-
-    private static void playMelody(Beeper b) {
-        int[] hz = {262, 294, 330, 392}, ms = {120, 120, 120, 240};
-        boolean level = false;
-        for (int i = 0; i < hz.length; i++) {
-            level = playNote(b, level, hz[i], ms[i]);
-            if (i + 1 < hz.length) {
-                level = false;
-                b.setLevel(false, false, false);
-                b.passedCycles(toCycles(20));
-            }
-        }
-    }
-
-    private static boolean playNote(Beeper b, boolean level, int hz, int ms) {
-        long noteCycles = toCycles(ms), halfPeriod = Math.max(1L, Math.round(TEST_CPU_FREQUENCY_HZ / (hz * 2.0)));
-        for (long played = 0; played < noteCycles; ) {
-            level = !level;
-            b.setLevel(level, false, false);
-            long chunk = Math.min(halfPeriod, noteCycles - played);
-            b.passedCycles(chunk);
-            played += chunk;
-        }
-        return level;
-    }
-
     private short sample(boolean ear, boolean mic, boolean tape) {
         return capture(b -> {
             b.setLevel(true, false, false);
@@ -278,52 +323,5 @@ public class BeeperTest {
             b.setLevel(true, false, false);
             b.passedCycles(CYCLES_PER_SAMPLE);
         });
-    }
-
-    private static short[] capture(Consumer<Beeper> script) {
-        return capture(TEST_SAMPLE_RATE, script);
-    }
-
-    private static short[] capture(int rate, Consumer<Beeper> script) {
-        RecordingAudioSink sink = new RecordingAudioSink();
-        try (Beeper beeper = new Beeper(ModelProfile.ZX_SPECTRUM_48K, sink, rate, CPU_FREQ)) {
-            script.accept(beeper);
-        }
-        return sink.toShortArray();
-    }
-
-    private static short[] captureSink(Consumer<RecordingAudioSink> script) {
-        RecordingAudioSink sink = new RecordingAudioSink();
-        script.accept(sink);
-        return sink.toShortArray();
-    }
-
-    private static boolean containsNonZero(short[] samples) {
-        for (short sample : samples) if (sample != 0) return true;
-        return false;
-    }
-
-    private static boolean containsPositive(short[] samples) {
-        for (short sample : samples) if (sample > 0) return true;
-        return false;
-    }
-
-    private static boolean containsNegative(short[] samples) {
-        for (short sample : samples) if (sample < 0) return true;
-        return false;
-    }
-
-    private static short firstNonZero(short[] samples) {
-        for (short sample : samples) if (sample != 0) return sample;
-        return 0;
-    }
-
-    private static void assertStereoFrames(short[] samples) {
-        assertEquals(0, samples.length % 2);
-        for (int i = 0; i < samples.length; i += 2) assertEquals(samples[i], samples[i + 1]);
-    }
-
-    private static long toCycles(int ms) {
-        return Math.round(TEST_CPU_FREQUENCY_HZ * (ms / 1000.0));
     }
 }

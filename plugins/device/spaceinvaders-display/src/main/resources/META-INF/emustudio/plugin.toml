@@ -6,7 +6,7 @@ title = "Invaders I/O"
 description = "Emulates the Space Invaders arcade computer's video, controls, hardware shift register, and sound. It draws the framebuffer from byte memory, sends raster interrupts to the 8080 CPU, and maps keyboard input to the cabinet controls."
 documentationUrl = "https://www.emustudio.net/documentation/user/spaceinvaders/#open-and-use-the-device"
 category = "composite"
-tags = ["display","input","audio","arcade"]
+tags = ["display", "input", "audio", "arcade"]
 provides = []
 
 [[requires]]

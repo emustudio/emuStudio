@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.abstracttape.api;
 
 import javax.annotation.concurrent.Immutable;
-
 import java.util.Objects;
 
 import static net.emustudio.plugins.device.abstracttape.api.TapeSymbol.Type.NUMBER;

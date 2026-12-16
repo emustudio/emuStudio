@@ -2,13 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88tap;
 
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import org.easymock.EasyMock;
 import org.junit.After;
@@ -18,9 +18,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.GraphicsEnvironment;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
@@ -35,14 +33,40 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
 public class PaperTapeGuiTest {
-    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
     private final PaperTapeUnit tape = new PaperTapeUnit();
     private final Dialogs dialogs = createStrictMock(Dialogs.class);
     private GUI gui;
     private PaperTapeGui window;
     private SettingsDialog settingsWindow;
 
-    @Before public void setUp() {
+    private static void escape(JDialog window) {
+        JRootPane root = window.getRootPane();
+        Object action = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+        root.getActionMap().get(action).actionPerformed(new ActionEvent(root, 0, "escape"));
+    }
+
+    private static AbstractButton button(Container container, String text) {
+        return components(container, AbstractButton.class).stream()
+                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static <T> List<T> components(Container container, Class<T> type) {
+        List<T> found = new ArrayList<>();
+        for (Component child : container.getComponents()) {
+            if (type.isInstance(child)) {
+                found.add(type.cast(child));
+            }
+            if (child instanceof Container) {
+                found.addAll(components((Container) child, type));
+            }
+        }
+        return found;
+    }
+
+    @Before
+    public void setUp() {
         assumeFalse(GraphicsEnvironment.isHeadless());
         gui = createNiceMock(GUI.class);
         expect(gui.panel(anyString(), anyString(), anyString())).andAnswer(JPanel::new).anyTimes();
@@ -59,15 +83,21 @@ public class PaperTapeGuiTest {
         replay(gui);
     }
 
-    @After public void tearDown() throws Exception {
+    @After
+    public void tearDown() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            if (window != null) { window.dispose(); }
-            if (settingsWindow != null) { settingsWindow.dispose(); }
+            if (window != null) {
+                window.dispose();
+            }
+            if (settingsWindow != null) {
+                settingsWindow.dispose();
+            }
         });
         tape.close();
     }
 
-    @Test public void browserFiltersSortsLoadsAndPreservesSelectionOnRefresh() throws Exception {
+    @Test
+    public void browserFiltersSortsLoadsAndPreservesSelectionOnRefresh() throws Exception {
         Path input = folder.newFile("a.hex").toPath();
         Files.write(input, new byte[]{1, 2});
         folder.newFile("B.PT");
@@ -97,7 +127,8 @@ public class PaperTapeGuiTest {
         verify(dialogs);
     }
 
-    @Test public void refreshShowsProgressWithoutConsumingDataOrEndMarker() throws Exception {
+    @Test
+    public void refreshShowsProgressWithoutConsumingDataOrEndMarker() throws Exception {
         Path input = folder.newFile("input.bin").toPath();
         Files.write(input, new byte[]{42});
         tape.attachReader(input);
@@ -115,7 +146,8 @@ public class PaperTapeGuiTest {
         });
     }
 
-    @Test public void punchFileDialogWritesUnchangedBytes() throws Exception {
+    @Test
+    public void punchFileDialogWritesUnchangedBytes() throws Exception {
         Path output = folder.newFile("output.pt").toPath();
         expect(dialogs.chooseFile(eq("Save punch tape"), eq("Save"), eq(Path.of(System.getProperty("user.dir"))), eq(true), EasyMock.<List<FileType>>anyObject()))
                 .andReturn(Optional.of(output));
@@ -133,7 +165,8 @@ public class PaperTapeGuiTest {
         verify(dialogs);
     }
 
-    @Test public void failedLoadReportsErrorAndRetainsAttachedReader() throws Exception {
+    @Test
+    public void failedLoadReportsErrorAndRetainsAttachedReader() throws Exception {
         Path input = folder.newFile("input.pt").toPath();
         Path missing = folder.newFile("missing.pt").toPath();
         tape.attachReader(input);
@@ -152,7 +185,8 @@ public class PaperTapeGuiTest {
         verify(dialogs);
     }
 
-    @Test public void canceledPunchDialogPreservesBothAttachments() throws Exception {
+    @Test
+    public void canceledPunchDialogPreservesBothAttachments() throws Exception {
         Path input = folder.newFile("input.pt").toPath();
         Path output = folder.newFile("output.pt").toPath();
         tape.attachReader(input);
@@ -169,7 +203,8 @@ public class PaperTapeGuiTest {
         verify(dialogs);
     }
 
-    @Test public void pollingStopsOnEscapeAndHideAndRestartsOnReopen() throws Exception {
+    @Test
+    public void pollingStopsOnEscapeAndHideAndRestartsOnReopen() throws Exception {
         Path output = folder.newFile("output.pt").toPath();
         tape.attachPunch(output);
         replay(dialogs);
@@ -189,7 +224,8 @@ public class PaperTapeGuiTest {
         });
     }
 
-    @Test public void settingsSavePersistsStartupPreferenceAndSeparatePorts() throws Exception {
+    @Test
+    public void settingsSavePersistsStartupPreferenceAndSeparatePorts() throws Exception {
         PluginSettings settings = createMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         expect(settings.getInt("statusPort")).andReturn(Optional.empty()).times(2);
@@ -212,7 +248,8 @@ public class PaperTapeGuiTest {
         verify(settings, dialogs);
     }
 
-    @Test public void startupPreferenceShowsGuiAfterPortsAttach() throws Exception {
+    @Test
+    public void startupPreferenceShowsGuiAfterPortsAttach() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(false));
         expect(settings.getInt("statusPort")).andReturn(Optional.empty());
@@ -243,7 +280,8 @@ public class PaperTapeGuiTest {
         verify(settings, cpu, pool, api, dialogs);
     }
 
-    @Test public void settingsEscapeDiscardsDraft() throws Exception {
+    @Test
+    public void settingsEscapeDiscardsDraft() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(true));
         expect(settings.getInt("statusPort")).andReturn(Optional.of(0x20));
@@ -262,7 +300,8 @@ public class PaperTapeGuiTest {
         verify(settings, dialogs);
     }
 
-    @Test public void settingsPersistenceFailureKeepsDraftOpen() throws Exception {
+    @Test
+    public void settingsPersistenceFailureKeepsDraftOpen() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         expect(settings.getInt("statusPort")).andReturn(Optional.empty());
@@ -281,7 +320,8 @@ public class PaperTapeGuiTest {
         verify(settings, dialogs);
     }
 
-    @Test public void settingsRejectDuplicateOrOutOfRangePortsWithoutSaving() throws Exception {
+    @Test
+    public void settingsRejectDuplicateOrOutOfRangePortsWithoutSaving() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         expect(settings.getInt("statusPort")).andReturn(Optional.empty());
@@ -302,7 +342,8 @@ public class PaperTapeGuiTest {
         verify(settings, dialogs);
     }
 
-    @Test public void failingToSaveDataPortRestoresBothPreviousValues() throws Exception {
+    @Test
+    public void failingToSaveDataPortRestoresBothPreviousValues() throws Exception {
         PluginSettings settings = createStrictMock(PluginSettings.class);
         expect(settings.getBoolean("showGuiAtStartup")).andReturn(Optional.of(false));
         expect(settings.getInt("statusPort")).andReturn(Optional.empty());
@@ -328,33 +369,17 @@ public class PaperTapeGuiTest {
         verify(settings, dialogs);
     }
 
-    private void createWindow() { window = new PaperTapeGui(null, tape, dialogs, gui); }
+    private void createWindow() {
+        window = new PaperTapeGui(null, tape, dialogs, gui);
+    }
 
     private Timer timer() {
         try {
             Field field = PaperTapeGui.class.getDeclaredField("refreshTimer");
             field.setAccessible(true);
             return (Timer) field.get(window);
-        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-    }
-
-    private static void escape(JDialog window) {
-        JRootPane root = window.getRootPane();
-        Object action = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
-        root.getActionMap().get(action).actionPerformed(new ActionEvent(root, 0, "escape"));
-    }
-
-    private static AbstractButton button(Container container, String text) {
-        return components(container, AbstractButton.class).stream()
-                .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
-    }
-
-    private static <T> List<T> components(Container container, Class<T> type) {
-        List<T> found = new ArrayList<>();
-        for (Component child : container.getComponents()) {
-            if (type.isInstance(child)) { found.add(type.cast(child)); }
-            if (child instanceof Container) { found.addAll(components((Container) child, type)); }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
-        return found;
     }
 }

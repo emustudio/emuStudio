@@ -4,20 +4,20 @@ package net.emustudio.plugins.device.adm3a.interaction;
 
 import net.emustudio.plugins.device.adm3a.TerminalSettings;
 import net.emustudio.plugins.device.adm3a.TerminalSettingsTestHelper;
-
-import java.awt.*;
-import java.io.IOException;
-import java.nio.charset.Charset;
-
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.awt.*;
+import java.io.IOException;
+import java.nio.charset.Charset;
+
 import static net.emustudio.plugins.device.adm3a.DeviceImpl.DEFAULT_COLUMNS;
 import static net.emustudio.plugins.device.adm3a.DeviceImpl.DEFAULT_ROWS;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 
 public class DisplayImplTest {
     @Rule

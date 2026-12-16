@@ -3,12 +3,12 @@
 package net.emustudio.plugins.cpu.brainduck;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.brainduck.gui.DecoderImpl;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
@@ -17,8 +17,6 @@ import java.util.Deque;
 import java.util.Objects;
 
 public class EmulatorEngine {
-    private static final int MAX_BATCH_OPERATIONS = 4096;
-    private static final long BATCH_NANOS = 2_000_000L;
     final static byte I_STOP = 0; // ;
     final static byte I_INC = 1; // >
     final static byte I_DEC = 2; // <
@@ -30,38 +28,83 @@ public class EmulatorEngine {
     final static byte I_LOOP_END = 8; // ]
     final static byte I_COPY_AND_CLEAR = (byte) 0xA1; // any copyloop, including clear
     final static byte I_SCANLOOP = (byte) 0xA2; // [<] or [>]
-
-    private final Byte[] rawMemory;
+    private static final int MAX_BATCH_OPERATIONS = 4096;
+    private static final long BATCH_NANOS = 2_000_000L;
     public final MachineDebugging debugger;
-    boolean debugStopped;
-    private boolean recording;
+    private final Byte[] rawMemory;
     private final BrainCPUContextImpl context;
     private final Deque<Integer> loopPointers = new ArrayDeque<>();
     private final Profiler profiler;
     private final Decoder decoder;
     private final OptimizedBlock[] optimizedBlocks;
     private final ExecutionBatch executionBatch;
+    public volatile int IP, P; // registers of the CPU
+    boolean debugStopped;
+    private boolean recording;
     private long observedVersion = -1;
     private int programLimit;
 
-    public volatile int IP, P; // registers of the CPU
+    EmulatorEngine(ByteMemoryContext memory, BrainCPUContextImpl context, Profiler profiler) {
+        this.rawMemory = Objects.requireNonNull(Objects.requireNonNull(memory.getRawMemory())[0]);
+        this.context = Objects.requireNonNull(context);
+        this.profiler = Objects.requireNonNull(profiler);
+        decoder = recordingDecoder(rawBankZero(rawMemory));
+        optimizedBlocks = new OptimizedBlock[rawMemory.length];
+        executionBatch = new ExecutionBatch(rawMemory.length);
+        debugger = new MachineDebugging("BrainDuck", rawBankZero(rawMemory), decoder);
+        debugger.register("IP", 4, () -> Integer.toUnsignedLong(IP));
+        debugger.register("P", 4, () -> Integer.toUnsignedLong(P));
+        debugger.inspect("LOOP_DEPTH", loopPointers::size);
+        debugger.register("CELL", 1, () -> rawMemory[P] & 255);
+    }
 
-    /** The engine executes raw bank zero even when a different bank is selected in the memory UI. */
+    /**
+     * The engine executes raw bank zero even when a different bank is selected in the memory UI.
+     */
     private static MemoryContext<Byte> rawBankZero(Byte[] raw) {
         return new AbstractMemoryContext<Byte>() {
-            @Override public String getName() { return "BrainDuck code memory"; }
-            @Override public Byte read(int address) { return raw[address]; }
-            @Override public Byte[] read(int address, int count) {
+            @Override
+            public String getName() {
+                return "BrainDuck code memory";
+            }
+
+            @Override
+            public Byte read(int address) {
+                return raw[address];
+            }
+
+            @Override
+            public Byte[] read(int address, int count) {
                 java.util.Objects.checkFromToIndex(address, address, raw.length);
                 if (count < 0) throw new IndexOutOfBoundsException("Negative read count");
                 int available = Math.min(count, raw.length - address);
                 return java.util.Arrays.copyOfRange(raw, address, address + available);
             }
-            @Override public void write(int address, Byte value) { throw new UnsupportedOperationException("Inspection only"); }
-            @Override public void write(int address, Byte[] values, int count) { throw new UnsupportedOperationException("Inspection only"); }
-            @Override public void clear() { throw new UnsupportedOperationException("Inspection only"); }
-            @Override public Class<Byte> getCellTypeClass() { return Byte.class; }
-            @Override public int getSize() { return raw.length; }
+
+            @Override
+            public void write(int address, Byte value) {
+                throw new UnsupportedOperationException("Inspection only");
+            }
+
+            @Override
+            public void write(int address, Byte[] values, int count) {
+                throw new UnsupportedOperationException("Inspection only");
+            }
+
+            @Override
+            public void clear() {
+                throw new UnsupportedOperationException("Inspection only");
+            }
+
+            @Override
+            public Class<Byte> getCellTypeClass() {
+                return Byte.class;
+            }
+
+            @Override
+            public int getSize() {
+                return raw.length;
+            }
 
         };
     }
@@ -82,20 +125,6 @@ public class EmulatorEngine {
             }
             return instructions[address];
         };
-    }
-
-    EmulatorEngine(ByteMemoryContext memory, BrainCPUContextImpl context, Profiler profiler) {
-        this.rawMemory = Objects.requireNonNull(Objects.requireNonNull(memory.getRawMemory())[0]);
-        this.context = Objects.requireNonNull(context);
-        this.profiler = Objects.requireNonNull(profiler);
-        decoder = recordingDecoder(rawBankZero(rawMemory));
-        optimizedBlocks = new OptimizedBlock[rawMemory.length];
-        executionBatch = new ExecutionBatch(rawMemory.length);
-        debugger = new MachineDebugging("BrainDuck", rawBankZero(rawMemory), decoder);
-        debugger.register("IP", 4, () -> Integer.toUnsignedLong(IP));
-        debugger.register("P", 4, () -> Integer.toUnsignedLong(P));
-        debugger.inspect("LOOP_DEPTH", loopPointers::size);
-        debugger.register("CELL", 1, () -> rawMemory[P] & 255);
     }
 
     public void reset(int adr) {
@@ -145,8 +174,11 @@ public class EmulatorEngine {
                     executionBatch.reset();
                 observedVersion = beforeBeginVersion;
                 executionBatch.begin();
-                try { result = executeObservedBatch(); }
-                finally { block = executionBatch.finish(); }
+                try {
+                    result = executeObservedBatch();
+                } finally {
+                    block = executionBatch.finish();
+                }
             }
             if (!batching || (block == null && result == CPU.RunState.STATE_STOPPED_BREAK))
                 result = stepInstruction(!debugger.isActive() && optimize);
@@ -178,8 +210,11 @@ public class EmulatorEngine {
             if (operation != null) executionBatch.executed(optimizedBlocks[address], operation);
             else {
                 DecodedInstruction instruction;
-                try { instruction = decoder.decode(address); }
-                catch (InvalidInstructionException failure) { break; }
+                try {
+                    instruction = decoder.decode(address);
+                } catch (InvalidInstructionException failure) {
+                    break;
+                }
                 CPU.RunState state = stepInstruction(false);
                 if (state != CPU.RunState.STATE_STOPPED_BREAK) return state;
                 executionBatch.executed(instruction, IP);
@@ -199,7 +234,9 @@ public class EmulatorEngine {
         return opcode == I_LOOP_END && !loopPointers.isEmpty();
     }
 
-    /** Null means no guest effects occurred: execute the original instruction instead. */
+    /**
+     * Null means no guest effects occurred: execute the original instruction instead.
+     */
     private ExecutedBlock executeObservedBlock(OptimizedBlock block, int pointer) {
         if (pointer < 0 || pointer >= rawMemory.length || !block.isCurrent(rawMemory)) return null;
         Profiler.CachedOperation operation = block.operation;

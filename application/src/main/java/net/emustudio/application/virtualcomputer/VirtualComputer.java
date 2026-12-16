@@ -29,7 +29,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Plugins of one computer configuration: constructs, initializes, connects and destroys them. */
+/**
+ * Plugins of one computer configuration: constructs, initializes, connects and destroys them.
+ */
 public class VirtualComputer implements PluginConnections, AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(VirtualComputer.class);
     private static final List<PLUGIN_TYPE> INITIALIZATION_ORDER =
@@ -50,7 +52,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         this.pluginClassLoader = pluginClassLoader;
     }
 
-    /** Loads the configured plugin files and constructs each plugin with the given application API. */
+    /**
+     * Loads the configured plugin files and constructs each plugin with the given application API.
+     */
     public static VirtualComputer create(ComputerConfig computerConfig, AppSettings appSettings, ApplicationApi api)
             throws IOException, InvalidPluginException {
         List<PluginConfig> configs = Stream.of(computerConfig.getCompiler(), computerConfig.getCPU(),
@@ -120,7 +124,29 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         }
     }
 
-    /** Connects the plugins to the context pool and initializes them: compiler, memory, CPU, then devices. */
+    private static void destroyInReverse(Stream<Plugin> plugins, Consumer<Throwable> failures) {
+        List<Plugin> reversed = plugins.collect(Collectors.toCollection(ArrayList::new));
+        Collections.reverse(reversed);
+        reversed.forEach(plugin -> run(plugin::destroy, failures));
+    }
+
+    private static void run(AutoCloseable action, Consumer<Throwable> failures) {
+        try {
+            action.close();
+        } catch (Throwable failure) {
+            failures.accept(failure);
+        }
+    }
+
+    private static Consumer<Throwable> suppressedBy(Throwable failure) {
+        return problem -> {
+            if (problem != failure) failure.addSuppressed(problem);
+        };
+    }
+
+    /**
+     * Connects the plugins to the context pool and initializes them: compiler, memory, CPU, then devices.
+     */
     public void initialize(ContextPoolImpl contextPool) throws PluginInitializationException {
         contextPool.setComputer(this);
         for (Plugin plugin : inInitializationOrder()) {
@@ -208,7 +234,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         closeAndReportFailures().forEach(failure -> LOGGER.error("Could not close virtual computer", failure));
     }
 
-    /** Destroys plugins in reverse initialization order, then releases plugin classes and the configuration. */
+    /**
+     * Destroys plugins in reverse initialization order, then releases plugin classes and the configuration.
+     */
     public synchronized List<Throwable> closeAndReportFailures() {
         if (closed) return List.of();
         closed = true;
@@ -227,26 +255,6 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     private List<Plugin> inInitializationOrder() {
         return INITIALIZATION_ORDER.stream().flatMap(this::pluginsOfType).collect(Collectors.toList());
-    }
-
-    private static void destroyInReverse(Stream<Plugin> plugins, Consumer<Throwable> failures) {
-        List<Plugin> reversed = plugins.collect(Collectors.toCollection(ArrayList::new));
-        Collections.reverse(reversed);
-        reversed.forEach(plugin -> run(plugin::destroy, failures));
-    }
-
-    private static void run(AutoCloseable action, Consumer<Throwable> failures) {
-        try {
-            action.close();
-        } catch (Throwable failure) {
-            failures.accept(failure);
-        }
-    }
-
-    private static Consumer<Throwable> suppressedBy(Throwable failure) {
-        return problem -> {
-            if (problem != failure) failure.addSuppressed(problem);
-        };
     }
 
     static final class PluginMeta {

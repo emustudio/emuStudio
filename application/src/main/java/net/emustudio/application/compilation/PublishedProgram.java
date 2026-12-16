@@ -7,7 +7,9 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import java.util.List;
 import java.util.Optional;
 
-/** Programs one compilation published, with the targets that can load them. */
+/**
+ * Programs one compilation published, with the targets that can load them.
+ */
 public final class PublishedProgram {
     private final CompiledProgram<?> program;
     private final List<ProgramLoadTarget<?>> targets;
@@ -23,7 +25,9 @@ public final class PublishedProgram {
         return Optional.ofNullable(program);
     }
 
-    /** The first enabled target that loads the configured memory. */
+    /**
+     * The first enabled target that loads the configured memory.
+     */
     public Optional<ProgramLoadTarget<?>> getExecutionTarget() {
         return executionTarget;
     }

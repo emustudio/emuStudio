@@ -11,11 +11,7 @@ import org.junit.Test;
 import java.nio.file.Path;
 import java.util.Optional;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class InstructionTest extends AbstractCompilerTest {
 

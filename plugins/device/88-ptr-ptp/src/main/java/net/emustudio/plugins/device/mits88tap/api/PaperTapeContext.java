@@ -8,10 +8,19 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** Media controls and absolute I/O ports of the Altair paper tape device. */
+/**
+ * Media controls and absolute I/O ports of the Altair paper tape device.
+ */
 public interface PaperTapeContext extends DeviceContext<Integer, Integer> {
-    @Override default Class<Integer> getReadType() { return Integer.class; }
-    @Override default Class<Integer> getWriteType() { return Integer.class; }
+    @Override
+    default Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    default Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     void attachReader(Path path) throws IOException;
 

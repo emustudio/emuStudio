@@ -18,7 +18,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-/** Source navigation captured after a successful compilation, using CPU-visible addresses. */
+/**
+ * Source navigation captured after a successful compilation, using CPU-visible addresses.
+ */
 public final class SourceAddressMap {
     private static final int MAX_CAPTURE_ATTEMPTS = 3;
     private static final Comparator<MemoryAnnotations.Entry> SOURCE_ORDER =
@@ -41,7 +43,9 @@ public final class SourceAddressMap {
         memoryImageRevision = session.memoryImageRevision();
     }
 
-    /** Capture source inputs, then validate the current compiler mappings. */
+    /**
+     * Capture source inputs, then validate the current compiler mappings.
+     */
     static SourceAddressMap capture(Compiler compiler, Map<Path, String> texts, DebuggerSession session)
             throws IOException {
         Map<Path, Source> sources = prepareSources(compiler, texts);
@@ -73,7 +77,18 @@ public final class SourceAddressMap {
         return path.toAbsolutePath().normalize();
     }
 
-    /** Positions outside the captured content (EOF has no extent) or the CPU address space are not bound. */
+    private static Entry labelTarget(Source source, NavigableMap<Integer, List<Entry>> lines, Token token, int line) {
+        Map.Entry<Integer, List<Entry>> next = lines.ceilingEntry(line);
+        if (next == null || next.getValue().size() != 1) return null;
+        Entry candidate = next.getValue().get(0);
+        if (next.getKey() == line) return candidate;
+        int from = token.getOffset() + token.getText().length();
+        return source.onlyCommentsOrWhitespace(from, candidate.startOffset) ? candidate : null;
+    }
+
+    /**
+     * Positions outside the captured content (EOF has no extent) or the CPU address space are not bound.
+     */
     private Projection project(long annotationRevision) {
         Projection projection = new Projection(annotationRevision);
         if (session.memory == null) return projection;
@@ -100,9 +115,13 @@ public final class SourceAddressMap {
         return source != null && source.sameContent(text);
     }
 
-    public Set<Path> sourceFiles() { return Set.copyOf(sources.keySet()); }
+    public Set<Path> sourceFiles() {
+        return Set.copyOf(sources.keySet());
+    }
 
-    /** An unchanged editor buffer must not hide externally saved changes to a compiler input. */
+    /**
+     * An unchanged editor buffer must not hide externally saved changes to a compiler input.
+     */
     public boolean inputsUnchanged() {
         for (Source source : sources.values())
             if (!source.unchangedOnDisk()) return false;
@@ -125,7 +144,7 @@ public final class SourceAddressMap {
     public Optional<Location> sourceAt(int address) {
         if (address < 0 || address >= addressSpaceSize) return Optional.empty();
         return read(projection -> Optional.ofNullable(uniqueEntry(projection,
-                entry -> entry.annotation.start <= address && address < entry.annotation.end))
+                        entry -> entry.annotation.start <= address && address < entry.annotation.end))
                 .map(entry -> entry.location), Optional.empty());
     }
 
@@ -139,7 +158,9 @@ public final class SourceAddressMap {
         }, Set.of());
     }
 
-    /** Reads the projection lock-free; a concurrent memory or annotation change retries the read. */
+    /**
+     * Reads the projection lock-free; a concurrent memory or annotation change retries the read.
+     */
     private <T> T read(Function<Projection, T> query, T unavailable) {
         if (!sameLayout() || !inputsUnchanged()) return unavailable;
         for (int attempt = 0; attempt < MAX_CAPTURE_ATTEMPTS; attempt++) {
@@ -180,18 +201,10 @@ public final class SourceAddressMap {
                 if (token.getType() != Token.LABEL || !token.getText().endsWith(":")) continue;
                 int line = source.lineAt(token.getOffset());
                 Entry entry = line < 1 ? null : labelTarget(source, sourceLines, token, line);
-                if (entry != null) projection.labelTargets.computeIfAbsent(source, key -> new HashMap<>()).put(line, entry);
+                if (entry != null)
+                    projection.labelTargets.computeIfAbsent(source, key -> new HashMap<>()).put(line, entry);
             }
         });
-    }
-
-    private static Entry labelTarget(Source source, NavigableMap<Integer, List<Entry>> lines, Token token, int line) {
-        Map.Entry<Integer, List<Entry>> next = lines.ceilingEntry(line);
-        if (next == null || next.getValue().size() != 1) return null;
-        Entry candidate = next.getValue().get(0);
-        if (next.getKey() == line) return candidate;
-        int from = token.getOffset() + token.getText().length();
-        return source.onlyCommentsOrWhitespace(from, candidate.startOffset) ? candidate : null;
     }
 
     private boolean sameLayout() {
@@ -243,7 +256,9 @@ public final class SourceAddressMap {
         }
     }
 
-    /** One compiler input. Offsets are UTF-16 indices, lines are 1-based. */
+    /**
+     * One compiler input. Offsets are UTF-16 indices, lines are 1-based.
+     */
     private static final class Source {
         final Path path;
         final String text;
@@ -259,6 +274,24 @@ public final class SourceAddressMap {
             tokens = analyze(compiler, text);
             lineStarts = IntStream.concat(IntStream.of(0),
                     IntStream.range(0, text.length()).filter(i -> text.charAt(i) == '\n').map(i -> i + 1)).toArray();
+        }
+
+        private static List<Token> analyze(Compiler compiler, String text) {
+            if (compiler != null) {
+                try {
+                    LexicalAnalyzer lexer = compiler.createLexer();
+                    if (lexer != null) return lexer.analyze(text).stream()
+                            .sorted(Comparator.comparingInt(Token::getOffset))
+                            .collect(Collectors.toUnmodifiableList());
+                } catch (RuntimeException ignored) {
+                    // Optional semantic editing support must not disable exact source mappings.
+                }
+            }
+            return List.of();
+        }
+
+        private static String normalizeLineEndings(String value) {
+            return value.indexOf('\r') < 0 ? value : value.replace("\r\n", "\n");
         }
 
         void validateOnDisk() throws IOException {
@@ -284,27 +317,11 @@ public final class SourceAddressMap {
             return true;
         }
 
-        private static List<Token> analyze(Compiler compiler, String text) {
-            if (compiler != null) {
-                try {
-                    LexicalAnalyzer lexer = compiler.createLexer();
-                    if (lexer != null) return lexer.analyze(text).stream()
-                            .sorted(Comparator.comparingInt(Token::getOffset))
-                            .collect(Collectors.toUnmodifiableList());
-                } catch (RuntimeException ignored) {
-                    // Optional semantic editing support must not disable exact source mappings.
-                }
-            }
-            return List.of();
-        }
-
-        /** Editors normalize CRLF on load; compiler offsets and provenance retain the raw text. */
+        /**
+         * Editors normalize CRLF on load; compiler offsets and provenance retain the raw text.
+         */
         boolean sameContent(String editorText) {
             return editorText != null && normalizedText.equals(normalizeLineEndings(editorText));
-        }
-
-        private static String normalizeLineEndings(String value) {
-            return value.indexOf('\r') < 0 ? value : value.replace("\r\n", "\n");
         }
 
         private int lineEnd(int line) {
@@ -336,7 +353,8 @@ public final class SourceAddressMap {
             for (int i = firstTokenAtOrAfter(offset); i < tokens.size() && tokens.get(i).getOffset() == offset; i++) {
                 Token token = tokens.get(i);
                 String tokenText = token.getText();
-                if (!tokenText.isEmpty() && token.getType() != Token.EOF && text.startsWith(tokenText, offset)) return token;
+                if (!tokenText.isEmpty() && token.getType() != Token.EOF && text.startsWith(tokenText, offset))
+                    return token;
             }
             return null;
         }

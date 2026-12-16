@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
-import net.emustudio.plugins.compiler.asm.ProgramImage;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.InstrCB;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.InstrXDCB;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoVar;
+import net.emustudio.plugins.compiler.asm.ProgramImage;
 
 import java.util.Set;
 

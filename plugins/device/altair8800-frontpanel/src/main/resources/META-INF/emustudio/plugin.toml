@@ -6,7 +6,7 @@ title = "Altair Panel"
 description = "Enter programs with the address and data switches, control the CPU, and watch the bus lamps."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/"
 category = "peripheral"
-tags = ["input","display","s-100"]
+tags = ["input", "display", "s-100"]
 provides = []
 
 [[requires]]

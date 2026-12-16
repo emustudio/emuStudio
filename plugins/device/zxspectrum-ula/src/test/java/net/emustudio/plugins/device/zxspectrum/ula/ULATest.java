@@ -8,19 +8,25 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.audio.Beeper;
 import org.junit.Test;
 
-import java.awt.Canvas;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class ULATest {
     private static final ModelProfile PROFILE = ModelProfile.ZX_SPECTRUM_48K;
     private static final long TEST_CPU_FREQUENCY_HZ = 3_500_000L;
+
+    private static KeyEvent keyPressed(int keyCode, int modifiersEx) {
+        return new KeyEvent(new Canvas(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
+    }
+
+    private static KeyEvent keyReleased(int keyCode, int modifiersEx) {
+        return new KeyEvent(new Canvas(), KeyEvent.KEY_RELEASED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
+    }
 
     @Test
     public void testPortFeSpeakerLevelUsesEarAndMicBits() {
@@ -469,14 +475,6 @@ public class ULATest {
         assertEquals(0xBE, ula.readData(0xF7FE).intValue());
         ula.onJoystickKey(keyReleased(KeyEvent.VK_LEFT, 0));
         assertEquals(0xBF, ula.readData(0xF7FE).intValue());
-    }
-
-    private static KeyEvent keyPressed(int keyCode, int modifiersEx) {
-        return new KeyEvent(new Canvas(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
-    }
-
-    private static KeyEvent keyReleased(int keyCode, int modifiersEx) {
-        return new KeyEvent(new Canvas(), KeyEvent.KEY_RELEASED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
     }
 
     private static final class RecordingBeeper extends Beeper {

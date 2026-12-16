@@ -10,10 +10,12 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 
-/** Coordinates view selections; execution state and source editing histories remain their owners'. */
+/**
+ * Coordinates view selections; execution state and source editing histories remain their owners'.
+ */
 final class SourceNavigation implements AutoCloseable {
     private final DebuggerSession session;
     private final TabbedEditor editor;
@@ -37,8 +39,12 @@ final class SourceNavigation implements AutoCloseable {
 
     private boolean paused() {
         if (closed) return false;
-        try { session.requirePaused(); return true; }
-        catch (IllegalStateException e) { return false; }
+        try {
+            session.requirePaused();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     private Optional<SourceAddressMap> current() {
@@ -87,7 +93,9 @@ final class SourceNavigation implements AutoCloseable {
             synchronizing = true;
             try {
                 debugger.synchronizeSourceAddress(location);
-            } finally { synchronizing = false; }
+            } finally {
+                synchronizing = false;
+            }
         });
     }
 
@@ -99,15 +107,20 @@ final class SourceNavigation implements AutoCloseable {
                 if (location.instruction)
                     debugger.alignInstructionAddress(location.address);
                 editor.synchronizePosition(location.position);
-            } finally { synchronizing = false; }
+            } finally {
+                synchronizing = false;
+            }
         });
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         if (closed) return;
         closed = true;
-        editor.setSourcePositionChanged(position -> {});
-        debugger.setAddressSelectionListener(address -> {});
+        editor.setSourcePositionChanged(position -> {
+        });
+        debugger.setAddressSelectionListener(address -> {
+        });
         debugger.setSourceLookup(address -> Optional.empty());
     }
 }

@@ -5,7 +5,7 @@ package net.emustudio.plugins.compiler.asZ80;
 import org.junit.Test;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
 
 public class CompilerTablesTest {
 

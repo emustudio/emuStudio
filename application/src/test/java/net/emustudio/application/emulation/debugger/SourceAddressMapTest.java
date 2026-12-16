@@ -2,15 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.cpu.CPU;
-import org.junit.After;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Token;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.compiler.*;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -19,14 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
+import java.util.*;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -34,8 +24,66 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 public class SourceAddressMapTest {
-    @Rule public TemporaryFolder temporary = new TemporaryFolder();
     private static final Map<MemoryContext<?>, MemoryAnnotations> ENGINES = new IdentityHashMap<>();
+    private static final List<DebuggerSession> SESSIONS = new ArrayList<>();
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
+
+    /**
+     * Without memory, the session keeps sources comparable but binds no address.
+     */
+    private static SourceAddressMap capture(Compiler compiler, MemoryContext<?> memory, Map<Path, String> texts)
+            throws IOException {
+        return SourceAddressMap.capture(compiler, texts, session(memory));
+    }
+
+    private static DebuggerSession session(MemoryContext<?> memory) {
+        return memory == null ? session(0, null, new MemoryAnnotations())
+                : session(memory.getSize(), memory, ENGINES.get(memory));
+    }
+
+    private static DebuggerSession session(int size, MemoryContext<?> memory, MemoryAnnotations annotations) {
+        CPU cpu = net.emustudio.application.TestCpu.mockCpu();
+        when(cpu.getAddressSpaceSize()).thenReturn(size);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
+        SESSIONS.add(session);
+        return session;
+    }
+
+    private static SourceCodePosition annotation(Path file, int line, int column) {
+        return SourceCodePosition.of(line, column, file.toString());
+    }
+
+    private static Compiler compiler() {
+        return mock(Compiler.class);
+    }
+
+    private static Compiler compiler(String text, List<Token> tokens) {
+        Compiler compiler = compiler();
+        LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
+        when(compiler.createLexer()).thenReturn(lexer);
+        when(lexer.analyze(text)).thenReturn(tokens);
+        return compiler;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static MemoryContext<Byte> memory(int size, int bankCount, int common, int selectedBank,
+                                              Map<Integer, Set<SourceCodePosition>> contents) {
+        MemoryContext<Byte> memory = mock(MemoryContext.class);
+        when(memory.getSize()).thenReturn(size);
+        MemoryAnnotations engine = new MemoryAnnotations();
+        replaceSources(engine, contents);
+        ENGINES.put(memory, engine);
+        return memory;
+    }
+
+    private static void replaceSources(MemoryAnnotations engine, Map<Integer, Set<SourceCodePosition>> contents) {
+        List<MemoryAnnotations.Entry> entries = new ArrayList<>();
+        for (Map.Entry<Integer, Set<SourceCodePosition>> at : contents.entrySet())
+            for (SourceCodePosition source : at.getValue())
+                entries.add(new MemoryAnnotations.Entry(1, entries.size(), at.getKey(), at.getKey() + 1, "source", "", source));
+        engine.replaceOwner(1, entries);
+    }
 
     @Test
     public void exactMappingUsesCpuVisibleAddresses() throws Exception {
@@ -182,7 +230,7 @@ public class SourceAddressMapTest {
     public void steppingKeepsCompiledSourceNavigation() throws Exception {
         String text = "NOP\nNOP\nHALT\n";
         Path source = source("stepping.asm", text);
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             replaceSources(session.annotationEngine, Map.of(0, Set.of(annotation(source, 1, 0)),
@@ -533,70 +581,17 @@ public class SourceAddressMapTest {
         assertTrue(ENGINES.get(memory).all().stream().noneMatch(label -> label.kind.equals("label")));
     }
 
-    /** Without memory, the session keeps sources comparable but binds no address. */
-    private static SourceAddressMap capture(Compiler compiler, MemoryContext<?> memory, Map<Path, String> texts)
-            throws IOException {
-        return SourceAddressMap.capture(compiler, texts, session(memory));
-    }
-
-    private static DebuggerSession session(MemoryContext<?> memory) {
-        return memory == null ? session(0, null, new MemoryAnnotations())
-                : session(memory.getSize(), memory, ENGINES.get(memory));
-    }
-
-    private static final List<DebuggerSession> SESSIONS = new ArrayList<>();
-
-    @After public void closeSessions() {
-        for (DebuggerSession session : SESSIONS) { session.close(); }
+    @After
+    public void closeSessions() {
+        for (DebuggerSession session : SESSIONS) {
+            session.close();
+        }
         SESSIONS.clear();
-    }
-
-    private static DebuggerSession session(int size, MemoryContext<?> memory, MemoryAnnotations annotations) {
-        CPU cpu = net.emustudio.application.TestCpu.mockCpu();
-        when(cpu.getAddressSpaceSize()).thenReturn(size);
-        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
-        SESSIONS.add(session);
-        return session;
     }
 
     private Path source(String name, String text) throws IOException {
         Path file = temporary.newFile(name).toPath().toAbsolutePath().normalize();
         Files.writeString(file, text);
         return file;
-    }
-
-    private static SourceCodePosition annotation(Path file, int line, int column) {
-        return SourceCodePosition.of(line, column, file.toString());
-    }
-
-    private static Compiler compiler() {
-        return mock(Compiler.class);
-    }
-
-    private static Compiler compiler(String text, List<Token> tokens) {
-        Compiler compiler = compiler();
-        LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
-        when(compiler.createLexer()).thenReturn(lexer);
-        when(lexer.analyze(text)).thenReturn(tokens);
-        return compiler;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static MemoryContext<Byte> memory(int size, int bankCount, int common, int selectedBank,
-                                               Map<Integer, Set<SourceCodePosition>> contents) {
-        MemoryContext<Byte> memory = mock(MemoryContext.class);
-        when(memory.getSize()).thenReturn(size);
-        MemoryAnnotations engine = new MemoryAnnotations();
-        replaceSources(engine, contents);
-        ENGINES.put(memory, engine);
-        return memory;
-    }
-
-    private static void replaceSources(MemoryAnnotations engine, Map<Integer, Set<SourceCodePosition>> contents) {
-        List<MemoryAnnotations.Entry> entries = new ArrayList<>();
-        for (Map.Entry<Integer, Set<SourceCodePosition>> at : contents.entrySet())
-            for (SourceCodePosition source : at.getValue())
-                entries.add(new MemoryAnnotations.Entry(1, entries.size(), at.getKey(), at.getKey() + 1, "source", "", source));
-        engine.replaceOwner(1, entries);
     }
 }

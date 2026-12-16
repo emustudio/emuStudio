@@ -31,6 +31,19 @@ public class SettingsDialogTest {
     private GUI gui;
     private SettingsDialog dialog;
 
+    private static <T> List<T> components(Container container, Class<T> type) {
+        List<T> result = new ArrayList<>();
+        for (Component component : container.getComponents()) {
+            if (type.isInstance(component)) {
+                result.add(type.cast(component));
+            }
+            if (component instanceof Container) {
+                result.addAll(components((Container) component, type));
+            }
+        }
+        return result;
+    }
+
     @Before
     public void setUp() {
         assumeFalse(GraphicsEnvironment.isHeadless());
@@ -163,18 +176,5 @@ public class SettingsDialogTest {
     private AbstractButton button(String text) {
         return components(dialog.getContentPane(), AbstractButton.class).stream()
                 .filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
-    }
-
-    private static <T> List<T> components(Container container, Class<T> type) {
-        List<T> result = new ArrayList<>();
-        for (Component component : container.getComponents()) {
-            if (type.isInstance(component)) {
-                result.add(type.cast(component));
-            }
-            if (component instanceof Container) {
-                result.addAll(components((Container) component, type));
-            }
-        }
-        return result;
     }
 }

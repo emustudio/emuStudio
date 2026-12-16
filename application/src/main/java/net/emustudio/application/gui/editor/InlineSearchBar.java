@@ -8,14 +8,18 @@ import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 
 import javax.swing.*;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.*;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Document;
+import javax.swing.text.Position;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
 
-/** Inline search scoped to the active source view's selection or document. */
+/**
+ * Inline search scoped to the active source view's selection or document.
+ */
 public final class InlineSearchBar extends JPanel {
     private static final String ICONS = "/net/emustudio/application/gui/icons/";
     private static final String TEXT_ICONS = ICONS + "text/";
@@ -76,9 +80,11 @@ public final class InlineSearchBar extends JPanel {
         toolbar.add(replacements);
         replacementControls = List.of(replace, preserve, replacements);
         setReplacementVisible(false);
-        find.addActionListener(e -> next(true)); replace.addActionListener(e -> replaceCurrent());
+        find.addActionListener(e -> next(true));
+        replace.addActionListener(e -> replaceCurrent());
         DocumentListener listener = REditor.onChange(this::refresh);
-        find.getDocument().addDocumentListener(listener); replace.getDocument().addDocumentListener(listener);
+        find.getDocument().addDocumentListener(listener);
+        replace.getDocument().addDocumentListener(listener);
         setVisible(false);
     }
 
@@ -90,12 +96,38 @@ public final class InlineSearchBar extends JPanel {
         return field;
     }
 
+    private static SearchScope searchScope(REditor editor) {
+        TextEditorPane pane = editor.textPane();
+        SearchScope scope = (SearchScope) pane.getClientProperty(SEARCH_SCOPE);
+        if (scope == null || !scope.tracksSelection(editor)) {
+            scope = new SearchScope(editor);
+            pane.putClientProperty(SEARCH_SCOPE, scope);
+        }
+        return scope;
+    }
+
+    private static Position position(Document document, int offset) {
+        try {
+            return document.createPosition(offset);
+        } catch (BadLocationException e) {
+            throw new IllegalArgumentException("Invalid search scope", e);
+        }
+    }
+
+    private static boolean selected(TextEditorPane pane, EditorSearch.Match match) {
+        return match.start == pane.getSelectionStart() && match.end == pane.getSelectionEnd();
+    }
+
     private JButton button(EmuStudioGui gui, String icon, String tooltip, Runnable runnable) {
         return gui.toolbarButton(e -> {
-            try { runnable.run(); }
-            catch (IllegalArgumentException ex) { count.setText(ex.getMessage()); }
+            try {
+                runnable.run();
+            } catch (IllegalArgumentException ex) {
+                count.setText(ex.getMessage());
+            }
         }, icon, tooltip);
     }
+
     private void setReplacementVisible(boolean visible) {
         replacementToggle.setSelected(visible);
         EmuStudioGui.toolbarIcon(replacementToggle, TEXT_ICONS + (visible ? "hide-replacement.png" : "show-replacement.png"));
@@ -105,9 +137,11 @@ public final class InlineSearchBar extends JPanel {
         revalidate();
         repaint();
     }
+
     public void showFind() {
         showSearch(false);
     }
+
     public void showReplace() {
         showSearch(true);
     }
@@ -121,8 +155,12 @@ public final class InlineSearchBar extends JPanel {
         setReplacementVisible(replacements);
         String selected = active.get().getSelectedText();
         if (selected != null && !selected.isEmpty()) find.setText(selected);
-        setVisible(true); find.requestFocusInWindow(); find.selectAll(); refresh();
+        setVisible(true);
+        find.requestFocusInWindow();
+        find.selectAll();
+        refresh();
     }
+
     void observe(REditor editor) {
         editor.addChangeListener(() -> SwingUtilities.invokeLater(this::refreshFromEditor));
         TextEditorPane pane = editor.textPane();
@@ -154,16 +192,6 @@ public final class InlineSearchBar extends JPanel {
                 word.isSelected(), preserve.isSelected(), start, end);
     }
 
-    private static SearchScope searchScope(REditor editor) {
-        TextEditorPane pane = editor.textPane();
-        SearchScope scope = (SearchScope) pane.getClientProperty(SEARCH_SCOPE);
-        if (scope == null || !scope.tracksSelection(editor)) {
-            scope = new SearchScope(editor);
-            pane.putClientProperty(SEARCH_SCOPE, scope);
-        }
-        return scope;
-    }
-
     private void updateEditor(REditor editor, List<EditorSearch.Match> replacements, Runnable update) {
         SearchScope scope = searchScope(editor);
         List<MultipleSelection.Range> updatedRanges = scope.rangesAfter(replacements);
@@ -176,6 +204,81 @@ public final class InlineSearchBar extends JPanel {
             updatingSelection = false;
             scope.rememberSelection(editor);
         }
+    }
+
+    void refreshFromEditor() {
+        if (isVisible() && replacementCountEditor != active.get()) refresh();
+    }
+
+    private void refresh() {
+        replacementCountEditor = null;
+        if (!isVisible()) return;
+        try {
+            List<EditorSearch.Match> matches = matches();
+            count.setText(matches.size() + (matches.size() == 1 ? " result" : " results"));
+        } catch (IllegalArgumentException e) {
+            count.setText("Invalid search: " + e.getMessage());
+        }
+    }
+
+    boolean next(boolean forward) {
+        List<EditorSearch.Match> matches = matches();
+        if (matches.isEmpty()) {
+            refresh();
+            return false;
+        }
+        REditor editor = active.get();
+        TextEditorPane pane = editor.textPane();
+        EditorSearch.Match chosen = forward ? matches.get(0) : matches.get(matches.size() - 1);
+        if (forward) {
+            for (EditorSearch.Match match : matches) {
+                if (match.start >= pane.getSelectionEnd() && !selected(pane, match)) {
+                    chosen = match;
+                    break;
+                }
+            }
+        } else {
+            for (int i = matches.size() - 1; i >= 0; i--) {
+                if (matches.get(i).end <= pane.getSelectionStart() && !selected(pane, matches.get(i))) {
+                    chosen = matches.get(i);
+                    break;
+                }
+            }
+        }
+        EditorSearch.Match match = chosen;
+        updateEditor(editor, List.of(), () -> pane.select(match.start, match.end));
+        pane.requestFocusInWindow();
+        refresh();
+        return true;
+    }
+
+    void replaceCurrent() {
+        REditor editor = active.get();
+        TextEditorPane pane = editor.textPane();
+        for (EditorSearch.Match match : matches()) {
+            if (selected(pane, match)) {
+                List<EditorSearch.Match> replacement = List.of(match);
+                updateEditor(editor, replacement, () -> {
+                    EditorSearch.apply(pane, replacement);
+                    pane.select(match.start, match.start + match.after.length());
+                });
+                next(true);
+                return;
+            }
+        }
+        next(true);
+    }
+
+    void replaceAll() {
+        REditor editor = active.get();
+        List<EditorSearch.Match> matches = matches();
+        if (matches.isEmpty()) {
+            refresh();
+            return;
+        }
+        updateEditor(editor, matches, () -> EditorSearch.apply(editor.textPane(), matches));
+        replacementCountEditor = editor;
+        count.setText(matches.size() + " replaced");
     }
 
     private static final class SearchScope {
@@ -254,74 +357,5 @@ public final class InlineSearchBar extends JPanel {
         int start() {
             return startsAtZero ? 0 : startAnchor.getOffset() + 1;
         }
-    }
-
-    private static Position position(Document document, int offset) {
-        try {
-            return document.createPosition(offset);
-        } catch (BadLocationException e) {
-            throw new IllegalArgumentException("Invalid search scope", e);
-        }
-    }
-
-    void refreshFromEditor() {
-        if (isVisible() && replacementCountEditor != active.get()) refresh();
-    }
-
-    private void refresh() {
-        replacementCountEditor = null;
-        if (!isVisible()) return;
-        try {
-            List<EditorSearch.Match> matches = matches();
-            count.setText(matches.size() + (matches.size() == 1 ? " result" : " results"));
-        } catch (IllegalArgumentException e) { count.setText("Invalid search: " + e.getMessage()); }
-    }
-    boolean next(boolean forward) {
-        List<EditorSearch.Match> matches = matches(); if (matches.isEmpty()) { refresh(); return false; }
-        REditor editor = active.get();
-        TextEditorPane pane = editor.textPane(); EditorSearch.Match chosen = forward ? matches.get(0) : matches.get(matches.size() - 1);
-        if (forward) {
-            for (EditorSearch.Match match : matches) {
-                if (match.start >= pane.getSelectionEnd() && !selected(pane, match)) { chosen = match; break; }
-            }
-        } else {
-            for (int i = matches.size() - 1; i >= 0; i--) {
-                if (matches.get(i).end <= pane.getSelectionStart() && !selected(pane, matches.get(i))) { chosen = matches.get(i); break; }
-            }
-        }
-        EditorSearch.Match match = chosen;
-        updateEditor(editor, List.of(), () -> pane.select(match.start, match.end));
-        pane.requestFocusInWindow(); refresh();
-        return true;
-    }
-    void replaceCurrent() {
-        REditor editor = active.get();
-        TextEditorPane pane = editor.textPane();
-        for (EditorSearch.Match match : matches()) {
-            if (selected(pane, match)) {
-                List<EditorSearch.Match> replacement = List.of(match);
-                updateEditor(editor, replacement, () -> {
-                    EditorSearch.apply(pane, replacement);
-                    pane.select(match.start, match.start + match.after.length());
-                });
-                next(true);
-                return;
-            }
-        }
-        next(true);
-    }
-    private static boolean selected(TextEditorPane pane, EditorSearch.Match match) {
-        return match.start == pane.getSelectionStart() && match.end == pane.getSelectionEnd();
-    }
-    void replaceAll() {
-        REditor editor = active.get();
-        List<EditorSearch.Match> matches = matches();
-        if (matches.isEmpty()) {
-            refresh();
-            return;
-        }
-        updateEditor(editor, matches, () -> EditorSearch.apply(editor.textPane(), matches));
-        replacementCountEditor = editor;
-        count.setText(matches.size() + " replaced");
     }
 }

@@ -13,15 +13,12 @@ import java.util.concurrent.ExecutionException;
  */
 final class DebuggerWidgets {
 
-    @FunctionalInterface
-    interface Operation {
-        void run() throws IOException, InterruptedException, ExecutionException;
-    }
-
     private DebuggerWidgets() {
     }
 
-    /** Logs a failed user action, unwrapping asynchronous wrappers to the real cause. */
+    /**
+     * Logs a failed user action, unwrapping asynchronous wrappers to the real cause.
+     */
     static void logFailure(Logger logger, Throwable failure) {
         while ((failure instanceof CompletionException || failure instanceof ExecutionException)
                 && failure.getCause() != null)
@@ -29,9 +26,16 @@ final class DebuggerWidgets {
         logger.warn(failure.getMessage() == null ? failure.toString() : failure.getMessage(), failure);
     }
 
-    /** Inclusive address range of the half-open interval [start, end). */
+    /**
+     * Inclusive address range of the half-open interval [start, end).
+     */
     static String addressRange(int start, int end) {
         return String.format("%04X–%04X", start, end - 1);
+    }
+
+    @FunctionalInterface
+    interface Operation {
+        void run() throws IOException, InterruptedException, ExecutionException;
     }
 
 }

@@ -4,11 +4,15 @@
 ![emuStudio Build](https://github.com/emustudio/emuStudio/workflows/emuStudio%20Build/badge.svg)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-[emuStudio](https://www.emustudio.net/) is a modular desktop application for emulating historic and teaching-oriented computers and for writing, loading, and debugging programs for them ("compile, load, emulate" workflow). It is built around a plugin model, so compilers, CPUs, memories, and devices can be combined into complete virtual computers.
+[emuStudio](https://www.emustudio.net/) is a modular desktop application for emulating historic and teaching-oriented
+computers and for writing, loading, and debugging programs for them ("compile, load, emulate" workflow). It is built
+around a plugin model, so compilers, CPUs, memories, and devices can be combined into complete virtual computers.
 
-emuStudio is used both as a learning tool, but also as a base for emulator development, providing well-documented and rich SDK. Many virtual computers emulate a complete system with cycle accuracy and can run original games or software.
+emuStudio is used both as a learning tool, but also as a base for emulator development, providing well-documented and
+rich SDK. Many virtual computers emulate a complete system with cycle accuracy and can run original games or software.
 
-emuStudio is very appropriate for use at schools as teaching tool. For example, emuStudio is used at the [Technical University of Košice](http://www.fei.tuke.sk/en) since 2007.
+emuStudio is very appropriate for use at schools as teaching tool. For example, emuStudio is used at
+the [Technical University of Košice](http://www.fei.tuke.sk/en) since 2007.
 
 ## What is included
 
@@ -41,7 +45,8 @@ transcendental results are approximations of the original chip.
 
 ## Getting started
 
-[Download a stable release](https://www.emustudio.net/download/) or [build a native application image](#building-and-contributing).
+[Download a stable release](https://www.emustudio.net/download/)
+or [build a native application image](#building-and-contributing).
 
 The stable release archives for Linux and Windows require Java 11 or newer. The native application
 images for Linux, Windows, and macOS include Java.
@@ -72,7 +77,8 @@ Gradle uses the Java 11 toolchain for compilation and tests. The Swing tests use
 CI builds with published dependencies. The normal build uses the emuLib, Edigen,
 and CPU test helper versions declared in Gradle.
 When changing a sibling project, substitute the local sources you need. Including emuLib source requires
-JDK 17 or later to run Gradle. Keep JDK 11 available for compilation and tests. For example, with Gradle running on JDK 21:
+JDK 17 or later to run Gradle. Keep JDK 11 available for compilation and tests. For example, with Gradle running on JDK
+21:
 
 ```bash
 ./gradlew build -PemuLibPath=../emuLib -PcpuTestSuitePath=../cpu-testsuite \
@@ -124,11 +130,14 @@ tasks check headless automation through the native launchers.
 
 There are several related projects used by emuStudio that contributors should be familiar with:
 
-- [emuLib](https://github.com/emustudio/emuLib), shared runtime library (defines plugins API, common data structures, and utilities)
+- [emuLib](https://github.com/emustudio/emuLib), shared runtime library (defines plugins API, common data structures,
+  and utilities)
 - [Edigen](https://github.com/emustudio/edigen), instruction decoder and disassembler generator (used for CPU plugins)
 - [Edigen Gradle plugin](https://github.com/emustudio/edigen-gradle-plugin)
-- [CPU testing suite](https://github.com/emustudio/cpu-testsuite), framework for writing and running CPU instruction tests
-- [emuStudio website](https://github.com/emustudio/emustudio.github.io), source for the project website and user/developer documentation
+- [CPU testing suite](https://github.com/emustudio/cpu-testsuite), framework for writing and running CPU instruction
+  tests
+- [emuStudio website](https://github.com/emustudio/emustudio.github.io), source for the project website and
+  user/developer documentation
 
 ## Documentation
 
@@ -153,4 +162,5 @@ emuStudio builds on documentation, research, and emulator work from projects and
 - [Patrik Rak's z80 test suite](https://github.com/raxoft/z80test)
 - [ZXSpectrum Next tests](https://github.com/MrKWatkins/ZXSpectrumNextTests/tree/develop)
 
-...and many more! Thanks to all the emulator developers, documenters, and researchers who have shared their work and made projects like emuStudio possible.
+...and many more! Thanks to all the emulator developers, documenters, and researchers who have shared their work and
+made projects like emuStudio possible.

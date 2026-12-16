@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem.gui.actions;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.ssem.MemoryImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

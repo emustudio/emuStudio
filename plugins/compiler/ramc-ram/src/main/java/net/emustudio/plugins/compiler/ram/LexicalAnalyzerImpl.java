@@ -58,8 +58,10 @@ public class LexicalAnalyzerImpl extends AntlrLexicalAnalyzer {
         RAMLexer editingLexer = new RAMLexer(new CharArrayCharStream(sourceChars, 0, sourceChars.length));
         editingLexer.removeErrorListeners();
         RAMParser parser = new RAMParser(new org.antlr.v4.runtime.CommonTokenStream(editingLexer));
-        parser.removeErrorListeners(); parser.rStart();
-        if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
+        parser.removeErrorListeners();
+        parser.rStart();
+        if (parser.getNumberOfSyntaxErrors() > 0)
+            throw new IllegalArgumentException("Fix source syntax errors before analysis");
         reset(sourceChars, 0, sourceChars.length);
         java.util.List<Token> result = new java.util.ArrayList<>();
         while (hasNext()) {

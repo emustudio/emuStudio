@@ -4,14 +4,14 @@ package net.emustudio.application.emulation.debugger;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.debugger.StepView;
+import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.debugger.ViewRow;
 import org.junit.Test;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -23,7 +23,7 @@ import static org.mockito.Mockito.*;
 public class LiveDebuggingTest {
     @Test
     public void memoryValueWatchesNeedOnlyInstructionCaptureUnlessRecording() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
@@ -42,7 +42,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void recordedHistoryHasNoHiddenByteLimit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         String text = "x".repeat(65537);
         StepView view = new StepView(text, "wide", OptionalInt.of(0), List.of(
                 new ViewRow("State", "Value", text, text, false, List.of(), List.of())));
@@ -62,7 +62,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void watchesAreNotEvaluatedWhileRunning() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("A")));
@@ -71,7 +71,8 @@ public class LiveDebuggingTest {
 
             machine.state(CPU.RunState.STATE_RUNNING);
             session.update(() -> machine.values.put("A", 7L));
-            session.update(() -> { });
+            session.update(() -> {
+            });
 
             assertEquals("0", session.watchValues().get("A").text);
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
@@ -82,7 +83,7 @@ public class LiveDebuggingTest {
     @Test
     public void memoryValueWatchUpdatesAfterCompletedStep() throws Exception {
         byte[] memory = {17};
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {memory}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{memory}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("mem[0x0000]")));
@@ -104,7 +105,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void pausedWatchShowsValueFromCompletedFastStep() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("A")));
@@ -124,7 +125,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void newExecutionClearsPriorWatchChangeIndication() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("A")));
@@ -140,14 +141,15 @@ public class LiveDebuggingTest {
 
     @Test
     public void unrelatedUpdatesDoNotReactivateFailedWatch() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("1 / A")));
             assertTrue(session.watchErrors().containsKey("1 / A"));
 
             session.update(() -> machine.values.put("A", 1L));
-            session.update(() -> { });
+            session.update(() -> {
+            });
 
             assertTrue(session.watchErrors().containsKey("1 / A"));
             assertFalse(session.watchValues().containsKey("1 / A"));
@@ -156,7 +158,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void watchChangeIndicatorSurvivesRefreshAndUnrelatedRuleEdits() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("A")));
@@ -164,7 +166,8 @@ public class LiveDebuggingTest {
 
             session.update(() -> machine.values.put("A", 7L));
             session.setBreakpoint(0, true);
-            session.update(() -> { });
+            session.update(() -> {
+            });
 
             assertEquals("7", session.watchValues().get("A").text);
             assertTrue(session.watchValues().get("A").changed);
@@ -173,7 +176,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void manualStepExecutesPastBreakpointAfterBoundaryEdit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         java.util.concurrent.atomic.AtomicInteger executed = new java.util.concurrent.atomic.AtomicInteger();
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -193,7 +196,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void liveChangesApplyOnCallingThreadWithoutPauseOrRestart() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -218,7 +221,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void correctionReplacesInvalidWatchAndClearsItsDiagnostic() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("unknown")));
@@ -235,7 +238,7 @@ public class LiveDebuggingTest {
 
     @Test
     public void directMachineEditDoesNotChangeBreakpointContinuation() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.setBreakpoint(0, true);

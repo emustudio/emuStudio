@@ -11,9 +11,28 @@ import java.nio.file.Path;
 
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.replay;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 public class FileImagesModelTest {
+    static FileImagesModel model(Object... settings) {
+        return new FileImagesModel(settings(settings), dialogs());
+    }
+
+    static PluginSettings settings(Object... keyValues) {
+        PluginSettingsMock settings = new PluginSettingsMock();
+        for (int i = 0; i < keyValues.length; i += 2) {
+            settings.set((String) keyValues[i], keyValues[i + 1]);
+        }
+        return settings.mock();
+    }
+
+    private static Dialogs dialogs() {
+        Dialogs dialogs = createNiceMock(Dialogs.class);
+        replay(dialogs);
+        return dialogs;
+    }
+
     @Test
     public void emptyModelExposesTableMetadata() {
         FileImagesModel m = model();
@@ -61,23 +80,5 @@ public class FileImagesModelTest {
         FileImagesModel m = model();
         m.addImage(Path.of("/tmp/a.bin"), 0, 0);
         m.getImageFullNames().add("fail");
-    }
-
-    static FileImagesModel model(Object... settings) {
-        return new FileImagesModel(settings(settings), dialogs());
-    }
-
-    static PluginSettings settings(Object... keyValues) {
-        PluginSettingsMock settings = new PluginSettingsMock();
-        for (int i = 0; i < keyValues.length; i += 2) {
-            settings.set((String) keyValues[i], keyValues[i + 1]);
-        }
-        return settings.mock();
-    }
-
-    private static Dialogs dialogs() {
-        Dialogs dialogs = createNiceMock(Dialogs.class);
-        replay(dialogs);
-        return dialogs;
     }
 }

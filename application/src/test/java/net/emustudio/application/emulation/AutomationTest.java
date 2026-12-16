@@ -2,14 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.TestCompilation;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.compilation.ProgramLoadTarget;
 import net.emustudio.application.compilation.PublishedProgram;
-
-import static net.emustudio.application.TestCpu.mockCpu;
-
-import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.debugger.DebuggerTestMachine;
 import net.emustudio.application.settings.AppSettings;
@@ -17,33 +14,23 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
-import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.application.ui.Dialogs;
-import org.junit.Before;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.mockito.InOrder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -51,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -61,11 +49,11 @@ public class AutomationTest {
     private final Runnable writeMemory = mock(Runnable.class);
     private final CompiledProgram<ByteCode> program = new CompiledProgram<>(new ByteCode(0x10, new byte[]{0x76}),
             OptionalInt.empty(), List.of(), Map.of(), List.of());
+    private final List<EmulationController> executions = new ArrayList<>();
     private Compiler compiler;
     private CPU cpu;
     private Dialogs dialogs;
     private Path input;
-    private final List<EmulationController> executions = new ArrayList<>();
 
     @Before
     public void setUp() throws Exception {
@@ -338,7 +326,10 @@ public class AutomationTest {
 
     private void stubCompilation(CompilerMessage.Type messageType, String message) throws Exception {
         AtomicReference<CompilerListener> listener = new AtomicReference<>();
-        doAnswer(inv -> { listener.set(inv.getArgument(0)); return null; })
+        doAnswer(inv -> {
+            listener.set(inv.getArgument(0));
+            return null;
+        })
                 .when(compiler).addCompilerListener(any());
         doAnswer(inv -> {
             listener.get().onStart();
@@ -369,18 +360,6 @@ public class AutomationTest {
         when(plugin.stopAutomation()).thenCallRealMethod();
     }
 
-    private static final class Machine {
-        final VirtualComputer computer;
-        final EmulationController emulation;
-        final CompilerSession compilation;
-
-        Machine(VirtualComputer computer, EmulationController emulation, CompilerSession compilation) {
-            this.computer = computer;
-            this.emulation = emulation;
-            this.compilation = compilation;
-        }
-    }
-
     private Automation automation(Machine machine, Path input, AppSettings settings, int wait, Integer location)
             throws AutomationException {
         return new Automation(machine.computer, machine.emulation, machine.compilation, input, settings, dialogs,
@@ -393,8 +372,15 @@ public class AutomationTest {
         when(config.getName()).thenReturn("Test computer");
         when(c.getComputerConfig()).thenReturn(config);
         var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<ByteCode>() {
-            @Override public boolean canLoadProgram(CompiledProgram<ByteCode> program) { return true; }
-            @Override public void loadProgram(CompiledProgram<ByteCode> program) { writeMemory.run(); }
+            @Override
+            public boolean canLoadProgram(CompiledProgram<ByteCode> program) {
+                return true;
+            }
+
+            @Override
+            public void loadProgram(CompiledProgram<ByteCode> program) {
+                writeMemory.run();
+            }
         }, true);
         var publication = new PublishedProgram(program, List.of(target));
         CompilerSession compilation = TestCompilation.compilationWithCompiler(compiler);
@@ -422,5 +408,17 @@ public class AutomationTest {
 
     private Machine mockComputer() {
         return mockComputer(null, null, null, Collections.emptyList());
+    }
+
+    private static final class Machine {
+        final VirtualComputer computer;
+        final EmulationController emulation;
+        final CompilerSession compilation;
+
+        Machine(VirtualComputer computer, EmulationController emulation, CompilerSession compilation) {
+            this.computer = computer;
+            this.emulation = emulation;
+            this.compilation = compilation;
+        }
     }
 }

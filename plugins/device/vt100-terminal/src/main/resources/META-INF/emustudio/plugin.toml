@@ -6,7 +6,7 @@ title = "VT100"
 description = "Emulates a DEC VT100 text terminal with ANSI cursor and screen controls. Use it to type into guest programs and view their output. The terminal also supports file-based input and output."
 documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/terminal"
 category = "peripheral"
-tags = ["display","input","serial"]
+tags = ["display", "input", "serial"]
 
 [[provides]]
 interface = "net.emustudio.emulib.plugin.device.DeviceContext"

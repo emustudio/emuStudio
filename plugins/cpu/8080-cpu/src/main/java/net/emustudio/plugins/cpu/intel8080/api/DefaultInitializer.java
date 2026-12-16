@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8080.api;
 
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.plugins.cpu.intel8080.MachineDebugging;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.plugins.cpu.intel8080.MachineDebugging;
 
 import java.util.Objects;
 

@@ -17,6 +17,12 @@ public class SioUnitSettingsTest {
 
     private PluginSettings pluginSettings;
 
+    private static PluginSettings mockPluginSettings() {
+        PluginSettings settings = createNiceMock(PluginSettings.class);
+        expect(settings.getBoolean("use2SioControlRegister")).andStubReturn(Optional.empty());
+        return settings;
+    }
+
     @Before
     public void setup() {
         pluginSettings = mockPluginSettings();
@@ -30,12 +36,6 @@ public class SioUnitSettingsTest {
         expect(pluginSettings.getInt("outputInterruptVector")).andReturn(Optional.of(7)).anyTimes();
         expect(pluginSettings.getString("statusPorts")).andReturn(Optional.of("")).anyTimes();
         expect(pluginSettings.getString("dataPorts")).andReturn(Optional.of("")).anyTimes();
-    }
-
-    private static PluginSettings mockPluginSettings() {
-        PluginSettings settings = createNiceMock(PluginSettings.class);
-        expect(settings.getBoolean("use2SioControlRegister")).andStubReturn(Optional.empty());
-        return settings;
     }
 
     private SioUnitSettings createSettings() {

@@ -2,11 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.debugger.NavLink;
-import net.emustudio.emulib.plugin.debugger.PackedCapture;
-import net.emustudio.emulib.plugin.debugger.PackedStep;
-import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
+import net.emustudio.emulib.plugin.debugger.*;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -20,8 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -30,6 +26,25 @@ import static org.junit.Assert.*;
 public class InstructionRecordingTest {
     @Rule
     public final TemporaryFolder temporary = new TemporaryFolder();
+
+    private static StepView oversizedSummary() {
+        return new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of());
+    }
+
+    private static List<InstructionRecording.Event> read(RecordingFile file) throws IOException {
+        List<InstructionRecording.Event> events = new ArrayList<>();
+        for (long page = InstructionRecording.FIRST_PAGE; page >= 0; ) {
+            InstructionRecording.Page next = file.page(page);
+            events.addAll(next.events);
+            page = next.next;
+        }
+        return events;
+    }
+
+    private static InstructionRecording.Event instruction(long sequence, int address) {
+        return new InstructionRecording.Event(sequence, true,
+                new StepView("NOP", "00/NOP", OptionalInt.of(address), List.of()));
+    }
 
     @Test
     public void packedFramesRoundTripWithDerivedRegistersAndOrderedAccesses() throws Exception {
@@ -267,10 +282,6 @@ public class InstructionRecordingTest {
             assertEquals(2, events.size());
             assertSame(oversized, events.get(0).view);
         }
-    }
-
-    private static StepView oversizedSummary() {
-        return new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of());
     }
 
     @Test
@@ -617,21 +628,6 @@ public class InstructionRecordingTest {
         assertEquals(2, latest.events.size());
         assertEquals(6, latest.events.get(1).sequence);
         assertTrue(opened.complete());
-    }
-
-    private static List<InstructionRecording.Event> read(RecordingFile file) throws IOException {
-        List<InstructionRecording.Event> events = new ArrayList<>();
-        for (long page = InstructionRecording.FIRST_PAGE; page >= 0; ) {
-            InstructionRecording.Page next = file.page(page);
-            events.addAll(next.events);
-            page = next.next;
-        }
-        return events;
-    }
-
-    private static InstructionRecording.Event instruction(long sequence, int address) {
-        return new InstructionRecording.Event(sequence, true,
-                new StepView("NOP", "00/NOP", OptionalInt.of(address), List.of()));
     }
 
     private static final class FailingOutputStream extends OutputStream {

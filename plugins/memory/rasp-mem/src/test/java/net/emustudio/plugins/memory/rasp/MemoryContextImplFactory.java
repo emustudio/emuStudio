@@ -3,7 +3,6 @@
 package net.emustudio.plugins.memory.rasp;
 
 
-
 /**
  * Test helper to create MemoryContextImpl instances from other test packages.
  * Needed because MemoryContextImpl constructor has protected access.

@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
-import net.emustudio.emulib.plugin.PluginDescriptor;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.cmdline.Utils;
@@ -14,6 +13,7 @@ import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -29,9 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
+import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
 
 public class SpectrumAyPortsTest extends AbstractSwingTest {
@@ -44,6 +42,10 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+
+    private static int readByte(MemoryContext<Byte> memory, int address) {
+        return memory.read(address) & 0xFF;
+    }
 
     @Test
     public void defaultSinclairWiringRoutesCanonicalPortsAndAliases() throws Exception {
@@ -187,10 +189,6 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         });
     }
 
-    private static int readByte(MemoryContext<Byte> memory, int address) {
-        return memory.read(address) & 0xFF;
-    }
-
     private Path copyStockMachine() throws Exception {
         Path copy = folder.getRoot().toPath().resolve("Spectrum.toml");
         Files.copy(Path.of("config", "ZxSpectrum48K.toml"), copy);
@@ -219,7 +217,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     private JDialog openAySettings(Machine machine) {
         VirtualComputer computer = machine.computer;
         Device ay = computer.getDevices().stream().filter(device -> computer.getPluginDescriptor(device)
-                .map(PluginDescriptor::title).filter("AY-3-8910"::equals).isPresent())
+                        .map(PluginDescriptor::title).filter("AY-3-8910"::equals).isPresent())
                 .findFirst().orElseThrow();
         SwingUtilities.invokeLater(() -> ay.showSettings(null));
         return waitForWindow(JDialog.class, window -> window.getTitle().equals("AY-3-8910 Settings"));

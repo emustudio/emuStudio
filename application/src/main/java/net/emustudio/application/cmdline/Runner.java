@@ -6,9 +6,9 @@ import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.Resources;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
+import net.emustudio.application.gui.framework.DialogsGui;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
@@ -24,8 +24,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static net.emustudio.application.cmdline.Utils.*;
@@ -42,34 +42,27 @@ import static picocli.CommandLine.ScopeType.INHERIT;
 )
 public class Runner implements Callable<Integer> {
     private static final Logger LOGGER = LoggerFactory.getLogger(Runner.class);
-
-    @CommandLine.Option(names = {"-cn", "--computer-name"}, scope = INHERIT,
-            description = "virtual computer name (see -cl for options)", paramLabel = "NAME")
-    String configName;
-
-    @CommandLine.Option(names = {"-cf", "--computer-file"}, scope = INHERIT,
-            description = "virtual computer configuration file", paramLabel = "FILE")
-    Path configFile;
-
-    @CommandLine.Option(names = {"-ci", "--computer-index"}, scope = INHERIT,
-            description = "virtual computer index (see -cl for options)", paramLabel = "INDEX")
-    Integer configIndex;
-
     @CommandLine.Option(names = {"-i", "--input-file"}, scope = INHERIT,
             description = "input file name (source code)", paramLabel = "FILE")
     public Path inputFile;
-
-    @CommandLine.Option(names = {"-cl", "--computers-list"}, scope = INHERIT,
-            description = "list all existing virtual computers")
-    private boolean listConfigs;
-
     @CommandLine.Option(names = "--config-dir", scope = INHERIT,
             description = "configuration base directory", paramLabel = "DIR")
     public Path configDirectory;
-
     @CommandLine.Option(names = "--plugins-dir", scope = INHERIT,
             description = "plugin base directory", paramLabel = "DIR")
     public Path pluginsDirectory;
+    @CommandLine.Option(names = {"-cn", "--computer-name"}, scope = INHERIT,
+            description = "virtual computer name (see -cl for options)", paramLabel = "NAME")
+    String configName;
+    @CommandLine.Option(names = {"-cf", "--computer-file"}, scope = INHERIT,
+            description = "virtual computer configuration file", paramLabel = "FILE")
+    Path configFile;
+    @CommandLine.Option(names = {"-ci", "--computer-index"}, scope = INHERIT,
+            description = "virtual computer index (see -cl for options)", paramLabel = "INDEX")
+    Integer configIndex;
+    @CommandLine.Option(names = {"-cl", "--computers-list"}, scope = INHERIT,
+            description = "list all existing virtual computers")
+    private boolean listConfigs;
 
     public static void main(String[] args) {
         int exitCode = executeArgs(args);
@@ -108,6 +101,16 @@ public class Runner implements Callable<Integer> {
             }
         });
         return cmdline;
+    }
+
+    static Path resolveDirectory(Path commandLineValue, String environmentValue) {
+        if (commandLineValue != null) {
+            return commandLineValue;
+        }
+        if (environmentValue != null && !environmentValue.isBlank()) {
+            return Path.of(environmentValue);
+        }
+        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }
 
     private boolean opensGui(CommandLine.ParseResult selected) {
@@ -197,16 +200,6 @@ public class Runner implements Callable<Integer> {
                 resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR")),
                 resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"))
         );
-    }
-
-    static Path resolveDirectory(Path commandLineValue, String environmentValue) {
-        if (commandLineValue != null) {
-            return commandLineValue;
-        }
-        if (environmentValue != null && !environmentValue.isBlank()) {
-            return Path.of(environmentValue);
-        }
-        return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }
 
     boolean hasComputerSelection() {

@@ -13,17 +13,14 @@ import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
 import java.awt.*;
-import java.util.List;
 import java.util.*;
+import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static net.emustudio.emulib.application.ContextPool.DEFAULT_PORT;
-import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.COMPILER;
-import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.CPU;
-import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.DEVICE;
-import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.MEMORY;
+import static net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE.*;
 
 public class Schema {
     public final static int MIN_LEFT_MARGIN = 5;
@@ -45,6 +42,31 @@ public class Schema {
 
     private static boolean isOutsideMargins(Point point) {
         return point.x < MIN_LEFT_MARGIN || point.y < MIN_TOP_MARGIN;
+    }
+
+    private static void configureText(Graphics2D graphics) {
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
+    }
+
+    private static Rectangle pushBounds(Element element, boolean horizontal, int direction) {
+        Rectangle bounds = element.getRectangle();
+        if (!horizontal) {
+            bounds.setBounds(bounds.y, bounds.x, bounds.height, bounds.width);
+        }
+        if (direction < 0) {
+            bounds.x = -bounds.x - bounds.width;
+        }
+        return bounds;
+    }
+
+    private static String pluginName(String filename) {
+        String base = java.nio.file.Path.of(filename).getFileName().toString();
+        return base.endsWith(".jar") ? base.substring(0, base.length() - ".jar".length()) : base;
+    }
+
+    private static PluginConfig saveElement(Element element) {
+        return element == null ? null : element.save();
     }
 
     public ComputerConfig getComputerConfig() {
@@ -175,11 +197,6 @@ public class Schema {
         } finally {
             drawing.dispose();
         }
-    }
-
-    private static void configureText(Graphics2D graphics) {
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
     }
 
     public void addConnectionLine(Element e1, Element e2, List<P> points, boolean bidirectional) {
@@ -340,44 +357,6 @@ public class Schema {
         }
     }
 
-    private static Rectangle pushBounds(Element element, boolean horizontal, int direction) {
-        Rectangle bounds = element.getRectangle();
-        if (!horizontal) {
-            bounds.setBounds(bounds.y, bounds.x, bounds.height, bounds.width);
-        }
-        if (direction < 0) {
-            bounds.x = -bounds.x - bounds.width;
-        }
-        return bounds;
-    }
-
-    private static final class SweptBounds {
-        private final Rectangle start;
-        private final Rectangle end;
-
-        private SweptBounds(Rectangle start, Rectangle end) {
-            this.start = start;
-            this.end = end;
-        }
-
-        private boolean intersects(Rectangle bounds) {
-            int dx = end.x - start.x;
-            int dy = end.y - start.y;
-            if (dx == 0 || dy == 0) {
-                return start.union(end).intersects(bounds);
-            }
-
-            // A diagonal drag hits only if the rectangles overlap on both axes at the same time.
-            double x1 = (bounds.x - start.getMaxX()) / dx;
-            double x2 = (bounds.getMaxX() - start.x) / dx;
-            double y1 = (bounds.y - start.getMaxY()) / dy;
-            double y2 = (bounds.getMaxY() - start.y) / dy;
-            double enter = Math.max(Math.min(x1, x2), Math.min(y1, y2));
-            double exit = Math.min(Math.max(x1, x2), Math.max(y1, y2));
-            return Math.max(0, enter) < Math.min(1, exit);
-        }
-    }
-
     public void moveLinePoint(ConnectionLine line, P p, Point newLocation) {
         P movedPoint = searchGridPoint(newLocation);
         if (!isPointMoveBlocked(movedPoint)) {
@@ -422,7 +401,6 @@ public class Schema {
         lines.forEach(line -> line.replaceElement(previous, replacement));
     }
 
-
     private void load() {
         config.getCompiler().ifPresent(plugin -> singletonElements.put(COMPILER, new Element(plugin)));
         config.getCPU().ifPresent(plugin -> singletonElements.put(CPU, new Element(plugin)));
@@ -462,12 +440,30 @@ public class Schema {
         return P.of(dX * gridGap, dY * gridGap);
     }
 
-    private static String pluginName(String filename) {
-        String base = java.nio.file.Path.of(filename).getFileName().toString();
-        return base.endsWith(".jar") ? base.substring(0, base.length() - ".jar".length()) : base;
-    }
+    private static final class SweptBounds {
+        private final Rectangle start;
+        private final Rectangle end;
 
-    private static PluginConfig saveElement(Element element) {
-        return element == null ? null : element.save();
+        private SweptBounds(Rectangle start, Rectangle end) {
+            this.start = start;
+            this.end = end;
+        }
+
+        private boolean intersects(Rectangle bounds) {
+            int dx = end.x - start.x;
+            int dy = end.y - start.y;
+            if (dx == 0 || dy == 0) {
+                return start.union(end).intersects(bounds);
+            }
+
+            // A diagonal drag hits only if the rectangles overlap on both axes at the same time.
+            double x1 = (bounds.x - start.getMaxX()) / dx;
+            double x2 = (bounds.getMaxX() - start.x) / dx;
+            double y1 = (bounds.y - start.getMaxY()) / dy;
+            double y2 = (bounds.getMaxY() - start.y) / dy;
+            double enter = Math.max(Math.min(x1, x2), Math.min(y1, y2));
+            double exit = Math.min(Math.max(x1, x2), Math.max(y1, y2));
+            return Math.max(0, enter) < Math.min(1, exit);
+        }
     }
 }

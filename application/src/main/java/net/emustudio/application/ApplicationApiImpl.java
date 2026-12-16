@@ -20,8 +20,6 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final GUI gui;
     private final MemoryAnnotations annotations = new MemoryAnnotations();
     private final AtomicInteger programLocation = new AtomicInteger();
-    private volatile MachineControl machine = MachineControl.UNAVAILABLE;
-
     // Plugins keep this control from construction, before any machine exists.
     private final MachineControl machineControl = new MachineControl() {
         @Override
@@ -69,6 +67,7 @@ public class ApplicationApiImpl implements ApplicationApi {
             return machine.runWhilePaused(operation);
         }
     };
+    private volatile MachineControl machine = MachineControl.UNAVAILABLE;
 
     public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui) {
         this.contextPool = Objects.requireNonNull(contextPool);
@@ -81,7 +80,9 @@ public class ApplicationApiImpl implements ApplicationApi {
         return machineControl;
     }
 
-    /** Directs plugin machine commands to the given machine, or {@link MachineControl#UNAVAILABLE}. */
+    /**
+     * Directs plugin machine commands to the given machine, or {@link MachineControl#UNAVAILABLE}.
+     */
     public void setMachineControl(MachineControl machine) {
         this.machine = Objects.requireNonNull(machine);
     }
@@ -107,12 +108,12 @@ public class ApplicationApiImpl implements ApplicationApi {
     }
 
     @Override
-    public void setProgramLocation(int location) {
-        programLocation.set(location);
+    public int getProgramLocation() {
+        return programLocation.get();
     }
 
     @Override
-    public int getProgramLocation() {
-        return programLocation.get();
+    public void setProgramLocation(int location) {
+        programLocation.set(location);
     }
 }

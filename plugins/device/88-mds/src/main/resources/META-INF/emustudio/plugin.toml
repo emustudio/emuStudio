@@ -6,7 +6,7 @@ title = "MITS 88-MDS"
 description = "Emulates the MITS 88-MDS controller for 35-track Altair minidisks. Mount raw minidisk images and use the device window to select a drive and inspect its state while the guest accesses the disk."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-mds"
 category = "controller"
-tags = ["storage","floppy","s-100"]
+tags = ["storage", "floppy", "s-100"]
 provides = []
 
 [[requires]]

@@ -11,11 +11,11 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static java.nio.file.StandardOpenOption.CREATE_NEW;
-import static java.nio.file.StandardOpenOption.READ;
-import static java.nio.file.StandardOpenOption.WRITE;
+import static java.nio.file.StandardOpenOption.*;
 
-/** A TRD image stores 256-byte sectors in cylinder, head, sector order. */
+/**
+ * A TRD image stores 256-byte sectors in cylinder, head, sector order.
+ */
 public final class TrdImage implements AutoCloseable {
     public static final int SECTOR_SIZE = 256;
     public static final int SECTORS_PER_TRACK = 16;
@@ -100,6 +100,15 @@ public final class TrdImage implements AutoCloseable {
         Files.write(path, disk, CREATE_NEW, WRITE);
     }
 
+    static int word(byte[] data, int offset) {
+        return Byte.toUnsignedInt(data[offset]) | Byte.toUnsignedInt(data[offset + 1]) << 8;
+    }
+
+    static void putWord(byte[] data, int offset, int value) {
+        data[offset] = (byte) value;
+        data[offset + 1] = (byte) (value >>> 8);
+    }
+
     public Path path() {
         return path;
     }
@@ -175,33 +184,20 @@ public final class TrdImage implements AutoCloseable {
         }
     }
 
-    static int word(byte[] data, int offset) {
-        return Byte.toUnsignedInt(data[offset]) | Byte.toUnsignedInt(data[offset + 1]) << 8;
-    }
-
-    static void putWord(byte[] data, int offset, int value) {
-        data[offset] = (byte) value;
-        data[offset + 1] = (byte) (value >>> 8);
-    }
-
     public enum Geometry {
         DOUBLE_80(0x16, 80, 2),
         DOUBLE_40(0x17, 40, 2),
         SINGLE_80(0x18, 80, 1),
         SINGLE_40(0x19, 40, 1);
 
-        private final int type;
         public final int cylinders;
         public final int sides;
+        private final int type;
 
         Geometry(int type, int cylinders, int sides) {
             this.type = type;
             this.cylinders = cylinders;
             this.sides = sides;
-        }
-
-        public int sectorCount() {
-            return cylinders * sides * SECTORS_PER_TRACK;
         }
 
         private static Geometry ofType(int type) throws IOException {
@@ -220,6 +216,10 @@ public final class TrdImage implements AutoCloseable {
                 }
             }
             throw new IOException("TRD geometry must have 40 or 80 cylinders and one or two sides");
+        }
+
+        public int sectorCount() {
+            return cylinders * sides * SECTORS_PER_TRACK;
         }
     }
 }

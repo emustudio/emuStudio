@@ -3,8 +3,8 @@
 package net.emustudio.application.settings;
 
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
-import javax.annotation.concurrent.NotThreadSafe;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

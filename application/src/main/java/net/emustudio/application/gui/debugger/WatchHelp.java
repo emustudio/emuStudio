@@ -6,10 +6,11 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 
 import javax.swing.*;
-import java.awt.Component;
+import java.awt.*;
 
 final class WatchHelp {
-    private WatchHelp() {}
+    private WatchHelp() {
+    }
 
     static void show(Component parent, EmuStudioGui gui, Debugging debugging) {
         String reference = debugging == null

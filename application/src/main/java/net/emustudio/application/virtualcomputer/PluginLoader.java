@@ -14,10 +14,10 @@ import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
-import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
@@ -59,12 +59,44 @@ public class PluginLoader {
         return pluginClass.getConstructor(long.class, ApplicationApi.class, PluginSettings.class);
     }
 
+    private static void validateContexts(ClassLoader loader, JarFile jar, PluginDescriptor descriptor)
+            throws InvalidPluginException {
+        List<PluginContext> contexts = new ArrayList<>(descriptor.provides().orElse(List.of()));
+        contexts.addAll(descriptor.requires().orElse(List.of()));
+        for (PluginContext context : contexts) {
+            try {
+                Class<?> type = loader.loadClass(context.interfaceName());
+                if (!type.isInterface() || !Context.class.isAssignableFrom(type)) {
+                    throw new InvalidPluginException(jar.getName() + ": " + context.interfaceName()
+                            + " is not a context interface");
+                }
+                for (String dataType : List.of(context.cellType(), context.readType(), context.writeType())) {
+                    if (!dataType.isEmpty()) {
+                        loader.loadClass(dataType);
+                    }
+                }
+            } catch (ClassNotFoundException | LinkageError failure) {
+                throw new InvalidPluginException(jar.getName() + ": Cannot resolve a type in the declaration for "
+                        + context.interfaceName() + " (" + failure.getMessage() + ")", failure);
+            }
+        }
+    }
+
+    private static boolean isExplodedClassPath(URL location) {
+        // Gradle development and tests can supply the plugin's whole package on the parent classpath.
+        try {
+            return "file".equals(location.getProtocol()) && Files.isDirectory(Path.of(location.toURI()));
+        } catch (java.net.URISyntaxException invalid) {
+            return false;
+        }
+    }
+
     /**
      * Loads plugin classes from the selected plugin JARs in a dedicated class loader.
      *
      * @param pluginFiles plugin JARs
      * @return loaded plugin classes and the resource that closes their shared class loader
-     * @throws IOException if a plugin JAR cannot be read
+     * @throws IOException            if a plugin JAR cannot be read
      * @throws InvalidPluginException if a plugin or its dependencies cannot be loaded
      */
     public LoadResult loadPlugins(List<File> pluginFiles) throws IOException, InvalidPluginException {
@@ -185,38 +217,6 @@ public class PluginLoader {
                     + " needs a public constructor (long, ApplicationApi, PluginSettings)", failure);
         } catch (ClassNotFoundException | LinkageError failure) {
             throw new InvalidPluginException(jar.getName() + ": Could not load " + className, failure);
-        }
-    }
-
-    private static void validateContexts(ClassLoader loader, JarFile jar, PluginDescriptor descriptor)
-            throws InvalidPluginException {
-        List<PluginContext> contexts = new ArrayList<>(descriptor.provides().orElse(List.of()));
-        contexts.addAll(descriptor.requires().orElse(List.of()));
-        for (PluginContext context : contexts) {
-            try {
-                Class<?> type = loader.loadClass(context.interfaceName());
-                if (!type.isInterface() || !Context.class.isAssignableFrom(type)) {
-                    throw new InvalidPluginException(jar.getName() + ": " + context.interfaceName()
-                            + " is not a context interface");
-                }
-                for (String dataType : List.of(context.cellType(), context.readType(), context.writeType())) {
-                    if (!dataType.isEmpty()) {
-                        loader.loadClass(dataType);
-                    }
-                }
-            } catch (ClassNotFoundException | LinkageError failure) {
-                throw new InvalidPluginException(jar.getName() + ": Cannot resolve a type in the declaration for "
-                        + context.interfaceName() + " (" + failure.getMessage() + ")", failure);
-            }
-        }
-    }
-
-    private static boolean isExplodedClassPath(URL location) {
-        // Gradle development and tests can supply the plugin's whole package on the parent classpath.
-        try {
-            return "file".equals(location.getProtocol()) && Files.isDirectory(Path.of(location.toURI()));
-        } catch (java.net.URISyntaxException invalid) {
-            return false;
         }
     }
 

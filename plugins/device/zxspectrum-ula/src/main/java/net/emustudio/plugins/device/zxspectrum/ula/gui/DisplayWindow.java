@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
-import net.emustudio.emulib.io.audio.AudioSink;
-import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.audio.AudioSink;
+import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
@@ -25,14 +25,12 @@ import static javax.swing.Action.SHORT_DESCRIPTION;
 import static javax.swing.Action.SMALL_ICON;
 
 public class DisplayWindow extends DialogBase {
+    public final static int MARGIN = 30;
     private final static ImageIcon KEYBOARD_ICON = GUI.loadIcon("keyboard.png", DisplayWindow.class);
     private final static ImageIcon VOLUME_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/volume.png", DisplayWindow.class);
     private final static ImageIcon RECORD_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/record.png", DisplayWindow.class);
     private final static ImageIcon STOP_RECORDING_ICON = GUI.loadIcon("/net/emustudio/plugins/device/zxspectrum/ula/gui/icons/stop.png", DisplayWindow.class);
     private final static ImageIcon JOYSTICK_ICON = GUI.loadIcon("icons/joystick.png", DisplayWindow.class);
-
-    public final static int MARGIN = 30;
-
     private final DisplayCanvas canvas;
     private final ULA ula;
     private final ModelProfile profile;
@@ -125,9 +123,9 @@ public class DisplayWindow extends DialogBase {
                 value -> {
                     keyboardCanvas.setAlpha(value);
                     if (keyboardCanvas.isInteractiveInvisible()) {
-                    keyboardCanvas.releaseMouseKeys(ula);
-                }
-                canvas.repaint();
+                        keyboardCanvas.releaseMouseKeys(ula);
+                    }
+                    canvas.repaint();
                 }
         );
         JPopupMenu volumePopup = createVerticalSliderPopup(

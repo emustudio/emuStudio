@@ -5,18 +5,14 @@ package net.emustudio.application.gui.debugger;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 
 import javax.swing.*;
-import javax.swing.table.TableColumn;
 import javax.swing.event.TableModelEvent;
+import javax.swing.table.TableColumn;
 import java.awt.*;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.MouseEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.ActionEvent;
+import java.awt.event.*;
 import java.util.Objects;
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
-import java.util.function.IntConsumer;
 
 public class DebugTableImpl extends JTable {
     private final DebugTableModel tableModel;
@@ -116,7 +112,8 @@ public class DebugTableImpl extends JTable {
         String name = expand ? "expandRepeats" : "collapseRepeats";
         input.put(stroke, name);
         getActionMap().put(name, new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
                 int row = getSelectedRow();
                 int modelRow = row < 0 ? -1 : convertRowIndexToModel(row);
                 if (isEnabled() && tableModel.hasFoldControl(modelRow) && tableModel.isFolded(modelRow) == expand)
@@ -126,7 +123,9 @@ public class DebugTableImpl extends JTable {
         });
     }
 
-    /** Source and edit actions must first reveal the individual instructions. */
+    /**
+     * Source and edit actions must first reveal the individual instructions.
+     */
     public boolean expandFoldedRow(int viewRow) {
         if (!isEnabled() || viewRow < 0) return false;
         int row = convertRowIndexToModel(viewRow);

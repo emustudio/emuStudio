@@ -10,20 +10,18 @@ import java.util.List;
 import java.util.Objects;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements ByteMemoryContext {
-    @Override
-    public String getName() {
-        return "Byte memory";
-    }
-
     final static int DEFAULT_MEM_SIZE = 65536;
-
     private final RangeTree romRanges = new RangeTree();
     private volatile Byte[][] mem = new Byte[1][0];
     private int banksCount;
     private volatile int bankSelect = 0;
     private int bankCommon = 0;
-
     protected MemoryContextImpl() {
+    }
+
+    @Override
+    public String getName() {
+        return "Byte memory";
     }
 
     void init(int size, int banks, int bankCommon) {
@@ -131,7 +129,9 @@ public class MemoryContextImpl extends AbstractMemoryContext<Byte> implements By
         }
     }
 
-    /** Loads writable cells across bank boundaries and reports one changed range. */
+    /**
+     * Loads writable cells across bank boundaries and reports one changed range.
+     */
     public void writeImage(int to, byte[] values, int offset, int count) {
         Objects.checkFromIndexSize(to, count, getSize());
         Objects.checkFromIndexSize(offset, count, values.length);

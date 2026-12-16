@@ -17,15 +17,19 @@ import java.util.Map;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 
-/** Source analysis for the Z80 assembler grammar. */
+/**
+ * Source analysis for the Z80 assembler grammar.
+ */
 final class SourceAnalysis extends AsZ80ParserBaseVisitor<Void> {
     private final Map<Integer, Token> metadata = new LinkedHashMap<>();
 
-    private SourceAnalysis() { }
+    private SourceAnalysis() {
+    }
 
     static List<Token> analyze(AsZ80Parser parser, int[] tokenMap) {
         RStartContext root = parser.rStart();
-        if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
+        if (parser.getNumberOfSyntaxErrors() > 0)
+            throw new IllegalArgumentException("Fix source syntax errors before analysis");
         SourceAnalysis analysis = new SourceAnalysis();
         analysis.visit(root);
 

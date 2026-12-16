@@ -3,12 +3,12 @@
 package net.emustudio.application.gui.actions.opencomputer;
 
 import net.emustudio.application.gui.dialogs.SchemaEditorDialog;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.emulib.Unchecked;
 import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,9 +18,9 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.Optional;
 
+import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
 import static net.emustudio.application.settings.ConfigFiles.createConfiguration;
 import static net.emustudio.application.settings.ConfigFiles.loadConfiguration;
-import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
 
 public class AddNewComputerAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(AddNewComputerAction.class);

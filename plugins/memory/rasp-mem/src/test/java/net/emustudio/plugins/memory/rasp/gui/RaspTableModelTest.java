@@ -10,7 +10,6 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
-import static org.easymock.EasyMock.*;
 
 import static org.junit.Assert.*;
 

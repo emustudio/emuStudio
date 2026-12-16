@@ -7,13 +7,20 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
 import java.util.Objects;
 
 public class ControlChannel implements DeviceContext<Integer, Integer> {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-
     private final UART uart;
 
     public ControlChannel(UART uart) {
         this.uart = Objects.requireNonNull(uart);
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
     }
 
     @Override

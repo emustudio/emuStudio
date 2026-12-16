@@ -3,10 +3,10 @@
 package net.emustudio.plugins.cpu.intel8080.gui;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
-import net.emustudio.emulib.Numbers;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -287,200 +287,200 @@ public class DisassemblerTest {
 
         String expected =
                 "nop|" +
-                "stax b|" +
-                "stax d|" +
-                "ldax b|" +
-                "ldax d|" +
-                "rlc|" +
-                "rrc|" +
-                "ral|" +
-                "rar|" +
-                "daa|" +
-                "cma|" +
-                "stc|" +
-                "cmc|" +
-                "hlt|" +
-                "mov m, a|" +
-                "rnz|" +
-                "rz|" +
-                "rnc|" +
-                "rc|" +
-                "rpo|" +
-                "rpe|" +
-                "rp|" +
-                "rm|" +
-                "ret|" +
-                "pchl|" +
-                "sphl|" +
-                "xthl|" +
-                "xchg|" +
-                "di|" +
-                "ei|" +
-                "lxi b, 1234h|" +
-                "lxi d, 1234h|" +
-                "lxi h, 1234h|" +
-                "lxi sp, 1234h|" +
-                "dad b|" +
-                "dad d|" +
-                "dad h|" +
-                "dad sp|" +
-                "inx b|" +
-                "inx d|" +
-                "inx h|" +
-                "inx sp|" +
-                "dcx b|" +
-                "dcx d|" +
-                "dcx h|" +
-                "dcx sp|" +
-                "pop b|" +
-                "pop d|" +
-                "pop h|" +
-                "pop psw|" +
-                "push b|" +
-                "push d|" +
-                "push h|" +
-                "push psw|" +
-                "inr b|" +
-                "inr c|" +
-                "inr d|" +
-                "inr e|" +
-                "inr h|" +
-                "inr l|" +
-                "inr m|" +
-                "inr a|" +
-                "dcr b|" +
-                "dcr c|" +
-                "dcr d|" +
-                "dcr e|" +
-                "dcr h|" +
-                "dcr l|" +
-                "dcr m|" +
-                "dcr a|" +
-                "mvi b, 20h|" +
-                "mvi c, 20h|" +
-                "mvi d, 20h|" +
-                "mvi e, 20h|" +
-                "mvi h, 20h|" +
-                "mvi l, 20h|" +
-                "mvi m, 20h|" +
-                "mvi a, 20h|" +
-                "mov b, b|" +
-                "mov b, c|" +
-                "mov b, d|" +
-                "mov b, e|" +
-                "mov b, h|" +
-                "mov b, l|" +
-                "mov b, m|" +
-                "mov b, a|" +
-                "mov c, b|" +
-                "mov c, c|" +
-                "mov c, d|" +
-                "mov c, e|" +
-                "mov c, h|" +
-                "mov c, l|" +
-                "mov c, m|" +
-                "mov c, a|" +
-                "mov d, b|" +
-                "mov d, c|" +
-                "mov d, d|" +
-                "mov d, e|" +
-                "mov d, h|" +
-                "mov d, l|" +
-                "mov d, m|" +
-                "mov d, a|" +
-                "mov e, b|" +
-                "mov e, c|" +
-                "mov e, d|" +
-                "mov e, e|" +
-                "mov e, h|" +
-                "mov e, l|" +
-                "mov e, m|" +
-                "mov e, a|" +
-                "mov h, b|" +
-                "mov h, c|" +
-                "mov h, d|" +
-                "mov h, e|" +
-                "mov h, h|" +
-                "mov h, l|" +
-                "mov h, m|" +
-                "mov h, a|" +
-                "mov l, b|" +
-                "mov l, c|" +
-                "mov l, d|" +
-                "mov l, e|" +
-                "mov l, h|" +
-                "mov l, l|" +
-                "mov l, m|" +
-                "mov l, a|" +
-                "mov m, b|" +
-                "mov m, c|" +
-                "mov m, d|" +
-                "mov m, e|" +
-                "mov m, h|" +
-                "mov m, l|" +
-                "mov a, b|" +
-                "mov a, c|" +
-                "mov a, d|" +
-                "mov a, e|" +
-                "mov a, h|" +
-                "mov a, l|" +
-                "mov a, m|" +
-                "mov a, a|" +
-                "add b|" +
-                "adc b|" +
-                "sub b|" +
-                "sbb b|" +
-                "ana b|" +
-                "xra b|" +
-                "ora b|" +
-                "cmp b|" +
-                "add c|" +
-                "add d|" +
-                "add e|" +
-                "add h|" +
-                "add l|" +
-                "add m|" +
-                "add a|" +
-                "adi 20h|" +
-                "aci 20h|" +
-                "sui 20h|" +
-                "sbi 20h|" +
-                "ani 20h|" +
-                "xri 20h|" +
-                "ori 20h|" +
-                "cpi 20h|" +
-                "rst 0|" +
-                "rst 1|" +
-                "rst 2|" +
-                "rst 3|" +
-                "rst 4|" +
-                "rst 5|" +
-                "rst 6|" +
-                "rst 7|" +
-                "jnz 1234h|" +
-                "jz 1234h|" +
-                "jnc 1234h|" +
-                "jc 1234h|" +
-                "jpo 1234h|" +
-                "jpe 1234h|" +
-                "jp 1234h|" +
-                "jm 1234h|" +
-                "jmp 1234h|" +
-                "cnz 1234h|" +
-                "cz 1234h|" +
-                "cnc 1234h|" +
-                "cc 1234h|" +
-                "cpo 1234h|" +
-                "cpe 1234h|" +
-                "cp 1234h|" +
-                "cm 1234h|" +
-                "call 1234h|" +
-                "out 20h|" +
-                "in 20h|" +
-                "shld 1234h|" +
-                "sta 1234h|" +
-                "lhld 1234h|" +
-                "lda 1234h|";
+                        "stax b|" +
+                        "stax d|" +
+                        "ldax b|" +
+                        "ldax d|" +
+                        "rlc|" +
+                        "rrc|" +
+                        "ral|" +
+                        "rar|" +
+                        "daa|" +
+                        "cma|" +
+                        "stc|" +
+                        "cmc|" +
+                        "hlt|" +
+                        "mov m, a|" +
+                        "rnz|" +
+                        "rz|" +
+                        "rnc|" +
+                        "rc|" +
+                        "rpo|" +
+                        "rpe|" +
+                        "rp|" +
+                        "rm|" +
+                        "ret|" +
+                        "pchl|" +
+                        "sphl|" +
+                        "xthl|" +
+                        "xchg|" +
+                        "di|" +
+                        "ei|" +
+                        "lxi b, 1234h|" +
+                        "lxi d, 1234h|" +
+                        "lxi h, 1234h|" +
+                        "lxi sp, 1234h|" +
+                        "dad b|" +
+                        "dad d|" +
+                        "dad h|" +
+                        "dad sp|" +
+                        "inx b|" +
+                        "inx d|" +
+                        "inx h|" +
+                        "inx sp|" +
+                        "dcx b|" +
+                        "dcx d|" +
+                        "dcx h|" +
+                        "dcx sp|" +
+                        "pop b|" +
+                        "pop d|" +
+                        "pop h|" +
+                        "pop psw|" +
+                        "push b|" +
+                        "push d|" +
+                        "push h|" +
+                        "push psw|" +
+                        "inr b|" +
+                        "inr c|" +
+                        "inr d|" +
+                        "inr e|" +
+                        "inr h|" +
+                        "inr l|" +
+                        "inr m|" +
+                        "inr a|" +
+                        "dcr b|" +
+                        "dcr c|" +
+                        "dcr d|" +
+                        "dcr e|" +
+                        "dcr h|" +
+                        "dcr l|" +
+                        "dcr m|" +
+                        "dcr a|" +
+                        "mvi b, 20h|" +
+                        "mvi c, 20h|" +
+                        "mvi d, 20h|" +
+                        "mvi e, 20h|" +
+                        "mvi h, 20h|" +
+                        "mvi l, 20h|" +
+                        "mvi m, 20h|" +
+                        "mvi a, 20h|" +
+                        "mov b, b|" +
+                        "mov b, c|" +
+                        "mov b, d|" +
+                        "mov b, e|" +
+                        "mov b, h|" +
+                        "mov b, l|" +
+                        "mov b, m|" +
+                        "mov b, a|" +
+                        "mov c, b|" +
+                        "mov c, c|" +
+                        "mov c, d|" +
+                        "mov c, e|" +
+                        "mov c, h|" +
+                        "mov c, l|" +
+                        "mov c, m|" +
+                        "mov c, a|" +
+                        "mov d, b|" +
+                        "mov d, c|" +
+                        "mov d, d|" +
+                        "mov d, e|" +
+                        "mov d, h|" +
+                        "mov d, l|" +
+                        "mov d, m|" +
+                        "mov d, a|" +
+                        "mov e, b|" +
+                        "mov e, c|" +
+                        "mov e, d|" +
+                        "mov e, e|" +
+                        "mov e, h|" +
+                        "mov e, l|" +
+                        "mov e, m|" +
+                        "mov e, a|" +
+                        "mov h, b|" +
+                        "mov h, c|" +
+                        "mov h, d|" +
+                        "mov h, e|" +
+                        "mov h, h|" +
+                        "mov h, l|" +
+                        "mov h, m|" +
+                        "mov h, a|" +
+                        "mov l, b|" +
+                        "mov l, c|" +
+                        "mov l, d|" +
+                        "mov l, e|" +
+                        "mov l, h|" +
+                        "mov l, l|" +
+                        "mov l, m|" +
+                        "mov l, a|" +
+                        "mov m, b|" +
+                        "mov m, c|" +
+                        "mov m, d|" +
+                        "mov m, e|" +
+                        "mov m, h|" +
+                        "mov m, l|" +
+                        "mov a, b|" +
+                        "mov a, c|" +
+                        "mov a, d|" +
+                        "mov a, e|" +
+                        "mov a, h|" +
+                        "mov a, l|" +
+                        "mov a, m|" +
+                        "mov a, a|" +
+                        "add b|" +
+                        "adc b|" +
+                        "sub b|" +
+                        "sbb b|" +
+                        "ana b|" +
+                        "xra b|" +
+                        "ora b|" +
+                        "cmp b|" +
+                        "add c|" +
+                        "add d|" +
+                        "add e|" +
+                        "add h|" +
+                        "add l|" +
+                        "add m|" +
+                        "add a|" +
+                        "adi 20h|" +
+                        "aci 20h|" +
+                        "sui 20h|" +
+                        "sbi 20h|" +
+                        "ani 20h|" +
+                        "xri 20h|" +
+                        "ori 20h|" +
+                        "cpi 20h|" +
+                        "rst 0|" +
+                        "rst 1|" +
+                        "rst 2|" +
+                        "rst 3|" +
+                        "rst 4|" +
+                        "rst 5|" +
+                        "rst 6|" +
+                        "rst 7|" +
+                        "jnz 1234h|" +
+                        "jz 1234h|" +
+                        "jnc 1234h|" +
+                        "jc 1234h|" +
+                        "jpo 1234h|" +
+                        "jpe 1234h|" +
+                        "jp 1234h|" +
+                        "jm 1234h|" +
+                        "jmp 1234h|" +
+                        "cnz 1234h|" +
+                        "cz 1234h|" +
+                        "cnc 1234h|" +
+                        "cc 1234h|" +
+                        "cpo 1234h|" +
+                        "cpe 1234h|" +
+                        "cp 1234h|" +
+                        "cm 1234h|" +
+                        "call 1234h|" +
+                        "out 20h|" +
+                        "in 20h|" +
+                        "shld 1234h|" +
+                        "sta 1234h|" +
+                        "lhld 1234h|" +
+                        "lda 1234h|";
 
         assertEquals(expected, result);
     }
@@ -642,12 +642,12 @@ public class DisassemblerTest {
 
         String expected =
                 "adc b|adc c|adc d|adc e|adc h|adc l|adc m|adc a|" +
-                "sub b|sub c|sub d|sub e|sub h|sub l|sub m|sub a|" +
-                "sbb b|sbb c|sbb d|sbb e|sbb h|sbb l|sbb m|sbb a|" +
-                "ana b|ana c|ana d|ana e|ana h|ana l|ana m|ana a|" +
-                "xra b|xra c|xra d|xra e|xra h|xra l|xra m|xra a|" +
-                "ora b|ora c|ora d|ora e|ora h|ora l|ora m|ora a|" +
-                "cmp b|cmp c|cmp d|cmp e|cmp h|cmp l|cmp m|cmp a|";
+                        "sub b|sub c|sub d|sub e|sub h|sub l|sub m|sub a|" +
+                        "sbb b|sbb c|sbb d|sbb e|sbb h|sbb l|sbb m|sbb a|" +
+                        "ana b|ana c|ana d|ana e|ana h|ana l|ana m|ana a|" +
+                        "xra b|xra c|xra d|xra e|xra h|xra l|xra m|xra a|" +
+                        "ora b|ora c|ora d|ora e|ora h|ora l|ora m|ora a|" +
+                        "cmp b|cmp c|cmp d|cmp e|cmp h|cmp l|cmp m|cmp a|";
 
         assertEquals(expected, result);
     }

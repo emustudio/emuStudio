@@ -12,9 +12,9 @@ import java.util.NavigableMap;
 
 public final class ProgramImage {
     private final IntelHEX physicalBytes = new IntelHEX();
-    private boolean emittedDisplacedBytes;
     private final BitSet relocations = new BitSet();
     private final boolean prl;
+    private boolean emittedDisplacedBytes;
     private int firstReference = Integer.MAX_VALUE;
     private int lastReference = Integer.MIN_VALUE;
     private int firstBranchTarget = Integer.MAX_VALUE;

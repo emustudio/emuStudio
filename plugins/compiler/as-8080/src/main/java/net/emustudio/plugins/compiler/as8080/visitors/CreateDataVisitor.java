@@ -8,13 +8,9 @@ import net.emustudio.plugins.compiler.as8080.As8080Parser;
 import net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 import net.emustudio.plugins.compiler.as8080.As8080ParserBaseVisitor;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
+import net.emustudio.plugins.compiler.as8080.ast.data.*;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprString;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataAlign;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataIncbin;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
-import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
 import org.antlr.v4.runtime.Token;
 
 import java.nio.charset.StandardCharsets;
@@ -25,6 +21,47 @@ public class CreateDataVisitor extends As8080ParserBaseVisitor<Node> {
 
     public CreateDataVisitor(String sourceFileName) {
         this.sourceFileName = Objects.requireNonNull(sourceFileName);
+    }
+
+    private static String binaryPathPart(Token token) {
+        return token.getType() == As8080Parser.BINARY_BARE ? token.getText() : stripDelimiters(token);
+    }
+
+    private static int escapedByte(char value) {
+        switch (Character.toLowerCase(value)) {
+            case '\\':
+            case '\'':
+            case '"':
+            case '?':
+                return value;
+            case '0':
+                return 0;
+            case 'a':
+                return 7;
+            case 'b':
+                return 8;
+            case 't':
+                return 9;
+            case 'n':
+                return 10;
+            case 'v':
+                return 11;
+            case 'f':
+                return 12;
+            case 'r':
+                return 13;
+            case 'e':
+                return 27;
+            case 'd':
+                return 127;
+            default:
+                return -1;
+        }
+    }
+
+    private static String stripDelimiters(Token token) {
+        String text = token.getText();
+        return text.substring(1, text.length() - 1);
     }
 
     @Override
@@ -100,10 +137,6 @@ public class CreateDataVisitor extends As8080ParserBaseVisitor<Node> {
         return include;
     }
 
-    private static String binaryPathPart(Token token) {
-        return token.getType() == As8080Parser.BINARY_BARE ? token.getText() : stripDelimiters(token);
-    }
-
     private ExprString storageString(DataDS storage, RDSStringContext operand) {
         SourceCodePosition position = Node.positionFromToken(sourceFileName, operand.text);
         int type = operand.text.getType();
@@ -147,31 +180,10 @@ public class CreateDataVisitor extends As8080ParserBaseVisitor<Node> {
         return new ExprString(position, bytes.toString());
     }
 
-    private static int escapedByte(char value) {
-        switch (Character.toLowerCase(value)) {
-            case '\\': case '\'': case '"': case '?': return value;
-            case '0': return 0;
-            case 'a': return 7;
-            case 'b': return 8;
-            case 't': return 9;
-            case 'n': return 10;
-            case 'v': return 11;
-            case 'f': return 12;
-            case 'r': return 13;
-            case 'e': return 27;
-            case 'd': return 127;
-            default: return -1;
-        }
-    }
-
-    private static String stripDelimiters(Token token) {
-        String text = token.getText();
-        return text.substring(1, text.length() - 1);
-    }
-
     private CreateExprVisitor exprVisitor() {
         return CreateVisitors.expr(sourceFileName);
     }
+
     private CreateInstrVisitor instrVisitor() {
         return CreateVisitors.instr(sourceFileName);
     }

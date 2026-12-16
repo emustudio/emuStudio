@@ -10,14 +10,14 @@ import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.InfixOperator;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import org.junit.Test;
 
 import java.util.List;
 
-import static net.emustudio.plugins.compiler.asZ80.AsZ80Lexer.*;
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Lexer.OPCODE_AND;
+import static net.emustudio.plugins.compiler.asZ80.AsZ80Lexer.OPCODE_RRCA;
 import static net.emustudio.plugins.compiler.asZ80.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.asZ80.Utils.parseProgram;
 

@@ -3,9 +3,9 @@
 package dependencies;
 
 import dependencies.hidden.BdependsOnC;
-import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.device.Device;
 
 public class APluginDependsOnB implements Device {
     private final BdependsOnC b = new BdependsOnC();

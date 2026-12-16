@@ -18,6 +18,10 @@ import static org.junit.Assert.*;
 public class SaveDirectivesTest extends AbstractCompilerTest {
     private final List<CompilerMessage> errors = new ArrayList<>();
 
+    private static String lines(String... source) {
+        return String.join("\n", source);
+    }
+
     @Before
     public void captureErrors() {
         compiler.addCompilerListener(message -> {
@@ -132,9 +136,5 @@ public class SaveDirectivesTest extends AbstractCompilerTest {
         assertEquals(1, errors.size());
         assertTrue(errors.toString(), errors.get(0).getMessage().contains("also names the compiler output"));
         assertArrayEquals(previousOutput, Files.readAllBytes(output));
-    }
-
-    private static String lines(String... source) {
-        return String.join("\n", source);
     }
 }

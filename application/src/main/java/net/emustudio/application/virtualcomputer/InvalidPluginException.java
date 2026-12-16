@@ -2,7 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-/** A plugin or its dependencies could not be validated or loaded. */
+/**
+ * A plugin or its dependencies could not be validated or loaded.
+ */
 public class InvalidPluginException extends Exception {
 
     public InvalidPluginException(String message) {

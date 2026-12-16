@@ -9,6 +9,7 @@ public class ModeSelector {
 
     private final Mode[] modes;
     private Mode currentMode;
+
     public ModeSelector(DrawingPanel panel, DrawingModel drawingModel) {
         modes = new Mode[]{
                 new MovingMode(panel, drawingModel),

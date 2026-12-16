@@ -2,11 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.rasp;
 
-import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.emulib.ReadWriteLockSupport;
+import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
-
 import net.emustudio.programs.RaspProgram;
 
 import java.io.IOException;
@@ -16,17 +15,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements RaspMemoryContext {
-    @Override
-    public String getName() {
-        return "RASP program memory";
-    }
-
     private final Map<Integer, Integer> memory = new HashMap<>();
     private final Map<Integer, RaspLabel> labels = new HashMap<>();
     private final List<Integer> inputs = new ArrayList<>();
     private final ReadWriteLockSupport rwl = new ReadWriteLockSupport();
-
     protected MemoryContextImpl() {
+    }
+
+    @Override
+    public String getName() {
+        return "RASP program memory";
     }
 
     @Override
@@ -107,16 +105,16 @@ public class MemoryContextImpl extends AbstractMemoryContext<Integer> implements
     }
 
     @Override
+    public List<Integer> getInputs() {
+        return rwl.lockRead(() -> List.copyOf(inputs));
+    }
+
+    @Override
     public void setInputs(List<Integer> inputs) {
         rwl.lockWrite(() -> {
             this.inputs.clear();
             this.inputs.addAll(inputs);
         });
-    }
-
-    @Override
-    public List<Integer> getInputs() {
-        return rwl.lockRead(() -> List.copyOf(inputs));
     }
 
     void replaceProgram(RaspProgram program) {

@@ -111,12 +111,30 @@ final class WatchesPanel extends JPanel {
         remove.setEnabled(false);
         watches.getSelectionModel().addListSelectionListener(event -> remove.setEnabled(watches.getSelectedRow() >= 0));
         tools.add(remove);
-        tools.add(gui.toolbarButton(event -> live.accept(() -> update.accept(() -> {})), ICONS + "refresh-watch.png", "Refresh"));
+        tools.add(gui.toolbarButton(event -> live.accept(() -> update.accept(() -> {
+        })), ICONS + "refresh-watch.png", "Refresh"));
         tools.addSeparator();
         tools.add(gui.toolbarButton(event -> live.accept(() -> WatchHelp.show(this, gui, session.debug)),
                 ICONS + "watch-help.png", "Show watch help"));
         add(gui.toolbarScrollPane(tools), BorderLayout.NORTH);
         setPreferredSize(new Dimension(280, 150));
+    }
+
+    private static String formatValue(ValueView view, String format) {
+        if (view == null) return null;
+        for (ValueView.Format option : view.formats) {
+            if (option.label.equals(format)) return option.text;
+        }
+        if (format.equals("Octal")) {
+            String decimal = formatValue(view, "Decimal");
+            if (decimal == null) return null;
+            try {
+                return "0o" + Long.toOctalString(Long.parseLong(decimal));
+            } catch (NumberFormatException ignored) {
+                // Custom decimal presentations may not have a corresponding octal value.
+            }
+        }
+        return null;
     }
 
     private void showAddDialog(EmuStudioGui gui) {
@@ -195,23 +213,6 @@ final class WatchesPanel extends JPanel {
             menu.add(item);
         }
         menu.show(watches, event.getX(), event.getY());
-    }
-
-    private static String formatValue(ValueView view, String format) {
-        if (view == null) return null;
-        for (ValueView.Format option : view.formats) {
-            if (option.label.equals(format)) return option.text;
-        }
-        if (format.equals("Octal")) {
-            String decimal = formatValue(view, "Decimal");
-            if (decimal == null) return null;
-            try {
-                return "0o" + Long.toOctalString(Long.parseLong(decimal));
-            } catch (NumberFormatException ignored) {
-                // Custom decimal presentations may not have a corresponding octal value.
-            }
-        }
-        return null;
     }
 
     void refresh() {

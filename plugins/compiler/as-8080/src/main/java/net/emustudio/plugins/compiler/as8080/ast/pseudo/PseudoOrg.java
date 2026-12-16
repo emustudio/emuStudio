@@ -8,10 +8,6 @@ import net.emustudio.plugins.compiler.as8080.visitors.BaseNodeVisitor;
 
 public class PseudoOrg extends Node {
 
-    public enum Kind {
-        ORG, DISP, ENT
-    }
-
     public final Kind kind;
 
     public PseudoOrg(SourceCodePosition position) {
@@ -46,5 +42,9 @@ public class PseudoOrg extends Node {
     @Override
     protected Node mkCopy() {
         return new PseudoOrg(position, kind);
+    }
+
+    public enum Kind {
+        ORG, DISP, ENT
     }
 }

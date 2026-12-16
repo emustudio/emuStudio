@@ -27,7 +27,9 @@ public final class TestCompilation {
         return computer;
     }
 
-    /** A spy whose real compileAsync runs the compiler; tests stub the published result with {@link #compile}. */
+    /**
+     * A spy whose real compileAsync runs the compiler; tests stub the published result with {@link #compile}.
+     */
     public static CompilerSession compilationWithCompiler(Compiler compiler) {
         return spy(new CompilerSession(compiler, null, List.of()));
     }

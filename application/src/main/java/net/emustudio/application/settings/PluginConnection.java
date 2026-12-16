@@ -36,6 +36,17 @@ public class PluginConnection {
         return new PluginConnection(config);
     }
 
+    public static boolean allowsLookup(String from, String to, boolean bidirectional, String requester, String provider) {
+        return (from.equals(requester) && to.equals(provider))
+                || (bidirectional && from.equals(provider) && to.equals(requester));
+    }
+
+    private static void setPort(Config config, String field, String id) {
+        if (!DEFAULT_PORT.equals(ContextPool.requirePortId(id))) {
+            config.set(field, id);
+        }
+    }
+
     public String getFromPluginId() {
         return config.get("from");
     }
@@ -46,11 +57,6 @@ public class PluginConnection {
 
     public boolean isBidirectional() {
         return config.get("bidirectional");
-    }
-
-    public static boolean allowsLookup(String from, String to, boolean bidirectional, String requester, String provider) {
-        return (from.equals(requester) && to.equals(provider))
-                || (bidirectional && from.equals(provider) && to.equals(requester));
     }
 
     public List<SchemaPoint> getSchemaPoints() {
@@ -99,10 +105,8 @@ public class PluginConnection {
         return ContextPool.requirePortId((String) value);
     }
 
-    private static void setPort(Config config, String field, String id) {
-        if (!DEFAULT_PORT.equals(ContextPool.requirePortId(id))) {
-            config.set(field, id);
-        }
+    public Config getConfig() {
+        return config;
     }
 
     public static final class Endpoint {
@@ -113,9 +117,5 @@ public class PluginConnection {
             this.pluginId = pluginId;
             this.portId = portId;
         }
-    }
-
-    public Config getConfig() {
-        return config;
     }
 }

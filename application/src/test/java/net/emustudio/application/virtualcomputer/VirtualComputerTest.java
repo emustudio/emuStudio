@@ -2,28 +2,21 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.settings.AppSettings;
-import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.SchemaPoint;
-import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.application.settings.*;
 import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.application.virtualcomputer.VirtualComputer.PluginMeta;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.Test;
 import org.mockito.InOrder;
 
@@ -32,10 +25,39 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.*;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class VirtualComputerTest {
+    private static PluginConfig pluginConfig(String id, PLUGIN_TYPE pluginType) {
+        return PluginConfig.create(id, pluginType, id, "/tmp/" + id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
+    }
+
+    private static Map<File, LoadedPlugin> loadedPlugins(List<PluginConfig> pluginConfigs, List<Class<? extends Plugin>> pluginClasses) {
+        Map<File, LoadedPlugin> result = new LinkedHashMap<>();
+        for (int i = 0; i < pluginConfigs.size() && i < pluginClasses.size(); i++) {
+            result.put(pluginConfigs.get(i).getPluginPath().toFile(), new LoadedPlugin(pluginClasses.get(i), null));
+        }
+        return result;
+    }
+
+    private static Map<Long, PluginMeta> plugins(PluginEntry... entries) {
+        Map<Long, PluginMeta> plugins = new LinkedHashMap<>();
+        for (PluginEntry entry : entries) {
+            plugins.put(entry.id, entry.meta);
+        }
+        return plugins;
+    }
+
+    private static PluginEntry plugin(long id, PluginConfig pluginConfig, Plugin instance) {
+        return new PluginEntry(id, pluginMeta(pluginConfig, instance));
+    }
+
+    private static PluginMeta pluginMeta(PluginConfig pluginConfig, Plugin instance) {
+        return new PluginMeta(PluginSettings.UNAVAILABLE, instance, pluginConfig, null);
+    }
+
     @Test
     public void getCPUWorks() {
         CPU instance = mockCpu();
@@ -146,7 +168,8 @@ public class VirtualComputerTest {
                 List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
                 applicationApi,
                 new AppSettings(Config.inMemory(), true),
-                () -> {},
+                () -> {
+                },
                 config -> Set.of()
         );
 
@@ -165,7 +188,8 @@ public class VirtualComputerTest {
                 List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
-                () -> {},
+                () -> {
+                },
                 config -> Set.of()
         ));
     }
@@ -184,7 +208,8 @@ public class VirtualComputerTest {
                 List.of(compilerConfig, memoryConfig),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
-                () -> {},
+                () -> {
+                },
                 config -> Set.of()
         );
 
@@ -204,7 +229,8 @@ public class VirtualComputerTest {
                 List.of(first, second),
                 mock(ApplicationApi.class),
                 new AppSettings(Config.inMemory(), true),
-                () -> {},
+                () -> {
+                },
                 config -> Set.of()
         );
 
@@ -219,10 +245,11 @@ public class VirtualComputerTest {
                 pluginConfig("second", PLUGIN_TYPE.COMPILER), pluginConfig("broken", PLUGIN_TYPE.COMPILER));
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
                 () -> VirtualComputer.constructPlugins(loadedPlugins(configs, List.of(
-                        TestCompilerPlugin.class,
-                        TestCompilerPlugin.class,
-                        BrokenCompilerPlugin.class)), configs,
-                        mock(ApplicationApi.class), new AppSettings(Config.inMemory(), true), () -> {}, config -> Set.of()));
+                                TestCompilerPlugin.class,
+                                TestCompilerPlugin.class,
+                                BrokenCompilerPlugin.class)), configs,
+                        mock(ApplicationApi.class), new AppSettings(Config.inMemory(), true), () -> {
+                        }, config -> Set.of()));
         assertEquals("Plug-in main class does not have proper constructor", failure.getMessage());
         assertEquals(List.of(2L, 1L), TestCompilerPlugin.destroyedIds);
     }
@@ -343,34 +370,6 @@ public class VirtualComputerTest {
         verifyNoMoreInteractions(classLoader, computerConfig);
     }
 
-    private static PluginConfig pluginConfig(String id, PLUGIN_TYPE pluginType) {
-        return PluginConfig.create(id, pluginType, id, "/tmp/" + id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
-    }
-
-    private static Map<File, LoadedPlugin> loadedPlugins(List<PluginConfig> pluginConfigs, List<Class<? extends Plugin>> pluginClasses) {
-        Map<File, LoadedPlugin> result = new LinkedHashMap<>();
-        for (int i = 0; i < pluginConfigs.size() && i < pluginClasses.size(); i++) {
-            result.put(pluginConfigs.get(i).getPluginPath().toFile(), new LoadedPlugin(pluginClasses.get(i), null));
-        }
-        return result;
-    }
-
-    private static Map<Long, PluginMeta> plugins(PluginEntry... entries) {
-        Map<Long, PluginMeta> plugins = new LinkedHashMap<>();
-        for (PluginEntry entry : entries) {
-            plugins.put(entry.id, entry.meta);
-        }
-        return plugins;
-    }
-
-    private static PluginEntry plugin(long id, PluginConfig pluginConfig, Plugin instance) {
-        return new PluginEntry(id, pluginMeta(pluginConfig, instance));
-    }
-
-    private static PluginMeta pluginMeta(PluginConfig pluginConfig, Plugin instance) {
-        return new PluginMeta(PluginSettings.UNAVAILABLE, instance, pluginConfig, null);
-    }
-
     private static final class PluginEntry {
         private final long id;
         private final PluginMeta meta;
@@ -382,10 +381,10 @@ public class VirtualComputerTest {
     }
 
     public static class TestCompilerPlugin implements Compiler {
+        static final List<Long> destroyedIds = new ArrayList<>();
         static long lastPluginId = -1;
         static ApplicationApi lastApplicationApi;
         static PluginSettings lastSettings;
-        static final List<Long> destroyedIds = new ArrayList<>();
         private final long pluginId;
 
         public TestCompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -395,18 +394,59 @@ public class VirtualComputerTest {
             lastSettings = settings;
         }
 
-        @Override public void addCompilerListener(CompilerListener listener) {}
-        @Override public void removeCompilerListener(CompilerListener listener) {}
-        @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
-        @Override public void reset() {}
-        @Override public void initialize() {}
-        @Override public void destroy() { destroyedIds.add(pluginId); }
-        @Override public void showSettings(JFrame parent) {}
-        @Override public boolean isShowSettingsSupported() { return false; }
-        @Override public boolean isAutomationSupported() { return false; }
+        @Override
+        public void addCompilerListener(CompilerListener listener) {
+        }
+
+        @Override
+        public void removeCompilerListener(CompilerListener listener) {
+        }
+
+        @Override
+        public void compile(Path inputPath, Optional<Path> outputPath) {
+        }
+
+        @Override
+        public LexicalAnalyzer createLexer() {
+            return null;
+        }
+
+        @Override
+        public List<FileType> getSourceFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<FileType> getOutputFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public void initialize() {
+        }
+
+        @Override
+        public void destroy() {
+            destroyedIds.add(pluginId);
+        }
+
+        @Override
+        public void showSettings(JFrame parent) {
+        }
+
+        @Override
+        public boolean isShowSettingsSupported() {
+            return false;
+        }
+
+        @Override
+        public boolean isAutomationSupported() {
+            return false;
+        }
     }
 
     public static final class ThrowingCompilerPlugin extends TestCompilerPlugin {
@@ -417,39 +457,112 @@ public class VirtualComputerTest {
     }
 
     public static final class NotACompilerPlugin implements Plugin {
-        public NotACompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {}
+        public NotACompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        }
 
-        @Override public void reset() {}
-        @Override public void initialize() {}
-        @Override public void destroy() {}
-        @Override public void showSettings(JFrame parent) {}
-        @Override public boolean isShowSettingsSupported() { return false; }
-        @Override public boolean isAutomationSupported() { return false; }
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public void initialize() {
+        }
+
+        @Override
+        public void destroy() {
+        }
+
+        @Override
+        public void showSettings(JFrame parent) {
+        }
+
+        @Override
+        public boolean isShowSettingsSupported() {
+            return false;
+        }
+
+        @Override
+        public boolean isAutomationSupported() {
+            return false;
+        }
     }
 
     public static final class TestMemoryPlugin implements Memory {
-        public TestMemoryPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {}
+        public TestMemoryPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        }
 
-        @Override public void reset() {}
-        @Override public void initialize() {}
-        @Override public void destroy() {}
-        @Override public void showSettings(JFrame parent) {}
-        @Override public boolean isShowSettingsSupported() { return false; }
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public void initialize() {
+        }
+
+        @Override
+        public void destroy() {
+        }
+
+        @Override
+        public void showSettings(JFrame parent) {
+        }
+
+        @Override
+        public boolean isShowSettingsSupported() {
+            return false;
+        }
     }
 
     public static final class BrokenCompilerPlugin implements Compiler {
-        public BrokenCompilerPlugin() {} // wrong constructor
+        public BrokenCompilerPlugin() {
+        } // wrong constructor
 
-        @Override public void addCompilerListener(CompilerListener listener) {}
-        @Override public void removeCompilerListener(CompilerListener listener) {}
-        @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
-        @Override public void reset() {}
-        @Override public void initialize() {}
-        @Override public void destroy() {}
-        @Override public void showSettings(JFrame parent) {}
-        @Override public boolean isShowSettingsSupported() { return false; }
+        @Override
+        public void addCompilerListener(CompilerListener listener) {
+        }
+
+        @Override
+        public void removeCompilerListener(CompilerListener listener) {
+        }
+
+        @Override
+        public void compile(Path inputPath, Optional<Path> outputPath) {
+        }
+
+        @Override
+        public LexicalAnalyzer createLexer() {
+            return null;
+        }
+
+        @Override
+        public List<FileType> getSourceFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<FileType> getOutputFileTypes() {
+            return List.of();
+        }
+
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public void initialize() {
+        }
+
+        @Override
+        public void destroy() {
+        }
+
+        @Override
+        public void showSettings(JFrame parent) {
+        }
+
+        @Override
+        public boolean isShowSettingsSupported() {
+            return false;
+        }
     }
 }

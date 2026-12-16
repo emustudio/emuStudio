@@ -7,10 +7,7 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.gui.StatusPanel;
 import org.junit.Test;
 
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JSpinner;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import java.util.Arrays;
 
 import static org.easymock.EasyMock.*;

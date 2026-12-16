@@ -17,8 +17,8 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -26,14 +26,12 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaPreviewPanel.class);
 
     private final Dialogs dialogs;
-
+    private final AtomicBoolean savingImage = new AtomicBoolean();
     private Schema schema;
     private int schemaWidth;
     private int schemaHeight;
     private File lastImageFile;
-
     private Rectangle schemaBounds = new Rectangle();
-    private final AtomicBoolean savingImage = new AtomicBoolean();
 
     public SchemaPreviewPanel(Schema schema, Dialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -76,7 +74,9 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         try {
             measureSchema(graphics);
             drawSchema(graphics, getWidth(), getHeight(), SchemaPalette.current());
-        } finally { graphics.dispose(); }
+        } finally {
+            graphics.dispose();
+        }
     }
 
     public void saveSchemaImage() {
@@ -98,7 +98,11 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
 
                 BufferedImage measure = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
                 Graphics2D measuring = measure.createGraphics();
-                try { measureSchema(measuring); } finally { measuring.dispose(); }
+                try {
+                    measureSchema(measuring);
+                } finally {
+                    measuring.dispose();
+                }
                 BufferedImage bi = new BufferedImage(schemaWidth, schemaHeight, BufferedImage.TYPE_INT_RGB);
 
                 SchemaPalette palette = SchemaPalette.current();
@@ -167,11 +171,28 @@ public class SchemaPreviewPanel extends JPanel implements Scrollable {
         schema.draw(graphics, true, palette);
     }
 
-    @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
-    @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 16; }
-    @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+        return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+        return 16;
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
         return Math.max(16, (orientation == SwingConstants.HORIZONTAL ? visible.width : visible.height) - 16);
     }
-    @Override public boolean getScrollableTracksViewportWidth() { return true; }
-    @Override public boolean getScrollableTracksViewportHeight() { return true; }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+        return true;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+        return true;
+    }
 }

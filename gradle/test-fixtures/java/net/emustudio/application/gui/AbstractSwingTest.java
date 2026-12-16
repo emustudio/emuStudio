@@ -19,6 +19,34 @@ import java.util.function.Predicate;
 public abstract class AbstractSwingTest {
     private final List<Window> windows = new ArrayList<>();
 
+    private static <T extends Component> T findComponentRecursive(Component component, Class<T> type, Predicate<T> matcher) {
+        if (type.isInstance(component)) {
+            T typed = type.cast(component);
+            if (matcher.test(typed)) {
+                return typed;
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                T match = findComponentRecursive(child, type, matcher);
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static RuntimeException propagate(Throwable throwable) {
+        if (throwable instanceof RuntimeException) {
+            return (RuntimeException) throwable;
+        }
+        if (throwable instanceof Error) {
+            throw (Error) throwable;
+        }
+        return new RuntimeException(throwable);
+    }
+
     @After
     public void tearDownWindows() {
         runOnEdt(() -> {
@@ -136,33 +164,5 @@ public abstract class AbstractSwingTest {
             }
         }
         throw new AssertionError("Could not find visible " + type.getSimpleName());
-    }
-
-    private static <T extends Component> T findComponentRecursive(Component component, Class<T> type, Predicate<T> matcher) {
-        if (type.isInstance(component)) {
-            T typed = type.cast(component);
-            if (matcher.test(typed)) {
-                return typed;
-            }
-        }
-        if (component instanceof Container) {
-            for (Component child : ((Container) component).getComponents()) {
-                T match = findComponentRecursive(child, type, matcher);
-                if (match != null) {
-                    return match;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static RuntimeException propagate(Throwable throwable) {
-        if (throwable instanceof RuntimeException) {
-            return (RuntimeException) throwable;
-        }
-        if (throwable instanceof Error) {
-            throw (Error) throwable;
-        }
-        return new RuntimeException(throwable);
     }
 }

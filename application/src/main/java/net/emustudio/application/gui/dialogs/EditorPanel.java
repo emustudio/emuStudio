@@ -9,16 +9,15 @@ import net.emustudio.application.gui.actions.editor.*;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.InlineSearchBar;
 import net.emustudio.application.gui.editor.TabbedEditor;
+import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Dimension;
+import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.HierarchyEvent;
@@ -26,9 +25,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import static net.emustudio.application.gui.editor.Editor.MIN_FONT_ZOOM;
-import static net.emustudio.application.gui.editor.Editor.MAX_FONT_ZOOM;
 import static net.emustudio.application.Constants.FONT_CODE;
+import static net.emustudio.application.gui.editor.Editor.MAX_FONT_ZOOM;
+import static net.emustudio.application.gui.editor.Editor.MIN_FONT_ZOOM;
 
 public class EditorPanel extends JPanel {
     private static final int MIN_INITIAL_COMPILER_OUTPUT_HEIGHT = 120;
@@ -73,7 +72,8 @@ public class EditorPanel extends JPanel {
         splitSource.putClientProperty("SplitPaneDivider.expandBottomToolTipText", "Show compiler output");
         splitSource.putClientProperty("SplitPaneDivider.expandTopToolTipText", "Restore source editor");
         splitSource.addComponentListener(new ComponentAdapter() {
-            @Override public void componentResized(ComponentEvent event) {
+            @Override
+            public void componentResized(ComponentEvent event) {
                 resizeComponents(getHeight());
             }
         });
@@ -138,11 +138,13 @@ public class EditorPanel extends JPanel {
         }, "/net/emustudio/application/gui/icons/find.png", "Find text...");
         button.setSelected(search.isVisible());
         search.addComponentListener(new ComponentAdapter() {
-            @Override public void componentShown(ComponentEvent event) {
+            @Override
+            public void componentShown(ComponentEvent event) {
                 button.setSelected(search.isVisible());
             }
 
-            @Override public void componentHidden(ComponentEvent event) {
+            @Override
+            public void componentHidden(ComponentEvent event) {
                 button.setSelected(search.isVisible());
             }
         });

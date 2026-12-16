@@ -15,20 +15,18 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.*;
 import java.util.List;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 public class InstructionFlowColumnTest {
-    @Test public void foldedEndpointKeepsExactTargetAndSummaryShowsOnlyExternalEdges() throws Exception {
+    @Test
+    public void foldedEndpointKeepsExactTargetAndSummaryShowsOnlyExternalEdges() throws Exception {
         try (Fixture fixture = new Fixture()) {
             for (int at = 94; at < 100; at++) fixture.executed(at, at + 1);
             fixture.executed(93, 94);
@@ -56,7 +54,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void selfLoopRemainsVisibleAtFoldBoundary() throws Exception {
+    @Test
+    public void selfLoopRemainsVisibleAtFoldBoundary() throws Exception {
         try (Fixture fixture = new Fixture()) {
             for (int at = 94; at < 99; at++) fixture.executed(at, at + 1);
             fixture.executed(99, 99);
@@ -72,7 +71,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void disclosureAndKeyboardToggleRunsWithoutSourceClickOrPcChange() throws Exception {
+    @Test
+    public void disclosureAndKeyboardToggleRunsWithoutSourceClickOrPcChange() throws Exception {
         try (Fixture fixture = new Fixture()) {
             for (int at = 100; at < 110; at++) fixture.executed(at, at + 1);
             SwingUtilities.invokeAndWait(() -> {
@@ -81,7 +81,10 @@ public class InstructionFlowColumnTest {
                 assertTrue(fixture.model.isFolded(row));
                 AtomicInteger sourceClicks = new AtomicInteger();
                 fixture.table.addMouseListener(new MouseAdapter() {
-                    @Override public void mouseClicked(MouseEvent event) { sourceClicks.incrementAndGet(); }
+                    @Override
+                    public void mouseClicked(MouseEvent event) {
+                        sourceClicks.incrementAndGet();
+                    }
                 });
                 int addressColumn = fixture.table.convertColumnIndexToView(1);
                 Rectangle cell = fixture.table.getCellRect(row, addressColumn, true);
@@ -102,7 +105,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void hiddenRunningValuesNeverDecodeDuringPaintingOrFoldGestures() throws Exception {
+    @Test
+    public void hiddenRunningValuesNeverDecodeDuringPaintingOrFoldGestures() throws Exception {
         try (Fixture fixture = new Fixture()) {
             AtomicBoolean visible = new AtomicBoolean(true);
             AtomicInteger decodes = new AtomicInteger();
@@ -130,7 +134,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void selectionShowsBothDirectionsAndSelfLoop() throws Exception {
+    @Test
+    public void selectionShowsBothDirectionsAndSelfLoop() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(99, 100);
             fixture.executed(100, 101);
@@ -149,7 +154,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void arrowGestureNavigatesOtherEndpointWithoutSelectingRowUnderPathOrOpeningSource() throws Exception {
+    @Test
+    public void arrowGestureNavigatesOtherEndpointWithoutSelectingRowUnderPathOrOpeningSource() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(99, 100);
             fixture.executed(100, 101);
@@ -157,7 +163,10 @@ public class InstructionFlowColumnTest {
                 AtomicInteger target = new AtomicInteger(-1), sourceClicks = new AtomicInteger();
                 fixture.table.setFlowNavigation(target::set);
                 fixture.table.addMouseListener(new MouseAdapter() {
-                    @Override public void mouseClicked(MouseEvent event) { sourceClicks.incrementAndGet(); }
+                    @Override
+                    public void mouseClicked(MouseEvent event) {
+                        sourceClicks.incrementAndGet();
+                    }
                 });
                 fixture.select(100);
                 fixture.click(fixture.endpoint(99), 2);
@@ -177,7 +186,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void offPageEndpointsKeepTooltipsAndClickableStubs() throws Exception {
+    @Test
+    public void offPageEndpointsKeepTooltipsAndClickableStubs() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(2, 100);
             for (int address = 94; address < 100; address++) fixture.executed(address, address + 1);
@@ -198,7 +208,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void geometryFollowsColumnMovesResizesAndHorizontalViewport() throws Exception {
+    @Test
+    public void geometryFollowsColumnMovesResizesAndHorizontalViewport() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(100, 101);
             SwingUtilities.invokeAndWait(() -> {
@@ -223,7 +234,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void hiddenRunningValuesAndResetRemoveArrows() throws Exception {
+    @Test
+    public void hiddenRunningValuesAndResetRemoveArrows() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(100, 101);
             SwingUtilities.invokeAndWait(() -> {
@@ -242,7 +254,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void denseOffPageStubsRemainClickableAtMinimumWidthAfterResize() throws Exception {
+    @Test
+    public void denseOffPageStubsRemainClickableAtMinimumWidthAfterResize() throws Exception {
         try (Fixture fixture = new Fixture()) {
             for (int source = 1; source <= 12; source++) fixture.executed(source, 100);
             for (int target = 200; target < 212; target++) fixture.executed(100, target);
@@ -259,7 +272,7 @@ public class InstructionFlowColumnTest {
                 fixture.table.setSize(fixture.table.getColumnModel().getTotalColumnWidth(), 78);
                 Rectangle cell = fixture.table.getCellRect(0, column, true);
                 Map<Integer, Point> targets = new HashMap<>();
-                for (int y : new int[] {8, fixture.table.getHeight() - 8}) {
+                for (int y : new int[]{8, fixture.table.getHeight() - 8}) {
                     for (int x = cell.x; x < cell.getMaxX(); x++) {
                         Point point = new Point(x, y);
                         String tooltip = fixture.flow.tooltipAt(point);
@@ -283,7 +296,8 @@ public class InstructionFlowColumnTest {
         }
     }
 
-    @Test public void customCpuFlowTitleDoesNotStealApplicationColumnGeometry() throws Exception {
+    @Test
+    public void customCpuFlowTitleDoesNotStealApplicationColumnGeometry() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.executed(100, 101);
             SwingUtilities.invokeAndWait(() -> {
@@ -327,16 +341,23 @@ public class InstructionFlowColumnTest {
                     OptionalInt.of(next), Optional.empty());
         }
 
-        int flowViewColumn() { return table.convertColumnIndexToView(model.flowColumnIndex()); }
+        int flowViewColumn() {
+            return table.convertColumnIndexToView(model.flowColumnIndex());
+        }
 
         void select(int address) {
             model.showAddress(address);
             for (int row = 0; row < model.getRowCount(); row++)
-                if (model.getLocationAt(row) == address) { table.setRowSelectionInterval(row, row); return; }
+                if (model.getLocationAt(row) == address) {
+                    table.setRowSelectionInterval(row, row);
+                    return;
+                }
             throw new AssertionError("Missing address " + address);
         }
 
-        int selectedAddress() { return model.getLocationAt(table.getSelectedRow()); }
+        int selectedAddress() {
+            return model.getLocationAt(table.getSelectedRow());
+        }
 
         Point endpoint(int address) {
             for (int row = 0; row < model.getRowCount(); row++) {
@@ -349,7 +370,7 @@ public class InstructionFlowColumnTest {
         }
 
         Point findStub(Rectangle column, String address) {
-            for (int y : new int[] {8, table.getHeight() - 8}) {
+            for (int y : new int[]{8, table.getHeight() - 8}) {
                 for (int x = column.x; x < column.getMaxX(); x++) {
                     Point point = new Point(x, y);
                     String tooltip = flow.tooltipAt(point);
@@ -360,7 +381,7 @@ public class InstructionFlowColumnTest {
         }
 
         void click(Point point, int count) {
-            for (int type : new int[] {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED})
+            for (int type : new int[]{MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED})
                 table.dispatchEvent(new MouseEvent(table, type, System.currentTimeMillis(), 0,
                         point.x, point.y, count, false, MouseEvent.BUTTON1));
         }
@@ -368,13 +389,21 @@ public class InstructionFlowColumnTest {
         int paintedPixels() {
             BufferedImage image = new BufferedImage(table.getWidth(), table.getHeight(), BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
-            try { flow.paint(graphics); } finally { graphics.dispose(); }
+            try {
+                flow.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
             int count = 0;
-            for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++)
-                if ((image.getRGB(x, y) >>> 24) != 0) count++;
+            for (int y = 0; y < image.getHeight(); y++)
+                for (int x = 0; x < image.getWidth(); x++)
+                    if ((image.getRGB(x, y) >>> 24) != 0) count++;
             return count;
         }
 
-        @Override public void close() { session.close(); }
+        @Override
+        public void close() {
+            session.close();
+        }
     }
 }

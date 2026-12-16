@@ -15,7 +15,8 @@ Altair 8800. Its source and redistribution notice are in the same directory.
   `LOAD ""`, or mount `int_skip.trd` on a virtual computer with Beta 128,
   such as the Pentagon 128K, and run `RUN` at the TR-DOS prompt. The source,
   results guide, and MIT license accompany the images. Peter Helcmanovsky
-  wrote this test. [Int Skip v4.1 source and disk](https://github.com/MrKWatkins/ZXSpectrumNextTests/tree/a388a6111f5a/Tests/ZX48_ZX128/Z80IntSkip)
+  wrote this
+  test. [Int Skip v4.1 source and disk](https://github.com/MrKWatkins/ZXSpectrumNextTests/tree/a388a6111f5a/Tests/ZX48_ZX128/Z80IntSkip)
 - **sjasmplus samples** in `zx-spectrum/sjasmplus/`. Load
   `relocation/relocate.tap` with `LOAD ""` to run the relocation demo.
   The companion TapLib example shows how to generate a tape from assembly.

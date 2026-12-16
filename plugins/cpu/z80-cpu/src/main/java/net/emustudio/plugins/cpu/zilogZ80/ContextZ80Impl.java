@@ -6,17 +6,11 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.FrequencyCalculator;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
-import javax.annotation.concurrent.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.StringJoiner;
-import java.util.TreeMap;
+import javax.annotation.concurrent.ThreadSafe;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -26,7 +20,29 @@ import java.util.stream.Collectors;
 @ThreadSafe
 public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
 
+    public final static int DEFAULT_FREQUENCY_KHZ = 4000;
+    private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
     final FrequencyCalculator frequencyCalculator = new FrequencyCalculator();
+    private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<IntConsumer> m1FetchListeners = new CopyOnWriteArrayList<>();
+    private volatile EmulatorEngine engine;
+    private volatile int clockFrequencyKHz;
+    private boolean startupLogged;
+    public ContextZ80Impl() {
+        this(DEFAULT_FREQUENCY_KHZ);
+    }
+    ContextZ80Impl(int frequency) {
+        setCPUFrequency(frequency);
+    }
+
+    private static String describePorts(List<Integer> addresses) {
+        int first = addresses.get(0);
+        int last = addresses.get(addresses.size() - 1);
+        if (first != last && addresses.size() == last - first + 1) {
+            return String.format("0x%02X–0x%02X", first, last);
+        }
+        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
+    }
 
     @Override
     public int getInstructionLocation() {
@@ -36,31 +52,6 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
     @Override
     public float getCpuFrequencyKhz() {
         return frequencyCalculator.sample();
-    }
-
-    public final static int DEFAULT_FREQUENCY_KHZ = 4000;
-    private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
-
-    private volatile EmulatorEngine engine;
-    private volatile int clockFrequencyKHz;
-    private final ConcurrentMap<Integer, DeviceContext<Integer, Integer>> ports = new ConcurrentHashMap<>();
-    private final CopyOnWriteArrayList<IntConsumer> m1FetchListeners = new CopyOnWriteArrayList<>();
-    private boolean startupLogged;
-
-    public ContextZ80Impl() {
-        this(DEFAULT_FREQUENCY_KHZ);
-    }
-
-    ContextZ80Impl(int frequency) {
-        setCPUFrequency(frequency);
-    }
-
-    @Override
-    public void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
-        }
-        clockFrequencyKHz = frequency;
     }
 
     @Override
@@ -138,15 +129,6 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
         LOGGER.info("Z80 I/O ports{}  {}", System.lineSeparator(), assignments);
     }
 
-    private static String describePorts(List<Integer> addresses) {
-        int first = addresses.get(0);
-        int last = addresses.get(addresses.size() - 1);
-        if (first != last && addresses.size() == last - first + 1) {
-            return String.format("0x%02X–0x%02X", first, last);
-        }
-        return addresses.stream().map(port -> String.format("0x%02X", port)).collect(Collectors.joining("/"));
-    }
-
     @Override
     public boolean isInterruptSupported() {
         return true;
@@ -160,6 +142,14 @@ public final class ContextZ80Impl extends AbstractCPUContext implements ContextZ
     @Override
     public int getCPUFrequency() {
         return clockFrequencyKHz;
+    }
+
+    @Override
+    public void setCPUFrequency(int frequency) {
+        if (frequency <= 0) {
+            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
+        }
+        clockFrequencyKHz = frequency;
     }
 
     @Override

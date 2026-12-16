@@ -22,20 +22,12 @@ public final class FlowAnalysis {
     private final Map<DecodedInstruction, MergedStep> mergedSteps = new IdentityHashMap<>();
     private long revision, generation;
 
-    public static final class Edge {
-        public final int from, to;
-        public Edge(int from, int to) { this.from = from; this.to = to; }
-        @Override public String toString() { return String.format("%04X → %04X", from, to); }
+    FlowAnalysis() {
     }
 
-    private static final class MergedStep {
-        long generation;
-        int next;
-    }
-
-    FlowAnalysis() { }
-
-    /** Presentation equality, independent of CPU opcodes or instruction classifications. */
+    /**
+     * Presentation equality, independent of CPU opcodes or instruction classifications.
+     */
     public static boolean identicalAdjacentInstructions(DecodedInstruction before, DecodedInstruction next) {
         return before != null && next != null
                 && (long) before.address() + before.length() == next.address() && before.length() == next.length()
@@ -59,7 +51,9 @@ public final class FlowAnalysis {
         merged.next = next;
     }
 
-    /** A compact block supplies executed facts, not an instruction ordering to infer edges from. */
+    /**
+     * A compact block supplies executed facts, not an instruction ordering to infer edges from.
+     */
     synchronized void executed(ExecutedBlock block) {
         revision++;
         Long merged = mergedBlocks.get(block);
@@ -95,9 +89,13 @@ public final class FlowAnalysis {
         generation = 0;
     }
 
-    public synchronized long revision() { return revision; }
+    public synchronized long revision() {
+        return revision;
+    }
 
-    /** Address runs of identical adjacent instructions joined by a single observed fall-through. */
+    /**
+     * Address runs of identical adjacent instructions joined by a single observed fall-through.
+     */
     public synchronized List<List<Integer>> instructionRuns() {
         List<List<Integer>> runs = new ArrayList<>();
         Integer previous = null;
@@ -142,5 +140,24 @@ public final class FlowAnalysis {
     public synchronized int nextInstruction(int address) {
         Integer next = instructions.higherKey(address);
         return next == null ? -1 : next;
+    }
+
+    public static final class Edge {
+        public final int from, to;
+
+        public Edge(int from, int to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        @Override
+        public String toString() {
+            return String.format("%04X → %04X", from, to);
+        }
+    }
+
+    private static final class MergedStep {
+        long generation;
+        int next;
     }
 }

@@ -4,9 +4,9 @@ package net.emustudio.application.gui.framework;
 
 import net.emustudio.application.gui.dialogs.InputDialog;
 import net.emustudio.emulib.Numbers;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.FileType;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileFilter;
@@ -14,11 +14,8 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.*;
 import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -28,6 +25,23 @@ public class DialogsGui implements Dialogs {
 
     public DialogsGui(GUI gui) {
         this.gui = java.util.Objects.requireNonNull(gui);
+    }
+
+    private static AnswerOption[] answerOptions(Answer[] buttons) {
+        Answer[] answers = buttons.length == 0 ? new Answer[]{Answer.YES, Answer.NO, Answer.CANCEL} : buttons;
+        return Arrays.stream(answers).map(AnswerOption::new).toArray(AnswerOption[]::new);
+    }
+
+    private static Path baseDirectoryOrCurrent(Path baseDirectory) {
+        return baseDirectory == null ? Path.of(System.getProperty("user.dir")) : baseDirectory;
+    }
+
+    private static <T> Optional<T> parse(String value, Function<String, T> parser) {
+        try {
+            return Optional.of(parser.apply(value));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     public void setParent(Component parent) {
@@ -69,24 +83,6 @@ public class DialogsGui implements Dialogs {
                     JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]);
             return selected < 0 ? Answer.CANCEL : choices[selected].answer;
         });
-    }
-
-    private static AnswerOption[] answerOptions(Answer[] buttons) {
-        Answer[] answers = buttons.length == 0 ? new Answer[]{Answer.YES, Answer.NO, Answer.CANCEL} : buttons;
-        return Arrays.stream(answers).map(AnswerOption::new).toArray(AnswerOption[]::new);
-    }
-
-    private static final class AnswerOption {
-        private final Answer answer;
-
-        private AnswerOption(Answer answer) {
-            this.answer = answer;
-        }
-
-        @Override
-        public String toString() {
-            return UIManager.getString("OptionPane." + answer.name().toLowerCase(Locale.ROOT) + "ButtonText");
-        }
     }
 
     @Override
@@ -173,15 +169,16 @@ public class DialogsGui implements Dialogs {
         return Optional.empty();
     }
 
-    private static Path baseDirectoryOrCurrent(Path baseDirectory) {
-        return baseDirectory == null ? Path.of(System.getProperty("user.dir")) : baseDirectory;
-    }
+    private static final class AnswerOption {
+        private final Answer answer;
 
-    private static <T> Optional<T> parse(String value, Function<String, T> parser) {
-        try {
-            return Optional.of(parser.apply(value));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
+        private AnswerOption(Answer answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public String toString() {
+            return UIManager.getString("OptionPane." + answer.name().toLowerCase(Locale.ROOT) + "ButtonText");
         }
     }
 }

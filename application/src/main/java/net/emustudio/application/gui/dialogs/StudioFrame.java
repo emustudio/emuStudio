@@ -8,24 +8,23 @@ import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.actions.CompilerSettingsAction;
 import net.emustudio.application.gui.actions.ExitAction;
 import net.emustudio.application.gui.actions.ViewComputerAction;
+import net.emustudio.application.gui.actions.editor.CloseTabAction;
 import net.emustudio.application.gui.actions.editor.FindNextAction;
 import net.emustudio.application.gui.actions.editor.FindPreviousAction;
-import net.emustudio.application.gui.actions.editor.CloseTabAction;
 import net.emustudio.application.gui.actions.editor.SaveFileAsAction;
 import net.emustudio.application.gui.debugger.DebugTableModel;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
-import java.awt.Graphics;
-import java.awt.Insets;
+import java.awt.*;
 import java.awt.event.*;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -259,7 +258,8 @@ public class StudioFrame extends JFrame {
         dispose();
     }
 
-    @Override public void dispose() {
+    @Override
+    public void dispose() {
         if (sourceNavigation != null) sourceNavigation.close();
         super.dispose();
     }

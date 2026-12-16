@@ -6,7 +6,7 @@ title = "Altair PTR/PTP"
 description = "Emulates the Altair paper tape reader and punch. The configurable CPU ports default to 12h and 13h for SIMH compatibility. The reader feeds bytes from a host file to an Altair program. The punch saves bytes written by the program to a host file."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-ptr-ptp"
 category = "peripheral"
-tags = ["storage","input","output"]
+tags = ["storage", "input", "output"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.mits88tap.api.PaperTapeContext"

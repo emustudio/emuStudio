@@ -26,9 +26,8 @@ import java.util.Optional;
 import static net.emustudio.plugins.memory.bytemem.gui.Constants.IMAGE_FILE_TYPES;
 
 public class SettingsDialog extends DialogBase {
-    private final GUI gui;
     private final static Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
-
+    private final GUI gui;
     private final MemoryContextImpl context;
     private final MemoryImpl memory;
     private final MemoryTable tblMem;
@@ -184,9 +183,11 @@ public class SettingsDialog extends DialogBase {
     }
 
     private void mutate(Runnable operation) {
-        try { operation.run(); }
-        catch (RuntimeException failure) { dialogs.showError(failure.getMessage(), "Memory settings"); }
-        finally {
+        try {
+            operation.run();
+        } catch (RuntimeException failure) {
+            dialogs.showError(failure.getMessage(), "Memory settings");
+        } finally {
             tblROM.revalidate();
             tblROM.repaint();
             tblMem.revalidate();

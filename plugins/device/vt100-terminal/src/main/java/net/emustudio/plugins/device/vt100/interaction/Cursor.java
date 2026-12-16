@@ -3,22 +3,20 @@
 package net.emustudio.plugins.device.vt100.interaction;
 
 import net.emustudio.plugins.device.vt100.api.Display;
-import javax.annotation.concurrent.ThreadSafe;
 
+import javax.annotation.concurrent.ThreadSafe;
 import java.awt.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 @ThreadSafe
 public class Cursor {
+    private final AtomicReference<Point> cursorPoint = new AtomicReference<>(new Point());
     private volatile int columns;
     private volatile int rows;
-
     // Scrolling region margins (0-based, inclusive)
     private volatile int scrollTop;
     private volatile int scrollBottom;
-
-    private final AtomicReference<Point> cursorPoint = new AtomicReference<>(new Point());
 
     public Cursor(int columns, int rows) {
         this.columns = columns;

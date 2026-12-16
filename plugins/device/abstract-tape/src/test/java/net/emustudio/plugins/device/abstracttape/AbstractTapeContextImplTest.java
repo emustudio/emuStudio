@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
 public class AbstractTapeContextImplTest {
-    private AbstractTapeContextImpl context;
     private final AtomicReference<String> lastTitle = new AtomicReference<>();
+    private AbstractTapeContextImpl context;
 
     @Before
     public void setUp() {

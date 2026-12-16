@@ -4,19 +4,16 @@ package net.emustudio.application.gui.editor;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
-import java.util.*;
-import java.util.regex.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** Finds matches and applies replacements in the source editor. */
+/**
+ * Finds matches and applies replacements in the source editor.
+ */
 final class EditorSearch {
-    static final class Match {
-        final int start, end;
-        final String after;
-        Match(int start, int end, String after) {
-            this.start = start; this.end = end; this.after = after;
-        }
-    }
-
     static List<Match> find(String text, String query, String replacement, boolean regex,
                             boolean matchCase, boolean wholeWord, boolean preserveCase, int start, int end) {
         if (query.isEmpty()) return List.of();
@@ -47,14 +44,17 @@ final class EditorSearch {
                 if (replacement.charAt(i) == '{') {
                     int end = replacement.indexOf('}', i);
                     if (end < 0) throw new IllegalArgumentException("Missing capture group closing brace");
-                    value = matcher.group(replacement.substring(i + 1, end)); i = end;
+                    value = matcher.group(replacement.substring(i + 1, end));
+                    i = end;
                 } else {
                     int group = Character.digit(replacement.charAt(i), 10);
-                    if (group < 0 || group > matcher.groupCount()) throw new IllegalArgumentException("Invalid capture group");
+                    if (group < 0 || group > matcher.groupCount())
+                        throw new IllegalArgumentException("Invalid capture group");
                     while (i + 1 < replacement.length() && Character.isDigit(replacement.charAt(i + 1))) {
                         int next = group * 10 + Character.digit(replacement.charAt(i + 1), 10);
                         if (next > matcher.groupCount()) break;
-                        group = next; i++;
+                        group = next;
+                        i++;
                     }
                     value = matcher.group(group);
                 }
@@ -75,7 +75,9 @@ final class EditorSearch {
         return after;
     }
 
-    /** Replaces matches in the editor as one undoable edit. */
+    /**
+     * Replaces matches in the editor as one undoable edit.
+     */
     static void apply(RSyntaxTextArea pane, List<Match> matches) {
         pane.beginAtomicEdit();
         try {
@@ -83,6 +85,19 @@ final class EditorSearch {
                 Match match = matches.get(i);
                 pane.replaceRange(match.after, match.start, match.end);
             }
-        } finally { pane.endAtomicEdit(); }
+        } finally {
+            pane.endAtomicEdit();
+        }
+    }
+
+    static final class Match {
+        final int start, end;
+        final String after;
+
+        Match(int start, int end, String after) {
+            this.start = start;
+            this.end = end;
+            this.after = after;
+        }
     }
 }

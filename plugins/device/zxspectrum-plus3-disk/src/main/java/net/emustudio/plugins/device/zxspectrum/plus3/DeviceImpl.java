@@ -11,7 +11,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -22,13 +22,33 @@ import java.util.function.IntConsumer;
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String IMAGE_FILE_NAME = "imageFileName";
     private static final List<FileType> IMAGE_TYPES = List.of(new FileType("Spectrum +3 disk images", "dsk", "edsk"));
-    private ZxSpectrumBus bus;
     private final FloppyController controller = new FloppyController(() -> bus.isPagingLocked());
+    private ZxSpectrumBus bus;
     private DriveDialog driveDialog;
     private SettingsDialog settingsDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
+    }
+
+    private static void forEachPort(IntConsumer operation) {
+        for (int port = 0; port < 256; port++) {
+            if ((port & 2) == 0) {
+                operation.accept(port);
+            }
+        }
+    }
+
+    static Optional<Path> chooseImage(Dialogs dialogs, String action, String current) {
+        Path hint = null;
+        if (!current.isBlank()) {
+            try {
+                hint = Path.of(current);
+            } catch (InvalidPathException ignored) {
+                // Let the picker replace an invalid path.
+            }
+        }
+        return dialogs.chooseFile("Open disk image", action, hint, false, IMAGE_TYPES);
     }
 
     @Override
@@ -104,25 +124,5 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             }
             settingsDialog.setVisible(true);
         }
-    }
-
-    private static void forEachPort(IntConsumer operation) {
-        for (int port = 0; port < 256; port++) {
-            if ((port & 2) == 0) {
-                operation.accept(port);
-            }
-        }
-    }
-
-    static Optional<Path> chooseImage(Dialogs dialogs, String action, String current) {
-        Path hint = null;
-        if (!current.isBlank()) {
-            try {
-                hint = Path.of(current);
-            } catch (InvalidPathException ignored) {
-                // Let the picker replace an invalid path.
-            }
-        }
-        return dialogs.chooseFile("Open disk image", action, hint, false, IMAGE_TYPES);
     }
 }

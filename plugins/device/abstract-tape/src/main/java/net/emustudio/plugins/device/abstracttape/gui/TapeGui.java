@@ -11,8 +11,8 @@ import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import javax.swing.*;
 import java.util.Objects;
 
-import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 import static net.emustudio.emulib.application.ui.GUI.loadIcon;
+import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
 
 public class TapeGui extends DialogBase {

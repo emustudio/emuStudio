@@ -42,6 +42,36 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
         this.repaintTimer.setCoalesce(true);
     }
 
+    static void drawCharacters(Graphics2D graphics, DisplayFont displayFont,
+                               char[] characters, int offset, int length, int baseline) {
+        if (displayFont == DisplayFont.FONT_ORIGINAL) {
+            // Rasterize the outlines without font hinting, which distorts the thin ROM scanlines.
+            GlyphVector glyphs = graphics.getFont().createGlyphVector(
+                    graphics.getFontRenderContext(), new String(characters, offset, length)
+            );
+            int cellWidth = graphics.getFontMetrics().charWidth('W');
+            int lineHeight = graphics.getFontMetrics().getHeight() + displayFont.yLineHeightMultiplierOffset;
+            // Keep text on the cursor's cell grid even with fractional desktop scaling.
+            for (int column = 0; column < glyphs.getNumGlyphs(); column++) {
+                glyphs.setGlyphPosition(column, new Point(column * cellWidth, 0));
+                char character = characters[offset + column];
+                if (character >= '\u2500' && character <= '\u259f') {
+                    // Box and block outlines fill their cell, including the normal inter-line spacing.
+                    glyphs.setGlyphTransform(column, AffineTransform.getScaleInstance(
+                            cellWidth / glyphs.getGlyphMetrics(column).getAdvance(),
+                            lineHeight / graphics.getFont().getSize2D()
+                    ));
+                }
+            }
+            Shape outline = glyphs.getOutline(displayFont.xCursorOffset, baseline);
+            graphics.fill(outline);
+            // Brighten partially covered pixels without widening the ROM strokes or removing antialiasing.
+            graphics.fill(outline);
+        } else {
+            graphics.drawChars(characters, offset, length, displayFont.xCursorOffset, baseline);
+        }
+    }
+
     public void start() {
         if (painting.compareAndSet(false, true)) {
             createBufferStrategy(2);
@@ -101,36 +131,6 @@ public class DisplayCanvas extends Canvas implements AutoCloseable {
     public void close() {
         repaintTimer.stop();
         painting.set(false);
-    }
-
-    static void drawCharacters(Graphics2D graphics, DisplayFont displayFont,
-                               char[] characters, int offset, int length, int baseline) {
-        if (displayFont == DisplayFont.FONT_ORIGINAL) {
-            // Rasterize the outlines without font hinting, which distorts the thin ROM scanlines.
-            GlyphVector glyphs = graphics.getFont().createGlyphVector(
-                    graphics.getFontRenderContext(), new String(characters, offset, length)
-            );
-            int cellWidth = graphics.getFontMetrics().charWidth('W');
-            int lineHeight = graphics.getFontMetrics().getHeight() + displayFont.yLineHeightMultiplierOffset;
-            // Keep text on the cursor's cell grid even with fractional desktop scaling.
-            for (int column = 0; column < glyphs.getNumGlyphs(); column++) {
-                glyphs.setGlyphPosition(column, new Point(column * cellWidth, 0));
-                char character = characters[offset + column];
-                if (character >= '\u2500' && character <= '\u259f') {
-                    // Box and block outlines fill their cell, including the normal inter-line spacing.
-                    glyphs.setGlyphTransform(column, AffineTransform.getScaleInstance(
-                            cellWidth / glyphs.getGlyphMetrics(column).getAdvance(),
-                            lineHeight / graphics.getFont().getSize2D()
-                    ));
-                }
-            }
-            Shape outline = glyphs.getOutline(displayFont.xCursorOffset, baseline);
-            graphics.fill(outline);
-            // Brighten partially covered pixels without widening the ROM strokes or removing antialiasing.
-            graphics.fill(outline);
-        } else {
-            graphics.drawChars(characters, offset, length, displayFont.xCursorOffset, baseline);
-        }
     }
 
     public class PaintCycle implements Runnable {

@@ -10,6 +10,31 @@ import java.util.Map;
 final class TzxTiming {
     static final String TURBO_KEY = "tzxTurbo";
     static final int MAX_FIELD = 0xffff;
+    final boolean turbo;
+    private final Map<Field, Integer> values;
+    TzxTiming(boolean turbo, Map<Field, Integer> values) {
+        this.turbo = turbo;
+        for (Map.Entry<Field, Integer> entry : values.entrySet()) {
+            Field field = entry.getKey();
+            int value = entry.getValue();
+            if (value < field.minimum || value > MAX_FIELD) {
+                throw new IllegalArgumentException(field.key + " must be between " + field.minimum + " and " + MAX_FIELD);
+            }
+        }
+        this.values = Map.copyOf(values);
+    }
+
+    static TzxTiming read(PluginSettings settings) {
+        Map<Field, Integer> values = new EnumMap<>(Field.class);
+        for (Field field : Field.values()) {
+            settings.getInt(field.key).ifPresent(value -> values.put(field, value));
+        }
+        return new TzxTiming(settings.getBoolean(TURBO_KEY).orElse(false), values);
+    }
+
+    int get(Field field) {
+        return values.getOrDefault(field, field.defaultValue);
+    }
 
     enum Field {
         PAUSE("tzxPauseMs", "Pause (ms)", 1000, 0),
@@ -33,32 +58,5 @@ final class TzxTiming {
             this.defaultValue = defaultValue;
             this.minimum = minimum;
         }
-    }
-
-    final boolean turbo;
-    private final Map<Field, Integer> values;
-
-    TzxTiming(boolean turbo, Map<Field, Integer> values) {
-        this.turbo = turbo;
-        for (Map.Entry<Field, Integer> entry : values.entrySet()) {
-            Field field = entry.getKey();
-            int value = entry.getValue();
-            if (value < field.minimum || value > MAX_FIELD) {
-                throw new IllegalArgumentException(field.key + " must be between " + field.minimum + " and " + MAX_FIELD);
-            }
-        }
-        this.values = Map.copyOf(values);
-    }
-
-    static TzxTiming read(PluginSettings settings) {
-        Map<Field, Integer> values = new EnumMap<>(Field.class);
-        for (Field field : Field.values()) {
-            settings.getInt(field.key).ifPresent(value -> values.put(field, value));
-        }
-        return new TzxTiming(settings.getBoolean(TURBO_KEY).orElse(false), values);
-    }
-
-    int get(Field field) {
-        return values.getOrDefault(field, field.defaultValue);
     }
 }

@@ -3,11 +3,12 @@
 package net.emustudio.plugins.device.simh.commands;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.junit.Before;
 
-import static org.easymock.EasyMock.*;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
 
 /**
  * Base class for command unit tests providing mock infrastructure.

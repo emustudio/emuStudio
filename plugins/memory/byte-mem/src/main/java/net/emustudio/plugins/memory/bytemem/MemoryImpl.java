@@ -2,19 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem;
 
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.Memory;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.emustudio.plugins.memory.bytemem.gui.MemoryGui;
 import net.emustudio.plugins.memory.bytemem.loaders.MemoryImageLoader;
@@ -46,6 +45,37 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
         ContextPool contextPool = applicationApi.getContextPool();
         contextPool.register(pluginID, context, ByteMemoryContext.class);
         contextPool.register(pluginID, context, MemoryContext.class);
+    }
+
+    private static String addressRange(int first, int last) {
+        return first == last ? String.format("0x%04X", first) : String.format("0x%04X–0x%04X", first, last);
+    }
+
+    static int parseSizeString(String size) {
+        String value = size.trim();
+        if (value.isEmpty()) {
+            throw new NumberFormatException("Memory size cannot be empty");
+        }
+
+        long multiplier = 1;
+        char suffix = value.charAt(value.length() - 1);
+        if (suffix == 'K' || suffix == 'k') {
+            multiplier = 1024;
+            value = value.substring(0, value.length() - 1);
+        } else if (suffix == 'M' || suffix == 'm') {
+            multiplier = 1024 * 1024;
+            value = value.substring(0, value.length() - 1);
+        }
+
+        try {
+            long parsed = Math.multiplyExact(Long.parseLong(value), multiplier);
+            if (parsed <= 0 || parsed > Integer.MAX_VALUE) {
+                throw new NumberFormatException("Memory size must be between 1 and " + Integer.MAX_VALUE + " bytes");
+            }
+            return (int) parsed;
+        } catch (ArithmeticException e) {
+            throw new NumberFormatException("Memory size is too large: " + size);
+        }
     }
 
     @Override
@@ -152,10 +182,6 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
         LOGGER.info("byte-mem memory map{}  {}", newline, rows);
     }
 
-    private static String addressRange(int first, int last) {
-        return first == last ? String.format("0x%04X", first) : String.format("0x%04X–0x%04X", first, last);
-    }
-
     private int readMemorySize() throws PluginInitializationException {
         for (String key : List.of("size", "memorySize")) {
             try {
@@ -171,33 +197,6 @@ public class MemoryImpl extends AbstractPlugin implements Memory, CompilerContex
             }
         }
         return MemoryContextImpl.DEFAULT_MEM_SIZE;
-    }
-
-    static int parseSizeString(String size) {
-        String value = size.trim();
-        if (value.isEmpty()) {
-            throw new NumberFormatException("Memory size cannot be empty");
-        }
-
-        long multiplier = 1;
-        char suffix = value.charAt(value.length() - 1);
-        if (suffix == 'K' || suffix == 'k') {
-            multiplier = 1024;
-            value = value.substring(0, value.length() - 1);
-        } else if (suffix == 'M' || suffix == 'm') {
-            multiplier = 1024 * 1024;
-            value = value.substring(0, value.length() - 1);
-        }
-
-        try {
-            long parsed = Math.multiplyExact(Long.parseLong(value), multiplier);
-            if (parsed <= 0 || parsed > Integer.MAX_VALUE) {
-                throw new NumberFormatException("Memory size must be between 1 and " + Integer.MAX_VALUE + " bytes");
-            }
-            return (int) parsed;
-        } catch (ArithmeticException e) {
-            throw new NumberFormatException("Memory size is too large: " + size);
-        }
     }
 
     private void loadRomRanges() throws PluginInitializationException {

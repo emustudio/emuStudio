@@ -4,13 +4,13 @@ package net.emustudio.application.gui.editor;
 
 import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.application.Constants;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.io.UnicodeWriter;
 import org.fife.ui.rsyntaxtextarea.*;
-import org.fife.ui.rtextarea.*;
+import org.fife.ui.rtextarea.RTextScrollPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,13 +27,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
+import java.util.*;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
@@ -123,6 +118,25 @@ public class REditor implements Editor {
         textPane.setDirty(false);
         commands = new EditorCommands(textPane, compiler);
         applyTheme();
+    }
+
+    static DocumentListener onChange(Runnable listener) {
+        return new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                listener.run();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                listener.run();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                listener.run();
+            }
+        };
     }
 
     TextEditorPane textPane() {
@@ -276,25 +290,6 @@ public class REditor implements Editor {
         textPane.getDocument().addDocumentListener(documentListener);
     }
 
-    static DocumentListener onChange(Runnable listener) {
-        return new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                listener.run();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                listener.run();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                listener.run();
-            }
-        };
-    }
-
     void dispose() {
         commands.closeSettings();
         changeListeners.forEach(textPane.getDocument()::removeDocumentListener);
@@ -366,11 +361,13 @@ public class REditor implements Editor {
         // Keep compiler tokenization with the document when two panes share it.
         TokenMakerFactory fallback = TokenMakerFactory.getDefaultInstance();
         ((RSyntaxDocument) textPane.getDocument()).setTokenMakerFactory(new TokenMakerFactory() {
-            @Override protected TokenMaker getTokenMakerImpl(String key) {
+            @Override
+            protected TokenMaker getTokenMakerImpl(String key) {
                 return COMPILER_STYLE.equals(key) ? new RTokenMaker(compiler) : fallback.getTokenMaker(key);
             }
 
-            @Override public Set<String> keySet() {
+            @Override
+            public Set<String> keySet() {
                 Set<String> keys = new HashSet<>(fallback.keySet());
                 keys.add(COMPILER_STYLE);
                 return keys;

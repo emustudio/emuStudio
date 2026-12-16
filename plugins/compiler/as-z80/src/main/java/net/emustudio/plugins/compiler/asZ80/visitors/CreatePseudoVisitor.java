@@ -4,13 +4,13 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.plugins.compiler.asm.SaveRequest;
+import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
+import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprString;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
-import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
-import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
+import net.emustudio.plugins.compiler.asm.SaveRequest;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -18,8 +18,6 @@ import org.antlr.v4.runtime.tree.TerminalNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-
-import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.PREP_DISP;
 
 public class CreatePseudoVisitor extends AsZ80ParserBaseVisitor<Node> {
     private final String sourceFileName;

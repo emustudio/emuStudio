@@ -21,8 +21,31 @@ public class FloppyControllerTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
-    private boolean pagingLocked;
     private final FloppyController controller = new FloppyController(() -> pagingLocked);
+    private boolean pagingLocked;
+
+    private static byte[] imageBytes(boolean extended) {
+        byte[] bytes = new byte[extended ? 0x400 : 0x300];
+        putAscii(bytes, 0, extended ? "EXTENDED" : "MV - CPC");
+        bytes[0x30] = (byte) (extended ? 2 : 1);
+        bytes[0x31] = 1;
+        bytes[0x33] = 2;
+        bytes[0x34] = 3;
+        putAscii(bytes, 0x100, "Track-Info\r\n");
+        bytes[0x115] = 2;
+        bytes[0x11A] = 2;
+        bytes[0x11E] = (byte) 128;
+        bytes[0x122] = 1;
+        bytes[0x127] = 1; // 256 bytes stored for the 128-byte extended sector.
+        Arrays.fill(bytes, 0x200, 0x280, (byte) 0xA1);
+        Arrays.fill(bytes, 0x280, 0x300, (byte) 0xB2);
+        return bytes;
+    }
+
+    private static void putAscii(byte[] bytes, int offset, String value) {
+        byte[] source = value.getBytes(StandardCharsets.US_ASCII);
+        System.arraycopy(source, 0, bytes, offset, source.length);
+    }
 
     @Test
     public void readsStandardDiskBySectorIdInNonDmaMode() throws IOException {
@@ -140,29 +163,6 @@ public class FloppyControllerTest {
 
     private Path writeImage(byte[] bytes) throws IOException {
         return Files.write(temporaryFolder.newFile().toPath(), bytes);
-    }
-
-    private static byte[] imageBytes(boolean extended) {
-        byte[] bytes = new byte[extended ? 0x400 : 0x300];
-        putAscii(bytes, 0, extended ? "EXTENDED" : "MV - CPC");
-        bytes[0x30] = (byte) (extended ? 2 : 1);
-        bytes[0x31] = 1;
-        bytes[0x33] = 2;
-        bytes[0x34] = 3;
-        putAscii(bytes, 0x100, "Track-Info\r\n");
-        bytes[0x115] = 2;
-        bytes[0x11A] = 2;
-        bytes[0x11E] = (byte) 128;
-        bytes[0x122] = 1;
-        bytes[0x127] = 1; // 256 bytes stored for the 128-byte extended sector.
-        Arrays.fill(bytes, 0x200, 0x280, (byte) 0xA1);
-        Arrays.fill(bytes, 0x280, 0x300, (byte) 0xB2);
-        return bytes;
-    }
-
-    private static void putAscii(byte[] bytes, int offset, String value) {
-        byte[] source = value.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(source, 0, bytes, offset, source.length);
     }
 
     private void command(int... bytes) {

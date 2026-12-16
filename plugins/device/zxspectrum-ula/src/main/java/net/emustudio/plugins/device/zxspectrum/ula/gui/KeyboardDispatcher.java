@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
 import javax.annotation.concurrent.ThreadSafe;
-
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.KeyEvent;
@@ -23,19 +22,6 @@ public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
     private final List<OnKeyListener> onKeyListeners = new CopyOnWriteArrayList<>();
     private final FocusCheck focusCheck;
     private volatile OnKeyListener keyInterceptor;
-
-    public interface OnKeyListener {
-
-        boolean onKeyEvent(KeyEvent e);
-    }
-
-    /**
-     * Determines whether key events should be intercepted by this dispatcher.
-     */
-    @FunctionalInterface
-    interface FocusCheck {
-        boolean isTargetFocused();
-    }
 
     /**
      * Creates a dispatcher that intercepts key events only when the given window is focused.
@@ -103,5 +89,18 @@ public class KeyboardDispatcher implements AutoCloseable, KeyEventDispatcher {
 
     public void addOnKeyListener(OnKeyListener onKeyListener) {
         onKeyListeners.add(Objects.requireNonNull(onKeyListener));
+    }
+
+    public interface OnKeyListener {
+
+        boolean onKeyEvent(KeyEvent e);
+    }
+
+    /**
+     * Determines whether key events should be intercepted by this dispatcher.
+     */
+    @FunctionalInterface
+    interface FocusCheck {
+        boolean isTargetFocused();
     }
 }

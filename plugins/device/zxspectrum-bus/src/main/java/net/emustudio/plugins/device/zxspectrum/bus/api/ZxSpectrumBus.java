@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.zxspectrum.bus.api;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 
@@ -19,27 +19,39 @@ import java.util.Optional;
 public interface ZxSpectrumBus extends DeviceContext<Byte, Byte>, MemoryContext<Byte>, ContextZ80, CPUContext.PassedCyclesListener {
     ModelProfile getProfile();
 
-    /** Reports whether paging writes are locked until reset. */
+    /**
+     * Reports whether paging writes are locked until reset.
+     */
     boolean isPagingLocked();
 
-    /** Adds a device to a low-byte I/O slot. Several devices can respond at the same address. */
+    /**
+     * Adds a device to a low-byte I/O slot. Several devices can respond at the same address.
+     */
     @Override
     boolean attachDevice(int port, DeviceContext<Integer, Integer> device);
 
-    /** Reads the ULA's selected screen at the corresponding standard Spectrum address. */
+    /**
+     * Reads the ULA's selected screen at the corresponding standard Spectrum address.
+     */
     default byte readScreenMemory(int location) {
         return readMemoryNotContended(location);
     }
 
-    /** Installs a peripheral ROM overlay. Passing null detaches it. */
+    /**
+     * Installs a peripheral ROM overlay. Passing null detaches it.
+     */
     void setRomOverlay(SpectrumRomOverlay overlay);
 
-    /** Drives a joystick connected to the bus. A negative value disconnects it. */
+    /**
+     * Drives a joystick connected to the bus. A negative value disconnects it.
+     */
     void setJoystickInput(int port, int directions);
 
     boolean isTapeEarDriven();
 
-    /** Finds a port device that implements the requested type. */
+    /**
+     * Finds a port device that implements the requested type.
+     */
     <T extends Context> Optional<T> findAttachedDevice(Class<T> deviceType);
 
     /**

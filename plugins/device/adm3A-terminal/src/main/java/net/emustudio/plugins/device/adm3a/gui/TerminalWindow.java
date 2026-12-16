@@ -31,6 +31,32 @@ public class TerminalWindow extends DialogBase {
         buildContent();
     }
 
+    private static JButton createControlButton(String text, String tooltip) {
+        JButton button = new JButton(text);
+        button.setToolTipText(tooltip);
+        button.getAccessibleContext().setAccessibleName(tooltip);
+        button.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
+        button.setBackground(new Color(0x40443B));
+        button.setForeground(new Color(0xEBE8D9));
+        button.setPreferredSize(new Dimension(120, 34));
+        button.setMargin(new Insets(0, 4, 0, 4));
+        button.setFocusable(false);
+        button.setFocusPainted(false);
+        button.setRolloverEnabled(true);
+        button.putClientProperty("FlatLaf.style",
+                "arc: 6; focusWidth: 0; innerFocusWidth: 0; borderColor: #252821; "
+                        + "hoverBorderColor: #252821; pressedBorderColor: #252821; "
+                        + "hoverBackground: #55594e; pressedBackground: #30332c");
+        return button;
+    }
+
+    static Rectangle computeCanvasBounds(DisplayFont displayFont, int columns, int cellWidth) {
+        int width = displayFont.xCursorOffset + (columns * cellWidth) + CANVAS_RIGHT_PADDING;
+        int centerX = DEFAULT_CANVAS_BOUNDS.x + (DEFAULT_CANVAS_BOUNDS.width / 2);
+        int x = centerX - (width / 2);
+        return new Rectangle(x, DEFAULT_CANVAS_BOUNDS.y, width, DEFAULT_CANVAS_BOUNDS.height);
+    }
+
     public void startPainting() {
         this.canvas.start();
     }
@@ -104,32 +130,6 @@ public class TerminalWindow extends DialogBase {
         layeredPane.add(panelControl, JLayeredPane.PALETTE_LAYER);
 
         return layeredPane;
-    }
-
-    private static JButton createControlButton(String text, String tooltip) {
-        JButton button = new JButton(text);
-        button.setToolTipText(tooltip);
-        button.getAccessibleContext().setAccessibleName(tooltip);
-        button.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
-        button.setBackground(new Color(0x40443B));
-        button.setForeground(new Color(0xEBE8D9));
-        button.setPreferredSize(new Dimension(120, 34));
-        button.setMargin(new Insets(0, 4, 0, 4));
-        button.setFocusable(false);
-        button.setFocusPainted(false);
-        button.setRolloverEnabled(true);
-        button.putClientProperty("FlatLaf.style",
-                "arc: 6; focusWidth: 0; innerFocusWidth: 0; borderColor: #252821; "
-                        + "hoverBorderColor: #252821; pressedBorderColor: #252821; "
-                        + "hoverBackground: #55594e; pressedBackground: #30332c");
-        return button;
-    }
-
-    static Rectangle computeCanvasBounds(DisplayFont displayFont, int columns, int cellWidth) {
-        int width = displayFont.xCursorOffset + (columns * cellWidth) + CANVAS_RIGHT_PADDING;
-        int centerX = DEFAULT_CANVAS_BOUNDS.x + (DEFAULT_CANVAS_BOUNDS.width / 2);
-        int x = centerX - (width / 2);
-        return new Rectangle(x, DEFAULT_CANVAS_BOUNDS.y, width, DEFAULT_CANVAS_BOUNDS.height);
     }
 
     private void updateCanvasBounds() {

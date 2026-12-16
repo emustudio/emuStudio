@@ -4,12 +4,12 @@ package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import javax.annotation.concurrent.NotThreadSafe;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rsyntaxtextarea.TokenMakerBase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import javax.swing.text.Segment;
 import java.util.Objects;
 
@@ -60,6 +60,17 @@ public class RTokenMaker extends TokenMakerBase {
                 return Token.NULL;
             default:
                 return Token.WHITESPACE;
+        }
+    }
+
+    private static boolean isReservedPunctuation(char character) {
+        switch (Character.getType(character)) {
+            case Character.MATH_SYMBOL:
+            case Character.DASH_PUNCTUATION:
+            case Character.OTHER_PUNCTUATION:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -150,16 +161,5 @@ public class RTokenMaker extends TokenMakerBase {
         }
         addNullToken();
         return firstToken;
-    }
-
-    private static boolean isReservedPunctuation(char character) {
-        switch (Character.getType(character)) {
-            case Character.MATH_SYMBOL:
-            case Character.DASH_PUNCTUATION:
-            case Character.OTHER_PUNCTUATION:
-                return true;
-            default:
-                return false;
-        }
     }
 }

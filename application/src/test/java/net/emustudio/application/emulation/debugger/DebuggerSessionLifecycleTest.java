@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -12,10 +10,17 @@ import org.junit.Test;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class DebuggerSessionLifecycleTest {
+    private static Set<Thread> commandThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.isAlive() && thread.getName().equals("machine-cpu"))
+                .collect(Collectors.toSet());
+    }
+
     @Test
     public void inspectionFollowsNotificationsWithoutCreatingAnExecutionController() throws Exception {
         CPU cpu = mockCpu();
@@ -97,11 +102,5 @@ public class DebuggerSessionLifecycleTest {
         after.removeAll(before);
         assertTrue("Failed initialization must not create a live command scheduler", after.isEmpty());
         verify(net.emustudio.application.TestCpu.context(cpu), never()).getCpuFrequencyKhz();
-    }
-
-    private static Set<Thread> commandThreads() {
-        return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.isAlive() && thread.getName().equals("machine-cpu"))
-                .collect(Collectors.toSet());
     }
 }

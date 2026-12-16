@@ -9,9 +9,7 @@ import org.junit.Test;
 import javax.swing.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class AutoDialogTest extends AbstractSwingTest {
 

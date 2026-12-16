@@ -20,6 +20,27 @@ import static net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine.*;
  */
 public class IOTest extends InstructionsTest {
 
+    private static Function<RunnerContext<Integer>, Integer> blockRepeatCycles(boolean unused) {
+        return context -> {
+            int bAfter = (((context.first >>> 8) & 0xFF) - 1) & 0xFF;
+            return (bAfter == 0) ? 16 : 21;
+        };
+    }
+
+    private static Function<RunnerContext<Integer>, Integer> blockRepeatPC(boolean unused) {
+        return context -> {
+            int bAfter = (((context.first >>> 8) & 0xFF) - 1) & 0xFF;
+            return (bAfter == 0) ? context.PC + 2 : context.PC;
+        };
+    }
+
+    /**
+     * Flags after IN r,(C) / IN (C): S,Z,P/V,Y,X from byte; H=0; N=0; C unchanged.
+     */
+    private static Z80FlagsCheckImpl inCFlags() {
+        return new Z80FlagsCheckImpl().sign().zero().parity().undocumentedYX().halfCarryClear().notSubtract().carryUnchanged();
+    }
+
     /**
      * IN A,(n) — DB nn — 11T, R+=1, no flag change.
      */
@@ -249,27 +270,6 @@ public class IOTest extends InstructionsTest {
         return increment
                 ? test.verifyPair(REG_PAIR_HL, context -> (context.first + 1) & 0xFFFF)
                 : test.verifyPair(REG_PAIR_HL, context -> (context.first - 1) & 0xFFFF);
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockRepeatCycles(boolean unused) {
-        return context -> {
-            int bAfter = (((context.first >>> 8) & 0xFF) - 1) & 0xFF;
-            return (bAfter == 0) ? 16 : 21;
-        };
-    }
-
-    private static Function<RunnerContext<Integer>, Integer> blockRepeatPC(boolean unused) {
-        return context -> {
-            int bAfter = (((context.first >>> 8) & 0xFF) - 1) & 0xFF;
-            return (bAfter == 0) ? context.PC + 2 : context.PC;
-        };
-    }
-
-    /**
-     * Flags after IN r,(C) / IN (C): S,Z,P/V,Y,X from byte; H=0; N=0; C unchanged.
-     */
-    private static Z80FlagsCheckImpl inCFlags() {
-        return new Z80FlagsCheckImpl().sign().zero().parity().undocumentedYX().halfCarryClear().notSubtract().carryUnchanged();
     }
 }
 

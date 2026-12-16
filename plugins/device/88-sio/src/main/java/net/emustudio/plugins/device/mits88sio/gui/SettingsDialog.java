@@ -8,7 +8,6 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88sio.SioUnitSettings;
 
 import javax.swing.*;
-import java.awt.*;
 import java.util.Collection;
 import java.util.Objects;
 

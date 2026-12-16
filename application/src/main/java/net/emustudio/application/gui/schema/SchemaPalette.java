@@ -5,9 +5,7 @@ package net.emustudio.application.gui.schema;
 import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 
-import java.awt.Color;
-import java.awt.GradientPaint;
-import java.awt.Paint;
+import java.awt.*;
 
 public enum SchemaPalette {
     LIGHT(0xffffff, 0xffffff, 0x909090, 0x000000, 0x000000, 0xffeeee, 0x000000,
@@ -20,7 +18,6 @@ public enum SchemaPalette {
     private static final Color DEVICE_TINT = new Color(0xe0e0e0);
 
     public final Color background;
-    private final Color nodeFill;
     public final Color nodeBorder;
     public final Color label;
     public final Color detail;
@@ -31,6 +28,7 @@ public enum SchemaPalette {
     public final Color grid;
     public final Color connectionHandle;
     public final Color connectionSketch;
+    private final Color nodeFill;
 
     SchemaPalette(int background, int nodeFill, int nodeBorder, int label, int detail, int cpuFill, int cpuDetail,
                   int connection, int selection, int grid, int connectionHandle, int connectionSketch) {

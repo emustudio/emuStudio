@@ -4,8 +4,8 @@ package net.emustudio.plugins.device.zxspectrum.ula.gui;
 
 import org.junit.Test;
 
-import javax.swing.JPanel;
-import java.awt.Window;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -13,6 +13,14 @@ import static org.junit.Assert.*;
 
 public class KeyboardDispatcherTest {
     private static final JPanel DUMMY = new JPanel();
+
+    private static KeyboardDispatcher dispatcher(boolean focused) {
+        return new KeyboardDispatcher(() -> focused);
+    }
+
+    private static KeyEvent keyPressed(int keyCode) {
+        return new KeyEvent(DUMMY, KeyEvent.KEY_PRESSED, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED);
+    }
 
     @Test
     public void rejectsNulls() {
@@ -96,14 +104,6 @@ public class KeyboardDispatcherTest {
         assertEquals(0, keyboard.calls);
         assertTrue(dispatcher.dispatchKeyEvent(keyPressed(KeyEvent.VK_A)));
         assertEquals(1, keyboard.calls);
-    }
-
-    private static KeyboardDispatcher dispatcher(boolean focused) {
-        return new KeyboardDispatcher(() -> focused);
-    }
-
-    private static KeyEvent keyPressed(int keyCode) {
-        return new KeyEvent(DUMMY, KeyEvent.KEY_PRESSED, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED);
     }
 
     private static final class Listener implements KeyboardDispatcher.OnKeyListener {

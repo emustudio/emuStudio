@@ -12,7 +12,7 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
 import org.junit.Test;
 
-import java.awt.Canvas;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -26,6 +26,22 @@ import static org.junit.Assert.*;
 
 public class KempstonJoystickTest {
     private static final Canvas SOURCE = new Canvas();
+
+    private static int gamepadEvent(int state, int type, int number, int value) {
+        ByteBuffer event = ByteBuffer.allocate(8).order(ByteOrder.nativeOrder());
+        event.putShort(4, (short) value);
+        event.put(6, (byte) type);
+        event.put(7, (byte) number);
+        return LinuxGamepad.decodeEvent(state, event);
+    }
+
+    private static int read(KempstonJoystick joystick) {
+        return joystick.readData(KempstonJoystick.PORT);
+    }
+
+    private static KeyEvent key(int event, int keyCode) {
+        return new KeyEvent(SOURCE, event, 0, 0, keyCode, CHAR_UNDEFINED);
+    }
 
     @Test
     public void exposesJoystickControlsThroughTheBus() throws Exception {
@@ -145,21 +161,5 @@ public class KempstonJoystickTest {
         state = gamepadEvent(state, 2, 1, 2000);
         assertEquals(16, state);
         assertEquals(0, gamepadEvent(state, 1, 0, 0));
-    }
-
-    private static int gamepadEvent(int state, int type, int number, int value) {
-        ByteBuffer event = ByteBuffer.allocate(8).order(ByteOrder.nativeOrder());
-        event.putShort(4, (short) value);
-        event.put(6, (byte) type);
-        event.put(7, (byte) number);
-        return LinuxGamepad.decodeEvent(state, event);
-    }
-
-    private static int read(KempstonJoystick joystick) {
-        return joystick.readData(KempstonJoystick.PORT);
-    }
-
-    private static KeyEvent key(int event, int keyCode) {
-        return new KeyEvent(SOURCE, event, 0, 0, keyCode, CHAR_UNDEFINED);
     }
 }

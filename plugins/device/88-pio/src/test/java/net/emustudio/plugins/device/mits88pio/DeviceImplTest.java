@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.application.ContextNotFoundException;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 import org.easymock.Capture;
@@ -16,18 +16,22 @@ import org.junit.Test;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.fail;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.*;
 
 public class DeviceImplTest {
-    @Test public void originalBoardUsesConnectedContextToString() throws Exception {
+    private static void emptyByDefault(PluginSettings settings) {
+        expect(settings.getString(anyString())).andReturn(Optional.empty()).anyTimes();
+        expect(settings.getInt(anyString())).andReturn(Optional.empty()).anyTimes();
+        expect(settings.getBoolean(anyString())).andReturn(Optional.empty()).anyTimes();
+    }
+
+    @Test
+    public void originalBoardUsesConnectedContextToString() throws Exception {
         assertOriginalIdentity(new ByteDevice());
     }
 
-    @Test public void originalBoardWithoutAConnectedContextShowsUnknown() throws Exception {
+    @Test
+    public void originalBoardWithoutAConnectedContextShowsUnknown() throws Exception {
         assertOriginalIdentity(null);
     }
 
@@ -57,7 +61,8 @@ public class DeviceImplTest {
         verify(settings, cpu, pool);
     }
 
-    @Test public void fourPioIdentityFollowsActualAttachmentAndDetachment() throws Exception {
+    @Test
+    public void fourPioIdentityFollowsActualAttachmentAndDetachment() throws Exception {
         ContextPool pool = createMock(ContextPool.class);
         Capture<PioContext> registered = newCapture();
         pool.register(eq(0L), capture(registered), eq(PioContext.class));
@@ -78,23 +83,8 @@ public class DeviceImplTest {
         verify(pool);
     }
 
-    private static class ByteDevice implements DeviceContext<Byte, Byte> {
-        @Override public Class<Byte> getReadType() { return Byte.class; }
-        @Override public Class<Byte> getWriteType() { return Byte.class; }
-
-        @Override public Byte readData(int address) { return (byte) 0; }
-        @Override public void writeData(int address, Byte data) { }
-        @Override public String getName() { return "Byte peripheral"; }
-    }
-
-    private static class Peripheral implements PioContext.Peripheral {
-        @Override public void outputChanged(int channel, int data, int mask) { }
-        @Override public void controlOutputChanged(int channel, boolean high) { }
-        @Override public void reset() { }
-        @Override public String getName() { return "Pin peripheral"; }
-    }
-
-    @Test public void statusAndSettingsAreSupportedTogether() {
+    @Test
+    public void statusAndSettingsAreSupportedTogether() {
         ApplicationApi api = createNiceMock(ApplicationApi.class);
         ContextPool pool = createNiceMock(ContextPool.class);
         expect(api.getContextPool()).andReturn(pool).anyTimes();
@@ -105,7 +95,8 @@ public class DeviceImplTest {
         device.destroy();
     }
 
-    @Test public void noGuiModeNeverRequestsUiServices() {
+    @Test
+    public void noGuiModeNeverRequestsUiServices() {
         PluginSettings settings = createNiceMock(PluginSettings.class);
         expect(settings.getString("boardType")).andReturn(Optional.of("88-4PIO"));
         expect(settings.getInt("basePort")).andReturn(Optional.of(0xA0));
@@ -125,7 +116,8 @@ public class DeviceImplTest {
         verify(api, settings);
     }
 
-    @Test public void originalBoardUsesTwoPortsAndConfiguredRestartVector() throws Exception {
+    @Test
+    public void originalBoardUsesTwoPortsAndConfiguredRestartVector() throws Exception {
         PluginSettings settings = createNiceMock(PluginSettings.class);
         expect(settings.getString("boardType")).andReturn(Optional.of("88-PIO"));
         expect(settings.getInt("basePort")).andReturn(Optional.of(4));
@@ -137,7 +129,8 @@ public class DeviceImplTest {
         expect(cpu.attachDevice(eq(5), anyObject())).andReturn(true);
         expect(cpu.isInterruptSupported()).andReturn(true);
         cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xDF}));
-        cpu.detachDevice(5); cpu.detachDevice(4);
+        cpu.detachDevice(5);
+        cpu.detachDevice(4);
         ContextPool pool = createNiceMock(ContextPool.class);
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         ApplicationApi api = createNiceMock(ApplicationApi.class);
@@ -151,33 +144,42 @@ public class DeviceImplTest {
         verify(settings, cpu);
     }
 
-    @Test public void attachFailureNeverDetachesConflictingPortOrUnownedPorts() throws Exception {
+    @Test
+    public void attachFailureNeverDetachesConflictingPortOrUnownedPorts() throws Exception {
         for (int conflict = 0; conflict < 8; conflict++) {
             Context8080 cpu = createStrictMock(Context8080.class);
             for (int port = 0; port < conflict; port++) {
                 expect(cpu.attachDevice(eq(0xA0 + port), anyObject())).andReturn(true);
             }
             expect(cpu.attachDevice(eq(0xA0 + conflict), anyObject())).andReturn(false);
-            for (int port = conflict - 1; port >= 0; port--) { cpu.detachDevice(0xA0 + port); }
+            for (int port = conflict - 1; port >= 0; port--) {
+                cpu.detachDevice(0xA0 + port);
+            }
             ContextPool pool = createNiceMock(ContextPool.class);
             expect(pool.get(0, Context8080.class)).andReturn(cpu);
             ApplicationApi api = createNiceMock(ApplicationApi.class);
             expect(api.getContextPool()).andReturn(pool).anyTimes();
             replay(cpu, pool, api);
             DeviceImpl device = new DeviceImpl(0, api, PluginSettings.UNAVAILABLE);
-            try { device.initialize(); fail("Conflict must fail initialization"); }
-            catch (PluginInitializationException expected) { }
+            try {
+                device.initialize();
+                fail("Conflict must fail initialization");
+            } catch (PluginInitializationException expected) {
+            }
             device.destroy();
             verify(cpu);
         }
     }
 
-    @Test public void destroyDetachesEachOwnedPortOnce() throws Exception {
+    @Test
+    public void destroyDetachesEachOwnedPortOnce() throws Exception {
         Context8080 cpu = createStrictMock(Context8080.class);
         for (int port = 0xA0; port <= 0xA7; port++) {
             expect(cpu.attachDevice(eq(port), anyObject())).andReturn(true);
         }
-        for (int port = 0xA7; port >= 0xA0; port--) { cpu.detachDevice(port); }
+        for (int port = 0xA7; port >= 0xA0; port--) {
+            cpu.detachDevice(port);
+        }
         ContextPool pool = createNiceMock(ContextPool.class);
         expect(pool.get(0, Context8080.class)).andReturn(cpu);
         ApplicationApi api = createNiceMock(ApplicationApi.class);
@@ -190,9 +192,48 @@ public class DeviceImplTest {
         verify(cpu);
     }
 
-    private static void emptyByDefault(PluginSettings settings) {
-        expect(settings.getString(anyString())).andReturn(Optional.empty()).anyTimes();
-        expect(settings.getInt(anyString())).andReturn(Optional.empty()).anyTimes();
-        expect(settings.getBoolean(anyString())).andReturn(Optional.empty()).anyTimes();
+    private static class ByteDevice implements DeviceContext<Byte, Byte> {
+        @Override
+        public Class<Byte> getReadType() {
+            return Byte.class;
+        }
+
+        @Override
+        public Class<Byte> getWriteType() {
+            return Byte.class;
+        }
+
+        @Override
+        public Byte readData(int address) {
+            return (byte) 0;
+        }
+
+        @Override
+        public void writeData(int address, Byte data) {
+        }
+
+        @Override
+        public String getName() {
+            return "Byte peripheral";
+        }
+    }
+
+    private static class Peripheral implements PioContext.Peripheral {
+        @Override
+        public void outputChanged(int channel, int data, int mask) {
+        }
+
+        @Override
+        public void controlOutputChanged(int channel, boolean high) {
+        }
+
+        @Override
+        public void reset() {
+        }
+
+        @Override
+        public String getName() {
+            return "Pin peripheral";
+        }
     }
 }

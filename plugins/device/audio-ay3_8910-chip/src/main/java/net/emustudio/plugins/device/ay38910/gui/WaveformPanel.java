@@ -4,14 +4,8 @@ package net.emustudio.plugins.device.ay38910.gui;
 
 import net.emustudio.plugins.device.ay38910.Ay38910Chip;
 
-import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.image.BufferedImage;
@@ -43,6 +37,12 @@ final class WaveformPanel extends JPanel {
                 renderSize = event.getComponent().getSize();
             }
         });
+    }
+
+    private static Thread newRefreshThread(Runnable runnable) {
+        Thread thread = new Thread(runnable, "ay38910-waveform");
+        thread.setDaemon(true);
+        return thread;
     }
 
     @Override
@@ -158,11 +158,5 @@ final class WaveformPanel extends JPanel {
                 repaint();
             }
         });
-    }
-
-    private static Thread newRefreshThread(Runnable runnable) {
-        Thread thread = new Thread(runnable, "ay38910-waveform");
-        thread.setDaemon(true);
-        return thread;
     }
 }

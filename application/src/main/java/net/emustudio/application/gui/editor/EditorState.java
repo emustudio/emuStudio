@@ -6,18 +6,33 @@ import net.emustudio.application.settings.AppSettings;
 
 import java.util.Optional;
 
-/** Editor preferences use the existing application settings store. */
+/**
+ * Editor preferences use the existing application settings store.
+ */
 final class EditorState {
     private static final String TOKEN_COLOR_PREFIX = "tokenColor";
 
     private final AppSettings settings;
+
     EditorState(AppSettings settings) {
         this.settings = settings;
     }
-    boolean flag(String name, boolean fallback) { return settings == null ? fallback : settings.getBoolean("editor" + name).orElse(fallback); }
-    void setFlag(String name, boolean value) { if (settings != null) settings.set("editor" + name, value); }
-    int number(String name, int fallback) { return settings == null ? fallback : settings.getInt("editor" + name).orElse(fallback); }
-    void setNumber(String name, int value) { if (settings != null) settings.set("editor" + name, value); }
+
+    boolean flag(String name, boolean fallback) {
+        return settings == null ? fallback : settings.getBoolean("editor" + name).orElse(fallback);
+    }
+
+    void setFlag(String name, boolean value) {
+        if (settings != null) settings.set("editor" + name, value);
+    }
+
+    int number(String name, int fallback) {
+        return settings == null ? fallback : settings.getInt("editor" + name).orElse(fallback);
+    }
+
+    void setNumber(String name, int value) {
+        if (settings != null) settings.set("editor" + name, value);
+    }
 
     Optional<Integer> tokenColor(String category) {
         return settings == null ? Optional.empty() : settings.getInt(TOKEN_COLOR_PREFIX + category);

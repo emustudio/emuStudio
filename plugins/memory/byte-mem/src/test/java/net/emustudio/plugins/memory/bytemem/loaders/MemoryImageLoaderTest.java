@@ -26,6 +26,21 @@ public class MemoryImageLoaderTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
+    private static List<List<Integer>> recordChanges(MemoryContext<?> memory) {
+        List<List<Integer>> changes = new ArrayList<>();
+        memory.addMemoryListener(new MemoryContext.MemoryListener() {
+            @Override
+            public void memoryContentChanged(int from, int to) {
+                changes.add(List.of(from, to));
+            }
+
+            @Override
+            public void memorySizeChanged() {
+            }
+        });
+        return changes;
+    }
+
     @Test
     public void binaryAndCompiledBlocksSkipTheSameNegativeAddresses() throws IOException {
         ByteMemoryContext fileMemory = TestMemoryContextFactory.create(4, 2, 4);
@@ -114,19 +129,5 @@ public class MemoryImageLoaderTest {
         assertEquals(List.of((byte) 42, (byte) 0, (byte) 13, (byte) 0), List.of(memory.read(0, 4)));
         assertEquals(Byte.valueOf((byte) 0), memory.readBank(1, 0));
         assertEquals(Byte.valueOf((byte) 3), memory.readBank(2, 0));
-    }
-
-    private static List<List<Integer>> recordChanges(MemoryContext<?> memory) {
-        List<List<Integer>> changes = new ArrayList<>();
-        memory.addMemoryListener(new MemoryContext.MemoryListener() {
-            @Override
-            public void memoryContentChanged(int from, int to) {
-                changes.add(List.of(from, to));
-            }
-
-            @Override
-            public void memorySizeChanged() { }
-        });
-        return changes;
     }
 }

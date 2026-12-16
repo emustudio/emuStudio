@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem.gui.table;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.Numbers;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -175,7 +175,7 @@ public class MemoryTableModel extends AbstractTableModel {
     @Override
     public boolean isCellEditable(int rowIndex, int columnIndex) {
         return columnIndex >= 0 && columnIndex <= 34
-               ;
+                ;
     }
 
     public void dataChangedAt(int fromAddress, int toAddress) {

@@ -10,9 +10,7 @@ import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
-import java.awt.Component;
-import java.awt.Insets;
-import java.awt.Toolkit;
+import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.function.Consumer;
@@ -46,20 +44,6 @@ final class SchemaConnectionsTable extends JTable {
         sizeControlColumn(ACTIONS);
     }
 
-    @Override
-    public String getToolTipText(MouseEvent event) {
-        int row = rowAtPoint(event.getPoint());
-        int column = columnAtPoint(event.getPoint());
-        if (row < 0 || column < 0) {
-            return null;
-        }
-        switch (column) {
-            case BOTH: return "Allow each plugin to look up contexts owned by the other";
-            case ACTIONS: return DELETE_TOOLTIP;
-            default: return (String) getValueAt(row, column);
-        }
-    }
-
     private static TableCellEditor portEditor(EmuStudioGui gui) {
         JTextField field = gui.textField("", 8);
         return new DefaultCellEditor(field) {
@@ -76,6 +60,23 @@ final class SchemaConnectionsTable extends JTable {
                 return super.stopCellEditing();
             }
         };
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        int row = rowAtPoint(event.getPoint());
+        int column = columnAtPoint(event.getPoint());
+        if (row < 0 || column < 0) {
+            return null;
+        }
+        switch (column) {
+            case BOTH:
+                return "Allow each plugin to look up contexts owned by the other";
+            case ACTIONS:
+                return DELETE_TOOLTIP;
+            default:
+                return (String) getValueAt(row, column);
+        }
     }
 
     private void sizeControlColumn(int index) {
@@ -97,22 +98,47 @@ final class SchemaConnectionsTable extends JTable {
             this.changed = changed;
         }
 
-        @Override public int getRowCount() { return lines.size(); }
-        @Override public int getColumnCount() { return HEADERS.size(); }
-        @Override public String getColumnName(int column) { return HEADERS.get(column); }
-        @Override public Class<?> getColumnClass(int column) { return column == BOTH ? Boolean.class : Object.class; }
-        @Override public boolean isCellEditable(int row, int column) { return column >= BOTH; }
+        @Override
+        public int getRowCount() {
+            return lines.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return HEADERS.size();
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return HEADERS.get(column);
+        }
+
+        @Override
+        public Class<?> getColumnClass(int column) {
+            return column == BOTH ? Boolean.class : Object.class;
+        }
+
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return column >= BOTH;
+        }
 
         @Override
         public Object getValueAt(int row, int column) {
             var line = lines.get(row);
             switch (column) {
-                case 0: return line.from().displayTitle();
-                case 1: return line.to().displayTitle();
-                case BOTH: return line.isBidirectional();
-                case FROM_PORT: return line.fromPort();
-                case TO_PORT: return line.toPort();
-                default: return line;
+                case 0:
+                    return line.from().displayTitle();
+                case 1:
+                    return line.to().displayTitle();
+                case BOTH:
+                    return line.isBidirectional();
+                case FROM_PORT:
+                    return line.fromPort();
+                case TO_PORT:
+                    return line.toPort();
+                default:
+                    return line;
             }
         }
 
@@ -151,6 +177,14 @@ final class SchemaConnectionsTable extends JTable {
             });
         }
 
+        private static JButton deleteButton() {
+            JButton button = new JButton(DELETE_ICON);
+            button.setMargin(new Insets(0, 0, 0, 0));
+            button.setToolTipText(DELETE_TOOLTIP);
+            button.getAccessibleContext().setAccessibleName(DELETE_TOOLTIP);
+            return button;
+        }
+
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focused, int row, int column) {
@@ -163,14 +197,9 @@ final class SchemaConnectionsTable extends JTable {
             return editor;
         }
 
-        @Override public Object getCellEditorValue() { return line; }
-
-        private static JButton deleteButton() {
-            JButton button = new JButton(DELETE_ICON);
-            button.setMargin(new Insets(0, 0, 0, 0));
-            button.setToolTipText(DELETE_TOOLTIP);
-            button.getAccessibleContext().setAccessibleName(DELETE_TOOLTIP);
-            return button;
+        @Override
+        public Object getCellEditorValue() {
+            return line;
         }
     }
 }

@@ -15,21 +15,15 @@ import java.util.Optional;
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTORS_PER_TRACK;
 import static net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage.SECTOR_SIZE;
 
-/** Beta 128 registers and the FD1793 commands used for sector I/O. */
+/**
+ * Beta 128 registers and the FD1793 commands used for sector I/O.
+ */
 final class BetaController implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener {
-    private TrDosRom rom;
-
-    void setRom(TrDosRom rom) { this.rom = rom; }
-
-    @Override public boolean canRead(int port) { return rom != null && rom.isActive(); }
-    @Override public boolean canWrite(int port) { return canRead(port); }
-
     static final int STATUS_PORT = 0x1F;
     static final int TRACK_PORT = 0x3F;
     static final int SECTOR_PORT = 0x5F;
     static final int DATA_PORT = 0x7F;
     static final int SYSTEM_PORT = 0xFF;
-
     private static final Logger LOGGER = LoggerFactory.getLogger(BetaController.class);
     private static final int BUSY = 0x01;
     private static final int INDEX_OR_DRQ = 0x02;
@@ -38,13 +32,12 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     private static final int HEAD_LOADED_OR_WRITE_FAULT = 0x20;
     private static final int WRITE_PROTECTED = 0x40;
     private static final int NOT_READY = 0x80;
-
     // 250 kbit/s MFM transfers a byte every 32 µs. A 300 RPM disk turns five times a second.
     private static final int BYTE_CYCLES = 112;
     private static final int REVOLUTION_CYCLES = 700_000;
     private static final int INDEX_PULSE_CYCLES = 14_000;
     private static final int[] STEP_CYCLES = {21_000, 42_000, 70_000, 105_000};
-
+    private TrDosRom rom;
     private TrdImage driveA;
     private int system;
     private int track;
@@ -59,14 +52,38 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     private long cycles;
     private long readyAt;
     private long seekCompleteAt;
-
     private byte[] transfer;
     private int transferPosition;
     private boolean writing;
     private boolean multiple;
-
     BetaController() {
         reset();
+    }
+
+    private static int boundedCylinder(int cylinder) {
+        return Math.max(0, Math.min(79, cylinder));
+    }
+
+    private static int crcByte(int crc, int value) {
+        crc ^= value << 8;
+        for (int bit = 0; bit < 8; bit++) {
+            crc = ((crc << 1) ^ ((crc & 0x8000) != 0 ? 0x1021 : 0)) & 0xFFFF;
+        }
+        return crc;
+    }
+
+    void setRom(TrDosRom rom) {
+        this.rom = rom;
+    }
+
+    @Override
+    public boolean canRead(int port) {
+        return rom != null && rom.isActive();
+    }
+
+    @Override
+    public boolean canWrite(int port) {
+        return canRead(port);
     }
 
     synchronized void mount(Path path) throws IOException {
@@ -152,12 +169,18 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
     @Override
     public synchronized Integer readData(int address) {
         switch (address & 0xFF) {
-            case STATUS_PORT: return readStatus();
-            case TRACK_PORT: return track;
-            case SECTOR_PORT: return sector;
-            case DATA_PORT: return readByte();
-            case SYSTEM_PORT: return (interruptRequest ? 0x80 : 0) | (dataRequested() ? 0x40 : 0);
-            default: return 0xFF;
+            case STATUS_PORT:
+                return readStatus();
+            case TRACK_PORT:
+                return track;
+            case SECTOR_PORT:
+                return sector;
+            case DATA_PORT:
+                return readByte();
+            case SYSTEM_PORT:
+                return (interruptRequest ? 0x80 : 0) | (dataRequested() ? 0x40 : 0);
+            default:
+                return 0xFF;
         }
     }
 
@@ -296,10 +319,6 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         }
     }
 
-    private static int boundedCylinder(int cylinder) {
-        return Math.max(0, Math.min(79, cylinder));
-    }
-
     private void readAddress() {
         TrdImage image = selectedImage();
         int currentSector = 1 + (int) (cycles % REVOLUTION_CYCLES * SECTORS_PER_TRACK / REVOLUTION_CYCLES);
@@ -322,14 +341,6 @@ final class BetaController implements DeviceContext<Integer, Integer>, CPUContex
         writing = false;
         multiple = false;
         beginTransfer(address);
-    }
-
-    private static int crcByte(int crc, int value) {
-        crc ^= value << 8;
-        for (int bit = 0; bit < 8; bit++) {
-            crc = ((crc << 1) ^ ((crc & 0x8000) != 0 ? 0x1021 : 0)) & 0xFFFF;
-        }
-        return crc;
     }
 
     private boolean sectorExists(TrdImage image, int sectorNumber) {

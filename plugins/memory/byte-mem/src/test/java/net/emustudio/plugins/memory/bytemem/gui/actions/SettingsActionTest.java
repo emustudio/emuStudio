@@ -8,8 +8,12 @@ import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.MemoryImpl;
 import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTable;
 import org.junit.Test;
+
 import javax.swing.*;
-import static org.easymock.EasyMock.*;
+
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.replay;
+
 public class SettingsActionTest {
     @Test(expected = NullPointerException.class)
     public void testConstructorNullMemoryThrows() {
@@ -21,6 +25,7 @@ public class SettingsActionTest {
         replay(dialogs, parent, ctx, table, settings);
         new SettingsAction(dialogs, parent, null, ctx, table, settings, null);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullContextThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -31,6 +36,7 @@ public class SettingsActionTest {
         replay(dialogs, parent, memory, table, settings);
         new SettingsAction(dialogs, parent, memory, null, table, settings, null);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullTableThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -41,6 +47,7 @@ public class SettingsActionTest {
         replay(dialogs, parent, memory, ctx, settings);
         new SettingsAction(dialogs, parent, memory, ctx, null, settings, null);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullSettingsThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);
@@ -51,6 +58,7 @@ public class SettingsActionTest {
         replay(dialogs, parent, memory, ctx, table);
         new SettingsAction(dialogs, parent, memory, ctx, table, null, null);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullDialogsThrows() {
         JDialog parent = createNiceMock(JDialog.class);
@@ -61,6 +69,7 @@ public class SettingsActionTest {
         replay(parent, memory, ctx, table, settings);
         new SettingsAction(null, parent, memory, ctx, table, settings, null);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullParentThrows() {
         Dialogs dialogs = createNiceMock(Dialogs.class);

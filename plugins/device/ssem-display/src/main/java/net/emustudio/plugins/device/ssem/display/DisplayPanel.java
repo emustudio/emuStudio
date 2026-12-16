@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ssem.display;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.Numbers;
-import javax.annotation.concurrent.ThreadSafe;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 
+import javax.annotation.concurrent.ThreadSafe;
 import javax.swing.*;
 import java.awt.*;
 import java.util.Arrays;

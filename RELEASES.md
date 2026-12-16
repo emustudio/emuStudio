@@ -6,7 +6,8 @@
 - Updated the source editor with split views, multiple carets, column selection, and inline Find and Replace.
   [Source editing](https://www.emustudio.net/documentation/user/application/source-editing)
 - Reworked debugger inspection, including compiler source navigation, watches, breakpoints, memory annotations,
-  observed instruction flow, and instruction recordings. [Debugger inspection](https://www.emustudio.net/documentation/user/application/debugger-analysis)
+  observed instruction flow, and instruction
+  recordings. [Debugger inspection](https://www.emustudio.net/documentation/user/application/debugger-analysis)
 - Added configuration and plugin roots, explicit automation run results, and file-based input and output for
   headless automation on bundled computers.
   [Configuration](https://www.emustudio.net/documentation/user/application/configuration-file),

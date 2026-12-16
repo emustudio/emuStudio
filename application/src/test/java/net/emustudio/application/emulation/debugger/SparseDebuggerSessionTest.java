@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -12,24 +10,30 @@ import org.junit.Test;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 public class SparseDebuggerSessionTest {
-    @Test public void blankWordMemoryCanLoadAndClearWithoutReplacingItsSparseAddressDomain() throws Exception {
+    @Test
+    public void blankWordMemoryCanLoadAndClearWithoutReplacingItsSparseAddressDomain() throws Exception {
         CPU cpu = net.emustudio.application.TestCpu.mockCpu(withSettings().extraInterfaces(net.emustudio.emulib.plugin.debugger.Debugging.class));
         when(((net.emustudio.emulib.plugin.debugger.Debugging) cpu).observe(any(),
                 any(net.emustudio.emulib.plugin.debugger.Debugging.Capture.class)))
-                .thenReturn(() -> {});
+                .thenReturn(() -> {
+                });
         @SuppressWarnings("unchecked") MemoryContext<Integer> memory = mock(MemoryContext.class);
         AtomicInteger occupancy = new AtomicInteger();
         AtomicReference<MemoryContext.MemoryListener> listener = new AtomicReference<>();
         when(cpu.getAddressSpaceSize()).thenReturn(Integer.MAX_VALUE);
         when(memory.getCellTypeClass()).thenReturn(Integer.class);
         when(memory.getSize()).thenAnswer(call -> occupancy.get());
-        doAnswer(call -> { listener.set(call.getArgument(0)); return null; }).when(memory).addMemoryListener(any());
+        doAnswer(call -> {
+            listener.set(call.getArgument(0));
+            return null;
+        }).when(memory).addMemoryListener(any());
 
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {

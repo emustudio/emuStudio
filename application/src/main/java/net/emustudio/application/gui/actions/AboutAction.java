@@ -7,8 +7,7 @@ import net.emustudio.application.gui.dialogs.AboutDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Graphics;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.Objects;

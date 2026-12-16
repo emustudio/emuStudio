@@ -2,18 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.spaceinvaders;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.io.audio.SamplePlayer;
-import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.audio.SamplePlayer;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.recording.RecordingSession;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 
 import javax.swing.*;
 import javax.swing.border.BevelBorder;
-import java.awt.BorderLayout;
-import java.awt.Dimension;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 
 final class DisplayWindow extends DialogBase {

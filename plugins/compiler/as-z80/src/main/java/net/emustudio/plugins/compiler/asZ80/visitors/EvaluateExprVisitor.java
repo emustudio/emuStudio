@@ -10,15 +10,12 @@ import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
-import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
+import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 
 import java.util.*;
 
-import static net.emustudio.plugins.compiler.asZ80.CompileError.ambiguousExpression;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.directiveError;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.expressionIsBiggerThanExpected;
-import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.*;
 
 /**
  * The goal is to replace all Expr* with Evaluated
@@ -42,8 +39,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private final Map<String, List<String>> macroArguments = new HashMap<>();
     private final Set<PseudoLabel> evaluatedLabels = Collections.newSetFromMap(new IdentityHashMap<>());
     protected int currentAddress = 0;
-    private int sizeBytes = 0;
     protected boolean doNotEvaluateCurrentAddress = false;
+    private int sizeBytes = 0;
     private Evaluated latestEval;
     // Track unresolved nodes by identity and keep the underlying operand for repeat diagnostics.
     private Map<Node, Node> unresolved = new IdentityHashMap<>();

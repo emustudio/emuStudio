@@ -2,12 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem.gui;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.ssem.EmulatorEngine;
 
 import javax.swing.*;
@@ -38,6 +37,9 @@ public class CpuPanel extends JPanel {
     private final JTextField txtDecMCI = readOnlyField("0");
     private final JTextField txtMLine = readOnlyField("0");
     private final JTextField txtDecMLine = readOnlyField("0");
+    private final CPUContext cpuContext;
+    private CPUContext.CPUListener cpuListener;
+    private boolean listening;
 
     public CpuPanel(EmulatorEngine engine, MemoryContext<Byte> memory, GUI gui, CPUContext execution) {
         this.gui = gui;
@@ -48,6 +50,14 @@ public class CpuPanel extends JPanel {
         initComponents();
         observeCPU(new Updater());
         lblSpeed.setText(String.format("%.2f", EmulatorEngine.INSTRUCTIONS_PER_SECOND));
+    }
+
+    private static JTextField readOnlyField(String text) {
+        JTextField field = new JTextField(text);
+        field.setEditable(false);
+        field.setFont(FONT_MONOSPACED);
+        field.setHorizontalAlignment(JTextField.RIGHT);
+        return field;
     }
 
     private void initComponents() {
@@ -96,10 +106,33 @@ public class CpuPanel extends JPanel {
         add(content, BorderLayout.CENTER);
     }
 
+    private void observeCPU(CPUContext.CPUListener listener) {
+        cpuListener = listener;
+        cpuContext.addCPUListener(listener);
+        listening = true;
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!listening) {
+            cpuContext.addCPUListener(cpuListener);
+            listening = true;
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        if (listening) cpuContext.removeCPUListener(cpuListener);
+        listening = false;
+        super.removeNotify();
+    }
+
     private final class Updater implements CPUContext.CPUListener {
         public void runStateChanged(CPU.RunState rs) {
             SwingUtilities.invokeLater(() -> lblRunState.setText(rs.toString().toUpperCase()));
         }
+
         public void internalStateChanged() {
             final int acc = engine.Acc.get();
             final int ci = engine.CI.get();
@@ -157,37 +190,5 @@ public class CpuPanel extends JPanel {
         private String formatBinary(int number, int length) {
             return Numbers.formatBinary(number, length, 4);
         }
-    }
-
-    private static JTextField readOnlyField(String text) {
-        JTextField field = new JTextField(text);
-        field.setEditable(false);
-        field.setFont(FONT_MONOSPACED);
-        field.setHorizontalAlignment(JTextField.RIGHT);
-        return field;
-    }
-
-    private CPUContext.CPUListener cpuListener;
-    private boolean listening;
-    private final CPUContext cpuContext;
-
-    private void observeCPU(CPUContext.CPUListener listener) {
-        cpuListener = listener;
-        cpuContext.addCPUListener(listener);
-        listening = true;
-    }
-
-    @Override public void addNotify() {
-        super.addNotify();
-        if (!listening) {
-            cpuContext.addCPUListener(cpuListener);
-            listening = true;
-        }
-    }
-
-    @Override public void removeNotify() {
-        if (listening) cpuContext.removeCPUListener(cpuListener);
-        listening = false;
-        super.removeNotify();
     }
 }

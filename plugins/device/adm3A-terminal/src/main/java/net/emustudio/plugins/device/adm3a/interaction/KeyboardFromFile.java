@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.adm3a.interaction;
 import net.emustudio.emulib.SleepUtils;
 import net.emustudio.plugins.device.adm3a.TerminalSettings;
 import net.emustudio.plugins.device.adm3a.api.Keyboard;
+
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;

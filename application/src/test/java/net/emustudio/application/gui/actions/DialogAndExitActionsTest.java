@@ -17,26 +17,22 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import javax.swing.*;
-import java.awt.Toolkit;
-import java.awt.EventQueue;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Optional;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class DialogAndExitActionsTest extends AbstractSwingTest {
@@ -121,7 +117,10 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         return onEdt(() -> {
             JButton target = new JButton();
             target.addMouseListener(new MouseAdapter() {
-                @Override public void mousePressed(MouseEvent event) { input.incrementAndGet(); }
+                @Override
+                public void mousePressed(MouseEvent event) {
+                    input.incrementAndGet();
+                }
             });
             window.add(target);
             return target;
@@ -131,7 +130,8 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
     private void postMousePress(JButton target) {
         Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(new MouseEvent(target,
                 MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, 1, 1, 1, false, MouseEvent.BUTTON1));
-        runOnEdt(() -> {});
+        runOnEdt(() -> {
+        });
     }
 
     @Test
@@ -152,7 +152,8 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         DebugTableModel model = mock(DebugTableModel.class);
         JFrame window = showFrame(onEdt(JFrame::new));
         EmulatorPanel panel = onEdt(() -> new EmulatorPanel(window, computer, model,
-                mock(Dialogs.class), null, memory, position -> {}, new EmuStudioGui()));
+                mock(Dialogs.class), null, memory, position -> {
+        }, new EmuStudioGui()));
         ArgumentCaptor<MemoryContext.MemoryListener> listener =
                 ArgumentCaptor.forClass(MemoryContext.MemoryListener.class);
         verify(memory).addMemoryListener(listener.capture());
@@ -173,7 +174,8 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         runOnEdt(() -> action.actionPerformed(null));
 
         assertTrue(exited.await(5, TimeUnit.SECONDS));
-        runOnEdt(() -> {});
+        runOnEdt(() -> {
+        });
         verify(memory).removeMemoryListener(listener.getValue());
         verify(model, never()).memoryChanged(anyInt(), anyInt());
     }

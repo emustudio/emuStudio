@@ -2,22 +2,22 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.ui.components.DialogBase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.Dimension;
+import java.awt.*;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -210,11 +210,11 @@ public class ViewComputerDialog extends DialogBase {
         infoToolbar.add(btnCPU);
 
         JToggleButton btnMemory = gui.toolbarToggleButton(e -> {
-                    lblCategory.setText("Memory information");
-                    lblSelectDevice.setVisible(false);
-                    cmbDevice.setVisible(false);
-                    showOptionalPluginInfo(computer.getMemory(), computer.getComputerConfig().getMemory());
-                }, "/net/emustudio/application/gui/icons/memory.png", "Memory information");
+            lblCategory.setText("Memory information");
+            lblSelectDevice.setVisible(false);
+            cmbDevice.setVisible(false);
+            showOptionalPluginInfo(computer.getMemory(), computer.getComputerConfig().getMemory());
+        }, "/net/emustudio/application/gui/icons/memory.png", "Memory information");
         btnMemory.setEnabled(computer.getMemory().isPresent());
         btnMemory.setSelected(false);
 
@@ -222,16 +222,16 @@ public class ViewComputerDialog extends DialogBase {
         infoToolbar.add(btnMemory);
 
         JToggleButton btnDevice = gui.toolbarToggleButton(e -> {
-                    lblCategory.setText("Device information");
-                    lblSelectDevice.setVisible(true);
-                    cmbDevice.setVisible(true);
-                    if (cmbDevice.getItemCount() > 0) {
-                        cmbDevice.setSelectedIndex(0);
-                    } else {
-                        cmbDevice.setEnabled(false);
-                        showPluginInfo(null, null);
-                    }
-                }, "/net/emustudio/application/gui/icons/device.png", "Devices information");
+            lblCategory.setText("Device information");
+            lblSelectDevice.setVisible(true);
+            cmbDevice.setVisible(true);
+            if (cmbDevice.getItemCount() > 0) {
+                cmbDevice.setSelectedIndex(0);
+            } else {
+                cmbDevice.setEnabled(false);
+                showPluginInfo(null, null);
+            }
+        }, "/net/emustudio/application/gui/icons/device.png", "Devices information");
         btnDevice.setEnabled(!devices.isEmpty());
         btnDevice.setSelected(false);
 

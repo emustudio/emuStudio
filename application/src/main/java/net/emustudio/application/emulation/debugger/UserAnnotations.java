@@ -7,7 +7,9 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** User-metadata editor over CPU-visible addresses. */
+/**
+ * User-metadata editor over CPU-visible addresses.
+ */
 public final class UserAnnotations {
     public static final long OWNER = Long.MIN_VALUE;
     private static final AtomicLong IDS = new AtomicLong();
@@ -20,7 +22,17 @@ public final class UserAnnotations {
         this.engine = Objects.requireNonNull(engine);
     }
 
-    public int addressSpaceSize() { return addressSpaceSize; }
+    private static Entry withFreshIdentity(Entry entry) {
+        return new Entry(IDS.getAndAdd(2), entry.address, entry.end, entry.label, entry.kind);
+    }
+
+    private static List<Object> key(Entry entry) {
+        return List.of(entry.address, entry.end, entry.kind, entry.label);
+    }
+
+    public int addressSpaceSize() {
+        return addressSpaceSize;
+    }
 
     public Entry get(int address) {
         Entry result = null;
@@ -28,14 +40,18 @@ public final class UserAnnotations {
         return result;
     }
 
-    /** Adds an independent annotation even when another starts at the same address. */
+    /**
+     * Adds an independent annotation even when another starts at the same address.
+     */
     public Entry add(Entry entry) {
         Entry added = withFreshIdentity(entry);
         edit(List.of(added), false);
         return added;
     }
 
-    /** Updates an existing annotation by identity. */
+    /**
+     * Updates an existing annotation by identity.
+     */
     public void update(Entry entry) {
         if (entry.id < 0) throw new IllegalArgumentException("Unknown annotation");
         edit(List.of(entry), true);
@@ -46,7 +62,9 @@ public final class UserAnnotations {
         engine.remove(OWNER, entry.id);
     }
 
-    /** Optimistic edit of the user owner; a concurrent engine change retries it. */
+    /**
+     * Optimistic edit of the user owner; a concurrent engine change retries it.
+     */
     private void edit(List<Entry> changes, boolean update) {
         changes.forEach(this::validate);
         long revision;
@@ -76,7 +94,9 @@ public final class UserAnnotations {
         return result;
     }
 
-    /** Appends valid annotations with fresh identities, skipping duplicates. Returns the number of invalid entries. */
+    /**
+     * Appends valid annotations with fresh identities, skipping duplicates. Returns the number of invalid entries.
+     */
     public int merge(List<Entry> entries) {
         Set<List<Object>> known = new HashSet<>();
         for (Entry entry : entries()) known.add(key(entry));
@@ -103,21 +123,15 @@ public final class UserAnnotations {
             throw new IllegalArgumentException("Invalid annotation range");
     }
 
-    private static Entry withFreshIdentity(Entry entry) {
-        return new Entry(IDS.getAndAdd(2), entry.address, entry.end, entry.label, entry.kind);
-    }
-
-    private static List<Object> key(Entry entry) {
-        return List.of(entry.address, entry.end, entry.kind, entry.label);
-    }
-
     public static final class Entry {
         public final long id;
         public final int address, end;
         public final String label, kind;
+
         public Entry(int address, String label, String kind) {
             this(-1, address, address + 1, label, kind);
         }
+
         public Entry(long id, int address, int end, String label, String kind) {
             this.id = id;
             this.address = address;
@@ -126,6 +140,9 @@ public final class UserAnnotations {
             this.kind = Objects.requireNonNull(kind);
         }
 
-        @Override public String toString() { return String.format("%04X %s", address, label); }
+        @Override
+        public String toString() {
+            return String.format("%04X %s", address, label);
+        }
     }
 }

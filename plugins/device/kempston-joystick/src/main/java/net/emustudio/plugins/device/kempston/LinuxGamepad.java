@@ -13,7 +13,9 @@ import java.util.stream.Stream;
 
 import static net.emustudio.plugins.device.kempston.KempstonJoystick.Control.*;
 
-/** Reads Linux joydev events from the first available gamepad. */
+/**
+ * Reads Linux joydev events from the first available gamepad.
+ */
 final class LinuxGamepad implements AutoCloseable {
     private static final int EVENT_SIZE = 8;
     private static final int BUTTON_EVENT = 0x01;
@@ -34,6 +36,33 @@ final class LinuxGamepad implements AutoCloseable {
 
     static Path defaultDirectory() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("linux") ? Path.of("/dev/input") : null;
+    }
+
+    static int decodeEvent(int state, ByteBuffer event) {
+        int value = event.getShort(4);
+        int type = Byte.toUnsignedInt(event.get(6)) & ~INITIAL_EVENT;
+        int number = event.get(7);
+        if (type == BUTTON_EVENT && number == 0) {
+            return value == 0 ? state & ~FIRE.mask : state | FIRE.mask;
+        }
+        if (type == AXIS_EVENT && number == 0) {
+            return updateAxis(state, value, LEFT.mask, RIGHT.mask);
+        }
+        if (type == AXIS_EVENT && number == 1) {
+            return updateAxis(state, value, UP.mask, DOWN.mask);
+        }
+        return state;
+    }
+
+    private static int updateAxis(int state, int value, int negative, int positive) {
+        state &= ~(negative | positive);
+        if (value < -DEAD_ZONE) {
+            return state | negative;
+        }
+        if (value > DEAD_ZONE) {
+            return state | positive;
+        }
+        return state;
     }
 
     int state() {
@@ -83,32 +112,5 @@ final class LinuxGamepad implements AutoCloseable {
                 event.clear();
             }
         }
-    }
-
-    static int decodeEvent(int state, ByteBuffer event) {
-        int value = event.getShort(4);
-        int type = Byte.toUnsignedInt(event.get(6)) & ~INITIAL_EVENT;
-        int number = event.get(7);
-        if (type == BUTTON_EVENT && number == 0) {
-            return value == 0 ? state & ~FIRE.mask : state | FIRE.mask;
-        }
-        if (type == AXIS_EVENT && number == 0) {
-            return updateAxis(state, value, LEFT.mask, RIGHT.mask);
-        }
-        if (type == AXIS_EVENT && number == 1) {
-            return updateAxis(state, value, UP.mask, DOWN.mask);
-        }
-        return state;
-    }
-
-    private static int updateAxis(int state, int value, int negative, int positive) {
-        state &= ~(negative | positive);
-        if (value < -DEAD_ZONE) {
-            return state | negative;
-        }
-        if (value > DEAD_ZONE) {
-            return state | positive;
-        }
-        return state;
     }
 }

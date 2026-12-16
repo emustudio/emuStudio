@@ -5,14 +5,9 @@ package net.emustudio.plugins.compiler.as8080.parser;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprInfix;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
-import net.emustudio.plugins.compiler.as8080.ast.expr.ExprUnary;
-import net.emustudio.plugins.compiler.as8080.ast.expr.InfixOperator;
-import net.emustudio.plugins.compiler.as8080.ast.expr.UnaryOperator;
+import net.emustudio.plugins.compiler.as8080.ast.expr.*;
 import org.junit.Test;
 
-import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.as8080.Utils.parseProgram;
 

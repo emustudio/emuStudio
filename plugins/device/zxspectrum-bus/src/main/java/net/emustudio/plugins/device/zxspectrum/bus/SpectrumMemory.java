@@ -9,7 +9,9 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;
 import static net.emustudio.plugins.device.intel8255a.Ppi8255A.*;
 import static net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile.Paging.*;
 
-/** Decodes the CPU and ULA addresses against ROM pages and physical byte memory. */
+/**
+ * Decodes the CPU and ULA addresses against ROM pages and physical byte memory.
+ */
 final class SpectrumMemory {
     static final int BANK_SIZE = 0x4000;
     private static final int[][] ALL_RAM_MAPS = {
@@ -27,6 +29,18 @@ final class SpectrumMemory {
         this.ram = ram;
         this.rom = rom;
         gama = profile.paging == GAMA ? new Ppi8255A() : null;
+    }
+
+    private static boolean isGamaPort(int port) {
+        return (port & 0x9F) == 0x1F;
+    }
+
+    private static int gamaRegister(int port) {
+        return (port >>> 5) & 3;
+    }
+
+    private static int physicalAddress(int bank, int address) {
+        return bank * BANK_SIZE + (address & (BANK_SIZE - 1));
     }
 
     void reset() {
@@ -67,10 +81,13 @@ final class SpectrumMemory {
 
     private boolean is128KPagingPort(int port) {
         switch (profile.paging) {
-            case AMSTRAD: return (port & 0xC002) == 0x4000;
+            case AMSTRAD:
+                return (port & 0xC002) == 0x4000;
             case PENTAGON:
-            case SPECTRUM_128: return (port & 0x8002) == 0;
-            default: return false;
+            case SPECTRUM_128:
+                return (port & 0x8002) == 0;
+            default:
+                return false;
         }
     }
 
@@ -93,24 +110,20 @@ final class SpectrumMemory {
         }
     }
 
-    private static boolean isGamaPort(int port) {
-        return (port & 0x9F) == 0x1F;
-    }
-
-    private static int gamaRegister(int port) {
-        return (port >>> 5) & 3;
-    }
-
     boolean isBasicRomSelected() {
         return romPage(paging) == rom.length - 1;
     }
 
     boolean isContended(int address) {
         switch (profile.paging) {
-            case AMSTRAD: return ramBank(address, paging) >= 4;
-            case SPECTRUM_128: return address >= BANK_SIZE && (ramBank(address, paging) & 1) != 0;
-            case TIMEX: return !isTimexExtension(address, paging) && profile.isContendedMemoryAddress(address);
-            default: return profile.isContendedMemoryAddress(address);
+            case AMSTRAD:
+                return ramBank(address, paging) >= 4;
+            case SPECTRUM_128:
+                return address >= BANK_SIZE && (ramBank(address, paging) & 1) != 0;
+            case TIMEX:
+                return !isTimexExtension(address, paging) && profile.isContendedMemoryAddress(address);
+            default:
+                return profile.isContendedMemoryAddress(address);
         }
     }
 
@@ -156,19 +169,19 @@ final class SpectrumMemory {
         }
         if (profile.ramBanks == 8) {
             switch (window) {
-                case 1: return 5;
-                case 2: return 2;
-                case 3: return paging & 7;
-                default: return -1;
+                case 1:
+                    return 5;
+                case 2:
+                    return 2;
+                case 3:
+                    return paging & 7;
+                default:
+                    return -1;
             }
         }
         if (gama != null && window >= 2) {
             return window - 1 + 2 * (paging & 1);
         }
         return window >= 1 && window <= profile.ramBanks ? window - 1 : -1;
-    }
-
-    private static int physicalAddress(int bank, int address) {
-        return bank * BANK_SIZE + (address & (BANK_SIZE - 1));
     }
 }

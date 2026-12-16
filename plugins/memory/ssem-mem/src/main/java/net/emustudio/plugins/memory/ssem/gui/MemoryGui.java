@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.ssem.gui;
 
-import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.memory.ssem.gui.actions.LoadImageAction;
 import net.emustudio.plugins.memory.ssem.gui.table.MemoryTable;

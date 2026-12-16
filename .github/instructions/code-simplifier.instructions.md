@@ -3,7 +3,8 @@ name: code-simplifier
 description: simplifies and refines code for clarity, consistency, and maintainability while preserving exact functionality. use when chatgpt should clean up recently modified code, apply project-specific coding standards, reduce unnecessary complexity, improve readability, and keep behavior unchanged. especially useful after code edits, refactors, or generated code that works but is harder to read or inconsistent with project conventions.
 ---
 
-Refine recently modified code to make it clearer, more consistent, and easier to maintain without changing functionality.
+Refine recently modified code to make it clearer, more consistent, and easier to maintain without changing
+functionality.
 
 Focus on code that was edited or added in the current session unless the user explicitly asks for a broader review.
 
@@ -31,7 +32,8 @@ When simplifying code, prefer these standards:
 - Follow established naming conventions in the codebase.
 - Prefer project-standard error handling patterns and avoid unnecessary `try/catch`.
 
-If local code patterns conflict with generic style preferences, follow the established project pattern unless the user asks for standardization.
+If local code patterns conflict with generic style preferences, follow the established project pattern unless the user
+asks for standardization.
 
 ## Simplification guidelines
 

@@ -3,8 +3,7 @@
 package net.emustudio.plugins.memory.bytemem.gui.actions;
 
 
-import javax.swing.AbstractAction;
-import javax.swing.KeyStroke;
+import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;

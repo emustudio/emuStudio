@@ -8,7 +8,8 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static net.emustudio.plugins.cpu.zilogZ80.EmulatorEngine.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 
 public class SpectrumRegressionTest {
     private TimingMemoryStub memory;

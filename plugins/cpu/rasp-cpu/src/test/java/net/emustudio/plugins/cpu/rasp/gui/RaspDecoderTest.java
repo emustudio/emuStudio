@@ -2,8 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.rasp.gui;
 
-import net.emustudio.emulib.plugin.cpu.*;
-import net.emustudio.plugins.memory.rasp.api.*;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
+import net.emustudio.plugins.memory.rasp.api.RaspLabel;
+import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
 import org.junit.Test;
 
 import java.util.Optional;
@@ -11,9 +13,24 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static net.emustudio.programs.RaspOpcodes.*;
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 public class RaspDecoderTest {
+    private static RaspMemoryContext memory(int opcode, String mnemonic, RaspLabel label) {
+        return memory(opcode, mnemonic, label, 10);
+    }
+
+    private static RaspMemoryContext memory(int opcode, String mnemonic, RaspLabel label, int operand) {
+        RaspMemoryContext memory = createNiceMock(RaspMemoryContext.class);
+        expect(memory.read(0)).andReturn(opcode).anyTimes();
+        expect(memory.read(1)).andReturn(operand).anyTimes();
+        expect(memory.disassembleMnemo(opcode)).andReturn(Optional.of(mnemonic)).anyTimes();
+        expect(memory.getLabel(operand)).andReturn(Optional.ofNullable(label)).anyTimes();
+        replay(memory);
+        return memory;
+    }
+
     @Test
     public void invalidOpcodeIsNotAValidOneCellInstruction() {
         RaspMemoryContext memory = createNiceMock(RaspMemoryContext.class);
@@ -65,24 +82,10 @@ public class RaspDecoderTest {
         assertEquals(2, instruction.length());
     }
 
-    private static RaspMemoryContext memory(int opcode, String mnemonic, RaspLabel label) {
-        return memory(opcode, mnemonic, label, 10);
-    }
-
     @Test
     public void negativeJumpOperandIsCapturedWithoutPredictingExecution() throws Exception {
         RaspDecoder decoder = new RaspDecoder(memory(JMP, "JMP", null, -1));
 
         assertEquals("jmp -1", decoder.decode(0).mnemonic());
-    }
-
-    private static RaspMemoryContext memory(int opcode, String mnemonic, RaspLabel label, int operand) {
-        RaspMemoryContext memory = createNiceMock(RaspMemoryContext.class);
-        expect(memory.read(0)).andReturn(opcode).anyTimes();
-        expect(memory.read(1)).andReturn(operand).anyTimes();
-        expect(memory.disassembleMnemo(opcode)).andReturn(Optional.of(mnemonic)).anyTimes();
-        expect(memory.getLabel(operand)).andReturn(Optional.ofNullable(label)).anyTimes();
-        replay(memory);
-        return memory;
     }
 }

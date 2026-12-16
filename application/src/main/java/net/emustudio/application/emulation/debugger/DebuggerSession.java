@@ -21,15 +21,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.atomic.AtomicLong;
@@ -56,6 +48,18 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     private final AtomicLong memoryRevision = new AtomicLong();
     // Source addresses survive execution and its data writes, but not explicit machine edits.
     private final AtomicLong memoryImageRevision = new AtomicLong();
+    private final MemoryContext.MemoryListener memoryListener = new MemoryContext.MemoryListener() {
+        @Override
+        public void memoryContentChanged(int from, int to) {
+            memoryChanged();
+        }
+
+        @Override
+        public void memorySizeChanged() {
+            memoryImageRevision.incrementAndGet();
+            memoryChanged();
+        }
+    };
     private int addressSpaceSize;
     private boolean closed, running, ignoreBreakpoints, skipBeforeStep;
     private int machineWork;
@@ -70,18 +74,6 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     private AutoCloseable observation;
     private Debugging.Capture captureAttached;
     private boolean observationDirty;
-    private final MemoryContext.MemoryListener memoryListener = new MemoryContext.MemoryListener() {
-        @Override
-        public void memoryContentChanged(int from, int to) {
-            memoryChanged();
-        }
-
-        @Override
-        public void memorySizeChanged() {
-            memoryImageRevision.incrementAndGet();
-            memoryChanged();
-        }
-    };
 
     public DebuggerSession(CPU cpu, String cpuTitle, CPUContext cpuContext, MemoryContext<?> memory, Config settings,
                            MemoryAnnotations annotationEngine) {
@@ -107,7 +99,8 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         if (skipped > 0) LOGGER.warn("Skipped {} invalid debugger setting(s) in computer configuration.", skipped);
         try {
             if (memory != null) memory.addMemoryListener(memoryListener);
-            update(() -> {});
+            update(() -> {
+            });
         } catch (RuntimeException | Error failure) {
             if (memory != null) memory.removeMemoryListener(memoryListener);
             detachObservation();
@@ -115,13 +108,17 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    /** Inspection eligibility follows host notifications, even before the CPU context updates. */
+    /**
+     * Inspection eligibility follows host notifications, even before the CPU context updates.
+     */
     public synchronized void requirePaused() {
         if (closed) throw new IllegalStateException("Debugger session closed");
         if (running) throw new IllegalStateException("Pause CPU first");
     }
 
-    /** CPU-visible cells; querying the layout never reads memory. */
+    /**
+     * CPU-visible cells; querying the layout never reads memory.
+     */
     public synchronized int addressSpaceSize() {
         if (closed) throw new IllegalStateException("Debugger session closed");
         int size = cpu.getAddressSpaceSize();
@@ -151,7 +148,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
 
-    /** Host reports execution transitions and completed machine work. */
+    /**
+     * Host reports execution transitions and completed machine work.
+     */
     public synchronized void executionChanged(CPU.RunState previous, CPU.RunState current) {
         boolean starting = previous != CPU.RunState.STATE_RUNNING && current == CPU.RunState.STATE_RUNNING;
         running = current == CPU.RunState.STATE_RUNNING;
@@ -164,7 +163,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         if (!running && observationDirty) attachObservation();
     }
 
-    /** Runs a machine edit; source addresses captured before it become stale. */
+    /**
+     * Runs a machine edit; source addresses captured before it become stale.
+     */
     public <T> T editMachine(Callable<T> edit) throws Exception {
         synchronized (this) {
             beginMachineWork(false);
@@ -179,7 +180,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    /** Runs CPU work; a single step skips the breakpoint at the current PC. */
+    /**
+     * Runs CPU work; a single step skips the breakpoint at the current PC.
+     */
     public <T> T execute(Callable<T> cpuWork, boolean singleStep) throws Exception {
         beginMachineWork(singleStep);
         try {
@@ -189,7 +192,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    /** Installs source mappings after the loaded program becomes the active memory image. */
+    /**
+     * Installs source mappings after the loaded program becomes the active memory image.
+     */
     public void installCompiledProgram(Compiler compiler, CompiledProgram<?> program) {
         synchronized (this) {
             sourceMappings = null;
@@ -211,7 +216,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    /** True when the last loaded program has sources, but their mappings could not be captured. */
+    /**
+     * True when the last loaded program has sources, but their mappings could not be captured.
+     */
     public boolean isSourceSteppingUnavailable() {
         return sourceSteppingUnavailable;
     }
@@ -221,20 +228,26 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         return Optional.ofNullable(sourceMappings);
     }
 
-    /** Captured mappings take precedence over plugin source annotations. */
+    /**
+     * Captured mappings take precedence over plugin source annotations.
+     */
     public synchronized Optional<SourceCodePosition> sourceAt(int address) {
         if (sourceMappings == null) return annotatedSourceAt(address);
         return sourceMappings.sourceAt(address).map(location -> location.position);
     }
 
-    /** Source positions supplied by plugins before a compiled mapping has been captured. */
+    /**
+     * Source positions supplied by plugins before a compiled mapping has been captured.
+     */
     public synchronized Optional<SourceCodePosition> annotatedSourceAt(int address) {
         if (sourceMappings != null || pluginSourcesStale) return Optional.empty();
         return annotationEngine.at(address).stream().filter(entry -> entry.source != null)
                 .min(Comparator.comparingLong(entry -> entry.ownerId)).map(entry -> entry.source);
     }
 
-    /** Applies debugger settings immediately without pausing execution. */
+    /**
+     * Applies debugger settings immediately without pausing execution.
+     */
     public synchronized void update(Runnable change) {
         if (closed) throw new IllegalStateException("Debugger session closed");
         try {
@@ -301,7 +314,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         });
     }
 
-    /** Disables breakpoint checks for the rest of this session. */
+    /**
+     * Disables breakpoint checks for the rest of this session.
+     */
     public synchronized void ignoreBreakpoints() {
         ignoreBreakpoints = true;
     }
@@ -424,7 +439,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         loadedAnnotationOwners = mappings.stream().map(entry -> entry.ownerId).collect(Collectors.toSet());
     }
 
-    /** Rebinding waits for an instruction boundary while the CPU runs. */
+    /**
+     * Rebinding waits for an instruction boundary while the CPU runs.
+     */
     private void updateObservation() {
         if (running) observationDirty = true;
         else attachObservation();

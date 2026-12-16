@@ -5,12 +5,12 @@ package net.emustudio.plugins.device.spaceinvaders;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.Test;
 
-import java.awt.Color;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
 
 public class DisplayPanelTest {
     @Test

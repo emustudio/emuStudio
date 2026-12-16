@@ -15,15 +15,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class ComputerConfigTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
     private ComputerConfig config;
+
+    private static PluginConfig plugin(String id, PLUGIN_TYPE type, String file) {
+        return PluginConfig.create(id, type, id, file, SchemaPoint.of(0, 0), Config.inMemory());
+    }
 
     @Before
     public void setup() throws IOException {
@@ -87,10 +89,6 @@ public class ComputerConfigTest {
             assertFalse(saved.getConfig().contains("from_port"));
             assertFalse(saved.getConfig().contains("to_port"));
         }
-    }
-
-    private static PluginConfig plugin(String id, PLUGIN_TYPE type, String file) {
-        return PluginConfig.create(id, type, id, file, SchemaPoint.of(0, 0), Config.inMemory());
     }
 
     @Test

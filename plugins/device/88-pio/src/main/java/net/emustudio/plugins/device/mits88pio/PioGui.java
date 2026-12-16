@@ -2,12 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
-import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
-import java.awt.Font;
+import java.awt.*;
 import java.text.ParseException;
 import java.util.function.Supplier;
 
@@ -48,6 +48,10 @@ final class PioGui extends DialogBase {
         buildContent();
     }
 
+    private static String hex(int value) {
+        return String.format("0x%02X", value);
+    }
+
     @Override
     protected JComponent initializeComponents() {
         device.setEditable(false);
@@ -78,7 +82,9 @@ final class PioGui extends DialogBase {
 
         JPanel data = gui.section(board == null ? "Data latches" : "Data pins", "insets dialog", "[][grow]", "[][][][][grow]");
         data.add(gui.label("Eight-bit input and output values."), "span, growx, h 46!, wrap");
-        for (JLabel value : new JLabel[]{input, output, direction}) { value.setFont(FONT_VALUES); }
+        for (JLabel value : new JLabel[]{input, output, direction}) {
+            value.setFont(FONT_VALUES);
+        }
         data.add(gui.label("Input:"));
         data.add(input, "growx, h 33!, wrap");
         data.add(gui.label("Output:"));
@@ -109,7 +115,10 @@ final class PioGui extends DialogBase {
                     inputValue.requestFocusInWindow();
                 }
             });
-            ready.addActionListener(event -> { pio.setOutputReady(ready.isSelected()); refresh(); });
+            ready.addActionListener(event -> {
+                pio.setOutputReady(ready.isSelected());
+                refresh();
+            });
 
             JPanel manual = gui.section("Peripheral input", "insets dialog", "[][grow][]", "[][]");
             manual.add(gui.label("Input byte:"));
@@ -150,13 +159,20 @@ final class PioGui extends DialogBase {
         }
     }
 
-    private static String hex(int value) { return String.format("0x%02X", value); }
-
-    @Override public void setVisible(boolean visible) {
-        if (visible) { refresh(); timer.start(); }
-        else { timer.stop(); }
+    @Override
+    public void setVisible(boolean visible) {
+        if (visible) {
+            refresh();
+            timer.start();
+        } else {
+            timer.stop();
+        }
         super.setVisible(visible);
     }
 
-    @Override public void dispose() { timer.stop(); super.dispose(); }
+    @Override
+    public void dispose() {
+        timer.stop();
+        super.dispose();
+    }
 }

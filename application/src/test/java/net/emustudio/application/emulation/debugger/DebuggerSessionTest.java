@@ -7,34 +7,29 @@ import com.electronwill.nightconfig.core.io.IoUtils;
 import com.electronwill.nightconfig.core.io.WritingException;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
-
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
+import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.*;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
@@ -43,9 +38,50 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class DebuggerSessionTest {
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
+
+    private static CompiledProgram<?> byteProgramWithoutEntryPoint() {
+        return new CompiledProgram<>(new ByteCode(1, new byte[]{0x07}), OptionalInt.empty(), List.of(),
+                Map.of(), List.of());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue("Barrier timed out", latch.await(5, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    private static StepView addressInstruction(long sequence, int address) {
+        return new StepView("Step " + sequence, "nop", OptionalInt.of(address), List.of());
+    }
+
+    private static Config firstAnnotation(ComputerConfig config) {
+        return config.getConfig().<List<Config>>get("debugger.annotations").get(0);
+    }
+
+    private static void observed(DebuggerSession session, int address, int length, String mnemonic, OptionalInt next) {
+        session.afterStep(true, Optional.of(DecodedInstruction.of(address, length, mnemonic, "00")), next, Optional.empty());
+    }
+
+    private static StepView instruction(long sequence) {
+        return addressInstruction(sequence, 0);
+    }
+
+    private static boolean capture(DebuggerSession session, StepView view) {
+        return session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
+    }
+
+    private static List<StepView> views(DebuggerSession session) {
+        return recordedEvents(session).stream().map(event -> event.view).collect(java.util.stream.Collectors.toList());
+    }
+
     @Test
     public void compactBlocksRetainExistingHistoryAndAdvanceRevision() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             observed(session, 0, 1, "BEFORE", OptionalInt.of(1));
@@ -66,7 +102,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void batchingRequiresNoBreakpointsAndNoDetailedOrFileCapture() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertTrue(session.canBatchInstructions());
@@ -92,7 +128,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void alreadyAuthorizedBlockFinishesBeforePendingFullCaptureBegins() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -119,7 +155,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void ordinaryRunAlwaysObservesInstructionsThroughExitOrFailure() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
@@ -141,7 +177,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void manualAndTimedStepsRetainExactInstructionObservation() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             java.util.concurrent.atomic.AtomicInteger steps = new java.util.concurrent.atomic.AtomicInteger();
@@ -166,7 +202,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void breakpointEditsKeepOrdinaryRunTraced() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -184,7 +220,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void recordingChangesRetainInstructionTracingDuringRun() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -219,7 +255,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void fileRecordingCapturesUntilStoppedAndFinishesWhenSessionCloses() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         Path file = temporary.newFolder().toPath().resolve("run.emutrace");
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -243,11 +279,16 @@ public class DebuggerSessionTest {
 
     @Test
     public void recordingModeHandoffsNeverDropExecutedInstructionFlow() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         java.util.concurrent.atomic.AtomicInteger before = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicInteger after = new java.util.concurrent.atomic.AtomicInteger();
-        DebuggingSupport support = new DebuggingSupport(() -> {}, before::incrementAndGet,
-                () -> { after.incrementAndGet(); return addressInstruction(1, 1); }, active -> {});
+        DebuggingSupport support = new DebuggingSupport(() -> {
+        }, before::incrementAndGet,
+                () -> {
+                    after.incrementAndGet();
+                    return addressInstruction(1, 1);
+                }, active -> {
+        });
         doAnswer(call -> support.observe(call.getArgument(0), call.getArgument(1)))
                 .when(machine.debug).observe(any(), any(Debugging.Capture.class));
         try (DebuggerSession session = machine.session(null);
@@ -280,7 +321,7 @@ public class DebuggerSessionTest {
 
     @Test(timeout = 5000)
     public void failedManualStepDoesNotLeaveBreakpointSuppressionEnabled() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.setBreakpoint(0, true);
@@ -297,7 +338,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void breakpointAndAnnotationEditsPreserveObservedFlow() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             observed(session, 0, 1, "NOP", OptionalInt.of(1));
@@ -311,11 +352,9 @@ public class DebuggerSessionTest {
         }
     }
 
-    @Rule public TemporaryFolder temporary = new TemporaryFolder();
-
     @Test
     public void cpuWithoutExecutionHooksRejectsBreakpointChanges() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2, false);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2, false);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             IllegalStateException rejected = assertThrows(IllegalStateException.class,
@@ -329,7 +368,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void pauseAtBreakpointAddressDoesNotInventAnExecutionHit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         when(net.emustudio.application.TestCpu.context(machine.cpu).getInstructionLocation()).thenReturn(1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -344,7 +383,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void loadingWithoutAnEntryPointStartsAtZeroAndPreservesUserAnnotations() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         Compiler compiler = mock(Compiler.class);
         MemoryAnnotations.Entry userNote = new MemoryAnnotations.Entry(5, 0, 1, 2, "note", "user note", null);
@@ -352,7 +391,8 @@ public class DebuggerSessionTest {
              EmulationController machineExecution = machine.execution) {
             session.annotationEngine.put(userNote);
 
-            machineExecution.loadProgram(program, () -> {}, null).join();
+            machineExecution.loadProgram(program, () -> {
+            }, null).join();
 
             assertFalse(session.isSourceSteppingUnavailable());
             verify(machine.cpu).reset(0);
@@ -362,7 +402,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void loadingInvalidatesCapturedMemoryRevision() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         Compiler compiler = mock(Compiler.class);
         Runnable load = () -> machine.memoryChanged(1);
@@ -378,7 +418,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void failedMemoryLoadLeavesTheCpuUnresetAndAllowsRetry() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         CompiledProgram<?> program = byteProgramWithoutEntryPoint();
         IllegalStateException failure = new IllegalStateException("load failed");
         Compiler compiler = mock(Compiler.class);
@@ -398,14 +438,9 @@ public class DebuggerSessionTest {
         }
     }
 
-    private static CompiledProgram<?> byteProgramWithoutEntryPoint() {
-        return new CompiledProgram<>(new ByteCode(1, new byte[] {0x07}), OptionalInt.empty(), List.of(),
-                Map.of(), List.of());
-    }
-
     @Test
     public void uncapturedSourceMappingIsNotUsedAfterMemoryChanges() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             SourceCodePosition position = SourceCodePosition.of(1, 0, "program.asm");
@@ -421,7 +456,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void executionInvalidatesUncapturedSourceEvenWithoutMemoryNotifications() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             SourceCodePosition position = SourceCodePosition.of(1, 0, "program.asm");
@@ -438,7 +473,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void memorylessPortableCpuUsesIndexedAddressBreakpointsAndResumeSkipping() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[32]}, 32);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[32]}, 32);
         try (DebuggerSession session = machine.session(null, false);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertNull(session.memory);
@@ -462,7 +497,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void executionUsesApplicationBreakpointStore() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.setBreakpoint(1, true);
@@ -478,7 +513,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void executionAndMemoryChangesRetainObservedFlow() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             observed(session, 0, 1, "CAPTURED", OptionalInt.of(1));
@@ -497,7 +532,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void annotationsUseSharedMetadataIndexWithoutReadingMemory() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{1, 2}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{1, 2}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             UserAnnotations initial = session.annotations();
@@ -513,7 +548,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void observedFlowQueriesNeverCallTheLiveDecoder() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         Decoder decoder = mock(Decoder.class);
         when(machine.cpu.getDecoder()).thenReturn(decoder);
         try (DebuggerSession session = machine.session(null);
@@ -528,7 +563,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void incidentEdgesRetainMemoryHistoryWithoutDecoding() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[4]}, 4);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[4]}, 4);
         Decoder decoder = mock(Decoder.class);
         when(machine.cpu.getDecoder()).thenReturn(decoder);
         try (DebuggerSession session = machine.session(null);
@@ -549,7 +584,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void defaultObserverRetainsBothBranchOutcomesUntilCpuReset() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[256]}, 256);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[256]}, 256);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertEquals(net.emustudio.emulib.plugin.debugger.Debugging.Capture.INSTRUCTION, machine.captureMode.get());
@@ -575,10 +610,9 @@ public class DebuggerSessionTest {
         }
     }
 
-
     @Test
     public void failedOrUncapturedStepsDoNotInventExecutedInstructions() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.afterStep(false, Optional.of(DecodedInstruction.of(0, 1, "FAILED", "00")),
@@ -592,14 +626,9 @@ public class DebuggerSessionTest {
         }
     }
 
-    private static void await(CountDownLatch latch) {
-        try { assertTrue("Barrier timed out", latch.await(5, TimeUnit.SECONDS)); }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
-    }
-
     @Test
     public void runningSessionRejectsPausedOperationsAndResumesAfterStop() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{1, 2}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{1, 2}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -614,7 +643,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void failedMachineEditReleasesMachineWork() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         DebuggerSession session = machine.session(null);
         try (net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertThrows(IllegalArgumentException.class, () -> session.editMachine(() -> {
@@ -627,7 +656,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void ownerStopsExecutionBeforeClosingDebuggerResources() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         DebuggerSession session = machine.session(null);
         net.emustudio.application.emulation.EmulationController machineExecution = machine.execution;
         session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
@@ -647,7 +676,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void boundedHistoryKeepsNewestInstructionsAndDisablingStopsCapture() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         StepView first = instruction(1);
         StepView second = instruction(2);
         StepView third = instruction(3);
@@ -670,7 +699,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void historyRequiresDebuggerCapabilityAndValidLimit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1, false);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1, false);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertThrows(IllegalStateException.class, () -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 1, null)));
@@ -683,7 +712,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void newRecordingClearsPreviousCaptureAfterLimitValidation() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
@@ -706,7 +735,7 @@ public class DebuggerSessionTest {
     @Test
     public void pausingRecordingPreservesRetentionAndResumesWithoutCapturingPausedSteps() throws Exception {
         for (InstructionRecording.Mode mode : InstructionRecording.Mode.values()) {
-            DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+            DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
             try (DebuggerSession session = machine.session(null);
                  net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
                 StepView first = addressInstruction(1, 3), second = addressInstruction(2, 5);
@@ -742,7 +771,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void firstInstructionsRemainWhenLaterExecutionExceedsLimit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         StepView first = instruction(1), second = instruction(2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -763,7 +792,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void addressRangeRetainsAllMatchesIncludingBothBounds() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         StepView from = addressInstruction(2, 3), through = addressInstruction(3, 5),
                 latest = addressInstruction(4, 4);
         try (DebuggerSession session = machine.session(null);
@@ -787,7 +816,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void invalidAddressRangePreservesPreviousCaptureAndActiveMode() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
         StepView first = addressInstruction(1, 0);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -805,13 +834,9 @@ public class DebuggerSessionTest {
         }
     }
 
-    private static StepView addressInstruction(long sequence, int address) {
-        return new StepView("Step " + sequence, "nop", OptionalInt.of(address), List.of());
-    }
-
     @Test
     public void portableBreakpointAddressesAreUniqueWhileInstructionObservationRemainsAttached() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.setBreakpoint(1, true);
@@ -830,7 +855,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void instructionHookCreatesInspectionHitAndResumeClearsIt() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         when(net.emustudio.application.TestCpu.context(machine.cpu).getInstructionLocation()).thenReturn(1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -852,17 +877,18 @@ public class DebuggerSessionTest {
     @Test
     public void settingsRoundTripWatchesAndBreakpoints() throws Exception {
         Path settings = temporary.getRoot().toPath().resolve("computer.toml");
-        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{0, 0, 0}}, 3);
+        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][]{{0, 0, 0}}, 3);
         try (ComputerConfig config = ComputerConfig.create("Test computer", settings);
              DebuggerSession session = original.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = original.execution) {
             session.editWatches(expressions -> expressions.add("A + 1"));
             session.editWatches(expressions -> expressions.add("mem[0x0001]"));
             session.setBreakpoint(2, true);
-            session.update(() -> { });
+            session.update(() -> {
+            });
         }
 
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{0, 0, 0}}, 3);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{0, 0, 0}}, 3);
         try (ComputerConfig config = ComputerConfig.load(settings);
              DebuggerSession session = reopened.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = reopened.execution) {
@@ -871,7 +897,8 @@ public class DebuggerSessionTest {
             assertEquals(List.of(2), config.getConfig().get("debugger.breakpoints"));
             assertEquals(List.of("A + 1", "mem[0x0001]"), session.config.getWatches());
             assertTrue(session.isBreakpointSet(2));
-            session.update(() -> { });
+            session.update(() -> {
+            });
             assertTrue(session.isBreakpointSet(2));
         }
     }
@@ -879,7 +906,7 @@ public class DebuggerSessionTest {
     @Test
     public void removedBreakpointIsAbsentAfterSettingsRoundTrip() throws Exception {
         Config settings = Config.inMemory();
-        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = original.session(settings);
              net.emustudio.application.emulation.EmulationController machineExecution = original.execution) {
             session.setBreakpoint(1, true);
@@ -887,7 +914,7 @@ public class DebuggerSessionTest {
             session.setBreakpoint(1, false);
             assertEquals(List.of(), settings.get("debugger.breakpoints"));
         }
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = reopened.session(settings);
              net.emustudio.application.emulation.EmulationController machineExecution = reopened.execution) {
             assertFalse(session.isBreakpointSet(1));
@@ -900,7 +927,7 @@ public class DebuggerSessionTest {
     @Test
     public void editsWriteWatchesBreakpointsAndAnnotationsToTheComputerToml() throws Exception {
         Path settings = temporary.getRoot().toPath().resolve("computer.toml");
-        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2, 3}}, 3);
+        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][]{{1, 2, 3}}, 3);
         try (ComputerConfig config = ComputerConfig.create("Test computer", settings);
              DebuggerSession session = original.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = original.execution) {
@@ -916,7 +943,7 @@ public class DebuggerSessionTest {
             }
         }
 
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{9, 8, 7}}, 3);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{9, 8, 7}}, 3);
         try (ComputerConfig config = ComputerConfig.load(settings);
              DebuggerSession session = reopened.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = reopened.execution) {
@@ -944,7 +971,7 @@ public class DebuggerSessionTest {
             assertEquals(List.of(), config.getConfig().get("debugger.annotations"));
         }
 
-        DebuggerTestMachine afterClear = new DebuggerTestMachine(new byte[][] {{6, 5, 4}}, 3);
+        DebuggerTestMachine afterClear = new DebuggerTestMachine(new byte[][]{{6, 5, 4}}, 3);
         try (ComputerConfig config = ComputerConfig.load(settings);
              DebuggerSession session = afterClear.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = afterClear.execution) {
@@ -959,7 +986,7 @@ public class DebuggerSessionTest {
     @Test
     public void movedComputerSettingsRestoreWatchesAndAnnotations() throws Exception {
         Path original = temporary.getRoot().toPath().resolve("computer.toml");
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (ComputerConfig config = ComputerConfig.create("Test computer", original);
              DebuggerSession session = machine.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -968,7 +995,7 @@ public class DebuggerSessionTest {
         }
         Path moved = temporary.newFolder("relocated").toPath().resolve("renamed.toml");
         Files.move(original, moved);
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{9, 8}}, 2);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{9, 8}}, 2);
 
         try (ComputerConfig config = ComputerConfig.load(moved);
              DebuggerSession session = reopened.session(config.getConfig());
@@ -987,7 +1014,7 @@ public class DebuggerSessionTest {
         MemoryAnnotations engine = new MemoryAnnotations();
         MemoryAnnotations.Entry compiler = new MemoryAnnotations.Entry(17, 1, 0, 1, "source", "compiler", null);
         engine.put(compiler);
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
 
         try (ComputerConfig config = ComputerConfig.load(settings);
              DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, config.getConfig(), engine);
@@ -1001,7 +1028,7 @@ public class DebuggerSessionTest {
     @Test
     public void failedAnnotationWritePreservesPreviousComputerTomlAndCanBeRetried() throws Exception {
         Path settings = temporary.getRoot().toPath().resolve("computer.toml");
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0, 0}}, 2);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (ComputerConfig config = ComputerConfig.create("Test computer", settings);
              DebuggerSession session = machine.session(config.getConfig());
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
@@ -1029,7 +1056,7 @@ public class DebuggerSessionTest {
 
     @Test
     public void sessionWithoutComputerConfigurationKeepsEditableMetadataInMemory() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
+        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("unknown + 1")));
@@ -1047,18 +1074,18 @@ public class DebuggerSessionTest {
     @Test
     public void annotationsAreRestoredRegardlessOfProgramOrLayout() throws Exception {
         Config settings = Config.inMemory();
-        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2}}, 2);
+        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][]{{1, 2}}, 2);
         try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> annotations.add(new UserAnnotations.Entry(1, "buffer", "DATA")));
         }
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{9, 8}}, 2);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{9, 8}}, 2);
         try (DebuggerSession session = new DebuggerSession(reopened.cpu, "Test CPU", net.emustudio.application.TestCpu.context(reopened.cpu), reopened.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
             verify(reopened.memory, never()).read(anyInt());
         }
-        DebuggerTestMachine otherLayout = new DebuggerTestMachine(new byte[][] {{9, 8, 7}}, 3);
+        DebuggerTestMachine otherLayout = new DebuggerTestMachine(new byte[][]{{9, 8, 7}}, 3);
         try (DebuggerSession session = new DebuggerSession(otherLayout.cpu, "Test CPU", net.emustudio.application.TestCpu.context(otherLayout.cpu), otherLayout.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             assertEquals("buffer", session.annotations().get(1).label);
@@ -1068,7 +1095,7 @@ public class DebuggerSessionTest {
     @Test
     public void metadataLoadRetriesConcurrentChangesAndPreservesLiveUserEdits() throws Exception {
         Config settings = Config.inMemory();
-        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][] {{1, 2, 3}}, 3);
+        DebuggerTestMachine original = new DebuggerTestMachine(new byte[][]{{1, 2, 3}}, 3);
         try (DebuggerSession session = new DebuggerSession(original.cpu, "Test CPU", net.emustudio.application.TestCpu.context(original.cpu), original.memory, settings, new MemoryAnnotations());
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
             session.editAnnotations(annotations -> {
@@ -1076,7 +1103,7 @@ public class DebuggerSessionTest {
                 annotations.add(new UserAnnotations.Entry(1, "disk retained", "DATA"));
             });
         }
-        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][] {{1, 2, 3}}, 3);
+        DebuggerTestMachine reopened = new DebuggerTestMachine(new byte[][]{{1, 2, 3}}, 3);
         net.emustudio.emulib.application.annotations.MemoryAnnotations engine = spy(
                 new net.emustudio.emulib.application.annotations.MemoryAnnotations());
         AtomicBoolean firstRevision = new AtomicBoolean(true);
@@ -1099,25 +1126,5 @@ public class DebuggerSessionTest {
                     .map(entry -> entry.label).collect(java.util.stream.Collectors.toSet()));
             assertNotNull(engine.get(17, 1));
         }
-    }
-
-    private static Config firstAnnotation(ComputerConfig config) {
-        return config.getConfig().<List<Config>>get("debugger.annotations").get(0);
-    }
-
-    private static void observed(DebuggerSession session, int address, int length, String mnemonic, OptionalInt next) {
-        session.afterStep(true, Optional.of(DecodedInstruction.of(address, length, mnemonic, "00")), next, Optional.empty());
-    }
-
-    private static StepView instruction(long sequence) {
-        return addressInstruction(sequence, 0);
-    }
-
-    private static boolean capture(DebuggerSession session, StepView view) {
-        return session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
-    }
-
-    private static List<StepView> views(DebuggerSession session) {
-        return recordedEvents(session).stream().map(event -> event.view).collect(java.util.stream.Collectors.toList());
     }
 }

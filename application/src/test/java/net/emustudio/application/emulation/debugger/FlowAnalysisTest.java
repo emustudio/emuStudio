@@ -6,13 +6,28 @@ import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import org.junit.Test;
 
-import java.util.*;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
 
 public class FlowAnalysisTest {
     private final FlowAnalysis observations = new FlowAnalysis();
+
+    private static List<Integer> addresses(FlowAnalysis observations) {
+        return observations.instructionsBefore(Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    private static Set<String> edges(FlowAnalysis observations) {
+        Set<String> result = new TreeSet<>();
+        for (int address : addresses(observations)) {
+            for (FlowAnalysis.Edge edge : observations.edgesAt(address)) result.add(edge.from + ":" + edge.to);
+        }
+        return result;
+    }
 
     @Test
     public void repeatedSingleStepsKeepEveryExecutionAndNewBranchDestination() {
@@ -247,15 +262,5 @@ public class FlowAnalysisTest {
 
     private void observed(int address, int length, String mnemonic, String encoding, int next) {
         observations.executed(DecodedInstruction.of(address, length, mnemonic, encoding), OptionalInt.of(next));
-    }
-    private static List<Integer> addresses(FlowAnalysis observations) {
-        return observations.instructionsBefore(Integer.MAX_VALUE, Integer.MAX_VALUE);
-    }
-    private static Set<String> edges(FlowAnalysis observations) {
-        Set<String> result = new TreeSet<>();
-        for (int address : addresses(observations)) {
-            for (FlowAnalysis.Edge edge : observations.edgesAt(address)) result.add(edge.from + ":" + edge.to);
-        }
-        return result;
     }
 }

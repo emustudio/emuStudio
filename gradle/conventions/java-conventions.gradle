@@ -3,33 +3,33 @@
 import org.apache.tools.ant.filters.ReplaceTokens
 
 java {
-  toolchain {
-    languageVersion = JavaLanguageVersion.of(11)
-  }
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(11)
+    }
 }
 
 jar {
-  archiveVersion = ''
-  manifest {
-    attributes manifestAttributes(project.findProperty('moduleMainClass') ?: '')
-  }
+    archiveVersion = ''
+    manifest {
+        attributes manifestAttributes(project.findProperty('moduleMainClass') ?: '')
+    }
 }
 
 processResources {
-  def descriptorTokens = [
-          "project.version": project.version.toString(),
-          "today.year"     : new Date().format("yyyy")
-  ]
-  inputs.properties(descriptorTokens)
-  filesMatching("META-INF/emustudio/plugin.toml") {
-    filter ReplaceTokens, tokens: descriptorTokens
-  }
+    def descriptorTokens = [
+            "project.version": project.version.toString(),
+            "today.year"     : new Date().format("yyyy")
+    ]
+    inputs.properties(descriptorTokens)
+    filesMatching("META-INF/emustudio/plugin.toml") {
+        filter ReplaceTokens, tokens: descriptorTokens
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
-  options.encoding = 'UTF-8'
+    options.encoding = 'UTF-8'
 }
 
 tasks.withType(Javadoc).configureEach {
-  options.encoding = 'UTF-8'
+    options.encoding = 'UTF-8'
 }

@@ -5,7 +5,6 @@ package net.emustudio.plugins.cpu.ram;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
-import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamValue;
 import org.junit.Test;
 

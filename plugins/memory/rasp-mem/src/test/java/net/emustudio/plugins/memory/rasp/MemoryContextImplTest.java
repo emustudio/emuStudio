@@ -4,28 +4,39 @@ package net.emustudio.plugins.memory.rasp;
 
 import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.programs.RaspProgram;
-import org.junit.*;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.InvalidClassException;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.easymock.EasyMock.createNiceMock;
-import static org.easymock.EasyMock.replay;
 import static org.junit.Assert.*;
 
 public class MemoryContextImplTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
     private MemoryContextImpl context;
+
+    private static RaspLabel label(int address, String name) {
+        return new RaspLabel() {
+            @Override
+            public int getAddress() {
+                return address;
+            }
+
+            @Override
+            public String getLabel() {
+                return name;
+            }
+        };
+    }
 
     @Before
     public void setUp() {
@@ -184,19 +195,5 @@ public class MemoryContextImplTest {
         assertEquals(Optional.of("HALT"), context.disassembleMnemo(18));
         assertEquals(Optional.empty(), context.disassembleMnemo(0));
         assertEquals(Optional.empty(), context.disassembleMnemo(100));
-    }
-
-    private static RaspLabel label(int address, String name) {
-        return new RaspLabel() {
-            @Override
-            public int getAddress() {
-                return address;
-            }
-
-            @Override
-            public String getLabel() {
-                return name;
-            }
-        };
     }
 }

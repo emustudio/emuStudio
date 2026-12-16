@@ -13,13 +13,6 @@ import static org.junit.Assert.assertFalse;
 
 public class AutomationBoundaryTest {
 
-    @Test
-    public void automationApiDoesNotExposeGuiPackageTypes() {
-        assertFalse(usesGuiType(Automation.class.getDeclaredFields()));
-        assertFalse(usesGuiType(Automation.class.getDeclaredConstructors()));
-        assertFalse(usesGuiType(Automation.class.getDeclaredMethods()));
-    }
-
     private static boolean usesGuiType(Field[] fields) {
         return Arrays.stream(fields)
                 .map(Field::getType)
@@ -41,5 +34,12 @@ public class AutomationBoundaryTest {
     private static boolean isGuiType(Class<?> type) {
         Package typePackage = type.getPackage();
         return typePackage != null && typePackage.getName().startsWith("net.emustudio.application.gui");
+    }
+
+    @Test
+    public void automationApiDoesNotExposeGuiPackageTypes() {
+        assertFalse(usesGuiType(Automation.class.getDeclaredFields()));
+        assertFalse(usesGuiType(Automation.class.getDeclaredConstructors()));
+        assertFalse(usesGuiType(Automation.class.getDeclaredMethods()));
     }
 }

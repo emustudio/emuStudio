@@ -11,14 +11,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toList;
@@ -51,19 +44,6 @@ public class ComputerConfig implements Closeable {
         }
     }
 
-    public void save() {
-        if (persistent) config.save();
-    }
-
-    public void recordOverriddenSetting(PluginConfig plugin, String key) {
-        if (persistent) throw new IllegalStateException("CLI settings require a temporary computer configuration");
-        overriddenSettings.computeIfAbsent(plugin.getPluginId(), id -> new HashSet<>()).add(key);
-    }
-
-    public Set<String> getOverriddenSettings(PluginConfig plugin) {
-        return overriddenSettings.getOrDefault(plugin.getPluginId(), Set.of());
-    }
-
     public static ComputerConfig load(Path configurationFile) {
         FileConfig config = autosavingConfig(configurationFile);
         config.load();
@@ -84,6 +64,45 @@ public class ComputerConfig implements Closeable {
 
     private static FileConfig autosavingConfig(Path path) {
         return FileConfig.builder(path).sync().autosave().writingMode(WritingMode.REPLACE_ATOMIC).build();
+    }
+
+    private static void setPlugin(Config root, PLUGIN_TYPE type, PluginConfig plugin) {
+        if (plugin == null) {
+            root.remove(type.name());
+        } else {
+            root.set(type.name(), copySubConfig(root, plugin.getConfig()));
+        }
+    }
+
+    private static void setDevices(Config root, List<PluginConfig> devices) {
+        setConfigList(root, PLUGIN_TYPE.DEVICE.name(), devices.stream().map(PluginConfig::getConfig));
+    }
+
+    private static void setConnections(Config root, List<PluginConnection> connections) {
+        setConfigList(root, "connections", connections.stream().map(PluginConnection::getConfig));
+    }
+
+    private static void setConfigList(Config root, String key, Stream<Config> configs) {
+        root.set(key, configs.map(config -> copySubConfig(root, config)).collect(toList()));
+    }
+
+    private static Config copySubConfig(Config root, Config config) {
+        Config sub = root.createSubConfig();
+        sub.addAll(config);
+        return sub;
+    }
+
+    public void save() {
+        if (persistent) config.save();
+    }
+
+    public void recordOverriddenSetting(PluginConfig plugin, String key) {
+        if (persistent) throw new IllegalStateException("CLI settings require a temporary computer configuration");
+        overriddenSettings.computeIfAbsent(plugin.getPluginId(), id -> new HashSet<>()).add(key);
+    }
+
+    public Set<String> getOverriddenSettings(PluginConfig plugin) {
+        return overriddenSettings.getOrDefault(plugin.getPluginId(), Set.of());
     }
 
     public FileConfig getConfig() {
@@ -139,14 +158,6 @@ public class ComputerConfig implements Closeable {
         setPlugin(config, PLUGIN_TYPE.MEMORY, memory);
     }
 
-    private static void setPlugin(Config root, PLUGIN_TYPE type, PluginConfig plugin) {
-        if (plugin == null) {
-            root.remove(type.name());
-        } else {
-            root.set(type.name(), copySubConfig(root, plugin.getConfig()));
-        }
-    }
-
     public List<PluginConfig> getDevices() {
         Optional<List<Config>> devicesConfig = config.getOptional(PLUGIN_TYPE.DEVICE.name());
         return devicesConfig
@@ -156,10 +167,6 @@ public class ComputerConfig implements Closeable {
 
     public void setDevices(List<PluginConfig> devices) {
         setDevices(config, devices);
-    }
-
-    private static void setDevices(Config root, List<PluginConfig> devices) {
-        setConfigList(root, PLUGIN_TYPE.DEVICE.name(), devices.stream().map(PluginConfig::getConfig));
     }
 
     public List<PluginConnection> getConnections() {
@@ -174,21 +181,9 @@ public class ComputerConfig implements Closeable {
         setConnections(config, connections);
     }
 
-    private static void setConnections(Config root, List<PluginConnection> connections) {
-        setConfigList(root, "connections", connections.stream().map(PluginConnection::getConfig));
-    }
-
-    private static void setConfigList(Config root, String key, Stream<Config> configs) {
-        root.set(key, configs.map(config -> copySubConfig(root, config)).collect(toList()));
-    }
-
-    private static Config copySubConfig(Config root, Config config) {
-        Config sub = root.createSubConfig();
-        sub.addAll(config);
-        return sub;
-    }
-
-    /** Applies all staged schema fields in a single autosave. */
+    /**
+     * Applies all staged schema fields in a single autosave.
+     */
     public void setSchema(PluginConfig compiler, PluginConfig cpu, PluginConfig memory,
                           List<PluginConfig> devices, List<PluginConnection> connections) {
         try {

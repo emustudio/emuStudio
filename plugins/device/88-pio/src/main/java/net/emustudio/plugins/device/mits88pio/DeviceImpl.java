@@ -2,18 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88pio;
 
-import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.plugin.Context;
-import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.Context;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 
 @SuppressWarnings("unused")
 public final class DeviceImpl extends AbstractPlugin implements Device {
@@ -23,8 +23,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     private final int portCount;
     private final int basePort;
     private final int interruptVector;
-    private int attachedPorts;
     private final boolean guiSupported;
+    private int attachedPorts;
     private Context8080 cpu;
     private DeviceContext<Byte, Byte> attachedDevice;
     private PioGui gui;
@@ -48,8 +48,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         ports = originalPio ? pio : fourPio;
         portCount = originalPio ? 2 : fourPio.getPortCount();
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        if (originalPio) { applicationApi.getContextPool().register(pluginID, pio.peripheral(), DeviceContext.class); }
-        else { applicationApi.getContextPool().register(pluginID, fourPio, PioContext.class); }
+        if (originalPio) {
+            applicationApi.getContextPool().register(pluginID, pio.peripheral(), DeviceContext.class);
+        } else {
+            applicationApi.getContextPool().register(pluginID, fourPio, PioContext.class);
+        }
     }
 
     @Override
@@ -67,8 +70,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                 cpu.signalInterrupt(new byte[]{(byte) (0xC7 | (interruptVector << 3))});
             }
         };
-        if (pio != null) { pio.setInterruptHandler(interrupt); }
-        else { fourPio.setInterruptHandler(interrupt); }
+        if (pio != null) {
+            pio.setInterruptHandler(interrupt);
+        } else {
+            fourPio.setInterruptHandler(interrupt);
+        }
         for (int port = basePort; port < basePort + portCount; port++) {
             if (!cpu.attachDevice(port, ports)) {
                 detachPorts();
@@ -81,8 +87,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void reset() {
-        if (pio != null) { pio.reset(); }
-        else { fourPio.reset(); }
+        if (pio != null) {
+            pio.reset();
+        } else {
+            fourPio.reset();
+        }
     }
 
     @Override

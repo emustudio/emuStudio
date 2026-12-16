@@ -2,9 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ay38910;
 
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.io.audio.AudioSink;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -20,67 +20,52 @@ import java.util.function.IntSupplier;
  * {@link CPUContext.PassedCyclesListener}, then resampled into host PCM audio at a fixed rate.
  */
 public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.PassedCyclesListener, AutoCloseable {
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public boolean canRead(int port) { return portWiring.readsRegister(port); }
-    @Override public boolean canWrite(int port) { return portWiring.canWrite(port); }
-
     public static final int DEFAULT_SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
     public static final int BYTES_PER_SAMPLE = 2;
     public static final int FRAME_SIZE = CHANNELS * BYTES_PER_SAMPLE;
     public static final int AUDIO_DEFAULT_BATCH_FRAMES = 512;
-
     private static final int REGISTERS_COUNT = 16;
     private static final int DEFAULT_VOLUME = 100;
     private static final int MAX_SAMPLE_AMPLITUDE = (int) (Short.MAX_VALUE * 0.18);
     private static final int WAVEFORM_SAMPLES = 2048;
-
     private static final int[] REGISTER_MASKS = {
             0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0xFF,
             0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF
     };
-
     private static final double[] AMPLITUDE_LEVELS = {
             0.000000, 0.004654, 0.007721, 0.010956,
             0.016998, 0.025150, 0.037519, 0.055364,
             0.080867, 0.117825, 0.170744, 0.246387,
             0.354376, 0.516394, 0.732772, 1.000000
     };
-
     private final AudioSink primarySink;
     private final AyPortWiring portWiring;
     private final int ioPortAInput;
     private final int sampleRate;
     private final ByteBuffer sampleBuffer;
     private final short[] waveformBuffer = new short[WAVEFORM_SAMPLES];
-
     private final int[] registers = new int[REGISTERS_COUNT];
     private final long[] toneCounters = new long[3];
     private final boolean[] toneOutputs = new boolean[]{true, true, true};
-
+    private final IntSupplier cpuFrequencyKHzSupplier;
     private long noiseCounter;
     private int noiseLfsr = 0x1FFFF;
     private boolean noiseOutput = true;
-
     private long envelopeCounter;
     private int envelopeVolume;
     private int envelopeStep;
     private int envelopeDirection;
     private boolean envelopeHolding;
-
     private long samplePhase;
     private int selectedRegister;
     private int volumePercent = DEFAULT_VOLUME;
     private int waveformWriteIndex;
     private boolean waveformBufferFilled;
-    private final IntSupplier cpuFrequencyKHzSupplier;
     private int currentCpuClockHz;
-
     public Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring) {
         this(sink, sampleRate, cpuFrequencyKHzSupplier, portWiring, -1);
     }
-
     Ay38910Chip(AudioSink sink, int sampleRate, IntSupplier cpuFrequencyKHzSupplier, AyPortWiring portWiring,
                 int ioPortAInput) {
         this.cpuFrequencyKHzSupplier = Objects.requireNonNull(cpuFrequencyKHzSupplier);
@@ -94,6 +79,26 @@ public class Ay38910Chip implements DeviceContext<Integer, Integer>, CPUContext.
         this.sampleRate = sampleRate;
         this.sampleBuffer = ByteBuffer.allocate(AUDIO_DEFAULT_BATCH_FRAMES * FRAME_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         reset();
+    }
+
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
+
+    @Override
+    public boolean canRead(int port) {
+        return portWiring.readsRegister(port);
+    }
+
+    @Override
+    public boolean canWrite(int port) {
+        return portWiring.canWrite(port);
     }
 
     private int readCpuClockHz() {

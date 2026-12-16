@@ -2,8 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ram.gui;
 
-import net.emustudio.emulib.plugin.cpu.*;
-import net.emustudio.plugins.memory.ram.api.*;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
+import net.emustudio.plugins.memory.ram.api.RamInstruction;
+import net.emustudio.plugins.memory.ram.api.RamLabel;
+import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.plugins.memory.ram.api.RamValue;
 import org.junit.Test;
 
 import java.util.concurrent.atomic.AtomicReference;
@@ -12,6 +16,23 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class RamDecoderTest {
+    private static RamInstruction instruction(RamInstruction.Opcode opcode, RamValue value, RamLabel label) {
+        RamInstruction instruction = createNiceMock(RamInstruction.class);
+        expect(instruction.getOpcode()).andReturn(opcode).anyTimes();
+        expect(instruction.getDirection()).andReturn(RamInstruction.Direction.DIRECT).anyTimes();
+        expect(instruction.getOperand()).andReturn(value).anyTimes();
+        expect(instruction.getLabel()).andReturn(label).anyTimes();
+        replay(instruction);
+        return instruction;
+    }
+
+    private static RamMemoryContext memory(RamInstruction instruction) {
+        RamMemoryContext memory = createNiceMock(RamMemoryContext.class);
+        expect(memory.read(anyInt())).andReturn(instruction).anyTimes();
+        replay(memory);
+        return memory;
+    }
+
     @Test
     public void missingInstructionIsInvalid() {
         RamMemoryContext memory = createNiceMock(RamMemoryContext.class);
@@ -70,23 +91,6 @@ public class RamDecoderTest {
         RamDecoder decoder = new RamDecoder(memory(instruction(RamInstruction.Opcode.JMP, null, label)));
 
         assertEquals("JMP DIRECT @-1", decoder.decode(0).encoding());
-    }
-
-    private static RamInstruction instruction(RamInstruction.Opcode opcode, RamValue value, RamLabel label) {
-        RamInstruction instruction = createNiceMock(RamInstruction.class);
-        expect(instruction.getOpcode()).andReturn(opcode).anyTimes();
-        expect(instruction.getDirection()).andReturn(RamInstruction.Direction.DIRECT).anyTimes();
-        expect(instruction.getOperand()).andReturn(value).anyTimes();
-        expect(instruction.getLabel()).andReturn(label).anyTimes();
-        replay(instruction);
-        return instruction;
-    }
-
-    private static RamMemoryContext memory(RamInstruction instruction) {
-        RamMemoryContext memory = createNiceMock(RamMemoryContext.class);
-        expect(memory.read(anyInt())).andReturn(instruction).anyTimes();
-        replay(memory);
-        return memory;
     }
 }
 

@@ -11,11 +11,11 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
-import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -154,7 +154,9 @@ public final class EmulationController implements Closeable, MachineControl {
         return Optional.ofNullable(debugger);
     }
 
-    /** The memory the CPU sees, or the configured memory when the CPU has no memory connection. */
+    /**
+     * The memory the CPU sees, or the configured memory when the CPU has no memory connection.
+     */
     public Optional<MemoryContext<?>> getInspectionMemory() {
         return Optional.ofNullable(inspectionMemory);
     }

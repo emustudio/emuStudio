@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import net.emustudio.application.ApplicationApiImpl;
@@ -17,26 +15,24 @@ import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
-import java.awt.Container;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.application.TestCpu.mockCpu;
+import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class ViewComputerDialogTest extends AbstractSwingTest {
@@ -46,6 +42,31 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    private static int[] schemaPixels(SchemaPreviewPanel panel) {
+        panel.setSize(400, 200);
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            panel.paintComponent(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
+            String type, String title, String version, String copyright, String url) throws IOException {
+        return descriptor(type, title, version, copyright, url, title + " purpose");
+    }
+
+    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
+            String type, String title, String version, String copyright, String url, String description) throws IOException {
+        return net.emustudio.emulib.plugin.PluginDescriptor.parse(new java.io.StringReader(
+                "pluginClass = \"example.Root\"\ntype = \"" + type + "\"\ntitle = \"" + title
+                        + "\"\nversion = \"" + version + "\"\ncopyright = \"" + copyright + "\"\ndescription = \""
+                        + description.replace("\n", "\\n") + "\"\ndocumentationUrl = \"" + url + "\""));
+    }
 
     @Test
     public void displaysTheOwningDescriptorForEachPlugin() throws Exception {
@@ -100,31 +121,6 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
                 });
             }
         }
-    }
-
-    private static int[] schemaPixels(SchemaPreviewPanel panel) {
-        panel.setSize(400, 200);
-        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
-        var graphics = image.createGraphics();
-        try {
-            panel.paintComponent(graphics);
-        } finally {
-            graphics.dispose();
-        }
-        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-    }
-
-    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
-            String type, String title, String version, String copyright, String url) throws IOException {
-        return descriptor(type, title, version, copyright, url, title + " purpose");
-    }
-
-    private static net.emustudio.emulib.plugin.PluginDescriptor descriptor(
-            String type, String title, String version, String copyright, String url, String description) throws IOException {
-        return net.emustudio.emulib.plugin.PluginDescriptor.parse(new java.io.StringReader(
-                "pluginClass = \"example.Root\"\ntype = \"" + type + "\"\ntitle = \"" + title
-                        + "\"\nversion = \"" + version + "\"\ncopyright = \"" + copyright + "\"\ndescription = \""
-                        + description.replace("\n", "\\n") + "\"\ndocumentationUrl = \"" + url + "\""));
     }
 
     @Test

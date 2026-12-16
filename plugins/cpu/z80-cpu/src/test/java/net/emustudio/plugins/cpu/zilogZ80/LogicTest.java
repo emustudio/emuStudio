@@ -27,6 +27,10 @@ import static net.emustudio.plugins.cpu.zilogZ80.suite.Utils.predicate8MSBplus8L
  */
 public class LogicTest extends InstructionsTest {
 
+    private static RunnerContext<Byte> byteCtx2(Byte a, Byte b, int flags) {
+        return new RunnerContext<>(a, b, flags);
+    }
+
     @Test
     public void testAND() {
         Function<RunnerContext<Byte>, Integer> op = c -> (c.first & 0xFF) & (c.second & 0xFF);
@@ -154,6 +158,8 @@ public class LogicTest extends InstructionsTest {
         Generator.forSome8bitUnary(test.run(0x17));
     }
 
+    // ---------- Helpers (logic ops; mirror the ALU helpers in ArithmeticTest) ----------
+
     @Test
     public void testRRA() {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
@@ -163,8 +169,6 @@ public class LogicTest extends InstructionsTest {
                 .verifyR(1).verifyCycles(4);
         Generator.forSome8bitUnary(test.run(0x1F));
     }
-
-    // ---------- Helpers (logic ops; mirror the ALU helpers in ArithmeticTest) ----------
 
     private void runLogicByte(Function<RunnerContext<Byte>, Integer> op,
                               int opcA, int opcB, int opcC, int opcD, int opcE, int opcH, int opcL) {
@@ -228,6 +232,8 @@ public class LogicTest extends InstructionsTest {
         );
     }
 
+    // ---------- CP helpers (verify A unchanged; flags computed but not asserted here) ----------
+
     private ByteTestBuilder logicByteBuilder(Function<RunnerContext<Byte>, Integer> op, int cycles, int rDelta) {
         return new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(0xFF)
@@ -236,8 +242,6 @@ public class LogicTest extends InstructionsTest {
                 .verifyR(rDelta).verifyCycles(cycles)
                 .keepCurrentInjectorsAfterRun();
     }
-
-    // ---------- CP helpers (verify A unchanged; flags computed but not asserted here) ----------
 
     private void runCpByte(Function<RunnerContext<Byte>, Integer> aPreserved,
                            int opcA, int opcB, int opcC, int opcD, int opcE, int opcH, int opcL) {
@@ -298,10 +302,6 @@ public class LogicTest extends InstructionsTest {
                 test.first8MSBisIX().runWithFirst8bitOperand(0xDD, opcode),
                 test.first8MSBisIY().runWithFirst8bitOperand(0xFD, opcode)
         );
-    }
-
-    private static RunnerContext<Byte> byteCtx2(Byte a, Byte b, int flags) {
-        return new RunnerContext<>(a, b, flags);
     }
 }
 

@@ -5,13 +5,12 @@ package net.emustudio.plugins.compiler.as8080.e2e;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.util.Map;
-
-import static org.junit.Assert.assertEquals;
-
 import java.io.File;
 import java.net.URISyntaxException;
+import java.util.Map;
 import java.util.Objects;
+
+import static org.junit.Assert.assertEquals;
 
 
 public class PseudoOrgTest extends AbstractCompilerTest {

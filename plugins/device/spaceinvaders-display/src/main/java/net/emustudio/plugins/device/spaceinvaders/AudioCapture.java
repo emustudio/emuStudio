@@ -19,7 +19,9 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.function.IntSupplier;
 
-/** Mixes the supplied WAV samples against guest CPU time without opening an audio line. */
+/**
+ * Mixes the supplied WAV samples against guest CPU time without opening an audio line.
+ */
 final class AudioCapture implements SoundOutput, CPUContext.PassedCyclesListener, AutoCloseable {
     private final Path path;
     private final OutputStream output;

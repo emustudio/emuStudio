@@ -15,7 +15,6 @@ import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import org.junit.Test;
 
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.OPCODE_RET;
-import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.OP_SUBTRACT;
 import static net.emustudio.plugins.compiler.asZ80.Utils.assertTrees;
 import static net.emustudio.plugins.compiler.asZ80.Utils.parseProgram;
 

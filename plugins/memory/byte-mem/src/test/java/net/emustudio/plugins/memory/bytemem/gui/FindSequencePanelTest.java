@@ -7,8 +7,7 @@ import net.emustudio.emulib.application.ui.GUI;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
+import java.awt.*;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -77,7 +76,8 @@ public class FindSequencePanelTest {
             replay(dialogs);
             AtomicInteger foundFrom = new AtomicInteger(-1);
             FindSequencePanel panel = new FindSequencePanel(dialogs, gui(), () -> 0,
-                    (bytes, address) -> foundFrom.set(address), () -> {});
+                    (bytes, address) -> foundFrom.set(address), () -> {
+            });
             panel.showSearch();
 
             component(panel, JButton.class, "findButton").doClick();
@@ -94,7 +94,10 @@ public class FindSequencePanelTest {
         replay(dialogs);
         AtomicReference<FindSequencePanel> reference = new AtomicReference<>();
         FindSequencePanel panel = new FindSequencePanel(dialogs, gui(), currentPage::get,
-                (bytes, address) -> { found.set(bytes); foundFrom.set(address); },
+                (bytes, address) -> {
+                    found.set(bytes);
+                    foundFrom.set(address);
+                },
                 () -> reference.get().setVisible(false));
         reference.set(panel);
         return panel;

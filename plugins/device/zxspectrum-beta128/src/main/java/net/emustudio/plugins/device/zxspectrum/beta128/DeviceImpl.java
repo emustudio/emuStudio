@@ -11,7 +11,7 @@ import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.JFrame;
+import javax.swing.*;
 import java.io.IOException;
 import java.nio.file.Path;
 

@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import net.emustudio.emulib.plugin.cpu.CPU;
 import org.junit.Before;
 import org.junit.Test;
@@ -12,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static net.emustudio.application.TestCpu.mockCpu;
 import static net.emustudio.application.emulation.EmulationControllerTest.*;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 import static org.junit.Assert.*;

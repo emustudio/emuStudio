@@ -2,18 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.MemoryImpl;
 import net.emustudio.plugins.memory.bytemem.gui.actions.*;
-import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTableModel;
 import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTable;
+import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTableModel;
 
 import javax.swing.*;
 import java.awt.*;
@@ -29,16 +28,19 @@ public class MemoryGui extends DialogBase {
     private final MemoryTableModel tableModel;
     private final MemoryAnnotations annotations;
     private final CPUContext cpuContext;
-    private boolean listening;
     private final CPUContext.CPUListener executionListener =
             new CPUContext.CPUListener() {
-                @Override public void runStateChanged(net.emustudio.emulib.plugin.cpu.CPU.RunState state) { }
-                @Override public void internalStateChanged() { debuggerListener.run(); }
+                @Override
+                public void runStateChanged(net.emustudio.emulib.plugin.cpu.CPU.RunState state) {
+                }
+
+                @Override
+                public void internalStateChanged() {
+                    debuggerListener.run();
+                }
             };
-    private boolean handlingSearchEscape;
     private final Runnable debuggerListener;
     private final JLabel lblBanksCount = new JLabel("0");
-    private JLabel lblPageCount;
     private final JScrollPane paneMemory = new JScrollPane();
     private final JSpinner spnBank = new JSpinner();
     private final JSpinner spnPage = new JSpinner();
@@ -50,7 +52,6 @@ public class MemoryGui extends DialogBase {
     private final JTextField txtValueOct = readOnlyField("000");
     private final JTextField txtLabel = readOnlyDescription();
     private final JToggleButton btnAsciiMode = new JToggleButton();
-
     private final LoadImageAction loadImageAction;
     private final GotoAddressAction gotoAddressAction;
     private final FindSequenceAction findSequenceAction;
@@ -60,6 +61,9 @@ public class MemoryGui extends DialogBase {
     private final JLabel lblSearchStatus = new JLabel(" ");
     private final EraseMemoryAction eraseMemoryAction;
     private final SettingsAction settingsAction;
+    private boolean listening;
+    private boolean handlingSearchEscape;
+    private JLabel lblPageCount;
 
     public MemoryGui(JFrame parent, MemoryImpl memory, MemoryContextImpl context, PluginSettings settings, Dialogs dialogs, GUI gui,
                      MemoryAnnotations annotations, CPUContext cpuContext) {
@@ -135,6 +139,19 @@ public class MemoryGui extends DialogBase {
         table.addKeyListener(new KeyboardHandler(table, spnPage.getModel(), this));
 
         buildContent();
+    }
+
+    private static JTextField readOnlyField(String text) {
+        JTextField field = new JTextField(text);
+        field.setEditable(false);
+        field.setHorizontalAlignment(JTextField.RIGHT);
+        return field;
+    }
+
+    private static JTextField readOnlyDescription() {
+        JTextField field = new JTextField();
+        field.setEditable(false);
+        return field;
     }
 
     public void updateMemVal(int row, int column) {
@@ -293,18 +310,5 @@ public class MemoryGui extends DialogBase {
             updateMemVal(r, c);
         } catch (RuntimeException ignored) {
         }
-    }
-
-    private static JTextField readOnlyField(String text) {
-        JTextField field = new JTextField(text);
-        field.setEditable(false);
-        field.setHorizontalAlignment(JTextField.RIGHT);
-        return field;
-    }
-
-    private static JTextField readOnlyDescription() {
-        JTextField field = new JTextField();
-        field.setEditable(false);
-        return field;
     }
 }

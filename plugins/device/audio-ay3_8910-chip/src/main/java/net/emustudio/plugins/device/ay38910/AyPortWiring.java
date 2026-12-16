@@ -12,61 +12,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class AyPortWiring {
-    private static final String SETTINGS_KEY = "portWiring";
     public static final int SPECTRUM_SELECT = 0xFFFD;
     public static final int SPECTRUM_DATA = 0xBFFD;
-
-    public enum Preset {
-        SINCLAIR("Sinclair ZX Spectrum 128K / grey +2", spectrum(SPECTRUM_SELECT)),
-        MELODIK("ZX Spectrum 48K + Didaktik Melodik", SINCLAIR.wiring),
-        AMSTRAD("Amstrad ZX Spectrum +2A / +3", spectrum(SPECTRUM_SELECT, SPECTRUM_DATA)),
-        TIMEX("Timex Sinclair TS2068", new AyPortWiring(0x00F5, 0x00F6, List.of(0x00F6), 0x00FF));
-
-        private final String label;
-        public final AyPortWiring wiring;
-
-        Preset(String label, AyPortWiring wiring) {
-            this.label = label;
-            this.wiring = wiring;
-        }
-
-        @Override
-        public String toString() {
-            return label;
-        }
-
-        private static AyPortWiring spectrum(Integer... readback) {
-            return new AyPortWiring(SPECTRUM_SELECT, SPECTRUM_DATA, List.of(readback), 0xC002);
-        }
-    }
-
-    public enum Field {
-        SELECT_PORT("Register-select port"),
-        DATA_PORT("Data-write port"),
-        READBACK_PORTS("Readback ports"),
-        ADDRESS_MASK("Address mask");
-
-        public final String label;
-
-        Field(String label) {
-            this.label = label;
-        }
-    }
-
-    public static final class InvalidWiringException extends IllegalArgumentException {
-        public final Field field;
-
-        private InvalidWiringException(Field field, String message) {
-            super(message);
-            this.field = field;
-        }
-    }
-
+    private static final String SETTINGS_KEY = "portWiring";
     private final int selectPort;
     private final int dataPort;
     private final List<Integer> readbackPorts;
     private final int mask;
-
     private AyPortWiring(int selectPort, int dataPort, List<Integer> readbackPorts, int mask) {
         this.selectPort = selectPort;
         this.dataPort = dataPort;
@@ -84,25 +36,6 @@ public final class AyPortWiring {
             throw new IllegalArgumentException("AY port wiring requires four settings fields.");
         }
         return parse(values.get(0), values.get(1), values.get(2), values.get(3));
-    }
-
-    public Optional<Preset> matchingPreset() {
-        Set<Integer> readback = Set.copyOf(readbackPorts);
-        // Sinclair and Melodik share the same wiring. Prefer the first match.
-        return Arrays.stream(Preset.values())
-                .filter(preset -> preset.wiring.selectPort == selectPort
-                        && preset.wiring.dataPort == dataPort
-                        && preset.wiring.mask == mask
-                        && readback.equals(Set.copyOf(preset.wiring.readbackPorts)))
-                .findFirst();
-    }
-
-    public void save(PluginSettings settings) {
-        if (selectsRegister(dataPort)) {
-            throw new InvalidWiringException(Field.ADDRESS_MASK,
-                    "The register-select and data-write ports match under this mask. Change the mask or one of the ports.");
-        }
-        settings.set(SETTINGS_KEY, List.of(selectText(), dataText(), readbackText(), maskText()));
     }
 
     public static AyPortWiring parse(String select, String data, String readback, String mask) {
@@ -127,6 +60,33 @@ public final class AyPortWiring {
         throw new InvalidWiringException(field, field.label + " accepts up to four hexadecimal digits, such as 0xFFFD.");
     }
 
+    private static String formatHex(int port) {
+        return "0x" + Numbers.formatHex(port, 4);
+    }
+
+    private static boolean matches(int address, int port, int addressMask) {
+        return (address & addressMask) == (port & addressMask);
+    }
+
+    public Optional<Preset> matchingPreset() {
+        Set<Integer> readback = Set.copyOf(readbackPorts);
+        // Sinclair and Melodik share the same wiring. Prefer the first match.
+        return Arrays.stream(Preset.values())
+                .filter(preset -> preset.wiring.selectPort == selectPort
+                        && preset.wiring.dataPort == dataPort
+                        && preset.wiring.mask == mask
+                        && readback.equals(Set.copyOf(preset.wiring.readbackPorts)))
+                .findFirst();
+    }
+
+    public void save(PluginSettings settings) {
+        if (selectsRegister(dataPort)) {
+            throw new InvalidWiringException(Field.ADDRESS_MASK,
+                    "The register-select and data-write ports match under this mask. Change the mask or one of the ports.");
+        }
+        settings.set(SETTINGS_KEY, List.of(selectText(), dataText(), readbackText(), maskText()));
+    }
+
     public String selectText() {
         return formatHex(selectPort);
     }
@@ -141,10 +101,6 @@ public final class AyPortWiring {
 
     public String maskText() {
         return formatHex(mask);
-    }
-
-    private static String formatHex(int port) {
-        return "0x" + Numbers.formatHex(port, 4);
     }
 
     boolean decodesLowPort(int port) {
@@ -177,7 +133,49 @@ public final class AyPortWiring {
         return false;
     }
 
-    private static boolean matches(int address, int port, int addressMask) {
-        return (address & addressMask) == (port & addressMask);
+    public enum Preset {
+        SINCLAIR("Sinclair ZX Spectrum 128K / grey +2", spectrum(SPECTRUM_SELECT)),
+        MELODIK("ZX Spectrum 48K + Didaktik Melodik", SINCLAIR.wiring),
+        AMSTRAD("Amstrad ZX Spectrum +2A / +3", spectrum(SPECTRUM_SELECT, SPECTRUM_DATA)),
+        TIMEX("Timex Sinclair TS2068", new AyPortWiring(0x00F5, 0x00F6, List.of(0x00F6), 0x00FF));
+
+        public final AyPortWiring wiring;
+        private final String label;
+
+        Preset(String label, AyPortWiring wiring) {
+            this.label = label;
+            this.wiring = wiring;
+        }
+
+        private static AyPortWiring spectrum(Integer... readback) {
+            return new AyPortWiring(SPECTRUM_SELECT, SPECTRUM_DATA, List.of(readback), 0xC002);
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    public enum Field {
+        SELECT_PORT("Register-select port"),
+        DATA_PORT("Data-write port"),
+        READBACK_PORTS("Readback ports"),
+        ADDRESS_MASK("Address mask");
+
+        public final String label;
+
+        Field(String label) {
+            this.label = label;
+        }
+    }
+
+    public static final class InvalidWiringException extends IllegalArgumentException {
+        public final Field field;
+
+        private InvalidWiringException(Field field, String message) {
+            super(message);
+            this.field = field;
+        }
     }
 }

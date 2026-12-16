@@ -4,7 +4,10 @@ package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.ui.components.DialogBase;
-import org.fife.ui.rsyntaxtextarea.*;
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaEditorKit;
+import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
+import org.fife.ui.rsyntaxtextarea.TextEditorPane;
+import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextAreaEditorKit;
 
@@ -12,9 +15,12 @@ import javax.swing.*;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
-import java.awt.event.*;
-import java.util.List;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.util.*;
+import java.util.List;
 
 /**
  * Local editing commands. Knows generic token categories, never compiler keywords.
@@ -26,9 +32,9 @@ final class EditorCommands {
     private final TextEditorPane pane;
     private final Compiler compiler;
     private final MultipleSelection selections;
-    private EditorState state = new EditorState(null);
     private final Map<String, Action> actions = new LinkedHashMap<>();
     private final Map<String, DialogBase> settingsDialogs = new HashMap<>();
+    private EditorState state = new EditorState(null);
 
     EditorCommands(TextEditorPane pane, Compiler compiler) {
         this.pane = pane;
@@ -183,29 +189,6 @@ final class EditorCommands {
         });
     }
 
-    private enum TokenColor {
-        RESERVED("Reserved", "Reserved words", Token.RESERVED_WORD),
-        IDENTIFIER("Identifier", "Identifiers", Token.IDENTIFIER),
-        LABEL("Label", "Labels / definitions", Token.ANNOTATION),
-        PREPROCESSOR("Preprocessor", "Directives / blocks", Token.PREPROCESSOR),
-        COMMENT("Comment", "Comments", Token.COMMENT_MARKUP),
-        LITERAL("Literal", "Literals", Token.LITERAL_NUMBER_DECIMAL_INT),
-        REGISTER("Register", "Registers", Token.RESERVED_WORD_2),
-        OPERATOR("Operator", "Operators", Token.OPERATOR),
-        SEPARATOR("Separator", "Separators", Token.SEPARATOR),
-        ERROR("Error", "Errors", Token.ERROR_IDENTIFIER);
-
-        private final String keySuffix;
-        private final String label;
-        private final int type;
-
-        TokenColor(String keySuffix, String label, int type) {
-            this.keySuffix = keySuffix;
-            this.label = label;
-            this.type = type;
-        }
-    }
-
     private void tokenColors() {
         TokenColor[] options = TokenColor.values();
         String[] labels = Arrays.stream(options).map(option -> option.label).toArray(String[]::new);
@@ -299,5 +282,28 @@ final class EditorCommands {
             for (int related = first; related <= last; related++) scheme.getStyle(related).foreground = value;
         }
         pane.setSyntaxScheme(scheme);
+    }
+
+    private enum TokenColor {
+        RESERVED("Reserved", "Reserved words", Token.RESERVED_WORD),
+        IDENTIFIER("Identifier", "Identifiers", Token.IDENTIFIER),
+        LABEL("Label", "Labels / definitions", Token.ANNOTATION),
+        PREPROCESSOR("Preprocessor", "Directives / blocks", Token.PREPROCESSOR),
+        COMMENT("Comment", "Comments", Token.COMMENT_MARKUP),
+        LITERAL("Literal", "Literals", Token.LITERAL_NUMBER_DECIMAL_INT),
+        REGISTER("Register", "Registers", Token.RESERVED_WORD_2),
+        OPERATOR("Operator", "Operators", Token.OPERATOR),
+        SEPARATOR("Separator", "Separators", Token.SEPARATOR),
+        ERROR("Error", "Errors", Token.ERROR_IDENTIFIER);
+
+        private final String keySuffix;
+        private final String label;
+        private final int type;
+
+        TokenColor(String keySuffix, String label, int type) {
+            this.keySuffix = keySuffix;
+            this.label = label;
+            this.type = type;
+        }
     }
 }

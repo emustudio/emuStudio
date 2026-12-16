@@ -9,10 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 final class TapePorts {
+    static final TapePorts DEFAULT = new TapePorts(PaperTapeUnit.STATUS_PORT, PaperTapeUnit.DATA_PORT);
     private static final String STATUS_PORT = "statusPort";
     private static final String DATA_PORT = "dataPort";
-    static final TapePorts DEFAULT = new TapePorts(PaperTapeUnit.STATUS_PORT, PaperTapeUnit.DATA_PORT);
-
     final int status;
     final int data;
 
@@ -36,6 +35,11 @@ final class TapePorts {
         return new TapePorts(Numbers.parseRadix(status.strip()), Numbers.parseRadix(data.strip()));
     }
 
+    private static void setPort(PluginSettings settings, String key, int port, Map<String, Integer> previousValues) {
+        previousValues.put(key, settings.getInt(key).orElse(null));
+        settings.set(key, port);
+    }
+
     void save(PluginSettings settings, TapePorts savedPorts) {
         Map<String, Integer> previousValues = new LinkedHashMap<>();
         try {
@@ -57,10 +61,5 @@ final class TapePorts {
             });
             throw error;
         }
-    }
-
-    private static void setPort(PluginSettings settings, String key, int port, Map<String, Integer> previousValues) {
-        previousValues.put(key, settings.getInt(key).orElse(null));
-        settings.set(key, port);
     }
 }

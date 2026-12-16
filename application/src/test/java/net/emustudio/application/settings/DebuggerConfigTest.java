@@ -21,7 +21,8 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class DebuggerConfigTest {
-    @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
 
     @Test
     public void readsAndWritesParentConfigDirectly() {
@@ -194,7 +195,7 @@ public class DebuggerConfigTest {
         Properties input = new Properties();
         input.setProperty("version", "1");
         input.setProperty("entries", "1");
-        for (int i : new int[] {0, 7}) {
+        for (int i : new int[]{0, 7}) {
             input.setProperty("annotation." + i + ".address", Integer.toString(i == 0 ? 1 : 2));
             input.setProperty("annotation." + i + ".end", Integer.toString(i == 0 ? 2 : 3));
             input.setProperty("annotation." + i + ".label", "value" + i);

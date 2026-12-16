@@ -4,7 +4,7 @@ package net.emustudio.plugins.device.adm3a.gui;
 
 import net.emustudio.plugins.device.adm3a.TerminalSettings;
 
-import java.awt.RenderingHints;
+import java.awt.*;
 import java.util.Objects;
 
 public class DisplayFont {

@@ -5,17 +5,13 @@
 
 xref:index.adoc[← Back to overview]
 
-The *Code* level illustrates how a couple of the key responsibilities are
-realized in classes. C4 recommends keeping this level selective, so it focuses on
-the two contracts that make the platform extensible: *plugin loading /
-construction* and *plugin communication via contexts*.
+The *Code* level illustrates how a couple of the key responsibilities are realized in classes.
+C4 recommends keeping this level selective, so it focuses on the two contracts that make the platform extensible: *plugin loading / construction* and *plugin communication via contexts*.
 
 == The plugin contract and type hierarchy
 
-Every plugin implements the emuLib `Plugin` interface (or one of its four
-specializations) and is annotated with `@PluginRoot`. The application discovers
-that root class, then instantiates it through a fixed three-argument
-constructor.
+Every plugin implements the emuLib `Plugin` interface (or one of its four specializations) and is annotated with `@PluginRoot`.
+The application discovers that root class, then instantiates it through a fixed three-argument constructor.
 
 [plantuml,c4-code-plugin-model,svg]
 ----
@@ -88,8 +84,7 @@ Plugin ..> ApplicationApi : receives (constructor)
 @enduml
 ----
 
-The construction contract (as enforced in `VirtualComputer.createPluginInstance`)
-is a single constructor with the signature:
+The construction contract (as enforced in `VirtualComputer.createPluginInstance`) is a single constructor with the signature:
 
 [source,java]
 ----
@@ -97,15 +92,12 @@ is a single constructor with the signature:
 public SamplePlugin(long pluginId, ApplicationApi emustudio, PluginSettings settings) { … }
 ----
 
-`PluginLoader.isLoadablePlugin(...)` accepts a class only if it is not an interface,
-is annotated with `@PluginRoot`, and implements `Plugin`. `VirtualComputer` then
-additionally checks that the class implements the interface matching its declared
+`PluginLoader.isLoadablePlugin(...)` accepts a class only if it is not an interface, is annotated with `@PluginRoot`, and implements `Plugin`. `VirtualComputer` then additionally checks that the class implements the interface matching its declared
 `PLUGIN_TYPE` before instantiating it.
 
 == Loading and initializing a virtual computer
 
-The following sequence traces the code path from the launcher to a running
-virtual computer.
+The following sequence traces the code path from the launcher to a running virtual computer.
 
 [plantuml,c4-code-load-sequence,svg]
 ----
@@ -143,50 +135,43 @@ end
 
 === Why the order and the connection check matter
 
-* Plugins are initialized *compiler → memory → CPU → devices* so that, by the
-  time a plugin asks for another plugin's context, that context has already been
-  registered.
+* Plugins are initialized *compiler → memory → CPU → devices* so that, by the time a plugin asks for another plugin's context, that context has already been registered.
 * Plugins must not fetch contexts in their constructor — only in
-  `initialize()` — precisely because registration order is fixed and earlier
-  plugins may not have published their contexts yet.
+`initialize()` — precisely because registration order is fixed and earlier plugins may not have published their contexts yet.
 * Before the `ContextPool` hands one plugin a context owned by another, it calls
-  `VirtualComputer.isConnected(a, b)`, which consults the *connections* declared
-  in the computer configuration. This is what makes wiring explicit and prevents
-  accidental coupling between plugins.
+`VirtualComputer.isConnected(a, b)`, which consults the *connections* declared in the computer configuration.
+This is what makes wiring explicit and prevents accidental coupling between plugins.
 
 == Emulation control at the code level
 
-`VirtualComputer` owns one `EmulationController` shared by GUI commands, automation,
-and debug scripts. The controller owns two executors: a command scheduler and a
-machine worker. The scheduler is the sole owner of lifecycle transitions and remains
-available while the worker invokes synchronous `CPU.execute()`, `CPU.step()`, or
+`VirtualComputer` owns one `EmulationController` shared by GUI commands, automation, and debug scripts.
+The controller owns two executors: a command scheduler and a machine worker.
+The scheduler is the sole owner of lifecycle transitions and remains available while the worker invokes synchronous `CPU.execute()`, `CPU.step()`, or
 `CPU.reset(int)`. `AbstractCPU` supplies plugin conveniences and owns no threads.
 
-Commands return explicit completion futures. Starting acknowledges entry into the
-running state separately from the eventual execution result. The worker reports
-that result only after the CPU call returns; cancelling a future is not proof of
-execution exit. State listeners observe transitions and never release command
-latches or run another CPU operation directly. Natural halt and failure results
-are preserved when they race a pause or stop request.
+Commands return explicit completion futures.
+Starting acknowledges entry into the running state separately from the eventual execution result.
+The worker reports that result only after the CPU call returns; cancelling a future is not proof of execution exit.
+State listeners observe transitions and never release command latches or run another CPU operation directly.
+Natural halt and failure results are preserved when they race a pause or stop request.
 
-Pause and stop request interruption cooperatively. Reset remains pending until
-the loop exits, then orders memory reset, device resets, and CPU reset on the
-worker. Close likewise waits for actual exit before machine resources are released.
-Neither operation has a timeout or force-kill path. While stopping, resetting, or
-closing, new start, step, reset, and edit requests are rejected rather than queued.
+Pause and stop request interruption cooperatively.
+Reset remains pending until the loop exits, then orders memory reset, device resets, and CPU reset on the worker.
+Close likewise waits for actual exit before machine resources are released.
+Neither operation has a timeout or force-kill path.
+While stopping, resetting, or closing, new start, step, reset, and edit requests are rejected rather than queued.
 Swing callers use asynchronous completion; they never wait on the event thread.
 
 Paused register, instruction-location, and memory edits use the same worker through
-`mutate`; the host rejects edits made stale by intervening execution. Compilation
-uses the controller too, including memory changes in CPU-less configurations.
-Debugger generation invalidation surrounds actual machine work. Its locks and
-revision guards still protect concurrent UI reads and analysis publication.
+`mutate`; the host rejects edits made stale by intervening execution.
+Compilation uses the controller too, including memory changes in CPU-less configurations.
+Debugger generation invalidation surrounds actual machine work.
+Its locks and revision guards still protect concurrent UI reads and analysis publication.
 
-Timed stepping uses a fixed delay after each completed instruction. Pause, stop,
-reset, manual step, replacement timed runs, and close cancel the current timer;
-a generation check prevents cancelled work from resuming its old sequence. The
-CPU context exposes measured frequency through `getCpuFrequencyKhz()`, so
-`FrequencyCalculator` needs no sampling executor. Instruction pacing remains inside
-the CPU worker's `AccurateFrequencyRunner` loop.
+Timed stepping uses a fixed delay after each completed instruction.
+Pause, stop, reset, manual step, replacement timed runs, and close cancel the current timer; a generation check prevents cancelled work from resuming its old sequence.
+The CPU context exposes measured frequency through `getCpuFrequencyKhz()`, so
+`FrequencyCalculator` needs no sampling executor.
+Instruction pacing remains inside the CPU worker's `AccurateFrequencyRunner` loop.
 
 xref:index.adoc[← Back to overview] · xref:components.adoc[← Components]

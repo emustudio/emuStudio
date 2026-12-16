@@ -17,15 +17,19 @@ import java.util.Map;
 
 import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 
-/** Source analysis for the 8080 assembler grammar. */
+/**
+ * Source analysis for the 8080 assembler grammar.
+ */
 final class SourceAnalysis extends As8080ParserBaseVisitor<Void> {
     private final Map<Integer, Token> metadata = new LinkedHashMap<>();
 
-    private SourceAnalysis() { }
+    private SourceAnalysis() {
+    }
 
     static List<Token> analyze(As8080Parser parser, int[] tokenMap) {
         RStartContext root = parser.rStart();
-        if (parser.getNumberOfSyntaxErrors() > 0) throw new IllegalArgumentException("Fix source syntax errors before analysis");
+        if (parser.getNumberOfSyntaxErrors() > 0)
+            throw new IllegalArgumentException("Fix source syntax errors before analysis");
         SourceAnalysis analysis = new SourceAnalysis();
         analysis.visit(root);
 

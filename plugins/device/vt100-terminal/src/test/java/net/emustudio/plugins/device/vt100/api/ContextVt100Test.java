@@ -14,8 +14,8 @@ import static org.junit.Assert.assertEquals;
 
 public class ContextVt100Test {
 
-    private ContextVt100 context;
     private final Capture<Consumer<Byte>> captureOnKey = Capture.newInstance();
+    private ContextVt100 context;
 
     @Before
     public void setUp() {

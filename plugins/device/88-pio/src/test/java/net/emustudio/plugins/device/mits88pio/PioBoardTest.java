@@ -4,13 +4,17 @@ package net.emustudio.plugins.device.mits88pio;
 
 import net.emustudio.plugins.device.mits88pio.api.PioContext;
 import org.junit.Test;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import static org.junit.Assert.*;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class PioBoardTest {
-    @Test public void ddrAndDataShareOddAddressesAndMixPins() {
+    @Test
+    public void ddrAndDataShareOddAddressesAndMixPins() {
         PioBoard board = new PioBoard(0xA0, 2);
         for (int channel = 0; channel < 4; channel++) {
             int control = 0xA0 + channel * 2;
@@ -24,7 +28,8 @@ public class PioBoardTest {
         assertEquals(255, board.readData(0xA8).intValue() & 255);
     }
 
-    @Test public void edgeFlagsLatchWithoutIrqEnableAndClearOnlyOnDataRead() {
+    @Test
+    public void edgeFlagsLatchWithoutIrqEnableAndClearOnlyOnDataRead() {
         PioBoard board = new PioBoard(0xA0, 2);
         AtomicInteger interrupts = new AtomicInteger();
         board.setInterruptHandler(interrupts::incrementAndGet);
@@ -44,7 +49,8 @@ public class PioBoardTest {
         assertEquals(2, interrupts.get());
     }
 
-    @Test public void risingEdgesAndSecondPiaHaveIndependentFlags() {
+    @Test
+    public void risingEdgesAndSecondPiaHaveIndependentFlags() {
         PioBoard board = new PioBoard(0xA0, 2);
         board.writeData(0xA6, 0x16);
         board.setControlLine1(3, false);
@@ -58,14 +64,28 @@ public class PioBoardTest {
         assertEquals(0x16, board.readData(0xA6).intValue() & 255);
     }
 
-    @Test public void pulseUsesAReadsAndBWritesAndHandshakeWaitsForC1() {
+    @Test
+    public void pulseUsesAReadsAndBWritesAndHandshakeWaitsForC1() {
         PioBoard board = new PioBoard(0xA0, 1);
         List<String> edges = new ArrayList<>();
         board.attachPeripheral(new PioContext.Peripheral() {
-            @Override public String getName() { return "Test peripheral"; }
-            @Override public void outputChanged(int channel, int data, int mask) { }
-            @Override public void controlOutputChanged(int channel, boolean high) { edges.add(channel + ":" + high); }
-            @Override public void reset() { }
+            @Override
+            public String getName() {
+                return "Test peripheral";
+            }
+
+            @Override
+            public void outputChanged(int channel, int data, int mask) {
+            }
+
+            @Override
+            public void controlOutputChanged(int channel, boolean high) {
+                edges.add(channel + ":" + high);
+            }
+
+            @Override
+            public void reset() {
+            }
         });
         board.writeData(0xA0, 0x2C);
         board.writeData(0xA2, 0x24);
@@ -84,14 +104,28 @@ public class PioBoardTest {
         assertEquals("1:false", edges.get(2));
     }
 
-    @Test public void staticC2OutputIgnoresExternalC2AndDoesNotStrobe() {
+    @Test
+    public void staticC2OutputIgnoresExternalC2AndDoesNotStrobe() {
         PioBoard board = new PioBoard(0xA0, 1);
         List<Boolean> edges = new ArrayList<>();
         board.attachPeripheral(new PioContext.Peripheral() {
-            @Override public String getName() { return "Test peripheral"; }
-            @Override public void outputChanged(int c, int d, int m) { }
-            @Override public void controlOutputChanged(int c, boolean high) { edges.add(high); }
-            @Override public void reset() { }
+            @Override
+            public String getName() {
+                return "Test peripheral";
+            }
+
+            @Override
+            public void outputChanged(int c, int d, int m) {
+            }
+
+            @Override
+            public void controlOutputChanged(int c, boolean high) {
+                edges.add(high);
+            }
+
+            @Override
+            public void reset() {
+            }
         });
         board.writeData(0xA0, 0x34);
         board.setControlLine2(0, false);
@@ -102,7 +136,8 @@ public class PioBoardTest {
         assertEquals(List.of(false, true), edges);
     }
 
-    @Test public void resetClearsDdrOutputsAndFlags() {
+    @Test
+    public void resetClearsDdrOutputsAndFlags() {
         PioBoard board = new PioBoard(0xA0, 4);
         board.writeData(0xAF, 255);
         board.writeData(0xAE, 5);

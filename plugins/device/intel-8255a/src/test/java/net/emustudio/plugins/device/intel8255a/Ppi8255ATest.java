@@ -4,10 +4,7 @@ package net.emustudio.plugins.device.intel8255a;
 
 import org.junit.Test;
 
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.CONTROL;
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_A;
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_B;
-import static net.emustudio.plugins.device.intel8255a.Ppi8255A.PORT_C;
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.*;
 import static org.junit.Assert.assertEquals;
 
 public class Ppi8255ATest {
@@ -91,10 +88,9 @@ public class Ppi8255ATest {
         ppi.setInputPins(PORT_C, 0xff); // ACK B rises.
         assertEquals(0x2b, ppi.outputPins(PORT_C));
 
-        Ppi8255A.Snapshot status = ppi.snapshot();
-        assertEquals(0x42, status.portA);
-        assertEquals(0x3f, status.portC);
-        assertEquals(0x2b, ppi.outputPins(PORT_C));
+        assertEquals(0x42, ppi.peek(PORT_A, 0x63));
+        assertEquals(0x3f, ppi.peek(PORT_C, 0xff));
+        assertEquals(0x2b, ppi.outputPins(PORT_C)); // Peeking acknowledges nothing.
         assertEquals(0x42, ppi.read(PORT_A));
         assertEquals(0x03, ppi.outputPins(PORT_C));
         ppi.write(CONTROL, 0x04); // Disable B output interrupt.
@@ -131,6 +127,8 @@ public class Ppi8255ATest {
         ppi.write(PORT_A, 0x95);
         ppi.write(PORT_C, 0x05); // Group B is still Mode 0.
         assertEquals(0, ppi.outputMask(PORT_A));
+        assertEquals(0x95, ppi.outputLatch(PORT_A));
+        assertEquals(0x05, ppi.outputLatch(PORT_C));
 
         ppi.setInputPins(PORT_A, 0xc3);
         ppi.setInputPins(PORT_C, 0xef);

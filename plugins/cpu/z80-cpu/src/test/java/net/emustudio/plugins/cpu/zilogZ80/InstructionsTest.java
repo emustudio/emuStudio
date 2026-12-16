@@ -2,13 +2,12 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
 import net.emustudio.cpu.testsuite.Generator;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.suite.CpuRunnerImpl;
 import net.emustudio.plugins.cpu.zilogZ80.suite.CpuVerifierImpl;
@@ -31,10 +30,10 @@ public class InstructionsTest {
     static final int REG_SP = 3;
     private static final long PLUGIN_ID = 0L;
     private final List<FakeByteDevice> devices = new ArrayList<>();
-    CpuRunnerImpl cpuRunnerImpl;
-    CpuVerifierImpl cpuVerifierImpl;
     protected CpuImpl cpu;
     protected TimingMemoryStub memory;
+    CpuRunnerImpl cpuRunnerImpl;
+    CpuVerifierImpl cpuVerifierImpl;
 
     @SuppressWarnings("unchecked")
     @Before

@@ -3,7 +3,6 @@
 package net.emustudio.plugins.device.adm3a.interaction;
 
 import javax.annotation.concurrent.ThreadSafe;
-
 import java.awt.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;

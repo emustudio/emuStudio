@@ -9,9 +9,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static net.emustudio.plugins.cpu.intel8080.EmulatorEngine.*;
-import static org.easymock.EasyMock.createNiceMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 

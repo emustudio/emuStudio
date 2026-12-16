@@ -15,19 +15,19 @@ import org.junit.rules.TemporaryFolder;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
+import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import java.beans.PropertyChangeListener;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class LoadImageActionTest {
     @Rule
@@ -49,23 +49,29 @@ public class LoadImageActionTest {
 
     @Test(expected = NullPointerException.class)
     public void testConstructorNullDialogsThrows() {
-        new LoadImageAction(null, context, () -> {}, i -> {});
+        new LoadImageAction(null, context, () -> {
+        }, i -> {
+        });
     }
 
     @Test(expected = NullPointerException.class)
     public void testConstructorNullContextThrows() {
-        new LoadImageAction(dialogs, null, () -> {}, i -> {});
+        new LoadImageAction(dialogs, null, () -> {
+        }, i -> {
+        });
     }
 
     @Test(expected = NullPointerException.class)
     public void testConstructorNullRepaintThrows() {
-        new LoadImageAction(dialogs, context, null, i -> {});
+        new LoadImageAction(dialogs, context, null, i -> {
+        });
     }
 
     @Test(expected = NullPointerException.class)
     public void testConstructorNullSetProgramLocationThrows() {
         replay(dialogs);
-        new LoadImageAction(dialogs, context, () -> {}, null);
+        new LoadImageAction(dialogs, context, () -> {
+        }, null);
     }
 
     @Test
@@ -76,7 +82,9 @@ public class LoadImageActionTest {
         )).andReturn(Optional.empty());
         replay(dialogs);
 
-        LoadImageAction action = new LoadImageAction(dialogs, context, () -> {}, i -> {});
+        LoadImageAction action = new LoadImageAction(dialogs, context, () -> {
+        }, i -> {
+        });
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "load"));
 
         verify(dialogs);
@@ -136,7 +144,9 @@ public class LoadImageActionTest {
         replay(dialogs);
 
         LoadImageAction action = new LoadImageAction(
-                dialogs, context, () -> {}, i -> {});
+                dialogs, context, () -> {
+        }, i -> {
+        });
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "load"));
         waitForCompletion(action);
 
@@ -156,7 +166,9 @@ public class LoadImageActionTest {
         replay(dialogs);
 
         LoadImageAction action = new LoadImageAction(
-                dialogs, context, () -> {}, i -> {});
+                dialogs, context, () -> {
+        }, i -> {
+        });
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "load"));
         waitForCompletion(action);
 
@@ -191,7 +203,8 @@ public class LoadImageActionTest {
 
         AtomicInteger programLocation = new AtomicInteger(-1);
         LoadImageAction action = new LoadImageAction(
-                dialogs, context, () -> {}, programLocation::set);
+                dialogs, context, () -> {
+        }, programLocation::set);
 
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "load"));
         waitForCompletion(action);

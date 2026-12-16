@@ -6,7 +6,7 @@ path = "as-z80.jar"
 name = "as-z80"
 id = "9233e0c2-b53c-41e7-9eca-bbb264fcd9da"
 type = "COMPILER"
-settings = {}
+settings = { }
 
 [MEMORY]
 schemaPoint = "100,240"
@@ -30,7 +30,7 @@ path = "zxspectrum-ula.jar"
 name = "zxspectrum-ula"
 id = "1436ac2d-982f-4a52-b7c6-ecb6f2a0440d"
 type = "DEVICE"
-settings = {}
+settings = { }
 
 [[DEVICE]]
 schemaPoint = "300,240"
@@ -46,7 +46,7 @@ path = "audiotape-player.jar"
 name = "audiotape-player"
 id = "ac744afb-409c-4e4d-92e2-338f197b7b52"
 type = "DEVICE"
-settings = {}
+settings = { }
 
 [[DEVICE]]
 schemaPoint = "500,400"

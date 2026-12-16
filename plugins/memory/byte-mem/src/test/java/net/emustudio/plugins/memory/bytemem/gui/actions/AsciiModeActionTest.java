@@ -7,25 +7,32 @@ import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
 import net.emustudio.plugins.memory.bytemem.gui.table.MemoryTableModel;
 import org.junit.Before;
 import org.junit.Test;
+
 import javax.swing.*;
 import java.awt.event.ActionEvent;
-import static org.junit.Assert.*;
+
+import static org.junit.Assert.assertEquals;
+
 public class AsciiModeActionTest {
     private MemoryContextImpl context;
     private MemoryTableModel tableModel;
+
     @Before
     public void setUp() {
         context = TestMemoryContextFactory.create(256, 1, 0);
         tableModel = new MemoryTableModel(context);
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullTableModelThrows() {
         new AsciiModeAction(null, new JToggleButton());
     }
+
     @Test(expected = NullPointerException.class)
     public void testConstructorNullButtonThrows() {
         new AsciiModeAction(tableModel, null);
     }
+
     @Test
     public void testShowsTooltipOnButton() {
         JToggleButton button = new JToggleButton();
@@ -33,6 +40,7 @@ public class AsciiModeActionTest {
         button.setHideActionText(true);
         assertEquals("Toggle ASCII mode", button.getToolTipText());
     }
+
     @Test
     public void testActionPerformedTogglesAsciiModeOn() {
         JToggleButton btn = new JToggleButton();
@@ -42,6 +50,7 @@ public class AsciiModeActionTest {
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "toggle"));
         assertEquals('A', tableModel.getValueAt(0, 0));
     }
+
     @Test
     public void testActionPerformedTogglesAsciiModeOff() {
         JToggleButton btn = new JToggleButton();
@@ -51,6 +60,7 @@ public class AsciiModeActionTest {
         action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "toggle"));
         assertEquals("41", tableModel.getValueAt(0, 0));
     }
+
     @Test
     public void testToggleBackAndForth() {
         JToggleButton btn = new JToggleButton();

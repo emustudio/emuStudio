@@ -109,9 +109,13 @@ components:
 
 **Creative North Star: "Instrument Console"**
 
-An instrument console for examining computers, with the usability of a computer lab. The visual character is technical, focused, and information-dense; the interaction character is approachable, instructional, and orderly. Familiar desktop controls, explicit labels, and visible state make complex work navigable.
+An instrument console for examining computers, with the usability of a computer lab. The visual character is technical,
+focused, and information-dense; the interaction character is approachable, instructional, and orderly. Familiar desktop
+controls, explicit labels, and visible state make complex work navigable.
 
-This records the existing Swing interface, not a replacement visual direction. The application shell uses FlatLaf, compact toolbars, tabs, split panes, and titled sections. Emulator displays and hardware-specific device windows retain their own visual languages. No additional visual anti-reference was established.
+This records the existing Swing interface, not a replacement visual direction. The application shell uses FlatLaf,
+compact toolbars, tabs, split panes, and titled sections. Emulator displays and hardware-specific device windows retain
+their own visual languages. No additional visual anti-reference was established.
 
 **Key Characteristics:**
 
@@ -147,26 +151,26 @@ semantic colors identify machine state. Frontmatter holds exact values.
 
 ### Primary
 
-| Character | Tokens | Existing use |
-| --- | --- | --- |
-| Instrument Blue | `primary`, `primary-dark` | Filled default buttons in IntelliJ and Dark respectively. |
-| Navigation Blue | `tab-active`, `tab-active-dark` | Active-tab underline. |
-| Selection Blue | `selection`, `selection-dark` | Standard table selection. |
-| Focus Blue | `focus`, `focus-dark` | Look-and-feel focus border roles. |
+| Character       | Tokens                          | Existing use                                              |
+|-----------------|---------------------------------|-----------------------------------------------------------|
+| Instrument Blue | `primary`, `primary-dark`       | Filled default buttons in IntelliJ and Dark respectively. |
+| Navigation Blue | `tab-active`, `tab-active-dark` | Active-tab underline.                                     |
+| Selection Blue  | `selection`, `selection-dark`   | Standard table selection.                                 |
+| Focus Blue      | `focus`, `focus-dark`           | Look-and-feel focus border roles.                         |
 
 The original capture recorded a white default-button background in Light and a blue
 fill in IntelliJ. Use the current look and feel for the default-button appearance.
 
 ### Neutral
 
-| Character | Tokens | Existing use |
-| --- | --- | --- |
-| Workbench Gray / Graphite | `panel`, `panel-dark` | Panel and tab-content surfaces. |
-| Paper / Graphite Field | `field`, `field-dark` | Editable fields; light ordinary buttons use Paper too. |
-| Ink / Chalk | `text`, `text-dark` | Main shell foreground. |
-| Fine Gray / Graphite Edge | `border`, `border-dark` | Standard component borders. |
-| Graphite Button | `button-dark` | Ordinary Dark-theme button surface. |
-| Muted Gray | `muted`, `muted-dark` | Disabled button text and inactive field foreground. |
+| Character                 | Tokens                  | Existing use                                           |
+|---------------------------|-------------------------|--------------------------------------------------------|
+| Workbench Gray / Graphite | `panel`, `panel-dark`   | Panel and tab-content surfaces.                        |
+| Paper / Graphite Field    | `field`, `field-dark`   | Editable fields; light ordinary buttons use Paper too. |
+| Ink / Chalk               | `text`, `text-dark`     | Main shell foreground.                                 |
+| Fine Gray / Graphite Edge | `border`, `border-dark` | Standard component borders.                            |
+| Graphite Button           | `button-dark`           | Ordinary Dark-theme button surface.                    |
+| Muted Gray                | `muted`, `muted-dark`   | Disabled button text and inactive field foreground.    |
 
 ### Semantic and canvas colors
 
@@ -182,20 +186,21 @@ fill in IntelliJ. Use the current look and feel for the default-button appearanc
   error colors in application `Constants`; preserve those assignments rather than
   substituting shell accent colors. `REditor.setupSyntaxTheme` applies them.
 
-**The Theme Role Rule.** Use active UIManager roles for new shell controls; a sampled theme color is not a replacement for runtime theme resolution.
+**The Theme Role Rule.** Use active UIManager roles for new shell controls; a sampled theme color is not a replacement
+for runtime theme resolution.
 
 The sidecar's tonal ramps are generated preview aids, not additional implemented
 palette steps. Theme-specific primitives remain in the frontmatter only.
 
 ## Typography
 
-| Role | Source and use |
-| --- | --- |
-| Body | `FONT_COMMON`: logical Dialog, regular; labels, menus, buttons, and tables. |
-| Title | `labelTitle`: Dialog bold, two user-space units above its base label size. |
-| Label | `FONT_TITLE_BORDER`: SansSerif bold; titled borders, tab labels, table headers. |
-| Data | `FONT_MONOSPACED`: logical Monospaced; text fields, text areas, lists, debugger data. |
-| Code | `FONT_CODE`: bundled JetBrains Mono NL; source editor, with user-controlled zoom. |
+| Role  | Source and use                                                                        |
+|-------|---------------------------------------------------------------------------------------|
+| Body  | `FONT_COMMON`: logical Dialog, regular; labels, menus, buttons, and tables.           |
+| Title | `labelTitle`: Dialog bold, two user-space units above its base label size.            |
+| Label | `FONT_TITLE_BORDER`: SansSerif bold; titled borders, tab labels, table headers.       |
+| Data  | `FONT_MONOSPACED`: logical Monospaced; text fields, text areas, lists, debugger data. |
+| Code  | `FONT_CODE`: bundled JetBrains Mono NL; source editor, with user-controlled zoom.     |
 
 The hierarchy is compact and functional. There is no application-wide display or
 hero type scale. Source zoom and font fallback must remain usable. Retain the
@@ -206,7 +211,8 @@ The generated architecture guide uses the browser's system sans-serif for prose
 and headings, and its monospace font for code. Navigation, document details,
 and mobile code blocks use at least 14 CSS pixels at the default browser size.
 
-**The Technical Type Rule.** Keep source, addresses, and machine data monospaced; use the logical dialog font for surrounding controls.
+**The Technical Type Rule.** Keep source, addresses, and machine data monospaced; use the logical dialog font for
+surrounding controls.
 
 ## Layout
 
@@ -235,7 +241,8 @@ depth rather than inventing an application shadow scale. The white-to-pastel
 schema gradients and raised node outlines are existing local exceptions. The
 logo's fading border is also local, not a reusable card shadow.
 
-**The Quiet Surface Rule.** Organize ordinary workspaces with layout, titled borders, tabs, and tone; keep the existing schema gradients local to the schema.
+**The Quiet Surface Rule.** Organize ordinary workspaces with layout, titled borders, tabs, and tone; keep the existing
+schema gradients local to the schema.
 
 No application-owned shadow, motion-duration, or breakpoint scale was found;
 none is fabricated in the sidecar.

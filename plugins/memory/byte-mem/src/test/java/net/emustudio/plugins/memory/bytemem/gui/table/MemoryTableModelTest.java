@@ -5,16 +5,15 @@ package net.emustudio.plugins.memory.bytemem.gui.table;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.RangeTree;
 import net.emustudio.plugins.memory.bytemem.TestMemoryContextFactory;
-import javax.swing.SwingUtilities;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.util.Optional;
+import javax.swing.*;
 import java.util.Arrays;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.*;
-import static org.easymock.EasyMock.*;
 
 public class MemoryTableModelTest {
     private MemoryContextImpl context;

@@ -39,6 +39,32 @@ public class PluginSettingsImpl implements PluginSettings {
         this.target = target;
     }
 
+    private static boolean isSupported(Object value) {
+        if (value instanceof List) {
+            return isStringList((List<?>) value);
+        }
+        return value instanceof String || value instanceof Boolean || value instanceof Integer
+                || value instanceof Long || value instanceof Double;
+    }
+
+    private static boolean isStringList(List<?> list) {
+        return list.stream().allMatch(item -> item instanceof String);
+    }
+
+    private static boolean isApplicationKey(String key) {
+        return key.startsWith(EMUSTUDIO_PREFIX);
+    }
+
+    private static String applicationKey(String key) {
+        return key.substring(EMUSTUDIO_PREFIX.length());
+    }
+
+    private static void checkNotApplicationKey(String key) {
+        if (isApplicationKey(key)) {
+            throw new IllegalArgumentException("Key cannot start with " + EMUSTUDIO_PREFIX);
+        }
+    }
+
     @Override
     public Optional<String> getString(String key) {
         if (isApplicationKey(key)) {
@@ -146,31 +172,5 @@ public class PluginSettingsImpl implements PluginSettings {
                     ? setting + " is not used by this plugin in this run"
                     : setting + " requires " + expected);
         });
-    }
-
-    private static boolean isSupported(Object value) {
-        if (value instanceof List) {
-            return isStringList((List<?>) value);
-        }
-        return value instanceof String || value instanceof Boolean || value instanceof Integer
-                || value instanceof Long || value instanceof Double;
-    }
-
-    private static boolean isStringList(List<?> list) {
-        return list.stream().allMatch(item -> item instanceof String);
-    }
-
-    private static boolean isApplicationKey(String key) {
-        return key.startsWith(EMUSTUDIO_PREFIX);
-    }
-
-    private static String applicationKey(String key) {
-        return key.substring(EMUSTUDIO_PREFIX.length());
-    }
-
-    private static void checkNotApplicationKey(String key) {
-        if (isApplicationKey(key)) {
-            throw new IllegalArgumentException("Key cannot start with " + EMUSTUDIO_PREFIX);
-        }
     }
 }

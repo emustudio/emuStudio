@@ -2,18 +2,17 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.ssem;
 
-import net.emustudio.emulib.plugin.cpu.CPUContext;
-
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.ContextPool;
-import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -39,7 +38,10 @@ public class CpuImplTest {
     public void setup() {
         ContextPool contextPool = createNiceMock(ContextPool.class);
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         CPUContext execution = createNiceMock(CPUContext.class);
@@ -111,7 +113,10 @@ public class CpuImplTest {
         ContextPool contextPool = createNiceMock(ContextPool.class);
         expect(contextPool.getMemory(0, Byte.class)).andReturn(memory).anyTimes();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
@@ -133,7 +138,10 @@ public class CpuImplTest {
         ContextPool contextPool = createNiceMock(ContextPool.class);
         expect(contextPool.getMemory(anyLong(), eq(Byte.class))).andReturn(memory).anyTimes();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
@@ -164,7 +172,10 @@ public class CpuImplTest {
         expect(contextPool.getMemory(0, Byte.class))
                 .andThrow(new ContextNotFoundException("Unexpected memory cell type")).anyTimes();
         contextPool.register(eq(0L), anyObject(), eq(CPUContext.class));
-        expectLastCall().andAnswer(() -> { observedContext = getCurrentArgument(1); return null; }).once();
+        expectLastCall().andAnswer(() -> {
+            observedContext = getCurrentArgument(1);
+            return null;
+        }).once();
         replay(contextPool);
 
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);

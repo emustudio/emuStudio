@@ -6,12 +6,9 @@
 :sectanchors:
 :experimental:
 
-This is the architecture documentation of *emuStudio* — a modular desktop
-platform and framework for emulating historic and teaching-oriented computers,
-built around the *compile, load, emulate* workflow.
+This is the architecture documentation of *emuStudio* — a modular desktop platform and framework for emulating historic and teaching-oriented computers, built around the *compile, load, emulate* workflow.
 
-The documentation follows the https://c4model.com[C4 model], which describes a
-software system at four increasing levels of detail:
+The documentation follows the https://c4model.com[C4 model], which describes a software system at four increasing levels of detail:
 
 [cols="1,3,3",options="header"]
 |===
@@ -36,8 +33,8 @@ software system at four increasing levels of detail:
 
 == What emuStudio is
 
-emuStudio is a Java desktop application with a command-line launcher. Each
-virtual computer is assembled from four kinds of *plugins*:
+emuStudio is a Java desktop application with a command-line launcher.
+Each virtual computer is assembled from four kinds of *plugins*:
 
 * *Compiler* — translates source code into machine code / memory image.
 * *CPU* — executes instructions (often cycle-accurate).
@@ -47,15 +44,14 @@ virtual computer is assembled from four kinds of *plugins*:
 emuStudio loads plugin JARs at runtime and connects the plugins according to the
 *computer configuration* stored in the computer config file.
 Plugins never call each other directly; they communicate through
-*contexts* published in a shared *context pool*, and only along connections
-declared in the computer configuration.
+*contexts* published in a shared *context pool*, and only along connections declared in the computer configuration.
 
-The plugin API, shared runtime services and UI helpers live in a separate
-library, *emuLib*, which every plugin and the application depend on.
+The plugin API, shared runtime services and UI helpers live in a separate library, *emuLib*, which every plugin and the application depend on.
 
 == How to regenerate this documentation
 
-The sources are AsciiDoc files in the `docs/` folder. To render them to HTML:
+The sources are AsciiDoc files in the `docs/` folder.
+To render them to HTML:
 
 [source,bash]
 ----
@@ -66,8 +62,5 @@ The generated site is written to `docs/output/` (open `docs/output/index.html`).
 
 == Scope
 
-This documentation covers the `emuStudio` repository: the desktop application,
-the CLI launcher, the bundled official plugins and the computer config
-files shipped with the distribution. Sibling repositories
-(`emuLib`, `edigen`, `cpu-testsuite`, `edigen-gradle-plugin`) are shown as
-external dependencies where relevant.
+This documentation covers the `emuStudio` repository: the desktop application, the CLI launcher, the bundled official plugins and the computer config files shipped with the distribution.
+Sibling repositories (`emuLib`, `edigen`, `cpu-testsuite`, `edigen-gradle-plugin`) are shown as external dependencies where relevant.

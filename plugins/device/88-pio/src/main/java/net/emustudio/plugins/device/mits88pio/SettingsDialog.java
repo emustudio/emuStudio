@@ -46,16 +46,29 @@ final class SettingsDialog extends DialogBase {
         });
         piaCount.addChangeListener(event -> updatePorts());
         basePort.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { updatePorts(); }
-            @Override public void removeUpdate(DocumentEvent e) { updatePorts(); }
-            @Override public void changedUpdate(DocumentEvent e) { updatePorts(); }
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                updatePorts();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                updatePorts();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                updatePorts();
+            }
         });
         setResizable(false);
         updateBoard();
         buildContent();
     }
 
-    private boolean original() { return "88-PIO".equals(boardType.getSelectedItem()); }
+    private boolean original() {
+        return "88-PIO".equals(boardType.getSelectedItem());
+    }
 
     private void updateBoard() {
         piaCount.setEnabled(!original());
@@ -68,10 +81,16 @@ final class SettingsDialog extends DialogBase {
 
     private int validatePorts() {
         int base;
-        try { base = Integer.decode(basePort.getText().trim()); }
-        catch (NumberFormatException e) { throw new IllegalArgumentException("Enter a CPU base port in decimal or 0x hexadecimal notation."); }
-        if (original()) { new PioUnit(base); }
-        else { new PioBoard(base, ((Number) piaCount.getValue()).intValue()); }
+        try {
+            base = Integer.decode(basePort.getText().trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Enter a CPU base port in decimal or 0x hexadecimal notation.");
+        }
+        if (original()) {
+            new PioUnit(base);
+        } else {
+            new PioBoard(base, ((Number) piaCount.getValue()).intValue());
+        }
         return base;
     }
 
@@ -107,7 +126,10 @@ final class SettingsDialog extends DialogBase {
         cpu.add(gui.label("CPU base port:"));
         cpu.add(basePort, "growx, w 100!");
         JButton defaults = gui.button("Set default");
-        defaults.addActionListener(event -> { basePort.setText(original() ? "0x04" : "0xA0"); piaCount.setValue(2); });
+        defaults.addActionListener(event -> {
+            basePort.setText(original() ? "0x04" : "0xA0");
+            piaCount.setValue(2);
+        });
         cpu.add(defaults, "wrap");
         cpu.add(addressing, "span, wrap");
         cpu.add(gui.label("Use decimal or 0x hexadecimal notation. Avoid CPU-port conflicts."), "span, wrap");
@@ -144,13 +166,19 @@ final class SettingsDialog extends DialogBase {
 
     private void save() {
         try {
-            if (!original()) { piaCount.commitEdit(); }
+            if (!original()) {
+                piaCount.commitEdit();
+            }
             interruptVector.commitEdit();
             int base = validatePorts();
             int count = ((Number) piaCount.getValue()).intValue();
             int vector = ((Number) interruptVector.getValue()).intValue();
-            if (count < 1 || count > 4) { throw new IllegalArgumentException("Populated PIAs must be between 1 and 4."); }
-            if (vector < 0 || vector > 7) { throw new IllegalArgumentException("Interrupt vector must be between 0 and 7."); }
+            if (count < 1 || count > 4) {
+                throw new IllegalArgumentException("Populated PIAs must be between 1 and 4.");
+            }
+            if (vector < 0 || vector > 7) {
+                throw new IllegalArgumentException("Interrupt vector must be between 0 and 7.");
+            }
             settings.set("boardType", boardType.getSelectedItem());
             settings.set("basePort", base);
             settings.set("piaCount", count);

@@ -4,7 +4,9 @@ package net.emustudio.plugins.device.audiotapeplayer;
 
 import java.util.concurrent.CompletableFuture;
 
-/** A tape worker with separate readiness and stop acknowledgements. The owning controller locks its lifecycle. */
+/**
+ * A tape worker with separate readiness and stop acknowledgements. The owning controller locks its lifecycle.
+ */
 final class TapeTask {
     final CompletableFuture<Void> ready = new CompletableFuture<>();
     final CompletableFuture<Void> completion = new CompletableFuture<>();

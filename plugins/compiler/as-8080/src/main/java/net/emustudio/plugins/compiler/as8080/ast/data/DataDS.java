@@ -14,9 +14,13 @@ import java.util.List;
  * Reserves a byte count and accepts an optional one-byte fill.
  */
 public class DataDS extends Node {
-    private byte[] initializers = new byte[0];
     private final BitSet relocations = new BitSet();
     private final List<SourceCodePosition> unknownEscapes = new ArrayList<>();
+    private byte[] initializers = new byte[0];
+
+    public DataDS(SourceCodePosition position) {
+        super(position);
+    }
 
     public void addUnknownEscape(SourceCodePosition position) {
         unknownEscapes.add(position);
@@ -44,11 +48,6 @@ public class DataDS extends Node {
 
     public void setInitializers(byte[] initializers) {
         this.initializers = initializers;
-    }
-
-
-    public DataDS(SourceCodePosition position) {
-        super(position);
     }
 
     @Override

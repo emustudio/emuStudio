@@ -11,8 +11,8 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.Unchecked.RunnableWhichCanThrow;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.plugin.Plugin;
-import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -26,11 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 
 /**
@@ -53,25 +49,6 @@ public class Automation implements Runnable {
     private final CompletableFuture<Reason> termination = new CompletableFuture<>();
     private final CompletableFuture<Result> completion = new CompletableFuture<>();
     private BiConsumer<String, Boolean> progressListener;
-
-    public enum Reason {
-        NORMAL_STOP, BREAKPOINT, ADDRESS_FALLOUT, BAD_INSTRUCTION, CANCELLED, TIMED_OUT, FAILED
-    }
-
-    public static final class Result {
-        public final Reason reason;
-        public final List<Throwable> failures;
-
-        private Result(Reason reason, List<Throwable> failures) {
-            this.reason = reason;
-            this.failures = List.copyOf(failures);
-        }
-
-        public boolean isSuccessful() {
-            return failures.isEmpty() && (reason == Reason.NORMAL_STOP
-                    || reason == Reason.BREAKPOINT || reason == Reason.TIMED_OUT);
-        }
-    }
 
     public Automation(VirtualComputer computer, EmulationController emulation, CompilerSession compilation,
                       Path inputFile, AppSettings appSettings, Dialogs dialogs, int waitForFinishMillis,
@@ -101,6 +78,35 @@ public class Automation implements Runnable {
         }
     }
 
+    private static void recordFailure(List<Throwable> failures, RunnableWhichCanThrow action) {
+        try {
+            action.run();
+        } catch (Throwable failure) {
+            addFailure(failures, failure);
+        }
+    }
+
+    private static void addFailure(List<Throwable> failures, Throwable failure) {
+        while ((failure instanceof CompletionException || failure instanceof ExecutionException)
+                && failure.getCause() != null) failure = failure.getCause();
+        if (!failures.contains(failure)) failures.add(failure);
+    }
+
+    private static Reason reasonFor(CPU.RunState state) {
+        switch (state) {
+            case STATE_STOPPED_ADDR_FALLOUT:
+                return Reason.ADDRESS_FALLOUT;
+            case STATE_STOPPED_BAD_INSTR:
+                return Reason.BAD_INSTRUCTION;
+            case STATE_STOPPED_BREAK:
+                return Reason.BREAKPOINT;
+            case STATE_STOPPED_NORMAL:
+                return Reason.NORMAL_STOP;
+            default:
+                return Reason.FAILED;
+        }
+    }
+
     public Result result() {
         return completion.join();
     }
@@ -113,7 +119,9 @@ public class Automation implements Runnable {
         progressListener = Objects.requireNonNull(listener);
     }
 
-    /** Executes one session, then closes compilation, emulation and the virtual computer after CPU and plugin work finishes. */
+    /**
+     * Executes one session, then closes compilation, emulation and the virtual computer after CPU and plugin work finishes.
+     */
     @Override
     public void run() {
         List<Plugin> plugins = new ArrayList<>();
@@ -223,20 +231,6 @@ public class Automation implements Runnable {
         }
     }
 
-    private static void recordFailure(List<Throwable> failures, RunnableWhichCanThrow action) {
-        try {
-            action.run();
-        } catch (Throwable failure) {
-            addFailure(failures, failure);
-        }
-    }
-
-    private static void addFailure(List<Throwable> failures, Throwable failure) {
-        while ((failure instanceof CompletionException || failure instanceof ExecutionException)
-                && failure.getCause() != null) failure = failure.getCause();
-        if (!failures.contains(failure)) failures.add(failure);
-    }
-
     private void logComputer() {
         LOGGER.info("Starting emulation automation...");
         LOGGER.info("Emulating computer: {}", computer.getComputerConfig().getName());
@@ -327,22 +321,31 @@ public class Automation implements Runnable {
         });
     }
 
-    private static Reason reasonFor(CPU.RunState state) {
-        switch (state) {
-            case STATE_STOPPED_ADDR_FALLOUT: return Reason.ADDRESS_FALLOUT;
-            case STATE_STOPPED_BAD_INSTR: return Reason.BAD_INSTRUCTION;
-            case STATE_STOPPED_BREAK: return Reason.BREAKPOINT;
-            case STATE_STOPPED_NORMAL: return Reason.NORMAL_STOP;
-            default: return Reason.FAILED;
-        }
-    }
-
     private void reportResult(Result result) {
         LOGGER.info("Run result: {}", result.reason);
         for (Throwable failure : result.failures) LOGGER.error("Error during automation", failure);
         setProgress(result.reason == Reason.CANCELLED ? "Emulation cancelled" : "Emulation completed", false);
         if (!result.failures.isEmpty()) {
             dialogs.showError("Error during automation. Please consult log file for details.", "Emulation automation");
+        }
+    }
+
+    public enum Reason {
+        NORMAL_STOP, BREAKPOINT, ADDRESS_FALLOUT, BAD_INSTRUCTION, CANCELLED, TIMED_OUT, FAILED
+    }
+
+    public static final class Result {
+        public final Reason reason;
+        public final List<Throwable> failures;
+
+        private Result(Reason reason, List<Throwable> failures) {
+            this.reason = reason;
+            this.failures = List.copyOf(failures);
+        }
+
+        public boolean isSuccessful() {
+            return failures.isEmpty() && (reason == Reason.NORMAL_STOP
+                    || reason == Reason.BREAKPOINT || reason == Reason.TIMED_OUT);
         }
     }
 }

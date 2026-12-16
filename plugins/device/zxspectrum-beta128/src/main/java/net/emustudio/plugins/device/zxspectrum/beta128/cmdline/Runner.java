@@ -6,12 +6,8 @@ import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdDirectory;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdFile;
 import net.emustudio.plugins.device.zxspectrum.beta128.disk.TrdImage;
 import picocli.CommandLine;
-import picocli.CommandLine.ArgGroup;
-import picocli.CommandLine.Command;
+import picocli.CommandLine.*;
 import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.Option;
-import picocli.CommandLine.Parameters;
-import picocli.CommandLine.Spec;
 
 import java.io.IOException;
 import java.io.PrintWriter;

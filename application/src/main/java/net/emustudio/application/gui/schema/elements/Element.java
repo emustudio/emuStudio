@@ -19,21 +19,6 @@ import java.util.UUID;
  * An element that represents a plugin in the computer schema.
  */
 public class Element {
-    public enum Border {
-        BOTTOM(Cursor.S_RESIZE_CURSOR), LEFT(Cursor.W_RESIZE_CURSOR),
-        RIGHT(Cursor.E_RESIZE_CURSOR), TOP(Cursor.N_RESIZE_CURSOR);
-
-        private final int cursor;
-
-        Border(int cursor) {
-            this.cursor = cursor;
-        }
-
-        public Cursor resizeCursor() {
-            return Cursor.getPredefinedCursor(cursor);
-        }
-    }
-
     final static int MOUSE_TOLERANCE = 5;
     private final static int MIN_WIDTH = 138;
     private final static int MIN_HEIGHT = 54;
@@ -42,7 +27,6 @@ public class Element {
     private final static Stroke BORDER = new BasicStroke(1);
     private final static Font PLUGIN_NAME_FONT = EmuStudioGui.FONT_TITLE_BORDER.deriveFont(Font.BOLD, 16f);
     private final static Font PLUGIN_ID_FONT = EmuStudioGui.FONT_MONOSPACED.deriveFont(12f);
-
     private final String pluginId;
     private final PLUGIN_TYPE pluginType;
     private final String pluginName;
@@ -50,11 +34,9 @@ public class Element {
     private final String pluginFileName;
     private final String pluginIdentifier;
     private final Config pluginSettings;
+    protected boolean selected = false;
     private String descriptorTitle;
     private boolean unavailable;
-
-    protected boolean selected = false;
-
     /**
      * This variable holds true, if the element size has been measured. The measurement process means the computation of
      * the width and height, and the correction of the X and Y positions within the schema canvas.
@@ -62,23 +44,18 @@ public class Element {
      * The measurement is realized manually, by external call of the measure() method.
      */
     private boolean wasMeasured = false;
-
     private P schemaPoint;
-
     private int width;
     private int height;
     private int minimumWidth = MIN_WIDTH;
     private int minimumHeight = MIN_HEIGHT;
     private int customWidth;
     private int customHeight;
-
     private int leftX;
     private int topY;
-
     private int contentHeight;
     private int nameBaseline;
     private int detailsBaseline;
-
     public Element(P schemaPoint, PLUGIN_TYPE pluginType, String pluginName, String pluginFileName) {
         this(schemaPoint, UUID.randomUUID().toString(), pluginType, pluginName, pluginFileName,
                 Config.inMemory(), Optional.empty());
@@ -105,6 +82,10 @@ public class Element {
                 ? fileName.substring(0, fileName.length() - ".jar".length())
                 : fileName;
         this.pluginSettings = Config.copy(Objects.requireNonNull(pluginSettings));
+    }
+
+    private static boolean nearBorder(int position, int edge) {
+        return position >= edge - MOUSE_TOLERANCE && position <= edge + MOUSE_TOLERANCE;
     }
 
     public void draw(Graphics2D g, boolean preview, SchemaPalette palette) {
@@ -233,7 +214,9 @@ public class Element {
                 && (selectionStart.y <= yB) && (selectionEnd.y >= topY);
     }
 
-    /** Returns the border within mouse tolerance, or null. Corners prefer bottom, left, right, then top. */
+    /**
+     * Returns the border within mouse tolerance, or null. Corners prefer bottom, left, right, then top.
+     */
     public Border borderAt(Point point) {
         if (!wasMeasured || point == null) return null;
 
@@ -246,10 +229,6 @@ public class Element {
         if (withinHeight && nearBorder(point.x, right)) return Border.RIGHT;
         if (withinWidth && nearBorder(point.y, topY)) return Border.TOP;
         return null;
-    }
-
-    private static boolean nearBorder(int position, int edge) {
-        return position >= edge - MOUSE_TOLERANCE && position <= edge + MOUSE_TOLERANCE;
     }
 
     public Rectangle getRectangle() {
@@ -315,5 +294,20 @@ public class Element {
     @Override
     public String toString() {
         return pluginName + "[x=" + schemaPoint.x + ", y=" + schemaPoint.y + ", rect=" + getRectangle() + ']';
+    }
+
+    public enum Border {
+        BOTTOM(Cursor.S_RESIZE_CURSOR), LEFT(Cursor.W_RESIZE_CURSOR),
+        RIGHT(Cursor.E_RESIZE_CURSOR), TOP(Cursor.N_RESIZE_CURSOR);
+
+        private final int cursor;
+
+        Border(int cursor) {
+            this.cursor = cursor;
+        }
+
+        public Cursor resizeCursor() {
+            return Cursor.getPredefinedCursor(cursor);
+        }
     }
 }

@@ -14,13 +14,6 @@ public class UARTTest {
     private SioUnitSettings settings;
     private Context8080 context;
 
-    @Before
-    public void setup() {
-        this.settings = settings(true, false);
-        this.context = mock(Context8080.class);
-        replay(context);
-    }
-
     private static SioUnitSettings settings(boolean interruptsSupported, boolean use2SioControlRegister) {
         SioUnitSettings settings = mock(SioUnitSettings.class);
         expect(settings.uses2SioControlRegister()).andReturn(use2SioControlRegister).anyTimes();
@@ -31,6 +24,13 @@ public class UARTTest {
         expectLastCall().once();
         replay(settings);
         return settings;
+    }
+
+    @Before
+    public void setup() {
+        this.settings = settings(true, false);
+        this.context = mock(Context8080.class);
+        replay(context);
     }
 
     @Test

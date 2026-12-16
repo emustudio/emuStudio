@@ -7,16 +7,14 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
 import java.util.Objects;
 
-/** Describes how an expression changes when its image moves by whole pages. */
+/**
+ * Describes how an expression changes when its image moves by whole pages.
+ */
 public final class Relocation {
-    enum Kind { FIXED, ADDRESS, HIGH_BYTE, UNSUPPORTED }
-
     public static final Relocation FIXED = new Relocation(Kind.FIXED, Integer.MAX_VALUE, Integer.MIN_VALUE);
-
     final Kind kind;
     final int firstReference;
     final int lastReference;
-
     private Relocation(Kind kind, int firstReference, int lastReference) {
         this.kind = kind;
         this.firstReference = firstReference;
@@ -118,4 +116,6 @@ public final class Relocation {
         }
         throw new CompileException(position, "Expression cannot be represented by PRL page relocation");
     }
+
+    enum Kind {FIXED, ADDRESS, HIGH_BYTE, UNSUPPORTED}
 }

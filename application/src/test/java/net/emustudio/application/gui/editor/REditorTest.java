@@ -5,12 +5,12 @@ package net.emustudio.application.gui.editor;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
+import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.io.FileType;
-import net.emustudio.emulib.application.ui.Dialogs;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rtextarea.RTextScrollPane;
@@ -26,10 +26,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Rectangle2D;
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -40,6 +38,31 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 public class REditorTest extends AbstractSwingTest {
+
+    private static void sendIncludeMouse(TextEditorPane pane, int id, Rectangle2D position, int mask) {
+        boolean click = id == MouseEvent.MOUSE_CLICKED;
+        pane.dispatchEvent(new MouseEvent(pane, id, System.currentTimeMillis(), mask,
+                (int) Math.ceil(position.getX()), (int) position.getCenterY(), click ? 1 : 0, false,
+                click ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON));
+    }
+
+    private static void sendControlKey(TextEditorPane pane, int id) {
+        int modifiers = id == KeyEvent.KEY_PRESSED ? InputEvent.CTRL_DOWN_MASK : 0;
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(new KeyEvent(pane, id,
+                System.currentTimeMillis(), modifiers, KeyEvent.VK_CONTROL, KeyEvent.CHAR_UNDEFINED));
+    }
+
+    private static void assertIncludeHighlight(TextEditorPane pane, int start, int length) {
+        Highlighter.Highlight[] highlights = pane.getHighlighter().getHighlights();
+        assertEquals(1, highlights.length);
+        assertEquals(start, highlights[0].getStartOffset());
+        assertEquals(start + length, highlights[0].getEndOffset());
+        assertEquals(Cursor.HAND_CURSOR, pane.getCursor().getType());
+    }
+
+    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
+        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
+    }
 
     @Test
     public void mouseWheelScrollsAfterSwitchingToDarkTheme() {
@@ -430,27 +453,6 @@ public class REditorTest extends AbstractSwingTest {
         });
     }
 
-    private static void sendIncludeMouse(TextEditorPane pane, int id, Rectangle2D position, int mask) {
-        boolean click = id == MouseEvent.MOUSE_CLICKED;
-        pane.dispatchEvent(new MouseEvent(pane, id, System.currentTimeMillis(), mask,
-                (int) Math.ceil(position.getX()), (int) position.getCenterY(), click ? 1 : 0, false,
-                click ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON));
-    }
-
-    private static void sendControlKey(TextEditorPane pane, int id) {
-        int modifiers = id == KeyEvent.KEY_PRESSED ? InputEvent.CTRL_DOWN_MASK : 0;
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(new KeyEvent(pane, id,
-                System.currentTimeMillis(), modifiers, KeyEvent.VK_CONTROL, KeyEvent.CHAR_UNDEFINED));
-    }
-
-    private static void assertIncludeHighlight(TextEditorPane pane, int start, int length) {
-        Highlighter.Highlight[] highlights = pane.getHighlighter().getHighlights();
-        assertEquals(1, highlights.length);
-        assertEquals(start, highlights[0].getStartOffset());
-        assertEquals(start + length, highlights[0].getEndOffset());
-        assertEquals(Cursor.HAND_CURSOR, pane.getCursor().getType());
-    }
-
     private REditor createEditor(Dialogs dialogs, Compiler compiler) {
         return onEdt(() -> compiler == null ? new REditor(dialogs) : new REditor(dialogs, compiler));
     }
@@ -496,10 +498,6 @@ public class REditorTest extends AbstractSwingTest {
 
     private LexicalAnalyzer lexerFor(net.emustudio.emulib.plugin.compiler.Token... tokens) {
         return new TrackingLexicalAnalyzer(tokens);
-    }
-
-    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
     }
 
 }
