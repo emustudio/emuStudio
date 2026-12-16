@@ -42,8 +42,8 @@ public final class FlowAnalysis {
                 && !next.encoding().isBlank() && before.encoding().equals(next.encoding());
     }
 
-    /** Session-confined accumulation; only an explicit successful CPU reset clears observations. */
-    static final class Observations {
+    /** Observed control flow; only an explicit successful CPU reset clears observations. */
+    public static final class Observations {
         private static final int MAX_CACHED_BLOCKS = 4096;
         private static final int MAX_CACHED_STEPS = 16384;
         private final NavigableMap<Integer, DecodedInstruction> instructions = new TreeMap<>();
@@ -56,6 +56,8 @@ public final class FlowAnalysis {
         private long revision;
         private long instructionFactsGeneration;
 
+        Observations() { }
+
         private static final class MergedStep {
             long generation;
             int nextAddress;
@@ -66,7 +68,7 @@ public final class FlowAnalysis {
             }
         }
 
-        void executed(DecodedInstruction instruction, OptionalInt nextAddress) {
+        synchronized void executed(DecodedInstruction instruction, OptionalInt nextAddress) {
             revision++;
             lastExecutedAddress = instruction.address();
             int next = nextAddress.orElse(-1);
@@ -84,7 +86,7 @@ public final class FlowAnalysis {
         }
 
         /** A compact block supplies executed facts, not an instruction ordering to infer edges from. */
-        void executed(ExecutedBlock block) {
+        synchronized void executed(ExecutedBlock block) {
             revision++;
             lastExecutedAddress = block.lastAddress();
             Long mergedGeneration = mergedBlocks.get(block);
@@ -111,7 +113,7 @@ public final class FlowAnalysis {
             predecessors.computeIfAbsent(to, ignored -> new TreeSet<>()).add(from);
         }
 
-        void reset() {
+        public synchronized void reset() {
             revision++;
             instructions.clear();
             successors.clear();
@@ -122,15 +124,15 @@ public final class FlowAnalysis {
             lastExecutedAddress = -1;
         }
 
-        int lastExecutedAddress() { return lastExecutedAddress; }
+        public synchronized int lastExecutedAddress() { return lastExecutedAddress; }
 
-        long revision() { return revision; }
+        public synchronized long revision() { return revision; }
 
-        List<List<Integer>> instructionRuns() {
+        public synchronized List<List<Integer>> instructionRuns() {
             return FlowAnalysis.instructionRuns(instructions, predecessors, successors);
         }
 
-        List<Edge> edgesAt(int address) {
+        public synchronized List<Edge> edgesAt(int address) {
             List<Edge> edges = new ArrayList<>();
             for (int from : predecessors.getOrDefault(address, Set.of())) {
                 if (from != address) edges.add(new Edge(from, address));
@@ -140,7 +142,7 @@ public final class FlowAnalysis {
             return List.copyOf(edges);
         }
 
-        List<Integer> instructionsBefore(int address, int count) {
+        public synchronized List<Integer> instructionsBefore(int address, int count) {
             List<Integer> previous = new ArrayList<>();
             for (int at : instructions.headMap(address, false).descendingKeySet()) {
                 if (previous.size() == count) break;
@@ -150,7 +152,7 @@ public final class FlowAnalysis {
             return previous;
         }
 
-        int nextInstruction(int address) {
+        public synchronized int nextInstruction(int address) {
             Integer next = instructions.higherKey(address);
             return next == null ? -1 : next;
         }

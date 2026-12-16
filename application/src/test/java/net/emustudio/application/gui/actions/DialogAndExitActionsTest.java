@@ -93,7 +93,7 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         JButton target = mouseTarget(window, input);
         JButton otherTarget = mouseTarget(showFrame(onEdt(JFrame::new)), otherInput);
         runOnEdt(() -> window.setVisible(true));
-        ExitAction action = new ExitAction(window, () -> true, controller, computer, dispose, exited::countDown);
+        ExitAction action = new ExitAction(window, () -> true, controller, computer::close, dispose, exited::countDown);
 
         runOnEdt(() -> action.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "exit")));
 
@@ -140,7 +140,7 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         VirtualComputer computer = mock(VirtualComputer.class);
         Runnable dispose = mock(Runnable.class);
 
-        new ExitAction(onEdt(JFrame::new), () -> false, controller, computer, dispose).actionPerformed(null);
+        new ExitAction(onEdt(JFrame::new), () -> false, controller, computer::close, dispose).actionPerformed(null);
 
         verifyNoInteractions(controller, computer, dispose);
     }
@@ -164,7 +164,7 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
             listener.getValue().memoryContentChanged(0, 0);
             return null;
         }).when(computer).close();
-        ExitAction action = new ExitAction(window, () -> true, null, computer, () -> {
+        ExitAction action = new ExitAction(window, () -> true, null, computer::close, () -> {
             assertTrue(SwingUtilities.isEventDispatchThread());
             panel.close();
             window.dispose();
@@ -189,7 +189,7 @@ public class DialogAndExitActionsTest extends AbstractSwingTest {
         JFrame window = showFrame(onEdt(JFrame::new));
         runOnEdt(() -> window.setVisible(true));
         EventQueue originalQueue = onEdt(() -> Toolkit.getDefaultToolkit().getSystemEventQueue());
-        ExitAction action = new ExitAction(window, () -> true, controller, computer, dispose, exit);
+        ExitAction action = new ExitAction(window, () -> true, controller, computer::close, dispose, exit);
 
         runOnEdt(() -> action.actionPerformed(null));
         assertTrue(onEdt(window::isEnabled));

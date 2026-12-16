@@ -102,7 +102,7 @@ public class DebuggerSessionLifecycleTest {
 
     private static Set<Thread> commandThreads() {
         return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.isAlive() && thread.getName().equals("machine-commands"))
+                .filter(thread -> thread.isAlive() && thread.getName().equals("machine-cpu"))
                 .collect(Collectors.toSet());
     }
 }

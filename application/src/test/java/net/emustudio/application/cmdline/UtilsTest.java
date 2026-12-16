@@ -7,6 +7,7 @@ import static net.emustudio.application.TestCpu.execution;
 import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.debugger.DebugTableImpl;
@@ -69,7 +70,8 @@ public class UtilsTest extends AbstractSwingTest {
         EmuStudioGui gui = new EmuStudioGui();
 
         InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () ->
-                Utils.showMainWindow(computer, settings, dialogs, null, gui));
+                Utils.showMainWindow(computer, mock(EmulationController.class), new CompilerSession(null, null, List.of()),
+                        settings, dialogs, null, gui));
 
         assertSame(failure, thrown.getCause());
     }
@@ -100,13 +102,12 @@ public class UtilsTest extends AbstractSwingTest {
         });
         when(inspectionMemory.getCellTypeClass()).thenReturn(Byte.class);
         when(inspectionMemory.getSize()).thenReturn(8);
-        when(computer.getInspectionMemory()).thenReturn(Optional.of(inspectionMemory));
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), inspectionMemory, null);
-             EmulationController machineExecution = execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
-            when(computer.getExecution()).thenReturn(Optional.of(machineExecution));
+             EmulationController machineExecution = spy(execution(session))) {
+            doReturn(Optional.of(inspectionMemory)).when(machineExecution).getInspectionMemory();
             Callable<Void> start = () -> {
-                Utils.showMainWindow(computer, settings, dialogs, null, gui);
+                Utils.showMainWindow(computer, machineExecution, new CompilerSession(null, null, List.of()),
+                        settings, dialogs, null, gui);
                 return null;
             };
 

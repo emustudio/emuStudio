@@ -4,11 +4,11 @@ package net.emustudio.application.gui.dialogs;
 
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
-import net.emustudio.application.TestCompilation;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.editor.TabbedEditor;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -465,9 +465,7 @@ public class EditorPanelTest extends AbstractSwingTest {
         TabbedEditor editor = spy(onEdt(() -> new TabbedEditor(mock(Dialogs.class), null)));
         doReturn(true).when(editor).saveFile();
         doReturn(Optional.of(new File("module.asm"))).when(editor).getCurrentFile();
-        VirtualComputer computer = TestCompilation.computerWithCompiler(compiler);
-        doCallRealMethod().when(computer).compileAsync(any(), any(), any());
-        EditorPanel panel = createPanel(mock(Dialogs.class), editor, computer);
+        EditorPanel panel = createPanel(mock(Dialogs.class), editor, new CompilerSession(compiler, null, List.of()));
 
         runOnEdt(() -> {
             JButton compile = findComponent(panel, JButton.class, button ->
@@ -487,18 +485,17 @@ public class EditorPanelTest extends AbstractSwingTest {
     }
 
     private EditorPanel createPanel(Dialogs dialogs, TabbedEditor editor) {
-        VirtualComputer computer = mock(VirtualComputer.class);
-        when(computer.getCompiler()).thenReturn(Optional.empty());
-        return createPanel(dialogs, editor, computer);
+        return createPanel(dialogs, editor, new CompilerSession(null, null, List.of()));
     }
 
-    private EditorPanel createPanel(Dialogs dialogs, TabbedEditor editor, VirtualComputer computer) {
+    private EditorPanel createPanel(Dialogs dialogs, TabbedEditor editor, CompilerSession compilation) {
         onEdt(RTextArea::new);
 
         return onEdt(() -> new EditorPanel(
                 dialogs,
                 editor,
-                computer,
+                compilation,
+                mock(EmulationController.class),
                 () -> {
                 },
                 editor::setPosition,

@@ -102,7 +102,7 @@ public class DebugTableModelTest {
         assertEquals(104, model.getLocationAt(3));
         assertTrue(model.isRowAtCurrentInstruction(3));
         assertEquals(105, model.getLocationAt(4));
-        session.runMutation(() -> {});
+        session.editMachine(() -> null);
         model.memoryChanged(1, 1);
         assertEquals(0, model.getLocationAt(0));
         assertEquals(3, model.getLocationAt(1));
@@ -138,7 +138,7 @@ public class DebugTableModelTest {
         assertEquals(2498, model.getLocationAt(0));
         model.currentPage();
         assertEquals(5000, model.getLocationAt(2));
-        assertEquals(5000, session.observedInstructionsBefore(5000, Integer.MAX_VALUE).size());
+        assertEquals(5000, session.flow.instructionsBefore(5000, Integer.MAX_VALUE).size());
     }
 
     @Test public void incompleteInstructionsAreNotAddedAndResetClearsSharedHistory() throws Exception {
@@ -149,7 +149,7 @@ public class DebugTableModelTest {
         DebugTableModel model = model(session, 5);
         assertEquals(-1, model.getLocationAt(0));
         assertEquals(0, model.getLocationAt(1));
-        session.cpuReset();
+        session.flow.reset();
         model.currentPage();
         assertEquals(-1, model.getLocationAt(1));
         assertEquals(4, model.getLocationAt(2));
@@ -224,7 +224,7 @@ public class DebugTableModelTest {
     @Test public void foldBoundariesKeepPcBreakpointsLabelsSymbolsAndAnnotationEdgesVisible() throws Exception {
         DebuggerSession session = session(40, 30);
         for (int at = 0; at < 30; at++) executed(session, at, 1, at + 1);
-        session.setBreakpoint(12, true).join();
+        session.setBreakpoint(12, true);
         session.annotations().add(new net.emustudio.application.emulation.debugger.UserAnnotations.Entry(
                 -1, 18, 22, "region", "CODE"));
         DebugTableModel model = model(session, 41);
@@ -304,7 +304,7 @@ public class DebugTableModelTest {
         assertEquals(7, model.getLocationAt(6));
         assertEquals("NOP × 9", model.getValueAt(6, 2));
 
-        session.cpuReset();
+        session.flow.reset();
         model.currentPage();
         assertEquals(List.of(-1, -1, -1, 0, 1, 2, 3), locations(model));
         assertFalse(model.isFolded(4));
@@ -500,7 +500,7 @@ public class DebugTableModelTest {
         }
         assertEquals(initial, calls.get());
         length.set(3);
-        session.runMutation(() -> {});
+        session.editMachine(() -> null);
         assertEquals(3, model.getLocationAt(2));
         assertEquals("LIVE 3", model.getValueAt(1, 2));
         assertTrue(calls.get() > initial);

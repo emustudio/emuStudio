@@ -195,7 +195,7 @@ public class DebuggerPanelTest {
                 when(session.memory.getSize()).thenReturn(0);
                 session.annotations().add(new UserAnnotations.Entry(1, "entry", "CODE"));
                 when(net.emustudio.application.TestCpu.context(session.cpu).getInstructionLocation()).thenReturn(1);
-                session.setBreakpoint(1, true).join();
+                session.setBreakpoint(1, true);
                 clearInvocations(session.memory);
             })) {
                 SwingUtilities.invokeAndWait(() -> {
@@ -450,7 +450,7 @@ public class DebuggerPanelTest {
     public void watchCellsEditOnDoubleClickAndEscapeDiscardsDraftAcrossRefresh() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {new byte[4]}, 4, session -> {
             session.editWatches(expressions -> expressions.add("A"));
-            session.refreshWatches().join();
+            session.update(() -> { });
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -477,7 +477,7 @@ public class DebuggerPanelTest {
                     editor.setText("mem[0x0001]");
                     workspace.machine.values.put("A", 7L);
                     button(frame, "Refresh").doClick(0);
-                    workspace.session.refreshWatches().join();
+                    workspace.session.update(() -> { });
                     flushUiEvents();
                     assertTrue(values.isEditing());
                     assertEquals("mem[0x0001]", editor.getText());
@@ -546,7 +546,7 @@ public class DebuggerPanelTest {
     public void watchValueMenuFormatsOnlyTheClickedRowAndKeepsItsChoiceOnRefresh() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {{65, 0}}, 2, session -> {
             session.editWatches(expressions -> expressions.addAll(List.of("mem[0]", "mem[0]")));
-            session.refreshWatches().join();
+            session.update(() -> { });
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -618,7 +618,7 @@ public class DebuggerPanelTest {
         try (ComputerConfig computer = ComputerConfig.create("Watches", file);
              Workspace workspace = workspace(new byte[][] {{65, 66}}, 2, computer.getConfig(), session -> {
                  session.editWatches(expressions -> expressions.addAll(List.of("mem[0]", "mem[1]", "mem[0]")));
-                 session.refreshWatches().join();
+                 session.update(() -> { });
              })) {
             SwingUtilities.invokeAndWait(() -> {
                 JFrame frame = new JFrame();
@@ -1874,7 +1874,7 @@ public class DebuggerPanelTest {
     public void rapidExecutionSnapshotsKeepThePublishedWatchRowsStable() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {{0, 0}}, 2, session -> {
             session.editWatches(expressions -> expressions.add("A"));
-            session.refreshWatches().join();
+            session.update(() -> { });
         })) {
             AtomicInteger changes = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
@@ -1984,7 +1984,7 @@ public class DebuggerPanelTest {
     @Test
     public void debuggerTabsExcludeBreakpointManagerAndRetainExistingBreakpoints() throws Exception {
         try (Workspace workspace = workspace(new byte[][] {{0, 0, 0}}, 3, session -> {
-            session.setBreakpoint(1, true).join();
+            session.setBreakpoint(1, true);
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = component(workspace.panel, JTabbedPane.class, "debuggerViews");
@@ -2148,7 +2148,7 @@ public class DebuggerPanelTest {
         try (Workspace workspace = workspace(new byte[][] {{0, 0, 0, 0}}, 4,
                 session -> {
                     when(net.emustudio.application.TestCpu.context(session.cpu).getInstructionLocation()).thenAnswer(call -> pc.get());
-                    session.setBreakpoint(1, true).join();
+                    session.setBreakpoint(1, true);
                 })) {
             workspace.machine.state(CPU.RunState.STATE_RUNNING);
             SwingUtilities.invokeAndWait(() -> {

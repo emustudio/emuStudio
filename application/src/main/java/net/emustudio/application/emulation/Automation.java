@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.compilation.PublishedProgram;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
@@ -41,6 +43,8 @@ public class Automation implements Runnable {
 
     private final File inputFile;
     private final VirtualComputer computer;
+    private final EmulationController emulation;
+    private final CompilerSession compilation;
     private final AppSettings appSettings;
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
@@ -69,15 +73,18 @@ public class Automation implements Runnable {
         }
     }
 
-    public Automation(VirtualComputer computer, Path inputFile, AppSettings appSettings,
-                      Dialogs dialogs, int waitForFinishMillis, Integer programLocation) throws AutomationException {
-        this(computer, inputFile, appSettings, dialogs, waitForFinishMillis, programLocation, null);
+    public Automation(VirtualComputer computer, EmulationController emulation, CompilerSession compilation,
+                      Path inputFile, AppSettings appSettings, Dialogs dialogs, int waitForFinishMillis,
+                      Integer programLocation) throws AutomationException {
+        this(computer, emulation, compilation, inputFile, appSettings, dialogs, waitForFinishMillis, programLocation, null);
     }
 
-    public Automation(VirtualComputer computer, Path inputFile, AppSettings appSettings, Dialogs dialogs,
-                      int waitForFinishMillis, Integer programLocation, Path outputPath)
-            throws AutomationException {
+    public Automation(VirtualComputer computer, EmulationController emulation, CompilerSession compilation,
+                      Path inputFile, AppSettings appSettings, Dialogs dialogs, int waitForFinishMillis,
+                      Integer programLocation, Path outputPath) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
+        this.emulation = Objects.requireNonNull(emulation);
+        this.compilation = Objects.requireNonNull(compilation);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.waitForFinishMillis = waitForFinishMillis;
@@ -106,12 +113,11 @@ public class Automation implements Runnable {
         progressListener = Objects.requireNonNull(listener);
     }
 
-    /** Executes one session and closes its virtual computer after CPU and plugin work finishes. */
+    /** Executes one session, then closes compilation, emulation and the virtual computer after CPU and plugin work finishes. */
     @Override
     public void run() {
         List<Plugin> plugins = new ArrayList<>();
         List<Throwable> failures = new ArrayList<>();
-        EmulationController execution = null;
         CompletableFuture<CPU.RunState> cpuCompletion = null;
         boolean interrupted = false;
         try {
@@ -123,8 +129,7 @@ public class Automation implements Runnable {
             }
             CPU cpu = computer.getCPU().orElse(null);
             if (!termination.isDone() && cpu != null) {
-                execution = computer.getExecution().orElseThrow();
-                if (inputFile == null) prepareCpu(execution);
+                if (inputFile == null) prepareCpu();
                 List<Device> devices = computer.getDevices();
                 if (compiler != null) plugins.add(compiler);
                 computer.getMemory().ifPresent(plugins::add);
@@ -136,10 +141,10 @@ public class Automation implements Runnable {
                 awaitPluginStartup(plugins);
                 if (!termination.isDone()) computer.validateOverrides();
 
-                CompletableFuture<CPU.RunState> started = startCpu(execution);
+                CompletableFuture<CPU.RunState> started = startCpu();
                 if (started != null) {
                     started.join();
-                    cpuCompletion = execution.runCompletion();
+                    cpuCompletion = emulation.runCompletion();
                     cpuCompletion.whenComplete((state, failure) ->
                             termination.complete(failure == null ? reasonFor(state) : Reason.FAILED));
                     awaitTermination();
@@ -158,7 +163,7 @@ public class Automation implements Runnable {
         List<CompletableFuture<?>> stops = new ArrayList<>();
         if (cpuCompletion != null) {
             if (reason == Reason.CANCELLED || reason == Reason.TIMED_OUT) {
-                stops.add(execution.stopAutomationRun());
+                stops.add(emulation.stopAutomationRun());
             }
             stops.add(cpuCompletion);
         }
@@ -167,10 +172,11 @@ public class Automation implements Runnable {
         }
         for (CompletableFuture<?> stop : stops) recordFailure(failures, stop::join);
         if (cpuCompletion != null) {
-            EmulationController stopped = execution;
             recordFailure(failures, () -> LOGGER.info("Instruction location = {}",
-                    String.format("0x%04X", stopped.getInstructionLocation())));
+                    String.format("0x%04X", emulation.getInstructionLocation())));
         }
+        recordFailure(failures, compilation::close);
+        recordFailure(failures, emulation::close);
         recordFailure(failures, () -> computer.closeAndReportFailures().forEach(failure -> addFailure(failures, failure)));
 
         Result result = new Result(reason, failures);
@@ -182,13 +188,13 @@ public class Automation implements Runnable {
         }
     }
 
-    private synchronized CompletableFuture<CPU.RunState> startCpu(EmulationController execution) {
+    private synchronized CompletableFuture<CPU.RunState> startCpu() {
         if (termination.isDone()) return null;
         if (appSettings.noGUI) {
-            computer.getDebugger().ifPresent(DebuggerSession::ignoreBreakpoints);
+            emulation.getDebugger().ifPresent(DebuggerSession::ignoreBreakpoints);
             LOGGER.info("Ignoring breakpoints in non-interactive automation.");
         }
-        return execution.start();
+        return emulation.start();
     }
 
     private void awaitPluginStartup(List<Plugin> plugins)
@@ -246,12 +252,12 @@ public class Automation implements Runnable {
                 LOGGER.info("{}: {}, version {}", type, descriptor.title(), descriptor.version()));
     }
 
-    private void prepareCpu(EmulationController execution) {
+    private void prepareCpu() {
         setProgress("Resetting CPU...", false);
         if (programLocation != null) {
             setProgress("Program start location: " + String.format("%04Xh", programLocation), false);
         }
-        execution.prepareCpu(programLocation).join();
+        emulation.prepareCpu(programLocation).join();
     }
 
     private void setProgress(String msg, boolean stopEnabled) {
@@ -261,9 +267,9 @@ public class Automation implements Runnable {
 
     private void autoCompile() throws AutomationException {
         setProgress("Compiling input file: " + inputFile, false);
-        VirtualComputer.PublishedProgram program;
+        PublishedProgram program;
         try {
-            program = computer.compileAsync(inputFile.toPath(), outputPath, compilationReporter())
+            program = compilation.compileAsync(inputFile.toPath(), outputPath, compilationReporter())
                     .join().filter(build -> build.getProgram().isPresent())
                     .orElseThrow(() -> new AutomationException("Compiler did not publish a program."));
         } catch (CompletionException failure) {
@@ -276,7 +282,8 @@ public class Automation implements Runnable {
             throw new AutomationException("Memory does not support this compiled program");
         }
         setProgress("Loading compiled program...", false);
-        if (computer.loadProgram(program, programLocation).join() == EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE) {
+        emulation.loadProgram(program, programLocation).join();
+        if (emulation.getDebugger().map(DebuggerSession::isSourceSteppingUnavailable).orElse(false)) {
             LOGGER.info("Source stepping is unavailable for the loaded program.");
         }
     }

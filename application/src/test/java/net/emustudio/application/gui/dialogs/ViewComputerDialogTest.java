@@ -6,6 +6,7 @@ import static net.emustudio.application.TestCpu.mockCpu;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
+import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
@@ -83,7 +84,8 @@ public class ViewComputerDialogTest extends AbstractSwingTest {
             config.setCPU(pluginConfig("cpu", PLUGIN_TYPE.CPU, installation.resolve("cpu/8080-cpu.jar").toString(), 80, 60));
             config.setDevices(List.of(pluginConfig("speaker", PLUGIN_TYPE.DEVICE,
                     installation.resolve("device/pc-speaker.jar").toString(), 280, 60)));
-            try (VirtualComputer computer = VirtualComputer.create(config, appSettings, new ContextPoolImpl(0), dialogs, gui)) {
+            try (VirtualComputer computer = VirtualComputer.create(config, appSettings,
+                    new ApplicationApiImpl(new ContextPoolImpl(0), dialogs, gui))) {
                 ViewComputerDialog dialog = createDialog(computer, appSettings, gui);
                 showDialog(dialog);
                 JTabbedPane tabs = findComponent(dialog, JTabbedPane.class, pane -> true);

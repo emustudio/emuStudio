@@ -3,6 +3,9 @@
 package net.emustudio.application.cmdline;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.compilation.PublishedProgram;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.framework.DialogsNoGui;
 import net.emustudio.application.settings.AppSettings;
@@ -31,23 +34,25 @@ public class PackagedSpectrumLoadProbe {
             busSettings.set("rom0FileName", args[1]);
             busSettings.set("rom1FileName", args[1]);
             ContextPoolImpl contexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-            try (VirtualComputer computer = Utils.loadComputer(new AppSettings(Config.inMemory(), true), config,
-                    new DialogsNoGui(), contexts, null)) {
+            ApplicationApiImpl api = new ApplicationApiImpl(contexts, new DialogsNoGui(), null);
+            try (VirtualComputer computer = Utils.loadComputer(new AppSettings(Config.inMemory(), true), config, api, contexts);
+                 EmulationController execution = Utils.startEmulation(computer, contexts, api);
+                 CompilerSession compilation = CompilerSession.create(computer, contexts)) {
                 ClassLoader cpuLoader = computer.getCPU().orElseThrow().getClass().getClassLoader();
                 Class<? extends Context> contextType = cpuLoader
                         .loadClass("net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80").asSubclass(Context.class);
                 Context cpu = contexts.get(Utils.EMUSTUDIO_ID, contextType);
                 int clock = (int) contextType.getMethod("getCPUFrequency").invoke(cpu);
                 assert clock == 3600 : "Expected the configured CPU clock of 3600 kHz, got " + clock;
-                verifyLoadThroughTheSelectedPage(computer, Path.of(args[2]));
+                verifyLoadThroughTheSelectedPage(execution, compilation, Path.of(args[2]));
             }
         }
     }
 
-    private static void verifyLoadThroughTheSelectedPage(VirtualComputer computer, Path source) throws Exception {
-        EmulationController execution = computer.getExecution().orElseThrow();
-        MemoryContext<?> addressView = computer.getInspectionMemory().orElseThrow();
-        VirtualComputer.PublishedProgram program = computer.compileAsync(source, Optional.empty(), message -> {})
+    private static void verifyLoadThroughTheSelectedPage(EmulationController execution, CompilerSession compilation,
+                                                         Path source) throws Exception {
+        MemoryContext<?> addressView = execution.getInspectionMemory().orElseThrow();
+        PublishedProgram program = compilation.compileAsync(source, Optional.empty(), message -> {})
                 .join().orElseThrow();
         assert program.isLoadable() : "The Spectrum memory accepts the Z80 build";
         int programAddress = 0xc000;
@@ -67,7 +72,7 @@ public class PackagedSpectrumLoadProbe {
         };
         addressView.addMemoryListener(listener);
         try {
-            computer.loadProgram(program, null).get(5, TimeUnit.SECONDS);
+            execution.loadProgram(program, null).get(5, TimeUnit.SECONDS);
         } finally {
             addressView.removeMemoryListener(listener);
         }

@@ -235,7 +235,7 @@ public class InstructionFlowColumnTest {
                 assertEquals(0, fixture.paintedPixels());
                 fixture.model.setPresentation(at -> "", () -> true, () -> true);
                 assertTrue(fixture.paintedPixels() > 0);
-                fixture.session.cpuReset();
+                fixture.session.flow.reset();
                 assertEquals(0, fixture.paintedPixels());
             });
         }

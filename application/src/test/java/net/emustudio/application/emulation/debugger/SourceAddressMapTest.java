@@ -4,6 +4,7 @@ package net.emustudio.application.emulation.debugger;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
 import org.junit.After;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import static org.junit.Assert.*;
@@ -185,9 +187,10 @@ public class SourceAddressMapTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             replaceSources(session.annotationEngine, Map.of(0, Set.of(annotation(source, 1, 0)),
                     1, Set.of(annotation(source, 2, 0)), 2, Set.of(annotation(source, 3, 0))));
-            SourceAddressMap map = SourceAddressMap.capture(compiler(), Map.of(source, text), machine.memory,
-                    session, session.annotationEngine);
-            session.setSourceMappings(map);
+            CompiledProgram<byte[]> program = new CompiledProgram<>(new byte[0], OptionalInt.empty(),
+                    List.of(), Map.of(source, text), List.of());
+            session.installCompiledProgram(compiler(), program);
+            SourceAddressMap map = session.sourceMappings().orElseThrow();
             assertTrue(session.sourceAt(0).isPresent());
 
             for (int address = 1; address <= 2; address++) {
@@ -207,8 +210,14 @@ public class SourceAddressMapTest {
             assertEquals(annotation(source, 3, 0), session.sourceAt(2).orElseThrow());
             assertEquals(2, map.addressOf(annotation(source, 3, 0)).orElseThrow().address);
 
-            session.runMutation(() -> {});
+            session.editMachine(() -> null);
             assertTrue(session.sourceAt(2).isEmpty());
+
+            session.editMachine(() -> {
+                session.installCompiledProgram(compiler(), program);
+                return null;
+            });
+            assertEquals(annotation(source, 3, 0), session.sourceAt(2).orElseThrow());
         }
     }
 
@@ -219,7 +228,7 @@ public class SourceAddressMapTest {
         SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\n"));
 
         when(memory.getSize()).thenReturn(8);
-        map.session().runMutation(() -> {});
+        map.session().editMachine(() -> null);
 
         assertTrue(map.sourceAt(0).isEmpty());
         assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
@@ -347,7 +356,7 @@ public class SourceAddressMapTest {
         DebuggerSession index = session(4, ENGINES.get(memory));
         SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\n"), index);
 
-        index.runMutation(() -> {});
+        index.editMachine(() -> null);
 
         assertTrue(map.sourceAt(0).isEmpty());
         assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
@@ -407,7 +416,7 @@ public class SourceAddressMapTest {
         MemoryAnnotations engine = spy(ENGINES.get(memory));
         ENGINES.put(memory, engine);
         doAnswer(call -> {
-            index.runMutation(() -> {});
+            index.editMachine(() -> null);
             return call.callRealMethod();
         }).when(engine).all();
 

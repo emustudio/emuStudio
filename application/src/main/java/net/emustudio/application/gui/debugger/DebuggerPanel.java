@@ -349,7 +349,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         live(() -> session.update(() -> {
             try { operation.run(); }
             catch (Exception failure) { throw new CompletionException(failure); }
-        }).join());
+        }));
         if (disposed) return;
         watchesPanel.refresh();
         recordingPanel.refresh();
@@ -421,7 +421,7 @@ public final class DebuggerPanel extends JPanel implements AutoCloseable {
         try {
             if (request.address < 0 || request.address >= session.cpu.getAddressSpaceSize())
                 throw new IllegalArgumentException("Address outside CPU");
-            session.setBreakpoint(request.address, request.operation == BreakpointDialog.Operation.SET).join();
+            session.setBreakpoint(request.address, request.operation == BreakpointDialog.Operation.SET);
             breakpointsChanged.run();
             sync();
             return true;

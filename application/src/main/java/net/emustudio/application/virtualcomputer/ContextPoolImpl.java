@@ -168,11 +168,12 @@ public class ContextPoolImpl implements ContextPool {
         }
     }
 
-    <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
+    /** Finds a context the plugin registered itself, ignoring connections. */
+    public <T extends Context> Optional<T> findOwned(long ownerId, Class<T> contextInterface) {
         return ownedContexts(ownerId, contextInterface).findFirst();
     }
 
-    <T extends Context> Stream<T> ownedContexts(long ownerId, Class<T> contextInterface) {
+    public <T extends Context> Stream<T> ownedContexts(long ownerId, Class<T> contextInterface) {
         verifyContextInterface(contextInterface);
         return contexts.getOrDefault(contextInterface, List.of()).stream()
                 .filter(entry -> entry.owner == ownerId)

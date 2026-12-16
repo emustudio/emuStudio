@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application;
 
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -30,7 +31,7 @@ public class ApplicationApiImplTest {
         Dialogs dialogs = mock(Dialogs.class);
         GUI gui = mock(GUI.class);
 
-        ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui, mock(VirtualComputer.class));
+        ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
 
         assertSame(contextPool, api.getContextPool());
         assertSame(dialogs, api.getDialogs());
@@ -45,31 +46,32 @@ public class ApplicationApiImplTest {
         ApplicationApiImpl api = new ApplicationApiImpl(
                 mock(ContextPool.class),
                 mock(Dialogs.class),
-                null,
-                mock(VirtualComputer.class)
+                null
         );
 
         assertNull(api.getGUI());
     }
 
     @Test
-    public void machineControlFollowsTheActiveVirtualComputer() throws Exception {
+    public void machineControlFollowsTheOpenEmulation() throws Exception {
         ContextPoolImpl contextPool = new ContextPoolImpl(0);
-        VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), Map.of());
-        ApplicationApi pluginApi = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null, computer);
+        ApplicationApiImpl api = new ApplicationApiImpl(contextPool, mock(Dialogs.class), null);
+        ApplicationApi pluginApi = api;
         MachineControl control = pluginApi.getMachineControl();
         Runnable mutation = mock(Runnable.class);
 
-        try (computer) {
+        try (VirtualComputer computer = new VirtualComputer(mock(ComputerConfig.class), Map.of())) {
             assertTrue(control.runWhilePaused(mutation).isCompletedExceptionally());
 
             computer.initialize(contextPool);
-            assertEquals(CPU.RunState.STATE_STOPPED_BREAK, control.getRunState());
-            control.runWhilePaused(mutation).join();
-            verify(mutation).run();
-        }
+            try (EmulationController ignored = EmulationController.create(computer, contextPool, api)) {
+                assertEquals(CPU.RunState.STATE_STOPPED_BREAK, control.getRunState());
+                control.runWhilePaused(mutation).join();
+                verify(mutation).run();
+            }
 
-        assertNull(control.getRunState());
-        assertTrue(control.runWhilePaused(mutation).isCompletedExceptionally());
+            assertNull(control.getRunState());
+            assertTrue(control.runWhilePaused(mutation).isCompletedExceptionally());
+        }
     }
 }

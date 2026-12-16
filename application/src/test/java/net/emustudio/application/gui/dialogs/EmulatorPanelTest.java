@@ -50,7 +50,6 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         DebugTableModel model = createDebugTableModel();
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              EmulationController execution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             session.annotations().add(new UserAnnotations.Entry(42, "buffer", "DATA"));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer, model,
                     mock(Dialogs.class), execution, null, position -> {}, new EmuStudioGui()));
@@ -109,10 +108,9 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         when(computer.getDevices()).thenReturn(List.of());
         try (DebuggerSession session = new DebuggerSession(cpu, "Unsupported CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             JFrame parent = showFrame(onEdt(JFrame::new));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(parent, computer, createDebugTableModel(),
-                    mock(Dialogs.class), mockExecution(), null, position -> {}, new EmuStudioGui()));
+                    mock(Dialogs.class), mockExecution(session), null, position -> {}, new EmuStudioGui()));
             showInFrame(panel);
             assertFalse(onEdt(findButtonByTooltip(panel, "Set breakpoint...")::isEnabled));
             JButton recording = findComponent(panel, JButton.class, button -> "recordInstructions".equals(button.getName()));
@@ -140,9 +138,8 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         when(computer.getDevices()).thenReturn(List.of());
         try (DebuggerSession session = new DebuggerSession(cpu, "Recording CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer,
-                    createDebugTableModel(), mock(Dialogs.class), mockExecution(),
+                    createDebugTableModel(), mock(Dialogs.class), mockExecution(session),
                     null, position -> {}, new EmuStudioGui()));
             showInFrame(panel);
             DebuggerPanel manager = findComponent(panel, DebuggerPanel.class, component -> true);
@@ -159,7 +156,7 @@ public class EmulatorPanelTest extends AbstractSwingTest {
                 assertFalse(pause.isEnabled());
                 recording.doClick(0);
             });
-            session.update(() -> {}).join();
+            session.update(() -> {});
             runOnEdt(() -> {});
 
             assertTrue(session.recording.isRecording());
@@ -210,7 +207,7 @@ public class EmulatorPanelTest extends AbstractSwingTest {
             assertTrue(session.recording.isRecording());
 
             triggerButton(stop);
-            session.update(() -> {}).join();
+            session.update(() -> {});
             runOnEdt(() -> {});
 
             assertFalse(session.recording.isRecording());
@@ -237,9 +234,8 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         AtomicReference<SourceCodePosition> source = new AtomicReference<>();
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(new JFrame(), computer, model,
-                    mock(Dialogs.class), mockExecution(), null, source::set, new EmuStudioGui()));
+                    mock(Dialogs.class), mockExecution(session), null, source::set, new EmuStudioGui()));
             showInFrame(panel);
             JTable table = findComponent(panel, DebugTableImpl.class, t -> true);
             clearInvocations(model);
@@ -272,11 +268,10 @@ public class EmulatorPanelTest extends AbstractSwingTest {
 
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            session.setBreakpoint(42, true).join();
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
+            session.setBreakpoint(42, true);
             JFrame parent = showFrame(onEdt(JFrame::new));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(parent, computer, createDebugTableModel(),
-                    mock(Dialogs.class), mockExecution(), null, position -> {}, new EmuStudioGui()));
+                    mock(Dialogs.class), mockExecution(session), null, position -> {}, new EmuStudioGui()));
             showInFrame(panel);
             JButton breakpointButton = findButtonByTooltip(panel, "Set breakpoint...");
             assertTrue(onEdt(breakpointButton::isEnabled));
@@ -305,11 +300,9 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         when(computer.getDevices()).thenReturn(List.of());
         try (DebuggerSession session = new DebuggerSession(cpu, "Portable CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            session.setBreakpoint(12, true).join();
-            session.updateProbe();
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
+            session.setBreakpoint(12, true);
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer,
-                    createDebugTableModel(), mock(Dialogs.class), mockExecution(),
+                    createDebugTableModel(), mock(Dialogs.class), mockExecution(session),
                     null, position -> {}, new EmuStudioGui()));
             showInFrame(panel);
             JButton breakpointButton = findButtonByTooltip(panel, "Set breakpoint...");
@@ -406,7 +399,7 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         });
         try (DebuggerSession session = new DebuggerSession(cpu, "Stepping CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
+            when(fixture.controller.getDebugger()).thenReturn(Optional.of(session));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer,
                     createDebugTableModel(), mock(Dialogs.class), fixture.controller,
                     null, position -> {}, new EmuStudioGui()));
@@ -456,7 +449,6 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         });
         try (DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer,
                     createDebugTableModel(), mock(Dialogs.class), machineExecution,
                     null, position -> {}, new EmuStudioGui()));
@@ -507,7 +499,6 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         });
         try (DebuggerSession session = new DebuggerSession(cpu, "Fast stepping CPU", net.emustudio.application.TestCpu.context(cpu), null, null);
              net.emustudio.application.emulation.EmulationController machineExecution = net.emustudio.application.TestCpu.execution(session)) {
-            when(computer.getDebugger()).thenReturn(Optional.of(session));
             EmulatorPanel panel = onEdt(() -> new EmulatorPanel(showFrame(new JFrame()), computer,
                     createDebugTableModel(), mock(Dialogs.class), machineExecution,
                     null, position -> {}, new EmuStudioGui()));
@@ -616,7 +607,6 @@ public class EmulatorPanelTest extends AbstractSwingTest {
         when(computer.getCPU()).thenReturn(Optional.empty());
         when(computer.getMemory()).thenReturn(Optional.empty());
         when(computer.getDevices()).thenReturn(List.of());
-        when(computer.getDebugger()).thenReturn(Optional.of(session));
         when(model.getLocationAt(0)).thenReturn(42);
 
         EmulatorPanel panel = onEdt(() -> new EmulatorPanel(
@@ -744,6 +734,12 @@ public class EmulatorPanelTest extends AbstractSwingTest {
     }
 
     private static EmulationController mockExecution() { return new ExecutionFixture().controller; }
+
+    private static EmulationController mockExecution(DebuggerSession session) {
+        EmulationController controller = mockExecution();
+        when(controller.getDebugger()).thenReturn(Optional.of(session));
+        return controller;
+    }
 
     private static final class ExecutionFixture {
         final EmulationController controller = mock(EmulationController.class);
