@@ -17,6 +17,7 @@ import javax.swing.*;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
@@ -77,6 +78,12 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
                     Path in = path("inputFileName"), out = path("outputFileName");
                     if (in != null && !Files.isRegularFile(in)) {
                         throw new IOException("Input is not a regular file: " + in);
+                    }
+                    if (out != null && Files.exists(out, LinkOption.NOFOLLOW_LINKS)) {
+                        if (!Files.isRegularFile(out)) throw new IOException("Output is not a regular file: " + out);
+                        if (in != null && Files.isSameFile(in, out)) {
+                            throw new IOException("Serial input and output must use different files");
+                        }
                     }
                     input = in == null ? new byte[0] : Files.readAllBytes(in);
                     output = out == null ? OutputStream.nullOutputStream() : Files.newOutputStream(out);

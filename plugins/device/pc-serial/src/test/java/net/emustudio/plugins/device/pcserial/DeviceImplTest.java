@@ -5,6 +5,7 @@ package net.emustudio.plugins.device.pcserial;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -17,8 +18,7 @@ import java.nio.file.Files;
 import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.*;
 
 public class DeviceImplTest {
     private static final long PLUGIN_ID = 7;
@@ -69,5 +69,27 @@ public class DeviceImplTest {
 
         assertArrayEquals(new byte[]{0x5a}, Files.readAllBytes(output));
         verify(expansion, attachment);
+    }
+
+    @Test
+    public void filesModeRejectsOutputThatIsTheInputFile() throws Exception {
+        byte[] data = {0x41};
+        var input = Files.write(folder.newFile().toPath(), data);
+        var sameFile = input.getParent().resolve(".").resolve(input.getFileName());
+        PluginSettings settings = mock(PluginSettings.class);
+        expect(settings.getString("mode")).andStubReturn(Optional.of("FILES"));
+        expect(settings.getString("inputFileName")).andStubReturn(Optional.of(input.toString()));
+        expect(settings.getString("outputFileName")).andStubReturn(Optional.of(sameFile.toString()));
+        expect(settings.getString(anyString())).andStubReturn(Optional.empty());
+        ContextPool contexts = niceMock(ContextPool.class);
+        ApplicationApi api = mock(ApplicationApi.class);
+        expect(api.getContextPool()).andStubReturn(contexts);
+        replay(settings, contexts, api);
+
+        var device = new DeviceImpl(PLUGIN_ID, api, settings);
+        var error = assertThrows(PluginInitializationException.class, device::initialize);
+
+        assertTrue(error.getMessage(), error.getMessage().endsWith("Serial input and output must use different files"));
+        assertArrayEquals(data, Files.readAllBytes(input));
     }
 }
