@@ -12,12 +12,26 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class EmulatorEngineTest {
+    private static EmulatorEngine start8088(TestMemory memory, Clock clock, int address) {
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
+        cpu.reset();
+        cpu.goTo(address);
+        return cpu;
+    }
+
+    private static long dispatchClocks(EmulatorEngine cpu, Clock clock) {
+        long start = clock.elapsed;
+        cpu.dispatch();
+        return clock.elapsed - start;
+    }
+
     @Test
     public void resetExecutesTheFarJumpAtTheTopOfTwentyBitMemory() {
         TestMemory memory = new TestMemory();
         memory.load(0xffff0, 0xea, 0x34, 0x12, 0x00, 0x02); // JMP FAR 0200:1234
         memory.load(0x3234, 0xf4); // HLT in the target firmware
-        EmulatorEngine cpu = new EmulatorEngine(true, memory, new Context8086.Bus() {});
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, new Context8086.Bus() {
+        });
 
         cpu.reset();
         int resetAddress = cpu.address();
@@ -298,7 +312,8 @@ public class EmulatorEngineTest {
         BusClock clock = new BusClock();
         clock.readyAt = 6;
         TestMemory memory = new TestMemory() {
-            @Override public Byte read(int address) {
+            @Override
+            public Byte read(int address) {
                 if (address == 0x100) fetchTimes.add(clock.elapsed);
                 return super.read(address);
             }
@@ -318,8 +333,13 @@ public class EmulatorEngineTest {
             for (int port : new int[]{0x80, 0x81}) {
                 List<Long> sampleClocks = new ArrayList<>();
                 Clock clock = new Clock() {
-                    @Override public boolean isReady() { return elapsed >= 9; }
-                    @Override public int readPort(int address) {
+                    @Override
+                    public boolean isReady() {
+                        return elapsed >= 9;
+                    }
+
+                    @Override
+                    public int readPort(int address) {
                         sampleClocks.add(elapsed);
                         return address == port ? 0x34 : 0x12;
                     }
@@ -362,7 +382,8 @@ public class EmulatorEngineTest {
         BusClock clock = new BusClock();
         clock.requestedCycles = 1;
         TestMemory memory = new TestMemory() {
-            @Override public Byte read(int address) {
+            @Override
+            public Byte read(int address) {
                 if (address == 0x400) clock.requestAt = clock.elapsed;
                 return super.read(address);
             }
@@ -387,9 +408,18 @@ public class EmulatorEngineTest {
         List<Long> writes = new ArrayList<>();
         List<Long> reads = new ArrayList<>();
         Clock clock = new Clock() {
-            @Override public int ioWaitStates() { return 1; }
-            @Override public void writePort(int port, int value) { writes.add(elapsed); }
-            @Override public int readPort(int port) {
+            @Override
+            public int ioWaitStates() {
+                return 1;
+            }
+
+            @Override
+            public void writePort(int port, int value) {
+                writes.add(elapsed);
+            }
+
+            @Override
+            public int readPort(int port) {
                 reads.add(elapsed);
                 return 0xff;
             }
@@ -417,9 +447,20 @@ public class EmulatorEngineTest {
             memory.load(8 * 4, 0x00, 0x02, 0x00, 0x00);
             List<Integer> writes = new ArrayList<>();
             Context8086.Bus bus = new Context8086.Bus() {
-                @Override public int readPort(int port) { return port == 0x80 ? 0x42 : 0xff; }
-                @Override public void writePort(int port, int value) { writes.add(port << 8 | value); }
-                @Override public int acknowledgeInterrupt() { return 8; }
+                @Override
+                public int readPort(int port) {
+                    return port == 0x80 ? 0x42 : 0xff;
+                }
+
+                @Override
+                public void writePort(int port, int value) {
+                    writes.add(port << 8 | value);
+                }
+
+                @Override
+                public int acknowledgeInterrupt() {
+                    return 8;
+                }
             };
             EmulatorEngine cpu = new EmulatorEngine(eightBitBus, memory, bus);
             cpu.reset();
@@ -452,7 +493,8 @@ public class EmulatorEngineTest {
         memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);
         memory.load(0xffff0, 0xea, 0x00, 0x01, 0x00, 0x00); // Reset jumps to 0000:0100
         memory.load(0x100, 0xf4); // HLT with IF clear after reset
-        EmulatorEngine cpu = new EmulatorEngine(true, memory, new Context8086.Bus() {});
+        EmulatorEngine cpu = new EmulatorEngine(true, memory, new Context8086.Bus() {
+        });
         cpu.reset();
         cpu.dispatch();
         cpu.dispatch();
@@ -476,8 +518,16 @@ public class EmulatorEngineTest {
         class BusyBus implements Context8086.Bus {
             boolean busy = true;
             int elapsed;
-            @Override public boolean isTestActive() { return busy; }
-            @Override public void advance(int clocks) { elapsed += clocks; }
+
+            @Override
+            public boolean isTestActive() {
+                return busy;
+            }
+
+            @Override
+            public void advance(int clocks) {
+                elapsed += clocks;
+            }
         }
         BusyBus bus = new BusyBus();
         EmulatorEngine cpu = new EmulatorEngine(true, memory, bus);
@@ -509,7 +559,8 @@ public class EmulatorEngineTest {
         memory.load(0x234, 0x78, 0x56);
         List<List<Integer>> escapes = new ArrayList<>();
         Context8086.Bus bus = new Context8086.Bus() {
-            @Override public void escape(int opcode, int modRm, int ip, int operand, int word) {
+            @Override
+            public void escape(int opcode, int modRm, int ip, int operand, int word) {
                 escapes.add(List.of(opcode, modRm, ip, operand, word));
             }
         };
@@ -530,7 +581,8 @@ public class EmulatorEngineTest {
         memory.load(2 * 4, 0x00, 0x02, 0x00, 0x00);
         memory.load(0xffff0, 0xea, 0x00, 0x01, 0x00, 0x00); // Reset jumps to 0000:0100
         memory.load(0x100, 0x8e, 0xd0, 0xbc, 0x00, 0x08); // MOV SS,AX; MOV SP,0800h
-        EmulatorEngine cpu = new EmulatorEngine(false, memory, new Context8086.Bus() {});
+        EmulatorEngine cpu = new EmulatorEngine(false, memory, new Context8086.Bus() {
+        });
         cpu.reset();
         cpu.dispatch();
         cpu.dispatch();
@@ -553,7 +605,8 @@ public class EmulatorEngineTest {
             memory.load(0x200, 0xb8, 0xff, 0xff, 0x8e, 0xd8, 0xa1, 0x0f, 0x00, 0x26, 0xa3, 0x00, 0x04);
             memory.load(0xfffff, 0x78);
             memory.load(0, 0x56);
-            EmulatorEngine cpu = new EmulatorEngine(eightBitBus, memory, new Context8086.Bus() {});
+            EmulatorEngine cpu = new EmulatorEngine(eightBitBus, memory, new Context8086.Bus() {
+            });
             cpu.reset();
             cpu.goTo(0x200);
             cpu.dispatch();
@@ -594,7 +647,11 @@ public class EmulatorEngineTest {
 
     private static class Clock implements Context8086.Bus {
         long elapsed;
-        @Override public void advance(int cycles) { elapsed += cycles; }
+
+        @Override
+        public void advance(int cycles) {
+            elapsed += cycles;
+        }
     }
 
     private static final class BusClock extends Clock {
@@ -603,25 +660,21 @@ public class EmulatorEngineTest {
         long requestAt = Long.MAX_VALUE;
         int requestedCycles;
 
-        @Override public boolean isReady() { return elapsed >= readyAt; }
-        @Override public boolean isBusRequested() { return elapsed >= requestAt && requestedCycles > 0; }
-        @Override public void grantBusCycle() {
+        @Override
+        public boolean isReady() {
+            return elapsed >= readyAt;
+        }
+
+        @Override
+        public boolean isBusRequested() {
+            return elapsed >= requestAt && requestedCycles > 0;
+        }
+
+        @Override
+        public void grantBusCycle() {
             grants.add(elapsed);
             requestedCycles--;
             advance(1);
         }
-    }
-
-    private static EmulatorEngine start8088(TestMemory memory, Clock clock, int address) {
-        EmulatorEngine cpu = new EmulatorEngine(true, memory, clock);
-        cpu.reset();
-        cpu.goTo(address);
-        return cpu;
-    }
-
-    private static long dispatchClocks(EmulatorEngine cpu, Clock clock) {
-        long start = clock.elapsed;
-        cpu.dispatch();
-        return clock.elapsed - start;
     }
 }

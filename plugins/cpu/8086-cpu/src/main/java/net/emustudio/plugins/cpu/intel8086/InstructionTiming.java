@@ -4,7 +4,9 @@ package net.emustudio.plugins.cpu.intel8086;
 
 import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.*;
 
-/** Decode clocks, effective-address deadlines, and the BIU state seen by the decoder. */
+/**
+ * Decode clocks, effective-address deadlines, and the BIU state seen by the decoder.
+ */
 final class InstructionTiming {
     private final Instruction instruction;
     private final PrefetchQueue prefetch;

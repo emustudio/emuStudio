@@ -16,17 +16,25 @@ import java.util.Arrays;
 
 import static net.emustudio.plugins.device.pcdisk.DiskDrive.SECTOR_BYTES;
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class FixedDiskControllerTest {
-    @Rule public final TemporaryFolder temp = new TemporaryFolder();
+    @Rule
+    public final TemporaryFolder temp = new TemporaryFolder();
 
-    private final DiskDrive drive0 = new DiskDrive(PluginSettings.UNAVAILABLE, "");
-    private final DiskDrive drive1 = new DiskDrive(PluginSettings.UNAVAILABLE, "1");
+    private final DiskDrive drive0 = new DiskDrive(PluginSettings.UNAVAILABLE, 0);
+    private final DiskDrive drive1 = new DiskDrive(PluginSettings.UNAVAILABLE, 1);
     private final FixedDiskController controller = new FixedDiskController(drive0, drive1);
     private final Capture<byte[]> buffer = newCapture();
     private final Capture<DmaContext.Completion> completion = newCapture();
     private boolean dmaEnabled = true;
+
+    private static int firstByte(DiskDrive drive, int sector) throws Exception {
+        byte[] data = new byte[SECTOR_BYTES];
+        drive.read(drive.generation(), sector, data);
+        return data[0] & 0xff;
+    }
 
     @Before
     public void setUp() throws Exception {
@@ -37,7 +45,7 @@ public class FixedDiskControllerTest {
         expect(dma.transfer(eq(3), isNull(), capture(buffer), anyBoolean(), capture(completion)))
                 .andReturn(true).anyTimes();
         replay(dma);
-        controller.attach(dma, null, null, 5, 3);
+        controller.attach(dma, null, null, 5, 3, new byte[0]);
         controller.writeData(0x323, 1);
     }
 
@@ -64,10 +72,10 @@ public class FixedDiskControllerTest {
         assertEquals(0x22, buffer.getValue()[0]);
         completeDma();
         assertEquals(0x20, controller.readData(0x320).intValue());
-        assertEquals(1, controller.snapshot(0).head);
-        assertEquals(3, controller.snapshot(1).head);
-        assertEquals(0, controller.snapshot(0).cylinder);
-        assertEquals(1, controller.snapshot(1).cylinder);
+        assertEquals(1, drive0.head());
+        assertEquals(3, drive1.head());
+        assertEquals(0, drive0.cylinder());
+        assertEquals(1, drive1.cylinder());
         assertEquals(21, drive0.nextSector());
         assertEquals(122, drive1.nextSector());
 
@@ -85,8 +93,8 @@ public class FixedDiskControllerTest {
         mount(drive1, geometry, 0, 0x22);
         dmaEnabled = false;
         command(0x0a, 1, 0, 0, 0);
-        assertTrue(controller.snapshot(0).pendingDma);
-        assertEquals(1, controller.snapshot(0).selectedDrive);
+        assertTrue(controller.status().pendingDma);
+        assertEquals(1, controller.status().selectedDrive);
         mount(drive0, geometry, 0, 0x11);
 
         dmaEnabled = true;
@@ -121,16 +129,10 @@ public class FixedDiskControllerTest {
     private void mount(DiskDrive drive, DiskGeometry geometry, int sector, int marker) throws Exception {
         var image = temp.newFile();
         try (var file = new RandomAccessFile(image, "rw")) {
-            file.setLength((long) geometry.sectors() * SECTOR_BYTES);
+            file.setLength((long) geometry.sectors * SECTOR_BYTES);
             file.seek((long) sector * SECTOR_BYTES);
             file.write(marker);
         }
         drive.selectMedia(image.toPath(), geometry, false);
-    }
-
-    private static int firstByte(DiskDrive drive, int sector) throws Exception {
-        byte[] data = new byte[SECTOR_BYTES];
-        drive.read(drive.generation(), sector, data);
-        return data[0] & 0xff;
     }
 }

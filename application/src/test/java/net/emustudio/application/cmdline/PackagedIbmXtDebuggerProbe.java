@@ -15,7 +15,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Exercises the installed debugger in a headless JVM. */
+/**
+ * Exercises the installed debugger in a headless JVM.
+ */
 public class PackagedIbmXtDebuggerProbe {
     public static void main(String[] args) throws Exception {
         Path installation = Path.of(args[0]);

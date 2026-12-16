@@ -10,63 +10,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class InstructionEncoder {
-    public static final class Operand {
-        static final Operand NONE = immediate(0, null, Distance.DEFAULT);
-
-        final Register register;
-        final Register segment;
-        final int width;
-        final int mode;
-        final int rm;
-        final long value;
-        final Long farSegment;
-        final Distance distance;
-
-        private Operand(Register register, Register segment, int width, int mode, int rm, long value,
-                        Long farSegment, Distance distance) {
-            this.register = register;
-            this.segment = segment;
-            this.width = width;
-            this.mode = mode;
-            this.rm = rm;
-            this.value = value;
-            this.farSegment = farSegment;
-            this.distance = distance;
-        }
-
-        public static Operand register(Register register, Distance distance) {
-            return new Operand(register, null, register.width, 3, register.code, 0, null, distance);
-        }
-
-        public static Operand memory(Register segment, int width, int mode, int rm, long displacement, Distance distance) {
-            return new Operand(null, segment, width, mode, rm, displacement, null, distance);
-        }
-
-        public static Operand immediate(long value, Long farSegment, Distance distance) {
-            return new Operand(null, null, 0, -1, 0, value, farSegment, distance);
-        }
-
-        boolean memory() {
-            return mode >= 0 && mode < 3;
-        }
-
-        boolean rm() {
-            return memory() || general();
-        }
-
-        boolean general() {
-            return register != null && !register.segment();
-        }
-
-        boolean immediate() {
-            return mode < 0 && farSegment == null;
-        }
-
-        boolean accepts(int size) {
-            return width == 0 || width == size;
-        }
-    }
-
     private static final Map<String, Integer> IMPLICIT = Map.ofEntries(
             Map.entry("AAA", 0x37), Map.entry("AAS", 0x3f), Map.entry("DAA", 0x27), Map.entry("DAS", 0x2f),
             Map.entry("CBW", 0x98), Map.entry("CWD", 0x99), Map.entry("WAIT", 0x9b), Map.entry("PUSHF", 0x9c),
@@ -102,14 +45,40 @@ public final class InstructionEncoder {
             Map.entry("LOOPNE", 0xe0), Map.entry("LOOPNZ", 0xe0), Map.entry("LOOPE", 0xe1), Map.entry("LOOPZ", 0xe1),
             Map.entry("LOOP", 0xe2), Map.entry("JCXZ", 0xe3)
     );
-
     private final ByteArrayOutputStream code = new ByteArrayOutputStream();
     private final int address;
     private final boolean emit;
-
     public InstructionEncoder(int address, boolean emit) {
         this.address = address;
         this.emit = emit;
+    }
+
+    private static boolean direct(Operand operand) {
+        return operand.mode == 0 && operand.rm == 6;
+    }
+
+    private static boolean accumulator(Operand operand) {
+        return operand.register == Register.AL || operand.register == Register.AX;
+    }
+
+    private static int width(Operand left, Operand right) {
+        int width = Math.max(left.width, right.width);
+        require(width != 0, "Specify BYTE PTR or WORD PTR for this memory operand");
+        require(width <= 2 && left.accepts(width) && right.accepts(width), "Operand sizes do not match");
+        return width;
+    }
+
+    public static boolean fits(long value, int width) {
+        int bits = width * 8;
+        return value >= -(1L << (bits - 1)) && value < (1L << bits);
+    }
+
+    private static void require(boolean valid) {
+        require(valid, "Invalid operands");
+    }
+
+    private static void require(boolean valid, String message) {
+        if (!valid) throw new IllegalArgumentException(message);
     }
 
     public byte[] encode(String mnemonic, String prefix, List<Operand> operands) {
@@ -149,9 +118,18 @@ public final class InstructionEncoder {
 
     private void encodeOther(String mnemonic, int count, Operand left, Operand right) {
         switch (mnemonic) {
-            case "MOV": require(count == 2); mov(left, right); break;
-            case "TEST": require(count == 2); test(left, right); break;
-            case "XCHG": require(count == 2); exchange(left, right); break;
+            case "MOV":
+                require(count == 2);
+                mov(left, right);
+                break;
+            case "TEST":
+                require(count == 2);
+                test(left, right);
+                break;
+            case "XCHG":
+                require(count == 2);
+                exchange(left, right);
+                break;
             case "INC":
             case "DEC":
                 require(count == 1 && left.rm());
@@ -363,21 +341,6 @@ public final class InstructionEncoder {
         else if (operand.mode == 2 || direct(operand)) integer(operand.value, 2);
     }
 
-    private static boolean direct(Operand operand) {
-        return operand.mode == 0 && operand.rm == 6;
-    }
-
-    private static boolean accumulator(Operand operand) {
-        return operand.register == Register.AL || operand.register == Register.AX;
-    }
-
-    private static int width(Operand left, Operand right) {
-        int width = Math.max(left.width, right.width);
-        require(width != 0, "Specify BYTE PTR or WORD PTR for this memory operand");
-        require(width <= 2 && left.accepts(width) && right.accepts(width), "Operand sizes do not match");
-        return width;
-    }
-
     private void unsigned(long value, int width) {
         require(!emit || value >= 0 && value <= (1L << (width * 8)) - 1, "Unsigned value out of range");
         write(value, width);
@@ -388,20 +351,64 @@ public final class InstructionEncoder {
         write(value, width);
     }
 
-    public static boolean fits(long value, int width) {
-        int bits = width * 8;
-        return value >= -(1L << (bits - 1)) && value < (1L << bits);
-    }
-
     private void write(long value, int width) {
         for (int i = 0; i < width; i++) code.write((int) (value >> (i * 8)));
     }
 
-    private static void require(boolean valid) {
-        require(valid, "Invalid operands");
-    }
+    public static final class Operand {
+        static final Operand NONE = immediate(0, null, Distance.DEFAULT);
 
-    private static void require(boolean valid, String message) {
-        if (!valid) throw new IllegalArgumentException(message);
+        final Register register;
+        final Register segment;
+        final int width;
+        final int mode;
+        final int rm;
+        final long value;
+        final Long farSegment;
+        final Distance distance;
+
+        private Operand(Register register, Register segment, int width, int mode, int rm, long value,
+                        Long farSegment, Distance distance) {
+            this.register = register;
+            this.segment = segment;
+            this.width = width;
+            this.mode = mode;
+            this.rm = rm;
+            this.value = value;
+            this.farSegment = farSegment;
+            this.distance = distance;
+        }
+
+        public static Operand register(Register register, Distance distance) {
+            return new Operand(register, null, register.width, 3, register.code, 0, null, distance);
+        }
+
+        public static Operand memory(Register segment, int width, int mode, int rm, long displacement, Distance distance) {
+            return new Operand(null, segment, width, mode, rm, displacement, null, distance);
+        }
+
+        public static Operand immediate(long value, Long farSegment, Distance distance) {
+            return new Operand(null, null, 0, -1, 0, value, farSegment, distance);
+        }
+
+        boolean memory() {
+            return mode >= 0 && mode < 3;
+        }
+
+        boolean rm() {
+            return memory() || general();
+        }
+
+        boolean general() {
+            return register != null && !register.segment();
+        }
+
+        boolean immediate() {
+            return mode < 0 && farSegment == null;
+        }
+
+        boolean accepts(int size) {
+            return width == 0 || width == size;
+        }
     }
 }

@@ -3,8 +3,8 @@
 package net.emustudio.plugins.device.pcvideo;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.PluginInitializationException;

@@ -6,13 +6,8 @@ import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.io.IntelHEX;
-import net.emustudio.emulib.plugin.compiler.CompileException;
-import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.plugin.compiler.CompilerContext;
-import net.emustudio.emulib.plugin.compiler.CompilerMessage;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import org.easymock.Capture;
 import org.junit.Rule;
@@ -34,6 +29,30 @@ import static org.junit.Assert.*;
 public class Assembler8086Test {
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
+
+    private static SourceCodePosition assertError(TestCompilation compilation, String problem, int line) {
+        CompilerMessage error = compilation.errors.get(0);
+        assertTrue(error.getFormattedMessage(), error.getFormattedMessage().contains(problem));
+        SourceCodePosition position = error.getPosition().orElseThrow();
+        assertEquals(line, position.line);
+        assertFalse(Files.exists(compilation.output));
+        assertNotNull(compilation.failure);
+        assertTrue(compilation.program.isEmpty());
+        return position;
+    }
+
+    private static void assertSourceAt(CompiledProgram<ByteCode> program, int address, SourceCodePosition expected) {
+        List<SourceCodePosition> sources = program.getSourceMappings().stream()
+                .filter(entry -> entry.start <= address && address < entry.end && entry.kind.equals("source"))
+                .map(entry -> entry.source).collect(Collectors.toList());
+        assertEquals(Integer.toHexString(address), List.of(expected), sources);
+    }
+
+    private static void assertBytes(NavigableMap<Integer, Byte> code, int address, int... expected) {
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(Integer.toHexString(address + i), Byte.valueOf((byte) expected[i]), code.get(address + i));
+        }
+    }
 
     @Test
     public void assemblesBootSectorWithForwardBranchAndPadding() throws IOException {
@@ -430,17 +449,6 @@ public class Assembler8086Test {
         assertError(compile(source), problem, line);
     }
 
-    private static SourceCodePosition assertError(TestCompilation compilation, String problem, int line) {
-        CompilerMessage error = compilation.errors.get(0);
-        assertTrue(error.getFormattedMessage(), error.getFormattedMessage().contains(problem));
-        SourceCodePosition position = error.getPosition().orElseThrow();
-        assertEquals(line, position.line);
-        assertFalse(Files.exists(compilation.output));
-        assertNotNull(compilation.failure);
-        assertTrue(compilation.program.isEmpty());
-        return position;
-    }
-
     private TestCompilation compile(String source) throws IOException {
         Path directory = temp.newFolder().toPath();
         Path input = Files.writeString(directory.resolve("program.asm"), source);
@@ -468,19 +476,6 @@ public class Assembler8086Test {
             return new TestCompilation(null, context.getCompiledProgram(), output, errors);
         } catch (CompileException failure) {
             return new TestCompilation(failure, context.getCompiledProgram(), output, errors);
-        }
-    }
-
-    private static void assertSourceAt(CompiledProgram<ByteCode> program, int address, SourceCodePosition expected) {
-        List<SourceCodePosition> sources = program.getSourceMappings().stream()
-                .filter(entry -> entry.start <= address && address < entry.end && entry.kind.equals("source"))
-                .map(entry -> entry.source).collect(Collectors.toList());
-        assertEquals(Integer.toHexString(address), List.of(expected), sources);
-    }
-
-    private static void assertBytes(NavigableMap<Integer, Byte> code, int address, int... expected) {
-        for (int i = 0; i < expected.length; i++) {
-            assertEquals(Integer.toHexString(address + i), Byte.valueOf((byte) expected[i]), code.get(address + i));
         }
     }
 

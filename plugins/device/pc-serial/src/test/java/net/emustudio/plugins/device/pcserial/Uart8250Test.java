@@ -13,7 +13,9 @@ import static org.junit.Assert.assertEquals;
 public class Uart8250Test {
     @Test
     public void respondsToPostAndStoresDivisorWithoutChangingInterruptEnable() {
-        var uart = new Uart8250(() -> {}, data -> true, () -> -1, () -> true);
+        var uart = new Uart8250(() -> {
+        }, data -> {
+        }, () -> -1, () -> true);
         assertEquals(0x01, uart.read(2));
 
         uart.write(1, 0x0b);
@@ -53,7 +55,9 @@ public class Uart8250Test {
 
     @Test
     public void reportsHigherPriorityLineStatusAndClearsOverrunOnRead() {
-        var uart = new Uart8250(() -> {}, data -> true, () -> -1, () -> true);
+        var uart = new Uart8250(() -> {
+        }, data -> {
+        }, () -> -1, () -> true);
         uart.write(3, 0x83);
         uart.write(0, 1);
         uart.write(3, 3);
@@ -75,7 +79,9 @@ public class Uart8250Test {
     @Test
     public void reportsAFileDisconnectAndKeepsTransmitterClocking() {
         var connected = new AtomicBoolean(true);
-        var uart = new Uart8250(() -> {}, data -> true, () -> -1, connected::get);
+        var uart = new Uart8250(() -> {
+        }, data -> {
+        }, () -> -1, connected::get);
         uart.write(3, 0x83);
         uart.write(0, 1);
         uart.write(3, 3);
@@ -91,7 +97,8 @@ public class Uart8250Test {
     @Test
     public void modemChangesLatchUntilReadAndOut2GatesThePicEdge() {
         var requests = new ArrayList<Integer>();
-        var uart = new Uart8250(() -> requests.add(3), data -> true, () -> -1, () -> false);
+        var uart = new Uart8250(() -> requests.add(3), data -> {
+        }, () -> -1, () -> false);
         uart.write(1, 8);
         uart.write(4, 0x17);
 

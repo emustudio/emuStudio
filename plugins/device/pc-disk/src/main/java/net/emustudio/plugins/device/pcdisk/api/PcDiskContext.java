@@ -9,15 +9,24 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * A status read can advance the handshake.
  */
 public interface PcDiskContext extends DeviceContext<Integer, Integer> {
-    @Override default Class<Integer> getReadType() { return Integer.class; }
-    @Override default Class<Integer> getWriteType() { return Integer.class; }
+    @Override
+    default Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    default Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     /**
      * Offer a pending transfer to DMA after a change in bus state.
      */
     void advance();
+
     /**
      * Get the material to map in the option-ROM area.
+     *
      * @return independent copy of the validated ROM, or an empty array when absent
      */
     byte[] optionRom();

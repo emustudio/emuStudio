@@ -5,45 +5,80 @@ package net.emustudio.plugins.device.pcvideo;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 
-import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.Arrays;
 
 /**
- * IBM CGA or MDA adapter and its 6845 address, cursor and status registers.
+ * IBM CGA or MDA adapter with its character ROM and 6845 address, cursor and status registers.
  */
 final class PcVideo implements VideoContext {
-    @Override
-    public String getName() {
-        return isMonochrome() ? "IBM MDA" : "IBM CGA";
-    }
-
-    private static final Color[] RGBI = {
-            new Color(0x000000), new Color(0x0000aa), new Color(0x00aa00), new Color(0x00aaaa),
-            new Color(0xaa0000), new Color(0xaa00aa), new Color(0xaa5500), new Color(0xaaaaaa),
-            new Color(0x555555), new Color(0x5555ff), new Color(0x55ff55), new Color(0x55ffff),
-            new Color(0xff5555), new Color(0xff55ff), new Color(0xffff55), new Color(0xffffff)
+    private static final int[] RGBI = {
+            0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
+            0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff
     };
-    private static final Color MDA_NORMAL = new Color(0x39c969), MDA_BRIGHT = new Color(0x8cffad);
-    private final int address, memorySize;
+    private static final int BLACK = 0x000000, MDA_NORMAL = 0x39c969, MDA_BRIGHT = 0x8cffad;
+    private static final char[] CP437 = cp437();
+
     private final boolean monochrome;
-    private final CharacterRom characterRom;
-    private final int basePort;
+    private final int basePort, address, memorySize, visibleLines, cellWidth, cellHeight;
+    private final int[][] glyphs;
     private final int[] crtc = new int[18];
-    private int scanlineCycles, frameCycles;
-    private final int visibleLines;
     private MemoryContext<Byte> memory;
+    private int scanlineCycles, frameCycles;
     private int index, mode, color, cycle, frames;
 
     PcVideo(boolean monochrome) {
         this.monochrome = monochrome;
-        characterRom = new CharacterRom(monochrome);
         basePort = monochrome ? 0x3b0 : 0x3d0;
         address = monochrome ? 0xb0000 : 0xb8000;
         memorySize = monochrome ? 4096 : 16384;
         visibleLines = monochrome ? 350 : 200;
+        cellWidth = monochrome ? 9 : 8;
+        cellHeight = monochrome ? 14 : 8;
+        glyphs = loadCharacterRom(monochrome ? "MDA9.F14" : "CGA.F08");
         setClockKhz(4773);
+    }
+
+    private static BufferedImage graphics(Frame frame) {
+        boolean highResolution = (frame.mode & 0x10) != 0;
+        int width = highResolution ? 640 : 320;
+        BufferedImage image = new BufferedImage(width, 200, BufferedImage.TYPE_INT_RGB);
+        if ((frame.mode & 8) == 0) return image;
+        int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        int intensity = (frame.color & 0x10) == 0 ? 0 : 8;
+        int set = (frame.mode & 4) != 0 ? 1 : (frame.color & 0x20) != 0 ? 3 : 2;
+        int[] palette = {frame.color & 15, set + intensity, 4 + (set == 3 ? 1 : 0) + intensity,
+                6 + (set == 2 ? 0 : 1) + intensity};
+        for (int y = 0; y < 200; y++) {
+            int row = (y & 1) * 8192 + (y >>> 1) * 80;
+            for (int x = 0; x < width; x++) {
+                int code;
+                if (highResolution) {
+                    code = ((frame.vram[row + x / 8] >>> (7 - x % 8)) & 1) != 0 ? frame.color & 15 : 0;
+                } else {
+                    code = palette[(frame.vram[row + x / 4] >>> (6 - 2 * (x % 4))) & 3];
+                }
+                pixels[y * width + x] = RGBI[code];
+            }
+        }
+        return image;
+    }
+
+    private static char[] cp437() {
+        byte[] bytes = new byte[256];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) i;
+        char[] result = new String(bytes, Charset.forName("IBM437")).toCharArray();
+        " ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼".getChars(0, 32, result, 0);
+        result[127] = '⌂';
+        return result;
+    }
+
+    @Override
+    public String getName() {
+        return monochrome ? "IBM MDA" : "IBM CGA";
     }
 
     @Override
@@ -73,8 +108,7 @@ final class PcVideo implements VideoContext {
 
     synchronized void reset() {
         Arrays.fill(crtc, 0);
-        index = color = cycle = frames = 0;
-        mode = 0;
+        index = mode = color = cycle = frames = 0;
         crtc[10] = 0x20;
     }
 
@@ -88,7 +122,16 @@ final class PcVideo implements VideoContext {
     }
 
     @Override
-    public boolean accepts(int port) {
+    public boolean canRead(int port) {
+        return decodes(port);
+    }
+
+    @Override
+    public boolean canWrite(int port) {
+        return decodes(port);
+    }
+
+    private boolean decodes(int port) {
         // The printer adapter owns the three MDA printer registers.
         return (port & 0xfff0) == basePort && !(port >= 0x3bc && port <= 0x3be);
     }
@@ -156,8 +199,7 @@ final class PcVideo implements VideoContext {
         for (int y = 0; y < 25; y++) {
             int row = text.length();
             for (int x = 0; x < frame.columns; x++) {
-                int ch = frame.vram[(y * frame.columns + x) * 2] & 0xff;
-                text.append(characterRom.character(ch));
+                text.append(CP437[frame.vram[(y * frame.columns + x) * 2] & 0xff]);
             }
             while (text.length() > row && text.charAt(text.length() - 1) == ' ') text.setLength(text.length() - 1);
             text.append('\n');
@@ -165,14 +207,18 @@ final class PcVideo implements VideoContext {
         return text.toString();
     }
 
-    @Override
-    public BufferedImage image() {
+    /**
+     * Render a snapshot of the current display.
+     *
+     * @return new RGB image of the visible frame
+     */
+    BufferedImage image() {
         Frame frame = snapshot();
         if (frame.graphics) return graphics(frame);
         int xScale = !monochrome && frame.columns == 40 ? 2 : 1;
         int yScale = monochrome ? 1 : 2;
-        int width = characterRom.width * xScale;
-        int height = characterRom.height * yScale;
+        int width = cellWidth * xScale;
+        int height = cellHeight * yScale;
         BufferedImage image = new BufferedImage(width * frame.columns, height * 25, BufferedImage.TYPE_INT_RGB);
         if ((frame.mode & 8) == 0) return image;
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
@@ -182,12 +228,12 @@ final class PcVideo implements VideoContext {
             int attr = frame.vram[i * 2 + 1] & 0xff;
             boolean blink = (frame.mode & 0x20) != 0 && (attr & 0x80) != 0;
             boolean reverse = monochrome && (attr & 0x70) == 0x70;
-            Color foreground = monochrome ? (attr & 8) != 0 ? MDA_BRIGHT : MDA_NORMAL : RGBI[attr & 15];
-            Color background = monochrome ? Color.BLACK : RGBI[(attr >>> 4) & ((frame.mode & 0x20) == 0 ? 15 : 7)];
-            int lit = (reverse ? background : foreground).getRGB();
-            int unlit = (reverse ? foreground : background).getRGB();
+            int foreground = monochrome ? (attr & 8) != 0 ? MDA_BRIGHT : MDA_NORMAL : RGBI[attr & 15];
+            int background = monochrome ? BLACK : RGBI[(attr >>> 4) & ((frame.mode & 0x20) == 0 ? 15 : 7)];
+            int lit = reverse ? background : foreground;
+            int unlit = reverse ? foreground : background;
             boolean visible = (!monochrome || (attr & 0x77) != 0) && (!blink || !frame.blinkPhase);
-            int[] glyph = characterRom.glyph(ch);
+            int[] glyph = glyphs[ch];
             int start = (i / frame.columns) * height * stride + (i % frame.columns) * width;
             for (int y = 0; y < height; y++) {
                 int scanline = y / yScale;
@@ -203,28 +249,25 @@ final class PcVideo implements VideoContext {
         return image;
     }
 
-    private static BufferedImage graphics(Frame frame) {
-        boolean highResolution = (frame.mode & 0x10) != 0;
-        int width = highResolution ? 640 : 320;
-        BufferedImage image = new BufferedImage(width, 200, BufferedImage.TYPE_INT_RGB);
-        if ((frame.mode & 8) == 0) return image;
-        int intensity = (frame.color & 0x10) == 0 ? 0 : 8;
-        int set = (frame.mode & 4) != 0 ? 1 : (frame.color & 0x20) != 0 ? 3 : 2;
-        int[] palette = {frame.color & 15, set + intensity, 4 + (set == 3 ? 1 : 0) + intensity,
-                6 + (set == 2 ? 0 : 1) + intensity};
-        for (int y = 0; y < 200; y++) {
-            int row = (y & 1) * 8192 + (y >>> 1) * 80;
-            for (int x = 0; x < width; x++) {
-                int code;
-                if (highResolution) {
-                    code = ((frame.vram[row + x / 8] >>> (7 - x % 8)) & 1) != 0 ? frame.color & 15 : 0;
-                } else {
-                    code = palette[(frame.vram[row + x / 4] >>> (6 - 2 * (x % 4))) & 3];
+    private int[][] loadCharacterRom(String file) {
+        try (var input = PcVideo.class.getResourceAsStream(file)) {
+            if (input == null) throw new IOException("Missing " + file);
+            byte[] rom = input.readAllBytes();
+            if (rom.length != 256 * cellHeight) throw new IOException("Invalid size of " + file);
+            int[][] rows = new int[256][cellHeight];
+            for (int code = 0; code < 256; code++) {
+                for (int y = 0; y < cellHeight; y++) {
+                    // ROM rows store the leftmost dot in the high bit.
+                    int dots = Integer.reverse(rom[code * cellHeight + y] & 0xff) >>> 24;
+                    // The MDA repeats the eighth dot in the ninth column of box and block characters.
+                    boolean extend = monochrome && code >= 0xc0 && code <= 0xdf;
+                    rows[code][y] = extend ? dots | ((dots & 0x80) << 1) : dots;
                 }
-                image.setRGB(x, y, RGBI[code].getRGB());
             }
+            return rows;
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot load IBM character ROM " + file, failure);
         }
-        return image;
     }
 
     private static final class Frame {

@@ -10,18 +10,25 @@ import net.emustudio.plugins.compiler.as8086.visitors.NodeVisitor;
  * the encoder infer memory operand sizes. An {@code EQU} expression defines a numeric constant.
  */
 public final class Declaration extends Node {
-    /** Symbol spelling as written in the source file. */
+    /**
+     * Symbol spelling as written in the source file.
+     */
     public final String name;
-    /** Declared data width in bytes, or zero for an untyped label or constant. */
+    /**
+     * Declared data width in bytes, or zero for an untyped label or constant.
+     */
     public final int width;
-    /** Expression for {@code EQU}, or {@code null} for an addressable declaration. */
+    /**
+     * Expression for {@code EQU}, or {@code null} for an addressable declaration.
+     */
     public final Expression constant;
 
     /**
      * Creates a symbol declaration.
+     *
      * @param position position of the name
-     * @param name source spelling of the symbol
-     * @param width data element width in bytes, or zero for an untyped name
+     * @param name     source spelling of the symbol
+     * @param width    data element width in bytes, or zero for an untyped name
      * @param constant value expression for {@code EQU}, otherwise {@code null}
      */
     public Declaration(SourceCodePosition position, String name, int width, Expression constant) {
@@ -31,7 +38,9 @@ public final class Declaration extends Node {
         this.constant = constant;
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void accept(NodeVisitor visitor) {
         visitor.visit(this);

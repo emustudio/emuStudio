@@ -7,30 +7,25 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.plugins.device.pcfloppy.gui.ControllerChannels;
-import net.emustudio.plugins.device.pcfloppy.gui.SettingsDialog;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
 
-import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
-    private static final int DEFAULT_IRQ = 6;
-    private static final int DEFAULT_DMA_CHANNEL = 2;
+    static final int DEFAULT_IRQ = 6;
+    static final int DEFAULT_DMA_CHANNEL = 2;
 
     private final DiskDrive[] drives = new DiskDrive[FloppyContext.DRIVE_COUNT];
     private final FloppyController controller;
-    private StatusDialog status;
+    private StatusDialog statusDialog;
     private SettingsDialog settingsDialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
-        Arrays.setAll(drives, i -> new DiskDrive(settings, i == 0 ? "" : Character.toString(driveLetter(i))));
+        Arrays.setAll(drives, i -> new DiskDrive(settings, i));
         controller = new FloppyController(drives);
         api.getContextPool().register(id, controller, FloppyContext.class);
     }
@@ -45,13 +40,11 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         }
         controller.attach(pool.get(pluginID, DmaContext.class), pool.get(pluginID, PicContext.class),
                 pool.getMemory(pluginID, Byte.class), irq, dmaChannel);
-        for (int i = 0; i < drives.length; i++) {
-            try {
-                drives[i].initialize();
-            } catch (PluginInitializationException error) {
-                for (DiskDrive drive : drives) drive.close();
-                throw new PluginInitializationException("Drive " + driveName(i) + " " + error.getMessage(), error);
-            }
+        try {
+            for (DiskDrive drive : drives) drive.initialize();
+        } catch (PluginInitializationException error) {
+            for (DiskDrive drive : drives) drive.close();
+            throw error;
         }
         controller.reset();
     }
@@ -80,39 +73,28 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
-        if (status == null) {
-            status = new StatusDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(), controller, drives);
+        if (statusDialog == null) {
+            statusDialog = new StatusDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
+                    controller, drives);
         }
-        status.setVisible(true);
+        statusDialog.setVisible(true);
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (!isShowSettingsSupported()) return;
-        Map<String, DiskDrive> namedDrives = new LinkedHashMap<>();
-        for (int i = 0; i < drives.length; i++) namedDrives.put(driveName(i), drives[i]);
-        var channels = new ControllerChannels(settings, DEFAULT_IRQ, DEFAULT_DMA_CHANNEL);
         if (settingsDialog == null || !settingsDialog.isDisplayable()) {
             settingsDialog = new SettingsDialog(parent, getPluginDescriptor().title(), applicationApi.getGUI(),
-                    applicationApi.getDialogs(), namedDrives, channels);
+                    applicationApi.getDialogs(), settings, drives);
         }
         settingsDialog.setVisible(true);
     }
 
-    static String driveName(int index) {
-        return driveLetter(index) + ":";
-    }
-
-    private static char driveLetter(int index) {
-        return (char) ('A' + index);
-    }
-
     @Override
     public void destroy() {
-        StatusDialog window = status;
-        status = null;
-        if (window != null) SwingUtilities.invokeLater(window::dispose);
+        if (statusDialog != null) statusDialog.dispose();
         if (settingsDialog != null) settingsDialog.dispose();
+        statusDialog = null;
         settingsDialog = null;
         for (DiskDrive drive : drives) drive.close();
     }

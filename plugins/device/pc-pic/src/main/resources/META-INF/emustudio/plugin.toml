@@ -6,7 +6,7 @@ title = "8259A PIC"
 description = "Programmable interrupt controller for 808x and ISA computers."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-pic"
 category = "controller"
-tags = ["interrupts","ibm-pc"]
+tags = ["interrupts", "ibm-pc"]
 requires = []
 
 [[provides]]

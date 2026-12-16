@@ -8,36 +8,33 @@ import net.emustudio.plugins.device.pcpic.api.PicContext;
  * Single 8259A with edge-triggered inputs.
  */
 final class Pic8259 implements PicContext {
-    @Override
-    public String getName() {
-        return "Intel 8259A PIC";
-    }
-
-    synchronized Status snapshot() {
-        return new Status(base, request, mask, service);
-    }
-
     private int request, mask, service, base, phase, priority;
     private boolean single, icw4, autoEoi, rotateOnAutoEoi, readService, poll;
 
-    static final class Status {
-        final int vectorBase;
-        final int request;
-        final int mask;
-        final int inService;
+    Pic8259() {
+        reset();
+    }
 
-        private Status(int vectorBase, int request, int mask, int inService) {
-            this.vectorBase = vectorBase;
-            this.request = request;
-            this.mask = mask;
-            this.inService = inService;
-        }
+    @Override
+    public String getName() {
+        return "Intel 8259A PIC";
     }
 
     synchronized void reset() {
         request = service = mask = phase = priority = 0;
         base = 8;
         single = icw4 = autoEoi = rotateOnAutoEoi = readService = poll = false;
+    }
+
+    /**
+     * @return IRR, IMR and ISR, in that order
+     */
+    synchronized int[] registers() {
+        return new int[]{request, mask, service};
+    }
+
+    synchronized int vectorBase() {
+        return base;
     }
 
     @Override

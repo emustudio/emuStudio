@@ -9,9 +9,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import javax.swing.*;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.GraphicsEnvironment;
+import java.awt.*;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -22,6 +20,26 @@ import static org.junit.Assume.assumeFalse;
 
 public class DialogsTest {
     private final GUI gui = niceMock(GUI.class);
+
+    private static boolean hasLabel(Container container, String text) {
+        return descendants(container).filter(JLabel.class::isInstance)
+                .map(JLabel.class::cast).anyMatch(label -> text.equals(label.getText()));
+    }
+
+    private static JCheckBox checkbox(Container container) {
+        return descendants(container).filter(JCheckBox.class::isInstance)
+                .map(JCheckBox.class::cast).findFirst().orElseThrow();
+    }
+
+    private static JButton button(Container container, String text) {
+        return descendants(container).filter(JButton.class::isInstance)
+                .map(JButton.class::cast).filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private static Stream<Component> descendants(Container container) {
+        return Arrays.stream(container.getComponents()).flatMap(component -> component instanceof Container
+                ? Stream.concat(Stream.of(component), descendants((Container) component)) : Stream.of(component));
+    }
 
     @Before
     public void prepareGui() {
@@ -109,25 +127,5 @@ public class DialogsTest {
                 dialog.dispose();
             }
         });
-    }
-
-    private static boolean hasLabel(Container container, String text) {
-        return descendants(container).filter(JLabel.class::isInstance)
-                .map(JLabel.class::cast).anyMatch(label -> text.equals(label.getText()));
-    }
-
-    private static JCheckBox checkbox(Container container) {
-        return descendants(container).filter(JCheckBox.class::isInstance)
-                .map(JCheckBox.class::cast).findFirst().orElseThrow();
-    }
-
-    private static JButton button(Container container, String text) {
-        return descendants(container).filter(JButton.class::isInstance)
-                .map(JButton.class::cast).filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
-    }
-
-    private static Stream<Component> descendants(Container container) {
-        return Arrays.stream(container.getComponents()).flatMap(component -> component instanceof Container
-                ? Stream.concat(Stream.of(component), descendants((Container) component)) : Stream.of(component));
     }
 }

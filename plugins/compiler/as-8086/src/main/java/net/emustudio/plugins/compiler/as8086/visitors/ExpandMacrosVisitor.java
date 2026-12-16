@@ -8,20 +8,10 @@ import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
 import net.emustudio.plugins.compiler.as8086.As8086Parser;
 import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.SourceItem;
 import net.emustudio.plugins.compiler.as8086.visitors.ExpandIncludesVisitor.SourceProgram;
-import org.antlr.v4.runtime.CommonToken;
-import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.ListTokenSource;
-import org.antlr.v4.runtime.ParserRuleContext;
-import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.*;
 import org.antlr.v4.runtime.tree.TerminalNode;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 import static net.emustudio.plugins.compiler.as8086.As8086Parser.*;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
@@ -42,8 +32,36 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
     private int nextLocal;
     private boolean ended;
 
+    private static List<Token> substitute(List<Token> body, Map<String, List<Token>> replacements, Token invocation) {
+        List<Token> result = new ArrayList<>();
+        for (Token token : body) {
+            List<Token> replacement = token.getType() == ID ? replacements.get(upper(token.getText())) : null;
+            for (Token original : replacement == null ? List.of(token) : replacement) {
+                CommonToken copy = new CommonToken(invocation);
+                copy.setType(original.getType());
+                copy.setText(original.getText());
+                result.add(copy);
+            }
+        }
+        return result;
+    }
+
+    private static List<Token> tokens(CommonTokenStream input, ParserRuleContext context, int trim) {
+        List<Token> result = new ArrayList<>();
+        for (int i = context.start.getTokenIndex() + trim; i <= context.stop.getTokenIndex() - trim; i++) {
+            Token token = input.get(i);
+            if (token.getChannel() == Token.DEFAULT_CHANNEL) result.add(token);
+        }
+        return result;
+    }
+
+    private static CompileException error(Token token, String message) {
+        return new CompileException(position(token), message);
+    }
+
     /**
      * Expands the parsed program through the first effective {@code END}.
+     *
      * @param program parsed source with includes already expanded
      * @return ordinary source lines and expanded macro bodies in emission order
      */
@@ -68,13 +86,16 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
 
     /**
      * Returns the macro names for checking collisions with program declarations.
+     *
      * @return case-folded names of the collected macros
      */
     public Set<String> names() {
         return Set.copyOf(macros.keySet());
     }
 
-    /** Records the ordered parameter names, local declarations, and body tokens for one macro. */
+    /**
+     * Records the ordered parameter names, local declarations, and body tokens for one macro.
+     */
     @Override
     public Void visitMacroDefinition(MacroDefinitionContext definition) {
         List<String> parameters = new ArrayList<>();
@@ -153,29 +174,6 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         }
     }
 
-    private static List<Token> substitute(List<Token> body, Map<String, List<Token>> replacements, Token invocation) {
-        List<Token> result = new ArrayList<>();
-        for (Token token : body) {
-            List<Token> replacement = token.getType() == ID ? replacements.get(upper(token.getText())) : null;
-            for (Token original : replacement == null ? List.of(token) : replacement) {
-                CommonToken copy = new CommonToken(invocation);
-                copy.setType(original.getType());
-                copy.setText(original.getText());
-                result.add(copy);
-            }
-        }
-        return result;
-    }
-
-    private static List<Token> tokens(CommonTokenStream input, ParserRuleContext context, int trim) {
-        List<Token> result = new ArrayList<>();
-        for (int i = context.start.getTokenIndex() + trim; i <= context.stop.getTokenIndex() - trim; i++) {
-            Token token = input.get(i);
-            if (token.getChannel() == Token.DEFAULT_CHANNEL) result.add(token);
-        }
-        return result;
-    }
-
     private Token localName(Token declaration) {
         String name;
         do {
@@ -190,10 +188,6 @@ public final class ExpandMacrosVisitor extends As8086BaseVisitor<Void> {
         String name = upper(token.getText());
         if (!names.add(name)) throw error(token, "Duplicate macro parameter or local name " + token.getText());
         return name;
-    }
-
-    private static CompileException error(Token token, String message) {
-        return new CompileException(position(token), message);
     }
 
     private static final class Macro {

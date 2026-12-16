@@ -2,20 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.pcvideo;
 
-import net.emustudio.plugins.device.pcvideo.api.VideoContext;
-
 import javax.imageio.ImageIO;
-import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
-import javax.swing.ToolTipManager;
-import java.awt.Color;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
+import javax.swing.*;
+import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -24,7 +13,10 @@ import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.RescaleOp;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Displays the guest raster inside a front-on IBM CRT bezel.
@@ -33,28 +25,15 @@ final class MonitorPanel extends JPanel {
     private static final int KNOB_RADIUS = 36;
     private static final int KNOB_FACE_RADIUS = 24;
     private static final double CENTER_LEVEL = 0.5;
-
-    private enum Control {
-        POWER("Power"), CONTRAST("Contrast (drag or scroll)"), BRIGHTNESS("Brightness (drag or scroll)");
-
-        final String tooltip;
-
-        Control(String tooltip) {
-            this.tooltip = tooltip;
-        }
-    }
-
-    private final VideoContext video;
+    private final Supplier<BufferedImage> frames;
     private final BufferedImage bezel;
     private final Rectangle raster;
     private final Map<Control, Point> knobs;
     private boolean powered = true;
     private double contrast = CENTER_LEVEL;
     private double brightness = CENTER_LEVEL;
-
-    MonitorPanel(VideoContext video) {
-        this.video = video;
-        boolean monochrome = video.isMonochrome();
+    MonitorPanel(boolean monochrome, Supplier<BufferedImage> frames) {
+        this.frames = frames;
         // Raster bounds in bezel pixels, inset so the curved glass leaves every guest pixel visible.
         if (monochrome) {
             bezel = loadBezel("ibm-5151-monitor.png");
@@ -76,6 +55,18 @@ final class MonitorPanel extends JPanel {
         addMouseMotionListener(mouse);
         addMouseWheelListener(mouse);
         ToolTipManager.sharedInstance().registerComponent(this);
+    }
+
+    private static boolean isAdjustable(Control control) {
+        return control == Control.CONTRAST || control == Control.BRIGHTNESS;
+    }
+
+    private static BufferedImage loadBezel(String name) {
+        try {
+            return ImageIO.read(Objects.requireNonNull(MonitorPanel.class.getResource(name), name));
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Cannot load the IBM monitor background", failure);
+        }
     }
 
     @Override
@@ -103,7 +94,7 @@ final class MonitorPanel extends JPanel {
     }
 
     private void paintRaster(Graphics2D g, double scale) {
-        BufferedImage frame = video.image();
+        BufferedImage frame = frames.get();
         if (contrast != CENTER_LEVEL || brightness != CENTER_LEVEL) {
             frame = new RescaleOp((float) (2 * contrast), (float) (128 * (brightness - CENTER_LEVEL)), null)
                     .filter(frame, null);
@@ -156,10 +147,6 @@ final class MonitorPanel extends JPanel {
         return control == null ? null : control.tooltip;
     }
 
-    private static boolean isAdjustable(Control control) {
-        return control == Control.CONTRAST || control == Control.BRIGHTNESS;
-    }
-
     private void adjust(Control control, double change) {
         if (control == Control.CONTRAST) {
             contrast = Math.max(0, Math.min(1, contrast + change));
@@ -167,6 +154,16 @@ final class MonitorPanel extends JPanel {
             brightness = Math.max(0, Math.min(1, brightness + change));
         }
         repaint();
+    }
+
+    private enum Control {
+        POWER("Power"), CONTRAST("Contrast (drag or scroll)"), BRIGHTNESS("Brightness (drag or scroll)");
+
+        final String tooltip;
+
+        Control(String tooltip) {
+            this.tooltip = tooltip;
+        }
     }
 
     private final class ControlMouseHandler extends MouseAdapter {
@@ -219,17 +216,6 @@ final class MonitorPanel extends JPanel {
                 adjust(control, -0.08 * event.getPreciseWheelRotation());
                 event.consume();
             }
-        }
-    }
-
-    private static BufferedImage loadBezel(String name) {
-        try (var input = MonitorPanel.class.getResourceAsStream(name)) {
-            if (input == null) throw new IOException("Missing " + name);
-            BufferedImage image = ImageIO.read(input);
-            if (image == null) throw new IOException("Invalid " + name);
-            return image;
-        } catch (IOException failure) {
-            throw new IllegalStateException("Cannot load the IBM monitor background", failure);
         }
     }
 }

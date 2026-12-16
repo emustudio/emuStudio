@@ -1,13 +1,12 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-package net.emustudio.plugins.device.pcfloppy.gui;
+package net.emustudio.plugins.device.pcdisk;
 
+import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.pcfloppy.DiskDrive;
-import net.emustudio.plugins.device.pcfloppy.DiskGeometry;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -15,66 +14,77 @@ import javax.swing.event.DocumentListener;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.text.ParseException;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 import static net.emustudio.emulib.ui.Constants.FONT_MONOSPACED;
 
-/** Media settings for a fixed disk or a group of floppy drives. */
-public final class SettingsDialog extends DialogBase {
+/**
+ * Drive media, routing and option ROM settings of the Xebec adapter.
+ */
+final class SettingsDialog extends DialogBase {
     private static final Icon EMPTY_DISK = GUI.loadIcon("icons/disk-empty.png", SettingsDialog.class);
     private static final Icon MOUNTED_DISK = GUI.loadIcon("icons/disk-mounted.png", SettingsDialog.class);
 
     private final GUI gui;
     private final Dialogs dialogs;
-    private final Map<String, DriveEdit> edits = new LinkedHashMap<>();
-    private final ControllerChannels channels;
+    private final PluginSettings settings;
+    private final DriveEdit[] edits;
     private final JTextField imagePath;
-    private final JComboBox<DiskGeometry> geometry;
+    private final JComboBox<DiskGeometry> geometry = new JComboBox<>(DiskGeometry.values());
     private final JCheckBox readOnly = new JCheckBox("Write-protect image");
     private final JButton mountButton;
     private final JButton unmountAll;
-    private final JTabbedPane tabs;
-    private String selectedDrive;
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final JSpinner irq;
+    private final JSpinner dmaChannel;
+    private final JTextField optionRom;
+    private int selected;
 
-    /**
-     * Create a settings window for all drives attached to a controller.
-     * @param parent application window
-     * @param title title of the device
-     * @param gui emuStudio component factory
-     * @param dialogs emuStudio file picker and messages
-     * @param drives drive labels and their attached drives, starting with the drive shown when opened
-     * @param channels controller routing fields
-     */
-    public SettingsDialog(JFrame parent, String title, GUI gui, Dialogs dialogs, Map<String, DiskDrive> drives,
-                          ControllerChannels channels) {
+    SettingsDialog(JFrame parent, String title, GUI gui, Dialogs dialogs, PluginSettings settings, DiskDrive[] drives) {
         super(parent, title + " settings", false);
         this.gui = gui;
         this.dialogs = dialogs;
-        this.channels = channels;
-        selectedDrive = drives.keySet().iterator().next();
-        drives.forEach((name, drive) -> edits.put(name, new DriveEdit(drive)));
+        this.settings = settings;
+        edits = Arrays.stream(drives).map(DriveEdit::new).toArray(DriveEdit[]::new);
         imagePath = gui.textField("", 38);
         imagePath.setFont(FONT_MONOSPACED);
         mountButton = gui.button("");
         unmountAll = gui.button("Unmount all");
-        tabs = new JTabbedPane();
-        geometry = new JComboBox<>(DiskGeometry.values());
+        int currentIrq = settings.getInt(DeviceImpl.IRQ).orElse(DeviceImpl.DEFAULT_IRQ);
+        int currentDma = settings.getInt(DeviceImpl.DMA_CHANNEL).orElse(DeviceImpl.DEFAULT_DMA_CHANNEL);
+        irq = new JSpinner(new SpinnerNumberModel(currentIrq, 0, 7, 1));
+        dmaChannel = new JSpinner(new SpinnerNumberModel(currentDma, 0, 3, 1));
+        optionRom = gui.textField(settings.getString(DeviceImpl.OPTION_ROM).orElse(""), 28);
         buildContent();
     }
 
-    @Override protected JComponent initializeComponents() {
+    @Override
+    protected JComponent initializeComponents() {
         JButton browse = gui.button("Browse…");
+        JButton done = gui.button("Close");
         JButton save = gui.buttonMakePrimary(gui.button("Save"));
-        browse.addActionListener(event -> browse());
+        browse.addActionListener(event -> browseImage());
         mountButton.addActionListener(event -> changeMount());
         imagePath.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { updateMountButton(); }
-            @Override public void removeUpdate(DocumentEvent event) { updateMountButton(); }
-            @Override public void changedUpdate(DocumentEvent event) { updateMountButton(); }
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                updateMountButton();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                updateMountButton();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                updateMountButton();
+            }
         });
         unmountAll.addActionListener(event -> unmountAll());
+        done.addActionListener(event -> dispose());
         save.addActionListener(event -> save());
         getRootPane().setDefaultButton(save);
 
@@ -93,65 +103,78 @@ public final class SettingsDialog extends DialogBase {
         parameters.add(readOnly, "skip 1, wrap");
         media.add(parameters, "span, growx, gaptop 10");
 
-        JPanel content = gui.panel("insets 0, fill, wrap", "[grow]", "[grow][]");
+        JButton browseRom = gui.button("Browse…");
+        browseRom.addActionListener(event -> dialogs.chooseFile("Select an option ROM", "Select", null, false,
+                List.of(new FileType("ROM images", "bin", "rom"))).ifPresent(path -> optionRom.setText(path.toString())));
         JPanel routing = gui.panel("insets dialog, fillx, wrap 3", "[][grow][]", "");
-        channels.addRows(gui, routing);
+        routing.add(label("IRQ", irq));
+        routing.add(irq, "wmin 75, span 2, wrap");
+        routing.add(label("DMA channel", dmaChannel));
+        routing.add(dmaChannel, "wmin 75, span 2, wrap");
+        routing.add(label("Option ROM", optionRom));
+        routing.add(optionRom, "growx");
+        routing.add(browseRom, "wrap");
+        routing.add(gui.label("Reopen the computer to apply controller settings."), "span, gaptop 8");
+
         tabs.addTab("Drive settings", media);
         tabs.addTab("Connection with CPU", routing);
+        JPanel content = gui.panel("insets 0, fill, wrap", "[grow]", "[grow][]");
         content.add(tabs, "grow, wmin 600");
-        JPanel actions = gui.panel("insets 0 12 12 12, fillx", "[grow]", "");
-        actions.add(save, "align right");
+        JPanel actions = gui.panel("insets 0 12 12 12, fillx", "[grow][]", "");
+        actions.add(done, "align right");
+        actions.add(save);
         content.add(actions, "growx");
-        selectDrive(selectedDrive);
+        selectDrive(selected);
         return content;
     }
 
     private JPanel createDriveSelection() {
         JPanel selection = gui.panel("insets 0, fillx", "[grow]", "");
         ButtonGroup buttons = new ButtonGroup();
-        edits.forEach((name, edit) -> {
-            JToggleButton button = new JToggleButton(name);
+        for (int i = 0; i < edits.length; i++) {
+            int index = i;
+            JToggleButton button = new JToggleButton(edits[i].drive.name);
             buttons.add(button);
-            edit.button = button;
+            edits[i].button = button;
             button.addActionListener(event -> {
                 rememberEdits();
-                selectDrive(name);
+                selectDrive(index);
             });
             selection.add(button, "sg drives, growx");
-        });
+        }
         return selection;
     }
 
     private void rememberEdits() {
-        DriveEdit edit = edits.get(selectedDrive);
+        DriveEdit edit = edits[selected];
         edit.path = imagePath.getText().trim();
         edit.geometry = (DiskGeometry) geometry.getSelectedItem();
         edit.readOnly = readOnly.isSelected();
     }
 
-    private void selectDrive(String name) {
-        selectedDrive = name;
-        DriveEdit edit = edits.get(name);
+    private void selectDrive(int index) {
+        selected = index;
+        DriveEdit edit = edits[index];
         imagePath.setText(edit.path);
         imagePath.setCaretPosition(0);
         geometry.setSelectedItem(edit.geometry);
         readOnly.setSelected(edit.readOnly);
         edit.button.setSelected(true);
         updateMountButton();
-        unmountAll.setEnabled(edits.values().stream().anyMatch(d -> d.drive.isMounted()));
-        for (DriveEdit driveEdit : edits.values()) {
+        unmountAll.setEnabled(Arrays.stream(edits).anyMatch(d -> d.drive.isMounted()));
+        for (DriveEdit driveEdit : edits) {
             driveEdit.button.setIcon(driveEdit.drive.isMounted() ? MOUNTED_DISK : EMPTY_DISK);
         }
     }
 
     private void updateMountButton() {
-        boolean mounted = edits.get(selectedDrive).drive.isMounted();
+        boolean mounted = edits[selected].drive.isMounted();
         boolean readyToMount = !mounted && !imagePath.getText().trim().isEmpty();
         mountButton.setText(readyToMount ? "Mount" : "Unmount");
         mountButton.setEnabled(mounted || readyToMount);
     }
 
-    private void browse() {
+    private void browseImage() {
         String current = imagePath.getText().trim();
         Path base = null;
         try {
@@ -160,58 +183,62 @@ public final class SettingsDialog extends DialogBase {
             // Let the picker replace invalid input.
         }
         dialogs.chooseFile("Open disk image", "Open", base, false,
-                List.of(new FileType("Disk images", "img", "dsk", "bin", "ima", "raw")))
+                        List.of(new FileType("Disk images", "img", "dsk", "bin", "ima", "raw")))
                 .ifPresent(path -> imagePath.setText(path.toString()));
     }
 
     private void changeMount() {
         rememberEdits();
-        DriveEdit edit = edits.get(selectedDrive);
+        DriveEdit edit = edits[selected];
         boolean mounted = edit.drive.isMounted();
         if (mounted || !edit.path.isEmpty()) {
-            apply(selectedDrive, mounted ? "" : edit.path, edit.geometry, edit.readOnly);
+            apply(selected, mounted ? "" : edit.path, edit.geometry, edit.readOnly);
         } else {
             imagePath.requestFocusInWindow();
         }
-        selectDrive(selectedDrive);
+        selectDrive(selected);
     }
 
     private void unmountAll() {
         rememberEdits();
-        for (Map.Entry<String, DriveEdit> entry : edits.entrySet()) {
-            DriveEdit edit = entry.getValue();
-            if (edit.drive.isMounted() && !apply(entry.getKey(), "", edit.drive.geometry(), edit.drive.isReadOnly())) {
-                return;
-            }
+        for (int i = 0; i < edits.length; i++) {
+            DriveEdit edit = edits[i];
+            if (edit.drive.isMounted() && !apply(i, "", edit.drive.geometry(), edit.drive.isReadOnly())) return;
             edit.path = "";
         }
-        selectDrive(selectedDrive);
+        selectDrive(selected);
     }
 
     private void save() {
-        if (!channels.commitEdits(dialogs, getTitle())) {
+        try {
+            irq.commitEdit();
+            dmaChannel.commitEdit();
+        } catch (ParseException error) {
+            dialogs.showError("Enter IRQ 0–7 and DMA channel 0–3.", getTitle());
             tabs.setSelectedIndex(1);
             return;
         }
         rememberEdits();
-        for (Map.Entry<String, DriveEdit> entry : edits.entrySet()) {
-            DriveEdit edit = entry.getValue();
-            if (edit.isChanged() && !apply(entry.getKey(), edit.path, edit.geometry, edit.readOnly)) return;
+        for (int i = 0; i < edits.length; i++) {
+            DriveEdit edit = edits[i];
+            if (edit.isChanged() && !apply(i, edit.path, edit.geometry, edit.readOnly)) return;
         }
-        channels.save();
+        settings.set(DeviceImpl.IRQ, (Integer) irq.getValue());
+        settings.set(DeviceImpl.DMA_CHANNEL, (Integer) dmaChannel.getValue());
+        settings.set(DeviceImpl.OPTION_ROM, optionRom.getText().trim());
         dispose();
     }
 
-    private boolean apply(String name, String path, DiskGeometry diskGeometry, boolean protect) {
-        DriveEdit edit = edits.get(name);
+    private boolean apply(int index, String path, DiskGeometry diskGeometry, boolean protect) {
+        DriveEdit edit = edits[index];
         try {
             edit.drive.selectMedia(path.isEmpty() ? null : Path.of(path), diskGeometry, protect);
             edit.path = edit.drive.mountedImage();
             return true;
         } catch (IOException | RuntimeException error) {
             tabs.setSelectedIndex(0);
-            selectDrive(name);
-            dialogs.showError("Could not change image for " + name + "\n" + error.getMessage(), "Mount image");
+            selectDrive(index);
+            dialogs.showError("Could not change image for " + edit.drive.name + "\n" + error.getMessage(), "Mount image");
             imagePath.requestFocusInWindow();
             return false;
         }
@@ -230,14 +257,14 @@ public final class SettingsDialog extends DialogBase {
         boolean readOnly;
         JToggleButton button;
 
-        private DriveEdit(DiskDrive drive) {
+        DriveEdit(DiskDrive drive) {
             this.drive = drive;
             path = drive.mountedImage();
             geometry = drive.geometry();
             readOnly = drive.isReadOnly();
         }
 
-        private boolean isChanged() {
+        boolean isChanged() {
             return !path.equals(drive.mountedImage()) || geometry != drive.geometry() || readOnly != drive.isReadOnly();
         }
     }

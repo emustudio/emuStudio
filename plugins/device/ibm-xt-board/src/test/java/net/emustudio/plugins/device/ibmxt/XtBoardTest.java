@@ -2,8 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.ibmxt;
 
-import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
+import net.emustudio.plugins.cpu.intel8086.api.Context8086;
+import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
+import net.emustudio.plugins.device.intel8255a.Ppi8255A;
+import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
 import net.emustudio.plugins.device.pcfloppy.api.FloppyContext;
 import net.emustudio.plugins.device.pcpic.api.PicContext;
@@ -13,6 +16,7 @@ import net.emustudio.plugins.device.pcvideo.api.VideoContext;
 import org.junit.After;
 import org.junit.Test;
 
+import static net.emustudio.plugins.device.intel8255a.Ppi8255A.*;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -20,6 +24,7 @@ public class XtBoardTest {
     private static final int CLOCK_KHZ = 4773;
     private static final int VIDEO_PORT = 0x3d4;
 
+    private final Context8086 cpu = mock(Context8086.class);
     private final PicContext pic = mock(PicContext.class);
     private final PitContext pit = mock(PitContext.class);
     private final DmaContext dma = mock(DmaContext.class);
@@ -27,7 +32,8 @@ public class XtBoardTest {
     private final PcDiskContext disk = mock(PcDiskContext.class);
     private final VideoContext video = mock(VideoContext.class);
     private final SpeakerContext speaker = mock(SpeakerContext.class);
-    private final Object[] devices = {pic, pit, dma, floppy, disk, video, speaker};
+    private final Object[] devices = {cpu, pic, pit, dma, floppy, disk, video, speaker};
+    private final XtKeyboard keyboard = new XtKeyboard();
 
     @After
     public void verifyDevices() {
@@ -135,8 +141,8 @@ public class XtBoardTest {
         board.writePort(0x61, 0x08);
         assertEquals(0x1e, board.readPort(0x62));
         board.writePort(0x61, 0x48);
-        board.keyboard.enqueue(0x1e);
-        board.keyboard.advance(1);
+        keyboard.enqueue(0x1e);
+        keyboard.advance(1);
         assertEquals(0x1e, board.readPort(0x60));
         assertEquals(0x1e, board.readPort(0x60));
         board.writePort(0x61, 0xc8);
@@ -218,7 +224,7 @@ public class XtBoardTest {
         speaker.advance(8, true, true);
         XtBoard board = start(false, true);
 
-        board.keyboard.enqueue(0x1e);
+        keyboard.enqueue(0x1e);
         board.writePort(0x61, 0x02);
         board.advance(3);
         assertEquals(0, board.readPort(0x60));
@@ -246,19 +252,20 @@ public class XtBoardTest {
         assertTrue(status.monochrome);
         assertTrue(status.adapterInstalled);
         assertEquals(0xfd, status.switches);
-        assertEquals(0, status.ppi.portA);
-        assertEquals(0, status.ppi.portALatch);
         assertEquals(0xcb, status.portB);
-        assertEquals(0xcb, status.ppi.portB);
-        assertEquals(0x2f, status.ppi.portC);
-        assertEquals(0x99, status.ppi.controlWord);
         assertEquals(3, status.pitPhase);
         assertTrue(status.pitOutput);
 
+        Ppi8255A ppi = board.ppi();
+        assertEquals(0, ppi.peek(PORT_A, board.ppiInputPins(PORT_A)));
+        assertEquals(0, ppi.outputLatch(PORT_A));
+        assertEquals(0xcb, ppi.peek(PORT_B, board.ppiInputPins(PORT_B)));
+        assertEquals(0x2f, ppi.peek(PORT_C, board.ppiInputPins(PORT_C)));
+        assertEquals(0x99, ppi.controlWord());
+
         board.writePort(0x63, 0x89);
         board.writePort(0x60, 0x5a);
-        assertEquals(0x5a, board.snapshot().ppi.portA);
-        assertEquals(0, status.ppi.portA);
+        assertEquals(0x5a, ppi.peek(PORT_A, board.ppiInputPins(PORT_A)));
     }
 
     @Test
@@ -274,7 +281,7 @@ public class XtBoardTest {
         XtBoard board = start(false, false);
 
         board.advance(3);
-        board.keyboard.enqueue(0x1e);
+        keyboard.enqueue(0x1e);
         board.reset();
         board.writePort(0x61, 0x40);
         board.advance(1);
@@ -285,7 +292,7 @@ public class XtBoardTest {
     @Test
     public void routesInstalledExpansionRegistersAndLeavesDetachedPortsUndriven() {
         var expansionPorts = new XtExpansionPorts();
-        var registers = new int[] {0x12, 0x34, 0x56};
+        var registers = new int[]{0x12, 0x34, 0x56};
         XtBoard board = start(true, false, expansionPorts);
 
         try (var attachment = expansionPorts.attach(0x3bc, registers.length,
@@ -311,18 +318,53 @@ public class XtBoardTest {
         assertEquals(0xff, board.readPort(0x3bc));
     }
 
+    @Test
+    public void signalsNmiOnRisingEdgesOfTheEnabled8087Interrupt() {
+        Coprocessor8087 coprocessor = mock(Coprocessor8087.class);
+        coprocessor.escape(0xd8, 0xc0, 0x100, 0, 0);
+        expectLastCall().times(4);
+        expect(coprocessor.interruptRequested()).andReturn(true).times(2).andReturn(false).andReturn(true);
+        replay(coprocessor);
+        cpu.signalNonMaskableInterrupt();
+        expectLastCall().times(3);
+        XtBoard board = start(false, false, new XtExpansionPorts(), coprocessor);
+
+        board.escape(0xd8, 0xc0, 0x100, 0, 0);
+        board.writePort(0xa0, 0x80);
+        board.escape(0xd8, 0xc0, 0x100, 0, 0);
+        board.writePort(0xa0, 0x00);
+        board.writePort(0xaf, 0x80);
+        board.escape(0xd8, 0xc0, 0x100, 0, 0);
+        board.escape(0xd8, 0xc0, 0x100, 0, 0);
+        board.reset();
+        board.writePort(0xa0, 0x80);
+
+        verify(coprocessor);
+    }
+
     private XtBoard start(boolean monochrome, boolean adapterInstalled) {
         return start(monochrome, adapterInstalled, new XtExpansionPorts());
     }
 
     private XtBoard start(boolean monochrome, boolean adapterInstalled, XtExpansionPorts expansionPorts) {
+        return start(monochrome, adapterInstalled, expansionPorts, null);
+    }
+
+    private XtBoard start(boolean monochrome, boolean adapterInstalled, XtExpansionPorts expansionPorts,
+                          Coprocessor8087 coprocessor) {
+        expect(cpu.getCPUFrequency()).andReturn(CLOCK_KHZ);
+        expect(video.memoryAddress()).andReturn(0xb8000);
+        expect(video.memorySize()).andReturn(0x4000);
         expect(video.isMonochrome()).andReturn(monochrome);
-        expect(video.accepts(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
+        expect(video.canRead(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
+        expect(video.canWrite(anyInt())).andStubAnswer(() -> (int) getCurrentArgument(0) == VIDEO_PORT);
         video.setClockKhz(CLOCK_KHZ);
         speaker.setClockKhz(CLOCK_KHZ);
         replay(devices);
-        XtBoard board = new XtBoard(CLOCK_KHZ, pic, pit, dma, floppy, disk, video, speaker, adapterInstalled,
-                new XtNmi(() -> fail("Unexpected NMI")), expansionPorts);
+        XtMemory memory = new XtMemory();
+        memory.attach(null, video, new byte[0], adapterInstalled ? new byte[]{0x55} : new byte[0]);
+        XtBoard board = new XtBoard(cpu, memory, keyboard, expansionPorts, pic, pit, dma, floppy, disk, video, speaker,
+                coprocessor);
         board.reset();
         return board;
     }

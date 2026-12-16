@@ -7,7 +7,7 @@ import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.intel8255a.gui.PpiStatusDialog;
 
 import javax.swing.*;
-import java.awt.Font;
+import java.awt.*;
 import java.nio.file.Path;
 import java.util.Locale;
 
@@ -17,15 +17,25 @@ final class StatusDialog extends DialogBase {
     private final GUI gui;
     private final Path firmware;
     private final int clockKhz;
+    private final XtBoard board;
     private final XtBoard.Status status;
 
-    StatusDialog(JFrame parent, GUI gui, Path firmware, int clockKhz, XtBoard.Status status) {
+    StatusDialog(JFrame parent, GUI gui, Path firmware, int clockKhz, XtBoard board) {
         super(parent, "IBM PC/XT motherboard status", false);
         this.gui = gui;
         this.firmware = firmware;
         this.clockKhz = clockKhz;
-        this.status = status;
+        this.board = board;
+        this.status = board.snapshot();
         buildContent();
+    }
+
+    private static String hex(int value) {
+        return String.format(Locale.ROOT, "%02Xh", value);
+    }
+
+    private static boolean bit(int value, int bit) {
+        return (value & (1 << bit)) != 0;
     }
 
     @Override
@@ -46,7 +56,7 @@ final class StatusDialog extends DialogBase {
         close.addActionListener(event -> dispose());
         getRootPane().setDefaultButton(close);
         JButton ppi = gui.button("8255A registers…");
-        ppi.addActionListener(event -> new PpiStatusDialog(this, gui, status.ppi).setVisible(true));
+        ppi.addActionListener(event -> new PpiStatusDialog(this, gui, board.ppi(), board::ppiInputPins).setVisible(true));
         panel.add(gui.label("Snapshot taken when opened"), "gaptop 8");
         panel.add(ppi, "split 2, alignx right, gaptop 8");
         panel.add(close);
@@ -145,13 +155,5 @@ final class StatusDialog extends DialogBase {
         JLabel label = gui.label(value);
         label.setFont(new Font(Font.MONOSPACED, Font.PLAIN, label.getFont().getSize()));
         return label;
-    }
-
-    private static String hex(int value) {
-        return String.format(Locale.ROOT, "%02Xh", value);
-    }
-
-    private static boolean bit(int value, int bit) {
-        return (value & (1 << bit)) != 0;
     }
 }

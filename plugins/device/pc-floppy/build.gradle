@@ -11,10 +11,10 @@ apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
 processResources {
   from("$rootDir/resources/icons/memory") {
     include 'disk-empty.png', 'disk-empty@2x.png', 'disk-mounted.png', 'disk-mounted@2x.png'
-    into 'net/emustudio/plugins/device/pcfloppy/gui/icons'
+    into 'net/emustudio/plugins/device/pcfloppy/icons'
   }
   from("$rootDir/resources/icons/status") {
     include 'red-indicator.png', 'red-indicator@2x.png', 'green-indicator.png', 'green-indicator@2x.png'
-    into 'net/emustudio/plugins/device/pcfloppy/gui/icons'
+    into 'net/emustudio/plugins/device/pcfloppy/icons'
   }
 }

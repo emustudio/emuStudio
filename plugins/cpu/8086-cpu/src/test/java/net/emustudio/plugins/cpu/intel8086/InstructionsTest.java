@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
 
 @RunWith(Parameterized.class)
 public abstract class InstructionsTest {
@@ -32,21 +32,19 @@ public abstract class InstructionsTest {
     static final int ES = 0, CS = 1, SS = 2, DS = 3;
     static final int CF = 1, PF = 4, AF = 0x10, ZF = 0x40, SF = 0x80, IF = 0x200, DF = 0x400, OF = 0x800;
     static final int CODE = 0x10000, STACK = 0x400, SOURCE = 0x500, DESTINATION = 0x600;
+    final TestMemory memory = new TestMemory();
+    private final String model;
+    CpuImpl cpu;
+    Verifier verifier;
+    int outputPort, outputValue;
+    private Runner runner;
+    public InstructionsTest(String model) {
+        this.model = model;
+    }
 
     @Parameterized.Parameters(name = "{0}")
     public static List<String> models() {
         return List.of("8086", "8088");
-    }
-
-    private final String model;
-    final TestMemory memory = new TestMemory();
-    CpuImpl cpu;
-    private Runner runner;
-    Verifier verifier;
-    int outputPort, outputValue;
-
-    public InstructionsTest(String model) {
-        this.model = model;
     }
 
     @Before
@@ -123,21 +121,49 @@ public abstract class InstructionsTest {
             engine = cpu.getEngine();
         }
 
-        @Override public void reset() {
+        @Override
+        public void reset() {
             cpu.reset(CODE);
             expectRunState(RunState.STATE_RUNNING);
         }
-        @Override public int getPC() { return engine.address(); }
-        @Override public int getSP() { return engine.general[SP]; }
-        @Override public List<Integer> getRegisters() {
+
+        @Override
+        public int getPC() {
+            return engine.address();
+        }
+
+        @Override
+        public int getSP() {
+            return engine.general[SP];
+        }
+
+        @Override
+        public List<Integer> getRegisters() {
             return Arrays.stream(engine.general).boxed().collect(Collectors.toList());
         }
-        @Override public void setRegister(int register, int value) { engine.general[register] = value; }
-        @Override public void setFlags(int flags) { engine.flags = 0xf002 | flags; }
-        @Override public int getFlags() { return engine.flags; }
 
-        void setSegment(int register, int value) { engine.segments[register] = value; }
-        int getSegment(int register) { return engine.segments[register]; }
+        @Override
+        public void setRegister(int register, int value) {
+            engine.general[register] = value;
+        }
+
+        @Override
+        public int getFlags() {
+            return engine.flags;
+        }
+
+        @Override
+        public void setFlags(int flags) {
+            engine.flags = 0xf002 | flags;
+        }
+
+        void setSegment(int register, int value) {
+            engine.segments[register] = value;
+        }
+
+        int getSegment(int register) {
+            return engine.segments[register];
+        }
 
         void storeWord(int address, int value) {
             memory.load(address, value, value >>> 8);
@@ -145,8 +171,18 @@ public abstract class InstructionsTest {
     }
 
     final class Verifier extends CpuVerifier {
-        Verifier() { super(memory); }
-        @Override public void checkFlags(int mask) { assertEquals(mask, runner.getFlags() & mask); }
-        @Override public void checkNotFlags(int mask) { assertEquals(0, runner.getFlags() & mask); }
+        Verifier() {
+            super(memory);
+        }
+
+        @Override
+        public void checkFlags(int mask) {
+            assertEquals(mask, runner.getFlags() & mask);
+        }
+
+        @Override
+        public void checkNotFlags(int mask) {
+            assertEquals(0, runner.getFlags() & mask);
+        }
     }
 }

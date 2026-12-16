@@ -4,9 +4,9 @@ package net.emustudio.plugins.device.pcspeaker;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
-import net.emustudio.emulib.io.audio.AudioSink;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.pcspeaker.api.SpeakerContext;
 
@@ -14,23 +14,17 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.swing.*;
 
 public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerContext {
-    static final String NAME = "PC Speaker";
-
-    @Override
-    public String getName() {
-        return NAME;
-    }
-
+    private static final String NAME = "PC Speaker";
     private static final int SAMPLE_RATE = 48000;
     private static final int PEAK_SAMPLE = 2600;
     private static final int MAX_VOLUME = 100;
+
     private final byte[] audio = new byte[512];
-    private AudioSink sink = AudioSink.NULL;
+    AudioSink sink = AudioSink.NULL;
     private long clockHz = 4773000, phase;
     private int at;
     private volatile int volumePercent;
-    private DialogBase volumeDialog;
-    private DialogBase settingsDialog;
+    private DialogBase dialog;
 
     public DeviceImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -39,13 +33,17 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     }
 
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
     public void initialize() {
-        if (settings.getBoolean("enabled").orElse(true) && applicationApi.getGUI() != null) {
-            try {
-                sink = AudioSink.open(SAMPLE_RATE, 1);
-            } catch (LineUnavailableException | IllegalArgumentException error) {
-                System.getLogger(DeviceImpl.class.getName()).log(System.Logger.Level.WARNING, "PC speaker audio output is unavailable");
-            }
+        if (!isGuiSupported()) return;
+        try {
+            sink = AudioSink.open(SAMPLE_RATE, 1);
+        } catch (LineUnavailableException | IllegalArgumentException error) {
+            System.getLogger(DeviceImpl.class.getName()).log(System.Logger.Level.WARNING, "PC speaker audio output is unavailable");
         }
     }
 
@@ -60,20 +58,13 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
     }
 
     @Override
-    public boolean isShowSettingsSupported() {
-        return isGuiSupported();
-    }
-
-    @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
-        if (volumeDialog == null || !volumeDialog.isDisplayable()) {
-            volumeDialog = createVolumeDialog(parent);
-        }
-        volumeDialog.setVisible(true);
+        if (dialog == null || !dialog.isDisplayable()) dialog = createDialog(parent);
+        dialog.setVisible(true);
     }
 
-    private DialogBase createVolumeDialog(JFrame parent) {
+    private DialogBase createDialog(JFrame parent) {
         var gui = applicationApi.getGUI();
         return new DialogBase(parent, NAME, false) {
             {
@@ -90,10 +81,9 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 volumeLabel.setLabelFor(volume);
                 JLabel percent = gui.labelBold(volumePercent + "%");
                 volume.addChangeListener(event -> {
-                    int selectedVolume = volume.getValue();
-                    volumePercent = selectedVolume;
-                    percent.setText(selectedVolume + "%");
-                    if (!volume.getValueIsAdjusting()) settings.set("volumePercent", selectedVolume);
+                    volumePercent = volume.getValue();
+                    percent.setText(volumePercent + "%");
+                    if (!volume.getValueIsAdjusting()) settings.set("volumePercent", volumePercent);
                 });
                 panel.add(volumeLabel);
                 panel.add(volume, "growx");
@@ -102,39 +92,6 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
                 close.addActionListener(event -> dispose());
                 getRootPane().setDefaultButton(close);
                 panel.add(close, "span, align right, gaptop 8");
-                return panel;
-            }
-        };
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (!isShowSettingsSupported()) return;
-        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = createSettingsDialog(parent);
-        }
-        settingsDialog.setVisible(true);
-    }
-
-    private DialogBase createSettingsDialog(JFrame parent) {
-        var gui = applicationApi.getGUI();
-        return new DialogBase(parent, NAME + " settings", false) {
-            {
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                JPanel panel = gui.panel("insets dialog, wrap", "[180lp,grow]", "");
-                JCheckBox enabled = new JCheckBox("Enabled", settings.getBoolean("enabled").orElse(true));
-                panel.add(enabled);
-                JButton save = gui.buttonMakePrimary(gui.button("Save"));
-                save.addActionListener(event -> {
-                    settings.set("enabled", enabled.isSelected());
-                    dispose();
-                });
-                getRootPane().setDefaultButton(save);
-                panel.add(save, "align right, gaptop 8");
                 return panel;
             }
         };
@@ -170,10 +127,8 @@ public final class DeviceImpl extends AbstractPlugin implements Device, SpeakerC
 
     @Override
     public void destroy() {
-        if (volumeDialog != null) volumeDialog.dispose();
-        if (settingsDialog != null) settingsDialog.dispose();
-        volumeDialog = null;
-        settingsDialog = null;
+        if (dialog != null) dialog.dispose();
+        dialog = null;
         AudioSink closing = sink;
         sink = AudioSink.NULL;
         closing.close();

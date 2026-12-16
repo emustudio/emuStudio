@@ -7,10 +7,11 @@ import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntUnaryOperator;
 import java.util.function.IntSupplier;
+import java.util.function.IntUnaryOperator;
 
-import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.*;
+import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.LOOP_FALLTHROUGH_CLOCKS;
+import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.LOOP_TAKEN_CLOCKS;
 
 final class EmulatorEngine {
     static final int ADDRESS_MASK = 0xfffff;
@@ -26,9 +27,6 @@ final class EmulatorEngine {
     final int[] general = new int[8];
     final int[] segments = new int[4];
     final Instruction instruction = new Instruction();
-    int ip, flags;
-    boolean halted;
-
     private final boolean narrowBus;
     private final MemoryContext<Byte> memory;
     private final Context8086.Bus bus;
@@ -37,13 +35,15 @@ final class EmulatorEngine {
     private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
     private final IntUnaryOperator fetchByte = this::fetch;
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
+    int ip, flags;
+    boolean halted;
+    CpuDebugging debugger;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
     private int waitExit;
     private boolean waiting;
     private int immediateDestination, immediateDeadline;
     private boolean interrupted, trapPending, redirected, repeating, busLocked;
-    CpuDebugging debugger;
 
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
         this.narrowBus = narrowBus;
@@ -51,6 +51,34 @@ final class EmulatorEngine {
         this.bus = bus;
         prefetch = new PrefetchQueue(narrowBus, memory, this::advanceCycles, bus::isReady, this::grantBusCycle);
         timing = new InstructionTiming(instruction, prefetch, narrowBus);
+    }
+
+    private static int divisionLoopClocks(long dividend, long divisor, long quotient, int width) {
+        int clocks = Long.bitCount(quotient) + 2 * (int) (quotient & 1);
+        long highBit = 1L << width;
+        if (divisor <= highBit / 2) return clocks;
+
+        // The shifted remainder can overflow the temporary register for large divisors.
+        // That carry lets the divide microcode skip one step of the trial subtraction.
+        long remainder = dividend >>> width;
+        for (int bit = width - 1; bit >= 0; bit--) {
+            remainder = (remainder << 1) | ((dividend >>> bit) & 1);
+            if (remainder >= highBit) clocks--;
+            if (remainder >= divisor) remainder -= divisor;
+        }
+        return clocks;
+    }
+
+    private static int mask(boolean word) {
+        return word ? 0xffff : 0xff;
+    }
+
+    private static int signed(int value, boolean word) {
+        return word ? (short) value : (byte) value;
+    }
+
+    private static int physical(int segment, int offset) {
+        return ((segment << 4) + (offset & 0xffff)) & ADDRESS_MASK;
     }
 
     void reset() {
@@ -65,7 +93,9 @@ final class EmulatorEngine {
         prefetch.reset(segments[CS], ip);
     }
 
-    int address() { return physical(segments[CS], ip); }
+    int address() {
+        return physical(segments[CS], ip);
+    }
 
     void goTo(int address) {
         if (((address - (segments[CS] << 4)) & ADDRESS_MASK) > 0xffff) segments[CS] = address >>> 4;
@@ -75,13 +105,21 @@ final class EmulatorEngine {
         prefetch.reset(segments[CS], ip);
     }
 
-    boolean stopped() { return halted && !flag(IF) && !trapPending && !pendingNonMaskableInterrupt.get(); }
+    boolean stopped() {
+        return halted && !flag(IF) && !trapPending && !pendingNonMaskableInterrupt.get();
+    }
 
-    boolean isRepeating() { return repeating; }
+    boolean isRepeating() {
+        return repeating;
+    }
 
-    boolean isWaiting() { return waiting; }
+    boolean isWaiting() {
+        return waiting;
+    }
 
-    void requestNonMaskableInterrupt() { pendingNonMaskableInterrupt.set(true); }
+    void requestNonMaskableInterrupt() {
+        pendingNonMaskableInterrupt.set(true);
+    }
 
     boolean doInterrupt(IntSupplier externalInterrupt) {
         beginTiming();
@@ -107,13 +145,17 @@ final class EmulatorEngine {
         return true;
     }
 
-    int elapsed() { return cycles; }
+    int elapsed() {
+        return cycles;
+    }
 
     void restorePrefetch(byte[] contents) {
         prefetch.reset(segments[CS], ip, contents);
     }
 
-    int firstInstructionByteClock() { return timing.firstByteClock; }
+    int firstInstructionByteClock() {
+        return timing.firstByteClock;
+    }
 
     int clocksUntilNextInstructionByte() {
         int before = cycles;
@@ -467,7 +509,8 @@ final class EmulatorEngine {
         }
     }
 
-    void I_NOP(boolean word, int start) {}
+    void I_NOP(boolean word, int start) {
+    }
 
     void I_CBW(boolean word, int start) {
         general[AX] = (byte) general[AX] & 0xffff;
@@ -1118,22 +1161,6 @@ final class EmulatorEngine {
         }
     }
 
-    private static int divisionLoopClocks(long dividend, long divisor, long quotient, int width) {
-        int clocks = Long.bitCount(quotient) + 2 * (int) (quotient & 1);
-        long highBit = 1L << width;
-        if (divisor <= highBit / 2) return clocks;
-
-        // The shifted remainder can overflow the temporary register for large divisors.
-        // That carry lets the divide microcode skip one step of the trial subtraction.
-        long remainder = dividend >>> width;
-        for (int bit = width - 1; bit >= 0; bit--) {
-            remainder = (remainder << 1) | ((dividend >>> bit) & 1);
-            if (remainder >= highBit) clocks--;
-            if (remainder >= divisor) remainder -= divisor;
-        }
-        return clocks;
-    }
-
     void I_STRING(boolean word, int start) {
         int repeat = instruction.repeat;
         if (repeat != 0 && general[CX] == 0) {
@@ -1147,7 +1174,8 @@ final class EmulatorEngine {
         int destination = segments[ES];
         int delta = (flag(DF) ? -1 : 1) * (word ? 2 : 1);
         switch (opcode) {
-            case 0xa4: case 0xa6: {
+            case 0xa4:
+            case 0xa6: {
                 int value = read(source, general[SI], word);
                 prefetch.resume();
                 boolean move = opcode == 0xa4;
@@ -1172,7 +1200,8 @@ final class EmulatorEngine {
                 alu(7, getReg(AX, word), read(destination, general[DI], word), word);
                 general[DI] = (general[DI] + delta) & 0xffff;
                 break;
-            default: throw invalid();
+            default:
+                throw invalid();
         }
         prefetch.resume();
         boolean comparisonEndedRepeat = (opcode == 0xa6 || opcode == 0xae) && flag(ZF) != (repeat == 0xf3);
@@ -1237,13 +1266,34 @@ final class EmulatorEngine {
             boolean lowBit = (value & 1) != 0;
             boolean highBit = (value & high) != 0;
             switch (operation) {
-                case 0: value = (value << 1) | (highBit ? 1 : 0); carry = highBit; break;
-                case 1: value = (value >>> 1) | (lowBit ? high : 0); carry = lowBit; break;
-                case 2: value = (value << 1) | (carry ? 1 : 0); carry = highBit; break;
-                case 3: value = (value >>> 1) | (carry ? high : 0); carry = lowBit; break;
-                case 4: value <<= 1; carry = highBit; break;
-                case 5: value >>>= 1; carry = lowBit; break;
-                default: value = (value >>> 1) | (value & high); carry = lowBit; break;
+                case 0:
+                    value = (value << 1) | (highBit ? 1 : 0);
+                    carry = highBit;
+                    break;
+                case 1:
+                    value = (value >>> 1) | (lowBit ? high : 0);
+                    carry = lowBit;
+                    break;
+                case 2:
+                    value = (value << 1) | (carry ? 1 : 0);
+                    carry = highBit;
+                    break;
+                case 3:
+                    value = (value >>> 1) | (carry ? high : 0);
+                    carry = lowBit;
+                    break;
+                case 4:
+                    value <<= 1;
+                    carry = highBit;
+                    break;
+                case 5:
+                    value >>>= 1;
+                    carry = lowBit;
+                    break;
+                default:
+                    value = (value >>> 1) | (value & high);
+                    carry = lowBit;
+                    break;
             }
             value &= mask;
         }
@@ -1253,10 +1303,19 @@ final class EmulatorEngine {
             boolean msb = (value & high) != 0;
             boolean overflow;
             switch (operation) {
-                case 1: case 3: overflow = msb ^ ((value & (high >>> 1)) != 0); break;
-                case 5: overflow = (original & high) != 0; break;
-                case 7: overflow = false; break;
-                default: overflow = msb ^ carry; break;
+                case 1:
+                case 3:
+                    overflow = msb ^ ((value & (high >>> 1)) != 0);
+                    break;
+                case 5:
+                    overflow = (original & high) != 0;
+                    break;
+                case 7:
+                    overflow = false;
+                    break;
+                default:
+                    overflow = msb ^ carry;
+                    break;
             }
             setFlag(OF, overflow);
         }
@@ -1303,9 +1362,15 @@ final class EmulatorEngine {
     private int alu(int kind, int left, int right, boolean word) {
         int full;
         switch (kind) {
-            case 1: full = left | right; break;
-            case 4: full = left & right; break;
-            case 6: full = left ^ right; break;
+            case 1:
+                full = left | right;
+                break;
+            case 4:
+                full = left & right;
+                break;
+            case 6:
+                full = left ^ right;
+                break;
             default:
                 int limit = mask(word);
                 int sign = (limit + 1) >>> 1;
@@ -1334,16 +1399,18 @@ final class EmulatorEngine {
         flags = (flags & ~(SF | ZF | PF)) | next;
     }
 
-
     private boolean condition(int condition) {
         int index = (flags & CF) | ((flags & PF) >>> 1) | ((flags & (SF | ZF)) >>> 4) | ((flags & OF) >>> 7);
         return (EmulatorTables.CONDITIONS[index] & (1 << condition)) != 0;
     }
 
-    private boolean flag(int bit) { return (flags & bit) != 0; }
-    private void setFlag(int bit, boolean value) { flags = value ? flags | bit : flags & ~bit; }
-    private static int mask(boolean word) { return word ? 0xffff : 0xff; }
-    private static int signed(int value, boolean word) { return word ? (short) value : (byte) value; }
+    private boolean flag(int bit) {
+        return (flags & bit) != 0;
+    }
+
+    private void setFlag(int bit, boolean value) {
+        flags = value ? flags | bit : flags & ~bit;
+    }
 
     private int getReg(int register, boolean word) {
         if (word) return general[register];
@@ -1457,8 +1524,6 @@ final class EmulatorEngine {
         immediateDeadline = cycles + (lateImmediate ? 9 : Math.max(4, 5 - handoff));
         return value;
     }
-
-    private static int physical(int segment, int offset) { return ((segment << 4) + (offset & 0xffff)) & ADDRESS_MASK; }
 
     private int read(int segment, int offset, boolean word) {
         return read(segment, offset, word, false);
@@ -1576,7 +1641,9 @@ final class EmulatorEngine {
         work(narrowBus && timing.lastByteStalled ? 4 : 3);
     }
 
-    private void branch(int delta) { jump(segments[CS], (ip + delta) & 0xffff); }
+    private void branch(int delta) {
+        jump(segments[CS], (ip + delta) & 0xffff);
+    }
 
     private void jump(int segment, int offset) {
         segments[CS] = segment;

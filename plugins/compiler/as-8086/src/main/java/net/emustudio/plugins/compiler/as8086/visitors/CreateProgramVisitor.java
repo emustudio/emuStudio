@@ -5,14 +5,10 @@ package net.emustudio.plugins.compiler.as8086.visitors;
 import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8086.As8086BaseVisitor;
-import net.emustudio.plugins.compiler.as8086.ast.Declaration;
-import net.emustudio.plugins.compiler.as8086.ast.Directive;
-import net.emustudio.plugins.compiler.as8086.ast.Expression;
-import net.emustudio.plugins.compiler.as8086.ast.Instruction;
+import net.emustudio.plugins.compiler.as8086.ast.*;
 import net.emustudio.plugins.compiler.as8086.ast.Instruction.Distance;
 import net.emustudio.plugins.compiler.as8086.ast.Instruction.Operand;
 import net.emustudio.plugins.compiler.as8086.ast.Instruction.Register;
-import net.emustudio.plugins.compiler.as8086.ast.Program;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
@@ -34,11 +30,32 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     private final CreateExprVisitor expressions = new CreateExprVisitor();
     private Program program;
 
+    private static Register register(String name) {
+        return Register.valueOf(upper(name));
+    }
+
+    private static int width(String name) {
+        switch (upper(name)) {
+            case "DB":
+            case "BYTE":
+                return 1;
+            case "DW":
+            case "WORD":
+                return 2;
+            case "DD":
+            case "DWORD":
+                return 4;
+            default:
+                throw new IllegalStateException("Unknown data width " + name);
+        }
+    }
+
     /**
      * Builds a translation unit from the expanded source lines through the first {@code END} directive.
      * A label on a line is visited before the statement on that line.
+     *
      * @param firstToken first token of the source file
-     * @param lines parsed lines after macro expansion
+     * @param lines      parsed lines after macro expansion
      * @return the completed program AST
      */
     public Program createProgram(Token firstToken, List<LineContext> lines) {
@@ -55,6 +72,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
 
     /**
      * Appends an untyped declaration at the current statement boundary.
+     *
      * @param context parsed colon label
      * @return the program under construction
      */
@@ -67,6 +85,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
     /**
      * Appends the AST nodes for a directive or dispatches to the instruction visitor.
      * A named data declaration introduces a symbol with its element width before its data node.
+     *
      * @param context parsed statement
      * @return the program under construction
      */
@@ -99,6 +118,7 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
 
     /**
      * Captures a mnemonic, prefix, and operands. Expressions remain symbolic until code generation.
+     *
      * @param context parsed instruction
      * @return the program under construction
      */
@@ -133,7 +153,8 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
         if (context.memory() != null) return memory(context.memory(), width, distance, segment);
         Expression expression = expressions.visit(context.expression(0));
         Expression farOffset = context.expression().size() == 2 ? expressions.visit(context.expression(1)) : null;
-        if (farOffset != null && (width != 0 || segment != null)) throw expression.error("Invalid segment:offset operand");
+        if (farOffset != null && (width != 0 || segment != null))
+            throw expression.error("Invalid segment:offset operand");
         return new Operand(width, distance, segment, null, expression, farOffset, null);
     }
 
@@ -149,7 +170,8 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
                 AddressTermContext term = (AddressTermContext) child;
                 SourceCodePosition position = position(term.start);
                 if (term.register() != null) {
-                    if (operator.equals("-")) throw new CompileException(position, "Cannot subtract an address register");
+                    if (operator.equals("-"))
+                        throw new CompileException(position, "Cannot subtract an address register");
                     registers.add(register(term.register().getText()));
                 } else {
                     Expression value = expressions.visit(term.product());
@@ -164,21 +186,5 @@ public final class CreateProgramVisitor extends As8086BaseVisitor<Program> {
         if (displacement == null) displacement = new Expression.NumberLiteral(position(context.start), 0);
         registers.sort(Register::compareTo);
         return new Operand(width, distance, segment, null, displacement, null, registers);
-    }
-
-    private static Register register(String name) {
-        return Register.valueOf(upper(name));
-    }
-
-    private static int width(String name) {
-        switch (upper(name)) {
-            case "DB":
-            case "BYTE": return 1;
-            case "DW":
-            case "WORD": return 2;
-            case "DD":
-            case "DWORD": return 4;
-            default: throw new IllegalStateException("Unknown data width " + name);
-        }
     }
 }

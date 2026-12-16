@@ -15,13 +15,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
@@ -29,7 +23,9 @@ import java.util.zip.GZIPInputStream;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static org.junit.Assert.*;
 
-/** Replays the upstream 8086 and 8088 MOO instruction corpora and checks instruction-boundary clocks. */
+/**
+ * Replays the upstream 8086 and 8088 MOO instruction corpora and checks instruction-boundary clocks.
+ */
 @RunWith(Parameterized.class)
 public class SingleStepTest {
     private static final String[] REGISTERS = {"AX", "BX", "CX", "DX", "CS", "SS", "DS", "ES",
@@ -72,55 +68,6 @@ public class SingleStepTest {
         return cases;
     }
 
-    @Test
-    public void replayHardwareCaptures() throws IOException {
-        boolean narrowBus = model.equals("8088");
-        int[] fileMasks = new int[REGISTERS.length];
-        Arrays.fill(fileMasks, ALL_FLAGS);
-        if (narrowBus) {
-            fileMasks[FLAGS] = Integer.getInteger("singleStep.8088.mask." + opcode, ALL_FLAGS);
-        }
-
-        String firstFailure = null;
-        int declaredCount;
-        int caseCount = 0;
-        try (DataInputStream input = new DataInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
-            assertEquals(file.toString(), "MOO ", new String(input.readNBytes(4), US_ASCII));
-            ByteBuffer header = readPayload(input);
-            assertEquals("MOO major version in " + file, 1, header.getInt() & 0xff);
-            declaredCount = header.getInt();
-            assertEquals("CPU tag in " + file, narrowBus ? "88  " : "8086", ascii(header, 4));
-
-            for (byte[] tag; (tag = input.readNBytes(4)).length != 0; ) {
-                ByteBuffer payload = readPayload(input);
-                switch (new String(tag, US_ASCII)) {
-                    case "RMSK":
-                        readRegisters(payload, fileMasks);
-                        break;
-                    case "TEST":
-                        caseCount++;
-                        int index = payload.getInt();
-                        Map<String, ByteBuffer> parts = chunks(payload);
-                        if (!narrowBus && revocations.contains(hex(parts.get("HASH")))) break;
-                        try {
-                            replayCase(parts, fileMasks, narrowBus, opcode);
-                        } catch (AssertionError | RuntimeException mismatch) {
-                            if (firstFailure == null) {
-                                String name = ascii(parts.get("NAME"), parts.get("NAME").getInt());
-                                firstFailure = model + "/" + file.getFileName() + "#" + index + " " + name
-                                        + " [" + hex(parts.get("HASH")) + "]: " + mismatch;
-                            }
-                        }
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-        assertEquals("Case count in " + file, declaredCount, caseCount);
-        if (firstFailure != null) fail(firstFailure);
-    }
-
     private static void replayCase(Map<String, ByteBuffer> parts, int[] fileMasks, boolean narrowBus, String opcode) {
         Map<String, ByteBuffer> initial = chunks(parts.get("INIT"));
         Map<String, ByteBuffer> result = chunks(parts.get("FINA"));
@@ -144,7 +91,8 @@ public class SingleStepTest {
         Map<Integer, Byte> expectedRam = new HashMap<>(initialRam);
         expectedRam.putAll(readRam(result.get("RAM ")));
         Memory memory = new Memory(initialRam);
-        EmulatorEngine cpu = new EmulatorEngine(narrowBus, memory, new Context8086.Bus() {});
+        EmulatorEngine cpu = new EmulatorEngine(narrowBus, memory, new Context8086.Bus() {
+        });
         if (TRACED_DATA_TRANSFERS.contains(opcode)) {
             memory.trace = cpu;
             memory.accesses = new ArrayList<>();
@@ -260,24 +208,9 @@ public class SingleStepTest {
                 boolean written = transferStatus == memoryWriteStatus;
                 int transferAddress = address;
                 assertTrue(String.format("Expected %s of %05X on clock %d", written ? "write" : "read",
-                                transferAddress, sampleClock - startClock), accesses.stream().anyMatch(
+                        transferAddress, sampleClock - startClock), accesses.stream().anyMatch(
                         access -> access.matches(transferAddress, sampleClock, written)));
             }
-        }
-    }
-
-    private static final class MemoryAccess {
-        private final int address, clock;
-        private final boolean write;
-
-        MemoryAccess(int address, int clock, boolean write) {
-            this.address = address;
-            this.clock = clock;
-            this.write = write;
-        }
-
-        boolean matches(int address, int clock, boolean write) {
-            return this.address == address && this.clock == clock && this.write == write;
         }
     }
 
@@ -356,28 +289,96 @@ public class SingleStepTest {
         return text.toString();
     }
 
+    @Test
+    public void replayHardwareCaptures() throws IOException {
+        boolean narrowBus = model.equals("8088");
+        int[] fileMasks = new int[REGISTERS.length];
+        Arrays.fill(fileMasks, ALL_FLAGS);
+        if (narrowBus) {
+            fileMasks[FLAGS] = Integer.getInteger("singleStep.8088.mask." + opcode, ALL_FLAGS);
+        }
+
+        String firstFailure = null;
+        int declaredCount;
+        int caseCount = 0;
+        try (DataInputStream input = new DataInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
+            assertEquals(file.toString(), "MOO ", new String(input.readNBytes(4), US_ASCII));
+            ByteBuffer header = readPayload(input);
+            assertEquals("MOO major version in " + file, 1, header.getInt() & 0xff);
+            declaredCount = header.getInt();
+            assertEquals("CPU tag in " + file, narrowBus ? "88  " : "8086", ascii(header, 4));
+
+            for (byte[] tag; (tag = input.readNBytes(4)).length != 0; ) {
+                ByteBuffer payload = readPayload(input);
+                switch (new String(tag, US_ASCII)) {
+                    case "RMSK":
+                        readRegisters(payload, fileMasks);
+                        break;
+                    case "TEST":
+                        caseCount++;
+                        int index = payload.getInt();
+                        Map<String, ByteBuffer> parts = chunks(payload);
+                        if (!narrowBus && revocations.contains(hex(parts.get("HASH")))) break;
+                        try {
+                            replayCase(parts, fileMasks, narrowBus, opcode);
+                        } catch (AssertionError | RuntimeException mismatch) {
+                            if (firstFailure == null) {
+                                String name = ascii(parts.get("NAME"), parts.get("NAME").getInt());
+                                firstFailure = model + "/" + file.getFileName() + "#" + index + " " + name
+                                        + " [" + hex(parts.get("HASH")) + "]: " + mismatch;
+                            }
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        assertEquals("Case count in " + file, declaredCount, caseCount);
+        if (firstFailure != null) fail(firstFailure);
+    }
+
+    private static final class MemoryAccess {
+        private final int address, clock;
+        private final boolean write;
+
+        MemoryAccess(int address, int clock, boolean write) {
+            this.address = address;
+            this.clock = clock;
+            this.write = write;
+        }
+
+        boolean matches(int address, int clock, boolean write) {
+            return this.address == address && this.clock == clock && this.write == write;
+        }
+    }
+
     private static final class Memory extends AbstractMemoryContext<Byte> {
+        private final Map<Integer, Byte> data;
+        private EmulatorEngine trace;
+        private List<MemoryAccess> accesses;
+        Memory(Map<Integer, Byte> data) {
+            this.data = data;
+        }
+
         @Override
         public String getName() {
             return "Test memory";
         }
-
-        private final Map<Integer, Byte> data;
-        private EmulatorEngine trace;
-        private List<MemoryAccess> accesses;
-
-        Memory(Map<Integer, Byte> data) { this.data = data; }
 
         @Override
         public Byte read(int address) {
             record(address, false);
             return data.getOrDefault(address, (byte) 0);
         }
-        @Override public Byte[] read(int address, int count) {
+
+        @Override
+        public Byte[] read(int address, int count) {
             Byte[] result = new Byte[count];
             for (int i = 0; i < count; i++) result[i] = read(address + i);
             return result;
         }
+
         @Override
         public void write(int address, Byte value) {
             record(address, true);
@@ -388,11 +389,25 @@ public class SingleStepTest {
             if (trace == null) return;
             accesses.add(new MemoryAccess(address, trace.elapsed(), write));
         }
-        @Override public void write(int address, Byte[] values, int count) {
+
+        @Override
+        public void write(int address, Byte[] values, int count) {
             for (int i = 0; i < count; i++) write(address + i, values[i]);
         }
-        @Override public Class<Byte> getCellTypeClass() { return Byte.class; }
-        @Override public int getSize() { return 1 << 20; }
-        @Override public void clear() { data.clear(); }
+
+        @Override
+        public Class<Byte> getCellTypeClass() {
+            return Byte.class;
+        }
+
+        @Override
+        public int getSize() {
+            return 1 << 20;
+        }
+
+        @Override
+        public void clear() {
+            data.clear();
+        }
     }
 }

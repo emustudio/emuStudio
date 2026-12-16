@@ -8,8 +8,8 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
 
-import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
+import java.util.function.Supplier;
 
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String ENABLED = "enabled";
@@ -24,34 +24,55 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
         api.getContextPool().register(id, coprocessor, Coprocessor8087.class);
     }
 
-    @Override public void initialize() { coprocessor.reset(); }
-    @Override public void reset() { coprocessor.reset(); }
-    @Override public boolean isAutomationSupported() { return true; }
-    @Override public boolean isGuiSupported() { return applicationApi.getGUI() != null; }
-    @Override public boolean isShowSettingsSupported() { return isGuiSupported(); }
+    private static <T extends JDialog> T show(T dialog, Supplier<T> create) {
+        if (dialog == null || !dialog.isDisplayable()) dialog = create.get();
+        dialog.setVisible(true);
+        dialog.toFront();
+        return dialog;
+    }
+
+    private static void onEventThread(Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) action.run();
+        else SwingUtilities.invokeLater(action);
+    }
+
+    @Override
+    public void initialize() {
+        coprocessor.reset();
+    }
+
+    @Override
+    public void reset() {
+        coprocessor.reset();
+    }
+
+    @Override
+    public boolean isAutomationSupported() {
+        return true;
+    }
+
+    @Override
+    public boolean isGuiSupported() {
+        return applicationApi.getGUI() != null;
+    }
+
+    @Override
+    public boolean isShowSettingsSupported() {
+        return isGuiSupported();
+    }
 
     @Override
     public void showGUI(JFrame parent) {
         if (parent == null || !isGuiSupported()) return;
-        onEventThread(() -> {
-            if (statusDialog == null || !statusDialog.isDisplayable()) {
-                statusDialog = new StatusDialog(parent, applicationApi.getGUI(), coprocessor);
-            }
-            statusDialog.setVisible(true);
-            statusDialog.toFront();
-        });
+        onEventThread(() -> statusDialog = show(statusDialog,
+                () -> new StatusDialog(parent, applicationApi.getGUI(), coprocessor)));
     }
 
     @Override
     public void showSettings(JFrame parent) {
         if (parent == null || !isShowSettingsSupported()) return;
-        onEventThread(() -> {
-            if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-                settingsDialog = new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings);
-            }
-            settingsDialog.setVisible(true);
-            settingsDialog.toFront();
-        });
+        onEventThread(() -> settingsDialog = show(settingsDialog,
+                () -> new SettingsDialog(parent, applicationApi.getGUI(), applicationApi.getDialogs(), settings)));
     }
 
     @Override
@@ -63,10 +84,5 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
             statusDialog = null;
             settingsDialog = null;
         });
-    }
-
-    private static void onEventThread(Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) action.run();
-        else SwingUtilities.invokeLater(action);
     }
 }

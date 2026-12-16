@@ -28,7 +28,9 @@ import java.util.Set;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.position;
 import static net.emustudio.plugins.compiler.as8086.visitors.CreateExprVisitor.unquote;
 
-/** Reads included files at their directive while retaining each file's tokens and source positions. */
+/**
+ * Reads included files at their directive while retaining each file's tokens and source positions.
+ */
 public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
     private final SourceReader reader;
     private final Set<Path> activeFiles = new HashSet<>();
@@ -38,6 +40,23 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
 
     public ExpandIncludesVisitor(SourceReader reader) {
         this.reader = reader;
+    }
+
+    public static String includeFilename(Token token) {
+        return token.getType() == As8086Lexer.STRING ? unquote(token.getText()) : token.getText();
+    }
+
+    public static Path resolveInclude(Path sourceFile, String filename) {
+        Path target = Path.of(filename);
+        if (target.isAbsolute()) {
+            return target;
+        }
+        String relative = filename.replace('\\', File.separatorChar).replace('/', File.separatorChar);
+        return sourceFile.toAbsolutePath().resolveSibling(relative).normalize();
+    }
+
+    static boolean isEnd(LineContext line) {
+        return line != null && line.statement() != null && line.statement().END() != null;
     }
 
     public SourceProgram expand(Path input) throws IOException {
@@ -68,7 +87,8 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         try {
             Path file = resolveInclude(Path.of(directive.fileName), filename);
             Path identity = file.toRealPath();
-            if (!activeFiles.add(identity)) throw new CompileException(directive, "Include cycle involving " + filename);
+            if (!activeFiles.add(identity))
+                throw new CompileException(directive, "Include cycle involving " + filename);
             try {
                 expandFile(file);
             } finally {
@@ -78,19 +98,6 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
             throw new CompileException(directive, "Could not read include file " + filename + ": " + e.getMessage(), e);
         }
         return null;
-    }
-
-    public static String includeFilename(Token token) {
-        return token.getType() == As8086Lexer.STRING ? unquote(token.getText()) : token.getText();
-    }
-
-    public static Path resolveInclude(Path sourceFile, String filename) {
-        Path target = Path.of(filename);
-        if (target.isAbsolute()) {
-            return target;
-        }
-        String relative = filename.replace('\\', File.separatorChar).replace('/', File.separatorChar);
-        return sourceFile.toAbsolutePath().resolveSibling(relative).normalize();
     }
 
     private Token expandFile(Path file) throws IOException {
@@ -111,10 +118,6 @@ public final class ExpandIncludesVisitor extends As8086BaseVisitor<Void> {
         } finally {
             tokens = parentTokens;
         }
-    }
-
-    static boolean isEnd(LineContext line) {
-        return line != null && line.statement() != null && line.statement().END() != null;
     }
 
     @FunctionalInterface

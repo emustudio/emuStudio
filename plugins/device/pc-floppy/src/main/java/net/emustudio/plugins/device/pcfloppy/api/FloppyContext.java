@@ -8,11 +8,18 @@ import net.emustudio.emulib.plugin.device.DeviceContext;
  * Port interface of a PC-compatible uPD765 floppy adapter. Use absolute I/O port addresses.
  */
 public interface FloppyContext extends DeviceContext<Integer, Integer> {
-    @Override default Class<Integer> getReadType() { return Integer.class; }
-    @Override default Class<Integer> getWriteType() { return Integer.class; }
-
     /**
      * Number of drive units on the adapter.
      */
     int DRIVE_COUNT = 4;
+
+    @Override
+    default Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    default Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 }

@@ -3,8 +3,8 @@
 package net.emustudio.plugins.device.ibmxt;
 
 import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.ContextNotFoundException;
+import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.Context;
@@ -12,7 +12,6 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import net.emustudio.plugins.device.i8087.api.Coprocessor8087;
-import net.emustudio.plugins.device.ibmxt.api.XtCheckContext;
 import net.emustudio.plugins.device.ibmxt.api.XtExpansionContext;
 import net.emustudio.plugins.device.pcdisk.api.PcDiskContext;
 import net.emustudio.plugins.device.pcdma.api.DmaContext;
@@ -58,7 +57,6 @@ public class DeviceImplTest {
     private final SpeakerContext speaker = mock(SpeakerContext.class);
     private final Object[] collaborators = {api, pool, settings, backing, cpu, disk, video, pic, pit, dma, floppy, speaker};
     private final Capture<Context> registered = newCapture();
-    private final Capture<Context> checks = newCapture();
     private final Capture<Context8086.Bus> attached = newCapture();
     private String biosSetting;
     private String keyboardSetting;
@@ -160,49 +158,6 @@ public class DeviceImplTest {
     }
 
     @Test
-    public void routesCheckInputsToCpuNmiAndPreservesLatchesDuringDebuggerReads() throws Exception {
-        biosSetting = createBios("system.rom", 8192, 0x31).toString();
-        expectHardware(new byte[]{0x55});
-        expect(backing.read(0xb8000)).andReturn((byte) 0x24);
-        expect(pit.output(2)).andStubReturn(false);
-        pit.gate(2, false);
-        expectLastCall().times(3);
-        cpu.signalNonMaskableInterrupt();
-        expectLastCall().times(2);
-        DeviceImpl device = start(null);
-        device.initialize();
-        Context8086.Bus bus = attached.getValue();
-        XtCheckContext inputs = (XtCheckContext) checks.getValue();
-
-        inputs.signalRamParityError();
-        assertEquals(0x80, bus.readPort(0x62) & 0xc0);
-        bus.writePort(0xa0, 0x80);
-        inputs.signalIoChannelCheck();
-        assertEquals(0xc0, bus.readPort(0x62) & 0xc0);
-
-        // Inspect the same mapped memory context used by the CPU debugger.
-        assertEquals(0xf4, read(0xffff0));
-        assertEquals(0x55, read(0xc8000));
-        assertEquals(0x24, read(0xb8000));
-        assertEquals(0xc0, bus.readPort(0x62) & 0xc0);
-
-        bus.writePort(0x61, 0x30);
-        inputs.signalRamParityError();
-        inputs.signalIoChannelCheck();
-        assertEquals(0, bus.readPort(0x62) & 0xc0);
-        bus.writePort(0x61, 0x10);
-        inputs.signalIoChannelCheck();
-        assertEquals(0x40, bus.readPort(0x62) & 0xc0);
-
-        device.reset();
-        assertEquals(0, bus.readPort(0x62) & 0xc0);
-        bus.writePort(0x61, 0);
-        inputs.signalIoChannelCheck();
-        assertEquals(0x40, bus.readPort(0x62) & 0xc0);
-        verify(collaborators);
-    }
-
-    @Test
     public void rejectsBackingMemorySmallerThanOneMebibyte() throws Exception {
         expect(pool.getMemory(PLUGIN_ID, Byte.class)).andReturn(backing);
         expect(backing.getSize()).andReturn(0xfffff);
@@ -246,7 +201,7 @@ public class DeviceImplTest {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
         Path missing = missingFile("missing.txt");
         keyboardSetting = missing.toString();
-        expectHardware(new byte[0]);
+        expectMemoryAndCpu();
         DeviceImpl device = start(mock(GUI.class));
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
@@ -259,7 +214,7 @@ public class DeviceImplTest {
     public void rejectsNegativeKeyboardDelayWithoutAttachingBus() throws Exception {
         biosSetting = createBios("system.rom", 8192, 0x31).toString();
         keyboardDelay = -1;
-        expectHardware(new byte[0]);
+        expectMemoryAndCpu();
         DeviceImpl device = start(null);
 
         PluginInitializationException failure = assertThrows(PluginInitializationException.class, device::initialize);
@@ -291,6 +246,11 @@ public class DeviceImplTest {
         assertEquals(0x31, read(0xfe000));
 
         biosSetting = createBios("replacement.rom", 16384, 0x62).toString();
+        ramKiB = 127;
+        assertThrows(IllegalStateException.class, device::reset);
+        assertEquals(0x31, read(0xfe000));
+
+        ramKiB = null;
         device.reset();
         assertEquals(0xff, read(0xfbfff));
         assertEquals(0x62, read(0xfc000));
@@ -368,7 +328,6 @@ public class DeviceImplTest {
         expect(api.getContextPool()).andStubReturn(pool);
         expect(api.getGUI()).andStubReturn(gui);
         pool.register(eq(PLUGIN_ID), capture(registered), eq(MemoryContext.class));
-        pool.register(eq(PLUGIN_ID), capture(checks), eq(XtCheckContext.class));
         pool.register(eq(PLUGIN_ID), isA(XtExpansionContext.class), eq(XtExpansionContext.class));
         pool.register(eq(PLUGIN_ID), capture(attached), eq(Context8086.Bus.class));
         pool.register(eq(PLUGIN_ID), isA(XtKeyboardContext.class), eq(XtKeyboardContext.class));
@@ -401,7 +360,8 @@ public class DeviceImplTest {
         expect(video.memoryAddress()).andReturn(0xb8000);
         expect(video.memorySize()).andReturn(0x4000);
         expect(video.isMonochrome()).andReturn(false);
-        expect(video.accepts(anyInt())).andStubReturn(false);
+        expect(video.canRead(anyInt())).andStubReturn(false);
+        expect(video.canWrite(anyInt())).andStubReturn(false);
         video.setClockKhz(CLOCK_KHZ);
         speaker.setClockKhz(CLOCK_KHZ);
     }

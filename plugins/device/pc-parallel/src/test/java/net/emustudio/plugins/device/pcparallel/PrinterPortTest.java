@@ -10,13 +10,17 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 public class PrinterPortTest {
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
+
+    private static void strobe(PrinterPort port, int data) {
+        port.write(0, data);
+        port.write(2, 0x0d);
+        port.write(2, 0x0c);
+    }
 
     @Test
     public void readsBackThePostProbeAndCapturesOnlyOneBytePerStrobe() throws Exception {
@@ -54,8 +58,10 @@ public class PrinterPortTest {
 
         try (var mda = new PrinterCapture(mdaPath, "3BCh");
              var primary = new PrinterCapture(primaryPath, "378h")) {
-            var mdaPort = new PrinterPort(mda, () -> {});
-            var primaryPort = new PrinterPort(primary, () -> {});
+            var mdaPort = new PrinterPort(mda, () -> {
+            });
+            var primaryPort = new PrinterPort(primary, () -> {
+            });
 
             strobe(mdaPort, 0xff);
             strobe(primaryPort, 0x00);
@@ -74,8 +80,10 @@ public class PrinterPortTest {
     public void clearingOneCaptureStartsAFreshJobWithoutChangingAnotherPort() throws Exception {
         try (var primary = new PrinterCapture(null, "378h");
              var secondary = new PrinterCapture(null, "278h")) {
-            var primaryPort = new PrinterPort(primary, () -> {});
-            var secondaryPort = new PrinterPort(secondary, () -> {});
+            var primaryPort = new PrinterPort(primary, () -> {
+            });
+            var secondaryPort = new PrinterPort(secondary, () -> {
+            });
             strobe(primaryPort, 0x11);
             strobe(secondaryPort, 0x22);
             primaryPort.advance(100, 4_773);
@@ -88,11 +96,5 @@ public class PrinterPortTest {
             assertArrayEquals(new byte[]{0x33}, primary.snapshot());
             assertArrayEquals(new byte[]{0x22}, secondary.snapshot());
         }
-    }
-
-    private static void strobe(PrinterPort port, int data) {
-        port.write(0, data);
-        port.write(2, 0x0d);
-        port.write(2, 0x0c);
     }
 }

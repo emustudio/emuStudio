@@ -6,7 +6,7 @@ title = "PC Floppy"
 description = "uPD765 diskette controller for four PC floppy drives with DMA and IRQ support."
 documentationUrl = "https://www.emustudio.net/documentation/user/ibmpcxt/pc-floppy"
 category = "controller"
-tags = ["storage","floppy","ibm-pc"]
+tags = ["storage", "floppy", "ibm-pc"]
 
 [[provides]]
 interface = "net.emustudio.plugins.device.pcfloppy.api.FloppyContext"

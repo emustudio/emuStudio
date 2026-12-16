@@ -4,14 +4,20 @@ package net.emustudio.plugins.device.pcvideo.api;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 
-import java.awt.image.BufferedImage;
-
 /**
  * CGA or MDA video adapter connected to a PC address space. Use absolute I/O port addresses.
+ * {@link #canRead(int)} and {@link #canWrite(int)} accept only the adapter's register range.
  */
 public interface VideoContext extends DeviceContext<Integer, Integer> {
-    @Override default Class<Integer> getReadType() { return Integer.class; }
-    @Override default Class<Integer> getWriteType() { return Integer.class; }
+    @Override
+    default Class<Integer> getReadType() {
+        return Integer.class;
+    }
+
+    @Override
+    default Class<Integer> getWriteType() {
+        return Integer.class;
+    }
 
     /**
      * Get the adapter's display memory base.
@@ -35,14 +41,6 @@ public interface VideoContext extends DeviceContext<Integer, Integer> {
     boolean isMonochrome();
 
     /**
-     * Test whether the adapter decodes a port.
-     *
-     * @param port absolute I/O port
-     * @return true if the port is in the adapter's register range
-     */
-    boolean accepts(int port);
-
-    /**
      * Set the motherboard's clock frequency before advancing the adapter.
      *
      * @param frequencyKhz positive input frequency in kHz
@@ -55,11 +53,4 @@ public interface VideoContext extends DeviceContext<Integer, Integer> {
      * @param cycles number of elapsed motherboard cycles
      */
     void advance(int cycles);
-
-    /**
-     * Render a snapshot of the current display.
-     *
-     * @return new RGB image of the visible frame
-     */
-    BufferedImage image();
 }

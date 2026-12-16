@@ -28,11 +28,12 @@ final class SettingsDialog extends DialogBase {
         buildContent();
     }
 
-    @Override protected JComponent initializeComponents() {
-        JTextField bios = gui.textField(settings.getString("firmwareFileName").orElse("xt-bios.bin"), 48);
+    @Override
+    protected JComponent initializeComponents() {
+        JTextField bios = gui.textField(settings.getString(DeviceImpl.FIRMWARE_FILE_NAME).orElse(DeviceImpl.DEFAULT_FIRMWARE), 48);
         JTextField keys = gui.textField(settings.getString(DeviceImpl.INPUT_FILE_NAME).orElse(""), 48);
-        JSpinner delay = new JSpinner(new SpinnerNumberModel(settings.getInt(DeviceImpl.INPUT_DELAY_MILLIS).orElse(2500).intValue(),
-                0, Integer.MAX_VALUE, 100));
+        int delayMillis = settings.getInt(DeviceImpl.INPUT_DELAY_MILLIS).orElse(DeviceImpl.DEFAULT_INPUT_DELAY_MILLIS);
+        JSpinner delay = new JSpinner(new SpinnerNumberModel(delayMillis, 0, Integer.MAX_VALUE, 100));
         JComboBox<Integer> ram = new JComboBox<>();
         for (int size = XtMemory.RAM_BANK_KIB; size <= XtMemory.DEFAULT_RAM_KIB; size += XtMemory.RAM_BANK_KIB) {
             ram.addItem(size);
@@ -71,9 +72,9 @@ final class SettingsDialog extends DialogBase {
                 if (!keyPath.isEmpty()) {
                     Path path = Path.of(keyPath);
                     if (!Files.isRegularFile(path)) throw new IOException("Input file is missing");
-                    XtKeyboardScript.read(path);
+                    XtKeyboard.readScript(path);
                 }
-                settings.set("firmwareFileName", bios.getText().trim());
+                settings.set(DeviceImpl.FIRMWARE_FILE_NAME, bios.getText().trim());
                 settings.set(DeviceImpl.CONVENTIONAL_RAM_KIB, (Integer) ram.getSelectedItem());
                 settings.set(DeviceImpl.INPUT_FILE_NAME, keyPath);
                 settings.set(DeviceImpl.INPUT_DELAY_MILLIS, (Integer) delay.getValue());
