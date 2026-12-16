@@ -31,7 +31,7 @@ since 2007.
 
 # Examples and media
 
-Installed emuStudio copies `examples/` and `media/` to `Documents/emuStudio` on first launch.
+The Windows and macOS installers copy `examples/` and `media/` to `Documents/emuStudio`.
 Edit the copies there.
 
 - `examples/` groups programming examples by virtual computer. Open the source in

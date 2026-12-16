@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+# jpackage fills in the install and app locations. The first three commands come from its default script.
+chown root:wheel "INSTALL_LOCATION"
+chmod a+rX "INSTALL_LOCATION"
+chmod +r "APP_LOCATION/"*.jar
+
+# Copies the editable files for the user who runs the installer. Files that the user already has stay.
+user=$(stat -f%Su /dev/console)
+if [ "$user" = root ]; then
+  exit 0
+fi
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory | sed 's/^NFSHomeDirectory: //')
+app="APP_LOCATION"
+resources="$(dirname "$app")/Resources"
+# Matches -Demustudio.config in application/build.gradle.
+config="$home/Library/Application Support/emuStudio"
+workspace="$home/Documents/emuStudio"
+
+merge() {
+  sudo -u "$user" mkdir -p "$2" && sudo -u "$user" cp -Rn "$1" "$2" ||
+    echo "emuStudio: could not copy $1 to $2" >&2
+}
+
+merge "$app/config/." "$config/config"
+merge "$app/emuStudio.toml" "$config"
+merge "$resources/examples/." "$workspace/examples"
+merge "$resources/media/." "$workspace/media"
+exit 0

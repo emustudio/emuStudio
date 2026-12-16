@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 public class DialogsGui implements Dialogs {
     private final GUI gui;
     private Component parent;
-    private volatile Path defaultDirectory = Path.of(System.getProperty("user.dir"));
 
     public DialogsGui(GUI gui) {
         this.gui = java.util.Objects.requireNonNull(gui);
@@ -33,10 +32,6 @@ public class DialogsGui implements Dialogs {
 
     public void setParent(Component parent) {
         SwingEdt.run(() -> this.parent = parent);
-    }
-
-    public void setDefaultDirectory(Path defaultDirectory) {
-        this.defaultDirectory = java.util.Objects.requireNonNull(defaultDirectory);
     }
 
     @Override
@@ -107,7 +102,7 @@ public class DialogsGui implements Dialogs {
         fileChooser.setDialogTitle(title);
         fileChooser.setAcceptAllFileFilterUsed(false);
         fileChooser.setApproveButtonText(approveButtonText);
-        fileChooser.setCurrentDirectory(baseDirectoryOrDefault(baseDirectory).toFile());
+        fileChooser.setCurrentDirectory(baseDirectoryOrCurrent(baseDirectory).toFile());
 
         FileNameExtensionFilter firstFilter = null;
         for (FileType fileType : fileTypes) {
@@ -167,7 +162,7 @@ public class DialogsGui implements Dialogs {
         fileChooser.setDialogTitle(title);
         fileChooser.setAcceptAllFileFilterUsed(false);
         fileChooser.setApproveButtonText(approveButtonText);
-        fileChooser.setCurrentDirectory(baseDirectoryOrDefault(baseDirectory).toFile());
+        fileChooser.setCurrentDirectory(baseDirectoryOrCurrent(baseDirectory).toFile());
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 
         int result = fileChooser.showOpenDialog(parent);
@@ -178,8 +173,8 @@ public class DialogsGui implements Dialogs {
         return Optional.empty();
     }
 
-    private Path baseDirectoryOrDefault(Path baseDirectory) {
-        return baseDirectory == null ? defaultDirectory : baseDirectory;
+    private static Path baseDirectoryOrCurrent(Path baseDirectory) {
+        return baseDirectory == null ? Path.of(System.getProperty("user.dir")) : baseDirectory;
     }
 
     private static <T> Optional<T> parse(String value, Function<String, T> parser) {

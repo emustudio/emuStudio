@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 import org.apache.tools.ant.filters.ReplaceTokens
 
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
@@ -177,15 +178,16 @@ def registerNativePackage = { String platform, File icon ->
   def jpackage = packagingJdk.map { it.metadata.installationPath.file(windows ? 'bin/jpackage.exe' : 'bin/jpackage') }
   def appDirectory = 'lib/app'
   def launcherPath = "bin/${appName}"
-  def contentRoot = '$APPDIR'
+  // The installer scripts in packaging/<platform> copy the configuration here for the user.
+  def userConfig = null
   if (windows) {
     appDirectory = 'app'
     launcherPath = "${appName}.exe"
-    contentRoot = '$APPDIR/..'
+    userConfig = '~/AppData/Roaming/emuStudio'
   } else if (macOS) {
     appDirectory = 'Contents/app'
     launcherPath = "Contents/MacOS/${appName}"
-    contentRoot = '$APPDIR/../Resources'
+    userConfig = '~/Library/Application Support/emuStudio'
   }
 
   def packageTask = tasks.register("package${platform}", Exec) {
@@ -250,8 +252,11 @@ def registerNativePackage = { String platform, File icon ->
               '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
               '--icon', icon,
               '--java-options', '-Demustudio.home=$APPDIR',
-              '--java-options', "-Demustudio.content=${contentRoot}",
               '--java-options', '-Dlogback.configurationFile=$APPDIR/logback.xml'
+      if (userConfig) {
+        // jpackage splits the value at spaces outside quotes.
+        args '--java-options', "\"-Demustudio.config=${userConfig}\""
+      }
       application.applicationDefaultJvmArgs.each { args '--java-options', it }
       // macOS requires a positive major number for CFBundleVersion.
       if (!macOS || !nativeVersion.startsWith('0.')) {
@@ -264,8 +269,9 @@ def registerNativePackage = { String platform, File icon ->
   }
 
   if (windows || macOS) {
-    def type = windows ? 'exe' : 'dmg'
+    def type = windows ? 'exe' : 'pkg'
     def artifact = installersDir.map { it.file("${appName}-${platformName}-${installerArch}.${type}") }
+    def installerResources = rootProject.file("packaging/${platformName}")
     tasks.register("package${platform}Installer", Exec) {
       group = 'distribution'
       description = "Builds the ${platform} installer from the native application image."
@@ -273,19 +279,38 @@ def registerNativePackage = { String platform, File icon ->
 
       def stageDir = new File(temporaryDir, 'installer')
       def stagedInstaller = new File(stageDir, "${appName}-${nativeVersion}.${type}")
+      def resourceDir = new File(temporaryDir, 'resources')
 
       inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
+      inputs.dir(installerResources).withPathSensitivity(PathSensitivity.RELATIVE)
       inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
       inputs.property('nativeVersion', nativeVersion)
       outputs.file(artifact)
 
       doFirst {
         project.delete(stagedInstaller)
+        project.sync {
+          from installerResources
+          into resourceDir
+        }
+        if (windows) {
+          // WiX links the fragment in overrides.wxi only when the jpackage main.wxs references it.
+          def jdkHome = packagingJdk.get().metadata.installationPath.asFile.absolutePath
+          def mainWxs = FileSystems.newFileSystem(URI.create('jrt:/'), ['java.home': jdkHome]).withCloseable {
+            Files.readString(it.getPath('/modules/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs'))
+          }
+          def productEnd = '</Product>'
+          if (mainWxs.count(productEnd) != 1) {
+            throw new GradleException('The jpackage main.wxs must contain one </Product>.')
+          }
+          Files.writeString(new File(resourceDir, 'main.wxs').toPath(),
+                  mainWxs.replace(productEnd, '<CustomActionRef Id="EmuStudioCopyUserFiles"/>' + productEnd))
+        }
         executable jpackage.get().asFile
         args '--type', type, '--name', appName, '--app-version', nativeVersion,
-                '--app-image', image.get().asFile, '--dest', stageDir
+                '--app-image', image.get().asFile, '--dest', stageDir, '--resource-dir', resourceDir
         if (windows) {
-          args '--win-menu', '--win-menu-group', appName,
+          args '--win-per-user-install', '--win-menu', '--win-menu-group', appName,
                   '--win-upgrade-uuid', '294b54be-e4f9-400d-a84a-062cd3fa7819'
         }
       }

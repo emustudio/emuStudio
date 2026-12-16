@@ -64,11 +64,17 @@ jobs:
           $installer = Start-Process -FilePath 'application/build/installers/emuStudio-windows-x64.exe' `
             -ArgumentList '/quiet','/norestart' -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
-          $installed = Join-Path $env:ProgramFiles 'emuStudio'
-          foreach ($item in 'examples', 'media', 'runtime/lib/modules') {
-            if (-not (Test-Path (Join-Path $installed $item))) { throw "Missing $item in $installed" }
+          $installed = Join-Path $env:LOCALAPPDATA 'emuStudio'
+          $config = Join-Path $env:APPDATA 'emuStudio'
+          $workspace = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'emuStudio'
+          foreach ($path in "$installed\examples", "$installed\runtime\lib\modules", "$config\emuStudio.toml",
+              "$workspace\examples", "$workspace\media") {
+            if (-not (Test-Path $path)) { throw "Missing $path" }
           }
-          & (Join-Path $installed 'emuStudio.exe') --computers-list
+          (Get-Content "$config\config\BrainDuck.toml") -replace '^name = .*', 'name = "Installed probe"' |
+            Set-Content "$config\config\Probe.toml"
+          $computers = & "$installed\emuStudio.exe" --computers-list
+          if (-not ($computers -match 'Installed probe')) { throw "emuStudio did not use $config" }
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows-x64
@@ -96,24 +102,26 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Build disk image and test native launcher
+      - name: Build installer and test native launcher
         run: >-
           ./gradlew :application:testMacOSPackage :application:packageMacOSInstaller
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
-      - name: Verify disk image
+      - name: Test the installed application
         run: |
-          mountpoint="$(mktemp -d "$RUNNER_TEMP/emustudio.XXXXXX")"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" application/build/installers/emuStudio-macos-*.dmg
-          trap 'hdiutil detach "$mountpoint"' EXIT
-          app="$mountpoint/emuStudio.app"
+          sudo installer -pkg application/build/installers/emuStudio-macos-*.pkg -target /
+          app=/Applications/emuStudio.app
+          config="$HOME/Library/Application Support/emuStudio"
           codesign --verify --deep --strict "$app"
-          test -d "$app/Contents/Resources/examples"
-          test -d "$app/Contents/Resources/media"
-          "$app/Contents/MacOS/emuStudio" --computers-list
+          for path in "$app/Contents/Resources/examples" "$app/Contents/Resources/media" "$config/emuStudio.toml" \
+              "$HOME/Documents/emuStudio/examples" "$HOME/Documents/emuStudio/media"; do
+            test -e "$path" || { echo "Missing $path"; exit 1; }
+          done
+          sed 's/^name = .*/name = "Installed probe"/' "$config/config/BrainDuck.toml" > "$config/config/Probe.toml"
+          "$app/Contents/MacOS/emuStudio" --computers-list | grep "Installed probe"
       - uses: actions/upload-artifact@v4
         with:
           name: installer-macos-${{ matrix.arch }}
-          path: application/build/installers/emuStudio-macos-*.dmg
+          path: application/build/installers/emuStudio-macos-*.pkg
           if-no-files-found: error
 
   flatpak:
@@ -131,7 +139,13 @@ jobs:
           cd "$RUNNER_TEMP"
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo=flatpak-repo --install flatpak-build "$manifest"
+          mkdir -p "$HOME/.config" "$HOME/Documents"
+          echo 'XDG_DOCUMENTS_DIR="$HOME/Documents"' > "$HOME/.config/user-dirs.dirs"
           dbus-run-session -- flatpak run --user net.emustudio.emuStudio --computers-list
+          for path in "$HOME/.var/app/net.emustudio.emuStudio/config/emustudio/emuStudio.toml" \
+              "$HOME/Documents/emuStudio/examples" "$HOME/Documents/emuStudio/media"; do
+            test -e "$path" || { echo "Missing $path"; exit 1; }
+          done
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             flatpak-repo "$GITHUB_WORKSPACE/emuStudio-linux-x64.flatpak" net.emustudio.emuStudio
       - uses: actions/upload-artifact@v4

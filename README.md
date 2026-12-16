@@ -46,12 +46,14 @@ Release packages include Java:
 
 - **Linux.** Unpack the portable archive from [GitHub Releases](https://github.com/emustudio/emuStudio/releases)
   and run `emuStudio/bin/emuStudio`.
-- **Windows.** Run the `.exe` installer and open emuStudio from the Start menu.
-- **macOS.** Open the `.dmg` for Apple Silicon or Intel and drag emuStudio into Applications. For an
-  unnotarized build, follow [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
+- **Windows.** Run the `.exe` installer. It installs emuStudio for your user account, without administrator
+  rights, and adds it to the Start menu.
+- **macOS.** Open the `.pkg` for Apple Silicon or Intel. For an unnotarized build, follow
+  [Apple's instructions for opening apps from unknown developers](https://support.apple.com/en-us/102445).
 
-On first launch, installed emuStudio copies the bundled examples and media to `Documents/emuStudio`.
-Later updates add new files there and keep the ones you changed or deleted.
+The installers copy the computer config files and `emuStudio.toml` to `%APPDATA%\emuStudio` on Windows or
+`~/Library/Application Support/emuStudio` on macOS. They copy the examples and media to `Documents/emuStudio`.
+Updates add new files and keep the files you changed. The portable archive uses its own folders.
 
 Older release archives require Java 11 or newer. Unpack them and run `./emuStudio` on Linux or
 `emuStudio.bat` on Windows. Useful CLI entry points:
@@ -125,9 +127,12 @@ tasks check headless automation through the native launchers.
 
 Build the release packages on their target platforms with `:application:archiveLinuxImage`,
 `:application:packageWindowsInstaller` (WiX 3 required), or `:application:packageMacOSInstaller`.
-Find the resulting archive, EXE, or DMG in `application/build/installers/`.
+Find the resulting archive, EXE, or PKG in `application/build/installers/`. The installer scripts in
+`packaging/windows` and `packaging/macos` copy the user files.
 
-Build and install a development Flatpak from the checkout. Gradle downloads dependencies during this build:
+Build and install a development Flatpak from the checkout. Gradle downloads dependencies during this build.
+After each install or update, the Flatpak launcher copies the user files to
+`~/.var/app/net.emustudio.emuStudio/config/emustudio` and `Documents/emuStudio`:
 
 ```bash
 flatpak-builder --user --install-deps-from=flathub --force-clean --install \

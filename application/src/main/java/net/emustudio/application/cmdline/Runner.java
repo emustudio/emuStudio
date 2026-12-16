@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -132,9 +133,9 @@ public class Runner implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        configureDirectories();
         if (listConfigs) {
             try {
-                configureDirectories();
                 AtomicInteger index = new AtomicInteger();
                 System.out.println("Index\tComputer name");
                 listConfigurationNames().forEach(name -> System.out.println(index.getAndIncrement() + "\t" + name));
@@ -153,11 +154,9 @@ public class Runner implements Callable<Integer> {
                     && System.getProperty("sun.java2d.xrender") == null) {
                 System.setProperty("sun.java2d.xrender", "false");
             }
-            configureDirectories();
             AppSettings appConfig = AppSettings.load(true);
             EmuStudioGui gui = Utils.initializeGui(appConfig);
             DialogsGui dialogs = new DialogsGui(gui);
-            prepareWorkspace(dialogs);
             Optional<ComputerConfig> computerConfigOpt = hasComputerSelection() ?
                     loadConfiguration() :
                     loadComputerConfigFromGui(appConfig, dialogs, gui);
@@ -186,40 +185,31 @@ public class Runner implements Callable<Integer> {
         }
     }
 
-    void configureDirectories() throws IOException {
-        String configEnvironment = System.getenv("EMUSTUDIO_CONFIG_DIR");
-        Path configBase = resolveDirectory(configDirectory, configEnvironment);
-        boolean defaultConfig = configDirectory == null && (configEnvironment == null || configEnvironment.isBlank());
-        if (defaultConfig && DesktopWorkspace.bundledContent().isPresent()) {
-            Path userConfig = DesktopWorkspace.configDirectory();
-            DesktopWorkspace.seed(configBase, userConfig, "config", "emuStudio.toml");
-            configBase = userConfig;
-        }
-        ConfigFiles.setBasePaths(configBase, resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR")));
+    void configureDirectories() {
+        ConfigFiles.setBasePaths(
+                resolveDirectory(configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"),
+                        System.getProperty("emustudio.config")),
+                resolveDirectory(pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"), null)
+        );
     }
 
-    private static void prepareWorkspace(DialogsGui dialogs) {
-        Optional<Path> bundledContent = DesktopWorkspace.bundledContent();
-        if (bundledContent.isEmpty()) {
-            return;
-        }
-        try {
-            Path workspace = DesktopWorkspace.workspaceDirectory();
-            DesktopWorkspace.seed(bundledContent.get(), workspace, "examples", "media");
-            dialogs.setDefaultDirectory(workspace);
-        } catch (IOException e) {
-            LOGGER.warn("Could not prepare the examples and media workspace", e);
-            dialogs.showError("Could not prepare your examples and media workspace. " + e.getMessage(),
-                    "Workspace unavailable");
-        }
-    }
-
-    static Path resolveDirectory(Path commandLineValue, String environmentValue) {
+    /**
+     * Installers copy the configuration for the user and pass its directory as {@code userValue}. A leading
+     * {@code ~/} stands for the user's home directory. Without that copy, emuStudio uses the bundled files.
+     */
+    static Path resolveDirectory(Path commandLineValue, String environmentValue, String userValue) {
         if (commandLineValue != null) {
             return commandLineValue;
         }
         if (environmentValue != null && !environmentValue.isBlank()) {
             return Path.of(environmentValue);
+        }
+        if (userValue != null) {
+            Path userDirectory = Path.of(userValue.startsWith("~/")
+                    ? System.getProperty("user.home") + userValue.substring(1) : userValue);
+            if (Files.isDirectory(userDirectory)) {
+                return userDirectory;
+            }
         }
         return Path.of(System.getProperty("emustudio.home", System.getProperty("user.dir")));
     }

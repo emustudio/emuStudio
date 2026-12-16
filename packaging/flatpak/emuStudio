@@ -5,9 +5,38 @@ unset EMUSTUDIO_CONFIG_DIR
 unset EMUSTUDIO_PLUGINS_DIR
 export _JAVA_AWT_WM_NONREPARENTING=1
 
+bundled=/app/share/emustudio
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+config="$config_home/emustudio"
+if [ -r "$config_home/user-dirs.dirs" ]; then
+  . "$config_home/user-dirs.dirs"
+fi
+workspace="${XDG_DOCUMENTS_DIR:-$HOME/Documents}/emuStudio"
+
+# Flatpak cannot run code at install time. After each install or update, the launcher copies only
+# files that the user does not have.
+installed="${XDG_DATA_HOME:-$HOME/.local/share}/emustudio/installed"
+commit=$(grep '^app-commit=' /.flatpak-info 2>/dev/null || true)
+merge() {
+  mkdir -p "$2"
+  cp -Rn "$1" "$2"
+  chmod -R u+w "$2"
+}
+if [ ! -f "$installed" ] || [ "$commit" != "$(cat "$installed")" ]; then
+  merge "$bundled/config/." "$config/config"
+  merge "$bundled/emuStudio.toml" "$config"
+  # Flatpak creates the workspace only while the app may write to it.
+  if [ -d "$workspace" ]; then
+    merge "$bundled/examples/." "$workspace/examples"
+    merge "$bundled/media/." "$workspace/media"
+  fi
+  mkdir -p "$(dirname "$installed")"
+  printf '%s\n' "$commit" > "$installed"
+fi
+
 exec /app/jre/bin/java \
-  -Demustudio.content=/app/share/emustudio \
-  -Demustudio.home=/app/share/emustudio \
-  -Dlogback.configurationFile=/app/share/emustudio/logback.xml \
-  -classpath '/app/share/emustudio/lib/*' \
+  -Demustudio.home="$bundled" \
+  -Demustudio.config="$config" \
+  -Dlogback.configurationFile="$bundled/logback.xml" \
+  -classpath "$bundled/lib/*" \
   net.emustudio.application.cmdline.Runner "$@"
