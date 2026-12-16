@@ -14,24 +14,26 @@ fi
 workspace="${XDG_DOCUMENTS_DIR:-$HOME/Documents}/emuStudio"
 
 # Flatpak cannot run code at install time. After each install or update, the launcher copies only
-# files that the user does not have.
-installed="${XDG_DATA_HOME:-$HOME/.local/share}/emustudio/installed"
+# files that the user does not have. Each stamp records the build whose files were copied.
+stamps="${XDG_DATA_HOME:-$HOME/.local/share}/emustudio"
 commit=$(grep '^app-commit=' /.flatpak-info 2>/dev/null || true)
-merge() {
-  mkdir -p "$2"
-  cp -Rn "$1" "$2"
-  chmod -R u+w "$2"
+copied() {
+  [ -f "$stamps/$1" ] && [ "$commit" = "$(cat "$stamps/$1")" ]
 }
-if [ ! -f "$installed" ] || [ "$commit" != "$(cat "$installed")" ]; then
-  merge "$bundled/config/." "$config/config"
-  merge "$bundled/emuStudio.toml" "$config"
-  # Flatpak creates the workspace only while the app may write to it.
-  if [ -d "$workspace" ]; then
-    merge "$bundled/examples/." "$workspace/examples"
-    merge "$bundled/media/." "$workspace/media"
-  fi
-  mkdir -p "$(dirname "$installed")"
-  printf '%s\n' "$commit" > "$installed"
+merge() {
+  mkdir -p "$2" && cp -Rn "$1" "$2" && chmod -R u+w "$2"
+}
+mark() {
+  mkdir -p "$stamps" && printf '%s\n' "$commit" > "$stamps/$1"
+}
+if ! copied config; then
+  { merge "$bundled/config/." "$config/config" && merge "$bundled/emuStudio.toml" "$config" && mark config; } ||
+    echo "emuStudio: could not copy the configuration to $config" >&2
+fi
+# Flatpak creates the workspace only while the app may write to it.
+if [ -d "$workspace" ] && ! copied workspace; then
+  { merge "$bundled/examples/." "$workspace/examples" && merge "$bundled/media/." "$workspace/media" && mark workspace; } ||
+    echo "emuStudio: could not copy examples and media to $workspace" >&2
 fi
 
 exec /app/jre/bin/java \

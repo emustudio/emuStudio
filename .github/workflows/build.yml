@@ -112,7 +112,14 @@ jobs:
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
       - name: Test the installed application
         run: |
+          # A second account checks that the installer copies the files for every account.
+          sudo sysadminctl -addUser emuprobe -password "$(uuidgen)" -home /Users/emuprobe
+          sudo createhomedir -c -u emuprobe
           sudo installer -pkg application/build/installers/emuStudio-macos-*.pkg -target /
+          for path in "/Users/emuprobe/Library/Application Support/emuStudio/emuStudio.toml" \
+              /Users/emuprobe/Documents/emuStudio/examples /Users/emuprobe/Documents/emuStudio/media; do
+            test "$(sudo stat -f%Su "$path")" = emuprobe || { echo "Missing $path"; exit 1; }
+          done
           app=/Applications/emuStudio.app
           config="$HOME/Library/Application Support/emuStudio"
           codesign --verify --deep --strict "$app"
