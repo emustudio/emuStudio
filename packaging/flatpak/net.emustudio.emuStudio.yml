@@ -1,0 +1,48 @@
+# Development Flatpak built from this checkout. Gradle downloads dependencies during the build,
+# so a Flathub submission needs its own manifest with offline sources.
+id: net.emustudio.emuStudio
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.openjdk11
+  - org.freedesktop.Sdk.Extension.openjdk21
+command: emuStudio
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=pulseaudio
+  - --filesystem=xdg-documents/emuStudio:create
+modules:
+  - name: openjdk21-runtime
+    buildsystem: simple
+    build-commands:
+      - /usr/lib/sdk/openjdk21/install.sh
+
+  - name: emuStudio
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+      env:
+        JAVA_HOME: /usr/lib/sdk/openjdk21/jvm/openjdk-21
+        GRADLE_USER_HOME: /run/build/emuStudio/.gradle-home
+    build-commands:
+      - ./gradlew --no-daemon -Porg.gradle.java.installations.paths=/usr/lib/sdk/openjdk11/jvm/openjdk-11
+        :application:installDist
+      - install -d /app/share/emustudio
+      - cp -a application/build/install/emuStudio/. /app/share/emustudio/
+      - install -Dm755 packaging/flatpak/emuStudio /app/bin/emuStudio
+      - install -Dm644 packaging/flatpak/net.emustudio.emuStudio.desktop -t /app/share/applications
+      - install -Dm644 packaging/flatpak/net.emustudio.emuStudio.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 resources/logo/emustudio.svg /app/share/icons/hicolor/scalable/apps/net.emustudio.emuStudio.svg
+      - install -Dm644 application/src/main/files/LICENSE /app/share/licenses/net.emustudio.emuStudio/COPYING
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .gradle
+          - .worktrees
+          - .flatpak-builder
+          - build-flatpak

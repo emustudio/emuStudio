@@ -2,6 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 import org.apache.tools.ant.filters.ReplaceTokens
 
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 
 plugins {
@@ -156,21 +159,35 @@ distTar {
   archiveVersion = ''
 }
 
+def installersDir = layout.buildDirectory.dir('installers')
+def hostArch = System.getProperty('os.arch')
+def installerArch = [aarch64: 'arm64', amd64: 'x64', x86_64: 'x64'].getOrDefault(hostArch, hostArch)
+def nativeVersion = project.version.toString().replaceFirst(/-SNAPSHOT$/, '')
+def packagingJdk = javaToolchains.compilerFor {
+  languageVersion = JavaLanguageVersion.of(21)
+}
+
 def registerNativePackage = { String platform, File icon ->
   def windows = platform == 'Windows'
   def macOS = platform == 'MacOS'
   def appName = application.applicationName
-  def packageDir = layout.buildDirectory.dir("native/${platform.toLowerCase(Locale.ROOT)}")
+  def platformName = platform.toLowerCase(Locale.ROOT)
+  def packageDir = layout.buildDirectory.dir("native/${platformName}")
   def imageName = macOS ? "${appName}.app" : appName
   def image = packageDir.map { it.dir(imageName) }
+  def jpackage = packagingJdk.map { it.metadata.installationPath.file(windows ? 'bin/jpackage.exe' : 'bin/jpackage') }
   def appDirectory = 'lib/app'
   def launcherPath = "bin/${appName}"
+  // The installer scripts in packaging/<platform> copy the configuration here for the user.
+  def userConfig = null
   if (windows) {
     appDirectory = 'app'
     launcherPath = "${appName}.exe"
+    userConfig = '~/AppData/Roaming/emuStudio'
   } else if (macOS) {
     appDirectory = 'Contents/app'
     launcherPath = "Contents/MacOS/${appName}"
+    userConfig = '~/Library/Application Support/emuStudio'
   }
 
   def packageTask = tasks.register("package${platform}", Exec) {
@@ -179,15 +196,12 @@ def registerNativePackage = { String platform, File icon ->
     dependsOn installDist
 
     def distribution = installDist.destinationDir
-    def packagingJdk = javaToolchains.compilerFor {
-      languageVersion = JavaLanguageVersion.of(21)
-    }
-    def jpackage = packagingJdk.map { it.metadata.installationPath.file(windows ? 'bin/jpackage.exe' : 'bin/jpackage') }
 
     inputs.dir(distribution).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(icon).withPathSensitivity(PathSensitivity.NONE)
     inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
     inputs.property('packagingJdkVersion', packagingJdk.map { it.metadata.javaRuntimeVersion })
+    inputs.property('nativeVersion', nativeVersion)
     inputs.property('mainClass', application.mainClass)
     inputs.property('jvmArgs', application.applicationDefaultJvmArgs)
     outputs.dir(image)
@@ -206,24 +220,118 @@ def registerNativePackage = { String platform, File icon ->
       }
 
       // Include the remaining files before jpackage signs the macOS bundle.
+      def workspaceFolders = ['examples', 'media']
+      def workspaceFiles = workspaceFolders.collect { it + '/**' }
       def appContent = new File(temporaryDir, 'app')
       project.sync {
         from distribution
         into appContent
         exclude 'lib/**', appName, "${appName}.bat"
+        if (windows || macOS) {
+          exclude workspaceFiles
+        }
+      }
+
+      def content = [appContent]
+      if (windows) {
+        content.addAll(workspaceFolders.collect { new File(distribution, it) })
+      } else if (macOS) {
+        def resources = new File(temporaryDir, 'Resources')
+        project.sync {
+          from distribution
+          into resources
+          include workspaceFiles
+        }
+        content.add(resources)
       }
 
       executable jpackage.get().asFile
       args '--type', 'app-image', '--name', appName,
               '--dest', packageDir.get().asFile, '--input', appInput,
-              '--app-content', appContent,
+              '--app-content', content.collect { it.absolutePath }.join(','),
               '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
               '--icon', icon,
               '--java-options', '-Demustudio.home=$APPDIR',
               '--java-options', '-Dlogback.configurationFile=$APPDIR/logback.xml'
+      if (userConfig) {
+        // jpackage splits the value at spaces outside quotes.
+        args '--java-options', "\"-Demustudio.config=${userConfig}\""
+      }
       application.applicationDefaultJvmArgs.each { args '--java-options', it }
+      // macOS requires a positive major number for CFBundleVersion.
+      if (!macOS || !nativeVersion.startsWith('0.')) {
+        args '--app-version', nativeVersion
+      }
       if (windows) {
         args '--win-console'
+      }
+    }
+  }
+
+  if (windows || macOS) {
+    def type = windows ? 'exe' : 'pkg'
+    def artifact = installersDir.map { it.file("${appName}-${platformName}-${installerArch}.${type}") }
+    def installerResources = rootProject.file("packaging/${platformName}")
+    tasks.register("package${platform}Installer", Exec) {
+      group = 'distribution'
+      description = "Builds the ${platform} installer from the native application image."
+      dependsOn packageTask
+
+      def stageDir = new File(temporaryDir, 'installer')
+      def stagedInstaller = new File(stageDir, "${appName}-${nativeVersion}.${type}")
+      def resourceDir = new File(temporaryDir, 'resources')
+
+      inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
+      inputs.dir(installerResources).withPathSensitivity(PathSensitivity.RELATIVE)
+      inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
+      inputs.property('nativeVersion', nativeVersion)
+      outputs.file(artifact)
+
+      doFirst {
+        project.delete(stagedInstaller)
+        project.sync {
+          from installerResources
+          into resourceDir
+        }
+        if (windows) {
+          // jpackage accepts no extra WiX sources, so the build includes user-files.wxi in its main.wxs.
+          def jdkHome = packagingJdk.get().metadata.installationPath.asFile.absolutePath
+          def mainWxs = FileSystems.newFileSystem(URI.create('jrt:/'), ['java.home': jdkHome]).withCloseable {
+            Files.readString(it.getPath('/modules/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs'))
+          }
+          def productEnd = '</Product>'
+          if (mainWxs.count(productEnd) != 1) {
+            throw new GradleException('The jpackage main.wxs must contain one </Product>.')
+          }
+          def userFiles = new File(resourceDir, 'user-files.wxi').absolutePath
+          Files.writeString(new File(resourceDir, 'main.wxs').toPath(),
+                  mainWxs.replace(productEnd, "<?include ${userFiles} ?>${productEnd}"))
+        }
+        executable jpackage.get().asFile
+        args '--type', type, '--name', appName, '--app-version', nativeVersion,
+                '--app-image', image.get().asFile, '--dest', stageDir, '--resource-dir', resourceDir
+        if (windows) {
+          args '--win-per-user-install', '--win-menu', '--win-menu-group', appName,
+                  '--win-upgrade-uuid', '294b54be-e4f9-400d-a84a-062cd3fa7819'
+        }
+      }
+
+      doLast {
+        def target = artifact.get().asFile.toPath()
+        Files.createDirectories(target.parent)
+        Files.move(stagedInstaller.toPath(), target, StandardCopyOption.REPLACE_EXISTING)
+      }
+    }
+  } else {
+    tasks.register('archiveLinuxImage', Tar) {
+      group = 'distribution'
+      description = 'Archives the portable Linux application image with its bundled Java runtime.'
+      dependsOn packageTask
+      destinationDirectory = installersDir
+      archiveFileName = "${appName}-linux-${installerArch}.tar.gz"
+      compression = Compression.GZIP
+      from(image) {
+        into imageName
       }
     }
   }

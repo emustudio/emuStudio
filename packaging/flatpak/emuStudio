@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+unset EMUSTUDIO_CONFIG_DIR
+unset EMUSTUDIO_PLUGINS_DIR
+export _JAVA_AWT_WM_NONREPARENTING=1
+
+bundled=/app/share/emustudio
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+config="$config_home/emustudio"
+if [ -r "$config_home/user-dirs.dirs" ]; then
+  . "$config_home/user-dirs.dirs"
+fi
+workspace="${XDG_DOCUMENTS_DIR:-$HOME/Documents}/emuStudio"
+
+# Flatpak cannot run code at install time. After each install or update, the launcher copies only
+# files that the user does not have. Each stamp records the build whose files were copied.
+stamps="${XDG_DATA_HOME:-$HOME/.local/share}/emustudio"
+commit=$(grep '^app-commit=' /.flatpak-info 2>/dev/null || true)
+copied() {
+  [ -f "$stamps/$1" ] && [ "$commit" = "$(cat "$stamps/$1")" ]
+}
+merge() {
+  mkdir -p "$2" && cp -Rn "$1" "$2" && chmod -R u+w "$2"
+}
+mark() {
+  mkdir -p "$stamps" && printf '%s\n' "$commit" > "$stamps/$1"
+}
+if ! copied config; then
+  { merge "$bundled/config/." "$config/config" && merge "$bundled/emuStudio.toml" "$config" && mark config; } ||
+    echo "emuStudio: could not copy the configuration to $config" >&2
+fi
+# Flatpak creates the workspace only while the app may write to it.
+if [ -d "$workspace" ] && ! copied workspace; then
+  { merge "$bundled/examples/." "$workspace/examples" && merge "$bundled/media/." "$workspace/media" && mark workspace; } ||
+    echo "emuStudio: could not copy examples and media to $workspace" >&2
+fi
+
+exec /app/jre/bin/java \
+  -Demustudio.home="$bundled" \
+  -Demustudio.config="$config" \
+  -Dlogback.configurationFile="$bundled/logback.xml" \
+  -classpath "$bundled/lib/*" \
+  net.emustudio.application.cmdline.Runner "$@"
