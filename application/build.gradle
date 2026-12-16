@@ -294,7 +294,7 @@ def registerNativePackage = { String platform, File icon ->
           into resourceDir
         }
         if (windows) {
-          // WiX links the fragment in overrides.wxi only when the jpackage main.wxs references it.
+          // jpackage accepts no extra WiX sources, so the build includes user-files.wxi in its main.wxs.
           def jdkHome = packagingJdk.get().metadata.installationPath.asFile.absolutePath
           def mainWxs = FileSystems.newFileSystem(URI.create('jrt:/'), ['java.home': jdkHome]).withCloseable {
             Files.readString(it.getPath('/modules/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs'))
@@ -303,8 +303,9 @@ def registerNativePackage = { String platform, File icon ->
           if (mainWxs.count(productEnd) != 1) {
             throw new GradleException('The jpackage main.wxs must contain one </Product>.')
           }
+          def userFiles = new File(resourceDir, 'user-files.wxi').absolutePath
           Files.writeString(new File(resourceDir, 'main.wxs').toPath(),
-                  mainWxs.replace(productEnd, '<CustomActionRef Id="EmuStudioCopyUserFiles"/>' + productEnd))
+                  mainWxs.replace(productEnd, "<?include ${userFiles} ?>${productEnd}"))
         }
         executable jpackage.get().asFile
         args '--type', type, '--name', appName, '--app-version', nativeVersion,

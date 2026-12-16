@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The build includes this file at the end of the Product element in the jpackage main.wxs. -->
+<Include>
+  <!-- Matches -Demustudio.config in application/build.gradle. -->
+  <?define EmuStudioUserConfig="[%USERPROFILE]\AppData\Roaming\emuStudio" ?>
+  <?define EmuStudioWorkspace="[PersonalFolder]emuStudio" ?>
+  <!-- Copies only files that the user does not have. Robocopy skips changed, newer, and older files. -->
+  <?define EmuStudioMerge="/e /xc /xn /xo /r:0 /w:0 /njh /njs /nfl /ndl /np" ?>
+
+  <CustomAction Id="EmuStudioCopyUserFiles" Directory="INSTALLDIR" Execute="deferred" Impersonate="yes"
+                Return="ignore"
+                ExeCommand='"[SystemFolder]cmd.exe" /d /c
+      robocopy "[INSTALLDIR]app\config" "$(var.EmuStudioUserConfig)\config" $(var.EmuStudioMerge)
+      &amp; robocopy "[INSTALLDIR]app" "$(var.EmuStudioUserConfig)" emuStudio.toml $(var.EmuStudioMerge)
+      &amp; robocopy "[INSTALLDIR]examples" "$(var.EmuStudioWorkspace)\examples" $(var.EmuStudioMerge)
+      &amp; robocopy "[INSTALLDIR]media" "$(var.EmuStudioWorkspace)\media" $(var.EmuStudioMerge)'/>
+
+  <InstallExecuteSequence>
+    <Custom Action="EmuStudioCopyUserFiles" After="InstallFiles">NOT REMOVE</Custom>
+  </InstallExecuteSequence>
+</Include>
