@@ -61,8 +61,10 @@ jobs:
           "-Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_X64,JAVA_HOME_21_X64"
       - name: Test the installed application
         run: |
+          $log = Join-Path $env:RUNNER_TEMP 'install.log'
           $installer = Start-Process -FilePath 'application/build/installers/emuStudio-windows-x64.exe' `
-            -ArgumentList '/quiet','/norestart' -Wait -PassThru
+            -ArgumentList '/quiet','/norestart','/l*v',"`"$log`"" -Wait -PassThru
+          Select-String -Path $log -Pattern 'EmuStudioCopyUserFiles' -Context 0,2 | Out-Host
           if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA 'emuStudio'
           $config = Join-Path $env:APPDATA 'emuStudio'
