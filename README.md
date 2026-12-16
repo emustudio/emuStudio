@@ -42,27 +42,19 @@ transcendental results are approximations of the original chip.
 ## Getting started
 
 [Download emuStudio](https://www.emustudio.net/download/) or [build it from source](#building-and-contributing).
-When available for your release, use one of these packages with bundled Java.
+Release packages include Java:
 
-- **Linux.** Install the Flatpak from Flathub or unpack the portable Linux archive from
-  [GitHub Releases](https://github.com/emustudio/emuStudio/releases) and run `emuStudio/bin/emuStudio`.
-- **Windows.** Run the `.exe` installer from GitHub Releases and open emuStudio from the Start menu.
+- **Linux.** Unpack the portable archive from [GitHub Releases](https://github.com/emustudio/emuStudio/releases)
+  and run `emuStudio/bin/emuStudio`.
+- **Windows.** Run the `.exe` installer and open emuStudio from the Start menu.
 - **macOS.** Open the `.dmg` for Apple Silicon or Intel and drag emuStudio into Applications. For an
   unnotarized build, follow [Apple's first-launch instructions](https://support.apple.com/en-us/102445).
 
-On first desktop launch, emuStudio copies bundled examples and media to the `emuStudio` folder
-in your Documents folder. Open those copies in emuStudio or your own editor. Updates preserve files
-you already have in that folder. If you use Flatpak, put your own source and media files there too.
-
-The original examples and media are in `examples/` and `media/` in the Windows installation folder,
-in `Contents/Resources/` inside the macOS app, and under `/app/share/emustudio/` inside the Flatpak.
-On Linux, system installs use `/usr/share/emustudio/` or `/usr/local/share/emustudio/` and the
-portable image has both folders under `emuStudio/lib/app/`.
+On first launch, installed emuStudio copies the bundled examples and media to `Documents/emuStudio`.
+Later updates add new files there and keep the ones you changed or deleted.
 
 Older release archives require Java 11 or newer. Unpack them and run `./emuStudio` on Linux or
-`emuStudio.bat` on Windows.
-
-For the portable Linux archive, run these commands from `emuStudio/bin/`.
+`emuStudio.bat` on Windows. Useful CLI entry points:
 
 ```bash
 ./emuStudio --help
@@ -134,6 +126,14 @@ tasks check headless automation through the native launchers.
 Build the release packages on their target platforms with `:application:archiveLinuxImage`,
 `:application:packageWindowsInstaller` (WiX 3 required), or `:application:packageMacOSInstaller`.
 Find the resulting archive, EXE, or DMG in `application/build/installers/`.
+
+Build and install a development Flatpak from the checkout. Gradle downloads dependencies during this build:
+
+```bash
+flatpak-builder --user --install-deps-from=flathub --force-clean --install \
+  build-flatpak packaging/flatpak/net.emustudio.emuStudio.yml
+flatpak run net.emustudio.emuStudio
+```
 
 ### Related projects
 

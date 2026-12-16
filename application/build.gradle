@@ -250,7 +250,6 @@ def registerNativePackage = { String platform, File icon ->
               '--main-jar', "lib/${jar.archiveFileName.get()}", '--main-class', application.mainClass.get(),
               '--icon', icon,
               '--java-options', '-Demustudio.home=$APPDIR',
-              '--java-options', '-Demustudio.installed=true',
               '--java-options', "-Demustudio.content=${contentRoot}",
               '--java-options', '-Dlogback.configurationFile=$APPDIR/logback.xml'
       application.applicationDefaultJvmArgs.each { args '--java-options', it }

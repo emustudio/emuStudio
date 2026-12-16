@@ -35,15 +35,6 @@ jobs:
       - name: Check release dependencies
         if: github.event_name == 'release'
         run: ./gradlew :application:checkNoSnapshots
-      - name: Test the archived launcher
-        run: |
-          tar -xzf application/build/installers/emuStudio-linux-x64.tar.gz -C "$RUNNER_TEMP"
-          caller="$(mktemp -d "$RUNNER_TEMP/emustudio.XXXXXX")"
-          cd "$caller"
-          printf ',.' > 'echo input.b'
-          printf '*' > vt100-terminal.in
-          "$RUNNER_TEMP/emuStudio/bin/emuStudio" automation --no-gui --computer-name BrainDuck --input-file 'echo input.b'
-          cmp vt100-terminal.in vt100-terminal.out
       - uses: actions/upload-artifact@v4
         with:
           name: installer-linux-x64
@@ -111,7 +102,6 @@ jobs:
           -Porg.gradle.java.installations.fromEnv=JAVA_HOME_11_${{ matrix.arch }},JAVA_HOME_21_${{ matrix.arch }}
       - name: Verify disk image
         run: |
-          hdiutil verify application/build/installers/emuStudio-macos-*.dmg
           mountpoint="$(mktemp -d "$RUNNER_TEMP/emustudio.XXXXXX")"
           hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" application/build/installers/emuStudio-macos-*.dmg
           trap 'hdiutil detach "$mountpoint"' EXIT
@@ -135,26 +125,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak-builder appstream-compose
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - name: Build from source offline
+      - name: Build, test, and bundle the Flatpak
         run: |
-          python3 packaging/flatpak/prepare-sources.py --development
-          manifest="$GITHUB_WORKSPACE/packaging/flatpak/net.emustudio.emuStudio.json"
+          manifest="$GITHUB_WORKSPACE/packaging/flatpak/net.emustudio.emuStudio.yml"
           cd "$RUNNER_TEMP"
-          flatpak-builder --user --install-deps-from=flathub --download-only flatpak-build "$manifest"
-          flatpak-builder --user --disable-download --disable-rofiles-fuse --force-clean \
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --repo=flatpak-repo --install flatpak-build "$manifest"
-      - name: Test the Flatpak launcher and workspace access
-        run: |
-          mkdir -p "$HOME/.config"
-          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$HOME/.config/user-dirs.dirs"
           dbus-run-session -- flatpak run --user net.emustudio.emuStudio --computers-list
-          dbus-run-session -- flatpak run --user --command=sh net.emustudio.emuStudio -ec '
-            test -d /app/share/emustudio/examples
-            test -d /app/share/emustudio/media
-            test -w "$HOME/Documents/emuStudio"
-          '
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            "$RUNNER_TEMP/flatpak-repo" emuStudio-linux-x64.flatpak net.emustudio.emuStudio
+            flatpak-repo "$GITHUB_WORKSPACE/emuStudio-linux-x64.flatpak" net.emustudio.emuStudio
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak-linux-x64

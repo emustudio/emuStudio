@@ -24,20 +24,19 @@ import java.util.stream.Collectors;
 
 public class DialogsGui implements Dialogs {
     private final GUI gui;
-    private final Path defaultDirectory;
     private Component parent;
+    private volatile Path defaultDirectory = Path.of(System.getProperty("user.dir"));
 
     public DialogsGui(GUI gui) {
-        this(gui, Path.of(System.getProperty("user.dir")));
-    }
-
-    public DialogsGui(GUI gui, Path defaultDirectory) {
         this.gui = java.util.Objects.requireNonNull(gui);
-        this.defaultDirectory = java.util.Objects.requireNonNull(defaultDirectory);
     }
 
     public void setParent(Component parent) {
         SwingEdt.run(() -> this.parent = parent);
+    }
+
+    public void setDefaultDirectory(Path defaultDirectory) {
+        this.defaultDirectory = java.util.Objects.requireNonNull(defaultDirectory);
     }
 
     @Override

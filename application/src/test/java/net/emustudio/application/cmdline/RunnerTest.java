@@ -99,7 +99,30 @@ public class RunnerTest {
         CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
 
         assertEquals(2, cmdline.execute("-cn", "BrainDuck", "automation", "-ci", "1", "--no-gui"));
-        assertTrue(errors.toString().contains("Specify only one of --computer-name, --computer-file, or --computer-index"));
+        assertTrue(errors.toString().contains("Specify only one of FILE, --computer-name, --computer-file, or --computer-index"));
+    }
+
+    @Test
+    public void fileArgumentFromADesktopAssociationSelectsTheComputerFile() {
+        String associatedFile = "C:\\My Computers\\Altair.TOML";
+        Runner runner = new Runner() {
+            @Override
+            public Integer call() {
+                return 0;
+            }
+        };
+
+        assertEquals(0, Runner.createCommandLine(runner).execute("--computers-list", associatedFile));
+        assertEquals(Path.of(associatedFile), runner.configFile);
+    }
+
+    @Test
+    public void rejectsAFileArgumentWithAnotherComputerSelector() {
+        StringWriter errors = new StringWriter();
+        CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
+
+        assertEquals(2, cmdline.execute("--computer-name", "BrainDuck", "computer.toml"));
+        assertTrue(errors.toString().contains("Specify only one of FILE, --computer-name"));
     }
 
     @Test
@@ -109,29 +132,6 @@ public class RunnerTest {
 
         assertEquals(2, cmdline.execute("-cn", "BrainDuck", "auto", "--computer-name", "auto", "--no-gui"));
         assertTrue(errors.toString().contains("Option '--computer-name' should be specified only once"));
-    }
-
-    @Test
-    public void windowsInstallerOpensAnAssociatedComputerConfigFile() {
-        String associatedFile = "C:\\My Computers\\Altair.TOML";
-        Runner runner = new Runner();
-        CommandLine cmdline = Runner.createCommandLine(runner);
-
-        cmdline.parseArgs(Runner.launchArguments(new String[]{associatedFile}, true));
-
-        assertEquals(Path.of(associatedFile), runner.configFile);
-    }
-
-    @Test
-    public void fileAssociationLeavesPortableAndHeadlessArgumentsUnchanged() {
-        String[] portableArguments = {"computer.toml"};
-        String[] automationArguments = {"automation", "--no-gui", "--computer-file", "computer.toml"};
-
-        String[] portableLaunch = Runner.launchArguments(portableArguments, false);
-        String[] headlessLaunch = Runner.launchArguments(automationArguments, true);
-
-        assertArrayEquals(portableArguments, portableLaunch);
-        assertArrayEquals(automationArguments, headlessLaunch);
     }
 
     @Test

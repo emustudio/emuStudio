@@ -6,7 +6,6 @@ unset EMUSTUDIO_PLUGINS_DIR
 export _JAVA_AWT_WM_NONREPARENTING=1
 
 exec /app/jre/bin/java \
-  -Demustudio.installed=true \
   -Demustudio.content=/app/share/emustudio \
   -Demustudio.home=/app/share/emustudio \
   -Dlogback.configurationFile=/app/share/emustudio/logback.xml \

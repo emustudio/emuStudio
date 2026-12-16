@@ -31,16 +31,14 @@ since 2007.
 
 # Examples and media
 
-When you first open an installed copy of emuStudio, look for `examples/` and `media/`
-in the `emuStudio` folder under Documents. Edit the copies there. Updates preserve your files.
+Installed emuStudio copies `examples/` and `media/` to `Documents/emuStudio` on first launch.
+Edit the copies there.
 
 - `examples/` groups programming examples by virtual computer. Open the source in
   the editor for that virtual computer, then follow the instructions in the same folder.
 - The [bundled media guide](media/README.md) lists ROMs, disk images, and tapes by
-  virtual computer. For Space Invaders sound, open the display device settings and use
-  **Browse...** beside **Samples directory** to select the folder containing `0.wav` through
-  `9.wav`. If you keep the samples in your Documents workspace, select its
-  `media/space-invaders/sounds/` folder. Click **Save** to apply the setting.
+  virtual computer. For Space Invaders sound, select the folder with `0.wav` through `9.wav`
+  as **Samples directory** in the display device settings.
 - `config/88-dcdd/cpm-formats.toml` lists CP/M disk formats. From the installation
   directory, run `bin/88-dcdd --list-formats` on Linux or
   `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
@@ -52,9 +50,6 @@ This project is released under GNU GPL v3 license.
 # Installation
 
 See the [download page](https://www.emustudio.net/download/) for Linux, Windows, and macOS packages.
-If you downloaded a ZIP or TAR without bundled Java, install Java 11 or newer and run the launcher
-from the unpacked directory.
-
-- Linux uses `./emuStudio`.
-- Windows uses `emuStudio.bat`.
+Archives without bundled Java need Java 11 or newer. Run `./emuStudio` on Linux or `emuStudio.bat`
+on Windows from the unpacked directory.
 
