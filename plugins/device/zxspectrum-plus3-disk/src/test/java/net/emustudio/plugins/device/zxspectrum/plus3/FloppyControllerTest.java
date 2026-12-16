@@ -21,8 +21,8 @@ public class FloppyControllerTest {
 
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
-    private final FloppyController controller = new FloppyController(() -> pagingLocked);
     private boolean pagingLocked;
+    private final FloppyController controller = new FloppyController(() -> pagingLocked);
 
     private static byte[] imageBytes(boolean extended) {
         byte[] bytes = new byte[extended ? 0x400 : 0x300];

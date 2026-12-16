@@ -47,12 +47,12 @@ import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
  * 4)  Commands requiring parameters and returning results do not exist currently.
  */
 class PseudoContext implements DeviceContext<Integer, Integer>, Command.Control {
-    private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpu.setCPUFrequency(frequency));
     private ByteMemoryContext memory;
     private Context8080 cpu;
     private PaperTapeContext paperTape;
     private Commands lastReadCommand = unknownCmd;
     private Commands lastWriteCommand = unknownCmd;
+    private final Map<Integer, Command> commands = Commands.forDevice(frequency -> cpu.setCPUFrequency(frequency));
 
     @Override
     public Class<Integer> getReadType() {

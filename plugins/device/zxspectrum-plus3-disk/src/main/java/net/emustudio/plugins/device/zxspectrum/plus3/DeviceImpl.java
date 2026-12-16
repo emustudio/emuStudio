@@ -22,8 +22,8 @@ import java.util.function.IntConsumer;
 public final class DeviceImpl extends AbstractPlugin implements Device {
     static final String IMAGE_FILE_NAME = "imageFileName";
     private static final List<FileType> IMAGE_TYPES = List.of(new FileType("Spectrum +3 disk images", "dsk", "edsk"));
-    private final FloppyController controller = new FloppyController(() -> bus.isPagingLocked());
     private ZxSpectrumBus bus;
+    private final FloppyController controller = new FloppyController(() -> bus.isPagingLocked());
     private DriveDialog driveDialog;
     private SettingsDialog settingsDialog;
 

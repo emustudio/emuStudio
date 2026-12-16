@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import static net.emustudio.plugins.compiler.as8080.As8080Parser.PREP_DISP;
+
 public class CreatePseudoVisitor extends As8080ParserBaseVisitor<Node> {
     private final String sourceFileName;
 
