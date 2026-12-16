@@ -323,6 +323,28 @@ public class StudioFrameTest extends AbstractSwingTest {
         session.close();
     }
 
+    @Test
+    public void closeMachineAttemptsEveryCloseAndReportsFirstFailure() {
+        CompilerSession compilation = mock(CompilerSession.class);
+        net.emustudio.application.emulation.EmulationController emulation =
+                mock(net.emustudio.application.emulation.EmulationController.class);
+        VirtualComputer computer = mock(VirtualComputer.class);
+        IllegalStateException compilationFailure = new IllegalStateException("compiler");
+        IllegalStateException emulationFailure = new IllegalStateException("debugger");
+        doThrow(compilationFailure).when(compilation).close();
+        doThrow(emulationFailure).when(emulation).close();
+
+        try {
+            StudioFrame.closeMachine(compilation, emulation, computer);
+            throw new AssertionError("Expected close failure");
+        } catch (IllegalStateException failure) {
+            assertEquals(compilationFailure, failure);
+            assertEquals(List.of(emulationFailure), List.of(failure.getSuppressed()));
+        }
+        verify(emulation).close();
+        verify(computer).close();
+    }
+
     private StudioFrame createFrame(Path fileName) {
         return createFrame(fileName, null, null);
     }
