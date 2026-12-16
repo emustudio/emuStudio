@@ -208,7 +208,7 @@ public class EmulationControllerSchedulingTest {
     }
 
     @Test(timeout = 5000)
-    public void bothHostThreadsExitOnCloseWithoutFrequencyPolling() throws Exception {
+    public void machineThreadExitsOnCloseWithoutFrequencyPolling() throws Exception {
         RunGate gate = new RunGate(STATE_RUNNING);
         Set<Thread> threads = ConcurrentHashMap.newKeySet();
         when(cpu.execute()).thenAnswer(call -> {
@@ -220,17 +220,14 @@ public class EmulationControllerSchedulingTest {
         try {
             await(controller.start());
             gate.awaitEntered();
-            CompletableFuture<Void> completed = controller.runCompletion().thenAccept(state -> {
-                assertEquals("machine-commands", Thread.currentThread().getName());
-                threads.add(Thread.currentThread());
-            });
+            CompletableFuture<Void> completed = controller.runCompletion().thenAccept(state -> threads.add(Thread.currentThread()));
             gate.release.countDown();
             await(completed);
             verify(net.emustudio.application.TestCpu.context(cpu), never()).getCpuFrequencyKhz();
 
-            assertEquals(2, threads.size());
-            assertEquals(Set.of("machine-commands", "machine-cpu"),
+            assertEquals(Set.of("machine-cpu"),
                     threads.stream().map(Thread::getName).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(1, threads.size());
         } finally {
             gate.release.countDown();
             await(controller.closeAsync());

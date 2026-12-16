@@ -3,7 +3,6 @@
 package net.emustudio.application.gui.actions;
 
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
 
 import javax.swing.*;
 import java.awt.AWTEvent;
@@ -22,23 +21,26 @@ public class ExitAction extends AbstractAction {
 
     private final Supplier<Boolean> confirmSave;
     private final EmulationController emulationController;
-    private final VirtualComputer computer;
+    private final Runnable closeMachine;
     private final Runnable dispose;
     private final Runnable exit;
     private final Window window;
 
-    public ExitAction(Window window, Supplier<Boolean> confirmSave, EmulationController emulationController, VirtualComputer computer,
-                      Runnable dispose) {
-        this(window, confirmSave, emulationController, computer, dispose, () -> System.exit(0));
+    /**
+     * @param closeMachine closes the compiler session, the machine and the virtual computer after the views are disposed
+     */
+    public ExitAction(Window window, Supplier<Boolean> confirmSave, EmulationController emulationController,
+                      Runnable closeMachine, Runnable dispose) {
+        this(window, confirmSave, emulationController, closeMachine, dispose, () -> System.exit(0));
     }
 
-    ExitAction(Window window, Supplier<Boolean> confirmSave, EmulationController emulationController, VirtualComputer computer,
-               Runnable dispose, Runnable exit) {
+    ExitAction(Window window, Supplier<Boolean> confirmSave, EmulationController emulationController,
+               Runnable closeMachine, Runnable dispose, Runnable exit) {
         super("Exit");
 
         this.confirmSave = Objects.requireNonNull(confirmSave);
         this.emulationController = emulationController;
-        this.computer = Objects.requireNonNull(computer);
+        this.closeMachine = Objects.requireNonNull(closeMachine);
         this.dispose = Objects.requireNonNull(dispose);
         this.exit = Objects.requireNonNull(exit);
         this.window = Objects.requireNonNull(window);
@@ -59,7 +61,7 @@ public class ExitAction extends AbstractAction {
                     ? CompletableFuture.completedFuture(null) : emulationController.closeAsync();
             // Detach views and queued UI callbacks before plugin-owned memory is destroyed.
             stopped.thenRunAsync(dispose, SwingUtilities::invokeLater)
-                    .thenRunAsync(computer::close).whenComplete((ignored, failure) -> SwingUtilities.invokeLater(() -> {
+                    .thenRunAsync(closeMachine).whenComplete((ignored, failure) -> SwingUtilities.invokeLater(() -> {
                 input.remove();
                 if (failure != null) {
                     setEnabled(true);

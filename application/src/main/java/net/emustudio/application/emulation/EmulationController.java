@@ -2,8 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.compilation.ProgramLoadTarget;
+import net.emustudio.application.compilation.PublishedProgram;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
+import net.emustudio.application.virtualcomputer.ContextPoolImpl;
+import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.MachineControl;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -11,133 +18,116 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 
 import java.io.Closeable;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 /**
- * Two host-owned threads: commands publish lifecycle state; the worker executes machine operations.
+ * Runs CPU execution, machine edits and lifecycle commands in order on one host thread, "machine-cpu".
+ * Callers check commands under this object's lock; pause, stop, reset, load and close interrupt the CPU directly.
  */
 public final class EmulationController implements Closeable, MachineControl {
-    private final ScheduledThreadPoolExecutor commands = new ScheduledThreadPoolExecutor(1, task -> new Thread(task, "machine-commands"));
-    private volatile Thread workerThread;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
-        workerThread = Thread.currentThread();
-        task.run();
-    }, "machine-cpu"));
+    private final ScheduledThreadPoolExecutor machine = new ScheduledThreadPoolExecutor(1, task -> new Thread(task, "machine-cpu"));
     private final CPU cpu;
     private final CPUContext cpuContext;
     private final Memory memory;
     private final List<Device> devices;
-    private volatile DebuggerSession debugger;
     private final Compiler compiler;
+    private final MemoryContext<?> inspectionMemory;
+    private final ApplicationApiImpl api;
     private final List<Consumer<CPU.RunState>> executionListeners = new CopyOnWriteArrayList<>();
+    private volatile DebuggerSession debugger;
     private volatile CPU.RunState state = CPU.RunState.STATE_STOPPED_BREAK;
-    private volatile boolean timedRunning, closing, stepping;
     private volatile CompletableFuture<CPU.RunState> runCompletion = CompletableFuture.completedFuture(state);
-    private final CompletableFuture<Void> closed = new CompletableFuture<>();
-    private volatile Task active;
-    private volatile Pending pending;
-    // Remaining fields belong exclusively to the command thread.
-    private final Deque<Runnable> queuedLoads = new ArrayDeque<>();
+    // The remaining fields change only under this object's lock.
+    private volatile boolean closing, timedRunning;
+    private volatile boolean running;           // continuous execution is queued or executing
+    private volatile boolean stepping;          // one instruction is queued or executing
+    private volatile int queuedCommands;        // stops, resets, loads and edits that have not finished
+    private Thread cpuThread;                   // the thread inside cpu.execute() or cpu.step()
+    private CPU.RunState stopTarget;            // where an interrupted CPU stops
     private ScheduledFuture<?> tick;
-    private long timerGeneration;
-
-    private enum Operation {
-        CONTINUOUS, SINGLE_STEP, MUTATION, LOAD_RESET;
-
-        boolean isMutation() {
-            return this == MUTATION || this == LOAD_RESET;
-        }
-    }
-
-    private static final class CpuExecutionFailure extends CompletionException {
-        private final CPU.RunState state;
-
-        CpuExecutionFailure(Throwable cause, CPU.RunState state) {
-            super(cause);
-            this.state = state;
-        }
-    }
-
-    private static final class Task {
-        final Operation operation;
-        final CompletableFuture<CPU.RunState> result;
-        private Thread runner;
-        private boolean interrupted;
-
-        Task(Operation operation, CompletableFuture<CPU.RunState> result) {
-            this.operation = operation;
-            this.result = result;
-        }
-
-        synchronized void requestStop() {
-            if (operation.isMutation()) return;
-            interrupted = true;
-            if (runner != null) runner.interrupt();
-        }
-
-        synchronized void enter() {
-            runner = Thread.currentThread();
-            if (interrupted) runner.interrupt();
-        }
-
-        synchronized void exit() {
-            runner = null;
-        }
-    }
-
-    public enum LoadOutcome { LOADED, SOURCE_STEPPING_UNAVAILABLE }
-
-    private static final class Pending {
-        final CPU.RunState targetState;
-        final Operation operation;
-        final Runnable reset;
-        final boolean executing;
-        final CompletableFuture<CPU.RunState> result;
-
-        Pending(CPU.RunState targetState, Operation operation, Runnable reset, CompletableFuture<CPU.RunState> result,
-                boolean executing) {
-            this.targetState = targetState;
-            this.operation = operation;
-            this.reset = reset;
-            this.result = result;
-            this.executing = executing;
-        }
-    }
+    private long timerGeneration, timerDelay;
 
     public EmulationController(CPU cpu, CPUContext cpuContext, Memory memory, List<Device> devices) {
         this(cpu, cpuContext, memory, devices, null);
     }
 
     public EmulationController(CPU cpu, CPUContext cpuContext, Memory memory, List<Device> devices, Compiler compiler) {
+        this(cpu, cpuContext, memory, devices, compiler, null, null);
+    }
+
+    private EmulationController(CPU cpu, CPUContext cpuContext, Memory memory, List<Device> devices, Compiler compiler,
+                                MemoryContext<?> inspectionMemory, ApplicationApiImpl api) {
         this.cpu = cpu;
         this.cpuContext = cpu == null ? null : Objects.requireNonNull(cpuContext);
         this.memory = memory;
         this.devices = List.copyOf(devices);
         this.compiler = compiler;
-
-        commands.setRemoveOnCancelPolicy(true);
-        commands.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-        commands.setContinueExistingPeriodicTasksAfterShutdownPolicy(false);
+        this.inspectionMemory = inspectionMemory;
+        this.api = api;
+        machine.setRemoveOnCancelPolicy(true);
     }
 
-    /** Attaches the virtual computer's debugger once while execution is paused. */
-    public void attachDebugger(DebuggerSession session) {
+    /**
+     * Creates the machine of an initialized virtual computer, with a debugger when it has a CPU,
+     * and directs plugin machine commands to it until it closes.
+     */
+    public static EmulationController create(VirtualComputer computer, ContextPoolImpl contexts, ApplicationApiImpl api)
+            throws ContextNotFoundException {
+        CPU cpu = computer.getCPU().orElse(null);
+        Memory memory = computer.getMemory().orElse(null);
+        String cpuTitle = cpu == null ? null : computer.getPluginDescriptor(cpu).map(PluginDescriptor::title).orElse("CPU");
+        CPUContext cpuContext = null;
+        MemoryContext<?> inspectionMemory = null;
+        if (cpu != null) {
+            long cpuId = computer.pluginId(cpu);
+            cpuContext = contexts.findOwned(cpuId, CPUContext.class).orElseThrow(() ->
+                    new ContextNotFoundException("Configured CPU " + cpuTitle + " has no CPUContext"));
+            inspectionMemory = cpuMemory(contexts, cpuId);
+        }
+        if (inspectionMemory == null && memory != null) {
+            inspectionMemory = contexts.findOwned(computer.pluginId(memory), MemoryContext.class).orElse(null);
+        }
+        EmulationController controller = new EmulationController(cpu, cpuContext, memory, computer.getDevices(),
+                computer.getCompiler().orElse(null), inspectionMemory, api);
+        if (cpu != null) {
+            try {
+                controller.attachDebugger(new DebuggerSession(cpu, cpuTitle, cpuContext, inspectionMemory,
+                        computer.getComputerConfig().getConfig(), api.getAnnotations()));
+            } catch (RuntimeException | Error failure) {
+                controller.close();
+                throw failure;
+            }
+        }
+        api.setMachineControl(controller);
+        return controller;
+    }
+
+    private static MemoryContext<?> cpuMemory(ContextPoolImpl contexts, long cpuId) {
+        try {
+            // Follows the CPU's configured memory connection, including any intervening bus.
+            return contexts.get(cpuId, MemoryContext.class);
+        } catch (ContextNotFoundException noConnection) {
+            return null;
+        }
+    }
+
+    /**
+     * Attaches the virtual computer's debugger once while execution is paused.
+     */
+    public synchronized void attachDebugger(DebuggerSession session) {
         Objects.requireNonNull(session);
-        this.<Void>command(result -> {
-            requirePaused();
-            if (debugger != null) throw new IllegalStateException("Debugger already attached");
-            if (session.cpu != cpu || session.cpuContext != cpuContext)
-                throw new IllegalArgumentException("Debugger belongs to another machine");
-            debugger = session;
-            result.complete(null);
-        }).join();
+        requirePaused();
+        if (debugger != null) throw new IllegalStateException("Debugger already attached");
+        if (session.cpu != cpu || session.cpuContext != cpuContext)
+            throw new IllegalArgumentException("Debugger belongs to another machine");
+        debugger = session;
     }
 
     public CPU.RunState getRunState() {
@@ -152,20 +142,28 @@ public final class EmulationController implements Closeable, MachineControl {
         executionListeners.remove(listener);
     }
 
-    public boolean isWorkerThread() {
-        return Thread.currentThread() == workerThread;
-    }
-
     public int getInstructionLocation() {
         return cpuContext == null ? -1 : cpuContext.getInstructionLocation();
+    }
+
+    public CPUContext cpuContext() {
+        return cpuContext;
+    }
+
+    public Optional<DebuggerSession> getDebugger() {
+        return Optional.ofNullable(debugger);
+    }
+
+    /** The memory the CPU sees, or the configured memory when the CPU has no memory connection. */
+    public Optional<MemoryContext<?>> getInspectionMemory() {
+        return Optional.ofNullable(inspectionMemory);
     }
 
     /**
      * Whether a step, machine edit, lifecycle command, or cooperative close is pending or executing.
      */
     public boolean isBusy() {
-        Task task = active;
-        return closing || pending != null || (task != null && task.operation != Operation.CONTINUOUS);
+        return closing || queuedCommands > 0 || stepping;
     }
 
     /**
@@ -176,126 +174,62 @@ public final class EmulationController implements Closeable, MachineControl {
     }
 
     /**
-     * An individual instruction is executing; views can retain their paused controls.
+     * An individual instruction is queued or executing; views can retain their paused controls.
      */
     public boolean isStepping() {
         return stepping;
-    }
-
-    public CPUContext cpuContext() {
-        return cpuContext;
     }
 
     public CompletableFuture<CPU.RunState> runCompletion() {
         return runCompletion.copy();
     }
 
-    private <T> CompletableFuture<T> command(Consumer<CompletableFuture<T>> operation) {
-        CompletableFuture<T> result = new CompletableFuture<>();
+    public synchronized CompletableFuture<CPU.RunState> start() {
         try {
-            commands.execute(() -> {
-                try {
-                    if (closing) throw new IllegalStateException("Machine is closing");
-                    operation.accept(result);
-                } catch (Throwable failure) {
-                    result.completeExceptionally(failure);
-                }
-            });
-        } catch (RejectedExecutionException failure) {
-            result.completeExceptionally(failure);
+            requireCpuAtBreak();
+            cancelTimer();
+            running = true;
+            CompletableFuture<CPU.RunState> started = new CompletableFuture<>();
+            CompletableFuture<CPU.RunState> completion = new CompletableFuture<>();
+            runCompletion = completion;
+            machine.execute(() -> runCpu(false, started, completion));
+            return started;
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
         }
-        return result.copy();
     }
 
-    private void requirePaused() {
-        if (isBusy()) throw new IllegalStateException("Machine command is pending");
-        if (active != null || state == CPU.RunState.STATE_RUNNING) throw new IllegalStateException("Pause CPU first");
-    }
-
-    public CompletableFuture<CPU.RunState> start() {
-        return command(result -> {
-            requireCpu();
-            requirePaused();
-            if (state != CPU.RunState.STATE_STOPPED_BREAK) throw new IllegalStateException("Reset CPU first");
+    public synchronized CompletableFuture<CPU.RunState> step() {
+        try {
+            requireCpuAtBreak();
             cancelTimer();
-            runCompletion = new CompletableFuture<>();
-            launch(Operation.CONTINUOUS, runCompletion, cpu::execute);
-            result.complete(CPU.RunState.STATE_RUNNING);
-        });
+            stepping = true;
+            CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
+            machine.execute(() -> runCpu(true, null, result));
+            return result;
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
+        }
     }
 
-    public CompletableFuture<CPU.RunState> step() {
-        return command(result -> {
-            requirePaused();
-            cancelTimer();
-            launchStep(result, -1, 0);
-        });
-    }
-
-    public CompletableFuture<CPU.RunState> step(long delay, TimeUnit unit) {
+    public synchronized CompletableFuture<CPU.RunState> step(long delay, TimeUnit unit) {
         long nanos = Math.max(1, unit.toNanos(delay));
-        return command(result -> {
-            requireTimedStepAvailable();
+        try {
+            requireOpen();
+            requireCpu();
+            if (isBusy() && !timedRunning) throw new IllegalStateException("Machine command is pending");
+            if (running) throw new IllegalStateException("Pause CPU first");
+            if (state != CPU.RunState.STATE_STOPPED_BREAK && !timedRunning)
+                throw new IllegalStateException("Reset CPU first");
             cancelTimer();
             timedRunning = true;
-            long generation = timerGeneration;
-            if (active == null) scheduleStep(generation, nanos, 0);
-            else active.result.whenComplete((ignored, failure) -> {
-                if (isTimerCurrent(generation)) scheduleStep(generation, nanos, nanos);
-            });
-            publish(state);
-            result.complete(state);
-        });
-    }
-
-    private void requireTimedStepAvailable() {
-        requireCpu();
-        if (pending != null || (isBusy() && !timedRunning)) throw new IllegalStateException("Machine command is pending");
-        if (active != null && active.operation == Operation.CONTINUOUS)
-            throw new IllegalStateException("Pause CPU first");
-        if (state != CPU.RunState.STATE_STOPPED_BREAK && !timedRunning)
-            throw new IllegalStateException("Reset CPU first");
-    }
-
-    private boolean isTimerCurrent(long generation) {
-        return generation == timerGeneration && timedRunning && !closing;
-    }
-
-    private void scheduleStep(long generation, long delay, long initialDelay) {
-        tick = commands.schedule(() -> {
-            if (!isTimerCurrent(generation)) return;
-            if (state != CPU.RunState.STATE_STOPPED_BREAK || active != null) {
-                cancelTimer();
-                return;
-            }
-            launchStep(new CompletableFuture<>(), generation, delay);
-        }, initialDelay, TimeUnit.NANOSECONDS);
-    }
-
-    private void launchStep(CompletableFuture<CPU.RunState> result, long generation, long delay) {
-        requireCpu();
-        if (state != CPU.RunState.STATE_STOPPED_BREAK) throw new IllegalStateException("Reset CPU first");
-        launch(Operation.SINGLE_STEP, result, cpu::step);
-        if (generation >= 0) result.whenComplete((value, failure) -> {
-            if (isTimerCurrent(generation)) {
-                if (failure == null && value == CPU.RunState.STATE_STOPPED_BREAK)
-                    scheduleStep(generation, delay, delay);
-                else cancelTimer();
-            }
-        });
-    }
-
-    private void cancelTimer() {
-        boolean changed = timedRunning;
-        timerGeneration++;
-        timedRunning = false;
-        if (tick != null) tick.cancel(false);
-        tick = null;
-        if (changed) publish(state);
-    }
-
-    private void requireCpu() {
-        if (cpu == null) throw new IllegalStateException("No CPU configured");
+            timerDelay = nanos;
+            // An executing instruction schedules the next tick when it finishes.
+            if (!stepping) scheduleTick(0);
+            return CompletableFuture.completedFuture(state);
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
+        }
     }
 
     public CompletableFuture<CPU.RunState> pause() {
@@ -306,26 +240,19 @@ public final class EmulationController implements Closeable, MachineControl {
         return stop(CPU.RunState.STATE_STOPPED_NORMAL, null);
     }
 
-    /** Stops the active run without changing an already published stop state. */
-    CompletableFuture<CPU.RunState> stopAutomationRun() {
-        return command(result -> {
-            if (active == null || active.operation != Operation.CONTINUOUS) {
-                result.complete(state);
-            } else {
-                requestStop(CPU.RunState.STATE_STOPPED_NORMAL, null, result);
-            }
-        });
+    /**
+     * Stops the active run without changing an already published stop state.
+     */
+    synchronized CompletableFuture<CPU.RunState> stopAutomationRun() {
+        if (!running && !closing) return CompletableFuture.completedFuture(state);
+        return stop(CPU.RunState.STATE_STOPPED_NORMAL, null);
     }
 
     public CompletableFuture<CPU.RunState> reset() {
-        return resetMachineAt(null);
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetMachine(null));
     }
 
     public CompletableFuture<CPU.RunState> reset(int location) {
-        return resetMachineAt(location);
-    }
-
-    private CompletableFuture<CPU.RunState> resetMachineAt(Integer location) {
         return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetMachine(location));
     }
 
@@ -335,236 +262,273 @@ public final class EmulationController implements Closeable, MachineControl {
     }
 
     public CompletableFuture<CPU.RunState> prepareCpu(Integer location) {
-        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpuOnWorker(location));
+        return stop(CPU.RunState.STATE_STOPPED_BREAK, () -> resetCpuAt(location));
     }
 
     @Override
     public CompletableFuture<Void> resetDevices() {
-        return runWhilePaused(this::resetDevicesOnWorker);
+        return runWhilePaused(() -> devices.forEach(Device::reset));
     }
 
-    private CompletableFuture<CPU.RunState> stop(CPU.RunState targetState, Runnable reset) {
-        return command(result -> requestStop(targetState, reset, result));
-    }
-
-    private void requestStop(CPU.RunState targetState, Runnable reset, CompletableFuture<CPU.RunState> result) {
-        if (pending != null || (active != null && active.operation.isMutation()))
-            throw new IllegalStateException("Machine command is pending");
-        stopAndRun(targetState, Operation.MUTATION, reset, result);
-    }
-
-    private void stopAndRun(CPU.RunState targetState, Operation operation, Runnable reset,
-                            CompletableFuture<CPU.RunState> result) {
-        cancelTimer();
-        pending = new Pending(targetState, operation, reset, result, active != null);
-        publish(state);
-        if (active != null) active.requestStop();
-        else finishPending();
-    }
-
-    private void finishPending() {
-        Pending operation = pending;
-        if (operation == null) {
-            finishClose();
-            return;
+    public synchronized CompletableFuture<Void> runWhilePaused(Runnable operation) {
+        Objects.requireNonNull(operation);
+        try {
+            requirePaused();
+            return queueCommand(true, () -> {
+                operation.run();
+                return state;
+            }).thenApply(ignored -> null);
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
         }
-        if (operation.reset != null) {
-            launch(operation.operation, operation.result, () -> {
-                operation.reset.run();
-                return operation.targetState;
+    }
+
+    public synchronized CompletableFuture<Void> loadProgram(CompiledProgram<?> program, Runnable load, Integer startOverride) {
+        Objects.requireNonNull(program);
+        Objects.requireNonNull(load);
+        try {
+            requireOpen();
+            interruptCpu(CPU.RunState.STATE_STOPPED_BREAK);
+            int start = startOverride == null ? program.getEntryPoint().orElse(0) : startOverride;
+            return queueCommand(true, () -> {
+                load.run();
+                resetCpuAt(start);
+                if (debugger != null) debugger.installCompiledProgram(compiler, program);
+                return CPU.RunState.STATE_STOPPED_BREAK;
+            }).thenApply(ignored -> null);
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
+        }
+    }
+
+    /**
+     * Loads the publication into its execution target and resets the CPU to the program start.
+     */
+    public CompletableFuture<Void> loadProgram(PublishedProgram publication, Integer startOverride) {
+        return publication.getExecutionTarget()
+                .map(target -> loadProgram(target, startOverride))
+                .orElseGet(() -> CompletableFuture.failedFuture(
+                        new IllegalStateException("Memory does not support this compiled program")));
+    }
+
+    /**
+     * Loads one compiler output. A memory load also resets the CPU; other targets load beside the machine.
+     */
+    public CompletableFuture<Void> loadProgram(ProgramLoadTarget<?> target, Integer startOverride) {
+        if (!target.enabled) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Load target is unavailable"));
+        }
+        if (!target.loadsMemory) {
+            return CompletableFuture.runAsync(target::load);
+        }
+        CompiledProgram<?> program = target.program;
+        return loadProgram(program, target::load, startOverride).thenRun(() -> {
+            if (api != null) api.setProgramLocation(program.getEntryPoint().orElse(0));
+        });
+    }
+
+    /**
+     * Interrupts the CPU and completes after all queued machine work finishes.
+     */
+    public synchronized CompletableFuture<Void> closeAsync() {
+        if (!closing) {
+            closing = true;
+            cancelTimer();
+            if (cpuThread != null) cpuThread.interrupt();
+        }
+        CompletableFuture<Void> closed = new CompletableFuture<>();
+        try {
+            machine.execute(() -> {
+                machine.shutdown();
+                closed.complete(null);
             });
-        } else {
-            CPU.RunState nextState = state;
-            if (!operation.executing && state == CPU.RunState.STATE_STOPPED_BREAK)
-                nextState = operation.targetState;
-            pending = null;
-            publish(nextState);
-            operation.result.complete(state);
-            drainLoads();
-            finishClose();
+        } catch (RejectedExecutionException alreadyClosed) {
+            closed.complete(null);
         }
+        return closed;
+    }
+
+    /**
+     * Stops the machine, then detaches it from plugins and closes the debugger.
+     * UI callers first call closeAsync() so they can dispose views before this blocks.
+     */
+    @Override
+    public void close() {
+        closeAsync().join();
+        if (api != null) api.setMachineControl(MachineControl.UNAVAILABLE);
+        DebuggerSession session = debugger;
+        if (session != null) session.close();
+    }
+
+    private void requireOpen() {
+        if (closing) throw new IllegalStateException("Machine is closing");
+    }
+
+    private void requireCpu() {
+        if (cpu == null) throw new IllegalStateException("No CPU configured");
+    }
+
+    private void requirePaused() {
+        requireOpen();
+        if (isBusy()) throw new IllegalStateException("Machine command is pending");
+        if (running || state == CPU.RunState.STATE_RUNNING) throw new IllegalStateException("Pause CPU first");
+    }
+
+    private void requireCpuAtBreak() {
+        requirePaused();
+        requireCpu();
+        if (state != CPU.RunState.STATE_STOPPED_BREAK) throw new IllegalStateException("Reset CPU first");
+    }
+
+    /**
+     * Interrupts the CPU and, after it exits, runs the optional reset.
+     */
+    private synchronized CompletableFuture<CPU.RunState> stop(CPU.RunState target, Runnable reset) {
+        try {
+            requireOpen();
+            if (queuedCommands > 0) throw new IllegalStateException("Machine command is pending");
+            boolean executing = interruptCpu(target);
+            if (reset != null) return queueCommand(true, () -> {
+                reset.run();
+                return target;
+            });
+            // An executing CPU publishes its own stop state; an idle one changes only from a break.
+            return queueCommand(false, () ->
+                    !executing && state == CPU.RunState.STATE_STOPPED_BREAK ? target : state);
+        } catch (IllegalStateException rejected) {
+            return CompletableFuture.failedFuture(rejected);
+        }
+    }
+
+    /**
+     * Cancels timed stepping and interrupts queued or executing CPU work; returns whether there was any.
+     */
+    private boolean interruptCpu(CPU.RunState target) {
+        cancelTimer();
+        if (stopTarget == null) stopTarget = target;
+        if (cpuThread != null) cpuThread.interrupt();
+        return running || stepping;
+    }
+
+    /**
+     * Queues a stop, reset, load or edit after earlier machine work; the command returns the next state.
+     * The debugger sees a machine edit as one edit, and listeners are always notified after it.
+     */
+    private CompletableFuture<CPU.RunState> queueCommand(boolean edit, Callable<CPU.RunState> command) {
+        queuedCommands++;
+        CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
+        machine.execute(() -> {
+            CPU.RunState next = state;
+            Throwable failure = null;
+            DebuggerSession session = debugger;
+            try {
+                next = edit && session != null ? session.editMachine(command) : command.call();
+            } catch (Throwable problem) {
+                failure = problem;
+            }
+            CPU.RunState previous;
+            synchronized (this) {
+                queuedCommands--;
+                stopTarget = null;
+                previous = state;
+                state = next;
+            }
+            if (edit || previous != next) publish(previous, next);
+            if (failure == null) result.complete(next);
+            else result.completeExceptionally(failure);
+        });
+        return result;
     }
 
     private void resetMachine(Integer location) {
         if (compiler != null) compiler.reset();
         if (memory != null) memory.reset();
-        resetDevicesOnWorker();
-        resetCpuOnWorker(location);
-    }
-
-    private void resetDevicesOnWorker() {
         devices.forEach(Device::reset);
+        resetCpuAt(location);
     }
 
-    public CompletableFuture<Void> runWhilePaused(Runnable operation) {
-        Objects.requireNonNull(operation);
-        return this.<CPU.RunState>command(result -> {
-            requirePaused();
-            CPU.RunState previous = state;
-            launch(Operation.MUTATION, result, () -> {
-                operation.run();
-                return previous;
-            });
-        }).thenApply(ignored -> null);
-    }
-
-    public CompletableFuture<LoadOutcome> loadProgram(CompiledProgram<?> program, Runnable load, Integer startOverride) {
-        Objects.requireNonNull(program);
-        Objects.requireNonNull(load);
-        return command(result -> {
-            queuedLoads.add(() -> loadAndReset(program, load, startOverride, result));
-            drainLoads();
-        });
-    }
-
-    private void drainLoads() {
-        if (pending == null && (active == null || !active.operation.isMutation()) && !queuedLoads.isEmpty()) {
-            queuedLoads.removeFirst().run();
-        }
-    }
-
-    private void loadAndReset(CompiledProgram<?> program, Runnable load, Integer startOverride,
-                              CompletableFuture<LoadOutcome> result) {
-        int start = startOverride == null ? program.getEntryPoint().orElse(0) : startOverride;
-        CompletableFuture<CPU.RunState> reset = new CompletableFuture<>();
-        LoadOutcome[] outcome = {LoadOutcome.LOADED};
-        reset.whenComplete((state, failure) -> {
-            if (failure == null) result.complete(outcome[0]);
-            else result.completeExceptionally(failure);
-        });
-        stopAndRun(CPU.RunState.STATE_STOPPED_BREAK, Operation.LOAD_RESET, () -> {
-            load.run();
-            if (debugger == null) {
-                resetCpuOnWorker(start);
-            } else {
-                debugger.runMutation(() -> resetCpuOnWorker(start));
-                if (!debugger.installCompiledProgram(compiler, program)) {
-                    outcome[0] = LoadOutcome.SOURCE_STEPPING_UNAVAILABLE;
-                }
-            }
-        }, reset);
-    }
-
-    private void resetCpuOnWorker(Integer location) {
+    private void resetCpuAt(Integer location) {
         if (cpu == null) return;
         if (location == null) cpu.reset();
         else cpu.reset(location);
-        if (debugger != null) debugger.cpuReset();
-    }
-
-    private void launch(Operation kind, CompletableFuture<CPU.RunState> result, Callable<CPU.RunState> operation) {
-        CPU.RunState previousState = state;
-        Task task = new Task(kind, result);
-        active = task;
-        stepping = kind == Operation.SINGLE_STEP;
-        publish(kind.isMutation() ? state : CPU.RunState.STATE_RUNNING);
-        worker.execute(() -> executeTask(task, operation, previousState));
-    }
-
-    private void executeTask(Task task, Callable<CPU.RunState> operation, CPU.RunState previousState) {
-        task.enter();
-        CPU.RunState returned;
-        Throwable failure = null;
-        try {
-            returned = invokeOperation(task, operation);
-        } catch (Throwable problem) {
-            failure = problem instanceof CompletionException && problem.getCause() != null ? problem.getCause() : problem;
-            if (task.operation.isMutation()) returned = previousState;
-            else if (problem instanceof CpuExecutionFailure) returned = ((CpuExecutionFailure) problem).state;
-            else returned = AbstractCPU.classifyExecutionFailure(failure);
-        } finally {
-            task.exit();
-            Thread.interrupted();
-        }
-        CPU.RunState value = returned;
-        Throwable error = failure;
-        commands.execute(() -> finished(task, value, error));
-    }
-
-    private CPU.RunState invokeOperation(Task task, Callable<CPU.RunState> operation) {
-        CPU.RunState[] returned = {CPU.RunState.STATE_STOPPED_BAD_INSTR};
-        Runnable action = () -> {
-            try {
-                returned[0] = Objects.requireNonNull(operation.call());
-            } catch (Exception | Error problem) {
-                if (!task.operation.isMutation() && cpu instanceof AbstractCPU) {
-                    // The CPU publishes its stop reason before rethrowing the original failure.
-                    CPU.RunState reason = cpuContext.getRunState();
-                    if (reason == CPU.RunState.STATE_STOPPED_ADDR_FALLOUT || reason == CPU.RunState.STATE_STOPPED_BAD_INSTR) {
-                        throw new CpuExecutionFailure(problem, reason);
-                    }
-                }
-                if (problem instanceof Error) throw (Error) problem;
-                throw new CompletionException(problem);
-            }
-        };
-        if (debugger == null || task.operation == Operation.LOAD_RESET) action.run();
-        else if (task.operation.isMutation()) debugger.runMutation(action);
-        else if (task.operation == Operation.SINGLE_STEP) debugger.runStep(action);
-        else debugger.runExecution(action);
-        return returned[0];
-    }
-
-    private void finished(Task task, CPU.RunState returned, Throwable failure) {
-        if (active != task) return;
-        if (returned == CPU.RunState.STATE_RUNNING)
-            returned = closing ? CPU.RunState.STATE_STOPPED_NORMAL
-                    : pending != null ? pending.targetState : CPU.RunState.STATE_STOPPED_BREAK;
-        active = null;
-        stepping = false;
-        if (pending != null && task.result == pending.result) {
-            pending = null;
-        }
-        publish(returned, true);
-        if (failure == null) task.result.complete(state);
-        else task.result.completeExceptionally(failure);
-        if (pending != null) finishPending();
-        else {
-            drainLoads();
-            finishClose();
-        }
-    }
-
-    private void publish(CPU.RunState value) {
-        publish(value, false);
-    }
-
-    private void publish(CPU.RunState value, boolean internalStateChanged) {
-        CPU.RunState previous = state;
-        state = value;
-        if (!internalStateChanged && previous == value) return;
-        if (debugger != null) debugger.executionChanged(previous, value);
-        executionListeners.forEach(listener -> listener.accept(value));
-    }
-
-    public CompletableFuture<Void> closeAsync() {
-        try {
-            commands.execute(() -> {
-                if (closing) return;
-                closing = true;
-                cancelTimer();
-                publish(state);
-                if (active != null) active.requestStop();
-                else if (pending == null) finishClose();
-            });
-        } catch (RejectedExecutionException failure) {
-            if (!closed.isDone()) closed.completeExceptionally(failure);
-        }
-        return closed.copy();
-    }
-
-    private void finishClose() {
-        if (!closing || active != null || pending != null || worker.isShutdown()) return;
-        worker.shutdown();
-        commands.shutdown();
-        closed.complete(null);
+        if (debugger != null) debugger.flow.reset();
     }
 
     /**
-     * Blocking lifecycle hook for non-UI callers. UI callers use closeAsync().
+     * Runs one instruction or continuous execution, then publishes where the CPU stopped.
      */
-    @Override
-    public void close() {
-        closeAsync().join();
+    private void runCpu(boolean singleStep, CompletableFuture<CPU.RunState> started, CompletableFuture<CPU.RunState> result) {
+        CPU.RunState previous = state;
+        state = CPU.RunState.STATE_RUNNING;
+        publish(previous, CPU.RunState.STATE_RUNNING);
+        if (started != null) started.complete(CPU.RunState.STATE_RUNNING);
+        synchronized (this) {
+            cpuThread = Thread.currentThread();
+            // Keeps a stop that arrived before the CPU started.
+            if (closing || stopTarget != null) cpuThread.interrupt();
+        }
+        CPU.RunState next;
+        Throwable failure = null;
+        try {
+            next = executeCpu(singleStep);
+        } catch (Throwable problem) {
+            failure = problem;
+            next = AbstractCPU.classifyExecutionFailure(problem);
+        }
+        synchronized (this) {
+            cpuThread = null;
+            Thread.interrupted();
+            if (next == CPU.RunState.STATE_RUNNING) {
+                if (closing) next = CPU.RunState.STATE_STOPPED_NORMAL;
+                else if (stopTarget != null) next = stopTarget;
+                else next = CPU.RunState.STATE_STOPPED_BREAK;
+            }
+            state = next;
+            if (singleStep) stepping = false;
+            else running = false;
+            if (timedRunning) {
+                if (failure == null && next == CPU.RunState.STATE_STOPPED_BREAK) scheduleTick(timerDelay);
+                else cancelTimer();
+            }
+        }
+        publish(CPU.RunState.STATE_RUNNING, next);
+        if (failure == null) result.complete(next);
+        else result.completeExceptionally(failure);
+    }
+
+    /**
+     * Calls the CPU inside the debugger's step or execution scope.
+     */
+    private CPU.RunState executeCpu(boolean singleStep) throws Exception {
+        DebuggerSession session = debugger;
+        Callable<CPU.RunState> run = singleStep ? cpu::step : cpu::execute;
+        return Objects.requireNonNull(session == null ? run.call() : session.execute(run, singleStep));
+    }
+
+    private void scheduleTick(long delay) {
+        long generation = timerGeneration;
+        tick = machine.schedule(() -> {
+            synchronized (this) {
+                // A tick that started before the timer changed does nothing.
+                if (generation != timerGeneration) return;
+                stepping = true;
+            }
+            runCpu(true, null, new CompletableFuture<>());
+        }, delay, TimeUnit.NANOSECONDS);
+    }
+
+    private void cancelTimer() {
+        timerGeneration++;
+        timedRunning = false;
+        if (tick != null) tick.cancel(false);
+        tick = null;
+    }
+
+    /**
+     * Notifies the debugger and host listeners.
+     */
+    private void publish(CPU.RunState previous, CPU.RunState next) {
+        if (debugger != null) debugger.executionChanged(previous, next);
+        executionListeners.forEach(listener -> listener.accept(next));
     }
 }

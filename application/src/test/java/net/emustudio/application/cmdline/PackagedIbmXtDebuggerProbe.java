@@ -3,6 +3,7 @@
 package net.emustudio.application.cmdline;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.gui.framework.DialogsNoGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
@@ -32,16 +33,17 @@ public class PackagedIbmXtDebuggerProbe {
     }
 
     private static void checkDebugger(ComputerConfig config, String model) throws Exception {
-        try (var computer = Utils.loadComputer(new AppSettings(Config.inMemory(), false), config,
-                new DialogsNoGui(), new ContextPoolImpl(Utils.EMUSTUDIO_ID), null)) {
-            var execution = computer.getExecution().orElseThrow();
-            var debugger = computer.getDebugger().orElseThrow();
+        var contexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
+        var api = new ApplicationApiImpl(contexts, new DialogsNoGui(), null);
+        try (var computer = Utils.loadComputer(new AppSettings(Config.inMemory(), false), config, api, contexts);
+             var execution = Utils.startEmulation(computer, contexts, api)) {
+            var debugger = execution.getDebugger().orElseThrow();
             assert execution.getInstructionLocation() == 0xffff0 : model + " reset vector";
             execution.step().get(5, TimeUnit.SECONDS);
             assert execution.getInstructionLocation() == 0xfe000 : model + " ROM entry";
 
             int disketteHandler = 0xfe0dc; // FE00:00DC, the IRQ6 handler in smoke-rom.asm.
-            debugger.setBreakpoint(disketteHandler, true).get(5, TimeUnit.SECONDS);
+            debugger.setBreakpoint(disketteHandler, true);
             execution.start().get(5, TimeUnit.SECONDS);
             var interruptStop = execution.runCompletion().get(5, TimeUnit.SECONDS);
             assert interruptStop == CPU.RunState.STATE_STOPPED_BREAK : model + " IRQ6 stop state: " + interruptStop;
@@ -49,8 +51,8 @@ public class PackagedIbmXtDebuggerProbe {
             execution.step().get(5, TimeUnit.SECONDS);
             assert execution.getInstructionLocation() == disketteHandler + 1 : model + " step past breakpoint";
 
-            debugger.setBreakpoint(disketteHandler, false).get(5, TimeUnit.SECONDS);
-            debugger.setBreakpoint(0x7c00, true).get(5, TimeUnit.SECONDS);
+            debugger.setBreakpoint(disketteHandler, false);
+            debugger.setBreakpoint(0x7c00, true);
             execution.start().get(5, TimeUnit.SECONDS);
             var bootStop = execution.runCompletion().get(5, TimeUnit.SECONDS);
             assert bootStop == CPU.RunState.STATE_STOPPED_BREAK : model + " boot stop state: " + bootStop;

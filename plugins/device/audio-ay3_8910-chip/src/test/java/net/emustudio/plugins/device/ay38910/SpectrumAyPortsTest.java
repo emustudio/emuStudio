@@ -4,7 +4,9 @@ package net.emustudio.plugins.device.ay38910;
 
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.cmdline.Utils;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.settings.AppSettings;
@@ -47,7 +49,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     public void defaultSinclairWiringRoutesCanonicalPortsAndAliases() throws Exception {
         Path config = copyStockMachine();
         ContextPoolImpl contexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, contexts)) {
+        try (Machine machine = open(config, contexts)) {
             Z80PortProgram program = new Z80PortProgram();
             program.out(0xFFFD, 0);
             program.out(0xBFFD, 0x51);
@@ -69,7 +71,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     public void evenAyAliasesShareTheBusWithTheUla() throws Exception {
         Path config = copyStockMachine();
         ContextPoolImpl contexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, contexts)) {
+        try (Machine machine = open(config, contexts)) {
             // The even aliases select and write an AY register on a bus shared with the ULA.
             Z80PortProgram program = new Z80PortProgram();
             program.out(0xC000, 0);
@@ -90,7 +92,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     public void savingTheAmstradPresetAllowsDataPortReadbackOnReopen() throws Exception {
         Path config = copyStockMachine();
         ContextPoolImpl initialContexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, initialContexts)) {
+        try (Machine machine = open(config, initialContexts)) {
             // The virtual computer opens with the Sinclair default.
             JDialog dialog = openAySettings(machine);
             JComboBox<?> presets = findComponent(dialog, JComboBox.class, box -> true);
@@ -110,7 +112,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
 
         // Reopening applies the saved preset, including its extra readback port.
         ContextPoolImpl reopenedContexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, reopenedContexts)) {
+        try (Machine machine = open(config, reopenedContexts)) {
             Z80PortProgram program = new Z80PortProgram();
             program.out(0xC001, 1);
             program.out(0x8001, 0xF6);
@@ -133,7 +135,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
     public void savingCustomAddressesRestoresTheFieldsAndRoutesTheirAliasesOnReopen() throws Exception {
         Path config = copyStockMachine();
         ContextPoolImpl initialContexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, initialContexts)) {
+        try (Machine machine = open(config, initialContexts)) {
             // Enter mixed hexadecimal formats and two readback ports before saving.
             JDialog dialog = openAySettings(machine);
             setText(field(dialog, SELECT_FIELD), "c101");
@@ -146,7 +148,7 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
 
         // The reopened dialog displays the saved custom wiring without selecting a preset.
         ContextPoolImpl reopenedContexts = new ContextPoolImpl(Utils.EMUSTUDIO_ID);
-        try (VirtualComputer machine = open(config, reopenedContexts)) {
+        try (Machine machine = open(config, reopenedContexts)) {
             JDialog dialog = openAySettings(machine);
             JComboBox<?> presets = findComponent(dialog, JComboBox.class, box -> true);
 
@@ -202,13 +204,21 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         return copy;
     }
 
-    private VirtualComputer open(Path config, ContextPoolImpl contexts) throws Exception {
-        return Utils.loadComputer(new AppSettings(Config.inMemory(), false), ComputerConfig.load(config),
-                mock(Dialogs.class), contexts, new EmuStudioGui());
+    private Machine open(Path config, ContextPoolImpl contexts) throws Exception {
+        ApplicationApiImpl api = new ApplicationApiImpl(contexts, mock(Dialogs.class), new EmuStudioGui());
+        VirtualComputer computer = Utils.loadComputer(new AppSettings(Config.inMemory(), false),
+                ComputerConfig.load(config), api, contexts);
+        try {
+            return new Machine(computer, Utils.startEmulation(computer, contexts, api));
+        } catch (Exception | Error failure) {
+            computer.close();
+            throw failure;
+        }
     }
 
-    private JDialog openAySettings(VirtualComputer machine) {
-        Device ay = machine.getDevices().stream().filter(device -> machine.getPluginDescriptor(device)
+    private JDialog openAySettings(Machine machine) {
+        VirtualComputer computer = machine.computer;
+        Device ay = computer.getDevices().stream().filter(device -> computer.getPluginDescriptor(device)
                 .map(PluginDescriptor::title).filter("AY-3-8910"::equals).isPresent())
                 .findFirst().orElseThrow();
         SwingUtilities.invokeLater(() -> ay.showSettings(null));
@@ -248,11 +258,11 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
         }
 
         @SuppressWarnings("unchecked")
-        MemoryContext<Byte> run(VirtualComputer machine) throws Exception {
+        MemoryContext<Byte> run(Machine machine) throws Exception {
             emit(0x76); // HALT
-            var execution = machine.getExecution().orElseThrow();
+            EmulationController execution = machine.emulation;
             execution.reset(PROGRAM_START).get(5, TimeUnit.SECONDS);
-            MemoryContext<Byte> memory = (MemoryContext<Byte>) machine.getInspectionMemory().orElseThrow();
+            MemoryContext<Byte> memory = (MemoryContext<Byte>) execution.getInspectionMemory().orElseThrow();
             byte[] program = code.toByteArray();
             for (int i = 0; i < program.length; i++) {
                 memory.write(PROGRAM_START + i, program[i]);
@@ -260,6 +270,22 @@ public class SpectrumAyPortsTest extends AbstractSwingTest {
             execution.start().get(5, TimeUnit.SECONDS);
             assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, execution.runCompletion().get(5, TimeUnit.SECONDS));
             return memory;
+        }
+    }
+
+    private static final class Machine implements AutoCloseable {
+        private final VirtualComputer computer;
+        private final EmulationController emulation;
+
+        private Machine(VirtualComputer computer, EmulationController emulation) {
+            this.computer = computer;
+            this.emulation = emulation;
+        }
+
+        @Override
+        public void close() {
+            emulation.close();
+            computer.close();
         }
     }
 }

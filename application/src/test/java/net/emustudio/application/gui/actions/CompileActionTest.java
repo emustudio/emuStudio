@@ -5,12 +5,14 @@ package net.emustudio.application.gui.actions;
 import net.emustudio.application.TestCompilation;
 
 import net.emustudio.application.TestCpu;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.compilation.ProgramLoadTarget;
+import net.emustudio.application.compilation.PublishedProgram;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.io.FileType;
@@ -59,32 +61,35 @@ public class CompileActionTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private VirtualComputer computer;
+    private CompilerSession compilation;
+    private EmulationController emulation;
     private Dialogs dialogs;
     private Editor editor;
     private Compiler compiler;
     private CompilerOutputPanel compilerOutput;
     private AtomicInteger titleUpdates;
-    private final AtomicReference<VirtualComputer.PublishedProgram> publishedBuild = new AtomicReference<>();
+    private final AtomicReference<PublishedProgram> publishedBuild = new AtomicReference<>();
 
     @Before
     public void setUp() throws Exception {
         dialogs = mock(Dialogs.class);
         editor = mock(Editor.class);
         compiler = mock(Compiler.class);
-        computer = TestCompilation.computerWithCompiler(compiler);
+        compilation = TestCompilation.compilationWithCompiler(compiler);
+        emulation = mock(EmulationController.class);
         compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
         titleUpdates = new AtomicInteger();
 
-        when(computer.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
-                .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))));
+        doAnswer(call -> TestCompilation.compile(call)
+                .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))))
+                .when(compilation).compileAsync(any(), any(), any());
         when(editor.saveFile()).thenReturn(true);
         when(editor.getCurrentFile()).thenReturn(Optional.of(SOURCE.toFile()));
     }
 
     @Test
     public void actionIsDisabledAndShowsErrorWhenCompilerIsMissing() throws Exception {
-        when(computer.getCompiler()).thenReturn(Optional.empty());
+        compilation = TestCompilation.compilationWithCompiler(null);
         CompileAction action = newAction();
 
         onEdt(() -> action.actionPerformed(null));
@@ -106,7 +111,7 @@ public class CompileActionTest {
             // Queue diagnostics while the EDT is still attaching the completion callback.
             compiled.handle((program, failure) -> null).get(5, TimeUnit.SECONDS);
             return compiled;
-        }).when(computer).compileAsync(any(), any(), any());
+        }).when(compilation).compileAsync(any(), any(), any());
         doAnswer(call -> {
             listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "First error", position));
             listener.get().onMessage(new CompilerMessage(CompilerMessage.Type.ERROR, "Second error",
@@ -143,11 +148,14 @@ public class CompileActionTest {
         CompiledProgram<?> snapshot = program(0x03E8, List.of(new Artifact(output, HEX),
                 new Artifact(export, new FileType("Spectrum tape", "tap"))));
         var target = memoryTarget(snapshot);
-        var publication = new VirtualComputer.PublishedProgram(snapshot, List.of(target));
+        var publication = new PublishedProgram(snapshot, List.of(target));
         publishedBuild.set(publication);
-        CompletableFuture<EmulationController.LoadOutcome> firstLoad = new CompletableFuture<>();
-        when(computer.loadProgram(same(target), isNull())).thenReturn(firstLoad)
-                .thenReturn(CompletableFuture.completedFuture(EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE));
+        CompletableFuture<Void> firstLoad = new CompletableFuture<>();
+        when(emulation.loadProgram(same(target), isNull())).thenReturn(firstLoad)
+                .thenReturn(CompletableFuture.completedFuture(null));
+        DebuggerSession debugger = mock(DebuggerSession.class);
+        when(debugger.isSourceSteppingUnavailable()).thenReturn(true);
+        when(emulation.getDebugger()).thenReturn(Optional.of(debugger));
         CompileAction action = newAction();
         AtomicInteger completedLoads = new AtomicInteger();
         onEdt(() -> action.setProgramLoaded(completedLoads::incrementAndGet));
@@ -161,7 +169,7 @@ public class CompileActionTest {
         assertEquals(EmuStudioGui.FONT_MONOSPACED,
                 onEdt(() -> components(compilerOutput, JTextArea.class).get(0).getFont()));
         assertTrue(loadIsAvailable());
-        verify(computer, never()).loadProgram(any(ProgramLoadTarget.class), any());
+        verify(emulation, never()).loadProgram(any(ProgramLoadTarget.class), any());
 
         Files.delete(output);
         Files.writeString(export, "changed");
@@ -182,14 +190,14 @@ public class CompileActionTest {
         assertTrue(labels().contains("Loaded to memory"));
         assertTrue(outputText().contains("You can still step by instruction."));
         assertEquals(1, completedLoads.get());
-        verify(computer, times(2)).loadProgram(same(target), isNull());
+        verify(emulation, times(2)).loadProgram(same(target), isNull());
     }
 
     @Test
     public void startingAnotherBuildWithdrawsThePreviousLoadAction() throws Exception {
         CompiledProgram<?> snapshot = program(0x0200, List.of());
         CountDownLatch finishRebuild = new CountDownLatch(1);
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, List.of(memoryTarget(snapshot))));
+        publishedBuild.set(new PublishedProgram(snapshot, List.of(memoryTarget(snapshot))));
         doNothing().doAnswer(call -> {
             assertTrue(finishRebuild.await(5, TimeUnit.SECONDS));
             throw new CompileException(SourceCodePosition.of(1, 0, SOURCE.toString()), "Build failed");
@@ -228,12 +236,12 @@ public class CompileActionTest {
         CompiledProgramListener<ByteCode> tape = mock(CompiledProgramListener.class);
         var unavailable = new ProgramLoadTarget<>("tape", displayed, tape, false);
         var diskTarget = new ProgramLoadTarget<>("88-DCDD", displayed, disk, false);
-        CompletableFuture<EmulationController.LoadOutcome> diskLoad = new CompletableFuture<>();
-        when(computer.loadProgram(same(diskTarget), isNull())).thenAnswer(call -> {
+        CompletableFuture<Void> diskLoad = new CompletableFuture<>();
+        when(emulation.loadProgram(same(diskTarget), isNull())).thenAnswer(call -> {
             diskTarget.load();
             return diskLoad;
         });
-        publishedBuild.set(new VirtualComputer.PublishedProgram(displayed,
+        publishedBuild.set(new PublishedProgram(displayed,
                 List.of(memoryTarget(displayed), diskTarget, unavailable)));
         CompileAction action = newAction();
 
@@ -272,7 +280,7 @@ public class CompileActionTest {
     @Test
     public void successfulBuildDoesNotOfferLoadWithoutCompatibleMemory() throws Exception {
         CompiledProgram<?> snapshot = program(0, List.of());
-        publishedBuild.set(new VirtualComputer.PublishedProgram(snapshot, List.of()));
+        publishedBuild.set(new PublishedProgram(snapshot, List.of()));
         CompileAction action = newAction();
 
         compileAndWait(action);
@@ -301,13 +309,11 @@ public class CompileActionTest {
             assertTrue(finishRunning.await(5, TimeUnit.SECONDS));
             return CPU.RunState.STATE_STOPPED_BREAK;
         });
-        when(computer.getMemory()).thenReturn(Optional.of(memory));
-        when(computer.getCPU()).thenReturn(Optional.of(cpu));
-        CompileAction action = newAction();
 
         try (EmulationController execution = new EmulationController(cpu, TestCpu.context(cpu), memory, List.of())) {
+            emulation = execution;
+            CompileAction action = newAction();
             try {
-                when(computer.getExecution()).thenReturn(Optional.of(execution));
                 assertEquals(CPU.RunState.STATE_RUNNING, execution.start().get(5, TimeUnit.SECONDS));
 
                 compileAndWait(action);
@@ -338,7 +344,7 @@ public class CompileActionTest {
     }
 
     private CompileAction newAction() throws Exception {
-        return onEdt(() -> new CompileAction(computer, dialogs, editor, compilerOutput, titleUpdates::incrementAndGet));
+        return onEdt(() -> new CompileAction(compilation, emulation, dialogs, editor, compilerOutput, titleUpdates::incrementAndGet));
     }
 
     private void compileAndWait(CompileAction action) throws Exception {

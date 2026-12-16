@@ -3,6 +3,9 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.TestCompilation;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.compilation.ProgramLoadTarget;
+import net.emustudio.application.compilation.PublishedProgram;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 
@@ -13,7 +16,6 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.DebuggerConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.CompileException;
@@ -81,17 +83,14 @@ public class AutomationTest {
 
     @Test(expected = AutomationException.class)
     public void constructorRejectsMissingInputFile() throws Exception {
-        new Automation(
-                mockComputer(), Path.of("missing-" + System.nanoTime() + ".asm"),
-                NO_GUI_SETTINGS, dialogs, 10, null
-        );
+        automation(mockComputer(), Path.of("missing-" + System.nanoTime() + ".asm"), NO_GUI_SETTINGS, 10, null);
     }
 
     @Test
     public void runReportsCompilationFailureAndSkipsCpuExecution() throws Exception {
         stubCompilation(CompilerMessage.Type.ERROR, "Broken source");
 
-        new Automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, dialogs, 50, null).run();
+        automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, 50, null).run();
 
         verify(cpu, never()).reset();
         verify(cpu, never()).execute();
@@ -104,8 +103,8 @@ public class AutomationTest {
         stubCpuExecution(CPU.RunState.STATE_STOPPED_NORMAL);
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0x1234);
         Device device = mockIdleDevice();
-        VirtualComputer computer = mockComputer(compiler, cpu, mock(Memory.class), List.of(device));
-        Automation automation = new Automation(computer, input, NO_GUI_SETTINGS, dialogs, 200, 0x20);
+        Machine computer = mockComputer(compiler, cpu, mock(Memory.class), List.of(device));
+        Automation automation = automation(computer, input, NO_GUI_SETTINGS, 200, 0x20);
 
         automation.run();
 
@@ -123,7 +122,7 @@ public class AutomationTest {
         stubCpuExecution(CPU.RunState.STATE_STOPPED_BREAK);
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0x0088);
 
-        new Automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, dialogs, 200, null).run();
+        automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, 200, null).run();
 
         verify(cpu).reset(0);
         verify(cpu).execute();
@@ -133,11 +132,11 @@ public class AutomationTest {
     @Test
     public void successfulBuildWithoutCompatibleMemoryDoesNotRunTheCpu() throws Exception {
         stubCompilation(CompilerMessage.Type.INFO, "Compiled");
-        VirtualComputer computer = mockComputer(compiler, cpu);
+        Machine computer = mockComputer(compiler, cpu);
         doAnswer(call -> TestCompilation.compile(call)
-                .thenApply(ignored -> Optional.of(new VirtualComputer.PublishedProgram(program, List.of()))))
-                .when(computer).compileAsync(any(), any(), any());
-        Automation automation = new Automation(computer, input, NO_GUI_SETTINGS, dialogs, 200, null);
+                .thenApply(ignored -> Optional.of(new PublishedProgram(program, List.of()))))
+                .when(computer.compilation).compileAsync(any(), any(), any());
+        Automation automation = automation(computer, input, NO_GUI_SETTINGS, 200, null);
 
         automation.run();
 
@@ -152,7 +151,7 @@ public class AutomationTest {
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0x0042);
         Compiler unusedCompiler = mock(Compiler.class);
 
-        new Automation(mockComputer(unusedCompiler, cpu), null, NO_GUI_SETTINGS, dialogs, 20, null).run();
+        automation(mockComputer(unusedCompiler, cpu), null, NO_GUI_SETTINGS, 20, null).run();
 
         verify(cpu).reset();
         verify(cpu).execute();
@@ -167,7 +166,7 @@ public class AutomationTest {
         when(cpu.execute()).thenAnswer(inv -> gate.run());
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0);
 
-        Automation automation = new Automation(mockComputer(cpu), null, NO_GUI_SETTINGS, dialogs, Automation.DONT_WAIT, null);
+        Automation automation = automation(mockComputer(cpu), null, NO_GUI_SETTINGS, Automation.DONT_WAIT, null);
 
         Thread thread = new Thread(() -> {
             automation.run();
@@ -203,8 +202,8 @@ public class AutomationTest {
             assertTrue(releaseWindow.await(2, TimeUnit.SECONDS));
             return null;
         }).when(device).showGUI(null);
-        Automation automation = new Automation(mockComputer(null, cpu, null, List.of(device)), null,
-                new AppSettings(Config.inMemory(), false), dialogs, Automation.DONT_WAIT, null);
+        Automation automation = automation(mockComputer(null, cpu, null, List.of(device)), null,
+                new AppSettings(Config.inMemory(), false), Automation.DONT_WAIT, null);
         CompletableFuture<Void> run = CompletableFuture.runAsync(automation);
 
         try {
@@ -236,15 +235,15 @@ public class AutomationTest {
         });
         EmulationControllerTest.RunGate cpuWorker = new EmulationControllerTest.RunGate(CPU.RunState.STATE_RUNNING);
         when(cpu.execute()).thenAnswer(inv -> cpuWorker.run());
-        VirtualComputer computer = mockComputer(null, cpu, null, List.of(device));
+        Machine computer = mockComputer(null, cpu, null, List.of(device));
         RuntimeException stopFailure = new IllegalStateException("Device cleanup failed");
         RuntimeException cleanupFailure = new IllegalStateException("Could not close computer");
-        when(computer.closeAndReportFailures()).thenAnswer(inv -> {
+        when(computer.computer.closeAndReportFailures()).thenAnswer(inv -> {
             assertTrue(cpuWorker.exited.get());
             assertTrue(stopped.isDone());
             return List.of(cleanupFailure);
         });
-        Automation automation = new Automation(computer, null, NO_GUI_SETTINGS, dialogs, Automation.DONT_WAIT, null);
+        Automation automation = automation(computer, null, NO_GUI_SETTINGS, Automation.DONT_WAIT, null);
         CompletableFuture<Void> run = CompletableFuture.runAsync(automation);
 
         try {
@@ -281,7 +280,7 @@ public class AutomationTest {
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0x0010);
         BiConsumer<String, Boolean> progress = mock(BiConsumer.class);
 
-        Automation automation = new Automation(mockComputer(cpu), null, NO_GUI_SETTINGS, dialogs, 10, null);
+        Automation automation = automation(mockComputer(cpu), null, NO_GUI_SETTINGS, 10, null);
         automation.setProgressListener(progress);
 
         automation.run();
@@ -298,7 +297,7 @@ public class AutomationTest {
         stubCpuExecutionImmediately(CPU.RunState.STATE_STOPPED_NORMAL);
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0x0042);
 
-        new Automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, dialogs, Automation.DONT_WAIT, null).run();
+        automation(mockComputer(compiler, cpu), input, NO_GUI_SETTINGS, Automation.DONT_WAIT, null).run();
 
         verify(cpu).execute();
         verify(dialogs, never()).showError(anyString(), anyString());
@@ -320,15 +319,14 @@ public class AutomationTest {
         Config config = Config.inMemory();
         DebuggerConfig debuggerConfig = new DebuggerConfig(config);
         debuggerConfig.setBreakpoints(List.of(0));
-        VirtualComputer computer = mockComputer(machine.cpu);
-        EmulationController execution = computer.getExecution().orElseThrow();
+        Machine computer = mockComputer(machine.cpu);
+        EmulationController execution = computer.emulation;
         try (DebuggerSession debugger = new DebuggerSession(machine.cpu, "Test CPU", execution.cpuContext(), machine.memory, config)) {
             execution.attachDebugger(debugger);
-            when(computer.getDebugger()).thenReturn(Optional.of(debugger));
             doAnswer(call -> debugger.beforeStep()
                     ? CPU.RunState.STATE_STOPPED_BREAK : CPU.RunState.STATE_STOPPED_NORMAL).when(machine.cpu).execute();
 
-            Automation automation = new Automation(computer, null, settings, dialogs, Automation.DONT_WAIT, null);
+            Automation automation = automation(computer, null, settings, Automation.DONT_WAIT, null);
             automation.run();
 
             assertTrue(automation.result().isSuccessful());
@@ -370,7 +368,25 @@ public class AutomationTest {
         when(plugin.stopAutomation()).thenCallRealMethod();
     }
 
-    private VirtualComputer mockComputer(Compiler compiler, CPU cpu, Memory memory, java.util.List<Device> devices) {
+    private static final class Machine {
+        final VirtualComputer computer;
+        final EmulationController emulation;
+        final CompilerSession compilation;
+
+        Machine(VirtualComputer computer, EmulationController emulation, CompilerSession compilation) {
+            this.computer = computer;
+            this.emulation = emulation;
+            this.compilation = compilation;
+        }
+    }
+
+    private Automation automation(Machine machine, Path input, AppSettings settings, int wait, Integer location)
+            throws AutomationException {
+        return new Automation(machine.computer, machine.emulation, machine.compilation, input, settings, dialogs,
+                wait, location);
+    }
+
+    private Machine mockComputer(Compiler compiler, CPU cpu, Memory memory, java.util.List<Device> devices) {
         VirtualComputer c = TestCompilation.computerWithCompiler(compiler);
         ComputerConfig config = mock(ComputerConfig.class);
         when(config.getName()).thenReturn("Test computer");
@@ -379,38 +395,31 @@ public class AutomationTest {
             @Override public boolean canLoadProgram(CompiledProgram<ByteCode> program) { return true; }
             @Override public void loadProgram(CompiledProgram<ByteCode> program) { writeMemory.run(); }
         }, true);
-        var publication = new VirtualComputer.PublishedProgram(program, List.of(target));
-        when(c.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
-                .thenApply(ignored -> Optional.of(publication)));
+        var publication = new PublishedProgram(program, List.of(target));
+        CompilerSession compilation = TestCompilation.compilationWithCompiler(compiler);
+        doAnswer(call -> TestCompilation.compile(call).thenApply(ignored -> Optional.of(publication)))
+                .when(compilation).compileAsync(any(), any(), any());
         when(c.getCPU()).thenReturn(Optional.ofNullable(cpu));
         when(c.getMemory()).thenReturn(Optional.ofNullable(memory));
         when(c.getDevices()).thenReturn(devices);
         for (Plugin plugin : Arrays.asList(compiler, memory, cpu)) {
             if (plugin != null) stubIdleAutomation(plugin);
         }
-        if (cpu == null) {
-            when(c.getExecution()).thenReturn(Optional.empty());
-        } else {
-            EmulationController execution = new EmulationController(cpu, net.emustudio.application.TestCpu.context(cpu), memory, devices, compiler);
-            executions.add(execution);
-            when(c.getExecution()).thenReturn(Optional.of(execution));
-            if (compiler != null) {
-                when(c.loadProgram(same(publication), nullable(Integer.class))).thenAnswer(
-                        call -> execution.loadProgram(program, target::load, call.getArgument(1)));
-            }
-        }
-        return c;
+        EmulationController execution = new EmulationController(cpu,
+                cpu == null ? null : net.emustudio.application.TestCpu.context(cpu), memory, devices, compiler);
+        executions.add(execution);
+        return new Machine(c, execution, compilation);
     }
 
-    private VirtualComputer mockComputer(Compiler compiler, CPU cpu) {
+    private Machine mockComputer(Compiler compiler, CPU cpu) {
         return mockComputer(compiler, cpu, null, Collections.emptyList());
     }
 
-    private VirtualComputer mockComputer(CPU cpu) {
+    private Machine mockComputer(CPU cpu) {
         return mockComputer(null, cpu, null, Collections.emptyList());
     }
 
-    private VirtualComputer mockComputer() {
+    private Machine mockComputer() {
         return mockComputer(null, null, null, Collections.emptyList());
     }
 }

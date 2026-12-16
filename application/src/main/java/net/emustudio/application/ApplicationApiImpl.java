@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application;
 
-import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.MachineControl;
@@ -19,61 +18,62 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final ContextPool contextPool;
     private final Dialogs dialogs;
     private final GUI gui;
-    private final VirtualComputer computer;
+    private final MemoryAnnotations annotations = new MemoryAnnotations();
     private final AtomicInteger programLocation = new AtomicInteger();
+    private volatile MachineControl machine = MachineControl.UNAVAILABLE;
 
+    // Plugins keep this control from construction, before any machine exists.
     private final MachineControl machineControl = new MachineControl() {
         @Override
         public CPU.RunState getRunState() {
-            return computer.getMachineControl().getRunState();
+            return machine.getRunState();
         }
 
         @Override
         public boolean isBusy() {
-            return computer.getMachineControl().isBusy();
+            return machine.isBusy();
         }
 
         @Override
         public boolean isTimedRunning() {
-            return computer.getMachineControl().isTimedRunning();
+            return machine.isTimedRunning();
         }
 
         @Override
         public CompletableFuture<CPU.RunState> start() {
-            return computer.getMachineControl().start();
+            return machine.start();
         }
 
         @Override
         public CompletableFuture<CPU.RunState> pause() {
-            return computer.getMachineControl().pause();
+            return machine.pause();
         }
 
         @Override
         public CompletableFuture<CPU.RunState> step() {
-            return computer.getMachineControl().step();
+            return machine.step();
         }
 
         @Override
         public CompletableFuture<CPU.RunState> resetCpu(int location) {
-            return computer.getMachineControl().resetCpu(location);
+            return machine.resetCpu(location);
         }
 
         @Override
         public CompletableFuture<Void> resetDevices() {
-            return computer.getMachineControl().resetDevices();
+            return machine.resetDevices();
         }
 
         @Override
         public CompletableFuture<Void> runWhilePaused(Runnable operation) {
-            return computer.getMachineControl().runWhilePaused(operation);
+            return machine.runWhilePaused(operation);
         }
     };
 
-    public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui, VirtualComputer computer) {
+    public ApplicationApiImpl(ContextPool contextPool, Dialogs dialogs, GUI gui) {
         this.contextPool = Objects.requireNonNull(contextPool);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = gui;
-        this.computer = Objects.requireNonNull(computer);
     }
 
     @Override
@@ -81,9 +81,14 @@ public class ApplicationApiImpl implements ApplicationApi {
         return machineControl;
     }
 
+    /** Directs plugin machine commands to the given machine, or {@link MachineControl#UNAVAILABLE}. */
+    public void setMachineControl(MachineControl machine) {
+        this.machine = Objects.requireNonNull(machine);
+    }
+
     @Override
     public MemoryAnnotations getAnnotations() {
-        return computer.getAnnotations();
+        return annotations;
     }
 
     @Override

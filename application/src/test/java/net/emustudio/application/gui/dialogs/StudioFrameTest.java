@@ -11,6 +11,7 @@ import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.debugger.DebugTableModel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -291,13 +292,11 @@ public class StudioFrameTest extends AbstractSwingTest {
         when(computer.getComputerConfig()).thenReturn(computerConfig);
         when(computer.getCompiler()).thenReturn(Optional.empty());
         when(computer.getCPU()).thenReturn(Optional.of(sessionCpu));
-        when(computer.getExecution()).thenReturn(Optional.of(machineExecution));
         when(computer.getMemory()).thenReturn(Optional.empty());
         when(computer.getDevices()).thenReturn(List.of());
-        when(computer.getDebugger()).thenReturn(Optional.of(session));
 
         StudioFrame frame = onEdt(() -> new StudioFrame(
-                computer, new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false), mock(Dialogs.class), memoryContext, null, new EmuStudioGui()
+                computer, machineExecution, new CompilerSession(null, null, List.of()), new AppSettings(com.electronwill.nightconfig.core.Config.inMemory(), false), mock(Dialogs.class), memoryContext, null, new EmuStudioGui()
         ));
         showFrame(frame);
         JTabbedPane tabs = findComponent(frame.getContentPane(), JTabbedPane.class, pane -> true);
@@ -370,14 +369,16 @@ public class StudioFrameTest extends AbstractSwingTest {
         when(computer.getCPU()).thenReturn(Optional.empty());
         when(computer.getMemory()).thenReturn(Optional.empty());
         when(computer.getDevices()).thenReturn(List.of());
-        when(computer.getDebugger()).thenReturn(Optional.ofNullable(session));
         if (session != null) {
             when(computer.getCPU()).thenReturn(Optional.of(session.cpu));
-            when(computer.getExecution()).thenReturn(Optional.of(machineExecution));
         }
+        net.emustudio.application.emulation.EmulationController emulation = machineExecution != null
+                ? machineExecution : new net.emustudio.application.emulation.EmulationController(null, null, null, List.of());
 
         return onEdt(() -> new StudioFrame(
                 computer,
+                emulation,
+                new CompilerSession(null, null, List.of()),
                 settings,
                 mock(Dialogs.class),
                 null,

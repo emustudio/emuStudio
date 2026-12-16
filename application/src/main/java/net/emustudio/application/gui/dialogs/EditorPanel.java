@@ -2,12 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.actions.editor.*;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.InlineSearchBar;
 import net.emustudio.application.gui.editor.TabbedEditor;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -45,8 +46,8 @@ public class EditorPanel extends JPanel {
     private final JSplitPane splitSource;
     private boolean dividerInitialized;
 
-    public EditorPanel(Dialogs dialogs, TabbedEditor editor, VirtualComputer computer, Runnable updateTitle,
-                       Consumer<SourceCodePosition> navigateToSource, EmuStudioGui gui) {
+    public EditorPanel(Dialogs dialogs, TabbedEditor editor, CompilerSession compilation, EmulationController emulation,
+                       Runnable updateTitle, Consumer<SourceCodePosition> navigateToSource, EmuStudioGui gui) {
 
         this.editor = Objects.requireNonNull(editor);
         this.gui = Objects.requireNonNull(gui);
@@ -60,7 +61,7 @@ public class EditorPanel extends JPanel {
         this.newFileAction = new NewFileAction(() -> true, editor, compilerOutput::clear, updateTitle);
         this.openFileAction = new OpenFileAction(() -> true, editor, compilerOutput::clear, updateTitle);
         this.compileAction = new CompileAction(
-                computer, dialogs, editor, compilerOutput, updateTitle
+                compilation, emulation, dialogs, editor, compilerOutput, updateTitle
         );
 
         splitSource = gui.splitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(), compilerOutput, 1.0);
@@ -82,7 +83,7 @@ public class EditorPanel extends JPanel {
             }
         });
 
-        JToolBar mainToolBar = setupMainToolbar(computer.getCompiler().map(Compiler::getOutputFileTypes).orElseGet(List::of));
+        JToolBar mainToolBar = setupMainToolbar(compilation.getCompiler().map(Compiler::getOutputFileTypes).orElseGet(List::of));
 
         setLayout(new net.miginfocom.swing.MigLayout("insets 0, fill", "[grow]", ""));
         add(mainToolBar, "growx, wrap");

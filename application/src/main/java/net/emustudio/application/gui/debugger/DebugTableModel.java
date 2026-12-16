@@ -122,10 +122,10 @@ public class DebugTableModel extends AbstractTableModel {
         if (session == null || !valuesVisible.getAsBoolean()) return List.of();
         InstructionRow run = rowAt(row);
         if (run == null) return List.of();
-        if (!run.folded()) return session.observedEdges(run.first());
+        if (!run.folded()) return session.flow.edgesAt(run.first());
         List<FlowAnalysis.Edge> edges = new ArrayList<>();
         for (int address : List.of(run.first(), run.last())) {
-            for (FlowAnalysis.Edge edge : session.observedEdges(address)) {
+            for (FlowAnalysis.Edge edge : session.flow.edgesAt(address)) {
                 if (edge.from != edge.to && run.contains(edge.from) && run.contains(edge.to)) continue;
                 edges.add(edge);
             }
@@ -156,7 +156,7 @@ public class DebugTableModel extends AbstractTableModel {
         if (count == 0) return List.of();
         int pc = cpuContext.getInstructionLocation();
         Deque<Integer> previous = new ArrayDeque<>(session == null ? List.of()
-                : session.observedInstructionsBefore(Math.min(address, pc), count));
+                : session.flow.instructionsBefore(Math.min(address, pc), count));
         // Extend observed history through the browsed, unexecuted instructions.
         // Only this displayed window is shortened; decoded instructions remain cached.
         for (int at = pc; at < address; at = nextAddress(at)) {
@@ -171,7 +171,7 @@ public class DebugTableModel extends AbstractTableModel {
         refreshRevision();
         int anchor = viewLocation();
         int pc = cpuContext.getInstructionLocation();
-        long observedRevision = session == null ? 0 : session.observedFlowRevision();
+        long observedRevision = session == null ? 0 : session.flow.revision();
         if (cachedAnchor != anchor || cachedPc != pc || observationsRevision != observedRevision) {
             foldsDirty = true;
             rows = null;
@@ -237,7 +237,7 @@ public class DebugTableModel extends AbstractTableModel {
             boundaries.add(entry.start);
             boundaries.add(entry.end);
         });
-        for (List<Integer> candidate : session.observedInstructionRuns()) {
+        for (List<Integer> candidate : session.flow.instructionRuns()) {
             List<Integer> run = new ArrayList<>();
             DecodedInstruction previous = null;
             boolean previousBoundary = false;
@@ -404,7 +404,7 @@ public class DebugTableModel extends AbstractTableModel {
     private int nextListingAddress(int address) {
         int pc = cpuContext.getInstructionLocation();
         if (address < pc) {
-            int observed = session == null ? -1 : session.nextObservedInstruction(address);
+            int observed = session == null ? -1 : session.flow.nextInstruction(address);
             return observed >= 0 && observed < pc ? observed : pc;
         }
         return nextAddress(address);

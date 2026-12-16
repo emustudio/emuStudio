@@ -17,8 +17,10 @@ import net.emustudio.application.gui.debugger.DebugTableModel;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.compilation.ProgramLoadTarget;
+import net.emustudio.application.compilation.PublishedProgram;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.application.virtualcomputer.ProgramLoadTarget;
 import net.emustudio.emulib.plugin.compiler.CompilerContext.CompiledProgramListener;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
@@ -137,7 +139,7 @@ public class SourceNavigationTest extends AbstractSwingTest {
             f.loadBuild();
             assertTrue(f.session.sourceAt(2).isPresent());
 
-            f.session.runMutation(() -> {});
+            f.session.editMachine(() -> null);
 
             assertTrue(f.annotations.at(2).stream().anyMatch(entry -> entry.source != null));
             assertTrue(f.session.sourceAt(2).isEmpty());
@@ -371,7 +373,6 @@ public class SourceNavigationTest extends AbstractSwingTest {
         try (Fixture f = new Fixture()) {
             f.loadBuild();
             VirtualComputer computer = mock(VirtualComputer.class);
-            when(computer.getDebugger()).thenReturn(Optional.of(f.session));
             when(computer.getCPU()).thenReturn(Optional.of(f.cpu));
             EmulatorPanel emulator = onEdt(() -> {
                 DebugTableModel model = new DebugTableModel();
@@ -431,14 +432,15 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }).when(f.cpu).reset(0);
             CompiledProgram<?> program = f.build();
 
-            CompletableFuture<EmulationController.LoadOutcome> loading = f.load(program);
+            CompletableFuture<Void> loading = f.load(program);
             try {
                 assertTrue(resetting.await(2, TimeUnit.SECONDS));
                 assertTrue(f.session.sourceAt(2).isEmpty());
                 assertFalse(loading.isDone());
             } finally { release.countDown(); }
 
-            assertEquals(EmulationController.LoadOutcome.LOADED, loading.get(2, TimeUnit.SECONDS));
+            loading.get(2, TimeUnit.SECONDS);
+            assertFalse(f.session.isSourceSteppingUnavailable());
             assertTrue(f.session.sourceAt(2).isPresent());
             runOnEdt(f.navigation::programLoaded);
             f.sourceLine(2);
@@ -549,10 +551,10 @@ public class SourceNavigationTest extends AbstractSwingTest {
             Files.writeString(include, "hlt\n");
             when(f.cpu.step()).thenReturn(CPU.RunState.STATE_STOPPED_BREAK);
 
-            EmulationController.LoadOutcome outcome = f.load(program).join();
+            f.load(program).join();
             CPU.RunState step = f.execution.step().join();
 
-            assertEquals(EmulationController.LoadOutcome.SOURCE_STEPPING_UNAVAILABLE, outcome);
+            assertTrue(f.session.isSourceSteppingUnavailable());
             assertSame(program, f.loadedBuild.get());
             assertTrue(f.session.sourceMappings().isEmpty());
             assertTrue(f.session.sourceAt(2).isEmpty());
@@ -689,15 +691,14 @@ public class SourceNavigationTest extends AbstractSwingTest {
             }));
             navigation = onEdt(() -> new SourceNavigation(session, editor, debugger));
             showInFrame(debugger);
-            VirtualComputer computer = TestCompilation.computerWithCompiler(compiler);
-            when(computer.compileAsync(any(), any(), any())).thenAnswer(call -> TestCompilation.compile(call)
+            CompilerSession compilation = TestCompilation.compilationWithCompiler(compiler);
+            doAnswer(call -> TestCompilation.compile(call)
                     .thenApply(ignored -> Optional.ofNullable(publishedBuild.getAndSet(null))
-                            .map(this::publication)));
-            when(computer.loadProgram(any(ProgramLoadTarget.class), isNull()))
-                    .thenAnswer(call -> load(call.<ProgramLoadTarget<?>>getArgument(0).program));
+                            .map(this::publication)))
+                    .when(compilation).compileAsync(any(), any(), any());
             compilerOutput = onEdt(() -> new CompilerOutputPanel(new EmuStudioGui(), editor::setPosition));
             compileAction = onEdt(() -> {
-                CompileAction action = new CompileAction(computer, mock(Dialogs.class), editor, compilerOutput, () -> {});
+                CompileAction action = new CompileAction(compilation, execution, mock(Dialogs.class), editor, compilerOutput, () -> {});
                 action.setProgramLoaded(() -> {
                     navigation.programLoaded();
                     loadFinished.getAndSet(null).countDown();
@@ -751,19 +752,22 @@ public class SourceNavigationTest extends AbstractSwingTest {
             runOnEdt(navigation::programLoaded);
         }
 
-        CompletableFuture<EmulationController.LoadOutcome> load(CompiledProgram<?> program) {
+        CompletableFuture<Void> load(CompiledProgram<?> program) {
             return execution.loadProgram(program, () -> {
                 loadedBuild.set(program);
                 bank.set(0);
             }, null);
         }
 
-        private <C> VirtualComputer.PublishedProgram publication(CompiledProgram<C> program) {
+        private <C> PublishedProgram publication(CompiledProgram<C> program) {
             var target = new ProgramLoadTarget<>("memory", program, new CompiledProgramListener<C>() {
                 @Override public boolean canLoadProgram(CompiledProgram<C> build) { return true; }
-                @Override public void loadProgram(CompiledProgram<C> build) { }
+                @Override public void loadProgram(CompiledProgram<C> build) {
+                    loadedBuild.set(build);
+                    bank.set(0);
+                }
             }, true);
-            return new VirtualComputer.PublishedProgram(program, List.of(target));
+            return new PublishedProgram(program, List.of(target));
         }
 
         CompiledProgram<?> build() {

@@ -2,6 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
@@ -14,6 +17,7 @@ import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
@@ -40,25 +44,42 @@ public class Utils {
         });
     }
 
+    /** Constructs and initializes the plugins; closes them when initialization fails. */
     public static VirtualComputer loadComputer(
             AppSettings appConfig,
             ComputerConfig computerConfig,
-            Dialogs dialogs,
-            ContextPoolImpl contextPool,
-            GUI gui
+            ApplicationApiImpl api,
+            ContextPoolImpl contextPool
     ) throws InvalidPluginException, IOException, PluginInitializationException {
-        VirtualComputer computer = VirtualComputer.create(computerConfig, appConfig, contextPool, dialogs, gui);
+        VirtualComputer computer = VirtualComputer.create(computerConfig, appConfig, api);
         try {
             computer.initialize(contextPool);
-            computer.reset();
             return computer;
         } catch (PluginInitializationException | RuntimeException | Error failure) {
-            try {
-                computer.close();
-            } catch (Throwable closeError) {
-                if (closeError != failure) failure.addSuppressed(closeError);
-            }
+            closeAfterFailure(computer, failure);
             throw failure;
+        }
+    }
+
+    /** Creates the machine of an initialized computer and resets it; closes the machine when the reset fails. */
+    public static EmulationController startEmulation(
+            VirtualComputer computer, ContextPoolImpl contextPool, ApplicationApiImpl api
+    ) throws ContextNotFoundException {
+        EmulationController emulation = EmulationController.create(computer, contextPool, api);
+        try {
+            emulation.reset().join();
+            return emulation;
+        } catch (RuntimeException | Error failure) {
+            closeAfterFailure(emulation, failure);
+            throw failure;
+        }
+    }
+
+    static void closeAfterFailure(AutoCloseable resource, Throwable failure) {
+        try {
+            resource.close();
+        } catch (Throwable closeError) {
+            if (closeError != failure) failure.addSuppressed(closeError);
         }
     }
 
@@ -97,12 +118,14 @@ public class Utils {
         });
     }
 
-    public static void showMainWindow(VirtualComputer computer, AppSettings appSettings, DialogsGui dialogs,
+    public static void showMainWindow(VirtualComputer computer, EmulationController emulation,
+                                      CompilerSession compilation, AppSettings appSettings, DialogsGui dialogs,
                                       Path inputFile, EmuStudioGui gui)
             throws InterruptedException, InvocationTargetException {
         Runnable showWindow = () -> {
             StudioFrame mainWindow = new StudioFrame(
-                    computer, appSettings, dialogs, computer.getInspectionMemory().orElse(null), inputFile, gui
+                    computer, emulation, compilation, appSettings, dialogs,
+                    emulation.getInspectionMemory().orElse(null), inputFile, gui
             );
 
             dialogs.setParent(mainWindow);

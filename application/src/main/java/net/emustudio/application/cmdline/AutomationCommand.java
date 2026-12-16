@@ -3,7 +3,10 @@
 package net.emustudio.application.cmdline;
 
 import com.electronwill.nightconfig.toml.TomlParser;
+import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.Automation;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.dialogs.AutoDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.DialogsGui;
@@ -111,14 +114,15 @@ public class AutomationCommand implements Callable<Integer> {
             Optional<LoadingDialog> splash = this.gui ? Optional.of(showSplashScreen(gui)) : Optional.empty();
 
             ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
+            ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
             try (ComputerConfig computerConfig = configure(computerConfigOpt.get(), appConfig);
-                 VirtualComputer computer = loadComputer(
-                    appConfig, computerConfig, dialogs, contextPool, gui
-            )) {
+                 VirtualComputer computer = loadComputer(appConfig, computerConfig, api, contextPool);
+                 EmulationController emulation = startEmulation(computer, contextPool, api);
+                 CompilerSession compilation = CompilerSession.create(computer, contextPool)) {
                 Integer programLocation = this.programLocation.equals("-1")
                         ? null : Numbers.parseRadix(this.programLocation);
                 Automation automation = new Automation(
-                        computer, runner.inputFile,
+                        computer, emulation, compilation, runner.inputFile,
                         appConfig,
                         dialogs,
                         waitForFinishMillis,

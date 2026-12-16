@@ -108,9 +108,9 @@ public class EmulatorActionsTest {
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(10);
         when(debugTableModel.guessPreviousInstructionLocation()).thenReturn(6);
-        executionFor(computer);
+        EmulationController execution = executionFor(computer);
 
-        new StepBackAction(computer, debugTableModel, refreshCount::incrementAndGet).actionPerformed(null);
+        new StepBackAction(computer, execution, debugTableModel, refreshCount::incrementAndGet).actionPerformed(null);
 
         verify(cpu).setInstructionLocation(6);
     }
@@ -122,9 +122,9 @@ public class EmulatorActionsTest {
         DebugTableModel debugTableModel = mock(DebugTableModel.class);
         when(computer.getCPU()).thenReturn(Optional.of(cpu));
         when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(0);
-        executionFor(computer);
+        EmulationController execution = executionFor(computer);
 
-        new StepBackAction(computer, debugTableModel, () -> {}).actionPerformed(null);
+        new StepBackAction(computer, execution, debugTableModel, () -> {}).actionPerformed(null);
 
         verify(debugTableModel, never()).guessPreviousInstructionLocation();
     }
@@ -288,9 +288,8 @@ public class EmulatorActionsTest {
         verify(dialogs).showInfo("Memory GUI is not supported", "Show Memory");
     }
 
-    private static void executionFor(VirtualComputer computer) {
+    private static EmulationController executionFor(VirtualComputer computer) {
         EmulationController execution = mock(EmulationController.class);
-        when(computer.getExecution()).thenReturn(Optional.of(execution));
         CPU cpu = computer.getCPU().orElseThrow();
         when(execution.cpuContext()).thenReturn(net.emustudio.application.TestCpu.context(cpu));
         org.mockito.stubbing.Answer<CompletableFuture<Void>> apply = call -> {
@@ -304,6 +303,7 @@ public class EmulatorActionsTest {
             return completed;
         };
         when(execution.runWhilePaused(any())).thenAnswer(apply);
+        return execution;
     }
 
     private static void flushEdt() {

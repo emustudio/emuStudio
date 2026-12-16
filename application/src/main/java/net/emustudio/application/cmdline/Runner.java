@@ -2,7 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.cmdline;
 
+import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.Resources;
+import net.emustudio.application.compilation.CompilerSession;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
@@ -170,14 +173,19 @@ public class Runner implements Callable<Integer> {
 
             LoadingDialog splash = showSplashScreen(gui);
             ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-            VirtualComputer computer = loadComputer(
-                    appConfig, computerConfig, dialogs, contextPool, gui
-            );
+            ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
+            VirtualComputer computer = loadComputer(appConfig, computerConfig, api, contextPool);
+            EmulationController emulation;
+            try {
+                emulation = startEmulation(computer, contextPool, api);
+            } catch (Exception | Error failure) {
+                closeAfterFailure(computer, failure);
+                throw failure;
+            }
+            CompilerSession compilation = CompilerSession.create(computer, contextPool);
             splash.dispose();
 
-            showMainWindow(
-                    computer, appConfig, dialogs, inputFile, gui
-            );
+            showMainWindow(computer, emulation, compilation, appConfig, dialogs, inputFile, gui);
             return 0;
         } catch (Exception e) {
             LOGGER.error("Unexpected error", e);

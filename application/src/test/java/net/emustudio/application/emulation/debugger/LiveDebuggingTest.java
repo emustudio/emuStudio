@@ -26,14 +26,14 @@ public class LiveDebuggingTest {
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
 
-            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0]"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0]")));
             assertEquals("0", session.watchValues().get("mem[0]").text);
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
 
-            session.update(() -> session.record(2)).join();
+            session.update(() -> session.record(2));
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
 
-            session.update(() -> session.record(0)).join();
+            session.update(() -> session.record(0));
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
         }
     }
@@ -46,7 +46,7 @@ public class LiveDebuggingTest {
                 new ViewRow("State", "Value", text, text, false, List.of(), List.of())));
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1000, null))).join();
+            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1000, null)));
 
             for (int i = 0; i < 1001; i++)
                 session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
@@ -63,13 +63,13 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
             assertEquals("0", session.watchValues().get("A").text);
             verify(machine.debug).observe(any(), eq(Debugging.Capture.INSTRUCTION));
 
             machine.state(CPU.RunState.STATE_RUNNING);
-            session.update(() -> machine.values.put("A", 7L)).get(2, TimeUnit.SECONDS);
-            session.refreshWatches().get(2, TimeUnit.SECONDS);
+            session.update(() -> machine.values.put("A", 7L));
+            session.update(() -> { });
 
             assertEquals("0", session.watchValues().get("A").text);
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
@@ -83,7 +83,7 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {memory}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0x0000]"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0x0000]")));
             assertEquals("17", session.watchValues().get("mem[0x0000]").text);
             when(machine.cpu.step()).thenAnswer(call -> {
                 session.beforeStep();
@@ -105,7 +105,7 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
             when(machine.cpu.step()).thenAnswer(call -> {
                 session.beforeStep();
                 machine.values.put("A", 7L);
@@ -125,8 +125,8 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A"))).join();
-            session.update(() -> machine.values.put("A", 7L)).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
+            session.update(() -> machine.values.put("A", 7L));
             assertTrue(session.watchValues().get("A").changed);
 
             machine.state(CPU.RunState.STATE_RUNNING);
@@ -141,11 +141,11 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("1 / A"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("1 / A")));
             assertTrue(session.watchErrors().containsKey("1 / A"));
 
-            session.update(() -> machine.values.put("A", 1L)).join();
-            session.refreshWatches().join();
+            session.update(() -> machine.values.put("A", 1L));
+            session.update(() -> { });
 
             assertTrue(session.watchErrors().containsKey("1 / A"));
             assertFalse(session.watchValues().containsKey("1 / A"));
@@ -157,12 +157,12 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
             assertFalse(session.watchValues().get("A").changed);
 
-            session.update(() -> machine.values.put("A", 7L)).join();
-            session.setBreakpoint(0, true).join();
-            session.refreshWatches().join();
+            session.update(() -> machine.values.put("A", 7L));
+            session.setBreakpoint(0, true);
+            session.update(() -> { });
 
             assertEquals("7", session.watchValues().get("A").text);
             assertTrue(session.watchValues().get("A").changed);
@@ -175,9 +175,9 @@ public class LiveDebuggingTest {
         java.util.concurrent.atomic.AtomicInteger executed = new java.util.concurrent.atomic.AtomicInteger();
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.setBreakpoint(0, true).join();
+            session.setBreakpoint(0, true);
             when(machine.cpu.step()).thenAnswer(call -> {
-                session.runMutation(() -> machine.values.put("A", 9L));
+                session.editMachine(() -> machine.values.put("A", 9L));
                 if (!machine.beforeStep(0)) executed.incrementAndGet();
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
@@ -201,9 +201,9 @@ public class LiveDebuggingTest {
                 thread.set(Thread.currentThread().getName());
                 machine.values.put("A", 7L);
                 session.editWatches(expressions -> expressions.add("A"));
-            }).get(2, TimeUnit.SECONDS);
+            });
             AtomicReference<ValueView> displayed = new AtomicReference<>();
-            session.update(() -> displayed.set(machine.debug.compile("A").display())).get(2, TimeUnit.SECONDS);
+            session.update(() -> displayed.set(machine.debug.compile("A").display()));
 
             assertEquals(Thread.currentThread().getName(), thread.get());
             assertEquals("7", displayed.get().text);
@@ -219,11 +219,11 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("unknown"))).join();
+            session.update(() -> session.editWatches(expressions -> expressions.add("unknown")));
             session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
             assertTrue(session.watchErrors().containsKey("unknown"));
 
-            session.update(() -> session.config.setWatches(List.of("A + 1"))).join();
+            session.update(() -> session.config.setWatches(List.of("A + 1")));
             session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
 
             assertTrue(session.watchErrors().isEmpty());
@@ -236,7 +236,7 @@ public class LiveDebuggingTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.setBreakpoint(0, true).join();
+            session.setBreakpoint(0, true);
             assertTrue(machine.beforeStep(0));
 
             machine.values.put("A", 9L);

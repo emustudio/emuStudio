@@ -37,7 +37,7 @@ public class SparseDebuggerSessionTest {
             int address = Integer.MAX_VALUE - 1;
             session.annotationEngine.put(new net.emustudio.emulib.application.annotations.MemoryAnnotations.Entry(
                     99, 1, address, Integer.MAX_VALUE, "label", "last cell", null));
-            session.setBreakpoint(address, true).join();
+            session.setBreakpoint(address, true);
             session.annotations().add(new UserAnnotations.Entry(address, "metadata", "CODE"));
             assertEquals("metadata", session.annotations().get(address).label);
 

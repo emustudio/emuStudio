@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.actions.CompilerSettingsAction;
@@ -56,9 +57,12 @@ public class StudioFrame extends JFrame {
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
 
-    public StudioFrame(VirtualComputer computer, AppSettings appSettings, Dialogs dialogs,
-                       MemoryContext<?> memoryContext, Path fileName, EmuStudioGui gui) {
+    public StudioFrame(VirtualComputer computer, EmulationController emulation, CompilerSession compilation,
+                       AppSettings appSettings, Dialogs dialogs, MemoryContext<?> memoryContext, Path fileName,
+                       EmuStudioGui gui) {
         Objects.requireNonNull(computer);
+        Objects.requireNonNull(emulation);
+        Objects.requireNonNull(compilation);
         this.gui = Objects.requireNonNull(gui);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.computerTitle = "emuStudio [" + computer.getComputerConfig().getName() + "]";
@@ -70,21 +74,19 @@ public class StudioFrame extends JFrame {
         this.editor.configure(appSettings);
         this.editor.setActiveEditorChanged(this::updateWindowTitle);
 
-        EmulationController emulationController = computer.getExecution().orElse(null);
         DebugTableModel debugTableModel = new DebugTableModel();
-        computer.getCPU().ifPresent(cpu ->
-                debugTableModel.setCPU(cpu, computer.getExecution().orElseThrow().cpuContext()));
+        computer.getCPU().ifPresent(cpu -> debugTableModel.setCPU(cpu, emulation.cpuContext()));
 
         this.emulatorPanel = new EmulatorPanel(
-                this, computer, debugTableModel, dialogs, emulationController, memoryContext,
+                this, computer, debugTableModel, dialogs, emulation, memoryContext,
                 this::navigateToSource, gui
         );
         this.editorPanel = new EditorPanel(
-                dialogs, editor, computer, this::updateWindowTitle,
+                dialogs, editor, compilation, emulation, this::updateWindowTitle,
                 this::navigateToSource, gui
         );
         this.sourceNavigation = emulatorPanel.getDebuggerPanel()
-                .flatMap(panel -> computer.getDebugger().map(session ->
+                .flatMap(panel -> emulation.getDebugger().map(session ->
                         new SourceNavigation(session, editor, panel)))
                 .orElse(null);
         if (sourceNavigation != null) {
@@ -95,7 +97,12 @@ public class StudioFrame extends JFrame {
         this.closeTabAction = new CloseTabAction(editor, this::updateWindowTitle);
         this.findNextAction = new FindNextAction(editor, dialogs, editorPanel.getFindAction());
         this.findPreviousAction = new FindPreviousAction(editor, dialogs, editorPanel.getFindAction());
-        this.exitAction = new ExitAction(this, this::confirmSaveBeforeExit, emulationController, computer, this::formWindowClosing);
+        Runnable closeMachine = () -> {
+            compilation.close();
+            emulation.close();
+            computer.close();
+        };
+        this.exitAction = new ExitAction(this, this::confirmSaveBeforeExit, emulation, closeMachine, this::formWindowClosing);
 
         this.viewComputerAction = new ViewComputerAction(this, computer, dialogs, appSettings, gui);
         this.compilerSettingsAction = new CompilerSettingsAction(this, computer);

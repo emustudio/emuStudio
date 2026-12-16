@@ -480,13 +480,13 @@ public class EmulationControllerTest {
             try {
                 await(controller.start());
                 gate.awaitEntered();
-                CompletableFuture<EmulationController.LoadOutcome> load = controller.loadProgram(program, loadProgram, null);
+                CompletableFuture<Void> load = controller.loadProgram(program, loadProgram, null);
                 gate.awaitInterrupted();
                 assertPending(load);
                 verifyNoInteractions(loadProgram);
 
                 gate.release.countDown();
-                assertEquals(EmulationController.LoadOutcome.LOADED, await(load));
+                await(load);
                 var order = inOrder(loadProgram, cpu);
                 order.verify(loadProgram).run();
                 order.verify(cpu).reset(0xc000);
@@ -514,22 +514,21 @@ public class EmulationControllerTest {
 
         try (EmulationController controller = new EmulationController(
                 cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), null)) {
-            CompletableFuture<EmulationController.LoadOutcome> firstLoad = controller.loadProgram(firstProgram, () -> {}, null);
+            CompletableFuture<Void> firstLoad = controller.loadProgram(firstProgram, () -> {}, null);
             try {
                 assertTrue(resetStarted.await(2, TimeUnit.SECONDS));
-                CompletableFuture<EmulationController.LoadOutcome> queued = controller.loadProgram(retryProgram, loadProgram, null);
+                CompletableFuture<Void> queued = controller.loadProgram(retryProgram, loadProgram, null);
 
                 // This command executes after the second load request has reached the queue.
                 assertThrows(ExecutionException.class, () -> await(controller.start()));
                 finishReset.countDown();
 
-                assertEquals(EmulationController.LoadOutcome.LOADED, await(firstLoad));
+                await(firstLoad);
                 assertSame(failure, assertThrows(ExecutionException.class, () -> await(queued)).getCause());
                 verify(cpu, never()).reset(0x20);
 
-                EmulationController.LoadOutcome retried = await(controller.loadProgram(retryProgram, loadProgram, null));
+                await(controller.loadProgram(retryProgram, loadProgram, null));
 
-                assertEquals(EmulationController.LoadOutcome.LOADED, retried);
                 verify(cpu).reset(0x20);
             } finally {
                 finishReset.countDown();

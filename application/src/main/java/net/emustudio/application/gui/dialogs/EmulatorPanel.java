@@ -84,7 +84,7 @@ public class EmulatorPanel extends JPanel {
         this.execution = emulationController;
         Objects.requireNonNull(sourceNavigator);
         this.memoryContext = memoryContext;
-        this.session = computer.getDebugger().orElse(null);
+        this.session = emulationController == null ? null : emulationController.getDebugger().orElse(null);
         this.debugTableModel = Objects.requireNonNull(debugTableModel);
         this.statusWindow = gui.section("CPU status / registers", "insets 0, fill", "[grow]", "[grow]");
         this.debugTable = new DebugTableImpl(debugTableModel);
@@ -124,7 +124,7 @@ public class EmulatorPanel extends JPanel {
                 this::setStatusPanel,
                 () -> statusWindow.add(gui.label("CPU status is unavailable for this virtual computer."), "growx"));
 
-        this.stepBackAction = new StepBackAction(computer, debugTableModel, this::refreshDebugTable);
+        this.stepBackAction = new StepBackAction(computer, emulationController, debugTableModel, this::refreshDebugTable);
         this.resetAction = new ResetAction(emulationController);
         this.jumpToBeginningAction = new JumpToBeginningAction(computer, this::refreshDebugTable);
         this.stopAction = new StopAction(emulationController);
@@ -139,9 +139,9 @@ public class EmulatorPanel extends JPanel {
         debuggerPanel.add(paneDebug, "grow, wrap, hmin 0");
         debuggerPanel.add(gui.toolbarScrollPane(panelPages), "growx, hmin pref");
 
-        this.debugger = computer.getDebugger().map(session -> new DebuggerPanel(
+        this.debugger = session == null ? null : new DebuggerPanel(
                 session, execution, (DebugTableImpl) debugTable, debuggerPanel,
-                sourceNavigator, this::refreshDebugTable, gui)).orElse(null);
+                sourceNavigator, this::refreshDebugTable, gui);
         if (debugger != null) debugger.addInstructionAnnotations(panelPages.toolbar());
         this.breakpointAction = new BreakpointAction(() -> {
             if (debugger != null) debugger.showBreakpointDialog(parent);
