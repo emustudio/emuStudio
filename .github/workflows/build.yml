@@ -64,14 +64,16 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP 'install.log'
           $installer = Start-Process -FilePath 'application/build/installers/emuStudio-windows-x64.exe' `
             -ArgumentList '/quiet','/norestart','/l*v',"`"$log`"" -Wait -PassThru
-          Select-String -Path $log -Pattern 'EmuStudioCopyUserFiles' -Context 0,2 | Out-Host
           if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA 'emuStudio'
           $config = Join-Path $env:APPDATA 'emuStudio'
           $workspace = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'emuStudio'
           foreach ($path in "$installed\examples", "$installed\runtime\lib\modules", "$config\emuStudio.toml",
               "$workspace\examples", "$workspace\media") {
-            if (-not (Test-Path $path)) { throw "Missing $path" }
+            if (-not (Test-Path $path)) {
+              Select-String -Path $log -Pattern 'EmuStudioCopyUserFiles' -Context 0,4 | Out-Host
+              throw "Missing $path"
+            }
           }
           (Get-Content "$config\config\BrainDuck.toml") -replace '^name = .*', 'name = "Installed probe"' |
             Set-Content "$config\config\Probe.toml"
