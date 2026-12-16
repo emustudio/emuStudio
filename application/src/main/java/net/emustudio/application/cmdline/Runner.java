@@ -48,10 +48,6 @@ public class Runner implements Callable<Integer> {
             description = "virtual computer configuration file", paramLabel = "FILE")
     Path configFile;
 
-    @CommandLine.Parameters(arity = "0..1", paramLabel = "FILE",
-            description = "virtual computer configuration file, as opened by a desktop file association")
-    Path associatedFile;
-
     @CommandLine.Option(names = {"-ci", "--computer-index"}, scope = INHERIT,
             description = "virtual computer index (see -cl for options)", paramLabel = "INDEX")
     Integer configIndex;
@@ -128,12 +124,9 @@ public class Runner implements Callable<Integer> {
                 }
             }
         }
-        if (Stream.of(configName, configFile, configIndex, associatedFile).filter(Objects::nonNull).count() > 1) {
+        if (Stream.of(configName, configFile, configIndex).filter(Objects::nonNull).count() > 1) {
             throw new CommandLine.MutuallyExclusiveArgsException(commandLine,
-                    "Specify only one of FILE, --computer-name, --computer-file, or --computer-index");
-        }
-        if (associatedFile != null) {
-            configFile = associatedFile;
+                    "Specify only one of --computer-name, --computer-file, or --computer-index");
         }
     }
 

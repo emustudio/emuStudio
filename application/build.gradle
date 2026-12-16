@@ -271,16 +271,12 @@ def registerNativePackage = { String platform, File icon ->
       description = "Builds the ${platform} installer from the native application image."
       dependsOn packageTask
 
-      def association = file('src/main/launchers/computer-config.properties')
       def stageDir = new File(temporaryDir, 'installer')
       def stagedInstaller = new File(stageDir, "${appName}-${nativeVersion}.${type}")
 
       inputs.dir(image).withPathSensitivity(PathSensitivity.RELATIVE)
       inputs.file(jpackage).withPathSensitivity(PathSensitivity.NONE)
       inputs.property('nativeVersion', nativeVersion)
-      if (windows) {
-        inputs.file(association).withPathSensitivity(PathSensitivity.NONE)
-      }
       outputs.file(artifact)
 
       doFirst {
@@ -290,8 +286,7 @@ def registerNativePackage = { String platform, File icon ->
                 '--app-image', image.get().asFile, '--dest', stageDir
         if (windows) {
           args '--win-menu', '--win-menu-group', appName,
-                  '--win-upgrade-uuid', '294b54be-e4f9-400d-a84a-062cd3fa7819',
-                  '--file-associations', association
+                  '--win-upgrade-uuid', '294b54be-e4f9-400d-a84a-062cd3fa7819'
         }
       }
 

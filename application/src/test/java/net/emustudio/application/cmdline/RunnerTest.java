@@ -99,30 +99,7 @@ public class RunnerTest {
         CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
 
         assertEquals(2, cmdline.execute("-cn", "BrainDuck", "automation", "-ci", "1", "--no-gui"));
-        assertTrue(errors.toString().contains("Specify only one of FILE, --computer-name, --computer-file, or --computer-index"));
-    }
-
-    @Test
-    public void fileArgumentFromADesktopAssociationSelectsTheComputerFile() {
-        String associatedFile = "C:\\My Computers\\Altair.TOML";
-        Runner runner = new Runner() {
-            @Override
-            public Integer call() {
-                return 0;
-            }
-        };
-
-        assertEquals(0, Runner.createCommandLine(runner).execute("--computers-list", associatedFile));
-        assertEquals(Path.of(associatedFile), runner.configFile);
-    }
-
-    @Test
-    public void rejectsAFileArgumentWithAnotherComputerSelector() {
-        StringWriter errors = new StringWriter();
-        CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
-
-        assertEquals(2, cmdline.execute("--computer-name", "BrainDuck", "computer.toml"));
-        assertTrue(errors.toString().contains("Specify only one of FILE, --computer-name"));
+        assertTrue(errors.toString().contains("Specify only one of --computer-name, --computer-file, or --computer-index"));
     }
 
     @Test
