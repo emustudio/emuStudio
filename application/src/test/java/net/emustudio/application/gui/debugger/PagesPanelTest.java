@@ -2,42 +2,31 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugger;
 
-import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.application.ui.Dialogs;
 import org.junit.Test;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
 
+import static net.emustudio.application.gui.debugger.DebuggerWorkspace.button;
 import static org.junit.Assert.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 public class PagesPanelTest {
+    private static final String BACKWARD_PROMPT = "Please enter number of pages to backward";
+    private static final String FORWARD_PROMPT = "Please enter number of pages to forward";
 
     @Test
-    public void navigationButtonsDelegateToDebugTableModel() {
+    public void navigationButtonsMoveTheModelPage() {
         DebugTableModel model = mock(DebugTableModel.class);
-        Dialogs dialogs = mock(Dialogs.class);
-        EmuStudioGui gui = mock(EmuStudioGui.class);
-        stubGui(gui);
+        PagesPanel panel = new PagesPanel(model, mock(Dialogs.class), new EmuStudioGui());
 
-        PagesPanel panel = PagesPanel.create(model, dialogs, gui);
-        List<JButton> buttons = collectButtons(panel);
-
-        buttons.get(0).doClick();
-        buttons.get(2).doClick();
-        buttons.get(3).doClick();
-        buttons.get(4).doClick();
+        button(panel, "Go to the first page").doClick(0);
+        button(panel, "Go to the previous page").doClick(0);
+        button(panel, "Go to the current page").doClick(0);
+        button(panel, "Go to the next page").doClick(0);
 
         verify(model).firstPage();
         verify(model).previousPage();
@@ -46,84 +35,41 @@ public class PagesPanelTest {
     }
 
     @Test
-    public void seekButtonsUseDialogsAndRememberLastValue() {
+    public void seekButtonsAskForPageCountStartingAtTenAndRememberTheLastValue() {
         DebugTableModel model = mock(DebugTableModel.class);
         Dialogs dialogs = mock(Dialogs.class);
-        EmuStudioGui gui = mock(EmuStudioGui.class);
-        stubGui(gui);
-        when(dialogs.readInteger("Please enter number of pages to backward", "Seek", 10)).thenReturn(Optional.of(3));
-        when(dialogs.readInteger("Please enter number of pages to forward", "Seek", 3)).thenReturn(Optional.of(5));
-        when(dialogs.readInteger("Please enter number of pages to backward", "Seek", 5)).thenReturn(Optional.empty());
+        when(dialogs.readInteger(BACKWARD_PROMPT, "Seek", 10)).thenReturn(Optional.of(3));
+        when(dialogs.readInteger(FORWARD_PROMPT, "Seek", 3)).thenReturn(Optional.of(5));
+        when(dialogs.readInteger(BACKWARD_PROMPT, "Seek", 5)).thenReturn(Optional.empty());
+        PagesPanel panel = new PagesPanel(model, dialogs, new EmuStudioGui());
 
-        PagesPanel panel = PagesPanel.create(model, dialogs, gui);
-        List<JButton> buttons = collectButtons(panel);
+        button(panel, "Seek pages backward").doClick(0);
+        button(panel, "Seek pages forward").doClick(0);
+        button(panel, "Seek pages backward").doClick(0);
 
-        buttons.get(1).doClick();
-        buttons.get(5).doClick();
-        buttons.get(1).doClick();
-
+        verify(dialogs).readInteger(BACKWARD_PROMPT, "Seek", 10);
+        verify(dialogs).readInteger(FORWARD_PROMPT, "Seek", 3);
+        verify(dialogs).readInteger(BACKWARD_PROMPT, "Seek", 5);
         verify(model).seekBackwardPage(3);
         verify(model).seekForwardPage(5);
-        verify(dialogs).readInteger("Please enter number of pages to backward", "Seek", 10);
-        verify(dialogs).readInteger("Please enter number of pages to forward", "Seek", 3);
-        verify(dialogs).readInteger("Please enter number of pages to backward", "Seek", 5);
-    }
-
-    private void stubGui(EmuStudioGui gui) {
-        doAnswer(invocation -> {
-            JToggleButton button = new JToggleButton();
-            button.setToolTipText(invocation.getArgument(2));
-            button.putClientProperty("icon", invocation.getArgument(1));
-            return button;
-        }).when(gui).toolbarToggleButton(org.mockito.ArgumentMatchers.<Consumer<ActionEvent>>any(), anyString(), anyString());
-        doAnswer(invocation -> {
-            Consumer<ActionEvent> action = invocation.getArgument(0);
-            String icon = invocation.getArgument(1);
-            String tooltip = invocation.getArgument(2);
-            JButton button = new JButton();
-            button.setToolTipText(tooltip);
-            button.putClientProperty("icon", icon);
-            button.addActionListener(event -> action.accept(event));
-            return button;
-        }).when(gui).toolbarButton(org.mockito.ArgumentMatchers.<Consumer<ActionEvent>>any(), anyString(), anyString());
-        when(gui.panel(anyString(), anyString(), anyString())).thenReturn(new JPanel());
-        when(gui.toolBar()).thenAnswer(invocation -> new JToolBar());
     }
 
     @Test
-    public void foldToggleIsRightmostAndUsesExistingIconAndModelState() {
+    public void rightmostFoldToggleFollowsModelState() {
         DebugTableModel model = new DebugTableModel();
-        EmuStudioGui gui = mock(EmuStudioGui.class);
-        stubGui(gui);
-        PagesPanel panel = PagesPanel.create(model, mock(Dialogs.class), gui);
-        Container controls = (Container) panel.getComponent(0);
-        JToggleButton fold = (JToggleButton) controls.getComponent(controls.getComponentCount() - 1);
-        assertEquals("Fold identical repeats", fold.getToolTipText());
-        assertEquals("/net/emustudio/application/gui/icons/emulation/fold.png", fold.getClientProperty("icon"));
-        assertFalse(fold.isSelected());
+        PagesPanel panel = new PagesPanel(model, mock(Dialogs.class), new EmuStudioGui());
+        Container toolbar = panel.toolbar();
+        Component rightmost = toolbar.getComponent(toolbar.getComponentCount() - 1);
+        JToggleButton fold = (JToggleButton) button(panel, "Fold identical repeats");
+
         fold.doClick(0);
+
+        assertSame(fold, rightmost);
+        assertNotNull(fold.getIcon());
         assertTrue(model.isFoldRepeats());
+
         model.setFoldRepeats(false);
+
         assertFalse(fold.isSelected());
-    }
-
-    private List<JButton> collectButtons(Container container) {
-        List<JButton> buttons = new ArrayList<>();
-        collectButtons(container, buttons);
-        if (buttons.size() != 6) {
-            fail("Expected 6 toolbar buttons but found " + buttons.size());
-        }
-        return buttons;
-    }
-
-    private void collectButtons(Container container, List<JButton> buttons) {
-        for (Component component : container.getComponents()) {
-            if (component instanceof JButton) {
-                buttons.add((JButton) component);
-            }
-            if (component instanceof Container) {
-                collectButtons((Container) component, buttons);
-            }
-        }
     }
 }

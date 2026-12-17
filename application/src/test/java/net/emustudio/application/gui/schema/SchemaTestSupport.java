@@ -41,21 +41,73 @@ public final class SchemaTestSupport {
         return new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB).createGraphics();
     }
 
-    public static MouseEvent mouseEvent(Component source, int id, int button, int x, int y) {
-        return new MouseEvent(source, id, System.currentTimeMillis(), 0, x, y, 1, false, button);
+    public static void measure(Schema schema) {
+        Graphics2D graphics = createGraphics();
+        try {
+            schema.measure(graphics);
+        } finally {
+            graphics.dispose();
+        }
     }
 
-    public static <T> T getField(Object target, String fieldName, Class<T> type) throws Exception {
-        Class<?> current = target.getClass();
-        while (current != null) {
-            try {
-                java.lang.reflect.Field field = current.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return type.cast(field.get(target));
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
-            }
+    public static BufferedImage paint(DrawingPanel panel) {
+        BufferedImage image = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        panel.setSize(image.getWidth(), image.getHeight());
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setClip(0, 0, image.getWidth(), image.getHeight());
+            panel.paintComponent(graphics);
+        } finally {
+            graphics.dispose();
         }
-        throw new NoSuchFieldException(fieldName);
+        return image;
+    }
+
+    public static Point location(P point) {
+        return new Point(point.ix(), point.iy());
+    }
+
+    public static void press(DrawingPanel panel, int x, int y) {
+        press(panel, MouseEvent.BUTTON1, x, y);
+    }
+
+    public static void press(DrawingPanel panel, int button, int x, int y) {
+        panel.mousePressed(mouseEvent(panel, MouseEvent.MOUSE_PRESSED, button, x, y));
+    }
+
+    public static void dragTo(DrawingPanel panel, int x, int y) {
+        panel.mouseDragged(mouseEvent(panel, MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, x, y));
+    }
+
+    public static void release(DrawingPanel panel, int x, int y) {
+        release(panel, MouseEvent.BUTTON1, x, y);
+    }
+
+    public static void release(DrawingPanel panel, int button, int x, int y) {
+        panel.mouseReleased(mouseEvent(panel, MouseEvent.MOUSE_RELEASED, button, x, y));
+    }
+
+    public static void click(DrawingPanel panel, int x, int y) {
+        click(panel, MouseEvent.BUTTON1, x, y);
+    }
+
+    public static void click(DrawingPanel panel, int button, int x, int y) {
+        press(panel, button, x, y);
+        release(panel, button, x, y);
+        panel.mouseClicked(mouseEvent(panel, MouseEvent.MOUSE_CLICKED, button, x, y));
+    }
+
+    public static void dragAndDrop(DrawingPanel panel, int fromX, int fromY, int toX, int toY) {
+        press(panel, fromX, fromY);
+        dragTo(panel, toX, toY);
+        release(panel, toX, toY);
+    }
+
+    public static void moveTo(DrawingPanel panel, int x, int y) {
+        panel.mouseMoved(mouseEvent(panel, MouseEvent.MOUSE_MOVED, MouseEvent.NOBUTTON, x, y));
+    }
+
+    private static MouseEvent mouseEvent(Component source, int id, int button, int x, int y) {
+        return new MouseEvent(source, id, System.currentTimeMillis(), 0, x, y, 1, false, button);
     }
 }

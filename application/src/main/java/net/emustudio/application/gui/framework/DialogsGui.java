@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.framework;
 
-import net.emustudio.application.gui.dialogs.InputDialog;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;

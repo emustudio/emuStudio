@@ -19,10 +19,6 @@
  */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.gui.schema.mode.ModeSelector;
 
 import javax.swing.*;
 import java.awt.*;
@@ -46,7 +42,8 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             DASH,
             0.0f);
     private final List<ToolListener> toolListeners = new ArrayList<>();
-    private final ModeSelector mode;
+    private final Map<Mode.SelectMode, Mode> modes;
+    private Mode mode;
     private final DrawingModel drawingModel = new DrawingModel();
     private final Schema schema;
     private double zoom = 1;
@@ -63,8 +60,8 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     public DrawingPanel(Schema schema) {
         this.schema = Objects.requireNonNull(schema);
 
-        mode = new ModeSelector(this, drawingModel);
-        mode.select(ModeSelector.SelectMode.MOVING);
+        modes = Mode.all(this, drawingModel);
+        mode = modes.get(Mode.SelectMode.MOVING);
 
         setDoubleBuffered(true);
         setOpaque(true);
@@ -107,7 +104,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             SchemaPalette palette = SchemaPalette.current();
             paintGrid(graphics, palette);
             schema.draw(graphics, false, palette);
-            mode.get().drawTemporaryGraphics(graphics);
+            mode.drawTemporaryGraphics(graphics);
             if (previewTo != null) {
                 highlightProvider(graphics, palette);
             }
@@ -133,9 +130,9 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         drawingModel.drawTool = tool;
 
         if ((tool == null) || (tool == Tool.TOOL_NOTHING)) {
-            mode.select(ModeSelector.SelectMode.MOVING);
+            mode = modes.get(Mode.SelectMode.MOVING);
         } else {
-            mode.select(ModeSelector.SelectMode.MODELING);
+            mode = modes.get(Mode.SelectMode.MODELING);
         }
         repaint();
     }
@@ -206,7 +203,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     @Override
     public void mouseClicked(MouseEvent e) {
-        mode.select(mode.get().mouseClicked(atSchemaPoint(e)));
+        mode = modes.get(mode.mouseClicked(atSchemaPoint(e)));
     }
 
     @Override
@@ -223,11 +220,11 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             return;
         }
         e = atSchemaPoint(e);
-        var currentMode = mode.get();
-        ModeSelector.SelectMode nextMode = currentMode.mousePressed(e);
-        mode.select(nextMode);
-        if (nextMode == ModeSelector.SelectMode.RESIZING && mode.get() != currentMode) {
-            mode.get().mousePressed(e);
+        var currentMode = mode;
+        Mode.SelectMode nextMode = currentMode.mousePressed(e);
+        mode = modes.get(nextMode);
+        if (nextMode == Mode.SelectMode.RESIZING && mode != currentMode) {
+            mode.mousePressed(e);
         }
     }
 
@@ -240,7 +237,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         if (placement != null && SwingUtilities.isLeftMouseButton(e)) {
             placement.accept(schemaPoint(e.getPoint()));
         } else {
-            mode.select(mode.get().mouseReleased(atSchemaPoint(e)));
+            mode = modes.get(mode.mouseReleased(atSchemaPoint(e)));
         }
         correctPanelSize();
         onInteraction.run();
@@ -253,7 +250,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             return;
         }
         dragging = true;
-        mode.select(mode.get().mouseDragged(atSchemaPoint(e)));
+        mode = modes.get(mode.mouseDragged(atSchemaPoint(e)));
         correctPanelSize();
         repaint();
     }
@@ -261,7 +258,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     @Override
     public void mouseMoved(MouseEvent e) {
         if (placement == null) {
-            mode.select(mode.get().mouseMoved(atSchemaPoint(e)));
+            mode = modes.get(mode.mouseMoved(atSchemaPoint(e)));
         }
     }
 

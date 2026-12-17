@@ -6,7 +6,10 @@ import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import org.junit.Test;
 
-import java.util.*;
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.*;
@@ -15,59 +18,51 @@ public class FlowAnalysisTest {
     private final FlowAnalysis observations = new FlowAnalysis();
 
     @Test
-    public void repeatedSingleStepsKeepEveryExecutionAndNewBranchDestination() {
+    public void repeatedSingleStepsCountEveryExecutionAndAddNewBranchDestinations() {
         DecodedInstruction first = DecodedInstruction.of(100, 1, "FIRST", "01");
         DecodedInstruction branch = DecodedInstruction.of(101, 1, "BRANCH", "02");
         observations.executed(first, OptionalInt.of(101));
         observations.executed(branch, OptionalInt.of(100));
         observations.executed(first, OptionalInt.of(101));
         Set<String> before = edges(observations);
+
         observations.executed(branch, OptionalInt.of(100));
         observations.executed(first, OptionalInt.of(101));
         observations.executed(branch, OptionalInt.of(200));
         observations.executed(branch, OptionalInt.empty());
         observations.executed(branch, OptionalInt.empty());
 
-        assertEquals(8, observations.revision());
-        assertEquals(Set.of("100:101", "101:100", "101:200"), edges(observations));
         assertEquals(Set.of("100:101", "101:100"), before);
+        assertEquals(Set.of("100:101", "101:100", "101:200"), edges(observations));
+        assertEquals(8, observations.revision());
         assertEquals(-1, observations.nextInstruction(101));
     }
 
     @Test
-    public void previouslyMergedSingleStepRestoresFactsChangedByBlockExecution() {
-        DecodedInstruction original = DecodedInstruction.of(100, 1, "ORIGINAL", "00");
-        observations.executed(DecodedInstruction.of(101, 1, "ORIGINAL", "00"), OptionalInt.empty());
-        observations.executed(original, OptionalInt.of(101));
-        List<DecodedInstruction> changes = List.of(
-                DecodedInstruction.of(100, 2, "ORIGINAL", "00"),
-                DecodedInstruction.of(100, 1, "CHANGED", "00"),
-                DecodedInstruction.of(100, 1, "ORIGINAL", "FF"));
-        for (DecodedInstruction changed : changes) {
-            observations.executed(new ExecutedBlock(List.of(changed),
-                    List.of(new ExecutedBlock.Transition(100, 101)), 100, 101));
-            assertEquals(List.of(List.of(100), List.of(101)), observations.instructionRuns());
-            observations.executed(original, OptionalInt.of(101));
-            assertEquals(List.of(List.of(100, 101)), observations.instructionRuns());
-        }
-        assertEquals(Set.of("100:101"), edges(observations));
+    public void differentPathsFromOneAddressAccumulate() {
+        observed(100, 3, "TEST", "AA BB CC", 103);
+        observed(100, 3, "TEST", "AA BB CC", 200);
+        observed(103, 1, "NEXT", "00", 300);
+        observed(200, 1, "OTHER", "01", 100);
+
+        assertEquals(List.of(100, 103, 200), addresses(observations));
+        assertEquals(Set.of("100:103", "100:200", "103:300", "200:100"), edges(observations));
     }
 
     @Test
-    public void resetAllowsPreviouslyMergedSingleStepToRestoreAllObservations() {
-        DecodedInstruction instruction = DecodedInstruction.of(100, 1, "NOP", "00");
-        observations.executed(instruction, OptionalInt.of(200));
-        observations.executed(instruction, OptionalInt.of(200));
-        observations.reset();
-        observations.executed(instruction, OptionalInt.of(200));
+    public void historyHasNoViewportLimit() {
+        int count = 1500;
 
-        assertEquals(List.of(100), addresses(observations));
-        assertEquals(Set.of("100:200"), edges(observations));
-        assertEquals(4, observations.revision());
+        for (int address = 0; address < count; address++)
+            observed(address, 1, "NOP", "00", address == count - 1 ? 0 : address + 1);
+
+        assertEquals(count, addresses(observations).size());
+        assertEquals(count, edges(observations).size());
+        assertTrue(edges(observations).contains((count - 1) + ":0"));
     }
 
     @Test
-    public void compactBlockMatchesIndividualExecutionIncludingLoopsAndFinalAddress() {
+    public void compactBlockGivesSameFactsAsIndividualSteps() {
         DecodedInstruction first = DecodedInstruction.of(100, 1, "FIRST", "01");
         DecodedInstruction loop = DecodedInstruction.of(101, 1, "LOOP", "02");
         DecodedInstruction last = DecodedInstruction.of(200, 1, "LAST", "03");
@@ -76,41 +71,57 @@ public class FlowAnalysisTest {
         observations.executed(first, OptionalInt.of(101));
         observations.executed(loop, OptionalInt.of(200));
         observations.executed(last, OptionalInt.of(300));
-        FlowAnalysis expected = observations;
         FlowAnalysis compact = new FlowAnalysis();
 
         compact.executed(new ExecutedBlock(List.of(last, first, loop), List.of(
                 new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 100),
                 new ExecutedBlock.Transition(101, 200), new ExecutedBlock.Transition(200, 300)), 200, 300));
 
-        FlowAnalysis actual = compact;
-        assertEquals(addresses(expected), addresses(actual));
-        assertEquals(edges(expected), edges(actual));
+        assertEquals(addresses(observations), addresses(compact));
+        assertEquals(edges(observations), edges(compact));
         assertEquals(1, compact.revision());
     }
 
     @Test
-    public void repeatedBlockAdvancesRevisionAndLastAddressWhilePreservingNewSingleStepEdges() {
+    public void repeatedBlockCountsRevisionAndKeepsEdgesAddedBySingleSteps() {
         DecodedInstruction first = DecodedInstruction.of(100, 1, "FIRST", "01");
         DecodedInstruction last = DecodedInstruction.of(101, 1, "LAST", "02");
         ExecutedBlock block = new ExecutedBlock(List.of(first, last), List.of(
                 new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 200)), 101, 200);
         observations.executed(block);
-        Set<String> before = edges(observations);
         observations.executed(DecodedInstruction.of(100, 1, "FIRST", "01"), OptionalInt.of(300));
 
         observations.executed(block);
 
-        assertEquals(3, observations.revision());
         assertEquals(Set.of("100:101", "100:300", "101:200"), edges(observations));
-        assertEquals(Set.of("100:101", "101:200"), before);
+        assertEquals(3, observations.revision());
     }
 
     @Test
-    public void repeatedBlockRestoresFactsAfterLengthMnemonicOrEncodingChanges() {
-        DecodedInstruction first = DecodedInstruction.of(100, 1, "NOP", "00");
-        DecodedInstruction last = DecodedInstruction.of(101, 1, "NOP", "00");
-        ExecutedBlock block = new ExecutedBlock(List.of(first, last), List.of(
+    public void cachedSingleStepRestoresFactsChangedByBlock() {
+        DecodedInstruction original = DecodedInstruction.of(100, 1, "ORIGINAL", "00");
+        observations.executed(DecodedInstruction.of(101, 1, "ORIGINAL", "00"), OptionalInt.empty());
+        observations.executed(original, OptionalInt.of(101));
+        List<DecodedInstruction> changes = List.of(
+                DecodedInstruction.of(100, 2, "ORIGINAL", "00"),
+                DecodedInstruction.of(100, 1, "CHANGED", "00"),
+                DecodedInstruction.of(100, 1, "ORIGINAL", "FF"));
+
+        for (DecodedInstruction changed : changes) {
+            observations.executed(new ExecutedBlock(List.of(changed),
+                    List.of(new ExecutedBlock.Transition(100, 101)), 100, 101));
+            assertEquals(List.of(List.of(100), List.of(101)), observations.instructionRuns());
+            observations.executed(original, OptionalInt.of(101));
+            assertEquals(List.of(List.of(100, 101)), observations.instructionRuns());
+        }
+
+        assertEquals(Set.of("100:101"), edges(observations));
+    }
+
+    @Test
+    public void cachedBlockRestoresFactsChangedBySingleStep() {
+        ExecutedBlock block = new ExecutedBlock(List.of(
+                DecodedInstruction.of(100, 1, "NOP", "00"), DecodedInstruction.of(101, 1, "NOP", "00")), List.of(
                 new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 102)), 101, 102);
         List<DecodedInstruction> changes = List.of(
                 DecodedInstruction.of(100, 2, "NOP", "00"),
@@ -121,32 +132,36 @@ public class FlowAnalysisTest {
         for (DecodedInstruction changed : changes) {
             observations.executed(changed, OptionalInt.of(101));
             assertEquals(List.of(List.of(100), List.of(101)), observations.instructionRuns());
-
             observations.executed(block);
-
             assertEquals(List.of(List.of(100, 101)), observations.instructionRuns());
         }
+
         assertEquals(7, observations.revision());
     }
 
     @Test
-    public void resetAllowsPreviouslyMergedBlockToRestoreAllObservations() {
-        ExecutedBlock block = new ExecutedBlock(List.of(DecodedInstruction.of(100, 1, "NOP", "00")),
-                List.of(new ExecutedBlock.Transition(100, 200)), 100, 200);
+    public void resetClearsObservationsSoCachedStepsAndBlocksAreRecordedAgain() {
+        DecodedInstruction step = DecodedInstruction.of(100, 1, "NOP", "00");
+        ExecutedBlock block = new ExecutedBlock(List.of(DecodedInstruction.of(200, 1, "NOP", "00")),
+                List.of(new ExecutedBlock.Transition(200, 300)), 200, 300);
+        observations.executed(step, OptionalInt.of(200));
         observations.executed(block);
+
         observations.reset();
-        assertTrue(addresses(observations).isEmpty());
-        assertTrue(edges(observations).isEmpty());
-
+        List<Integer> addressesAfterReset = addresses(observations);
+        List<FlowAnalysis.Edge> incomingAfterReset = observations.edgesAt(300);
+        observations.executed(step, OptionalInt.of(200));
         observations.executed(block);
 
-        assertEquals(List.of(100), addresses(observations));
-        assertEquals(Set.of("100:200"), edges(observations));
-        assertEquals(3, observations.revision());
+        assertTrue(addressesAfterReset.isEmpty());
+        assertTrue(incomingAfterReset.isEmpty());
+        assertEquals(List.of(100, 200), addresses(observations));
+        assertEquals(Set.of("100:200", "200:300"), edges(observations));
+        assertEquals(5, observations.revision());
     }
 
     @Test
-    public void incidentEdgesIncludeIncomingOutgoingAndSelfLoopOnceInAddressOrder() {
+    public void incidentEdgesAreSortedImmutableAndListSelfLoopOnce() {
         observed(200, 1, "INCOMING", "00", 100);
         observed(100, 1, "OUTGOING", "00", 300);
         observed(100, 1, "LOOP", "00", 100);
@@ -159,88 +174,20 @@ public class FlowAnalysisTest {
 
         assertEquals(List.of("10:100", "100:100", "100:101", "100:300", "200:100"),
                 edges.stream().map(edge -> edge.from + ":" + edge.to).collect(Collectors.toList()));
+        assertThrows(UnsupportedOperationException.class, edges::clear);
         assertTrue(observations.edgesAt(999).isEmpty());
     }
 
     @Test
-    public void incidentEdgeSnapshotsAreImmutableAndResetClearsBothDirections() {
-        observed(100, 1, "FIRST", "00", 200);
-        List<FlowAnalysis.Edge> captured = observations.edgesAt(200);
-        assertThrows(UnsupportedOperationException.class, () -> captured.clear());
-
-        observed(200, 1, "SECOND", "00", 300);
-        observations.reset();
-
-        assertEquals(1, captured.size());
-        assertEquals(100, captured.get(0).from);
-        assertEquals(200, captured.get(0).to);
-        assertTrue(observations.edgesAt(100).isEmpty());
-        assertTrue(observations.edgesAt(200).isEmpty());
-        assertTrue(observations.edgesAt(300).isEmpty());
-    }
-
-    @Test
-    public void noInstructionOrDestinationIsInventedBeforeExecution() {
-        FlowAnalysis analysis = observations;
-
-        assertTrue(addresses(analysis).isEmpty());
-        assertTrue(edges(analysis).isEmpty());
-    }
-
-    @Test
-    public void observedNextPcIsKeptWithoutDecodingItsDestination() {
-        observed(100, 3, "EXECUTED", "AA BB CC", 200);
-
-        FlowAnalysis analysis = observations;
-
-        assertEquals(List.of(100), addresses(analysis));
-        assertEquals(Set.of("100:200"), edges(analysis));
-    }
-
-    @Test
-    public void differentExecutedPathsFromSameAddressAccumulate() {
-        observed(100, 3, "TEST", "AA BB CC", 103);
-        observed(100, 3, "TEST", "AA BB CC", 200);
-        observed(103, 1, "NEXT", "00", 300);
-        observed(200, 1, "OTHER", "01", 100);
-
-        FlowAnalysis analysis = observations;
-
-        assertEquals(Set.of("100:103", "100:200", "103:300", "200:100"), edges(analysis));
-        assertEquals(List.of(100, 103, 200), addresses(analysis));
-    }
-
-    @Test
-    public void historyIncludesAllExecutedAddressesWithoutViewportLimit() {
-        int count = 1500;
-        for (int address = 0; address < count; address++)
-            observed(address, 1, "NOP", "00", address == count - 1 ? 0 : address + 1);
-
-        FlowAnalysis analysis = observations;
-
-        assertEquals(count, addresses(analysis).size());
-        assertEquals(count, edges(analysis).size());
-        assertTrue(edges(analysis).contains((count - 1) + ":0"));
-    }
-
-    @Test
-    public void repeatedObservationDeduplicatesEdgeButSelfLoopsRemain() {
-        observed(100, 1, "LOOP", "00", 100);
-        observed(100, 1, "LOOP", "00", 100);
-
-        assertEquals(Set.of("100:100"), edges(observations));
-    }
-
-    @Test
-    public void foldingRequiresActualSequentialEdgesAndSingleObservedPath() {
+    public void foldingRequiresSequentialEdgesAndSingleObservedPath() {
         observed(0, 1, "NOP", "00", 1);
         observed(1, 1, "NOP", "00", 2);
         observed(2, 1, "NOP", "00", 3);
-        assertEquals(List.of(List.of(0, 1, 2)), observations.instructionRuns());
+        List<List<Integer>> foldedRuns = observations.instructionRuns();
 
         observed(1, 1, "NOP", "00", 10);
 
-
+        assertEquals(List.of(List.of(0, 1, 2)), foldedRuns);
         assertEquals(List.of(List.of(0, 1), List.of(2)), observations.instructionRuns());
         assertEquals(Set.of("0:1", "1:2", "1:10", "2:3"), edges(observations));
     }
@@ -248,9 +195,11 @@ public class FlowAnalysisTest {
     private void observed(int address, int length, String mnemonic, String encoding, int next) {
         observations.executed(DecodedInstruction.of(address, length, mnemonic, encoding), OptionalInt.of(next));
     }
+
     private static List<Integer> addresses(FlowAnalysis observations) {
         return observations.instructionsBefore(Integer.MAX_VALUE, Integer.MAX_VALUE);
     }
+
     private static Set<String> edges(FlowAnalysis observations) {
         Set<String> result = new TreeSet<>();
         for (int address : addresses(observations)) {

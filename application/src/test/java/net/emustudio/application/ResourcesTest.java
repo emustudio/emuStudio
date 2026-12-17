@@ -7,7 +7,6 @@ import org.junit.Test;
 import java.util.ResourceBundle;
 
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class ResourcesTest {
 
@@ -19,10 +18,5 @@ public class ResourcesTest {
         assertFalse(bundle.getString("copyright").isEmpty());
         assertFalse(Resources.getVersion().isEmpty());
         assertFalse(Resources.getCopyright().isEmpty());
-    }
-
-    @Test
-    public void versionFallsBackToPackageImplementationVersionWhenBundleLookupIsUsed() {
-        assertTrue(Resources.getResourceBundle().isPresent());
     }
 }

@@ -7,12 +7,11 @@ import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.gui.dialogs.AutoDialog;
+import net.emustudio.application.gui.dialogs.ProgressDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.gui.framework.DialogsNoGui;
 import net.emustudio.application.gui.framework.SwingEdt;
-import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -111,7 +110,7 @@ public class AutomationCommand implements Callable<Integer> {
                 return 1;
             }
 
-            Optional<LoadingDialog> splash = this.gui ? Optional.of(showSplashScreen(gui)) : Optional.empty();
+            Optional<ProgressDialog> splash = this.gui ? Optional.of(showSplashScreen(gui)) : Optional.empty();
 
             ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
             ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
@@ -132,7 +131,7 @@ public class AutomationCommand implements Callable<Integer> {
                 splash.ifPresent(Window::dispose);
                 if (this.gui) {
                     EmuStudioGui framework = gui;
-                    AutoDialog progress = SwingEdt.call(() -> new AutoDialog(automation::cancel, framework));
+                    ProgressDialog progress = SwingEdt.call(() -> ProgressDialog.automation(automation::cancel, framework));
                     automation.setProgressListener((action, enableStop) ->
                             EventQueue.invokeLater(() -> progress.setAction(action, enableStop)));
                     try {

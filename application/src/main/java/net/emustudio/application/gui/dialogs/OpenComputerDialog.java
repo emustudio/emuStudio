@@ -3,14 +3,16 @@
 package net.emustudio.application.gui.dialogs;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import net.emustudio.application.gui.actions.opencomputer.*;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.SchemaEditorDialog;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
+import net.emustudio.emulib.Unchecked;
+import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.ui.components.DialogBase;
 import org.slf4j.Logger;
@@ -33,8 +35,12 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import static net.emustudio.application.Resources.getVersion;
+import static net.emustudio.application.settings.ConfigFiles.createConfiguration;
 import static net.emustudio.application.settings.ConfigFiles.getAbsolutePluginPath;
+import static net.emustudio.application.settings.ConfigFiles.loadConfiguration;
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
+import static net.emustudio.application.settings.ConfigFiles.removeConfiguration;
+import static net.emustudio.application.settings.ConfigFiles.renameConfiguration;
 
 public class OpenComputerDialog extends DialogBase {
     private final static Logger LOGGER = LoggerFactory.getLogger(OpenComputerDialog.class);
@@ -45,14 +51,9 @@ public class OpenComputerDialog extends DialogBase {
     private final ConfigurationsListModel configurationsModel;
     private final SchemaPreviewPanel preview;
     private final AppSettings appSettings;
+    private final Dialogs dialogs;
+    private final Consumer<ComputerConfig> selectComputer;
     private final EmuStudioGui gui;
-
-    private final AddNewComputerAction addNewComputerAction;
-    private final DeleteComputerAction deleteComputerAction;
-    private final EditComputerAction editComputerAction;
-    private final OpenComputerAction openComputerAction;
-    private final RenameComputerAction renameComputerAction;
-    private final SaveSchemaAction saveSchemaAction;
 
     private final JList<ComputerConfig> lstConfig = new JList<>();
     private JPanel configurationPanel;
@@ -62,17 +63,11 @@ public class OpenComputerDialog extends DialogBase {
         super((java.awt.Frame) null, "emuStudio - Open virtual computer", true);
         this.configurationsModel = new ConfigurationsListModel(configurations);
         this.appSettings = Objects.requireNonNull(appSettings);
-        Objects.requireNonNull(dialogs);
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.selectComputer = Objects.requireNonNull(selectComputer);
         this.gui = Objects.requireNonNull(gui);
         gui.setWindowIcon(this);
         this.preview = new SchemaPreviewPanel(null, dialogs);
-
-        addNewComputerAction = new AddNewComputerAction(dialogs, appSettings, this::update, this, gui);
-        deleteComputerAction = new DeleteComputerAction(dialogs, this::update, lstConfig);
-        editComputerAction = new EditComputerAction(dialogs, appSettings, this::update, this, lstConfig, gui);
-        openComputerAction = new OpenComputerAction(dialogs, this, lstConfig, selectComputer);
-        renameComputerAction = new RenameComputerAction(dialogs, this::update, lstConfig);
-        saveSchemaAction = new SaveSchemaAction(preview);
 
         lstConfig.setModel(configurationsModel);
         lstConfig.getAccessibleContext().setAccessibleName("Virtual computers");
@@ -93,11 +88,11 @@ public class OpenComputerDialog extends DialogBase {
         JSplitPane splitConfig = gui.splitPane(JSplitPane.HORIZONTAL_SPLIT, null, null, 0);
         JToolBar toolConfig = gui.toolBar();
         toolConfig.setOrientation(SwingConstants.VERTICAL);
-        JButton btnAdd = gui.toolbarButton(addNewComputerAction);
-        JButton btnDelete = gui.toolbarButton(deleteComputerAction);
-        JButton btnEdit = gui.toolbarButton(editComputerAction);
-        JButton btnRename = gui.toolbarButton(renameComputerAction);
-        JButton btnSaveSchemaImage = gui.toolbarButton(saveSchemaAction);
+        JButton btnAdd = toolbarButton("Create new computer...", "add.png", e -> addComputer());
+        JButton btnDelete = toolbarButton("Delete computer", "remove.png", e -> deleteComputer());
+        JButton btnEdit = toolbarButton("Edit computer...", "computer.png", e -> editComputer());
+        JButton btnRename = toolbarButton("Rename computer...", "rename.png", e -> renameComputer());
+        JButton btnSaveSchemaImage = toolbarButton("Save schema image...", "save.png", e -> preview.saveSchemaImage());
         JScrollPane scrollPreview = gui.scrollPane(preview);
         configurationPanel = gui.panel("insets 10, fillx, wrap 1, hidemode 3", "[grow]", "");
         JScrollPane scrollConfiguration = gui.scrollPane(configurationPanel);
@@ -141,7 +136,7 @@ public class OpenComputerDialog extends DialogBase {
                 "default.foreground: contrast($Button.default.background, #000, #fff, 18%)",
                 "default.hoverForeground: contrast($Button.default.hoverBackground, #000, #fff, 18%)",
                 "default.pressedForeground: contrast($Button.default.pressedBackground, #000, #fff, 18%)"));
-        btnOpen.addActionListener(openComputerAction);
+        btnOpen.addActionListener(e -> openComputer());
         getRootPane().setDefaultButton(btnOpen);
 
         JButton btnClose = gui.button("Exit");
@@ -204,9 +199,86 @@ public class OpenComputerDialog extends DialogBase {
         return headerPanel;
     }
 
+    private JButton toolbarButton(String name, String icon, Consumer<ActionEvent> perform) {
+        return gui.toolbarButton(EmuStudioGui.action(name, "/net/emustudio/application/gui/icons/" + icon, name, perform));
+    }
+
+    private void addComputer() {
+        dialogs.readString("Enter computer name:", "Create new computer", null).ifPresent(name -> {
+            if (name.trim().isEmpty()) {
+                dialogs.showError("Computer name must be non-empty", "Create new computer");
+                return;
+            }
+            try {
+                loadConfiguration(name).ifPresentOrElse(
+                        c -> dialogs.showError("Computer '" + name + "' already exists, choose another name.", "Error"),
+                        () -> {
+                            ComputerConfig newComputer = Unchecked.call(() -> createConfiguration(name));
+                            new SchemaEditorDialog(this, new Schema(newComputer, appSettings), dialogs, gui).setVisible(true);
+                            update();
+                        });
+            } catch (IOException ex) {
+                LOGGER.error("Could not load computer with name '{}'", name, ex);
+                dialogs.showError("Could not load computer with name '" + name + "'. Please see log file for details.", "Error");
+            }
+        });
+    }
+
+    private void deleteComputer() {
+        withSelectedComputer("Delete computer", computer -> {
+            if (dialogs.ask("Do you really want to delete selected computer?", "Delete computer") != Dialogs.Answer.YES) {
+                return;
+            }
+            try {
+                removeConfiguration(computer.getName());
+                update();
+            } catch (IOException ex) {
+                LOGGER.error("Could not remove computer configuration", ex);
+                dialogs.showError("Computer could not be deleted. Please consult log for details.", "Error");
+            }
+        });
+    }
+
+    private void editComputer() {
+        withSelectedComputer("Edit computer", computer -> {
+            new SchemaEditorDialog(this, new Schema(computer, appSettings), dialogs, gui).setVisible(true);
+            update();
+        });
+    }
+
+    private void renameComputer() {
+        withSelectedComputer("Rename computer", computer -> dialogs
+                .readString("Enter new computer name:", "Rename computer", null)
+                .ifPresent(newName -> {
+                    if (newName.trim().isEmpty()) {
+                        dialogs.showError("Computer name must be non-empty", "Rename computer");
+                        return;
+                    }
+                    try {
+                        renameConfiguration(computer, newName);
+                        update();
+                    } catch (CannotUpdateSettingException | IOException ex) {
+                        LOGGER.error("Could not rename computer", ex);
+                        dialogs.showError("Computer could not be renamed. Please see log file for details.", "Error");
+                    }
+                }));
+    }
+
+    private void openComputer() {
+        withSelectedComputer("Open computer", computer -> {
+            selectComputer.accept(computer);
+            dispose();
+        });
+    }
+
+    private void withSelectedComputer(String title, Consumer<ComputerConfig> operation) {
+        Optional.ofNullable(lstConfig.getSelectedValue()).ifPresentOrElse(operation,
+                () -> dialogs.showError("A computer has to be selected!", title));
+    }
+
     private void lstConfigMouseClicked(MouseEvent evt) {
         if (evt.getClickCount() == 2) {
-            openComputerAction.actionPerformed(new ActionEvent(evt.getSource(), 0, ""));
+            openComputer();
         }
     }
 

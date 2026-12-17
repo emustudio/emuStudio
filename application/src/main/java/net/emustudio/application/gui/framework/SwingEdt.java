@@ -11,6 +11,14 @@ public final class SwingEdt {
     private SwingEdt() {
     }
 
+    /**
+     * Run the action now when on the event dispatch thread; otherwise queue it without waiting.
+     */
+    public static void later(Runnable action) {
+        if (SwingUtilities.isEventDispatchThread()) action.run();
+        else SwingUtilities.invokeLater(action);
+    }
+
     public static void run(Runnable action) {
         call(() -> {
             action.run();

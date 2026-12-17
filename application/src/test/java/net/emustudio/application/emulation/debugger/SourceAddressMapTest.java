@@ -2,32 +2,36 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.cpu.CPU;
-import org.junit.After;
+import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
+import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.stubbing.Answer;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import static net.emustudio.application.TestCpu.context;
+import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -35,35 +39,47 @@ import static org.mockito.Mockito.*;
 
 public class SourceAddressMapTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
-    private static final Map<MemoryContext<?>, MemoryAnnotations> ENGINES = new IdentityHashMap<>();
+    private final MemoryAnnotations annotations = new MemoryAnnotations();
+    private final List<DebuggerSession> sessions = new ArrayList<>();
+
+    @After
+    public void closeSessions() {
+        sessions.forEach(DebuggerSession::close);
+    }
 
     @Test
-    public void exactMappingUsesCpuVisibleAddresses() throws Exception {
+    public void lookupsReuseTheProjectionUntilCompilerAnnotationsChange() throws Exception {
         Path source = source("program.asm", "NOP\nHALT\n");
-        SourceCodePosition banked = annotation(source, 1, 0);
-        SourceCodePosition common = annotation(source, 2, 0);
-        MemoryContext<Byte> memory = memory(8, 2, 4, 1, Map.of(1, Set.of(banked), 6, Set.of(common)));
+        compiled(annotations, Map.of(1, Set.of(position(source, 1, 0)), 6, Set.of(position(source, 2, 0))));
+        MemoryAnnotations engine = spy(annotations);
+        SourceAddressMap map = capture(null, session(8, engine), source);
+        clearInvocations(engine);
 
-        SourceAddressMap map = capture(compiler(), memory,
-                Map.of(source, "NOP\nHALT\n"));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1, map.sourceAt(1).orElseThrow().position.line);
+            assertEquals(2, map.sourceAt(6).orElseThrow().position.line);
+            assertTrue(map.sourceAt(2).isEmpty());
+            assertEquals(1, map.addressOf(position(source, 1, 0)).orElseThrow().address);
+            map.foldBoundaries();
+        }
+        verify(engine, never()).all();
 
-        SourceAddressMap.Location first = map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow();
-        assertEquals(1, first.address);
-        assertEquals(1, map.sourceAt(1).orElseThrow().position.line);
-        assertEquals(2, map.sourceAt(6).orElseThrow().position.line);
-        assertTrue(map.sourceAt(2).isEmpty());
-        assertTrue(map.sourceAt(1).isPresent());
+        compiled(engine, Map.of(2, Set.of(position(source, 2, 0))));
+
+        assertTrue(map.sourceAt(1).isEmpty());
+        assertTrue(map.addressOf(position(source, 1, 0)).isEmpty());
+        assertEquals(2, map.addressOf(position(source, 2, 0)).orElseThrow().address);
+        assertEquals(2, map.sourceAt(2).orElseThrow().position.line);
+        verify(engine, times(1)).all();
     }
 
     @Test
     public void pointCompilerMetadataDoesNotInventInstructionCoverage() throws Exception {
-        Path source = source("program.asm", "LD A,1\nDB 2\n");
-        Compiler compiler = compiler("LD A,1\nDB 2\n", List.of(
-                new Token(Token.RESERVED, 0, "LD")));
-        MemoryContext<Byte> memory = memory(8, 1, 8, 0,
-                Map.of(0, Set.of(annotation(source, 1, 0)), 2, Set.of(annotation(source, 2, 0))));
+        String text = "LD A,1\nDB 2\n";
+        Path source = source("program.asm", text);
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0)), 2, Set.of(position(source, 2, 0))));
 
-        SourceAddressMap map = capture(compiler, memory, Map.of(source, "LD A,1\nDB 2\n"));
+        SourceAddressMap map = capture(compiler(text, new Token(Token.RESERVED, 0, "LD")), source);
 
         assertTrue(map.sourceAt(0).orElseThrow().instruction);
         assertTrue(map.sourceAt(1).isEmpty());
@@ -74,108 +90,64 @@ public class SourceAddressMapTest {
 
     @Test
     public void sourceRangesCoverEachByteAndNavigateBackToTheStatementStart() throws Exception {
-        String text = "DB 1,2\nDB 3,4\n";
-        Path source = source("ranges.asm", text);
-        MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of());
-        SourceCodePosition firstStatement = annotation(source, 1, 0);
-        SourceCodePosition secondStatement = annotation(source, 2, 0);
-        // The compiler maps each two-byte statement with one half-open range.
-        ENGINES.get(memory).replaceOwner(1, List.of(
-                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", firstStatement),
-                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", secondStatement)));
+        Path source = source("ranges.asm", "DB 1,2\nDB 3,4\n");
+        SourceCodePosition first = position(source, 1, 0);
+        SourceCodePosition second = position(source, 2, 0);
+        annotations.replaceOwner(1, List.of(
+                new MemoryAnnotations.Entry(1, 0, 1, 3, "source", "", first),
+                new MemoryAnnotations.Entry(1, 1, 3, 5, "source", "", second)));
 
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, text));
+        SourceAddressMap map = capture(null, source);
 
-        assertEquals(Optional.of(firstStatement), map.sourceAt(2).map(location -> location.position));
-        assertEquals(Optional.of(secondStatement), map.sourceAt(3).map(location -> location.position));
-        assertEquals(Optional.of(secondStatement), map.sourceAt(4).map(location -> location.position));
-        assertEquals(Optional.of(1), map.addressOf(firstStatement).map(location -> location.address));
-        assertEquals(Optional.of(3), map.addressOf(secondStatement).map(location -> location.address));
+        assertEquals(Optional.of(first), map.sourceAt(2).map(location -> location.position));
+        assertEquals(Optional.of(second), map.sourceAt(3).map(location -> location.position));
+        assertEquals(Optional.of(second), map.sourceAt(4).map(location -> location.position));
         assertTrue(map.sourceAt(5).isEmpty());
-    }
-
-    @Test
-    public void replacingCompilerAnnotationsImmediatelyUpdatesSourceNavigation() throws Exception {
-        Path source = source("program.asm", "NOP\nHALT\n");
-        Map<Integer, Set<SourceCodePosition>> annotations = new HashMap<>();
-        annotations.put(0, Set.of(annotation(source, 1, 0)));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, annotations);
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\nHALT\n"));
-        assertTrue(map.sourceAt(0).isPresent());
-
-        annotations.clear();
-        annotations.put(2, Set.of(annotation(source, 2, 0)));
-        replaceSources(ENGINES.get(memory), annotations);
-
-        assertTrue(map.sourceAt(0).isEmpty());
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
-        assertEquals(2, map.addressOf(SourceCodePosition.of(2, 0, source.toString())).orElseThrow().address);
-        assertEquals(2, map.sourceAt(2).orElseThrow().position.line);
-    }
-
-    @Test
-    public void unchangedSourceLookupsReuseProjectionUntilAnnotationsChange() throws Exception {
-        Path source = source("program.asm", "NOP\nHALT\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        MemoryAnnotations engine = spy(ENGINES.get(memory));
-        ENGINES.put(memory, engine);
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\nHALT\n"));
-        clearInvocations(engine);
-
-        for (int i = 0; i < 3; i++) {
-            assertEquals(1, map.sourceAt(0).orElseThrow().position.line);
-            assertEquals(0, map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow().address);
-            map.foldBoundaries();
-        }
-
-        verify(engine, never()).all();
-
-        replaceSources(engine, Map.of(2, Set.of(annotation(source, 2, 0))));
-
-        assertTrue(map.sourceAt(0).isEmpty());
-        assertEquals(2, map.addressOf(SourceCodePosition.of(2, 0, source.toString())).orElseThrow().address);
-        assertEquals(2, map.sourceAt(2).orElseThrow().position.line);
-        verify(engine, times(1)).all();
+        assertEquals(Optional.of(1), map.addressOf(first).map(location -> location.address));
+        assertEquals(Optional.of(3), map.addressOf(second).map(location -> location.address));
     }
 
     @Test
     public void replacingAnnotationsDuringCachedLookupDoesNotReturnTheOldBinding() throws Exception {
         Path source = source("cached-race.asm", "NOP\nHALT\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        MemoryAnnotations engine = spy(ENGINES.get(memory));
-        ENGINES.put(memory, engine);
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\nHALT\n"));
-        java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
-        doAnswer(call -> {
-            Object result = call.callRealMethod();
-            if (first.getAndSet(false))
-                replaceSources(engine, Map.of(2, Set.of(annotation(source, 2, 0))));
-            return result;
-        }).when(engine).get(anyLong(), anyLong());
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        MemoryAnnotations engine = spy(annotations);
+        SourceAddressMap map = capture(null, session(8, engine), source);
+        doAnswer(afterFirstCall(() -> compiled(engine, Map.of(2, Set.of(position(source, 2, 0))))))
+                .when(engine).get(anyLong(), anyLong());
 
         assertTrue(map.sourceAt(0).isEmpty());
-
         assertEquals(2, map.sourceAt(2).orElseThrow().position.line);
-        assertEquals(2, map.addressOf(SourceCodePosition.of(2, 0, source.toString())).orElseThrow().address);
+        assertEquals(2, map.addressOf(position(source, 2, 0)).orElseThrow().address);
     }
 
     @Test
     public void mappingAddedDuringLookupCannotAppearUniquelyMapped() throws Exception {
         Path source = source("concurrent.asm", "NOP\nHALT\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        MemoryAnnotations engine = spy(ENGINES.get(memory));
-        ENGINES.put(memory, engine);
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, "NOP\nHALT\n"));
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        MemoryAnnotations engine = spy(annotations);
+        SourceAddressMap map = capture(null, session(8, engine), source);
+        // An unrelated label invalidates the cached projection, so the lookup projects again.
         engine.put(new MemoryAnnotations.Entry(3, 0, 3, 4, "label", "refresh", null));
-        java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
-        doAnswer(call -> {
-            Object result = call.callRealMethod();
-            if (first.getAndSet(false))
-                engine.put(new MemoryAnnotations.Entry(2, 1, 0, 1, "source", "", annotation(source, 2, 0)));
-            return result;
-        }).when(engine).all();
+        doAnswer(afterFirstCall(() -> engine.put(
+                new MemoryAnnotations.Entry(2, 1, 0, 1, "source", "", position(source, 2, 0)))))
+                .when(engine).all();
 
         assertTrue(map.sourceAt(0).isEmpty());
+    }
+
+    @Test
+    public void memoryChangeDuringCaptureRejectsPublication() throws Exception {
+        Path source = source("race.asm", "NOP\n");
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        MemoryAnnotations engine = spy(annotations);
+        DebuggerSession session = session(8, engine);
+        doAnswer(afterFirstCall(() -> session.editMachine(() -> null))).when(engine).all();
+
+        IOException failure = assertThrows(IOException.class, () -> capture(null, session, source));
+
+        assertTrue(failure.getMessage().contains("changed during capture"));
+        assertEquals(1, engine.all().size());
     }
 
     @Test
@@ -183,69 +155,71 @@ public class SourceAddressMapTest {
         String text = "NOP\nNOP\nHALT\n";
         Path source = source("stepping.asm", text);
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {new byte[8]}, 8);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            replaceSources(session.annotationEngine, Map.of(0, Set.of(annotation(source, 1, 0)),
-                    1, Set.of(annotation(source, 2, 0)), 2, Set.of(annotation(source, 3, 0))));
+        try (DebuggerSession session = machine.session(null); EmulationController execution = machine.execution) {
+            compiled(session.annotationEngine, Map.of(0, Set.of(position(source, 1, 0)),
+                    1, Set.of(position(source, 2, 0)), 2, Set.of(position(source, 3, 0))));
             CompiledProgram<byte[]> program = new CompiledProgram<>(new byte[0], OptionalInt.empty(),
                     List.of(), Map.of(source, text), List.of());
-            session.installCompiledProgram(compiler(), program);
+            session.installCompiledProgram(mock(Compiler.class), program);
             SourceAddressMap map = session.sourceMappings().orElseThrow();
-            assertTrue(session.sourceAt(0).isPresent());
 
             for (int address = 1; address <= 2; address++) {
                 if (address == 2) when(machine.cpu.step()).thenAnswer(call -> {
                     machine.memoryChanged(7);
                     return CPU.RunState.STATE_STOPPED_BREAK;
                 });
-                when(net.emustudio.application.TestCpu.context(machine.cpu).getInstructionLocation()).thenReturn(address);
-                machineExecution.step().join();
-                assertEquals(annotation(source, address + 1, 0), session.sourceAt(address).orElseThrow());
-                assertEquals(address, map.addressOf(annotation(source, address + 1, 0)).orElseThrow().address);
+                when(context(machine.cpu).getInstructionLocation()).thenReturn(address);
+                execution.step().join();
+
+                assertEquals(position(source, address + 1, 0), session.sourceAt(address).orElseThrow());
+                assertEquals(address, map.addressOf(position(source, address + 1, 0)).orElseThrow().address);
             }
 
+            // Memory writes by the running program keep the loaded program's bindings.
             machine.state(CPU.RunState.STATE_RUNNING);
             machine.memoryChanged(7);
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
-            assertEquals(annotation(source, 3, 0), session.sourceAt(2).orElseThrow());
-            assertEquals(2, map.addressOf(annotation(source, 3, 0)).orElseThrow().address);
+
+            assertEquals(position(source, 3, 0), session.sourceAt(2).orElseThrow());
+            assertEquals(2, map.addressOf(position(source, 3, 0)).orElseThrow().address);
 
             session.editMachine(() -> null);
+
             assertTrue(session.sourceAt(2).isEmpty());
 
             session.editMachine(() -> {
-                session.installCompiledProgram(compiler(), program);
+                session.installCompiledProgram(mock(Compiler.class), program);
                 return null;
             });
-            assertEquals(annotation(source, 3, 0), session.sourceAt(2).orElseThrow());
+
+            assertEquals(position(source, 3, 0), session.sourceAt(2).orElseThrow());
         }
     }
 
     @Test
-    public void notifiedMemoryChangeInvalidatesCapturedLocations() throws Exception {
-        Path source = source("program.asm", "NOP\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        DebuggerSession session = session(memory);
-        SourceAddressMap map = SourceAddressMap.capture(compiler(), Map.of(source, "NOP\n"), session);
+    public void memoryEditMakesBindingsHistoricalWithoutErasingProvenance() throws Exception {
+        Path source = source("history.asm", "NOP\n");
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        DebuggerSession session = session(8, annotations);
+        SourceAddressMap map = capture(null, session, source);
 
         session.editMachine(() -> null);
 
         assertTrue(map.sourceAt(0).isEmpty());
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
+        assertTrue(map.addressOf(position(source, 1, 0)).isEmpty());
+        assertEquals(1, annotations.at(0).size());
     }
 
     @Test
     public void sparseSourceCaptureUsesAddressCapacityInsteadOfLoadedOccupancy() throws Exception {
         Path source = source("sparse.asm", "HALT\n");
         int address = Integer.MAX_VALUE - 1;
-        MemoryContext<Byte> memory = memory(Integer.MAX_VALUE, 1, 0, 0,
-                Map.of(address, Set.of(annotation(source, 1, 0))));
+        compiled(annotations, Map.of(address, Set.of(position(source, 1, 0))));
+        MemoryContext<Byte> memory = byteMemory();
         when(memory.getSize()).thenReturn(0);
 
-        DebuggerSession index = session(Integer.MAX_VALUE, memory, ENGINES.get(memory));
-        SourceAddressMap map = SourceAddressMap.capture(compiler(), Map.of(source, "HALT\n"), index);
+        SourceAddressMap map = capture(null, session(Integer.MAX_VALUE, memory, annotations), source);
 
-        assertEquals(Integer.MAX_VALUE, index.addressSpaceSize());
         assertEquals(address, map.sourceAt(address).orElseThrow().address);
         when(memory.getSize()).thenReturn(1);
         assertEquals(address, map.sourceAt(address).orElseThrow().address);
@@ -253,185 +227,125 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void multipleAddressesOnOneSourceLineHaveNoUniqueForwardMapping() throws Exception {
-        Path source = source("program.asm", "DB 1,2\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0,
-                Map.of(0, Set.of(annotation(source, 1, 3)), 1, Set.of(annotation(source, 1, 5))));
+    public void ambiguousSourceLineOrAddressHasNoUniqueNavigation() throws Exception {
+        Path source = source("program.asm", "DB 1,2\nNOP\nHALT\n");
+        compiled(annotations, Map.of(
+                0, Set.of(position(source, 1, 3)),
+                1, Set.of(position(source, 1, 5)),
+                2, Set.of(position(source, 2, 0), position(source, 3, 0))));
 
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, "DB 1,2\n"));
+        SourceAddressMap map = capture(null, source);
 
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
+        assertTrue(map.addressOf(position(source, 1, 0)).isEmpty());
         assertEquals(3, map.sourceAt(0).orElseThrow().position.column);
         assertEquals(5, map.sourceAt(1).orElseThrow().position.column);
-    }
-
-    @Test
-    public void multipleAnnotationsAtOneAddressRemainIndexedButNavigationRequiresUniqueSource() throws Exception {
-        Path source = source("program.asm", "NOP\nHALT\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0,
-                Map.of(0, Set.of(annotation(source, 1, 0), annotation(source, 2, 0))));
-
-        SourceAddressMap map = capture(compiler(), memory,
-                Map.of(source, "NOP\nHALT\n"));
-
-        assertTrue(map.sourceAt(0).isEmpty());
-        assertEquals(0, map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow().address);
-        assertEquals(0, map.addressOf(SourceCodePosition.of(2, 0, source.toString())).orElseThrow().address);
-        assertEquals(2, ENGINES.get(memory).at(0).size());
+        assertTrue(map.sourceAt(2).isEmpty());
+        assertEquals(2, map.addressOf(position(source, 2, 0)).orElseThrow().address);
+        assertEquals(2, map.addressOf(position(source, 3, 0)).orElseThrow().address);
     }
 
     @Test
     public void sourceMappingsUseCodePointColumnsAcrossCrLfAndTabs() throws Exception {
         String text = ";😀\r\n\t\"😀\" NOP\r\n";
         Path source = source("unicode.asm", text);
-        int opcodeOffset = text.indexOf("NOP");
-        Compiler compiler = compiler(text, List.of(
-                new Token(Token.RESERVED, opcodeOffset, "NOP")));
-        // ANTLR compiler column counts code points; the supplementary character occupies one column.
-        MemoryContext<Byte> memory = memory(8, 1, 8, 0,
-                Map.of(0, Set.of(annotation(source, 2, 5))));
+        // ANTLR compiler columns count code points; the supplementary character occupies one column.
+        compiled(annotations, Map.of(0, Set.of(position(source, 2, 5))));
 
-        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
+        SourceAddressMap map = capture(compiler(text, new Token(Token.RESERVED, text.indexOf("NOP"), "NOP")), source);
 
         assertEquals(5, map.sourceAt(0).orElseThrow().position.column);
         assertTrue(map.sourceAt(0).orElseThrow().instruction);
     }
 
     @Test
-    public void labelWithUtf16TokenOffsetAddsAFoldBoundary() throws Exception {
-        String text = "😀entry:\nNOP\n";
-        Path source = source("symbol-column.asm", text);
-        Compiler compiler = compiler(text, List.of(new Token(Token.LABEL, 2, "entry:")));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(1, Set.of(annotation(source, 2, 0))));
-        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
+    public void labelsFoldAtTheirTargetPastCommentsButConstantsDoNot() throws Exception {
+        String text = "value EQU 1\n😀entry: ; start\nNOP\nexit:\nNOP\n";
+        Path source = source("labels.asm", text);
+        Compiler compiler = compiler(text,
+                new Token(Token.LABEL, 0, "value"),
+                new Token(Token.LABEL, 14, "entry:"),
+                new Token(Token.COMMENT, 21, "; start"),
+                new Token(Token.LABEL, 33, "exit:"));
+        compiled(annotations, Map.of(
+                1, Set.of(position(source, 3, 0)),
+                2, Set.of(position(source, 1, 0)),
+                3, Set.of(position(source, 5, 0))));
 
-        assertEquals(1, map.addressOf(SourceCodePosition.of(1, 1, source.toString())).orElseThrow().address);
-        assertEquals(Set.of(1), map.foldBoundaries());
-    }
+        SourceAddressMap map = capture(compiler, source);
 
-    @Test
-    public void invalidCoordinateExcludesBoundaryAndPreservesUserMetadata() throws Exception {
-        String text = "value EQU 1\n";
-        Path source = source("invalid-coordinate.asm", text);
-        Compiler compiler = compiler(text, List.of(
-                new Token(Token.LABEL, 0, "value")));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, text.length()))));
-        DebuggerSession index = session(4, memory, ENGINES.get(memory));
-        ENGINES.get(memory).put(new MemoryAnnotations.Entry(99, 1, 2, 3, "label", "user", null));
-
-        SourceAddressMap map = SourceAddressMap.capture(compiler, Map.of(source, text), index);
-
-        assertTrue(map.sourceAt(0).isEmpty());
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 6, source.toString())).isEmpty());
-        assertTrue(map.foldBoundaries().isEmpty());
-        assertEquals("user", ENGINES.get(memory).get(99, 1).text);
+        assertEquals(1, map.addressOf(position(source, 2, 1)).orElseThrow().address);
+        assertEquals(3, map.addressOf(position(source, 4, 0)).orElseThrow().address);
+        assertEquals(Set.of(1, 3), map.foldBoundaries());
+        assertTrue(annotations.all().stream().noneMatch(annotation -> annotation.kind.equals("label")));
     }
 
     @Test
     public void unsupportedCoordinatesAndEofAreNotClampedToBindings() throws Exception {
-        String text = "NOP\r\n";
-        Path source = source("invalid.asm", text);
-        MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of(
-                0, Set.of(annotation(source, 1, 0)),
-                1, Set.of(annotation(source, 1, 3)),
-                2, Set.of(annotation(source, 2, 0)),
-                3, Set.of(annotation(source, 0, 0)),
-                4, Set.of(annotation(source, 1, Integer.MAX_VALUE))));
+        Path source = source("invalid.asm", "NOP\r\n");
+        compiled(annotations, Map.of(
+                0, Set.of(position(source, 1, 0)),
+                1, Set.of(position(source, 1, 3)),
+                2, Set.of(position(source, 2, 0)),
+                3, Set.of(position(source, 0, 0)),
+                4, Set.of(position(source, 1, Integer.MAX_VALUE))));
 
-        SourceAddressMap map = capture(compiler(), memory, Map.of(source, text));
+        SourceAddressMap map = capture(null, source);
 
         assertTrue(map.sourceAt(0).isPresent());
         for (int address = 1; address < 5; address++) assertTrue(map.sourceAt(address).isEmpty());
     }
 
     @Test
-    public void memoryRevisionMakesBindingsHistoricalWithoutErasingProvenance() throws Exception {
-        Path source = source("history.asm", "NOP\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        DebuggerSession index = session(4, memory, ENGINES.get(memory));
-        SourceAddressMap map = SourceAddressMap.capture(compiler(), Map.of(source, "NOP\n"), index);
-
-        index.editMachine(() -> null);
-
-        assertTrue(map.sourceAt(0).isEmpty());
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 0, source.toString())).isEmpty());
-        assertEquals(1, ENGINES.get(memory).at(0).size());
-    }
-
-    @Test
-    public void refreshingSourceOwnerPreservesOtherOwnersAndRejectsOldSourceRevision() throws Exception {
+    public void recompilingKeepsEarlierMapsAndAnnotationsOfOtherOwners() throws Exception {
         Path source = source("recompile.asm", "NOP\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        DebuggerSession index = session(4, memory, ENGINES.get(memory));
-        ENGINES.get(memory).put(new MemoryAnnotations.Entry(99, 1, 2, 3, "label", "user", null));
-        SourceAddressMap first = SourceAddressMap.capture(compiler(), Map.of(source, "NOP\n"), index);
-        replaceSources(ENGINES.get(memory), Map.of(0, Set.of(annotation(source, 1, 0))));
-        SourceAddressMap second = SourceAddressMap.capture(compiler(), Map.of(source, "NOP\n"), index);
+        annotations.put(new MemoryAnnotations.Entry(99, 1, 2, 3, "label", "user", null));
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        DebuggerSession session = session(8, annotations);
+        SourceAddressMap first = capture(null, session, source);
+
+        compiled(annotations, Map.of(0, Set.of(position(source, 1, 0))));
+        SourceAddressMap second = capture(null, session, source);
 
         assertTrue(first.sourceAt(0).isPresent());
         assertTrue(second.sourceAt(0).isPresent());
-        assertEquals("user", ENGINES.get(memory).get(99, 1).text);
+        assertEquals("user", annotations.get(99, 1).text);
     }
 
     @Test
     public void forwardMappingUsesTheFullExtentOfAMultilineToken() throws Exception {
         String text = "/* first\nsecond */\nNOP\n";
         Path source = source("multiline.asm", text);
-        Compiler compiler = compiler(text, List.of(new Token(Token.COMMENT, 0, "/* first\nsecond */")));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(1, Set.of(annotation(source, 1, 0))));
+        compiled(annotations, Map.of(1, Set.of(position(source, 1, 0))));
 
-        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
+        SourceAddressMap map = capture(compiler(text, new Token(Token.COMMENT, 0, "/* first\nsecond */")), source);
 
-        assertEquals(1, map.addressOf(annotation(source, 2, 0)).orElseThrow().address);
-        assertTrue(map.addressOf(annotation(source, 3, 0)).isEmpty());
+        assertEquals(1, map.addressOf(position(source, 2, 0)).orElseThrow().address);
+        assertTrue(map.addressOf(position(source, 3, 0)).isEmpty());
     }
 
     @Test
     public void sameBasenameInDifferentDirectoriesAndRepeatedSourceSpanStayDistinct() throws Exception {
-        Path left = temporary.newFolder("left").toPath().resolve("same.asm");
-        Path right = temporary.newFolder("right").toPath().resolve("same.asm");
-        Files.writeString(left, "NOP\n");
-        Files.writeString(right, "NOP\n");
-        MemoryContext<Byte> memory = memory(8, 1, 8, 0, Map.of(
-                0, Set.of(annotation(left, 1, 0)), 1, Set.of(annotation(left, 1, 0)),
-                2, Set.of(annotation(right, 1, 0))));
-        SourceAddressMap map = capture(compiler(), memory, Map.of(left, "NOP\n", right, "NOP\n"));
+        Path left = Files.writeString(temporary.newFolder("left").toPath().resolve("same.asm"), "NOP\n");
+        Path right = Files.writeString(temporary.newFolder("right").toPath().resolve("same.asm"), "NOP\n");
+        compiled(annotations, Map.of(
+                0, Set.of(position(left, 1, 0)), 1, Set.of(position(left, 1, 0)), 2, Set.of(position(right, 1, 0))));
 
-        assertTrue(map.addressOf(SourceCodePosition.of(1, 0, left.toString())).isEmpty());
-        assertEquals(2, map.addressOf(SourceCodePosition.of(1, 0, right.toString())).orElseThrow().address);
+        SourceAddressMap map = capture(null, left, right);
+
+        assertTrue(map.addressOf(position(left, 1, 0)).isEmpty());
+        assertEquals(2, map.addressOf(position(right, 1, 0)).orElseThrow().address);
         assertEquals(1, map.sourceAt(0).orElseThrow().position.line);
         assertEquals(1, map.sourceAt(1).orElseThrow().position.line);
     }
 
     @Test
-    public void memoryChangeDuringCaptureRejectsPublication() throws Exception {
-        Path source = source("race.asm", "NOP\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(0, Set.of(annotation(source, 1, 0))));
-        MemoryAnnotations engine = spy(ENGINES.get(memory));
-        DebuggerSession index = session(4, memory, engine);
-        doAnswer(call -> {
-            index.editMachine(() -> null);
-            return call.callRealMethod();
-        }).when(engine).all();
-
-        IOException failure = assertThrows(IOException.class,
-                () -> SourceAddressMap.capture(compiler(), Map.of(source, "NOP\n"), index));
-
-        assertTrue(failure.getMessage().contains("changed during capture"));
-        assertEquals(1, engine.all().size());
-    }
-
-    @Test
     public void sourceMappingsDoNotRequireByteCells() throws Exception {
         Path source = source("words.asm", "LOAD 1\n");
+        compiled(annotations, Map.of(1, Set.of(position(source, 1, 0))));
         @SuppressWarnings("unchecked") MemoryContext<Integer> memory = mock(MemoryContext.class);
-        MemoryAnnotations annotations = new MemoryAnnotations();
-        replaceSources(annotations, Map.of(1, Set.of(annotation(source, 1, 0))));
-        when(memory.getSize()).thenReturn(8);
         when(memory.getCellTypeClass()).thenReturn(Integer.class);
-        DebuggerSession index = session(8, memory, annotations);
 
-        SourceAddressMap map = SourceAddressMap.capture(null, Map.of(source, "LOAD 1\n"), index);
+        SourceAddressMap map = capture(null, session(8, memory, annotations), source);
 
         assertEquals(1, map.sourceAt(1).orElseThrow().address);
         verify(memory, never()).read(anyInt());
@@ -442,7 +356,7 @@ public class SourceAddressMapTest {
         Path source = source("program.asm", "HALT\n");
 
         IOException failure = assertThrows(IOException.class,
-                () -> capture(null, null, Map.of(source, "NOP\n")));
+                () -> SourceAddressMap.capture(null, Map.of(source, "NOP\n"), session(8, annotations)));
 
         assertTrue(failure.getMessage().contains("Source changed since compilation"));
     }
@@ -451,22 +365,22 @@ public class SourceAddressMapTest {
     public void annotationFromUncapturedInputIsRejected() throws Exception {
         Path source = source("program.asm", "NOP\n");
         Path included = source("include.asm", "HALT\n");
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0,
-                Map.of(0, Set.of(annotation(included, 1, 0))));
+        compiled(annotations, Map.of(0, Set.of(position(included, 1, 0))));
 
-        IOException failure = assertThrows(IOException.class,
-                () -> capture(null, memory, Map.of(source, "NOP\n")));
+        IOException failure = assertThrows(IOException.class, () -> capture(null, source));
 
         assertTrue(failure.getMessage().contains("Source was not captured during compilation"));
     }
 
     @Test
-    public void editorLineEndingNormalizationDoesNotHideExternalSourceChanges() throws Exception {
+    public void inputsChangeOnlyWhenTheirContentOnDiskDiffers() throws Exception {
         Path source = source("program.asm", "NOP\r\nHALT\r\n");
-        SourceAddressMap map = capture(null, null,
-                Map.of(source, "NOP\r\nHALT\r\n"));
-        assertTrue(map.matches(source, "NOP\nHALT\n"));
+        SourceAddressMap map = capture(null, source);
+
+        Files.setLastModifiedTime(source, FileTime.fromMillis(Files.getLastModifiedTime(source).toMillis() + 10_000));
+
         assertTrue(map.inputsUnchanged());
+        assertTrue(map.matches(source, "NOP\nHALT\n"));
 
         Files.writeString(source, "HALT\r\n");
 
@@ -476,22 +390,18 @@ public class SourceAddressMapTest {
     }
 
     @Test
-    public void compilerInputsRetainReportedTextAndAnalyzeEachPathOnce() throws Exception {
+    public void compilerInputsWithoutMemoryRetainReportedTextAndAnalyzeEachPathOnce() throws Exception {
         Path root = source("root.asm", "include child.asm\n");
         Path child = source("child.asm", "include root.asm\n");
-        Compiler compiler = mock(Compiler.class);
         LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
+        Compiler compiler = mock(Compiler.class);
         when(compiler.createLexer()).thenReturn(lexer);
-        when(lexer.analyze("include child.asm\n")).thenReturn(List.of(
-                new Token(Token.LITERAL, 8, "child.asm")));
-        when(lexer.analyze("include root.asm\n")).thenReturn(List.of(
-                new Token(Token.LITERAL, 8, "root.asm")));
-
-        Map<Path, String> texts = new java.util.LinkedHashMap<>();
+        Map<Path, String> texts = new LinkedHashMap<>();
         texts.put(root, "include child.asm\n");
         texts.put(child, "include root.asm\n");
         texts.put(child.getParent().resolve(".").resolve(child.getFileName()), "include root.asm\n");
-        SourceAddressMap map = capture(compiler, null, texts);
+
+        SourceAddressMap map = SourceAddressMap.capture(compiler, texts, session(0, null, annotations));
 
         assertEquals(Set.of(root, child), map.sourceFiles());
         assertTrue(map.matches(root, "include child.asm\n"));
@@ -500,103 +410,69 @@ public class SourceAddressMapTest {
         verify(lexer, times(1)).analyze("include root.asm\n");
     }
 
-    @Test
-    public void touchedButIdenticalInputStaysUnchangedUntilContentDiffers() throws Exception {
-        Path source = source("program.asm", "NOP\n");
-        SourceAddressMap map = capture(null, null, Map.of(source, "NOP\n"));
-        FileTime later = FileTime.fromMillis(Files.getLastModifiedTime(source).toMillis() + 10_000);
-
-        Files.setLastModifiedTime(source, later);
-        assertTrue(map.inputsUnchanged());
-
-        Files.writeString(source, "RET\n");
-        Files.setLastModifiedTime(source, FileTime.fromMillis(later.toMillis() + 10_000));
-        assertFalse(map.inputsUnchanged());
+    private SourceAddressMap capture(Compiler compiler, Path... sources) throws IOException {
+        return capture(compiler, session(8, annotations), sources);
     }
 
-    @Test
-    public void labelOnPreviousLineAddsAFoldBoundaryAndConstantDoesNot() throws Exception {
-        String text = "entry:\nNOP\nvalue EQU 1\n";
-        Path source = source("program.asm", text);
-        Compiler compiler = compiler(text, List.of(
-                new Token(Token.LABEL, 0, "entry:"),
-                new Token(Token.RESERVED, 7, "NOP"),
-                new Token(Token.LABEL, 11, "value")));
-        MemoryContext<Byte> memory = memory(4, 1, 4, 0, Map.of(
-                0, Set.of(annotation(source, 2, 0)),
-                1, Set.of(annotation(source, 3, 0))));
-
-        SourceAddressMap map = capture(compiler, memory, Map.of(source, text));
-
-        assertEquals(0, map.addressOf(SourceCodePosition.of(1, 0, source.toString())).orElseThrow().address);
-        assertEquals(Set.of(0), map.foldBoundaries());
-        assertTrue(ENGINES.get(memory).all().stream().noneMatch(label -> label.kind.equals("label")));
-    }
-
-    /** Without memory, the session keeps sources comparable but binds no address. */
-    private static SourceAddressMap capture(Compiler compiler, MemoryContext<?> memory, Map<Path, String> texts)
+    /** Captures the sources with their current text on disk. */
+    private static SourceAddressMap capture(Compiler compiler, DebuggerSession session, Path... sources)
             throws IOException {
-        return SourceAddressMap.capture(compiler, texts, session(memory));
+        Map<Path, String> texts = new LinkedHashMap<>();
+        for (Path source : sources) texts.put(source, Files.readString(source));
+        return SourceAddressMap.capture(compiler, texts, session);
     }
 
-    private static DebuggerSession session(MemoryContext<?> memory) {
-        return memory == null ? session(0, null, new MemoryAnnotations())
-                : session(memory.getSize(), memory, ENGINES.get(memory));
+    private DebuggerSession session(int size, MemoryAnnotations engine) {
+        return session(size, byteMemory(), engine);
     }
 
-    private static final List<DebuggerSession> SESSIONS = new ArrayList<>();
-
-    @After public void closeSessions() {
-        for (DebuggerSession session : SESSIONS) { session.close(); }
-        SESSIONS.clear();
-    }
-
-    private static DebuggerSession session(int size, MemoryContext<?> memory, MemoryAnnotations annotations) {
-        CPU cpu = net.emustudio.application.TestCpu.mockCpu();
+    private DebuggerSession session(int size, MemoryContext<?> memory, MemoryAnnotations engine) {
+        CPU cpu = mockCpu();
         when(cpu.getAddressSpaceSize()).thenReturn(size);
-        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), memory, null, annotations);
-        SESSIONS.add(session);
+        DebuggerSession session = new DebuggerSession(cpu, "Test CPU", context(cpu), memory, null, engine);
+        sessions.add(session);
         return session;
     }
 
-    private Path source(String name, String text) throws IOException {
-        Path file = temporary.newFile(name).toPath().toAbsolutePath().normalize();
-        Files.writeString(file, text);
-        return file;
+    @SuppressWarnings("unchecked")
+    private static MemoryContext<Byte> byteMemory() {
+        return mock(MemoryContext.class);
     }
 
-    private static SourceCodePosition annotation(Path file, int line, int column) {
+    private Path source(String name, String text) throws IOException {
+        return Files.writeString(temporary.newFile(name).toPath().toAbsolutePath().normalize(), text);
+    }
+
+    private static SourceCodePosition position(Path file, int line, int column) {
         return SourceCodePosition.of(line, column, file.toString());
     }
 
-    private static Compiler compiler() {
-        return mock(Compiler.class);
-    }
-
-    private static Compiler compiler(String text, List<Token> tokens) {
-        Compiler compiler = compiler();
+    private static Compiler compiler(String text, Token... tokens) {
         LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
+        when(lexer.analyze(text)).thenReturn(List.of(tokens));
+        Compiler compiler = mock(Compiler.class);
         when(compiler.createLexer()).thenReturn(lexer);
-        when(lexer.analyze(text)).thenReturn(tokens);
         return compiler;
     }
 
-    @SuppressWarnings("unchecked")
-    private static MemoryContext<Byte> memory(int size, int bankCount, int common, int selectedBank,
-                                               Map<Integer, Set<SourceCodePosition>> contents) {
-        MemoryContext<Byte> memory = mock(MemoryContext.class);
-        when(memory.getSize()).thenReturn(size);
-        MemoryAnnotations engine = new MemoryAnnotations();
-        replaceSources(engine, contents);
-        ENGINES.put(memory, engine);
-        return memory;
+    /** Replaces the compiler-owned source annotations; each position annotates one cell. */
+    private static void compiled(MemoryAnnotations engine, Map<Integer, Set<SourceCodePosition>> positions) {
+        List<MemoryAnnotations.Entry> entries = new ArrayList<>();
+        positions.forEach((address, atAddress) -> atAddress.forEach(position -> entries.add(
+                new MemoryAnnotations.Entry(1, entries.size(), address, address + 1, "source", "", position))));
+        engine.replaceOwner(1, entries);
     }
 
-    private static void replaceSources(MemoryAnnotations engine, Map<Integer, Set<SourceCodePosition>> contents) {
-        List<MemoryAnnotations.Entry> entries = new ArrayList<>();
-        for (Map.Entry<Integer, Set<SourceCodePosition>> at : contents.entrySet())
-            for (SourceCodePosition source : at.getValue())
-                entries.add(new MemoryAnnotations.Entry(1, entries.size(), at.getKey(), at.getKey() + 1, "source", "", source));
-        engine.replaceOwner(1, entries);
+    private static Answer<Object> afterFirstCall(ThrowingRunnable change) {
+        AtomicBoolean first = new AtomicBoolean(true);
+        return call -> {
+            Object result = call.callRealMethod();
+            if (first.getAndSet(false)) change.run();
+            return result;
+        };
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
     }
 }

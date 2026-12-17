@@ -7,7 +7,6 @@ import net.emustudio.application.emulation.debugger.InstructionRecording;
 import net.emustudio.application.emulation.debugger.InstructionRecording.Page;
 import net.emustudio.application.emulation.debugger.InstructionRecording.Recording;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
-import net.emustudio.application.gui.dialogs.RecordingDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.debugger.NavLink;
 import net.emustudio.emulib.plugin.debugger.ViewRow;

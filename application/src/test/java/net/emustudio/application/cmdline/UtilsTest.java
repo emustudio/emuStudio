@@ -13,9 +13,9 @@ import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.debugger.DebugTableImpl;
 import net.emustudio.application.gui.debugger.DebuggerPanel;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.dialogs.StudioFrame;
+import net.emustudio.application.gui.StudioFrame;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.application.gui.dialogs.LoadingDialog;
+import net.emustudio.application.gui.dialogs.ProgressDialog;
 import net.emustudio.application.gui.framework.DialogsGui;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
@@ -26,6 +26,7 @@ import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.memory.AbstractMemoryContext;
+import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -48,8 +49,15 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
 
 public class UtilsTest extends AbstractSwingTest {
+    private static final Path WORKING_DIRECTORY = Path.of("").toAbsolutePath();
+
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @After
+    public void restoreDefaultPaths() {
+        ConfigFiles.setBasePaths(WORKING_DIRECTORY, WORKING_DIRECTORY);
+    }
 
     @Test(timeout = 10000)
     public void mainThreadStartupInitializesDebuggerWithoutReadingMemory() throws Exception {
@@ -144,40 +152,45 @@ public class UtilsTest extends AbstractSwingTest {
 
     @Test
     public void showSplashScreenDisplaysLoadingDialog() {
-        LoadingDialog splash = onEdt(() -> Utils.showSplashScreen(new EmuStudioGui()));
+        ProgressDialog splash = onEdt(() -> Utils.showSplashScreen(new EmuStudioGui()));
         showDialog(splash);
 
         assertTrue(onEdt(splash::isShowing));
     }
 
     @Test
-    public void loadComputerConfigFromGuiReturnsEmptyWhenDialogIsClosedWithoutSelection() throws Exception {
+    public void exitingTheComputerChooserSelectsNothing() throws Exception {
+        ConfigFiles.setBasePaths(temporaryFolder.getRoot().toPath(), WORKING_DIRECTORY);
         FutureTask<Optional<ComputerConfig>> task = openComputerChooser();
 
-        triggerButton(findButton(waitForComputerChooser(), "Exit"));
+        int listed = exitComputerChooser();
 
+        assertEquals(0, listed);
         assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
     }
 
     @Test
-    public void configurationLoadFailureShowsErrorAndStillOpensChooser() throws Exception {
+    public void configurationLoadFailureShowsErrorAndOpensAnEmptyChooser() throws Exception {
         Path configFile = temporaryFolder.newFile("config").toPath();
-        Path workingDirectory = Path.of("").toAbsolutePath();
-        ConfigFiles.setBasePaths(configFile.getParent(), workingDirectory);
-        try {
-            FutureTask<Optional<ComputerConfig>> task = openComputerChooser();
-            JDialog error = waitForWindow(JDialog.class, window -> "Error".equals(window.getTitle()));
-            findLabel(error, "Could not load computer configurations. Please consult log file for details.");
-            triggerButton(findButton(error, "OK"));
+        ConfigFiles.setBasePaths(configFile.getParent(), WORKING_DIRECTORY);
+        FutureTask<Optional<ComputerConfig>> task = openComputerChooser();
 
-            JDialog chooser = waitForComputerChooser();
-            JList<?> configurations = findComponent(chooser, JList.class, list -> true);
-            assertTrue(onEdt(() -> configurations.getModel().getSize() == 0));
-            triggerButton(findButton(chooser, "Exit"));
-            assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
-        } finally {
-            ConfigFiles.setBasePaths(workingDirectory, workingDirectory);
-        }
+        JDialog error = waitForWindow(JDialog.class, window -> "Error".equals(window.getTitle()));
+        findLabel(error, "Could not load computer configurations. Please consult log file for details.");
+        triggerButton(findButton(error, "OK"));
+        int listed = exitComputerChooser();
+
+        assertEquals(0, listed);
+        assertFalse(task.get(5, TimeUnit.SECONDS).isPresent());
+    }
+
+    private int exitComputerChooser() {
+        JDialog chooser = waitForWindow(JDialog.class,
+                window -> "emuStudio - Open virtual computer".equals(window.getTitle()));
+        JList<?> configurations = findComponent(chooser, JList.class, list -> true);
+        int listed = onEdt(() -> configurations.getModel().getSize());
+        triggerButton(findButton(chooser, "Exit"));
+        return listed;
     }
 
     private FutureTask<Optional<ComputerConfig>> openComputerChooser() {
@@ -192,9 +205,5 @@ public class UtilsTest extends AbstractSwingTest {
         thread.setDaemon(true);
         thread.start();
         return task;
-    }
-
-    private JDialog waitForComputerChooser() {
-        return waitForWindow(JDialog.class, window -> "emuStudio - Open virtual computer".equals(window.getTitle()));
     }
 }

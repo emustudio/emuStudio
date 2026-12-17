@@ -5,49 +5,68 @@ package net.emustudio.application.gui.editor;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
-import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.Compiler.IncludeReference;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.Token;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
-import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rtextarea.RTextScrollPane;
+import org.junit.Rule;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
+import org.junit.rules.TemporaryFolder;
 
-import javax.swing.*;
+import javax.swing.JFrame;
+import javax.swing.LookAndFeel;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.text.Highlighter;
-import java.awt.*;
+import java.awt.Cursor;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Rectangle2D;
-import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class REditorTest extends AbstractSwingTest {
+    private static final Path WORKING_DIRECTORY = Path.of(System.getProperty("user.dir"));
+    private static final List<FileType> SOURCE_TYPES = List.of(new FileType("Assembly", "asm"), new FileType("Include", "inc"));
+    private static final List<FileType> OPEN_FILTERS = List.of(new FileType("All source files", "asm", "inc"));
+
+    @Rule
+    public TemporaryFolder files = new TemporaryFolder();
+
+    private final Dialogs dialogs = mock(Dialogs.class);
+    private final Compiler assembler = new CompilerStub(new ScriptedLexer(), SOURCE_TYPES);
 
     @Test
     public void mouseWheelScrollsAfterSwitchingToDarkTheme() {
         LookAndFeel original = onEdt(UIManager::getLookAndFeel);
         try {
             runOnEdt(FlatLightLaf::setup);
-            REditor editor = createEditor(mock(Dialogs.class), null);
-            RTextScrollPane scroll = scrollPane(editor);
+            REditor editor = editor(null);
+            RTextScrollPane scroll = (RTextScrollPane) editor.getView();
             JFrame frame = showInFrame(scroll);
             runOnEdt(() -> {
                 editor.textPane().setText("NOP\n".repeat(100));
@@ -58,345 +77,196 @@ public class REditorTest extends AbstractSwingTest {
                 SwingUtilities.updateComponentTreeUI(frame);
             });
 
-            fireMouseWheel(scroll, 0, 5);
+            wheel(editor, 0, 5);
 
             assertTrue(onEdt(() -> scroll.getViewport().getViewPosition().y > 0));
         } finally {
-            onEdt(() -> {
-                UIManager.setLookAndFeel(original);
-                return null;
-            });
+            runOnEdt(() -> setLookAndFeel(original));
         }
     }
 
     @Test
-    public void measuresTrailingTabsWhenOpeningAndZoomingEditor() {
-        for (String text : List.of("", "\t", "\t\t", ";X\t")) {
-            for (boolean compilerBacked : List.of(false, true)) {
-                Compiler compiler = compilerBacked ? compiler(lexerFor(
-                        token(net.emustudio.emulib.plugin.compiler.Token.COMMENT, 0, text),
-                        token(net.emustudio.emulib.plugin.compiler.Token.EOF, text.length(), "")
-                ), List.of(new FileType("Assembly", "asm"))) : null;
-                REditor editor = createEditor(mock(Dialogs.class), compiler);
-                runOnEdt(() -> editor.textPane().setText(text));
+    public void ctrlMouseWheelZoomsButPlainWheelDoesNot() {
+        REditor editor = editor(null);
+        float originalSize = onEdt(editor::getFontSize);
+
+        wheel(editor, InputEvent.CTRL_DOWN_MASK, -1);
+        float zoomedIn = onEdt(editor::getFontSize);
+        wheel(editor, InputEvent.CTRL_DOWN_MASK, 1);
+        float zoomedOut = onEdt(editor::getFontSize);
+        wheel(editor, InputEvent.CTRL_DOWN_MASK, 0);
+        wheel(editor, 0, 1);
+
+        assertEquals(originalSize + 1, zoomedIn, 0.01f);
+        assertEquals(originalSize, zoomedOut, 0.01f);
+        assertEquals(originalSize, onEdt(editor::getFontSize), 0.01f);
+    }
+
+    @Test
+    public void trailingTabsReachTheNextTabStopAtAnyFontSize() {
+        Map<String, Float> expectedWidths = Map.of("", 0f, "\t", 64f, "\t\t", 128f, ";X\t", 64f);
+
+        expectedWidths.forEach((line, expectedWidth) -> {
+            Compiler commentLexer = new CompilerStub(new ScriptedLexer(new Token(Token.COMMENT, 0, line)));
+            for (Compiler compiler : Arrays.asList(null, commentLexer)) {
+                REditor editor = editor(compiler);
+                runOnEdt(() -> editor.textPane().setText(line));
                 showInFrame(editor.getView());
 
-                runOnEdt(() -> {
-                    for (float size : new float[]{14, 20}) {
-                        editor.setFontSize(size);
-                        float width = 0;
-                        for (Token t = editor.textPane().getTokenListForLine(0); t.isPaintable(); t = t.getNextToken()) {
-                            width += t.getWidth(editor.textPane(), (x, offset) -> ((int) (x / 64) + 1) * 64, width);
-                        }
-                        assertEquals(text.isEmpty() ? 0 : text.equals("\t\t") ? 128 : 64, width, 0.01f);
-                    }
-                });
+                for (float fontSize : new float[]{14, 20}) {
+                    String scenario = "'" + line + "' at " + fontSize + (compiler == null ? " pt" : " pt with compiler");
+                    assertEquals(scenario, expectedWidth, firstLineWidth(editor, fontSize), 0.01f);
+                }
             }
-        }
-    }
-
-    @Test
-    public void compilerBackedEditorUsesDirectTokenMakerIntegration() {
-        Dialogs dialogs = mock(Dialogs.class);
-        REditor editor = createEditor(dialogs, compiler(
-                lexerFor(
-                        token(net.emustudio.emulib.plugin.compiler.Token.RESERVED, 0, "MOV"),
-                        token(net.emustudio.emulib.plugin.compiler.Token.EOF, 3, "")
-                ),
-                List.of(new FileType("Assembly", "asm"))
-        ));
-
-        TextEditorPane textPane = textPane(editor);
-        runOnEdt(() -> textPane.setText("MOV"));
-
-        Token token = onEdt(() -> textPane.getTokenListForLine(0));
-
-        assertEquals(Token.RESERVED_WORD, token.getType());
-        assertEquals("MOV", token.getLexeme());
-        assertTrue(editor.getView() instanceof RTextScrollPane);
-    }
-
-    @Test
-    public void saveFileOnNewEditorUsesDialogPathAndWritesContent() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Path output = Files.createTempDirectory("reditor-save-new").resolve("program.asm");
-        when(dialogs.chooseFile(eq("Save file"), eq("Save"), any(Path.class), eq(true), anyList()))
-                .thenReturn(Optional.of(output));
-
-        REditor editor = createEditor(dialogs, compiler(
-                lexerFor(token(net.emustudio.emulib.plugin.compiler.Token.EOF, 0, "")),
-                List.of(new FileType("Assembly", "asm"))
-        ));
-
-        runOnEdt(() -> textPane(editor).setText("hello"));
-
-        assertTrue(editor.saveFile());
-        assertEquals("hello", Files.readString(output));
-        assertEquals(output.toFile(), editor.getCurrentFile().orElseThrow());
-
-        ArgumentCaptor<Path> baseDirectory = ArgumentCaptor.forClass(Path.class);
-        @SuppressWarnings("rawtypes")
-        ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Save file"), eq("Save"), baseDirectory.capture(), eq(true), filters.capture());
-        assertEquals(Path.of(System.getProperty("user.dir")), baseDirectory.getValue());
-        assertEquals(1, filters.getValue().size());
-    }
-
-    @Test
-    public void saveFilePersistsChangesToCurrentlyOpenedWritableFile() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Path file = Files.createTempFile("reditor-save", ".asm");
-        Files.writeString(file, "old");
-
-        REditor editor = createEditor(dialogs, null);
-        assertTrue(editor.openFile(file));
-
-        runOnEdt(() -> textPane(editor).setText("updated"));
-
-        assertTrue(editor.isDirty());
-        assertTrue(editor.saveFile());
-        assertEquals("updated", Files.readString(file));
-        assertEquals(file.toFile(), editor.getCurrentFile().orElseThrow());
-    }
-
-    @Test
-    public void saveFileAsUsesCurrentFileParentDirectoryForExistingFile() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Path directory = Files.createTempDirectory("reditor-save-as");
-        Path opened = directory.resolve("opened.asm");
-        Path saved = directory.resolve("saved.asm");
-        Files.writeString(opened, "source");
-        when(dialogs.chooseFile(eq("Save file"), eq("Save"), eq(directory), eq(true), anyList()))
-                .thenReturn(Optional.of(saved));
-
-        REditor editor = createEditor(dialogs, compiler(
-                lexerFor(token(net.emustudio.emulib.plugin.compiler.Token.EOF, 0, "")),
-                List.of(
-                        new FileType("Assembly", "asm"),
-                        new FileType("Include", "inc")
-                )
-        ));
-        assertTrue(editor.openFile(opened));
-        runOnEdt(() -> textPane(editor).setText("saved content"));
-
-        assertTrue(editor.saveFileAs());
-        assertEquals("saved content", Files.readString(saved));
-
-        @SuppressWarnings("rawtypes")
-        ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Save file"), eq("Save"), eq(directory), eq(true), filters.capture());
-        assertEquals(2, filters.getValue().size());
-    }
-
-    @Test
-    public void openFileUsesCompilerFiltersAndLoadsSelectedFile() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        Path directory = Files.createTempDirectory("reditor-open");
-        Path current = directory.resolve("current.asm");
-        Path target = directory.resolve("target.asm");
-        Files.writeString(current, "current");
-        Files.writeString(target, "target content");
-        when(dialogs.chooseFile(eq("Open a file"), eq("Open"), eq(directory), eq(false), anyList()))
-                .thenReturn(Optional.of(target));
-
-        REditor editor = createEditor(dialogs, compiler(
-                lexerFor(token(net.emustudio.emulib.plugin.compiler.Token.EOF, 0, "")),
-                List.of(
-                        new FileType("Assembly", "asm"),
-                        new FileType("Include", "inc")
-                )
-        ));
-        assertTrue(editor.openFile(current));
-
-        assertTrue(editor.openFile());
-        assertEquals("target content", onEdt(() -> textPane(editor).getText()));
-        assertEquals(target.toFile(), editor.getCurrentFile().orElseThrow());
-
-        @SuppressWarnings("rawtypes")
-        ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Open a file"), eq("Open"), eq(directory), eq(false), filters.capture());
-        assertEquals(1, filters.getValue().size());
-        FileType filter = (FileType) filters.getValue().get(0);
-        assertEquals("All source files", filter.getDescription());
-        assertEquals(List.of("asm", "inc"), filter.getExtensions());
-    }
-
-    @Test
-    public void openFileFailureShowsErrorAndNewFileClearsEditorState() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
-        REditor editor = createEditor(dialogs, null);
-        TextEditorPane textPane = textPane(editor);
-        Path directory = Files.createTempDirectory("reditor-missing");
-
-        runOnEdt(() -> textPane.setText("dirty"));
-        assertFalse(editor.openFile(directory));
-        verify(dialogs).showError("Could not open file: " + directory + ". Please see log file for details.", "Error");
-
-        editor.newFile();
-        assertEquals("", onEdt(textPane::getText));
-        assertFalse(editor.isDirty());
-        assertTrue(editor.getCurrentFile().isEmpty());
-    }
-
-    @Test
-    public void cancelledFileDialogsReturnFalseAndUseEmptyOpenFiltersWithoutCompiler() {
-        Dialogs dialogs = mock(Dialogs.class);
-        when(dialogs.chooseFile(eq("Save file"), eq("Save"), any(Path.class), eq(true), anyList()))
-                .thenReturn(Optional.empty());
-        when(dialogs.chooseFile(eq("Open a file"), eq("Open"), any(Path.class), eq(false), anyList()))
-                .thenReturn(Optional.empty());
-
-        REditor editor = createEditor(dialogs, null);
-
-        assertFalse(editor.saveFileAs());
-        assertFalse(editor.openFile());
-
-        @SuppressWarnings("rawtypes")
-        ArgumentCaptor<List> filters = ArgumentCaptor.forClass(List.class);
-        verify(dialogs).chooseFile(eq("Open a file"), eq("Open"), any(Path.class), eq(false), filters.capture());
-        assertTrue(filters.getValue().isEmpty());
-    }
-
-    @Test
-    public void caretPositionAndFocusBehaveAsExpected() {
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        TextEditorPane textPane = textPane(editor);
-        runOnEdt(() -> textPane.setText("alpha beta alpha"));
-
-        runOnEdt(() -> editor.setPosition(SourceCodePosition.of(1, 6, "test.asm")));
-        assertEquals(6, onEdt(textPane::getCaretPosition).intValue());
-        runOnEdt(() -> editor.setPosition(SourceCodePosition.of(-1, 0, "test.asm")));
-        assertEquals(6, onEdt(textPane::getCaretPosition).intValue());
-
-        runOnEdt(editor::grabFocus);
-    }
-
-    @Test
-    public void setPositionSupportsNegativeColumnAndIgnoresInvalidLine() {
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        TextEditorPane textPane = textPane(editor);
-        runOnEdt(() -> textPane.setText("alpha\nbeta"));
-
-        runOnEdt(() -> editor.setPosition(SourceCodePosition.of(2, -1, "test.asm")));
-        assertEquals(onEdt(() -> {
-            try {
-                return textPane.getLineStartOffset(1);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }).intValue(), onEdt(textPane::getCaretPosition).intValue());
-
-        runOnEdt(() -> editor.setPosition(SourceCodePosition.of(99, 0, "test.asm")));
-        assertEquals(6, onEdt(textPane::getCaretPosition).intValue());
-
-        runOnEdt(() -> editor.setPosition(SourceCodePosition.of(2, 99, "test.asm")));
-        assertEquals(10, onEdt(textPane::getCaretPosition).intValue());
-    }
-
-    @Test
-    public void sourcePositionUsesCodePointColumns() {
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        TextEditorPane textPane = textPane(editor);
-        runOnEdt(() -> {
-            textPane.setText("a😀b");
-            editor.setPosition(SourceCodePosition.of(1, 2, "test.asm"));
         });
-        assertEquals(3, onEdt(textPane::getCaretPosition).intValue());
     }
 
     @Test
-    public void ctrlMouseWheelZooms() {
-        Dialogs dialogs = mock(Dialogs.class);
-        REditor editor = createEditor(dialogs, null);
-        TextEditorPane textPane = textPane(editor);
-        RTextScrollPane scrollPane = scrollPane(editor);
+    public void newFileIsSavedAsInWorkingDirectoryThenInPlace() throws Exception {
+        Path output = files.getRoot().toPath().resolve("program.asm");
+        when(dialogs.chooseFile("Save file", "Save", WORKING_DIRECTORY, true, SOURCE_TYPES)).thenReturn(Optional.of(output));
+        REditor editor = editor(assembler);
 
-        float originalSize = onEdt(() -> textPane.getFont().getSize2D());
-        fireMouseWheel(scrollPane, MouseWheelEvent.CTRL_DOWN_MASK, -1);
-        assertEquals(originalSize + 1.0f, onEdt(() -> textPane.getFont().getSize2D()), 0.01f);
+        runOnEdt(() -> editor.textPane().setText("first"));
+        boolean savedAs = onEdt(editor::saveFile);
+        runOnEdt(() -> editor.textPane().setText("second"));
+        boolean savedInPlace = onEdt(editor::saveFile);
 
-        fireMouseWheel(scrollPane, MouseWheelEvent.CTRL_DOWN_MASK, 1);
-        assertEquals(originalSize, onEdt(() -> textPane.getFont().getSize2D()), 0.01f);
-
-        fireMouseWheel(scrollPane, MouseWheelEvent.CTRL_DOWN_MASK, 0);
-        assertEquals(originalSize, onEdt(() -> textPane.getFont().getSize2D()), 0.01f);
-
-        fireMouseWheel(scrollPane, 0, 1);
-        assertEquals(originalSize, onEdt(() -> textPane.getFont().getSize2D()), 0.01f);
+        assertTrue(savedAs && savedInPlace);
+        assertEquals("second", Files.readString(output));
+        assertEquals(output.toFile(), onEdt(editor::getCurrentFile).orElseThrow());
+        assertFalse(onEdt(editor::isDirty));
+        verify(dialogs).chooseFile(anyString(), anyString(), any(), anyBoolean(), anyList());
     }
 
     @Test
-    public void ctrlClickIncludeResolutionUsesCurrentFileDirectory() throws Exception {
-        Path directory = Files.createTempDirectory("reditor-include");
-        Path include = Files.writeString(directory.resolve("library.asm"), "NOP");
-        Path source = Files.writeString(directory.resolve("main.asm"), "include \"library.asm\"");
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        AtomicReference<Path> opened = new AtomicReference<>();
-        editor.setOpenFileHandler(opened::set);
+    public void fileDialogsStartInCurrentFileDirectoryWithCompilerFileTypes() throws Exception {
+        Path directory = files.getRoot().toPath();
+        Path current = Files.writeString(directory.resolve("current.asm"), "current");
+        Path target = Files.writeString(directory.resolve("target.asm"), "target");
+        Path copy = directory.resolve("copy.asm");
+        when(dialogs.chooseFile("Open a file", "Open", directory, false, OPEN_FILTERS)).thenReturn(Optional.of(target));
+        when(dialogs.chooseFile("Save file", "Save", directory, true, SOURCE_TYPES)).thenReturn(Optional.of(copy));
+        REditor editor = editor(assembler);
+        assertTrue(onEdt(() -> editor.openFile(current)));
 
+        boolean opened = onEdt(editor::openFile);
+        boolean saved = onEdt(editor::saveFileAs);
+
+        assertTrue(opened && saved);
+        assertEquals("target", Files.readString(copy));
+        assertEquals(copy.toFile(), onEdt(editor::getCurrentFile).orElseThrow());
+    }
+
+    @Test
+    public void cancelledFileDialogsReportNothingDoneAndOpenWithoutFiltersWhenNoCompiler() {
+        when(dialogs.chooseFile(anyString(), anyString(), any(), anyBoolean(), anyList())).thenReturn(Optional.empty());
+        REditor editor = editor(null);
+
+        boolean saved = onEdt(editor::saveFileAs);
+        boolean opened = onEdt(editor::openFile);
+
+        assertFalse(saved || opened);
+        verify(dialogs).chooseFile("Open a file", "Open", WORKING_DIRECTORY, false, List.of());
+    }
+
+    @Test
+    public void unreadableFileShowsErrorAndNewFileClearsEditor() throws Exception {
+        Path directory = files.newFolder("not-a-file").toPath();
+        REditor editor = editor(null);
+        runOnEdt(() -> editor.textPane().setText("dirty"));
+
+        boolean opened = onEdt(() -> editor.openFile(directory));
+        runOnEdt(editor::newFile);
+
+        assertFalse(opened);
+        verify(dialogs).showError("Could not open file: " + directory + ". Please see log file for details.", "Error");
+        assertEquals("", onEdt(editor.textPane()::getText));
+        assertFalse(onEdt(editor::isDirty));
+        assertTrue(onEdt(editor::getCurrentFile).isEmpty());
+    }
+
+    @Test
+    public void setPositionPlacesCaretAtCodePointColumnClampedToLine() {
+        REditor editor = editor(null);
+        runOnEdt(() -> editor.textPane().setText("alpha\na😀b"));
+
+        assertEquals(9, caretAfterSetPosition(editor, 2, 2));
+        assertEquals(6, caretAfterSetPosition(editor, 2, -1));
+        assertEquals(5, caretAfterSetPosition(editor, 1, 99));
+    }
+
+    @Test
+    public void setPositionIgnoresLinesOutsideDocument() {
+        REditor editor = editor(null);
+        runOnEdt(() -> editor.textPane().setText("alpha\nbeta"));
+        caretAfterSetPosition(editor, 1, 3);
+
+        assertEquals(3, caretAfterSetPosition(editor, -1, 0));
+        assertEquals(3, caretAfterSetPosition(editor, 99, 0));
+    }
+
+    @Test
+    public void ctrlClickOpensIncludeRelativeToCurrentFile() throws Exception {
+        Path include = Files.writeString(files.getRoot().toPath().resolve("library.asm"), "NOP");
+        Path source = Files.writeString(files.getRoot().toPath().resolve("main.asm"), "include \"library.asm\"");
+        REditor editor = editor(null);
+        AtomicReference<Path> opened = openedFiles(editor);
         assertTrue(onEdt(() -> editor.openFile(source)));
+
         runOnEdt(() -> editor.openIncludeAt("include \"".length()));
 
         assertEquals(include, opened.get());
     }
 
     @Test
-    public void ctrlClickUsesCompilerTargetFromCurrentEditorText() throws Exception {
-        Path directory = Files.createTempDirectory("reditor-include");
-        Path include = Files.writeString(Files.createDirectory(directory.resolve("include")).resolve("library.inc"), "NOP");
-        String directive = "include ";
-        String reference = "include\\library.inc";
-        String quotedPath = "'" + reference + "'";
-        Path source = Files.writeString(directory.resolve("main.asm"), "nop");
-        String edited = directive + quotedPath;
+    public void ctrlClickOpensCompilerResolvedIncludeOfCurrentText() throws Exception {
+        Path include = Files.writeString(files.newFolder("include").toPath().resolve("library.inc"), "NOP");
+        Path source = Files.writeString(files.getRoot().toPath().resolve("main.asm"), "nop");
+        String edited = "include 'include\\library.inc'";
+        int pathStart = "include '".length();
         Compiler compiler = mock(Compiler.class);
-        when(compiler.createLexer()).thenAnswer(invocation -> lexerFor());
-        int start = directive.length() + 1;
+        when(compiler.createLexer()).thenAnswer(invocation -> new ScriptedLexer());
         when(compiler.findIncludes(source, edited))
-                .thenReturn(List.of(new IncludeReference(start, start + reference.length(), include)));
-        REditor editor = createEditor(mock(Dialogs.class), compiler);
-        AtomicReference<Path> opened = new AtomicReference<>();
-        editor.setOpenFileHandler(opened::set);
-
+                .thenReturn(List.of(new IncludeReference(pathStart, pathStart + "include\\library.inc".length(), include)));
+        REditor editor = editor(compiler);
+        AtomicReference<Path> opened = openedFiles(editor);
         assertTrue(onEdt(() -> editor.openFile(source)));
+
+        runOnEdt(() -> editor.openIncludeAt(pathStart));
+        Path openedBeforeEdit = opened.get();
         runOnEdt(() -> {
-            editor.openIncludeAt(start);
-            assertNull(opened.get());
             editor.textPane().setText(edited);
-            editor.openIncludeAt(start);
+            editor.openIncludeAt(pathStart);
         });
 
+        assertNull(openedBeforeEdit);
         assertEquals(include, opened.get());
     }
 
     @Test
-    public void missingIncludeSetsTooltipWithoutOpeningFile() throws Exception {
-        Path directory = Files.createTempDirectory("reditor-missing-include");
-        Path source = Files.writeString(directory.resolve("main.asm"), "#include \"missing.asm\"");
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        AtomicReference<Path> opened = new AtomicReference<>();
-        editor.setOpenFileHandler(opened::set);
-
+    public void ctrlClickOnMissingIncludeExplainsInTooltip() throws Exception {
+        Path source = Files.writeString(files.getRoot().toPath().resolve("main.asm"), "#include \"missing.asm\"");
+        REditor editor = editor(null);
+        AtomicReference<Path> opened = openedFiles(editor);
         assertTrue(onEdt(() -> editor.openFile(source)));
+
         runOnEdt(() -> editor.openIncludeAt("#include \"".length()));
 
         assertNull(opened.get());
-        assertEquals(
-                "File not found: " + directory.resolve("missing.asm"),
-                onEdt(() -> textPane(editor).getToolTipText())
-        );
+        String missing = files.getRoot().toPath().resolve("missing.asm").toString();
+        assertEquals("File not found: " + missing, onEdt(editor.textPane()::getToolTipText));
     }
 
     @Test
     public void ctrlHoverMarksOnlyThePathThatWillOpen() throws Exception {
-        Path directory = Files.createTempDirectory("reditor-include-hover");
+        Path directory = files.getRoot().toPath();
         Path first = Files.writeString(directory.resolve("first.inc"), "NOP");
         Files.writeString(directory.resolve("second.inc"), "HLT");
         String text = "include 'first.inc'\ninclude 'missing.inc'\ninclude 'second.inc'";
         Path source = Files.writeString(directory.resolve("main.asm"), text);
-        REditor editor = createEditor(mock(Dialogs.class), null);
-        AtomicReference<Path> opened = new AtomicReference<>();
-        editor.setOpenFileHandler(opened::set);
+        REditor editor = editor(null);
+        AtomicReference<Path> opened = openedFiles(editor);
         assertTrue(onEdt(() -> editor.openFile(source)));
         showInFrame(editor.getView());
         TextEditorPane pane = editor.textPane();
@@ -407,37 +277,80 @@ public class REditorTest extends AbstractSwingTest {
         Rectangle2D secondPoint = onEdt(() -> pane.modelToView2D(secondStart + 1));
 
         runOnEdt(() -> {
-            sendIncludeMouse(pane, MouseEvent.MOUSE_ENTERED, firstPoint, 0);
+            mouse(pane, MouseEvent.MOUSE_ENTERED, firstPoint, 0);
             assertEquals(0, pane.getHighlighter().getHighlights().length);
-            sendControlKey(pane, KeyEvent.KEY_PRESSED);
+            controlKey(pane, KeyEvent.KEY_PRESSED);
             assertIncludeHighlight(pane, firstStart, "first.inc".length());
 
-            sendIncludeMouse(pane, MouseEvent.MOUSE_MOVED, missingPoint, InputEvent.CTRL_DOWN_MASK);
+            mouse(pane, MouseEvent.MOUSE_MOVED, missingPoint, InputEvent.CTRL_DOWN_MASK);
             assertEquals(0, pane.getHighlighter().getHighlights().length);
-            sendIncludeMouse(pane, MouseEvent.MOUSE_MOVED, secondPoint, InputEvent.CTRL_DOWN_MASK);
+            mouse(pane, MouseEvent.MOUSE_MOVED, secondPoint, InputEvent.CTRL_DOWN_MASK);
             assertIncludeHighlight(pane, secondStart, "second.inc".length());
 
-            sendControlKey(pane, KeyEvent.KEY_RELEASED);
+            controlKey(pane, KeyEvent.KEY_RELEASED);
             assertEquals(0, pane.getHighlighter().getHighlights().length);
             assertEquals(Cursor.TEXT_CURSOR, pane.getCursor().getType());
-            sendIncludeMouse(pane, MouseEvent.MOUSE_MOVED, firstPoint, InputEvent.CTRL_DOWN_MASK);
+            mouse(pane, MouseEvent.MOUSE_MOVED, firstPoint, InputEvent.CTRL_DOWN_MASK);
             assertIncludeHighlight(pane, firstStart, "first.inc".length());
-            sendIncludeMouse(pane, MouseEvent.MOUSE_EXITED, firstPoint, InputEvent.CTRL_DOWN_MASK);
+            mouse(pane, MouseEvent.MOUSE_EXITED, firstPoint, InputEvent.CTRL_DOWN_MASK);
             assertEquals(0, pane.getHighlighter().getHighlights().length);
 
-            sendIncludeMouse(pane, MouseEvent.MOUSE_CLICKED, firstPoint, InputEvent.CTRL_DOWN_MASK);
+            mouse(pane, MouseEvent.MOUSE_CLICKED, firstPoint, InputEvent.CTRL_DOWN_MASK);
             assertEquals(first, opened.get());
         });
     }
 
-    private static void sendIncludeMouse(TextEditorPane pane, int id, Rectangle2D position, int mask) {
+    private REditor editor(Compiler compiler) {
+        return onEdt(() -> compiler == null ? new REditor(dialogs) : new REditor(dialogs, compiler));
+    }
+
+    private AtomicReference<Path> openedFiles(REditor editor) {
+        AtomicReference<Path> opened = new AtomicReference<>();
+        runOnEdt(() -> editor.setOpenFileHandler(opened::set));
+        return opened;
+    }
+
+    private int caretAfterSetPosition(REditor editor, int line, int column) {
+        return onEdt(() -> {
+            editor.setPosition(SourceCodePosition.of(line, column, "test.asm"));
+            return editor.textPane().getCaretPosition();
+        });
+    }
+
+    private float firstLineWidth(REditor editor, float fontSize) {
+        return onEdt(() -> {
+            editor.setFontSize(fontSize);
+            TextEditorPane pane = editor.textPane();
+            float width = 0;
+            for (var token = pane.getTokenListForLine(0); token.isPaintable(); token = token.getNextToken()) {
+                width += token.getWidth(pane, (x, offset) -> ((int) (x / 64) + 1) * 64, width);
+            }
+            return width;
+        });
+    }
+
+    private void wheel(REditor editor, int modifiers, int rotation) {
+        RTextScrollPane scroll = (RTextScrollPane) editor.getView();
+        runOnEdt(() -> scroll.dispatchEvent(new MouseWheelEvent(scroll, MouseWheelEvent.MOUSE_WHEEL,
+                System.currentTimeMillis(), modifiers, 10, 10, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, rotation)));
+    }
+
+    private static void setLookAndFeel(LookAndFeel lookAndFeel) {
+        try {
+            UIManager.setLookAndFeel(lookAndFeel);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void mouse(TextEditorPane pane, int id, Rectangle2D position, int modifiers) {
         boolean click = id == MouseEvent.MOUSE_CLICKED;
-        pane.dispatchEvent(new MouseEvent(pane, id, System.currentTimeMillis(), mask,
+        pane.dispatchEvent(new MouseEvent(pane, id, System.currentTimeMillis(), modifiers,
                 (int) Math.ceil(position.getX()), (int) position.getCenterY(), click ? 1 : 0, false,
                 click ? MouseEvent.BUTTON1 : MouseEvent.NOBUTTON));
     }
 
-    private static void sendControlKey(TextEditorPane pane, int id) {
+    private static void controlKey(TextEditorPane pane, int id) {
         int modifiers = id == KeyEvent.KEY_PRESSED ? InputEvent.CTRL_DOWN_MASK : 0;
         KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(new KeyEvent(pane, id,
                 System.currentTimeMillis(), modifiers, KeyEvent.VK_CONTROL, KeyEvent.CHAR_UNDEFINED));
@@ -450,56 +363,4 @@ public class REditorTest extends AbstractSwingTest {
         assertEquals(start + length, highlights[0].getEndOffset());
         assertEquals(Cursor.HAND_CURSOR, pane.getCursor().getType());
     }
-
-    private REditor createEditor(Dialogs dialogs, Compiler compiler) {
-        return onEdt(() -> compiler == null ? new REditor(dialogs) : new REditor(dialogs, compiler));
-    }
-
-    private TextEditorPane textPane(REditor editor) {
-        return getField(editor, "textPane", TextEditorPane.class);
-    }
-
-    private RTextScrollPane scrollPane(REditor editor) {
-        return getField(editor, "scrollPane", RTextScrollPane.class);
-    }
-
-    private <T> T getField(Object target, String fieldName, Class<T> type) {
-        try {
-            Field field = REditor.class.getDeclaredField(fieldName);
-            field.setAccessible(true);
-            return type.cast(field.get(target));
-        } catch (ReflectiveOperationException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void fireMouseWheel(RTextScrollPane scrollPane, int modifiersEx, int rotation) {
-        MouseWheelEvent event = new MouseWheelEvent(
-                scrollPane,
-                MouseWheelEvent.MOUSE_WHEEL,
-                System.currentTimeMillis(),
-                modifiersEx,
-                10,
-                10,
-                0,
-                false,
-                MouseWheelEvent.WHEEL_UNIT_SCROLL,
-                1,
-                rotation
-        );
-        runOnEdt(() -> scrollPane.dispatchEvent(event));
-    }
-
-    private Compiler compiler(LexicalAnalyzer lexer, List<FileType> fileTypes) {
-        return new CompilerStub(lexer, fileTypes);
-    }
-
-    private LexicalAnalyzer lexerFor(net.emustudio.emulib.plugin.compiler.Token... tokens) {
-        return new TrackingLexicalAnalyzer(tokens);
-    }
-
-    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
-    }
-
 }

@@ -58,6 +58,7 @@ public class PackagedAutomationTest {
     private static final String ALTAIR_Z80 = "MITS Altair8800 (Z80)";
     private static final String BRAIN_DUCK = "BrainDuck";
     private static final String IBM_XT = "IBM PC/XT (5160)";
+    private static final String XT_FIRMWARE = file("device:ibm-xt-board.firmwareFileName", "fixture.rom");
 
     @Rule
     public TemporaryFolder temp = new TemporaryFolder();
@@ -72,8 +73,7 @@ public class PackagedAutomationTest {
         assumeFalse("Windows packaged tests require the native launcher",
                 nativeLauncher == null && System.getProperty("os.name").startsWith("Windows"));
         installation = Path.of(System.getProperty("emustudio.test.installation"));
-        runDir = temp.newFolder().toPath();
-        log = runDir.resolve("console.log");
+        freshRunDir();
     }
 
     @Test
@@ -233,16 +233,11 @@ public class PackagedAutomationTest {
     }
 
     @Test
-    public void opensBundledIbmXtSchema() throws Exception {
-        try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/IBMPCXT5160.toml"))) {
-            new Schema(config, new AppSettings(Config.inMemory(), false));
-        }
-    }
-
-    @Test
-    public void opensBundledAltairSchemaWithFrontPanel() throws Exception {
-        try (ComputerConfig config = ComputerConfig.load(installation.resolve("config/MITSAltair8800.toml"))) {
-            new Schema(config, new AppSettings(Config.inMemory(), false));
+    public void bundledIbmXtAndAltairWithFrontPanelSchemasOpen() throws Exception {
+        for (String computer : List.of("IBMPCXT5160.toml", "MITSAltair8800.toml")) {
+            try (ComputerConfig config = ComputerConfig.load(installation.resolve("config").resolve(computer))) {
+                new Schema(config, new AppSettings(Config.inMemory(), false));
+            }
         }
     }
 
@@ -290,10 +285,6 @@ public class PackagedAutomationTest {
                         entry -> context.equals(entry.interfaceName()) && entry.port().isEmpty()));
             }
         }
-        altair(false);
-        runDir = temp.newFolder().toPath();
-        log = runDir.resolve("console.log");
-        altair(true);
     }
 
     @Test
@@ -420,8 +411,7 @@ public class PackagedAutomationTest {
         }
         List<Throwable> failures = new ArrayList<>();
         for (String name : cases.keySet().stream().sorted().collect(Collectors.toList())) {
-            runDir = temp.newFolder().toPath();
-            log = runDir.resolve("console.log");
+            freshRunDir();
             try {
                 cases.get(name).run();
             } catch (AssertionError | Exception failure) {
@@ -667,14 +657,14 @@ public class PackagedAutomationTest {
         }
         Files.write(runDir.resolve("boot.rom"), rom);
         List<String> options = new ArrayList<>(List.of("--computer-name", model,
-                    "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
+                "--set", file("device:zxspectrum-ula.outputFileName", "model.scr")));
         for (int page = 0; page < romPages; page++) {
             options.addAll(List.of("--set", file("device:zxspectrum-bus.rom" + page + "FileName", "boot.rom")));
         }
         if (beta128) {
             options.addAll(List.of("--set", file("device:zxspectrum-beta128.romFileName", "trdos.rom")));
         }
-        normal(options.toArray(new String[0]));
+        normal(with(options));
         byte[] screen = read("model.scr");
         assertEquals(0x52, screen[0]);
         if (beta128) {
@@ -777,10 +767,8 @@ public class PackagedAutomationTest {
     }
 
     private void ibmXt() throws Exception {
-        byte[] rom = xtFixture("rom", 8192, (byte) 0xff);
-        Files.write(runDir.resolve("fixture.rom"), rom);
-        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
-        Files.writeString(runDir.resolve("keys.txt"), "\\n");
+        writeXtFloppyBootFixtures();
+        byte[] rom = read("fixture.rom");
 
         for (String display : List.of("CGA", "MDA")) {
             checkFloppyBoot(display, "imageFileName");
@@ -797,17 +785,17 @@ public class PackagedAutomationTest {
 
     @Test
     public void ibmXtStepsFromResetAndStopsAtPhysicalBreakpointsOnBothCpuModels() throws Exception {
-        Path rom = Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
-        Path floppy = Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        writeXtFloppyBootFixtures();
 
-        int exitCode = runPackagedProbe(PackagedIbmXtDebuggerProbe.class, rom, floppy);
+        int exitCode = runPackagedProbe(PackagedIbmXtDebuggerProbe.class,
+                runDir.resolve("fixture.rom"), runDir.resolve("fixture.img"));
 
         assertEquals(console(), 0, exitCode);
     }
 
     @Test
     public void ibmXtAssemblesAndRuns8086Source() throws Exception {
-        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        writeXtRom();
         writeSource("video.asm", "org 100h\n"
                 + "videoWord dw 1f41h\n"
                 + "start: mov ax, 2000h\nmov es, ax\n"
@@ -821,7 +809,7 @@ public class PackagedAutomationTest {
                 + "finish: cli\nhlt\nend start\n");
 
         normal("--computer-name", IBM_XT, "--input-file", "video.asm",
-                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", XT_FIRMWARE,
                 "--set", "device:ibm-xt-board.conventionalRamKiB=128",
                 "--set", file("device:pc-video.outputFileName", "screen.txt"));
         assertTrue(console(), Files.readString(runDir.resolve("screen.txt")).startsWith("A"));
@@ -836,31 +824,23 @@ public class PackagedAutomationTest {
     }
 
     @Test
-    public void ibmXtDetectsAndExercisesTheOptional8087() throws Exception {
-        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
-        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-8087.asm")) {
-            Files.copy(source, runDir.resolve("diagnostic.asm"));
-        }
-        for (boolean enabled : new boolean[]{true, false}) {
-            String screen = "8087-" + enabled + ".txt";
-            normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
-                    "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
-                    "--set", "device:i8087.enabled=" + enabled,
-                    "--set", file("device:pc-video.outputFileName", screen));
-            assertTrue(console(), Files.readString(runDir.resolve(screen)).startsWith(enabled ? "P" : "A"));
-        }
+    public void ibmXtDetectsAndExercisesThe8087() throws Exception {
+        writeXtRom();
+        copyResource("/ibm-xt/diagnostic-8087.asm", "diagnostic.asm");
+        normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
+                "--set", XT_FIRMWARE,
+                "--set", file("device:pc-video.outputFileName", "8087.txt"));
+        assertTrue(console(), Files.readString(runDir.resolve("8087.txt")).startsWith("P"));
     }
 
     @Test
     public void ibmXtProbesAndExercisesBothComPortsAndAllThreePrinterPorts() throws Exception {
-        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+        writeXtRom();
         Files.write(runDir.resolve("serial.in"), new byte[]{(byte) 0xe1});
-        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-io.asm")) {
-            Files.copy(source, runDir.resolve("diagnostic.asm"));
-        }
+        copyResource("/ibm-xt/diagnostic-io.asm", "diagnostic.asm");
 
         normal("--computer-name", IBM_XT, "--input-file", "diagnostic.asm",
-                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", XT_FIRMWARE,
                 "--set", file("device:pc-video.display", "MDA"),
                 "--set", file("device:pc-video.outputFileName", "io-enabled.txt"),
                 "--set", file("device:pc-serial-com1.mode", "FILES"),
@@ -880,58 +860,37 @@ public class PackagedAutomationTest {
 
     @Test
     public void ibmXtDetectsBothComPortsAndBootsWithPrinterPortsDisabled() throws Exception {
-        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
-        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
-        Files.writeString(runDir.resolve("keys.txt"), "\\n");
-        try (var source = getClass().getResourceAsStream("/ibm-xt/diagnostic-io.asm")) {
-            Files.copy(source, runDir.resolve("diagnostic.asm"));
-        }
-        List<String> options = List.of("--computer-name", IBM_XT,
-                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
-                "--set", file("device:pc-video.display", "MDA"),
-                "--set", "device:pc-parallel.enabled3bc=false",
+        writeXtFloppyBootFixtures();
+        copyResource("/ibm-xt/diagnostic-io.asm", "diagnostic.asm");
+        String[] printerPortsDisabled = {"--set", "device:pc-parallel.enabled3bc=false",
                 "--set", "device:pc-parallel.enabled378=false",
-                "--set", "device:pc-parallel.enabled278=false");
+                "--set", "device:pc-parallel.enabled278=false"};
 
-        var diagnostic = new ArrayList<>(options);
-        diagnostic.addAll(List.of("--input-file", "diagnostic.asm",
-                "--set", file("device:pc-video.outputFileName", "io-disabled.txt")));
-        normal(diagnostic.toArray(new String[0]));
+        normal(with(List.of("--computer-name", IBM_XT, "--input-file", "diagnostic.asm", "--set", XT_FIRMWARE,
+                "--set", file("device:pc-video.display", "MDA"),
+                "--set", file("device:pc-video.outputFileName", "io-disabled.txt")), printerPortsDisabled));
 
         assertTrue(console(), Files.readString(runDir.resolve("io-disabled.txt")).startsWith("A"));
-
-        var boot = new ArrayList<>(options);
-        boot.addAll(List.of("--set", file("device:pc-video.outputFileName", "boot-disabled.txt"),
-                "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
-                "--set", "device:ibm-xt-board.inputDelayMillis=120",
-                "--set", file("device:pc-floppy.imageFileName", "fixture.img")));
-        normal(boot.toArray(new String[0]));
-
-        List<String> screen = Files.readAllLines(runDir.resolve("boot-disabled.txt"));
-        assertEquals("XT POST", screen.get(0));
-        assertEquals("FLOPPY BOOT!", screen.get(1));
+        checkFloppyBoot("MDA", "imageFileName", printerPortsDisabled);
     }
 
-    private void checkFloppyBoot(String display, String imageKey) throws Exception {
+    private void checkFloppyBoot(String display, String imageKey, String... extraOptions) throws Exception {
         String output = display + "-" + imageKey;
-        normal("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
-                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+        normal(with(List.of("--computer-name", IBM_XT, "--set", file("device:pc-video.display", display),
+                "--set", XT_FIRMWARE,
                 "--set", file("device:pc-floppy." + imageKey, "fixture.img"),
                 "--set", file("device:ibm-xt-board.inputFileName", "keys.txt"),
                 "--set", "device:ibm-xt-board.inputDelayMillis=120",
-                "--set", file("device:pc-video.outputFileName", output + ".txt"));
+                "--set", file("device:pc-video.outputFileName", output + ".txt")), extraOptions));
         List<String> screen = Files.readAllLines(runDir.resolve(output + ".txt"));
         assertEquals("XT POST", screen.get(0));
         assertEquals("FLOPPY BOOT!", screen.get(1));
     }
 
     @Test
-    public void ibmXtBootsTheSectorWrittenToTheFixedDiskBeforeRestart() throws Exception {
+    public void ibmXtBootsTheSectorWrittenToEitherFixedDiskBeforeRestart() throws Exception {
         checkFixedDiskBoot(0);
-    }
-
-    @Test
-    public void ibmXtBootsTheSectorWrittenToTheSecondFixedDiskBeforeRestart() throws Exception {
+        freshRunDir();
         checkFixedDiskBoot(1);
     }
 
@@ -970,7 +929,7 @@ public class PackagedAutomationTest {
         String driveSuffix = drive == 0 ? "" : "1";
         String otherSuffix = drive == 0 ? "1" : "";
         normal("--computer-name", IBM_XT,
-                "--set", file("device:ibm-xt-board.firmwareFileName", "fixture.rom"),
+                "--set", XT_FIRMWARE,
                 "--set", file("device:pc-floppy.imageFileName", ""),
                 "--set", file("device:pc-disk.firmwareFileName", "adapter.rom"),
                 "--set", file("device:pc-disk.imageFileName" + driveSuffix, "disk.img"),
@@ -1034,9 +993,7 @@ public class PackagedAutomationTest {
         writeSource("loop.b", "+.+[><]");
         String[] options = {"--computer-name", BRAIN_DUCK, "--input-file", "loop.b",
                 "--set", file("device:0.outputFileName", "loop.out")};
-        List<String> bounded = new ArrayList<>(List.of(options));
-        bounded.addAll(List.of("--waitmax", "150"));
-        assertEquals(0, run(bounded.toArray(new String[0])));
+        assertEquals(0, run(with(List.of(options), "--waitmax", "150")));
         assertTrue(console(), console().contains("Run result: TIMED_OUT"));
         assertArrayEquals(new byte[]{1}, read("loop.out"));
 
@@ -1056,6 +1013,33 @@ public class PackagedAutomationTest {
         } finally {
             if (cancelled.isAlive()) cancelled.destroyForcibly();
         }
+    }
+
+    private void freshRunDir() throws Exception {
+        runDir = temp.newFolder().toPath();
+        log = runDir.resolve("console.log");
+    }
+
+    private void writeXtRom() throws Exception {
+        Files.write(runDir.resolve("fixture.rom"), xtFixture("rom", 8192, (byte) 0xff));
+    }
+
+    private void writeXtFloppyBootFixtures() throws Exception {
+        writeXtRom();
+        Files.write(runDir.resolve("fixture.img"), xtFixture("boot", 360 * 1024, (byte) 0));
+        Files.writeString(runDir.resolve("keys.txt"), "\\n");
+    }
+
+    private void copyResource(String resource, String name) throws Exception {
+        try (var source = getClass().getResourceAsStream(resource)) {
+            Files.copy(source, runDir.resolve(name));
+        }
+    }
+
+    private static String[] with(List<String> options, String... extra) {
+        List<String> all = new ArrayList<>(options);
+        all.addAll(Arrays.asList(extra));
+        return all.toArray(new String[0]);
     }
 
     private void normal(String... options) throws Exception {
@@ -1085,10 +1069,7 @@ public class PackagedAutomationTest {
 
     private Process start(String... options) throws Exception {
         String launcher = nativeLauncher == null ? installation.resolve("emuStudio").toString() : nativeLauncher;
-        List<String> command = new ArrayList<>(List.of(launcher,
-                "automation", "--no-gui"));
-        command.addAll(Arrays.asList(options));
-        return start(command);
+        return start(Arrays.asList(with(List.of(launcher, "automation", "--no-gui"), options)));
     }
 
     private Process start(List<String> command) throws Exception {

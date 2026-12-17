@@ -10,7 +10,6 @@ import javax.swing.*;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 
-
 public class PagesPanel extends JPanel {
 
     private final Dialogs dialogs;
@@ -19,19 +18,13 @@ public class PagesPanel extends JPanel {
     private final JToolBar tools;
     private int pageSeekLastValue = 10;
 
-    private PagesPanel(DebugTableModel debugTableModel, Dialogs dialogs, EmuStudioGui gui) {
+    public PagesPanel(DebugTableModel debugTableModel, Dialogs dialogs, EmuStudioGui gui) {
         this.debugTableModel = Objects.requireNonNull(debugTableModel);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.gui = Objects.requireNonNull(gui);
         this.tools = gui.toolBar();
         tools.setLayout(new MigLayout("insets 0, hidemode 3, gapx 2", "", ""));
-    }
-
-    public static PagesPanel create(DebugTableModel debugTableModel, Dialogs dialogs, EmuStudioGui gui) {
-        PagesPanel pagesPanel = new PagesPanel(debugTableModel, dialogs, gui);
-        pagesPanel.initComponents();
-
-        return pagesPanel;
+        initComponents();
     }
 
     public JToolBar toolbar() {

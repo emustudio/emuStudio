@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.gui.actions.editor.CloseTabAction;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -390,7 +389,7 @@ public class TabbedEditor implements Editor {
             close.setFocusable(false);
             close.setContentAreaFilled(false);
             close.setBorder(BorderFactory.createEmptyBorder(3, 3, 3, 3));
-            KeyStroke shortcut = CloseTabAction.SHORTCUT;
+            KeyStroke shortcut = EditorActions.CLOSE_TAB_SHORTCUT;
             close.setToolTipText("Close tab (" + KeyEvent.getModifiersExText(shortcut.getModifiers())
                     + "+" + KeyEvent.getKeyText(shortcut.getKeyCode()) + ")");
             close.addActionListener(e -> closeEditor(editor));

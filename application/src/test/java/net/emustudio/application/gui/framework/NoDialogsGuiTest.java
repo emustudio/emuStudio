@@ -7,31 +7,28 @@ import org.junit.Test;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class NoDialogsGuiTest {
 
     @Test
-    public void formatMessageAndChooserFallbacksUseExpectedDefaults() {
+    public void everyInteractionIsCancelledWithoutGui() {
         DialogsNoGui dialogs = new DialogsNoGui();
 
+        List<Optional<?>> values = List.of(
+                dialogs.readInteger("value", "Title", null),
+                dialogs.readString("value", "Title", "initial"),
+                dialogs.readDouble("value", "Title", 1.5),
+                dialogs.chooseFile("Open", "Open", Path.of("."), true, Collections.emptyList()),
+                dialogs.chooseDirectory("Dir", "Choose", null));
+        Dialogs.Answer answer = dialogs.ask("confirm", "Title", Dialogs.Answer.YES);
+
+        assertTrue(values.stream().noneMatch(Optional::isPresent));
+        assertEquals(Dialogs.Answer.CANCEL, answer);
         assertEquals("[Title] Message", DialogsNoGui.formatMessage("Title", "Message"));
-        assertFalse(dialogs.chooseFile("Open", "Open", null, true, Collections.emptyList()).isPresent());
-        assertFalse(dialogs.chooseFile("Open", "Open", Path.of("."), true, Collections.emptyList()).isPresent());
-        assertFalse(dialogs.chooseDirectory("Dir", "Choose", null).isPresent());
-        assertFalse(dialogs.chooseDirectory("Dir", "Choose", Path.of(".")).isPresent());
-    }
-
-    @Test
-    public void interactiveMethodsAreCancelledInNoGuiMode() {
-        DialogsNoGui dialogs = new DialogsNoGui();
-
-        assertFalse(dialogs.readInteger("value", "Title", null).isPresent());
-        assertFalse(dialogs.readString("value", "Title", "initial").isPresent());
-        assertFalse(dialogs.readDouble("value", "Title", 1.5).isPresent());
-        assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title"));
-        assertEquals(Dialogs.Answer.CANCEL, dialogs.ask("confirm", "Title", Dialogs.Answer.YES));
     }
 }

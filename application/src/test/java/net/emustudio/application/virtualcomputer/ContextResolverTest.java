@@ -131,26 +131,30 @@ public class ContextResolverTest {
         var bytes = node("byte", entry("provides", MEMORY, null) + "\ncellType = \"java.lang.Byte\"");
         var lookup = requirement(MEMORY, null, "cellType = \"java.lang.Byte\"");
         var bothAccessible = new ContextResolver(List.of(integer, bytes), (from, to) -> true);
-        assertEquals(MISMATCH, bothAccessible.lookup("consumer", lookup).status);
-        assertSame(integer, bothAccessible.lookup("consumer", lookup).provider);
-
         var onlyByteAccessible = new ContextResolver(List.of(integer, bytes), (from, to) -> to.equals("byte"));
-        assertEquals(MATCH, onlyByteAccessible.lookup("consumer", lookup).status);
-        assertSame(bytes, onlyByteAccessible.lookup("consumer", lookup).provider);
+
+        var firstSelected = bothAccessible.lookup("consumer", lookup);
+        var byteSelected = onlyByteAccessible.lookup("consumer", lookup);
+
+        assertEquals(MISMATCH, firstSelected.status);
+        assertSame(integer, firstSelected.provider);
+        assertEquals(MATCH, byteSelected.status);
+        assertSame(bytes, byteSelected.provider);
     }
 
     @Test
     public void unknownProvidersOnlyObscureSelectionsTheyCanAffect() throws Exception {
         var unknown = node("unknown");
         var cpu = node("cpu", entry("provides", CPU8080, null));
-        var resolver = new ContextResolver(List.of(unknown, cpu), (from, to) -> to.equals("cpu"));
-        assertEquals(MATCH, resolver.lookup("consumer", requirement(CPU8080, null, "")).status);
-        assertEquals(UNVERIFIED, resolver.candidates("consumer", requirement(CPU8080, null, ""), unknown).get(0).status);
+        var lookup = requirement(CPU8080, null, "");
+        var onlyCpuAccessible = new ContextResolver(List.of(unknown, cpu), (from, to) -> to.equals("cpu"));
+        var unknownFirst = new ContextResolver(List.of(unknown, cpu), (from, to) -> true);
+        var cpuFirst = new ContextResolver(List.of(cpu, unknown), (from, to) -> true);
 
-        var bothAccessible = new ContextResolver(List.of(unknown, cpu), (from, to) -> true);
-        assertEquals(UNVERIFIED, bothAccessible.lookup("consumer", requirement(CPU8080, null, "")).status);
-        var earlierMatch = new ContextResolver(List.of(cpu, unknown), (from, to) -> true);
-        assertEquals(MATCH, earlierMatch.lookup("consumer", requirement(CPU8080, null, "")).status);
+        assertEquals(MATCH, onlyCpuAccessible.lookup("consumer", lookup).status);
+        assertEquals(UNVERIFIED, onlyCpuAccessible.candidates("consumer", lookup, unknown).get(0).status);
+        assertEquals(UNVERIFIED, unknownFirst.lookup("consumer", lookup).status);
+        assertEquals(MATCH, cpuFirst.lookup("consumer", lookup).status);
     }
 
     @Test
@@ -159,6 +163,7 @@ public class ContextResolverTest {
         var checked = node("checked", "provides = []");
         var resolver = new ContextResolver(List.of(cpu, checked), (from, to) -> false);
         var lookup = requirement(CPU8080, null, "");
+
         assertEquals(MISSING, resolver.lookup("consumer", lookup).status);
         assertEquals(MISMATCH, resolver.candidates("consumer", lookup, cpu).get(0).status);
         assertEquals(MISMATCH, resolver.candidates("consumer", lookup, checked).get(0).status);
@@ -170,8 +175,11 @@ public class ContextResolverTest {
                 + "\nreadType = \"java.lang.Byte\"\nwriteType = \"java.lang.Integer\"");
         var lookup = requirement(DEVICE, null, "readType = \"java.lang.Byte\"\nwriteType = \"java.lang.Byte\"");
         var resolver = new ContextResolver(List.of(provider), (from, to) -> true);
-        assertEquals(MISMATCH, resolver.lookup("consumer", lookup).status);
-        assertTrue(resolver.lookup("consumer", lookup).reason.contains("write type"));
+
+        var result = resolver.lookup("consumer", lookup);
+
+        assertEquals(MISMATCH, result.status);
+        assertTrue(result.reason, result.reason.contains("write type"));
     }
 
     private static ContextResolver.Node node(String title, String... declarations) throws IOException {

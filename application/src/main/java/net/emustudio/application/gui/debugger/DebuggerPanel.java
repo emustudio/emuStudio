@@ -6,7 +6,6 @@ import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.emulation.debugger.SourceAddressMap;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
-import net.emustudio.application.gui.dialogs.BreakpointDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;

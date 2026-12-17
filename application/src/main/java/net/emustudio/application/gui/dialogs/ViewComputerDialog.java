@@ -185,44 +185,18 @@ public class ViewComputerDialog extends DialogBase {
         JToolBar infoToolbar = gui.toolBar();
         infoToolbar.setOrientation(SwingConstants.VERTICAL);
 
-        JToggleButton btnCompiler = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("Compiler information");
-            lblSelectDevice.setVisible(false);
-            cmbDevice.setVisible(false);
-            showOptionalPluginInfo(computer.getCompiler(), computer.getComputerConfig().getCompiler());
-        }, "/net/emustudio/application/gui/icons/compiler.png", "Compiler information");
-        btnCompiler.setEnabled(computer.getCompiler().isPresent());
-        btnCompiler.setSelected(false);
-
-        pluginButtonGroup.add(btnCompiler);
-        infoToolbar.add(btnCompiler);
-
-        JToggleButton btnCPU = gui.toolbarToggleButton(e -> {
-            lblCategory.setText("CPU information");
-            lblSelectDevice.setVisible(false);
-            cmbDevice.setVisible(false);
-            showOptionalPluginInfo(computer.getCPU(), computer.getComputerConfig().getCPU());
-        }, "/net/emustudio/application/gui/icons/cpu.png", "CPU information");
-        btnCPU.setEnabled(computer.getCPU().isPresent());
-        btnCPU.setSelected(true);
-
-        pluginButtonGroup.add(btnCPU);
-        infoToolbar.add(btnCPU);
-
-        JToggleButton btnMemory = gui.toolbarToggleButton(e -> {
-                    lblCategory.setText("Memory information");
-                    lblSelectDevice.setVisible(false);
-                    cmbDevice.setVisible(false);
-                    showOptionalPluginInfo(computer.getMemory(), computer.getComputerConfig().getMemory());
-                }, "/net/emustudio/application/gui/icons/memory.png", "Memory information");
-        btnMemory.setEnabled(computer.getMemory().isPresent());
-        btnMemory.setSelected(false);
-
-        pluginButtonGroup.add(btnMemory);
-        infoToolbar.add(btnMemory);
-
-        JToggleButton btnDevice = gui.toolbarToggleButton(e -> {
-                    lblCategory.setText("Device information");
+        addPluginToggle(infoToolbar, "compiler.png", "Compiler information", "Compiler information",
+                computer.getCompiler().isPresent(),
+                () -> showOptionalPluginInfo(computer.getCompiler(), computer.getComputerConfig().getCompiler()));
+        addPluginToggle(infoToolbar, "cpu.png", "CPU information", "CPU information",
+                computer.getCPU().isPresent(),
+                () -> showOptionalPluginInfo(computer.getCPU(), computer.getComputerConfig().getCPU()))
+                .setSelected(true);
+        addPluginToggle(infoToolbar, "memory.png", "Memory information", "Memory information",
+                computer.getMemory().isPresent(),
+                () -> showOptionalPluginInfo(computer.getMemory(), computer.getComputerConfig().getMemory()));
+        addPluginToggle(infoToolbar, "device.png", "Devices information", "Device information",
+                !devices.isEmpty(), () -> {
                     lblSelectDevice.setVisible(true);
                     cmbDevice.setVisible(true);
                     if (cmbDevice.getItemCount() > 0) {
@@ -231,15 +205,23 @@ public class ViewComputerDialog extends DialogBase {
                         cmbDevice.setEnabled(false);
                         showPluginInfo(null, null);
                     }
-                }, "/net/emustudio/application/gui/icons/device.png", "Devices information");
-        btnDevice.setEnabled(!devices.isEmpty());
-        btnDevice.setSelected(false);
-
-        pluginButtonGroup.add(btnDevice);
-        infoToolbar.add(btnDevice);
-
-        for (java.awt.Component component : infoToolbar.getComponents()) component.setFocusable(true);
+                });
         return infoToolbar;
+    }
+
+    private JToggleButton addPluginToggle(JToolBar toolbar, String icon, String tooltip, String category,
+                                          boolean enabled, Runnable showInfo) {
+        JToggleButton button = gui.toolbarToggleButton(e -> {
+            lblCategory.setText(category);
+            lblSelectDevice.setVisible(false);
+            cmbDevice.setVisible(false);
+            showInfo.run();
+        }, "/net/emustudio/application/gui/icons/" + icon, tooltip);
+        button.setEnabled(enabled);
+        button.setFocusable(true);
+        pluginButtonGroup.add(button);
+        toolbar.add(button);
+        return button;
     }
 
     private JPanel createSchemaTab() {

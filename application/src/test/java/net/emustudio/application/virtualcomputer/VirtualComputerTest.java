@@ -2,397 +2,279 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.virtualcomputer;
 
-import static net.emustudio.application.TestCpu.mockCpu;
-
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.virtualcomputer.PluginLoader.LoadedPlugin;
 import net.emustudio.application.virtualcomputer.VirtualComputer.PluginMeta;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.annotations.PLUGIN_TYPE;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
-import net.emustudio.emulib.application.ApplicationApi;
-import net.emustudio.emulib.application.settings.PluginSettings;
 import org.junit.Test;
-import org.mockito.InOrder;
 
-import javax.swing.*;
+import javax.swing.JFrame;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class VirtualComputerTest {
-    @Test
-    public void getCPUWorks() {
-        CPU instance = mockCpu();
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), plugins(plugin(0L, pluginConfig("cpu", PLUGIN_TYPE.CPU), instance)));
-        assertSame(instance, vc.getCPU().orElseThrow());
-    }
+    private final List<String> events = new ArrayList<>();
+    private final ComputerConfig computerConfig = mock(ComputerConfig.class);
+    private final AutoCloseable pluginClassLoader = () -> events.add("close loader");
 
     @Test
-    public void getMemoryWorks() {
-        Memory instance = mock(Memory.class);
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), plugins(plugin(0L, pluginConfig("memory", PLUGIN_TYPE.MEMORY), instance)));
-        assertSame(instance, vc.getMemory().orElseThrow());
-    }
-
-    @Test
-    public void getCompilerWorks() {
-        Compiler instance = mock(Compiler.class);
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), plugins(plugin(0L, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), instance)));
-        assertSame(instance, vc.getCompiler().orElseThrow());
-    }
-
-    @Test
-    public void getDevicesWorks() {
-        Device d1 = mock(Device.class), d2 = mock(Device.class);
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), plugins(
-                plugin(0L, pluginConfig("device-1", PLUGIN_TYPE.DEVICE), d1),
-                plugin(1L, pluginConfig("device-2", PLUGIN_TYPE.DEVICE), d2)
-        ));
-        assertEquals(List.of(d1, d2), vc.getDevices());
-    }
-
-    @Test
-    public void gettersReturnEmptyWhenPluginTypeIsMissing() {
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), new LinkedHashMap<>());
-        assertTrue(vc.getCompiler().isEmpty());
-        assertTrue(vc.getCPU().isEmpty());
-        assertTrue(vc.getMemory().isEmpty());
-        assertTrue(vc.getDevices().isEmpty());
-    }
-
-    @Test
-    public void initializeSetsComputerAndInitializesPluginsInTypeOrder() throws Exception {
+    public void typeGettersFindConfiguredPluginsOrNothing() {
         Compiler compiler = mock(Compiler.class);
+        CPU cpu = mock(CPU.class);
         Memory memory = mock(Memory.class);
-        CPU cpu = mockCpu();
-        Device d1 = mock(Device.class), d2 = mock(Device.class);
+        Device terminal = mock(Device.class);
+        Device tape = mock(Device.class);
+        Map<Long, PluginMeta> plugins = plugins(compiler, cpu, memory, terminal, tape);
 
-        Map<Long, PluginMeta> pluginMetas = new LinkedHashMap<>();
-        pluginMetas.put(10L, pluginMeta(pluginConfig("device-1", PLUGIN_TYPE.DEVICE), d1));
-        pluginMetas.put(20L, pluginMeta(pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu));
-        pluginMetas.put(30L, pluginMeta(pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler));
-        pluginMetas.put(40L, pluginMeta(pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory));
-        pluginMetas.put(50L, pluginMeta(pluginConfig("device-2", PLUGIN_TYPE.DEVICE), d2));
+        VirtualComputer computer = new VirtualComputer(computerConfig, plugins);
+        VirtualComputer empty = new VirtualComputer(computerConfig, Map.of());
 
-        VirtualComputer vc = new VirtualComputer(mock(ComputerConfig.class), pluginMetas);
-        vc.initialize(new ContextPoolImpl(0));
-
-        InOrder inOrder = inOrder(compiler, memory, cpu, d1, d2);
-        inOrder.verify(compiler).initialize();
-        inOrder.verify(memory).initialize();
-        inOrder.verify(cpu).initialize();
-        inOrder.verify(d1).initialize();
-        inOrder.verify(d2).initialize();
+        assertSame(compiler, computer.getCompiler().orElseThrow());
+        assertSame(cpu, computer.getCPU().orElseThrow());
+        assertSame(memory, computer.getMemory().orElseThrow());
+        assertEquals(List.of(terminal, tape), computer.getDevices());
+        assertTrue(empty.getCompiler().isEmpty());
+        assertTrue(empty.getCPU().isEmpty());
+        assertTrue(empty.getMemory().isEmpty());
+        assertTrue(empty.getDevices().isEmpty());
     }
 
     @Test
-    public void isConnectedHonorsDirectionality() {
-        ComputerConfig computerConfig = mock(ComputerConfig.class);
+    public void initializeRunsCompilerMemoryCpuThenDevicesInConfigurationOrder() throws Exception {
+        VirtualComputer computer = new VirtualComputer(computerConfig, plugins(
+                recording(Device.class, "terminal"),
+                recording(CPU.class, "cpu"),
+                recording(Compiler.class, "compiler"),
+                recording(Memory.class, "memory"),
+                recording(Device.class, "tape")));
+
+        computer.initialize(new ContextPoolImpl(0));
+
+        assertEquals(List.of("initialize compiler", "initialize memory", "initialize cpu",
+                "initialize terminal", "initialize tape"), events);
+    }
+
+    @Test
+    public void connectionsAllowLookupOnlyInTheirDirection() {
+        long compiler = 1;
+        long cpu = 2;
+        long device = 3;
         when(computerConfig.getConnections()).thenReturn(List.of(
-                PluginConnection.create("compiler", "cpu", false, List.of()),
-                PluginConnection.create("cpu", "device", true, List.of())
-        ));
+                PluginConnection.create("plugin-1", "plugin-2", false, List.of()),
+                PluginConnection.create("plugin-2", "plugin-3", true, List.of())));
+        VirtualComputer computer = new VirtualComputer(computerConfig, plugins(
+                mock(Compiler.class), mock(CPU.class), mock(Device.class)));
 
-        VirtualComputer vc = new VirtualComputer(computerConfig, plugins(
-                plugin(1L, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), mock(Compiler.class)),
-                plugin(2L, pluginConfig("cpu", PLUGIN_TYPE.CPU), mockCpu()),
-                plugin(3L, pluginConfig("device", PLUGIN_TYPE.DEVICE), mock(Device.class))
-        ));
-
-        assertTrue(vc.isConnected(1L, 2L));
-        assertFalse(vc.isConnected(2L, 1L));
-        assertTrue(vc.isConnected(2L, 3L));
-        assertTrue(vc.isConnected(3L, 2L));
-        assertFalse(vc.isConnected(1L, 3L));
+        assertTrue(computer.isConnected(compiler, cpu));
+        assertFalse(computer.isConnected(cpu, compiler));
+        assertTrue(computer.isConnected(cpu, device));
+        assertTrue(computer.isConnected(device, cpu));
+        assertFalse(computer.isConnected(compiler, device));
     }
 
     @Test
-    public void getComputerConfigAndCloseDelegateToUnderlyingConfig() {
-        ComputerConfig computerConfig = mock(ComputerConfig.class);
-        VirtualComputer vc = new VirtualComputer(computerConfig, new LinkedHashMap<>());
-
-        assertSame(computerConfig, vc.getComputerConfig());
-        vc.close();
-        verify(computerConfig).close();
-    }
-
-    @Test
-    public void constructPluginsCreatesTypedPluginInstancesWithPluginSettings() throws Exception {
-        TestCompilerPlugin.lastPluginId = -1;
-        TestCompilerPlugin.lastApplicationApi = null;
-        TestCompilerPlugin.lastSettings = null;
-
-        ApplicationApi applicationApi = mock(ApplicationApi.class);
-
-        Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                loadedPlugins(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                        List.of(TestCompilerPlugin.class)),
-                List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                applicationApi,
-                new AppSettings(Config.inMemory(), true),
-                () -> {},
-                config -> Set.of()
-        );
-
-        assertEquals(List.of(1L), new ArrayList<>(result.keySet()));
-        assertTrue(result.get(1L).pluginInstance instanceof TestCompilerPlugin);
-        assertSame(applicationApi, TestCompilerPlugin.lastApplicationApi);
-        assertEquals(1L, TestCompilerPlugin.lastPluginId);
-        assertNotNull(TestCompilerPlugin.lastSettings);
-    }
-
-    @Test
-    public void constructPluginsRejectsPluginThatDoesNotImplementExpectedInterface() {
-        assertThrows(InvalidPluginException.class, () -> VirtualComputer.constructPlugins(
-                loadedPlugins(List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                        List.of(NotACompilerPlugin.class)),
-                List.of(pluginConfig("compiler", PLUGIN_TYPE.COMPILER)),
-                mock(ApplicationApi.class),
-                new AppSettings(Config.inMemory(), true),
-                () -> {},
-                config -> Set.of()
-        ));
-    }
-
-    @Test
-    public void constructPluginsPairsClassesByConfiguredPluginPath() throws Exception {
-        PluginConfig compilerConfig = pluginConfig("compiler", PLUGIN_TYPE.COMPILER);
-        PluginConfig memoryConfig = pluginConfig("memory", PLUGIN_TYPE.MEMORY);
-
+    public void constructPluginsCreatesOneInstancePerConfigurationPairedByPluginPath() throws Exception {
+        PluginConfig compilerConfig = pluginConfig("compiler", PLUGIN_TYPE.COMPILER, "/tmp/compiler.jar");
+        PluginConfig firstMemoryConfig = pluginConfig("memory-1", PLUGIN_TYPE.MEMORY, "/tmp/memory.jar");
+        PluginConfig secondMemoryConfig = pluginConfig("memory-2", PLUGIN_TYPE.MEMORY, "/tmp/memory.jar");
         Map<File, LoadedPlugin> loadedPlugins = new LinkedHashMap<>();
-        loadedPlugins.put(memoryConfig.getPluginPath().toFile(), new LoadedPlugin(TestMemoryPlugin.class, null));
-        loadedPlugins.put(compilerConfig.getPluginPath().toFile(), new LoadedPlugin(TestCompilerPlugin.class, null));
+        loadedPlugins.put(new File("/tmp/memory.jar"), new LoadedPlugin(TestMemoryPlugin.class, null));
+        loadedPlugins.put(new File("/tmp/compiler.jar"), new LoadedPlugin(TestCompilerPlugin.class, null));
+        ApplicationApi api = mock(ApplicationApi.class);
 
-        Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                loadedPlugins,
-                List.of(compilerConfig, memoryConfig),
-                mock(ApplicationApi.class),
-                new AppSettings(Config.inMemory(), true),
-                () -> {},
-                config -> Set.of()
-        );
+        Map<Long, PluginMeta> plugins = construct(loadedPlugins,
+                List.of(compilerConfig, firstMemoryConfig, secondMemoryConfig), api);
 
-        assertTrue(result.get(1L).pluginInstance instanceof TestCompilerPlugin);
-        assertTrue(result.get(2L).pluginInstance instanceof TestMemoryPlugin);
+        TestCompilerPlugin compiler = (TestCompilerPlugin) plugins.get(1L).pluginInstance;
+        assertEquals(1L, compiler.pluginId);
+        assertSame(api, compiler.api);
+        assertNotNull(compiler.settings);
+        assertTrue(plugins.get(2L).pluginInstance instanceof TestMemoryPlugin);
+        assertTrue(plugins.get(3L).pluginInstance instanceof TestMemoryPlugin);
+        assertNotSame(plugins.get(2L).pluginInstance, plugins.get(3L).pluginInstance);
     }
 
     @Test
-    public void constructPluginsCreatesInstancePerConfigurationOfSamePluginFile() throws Exception {
-        PluginConfig first = pluginConfig("plugin", PLUGIN_TYPE.MEMORY);
-        PluginConfig second = pluginConfig("plugin", PLUGIN_TYPE.MEMORY);
-        Map<File, LoadedPlugin> loadedPlugins = new LinkedHashMap<>();
-        loadedPlugins.put(first.getPluginPath().toFile(), new LoadedPlugin(TestMemoryPlugin.class, null));
+    public void constructPluginsRejectsPluginThatDoesNotImplementTheConfiguredType() {
+        PluginConfig config = pluginConfig("compiler", PLUGIN_TYPE.COMPILER, "/tmp/compiler.jar");
+        Map<File, LoadedPlugin> loadedPlugins = Map.of(
+                new File("/tmp/compiler.jar"), new LoadedPlugin(NotACompilerPlugin.class, null));
 
-        Map<Long, PluginMeta> result = VirtualComputer.constructPlugins(
-                loadedPlugins,
-                List.of(first, second),
-                mock(ApplicationApi.class),
-                new AppSettings(Config.inMemory(), true),
-                () -> {},
-                config -> Set.of()
-        );
-
-        assertEquals(2, result.size());
-        assertNotSame(result.get(1L).pluginInstance, result.get(2L).pluginInstance);
+        assertThrows(InvalidPluginException.class,
+                () -> construct(loadedPlugins, List.of(config), mock(ApplicationApi.class)));
     }
 
     @Test
     public void constructionFailureDestroysAlreadyConstructedPluginsInReverseOrder() {
         TestCompilerPlugin.destroyedIds.clear();
-        List<PluginConfig> configs = List.of(pluginConfig("first", PLUGIN_TYPE.COMPILER),
-                pluginConfig("second", PLUGIN_TYPE.COMPILER), pluginConfig("broken", PLUGIN_TYPE.COMPILER));
+        Map<File, LoadedPlugin> loadedPlugins = Map.of(
+                new File("/tmp/compiler.jar"), new LoadedPlugin(TestCompilerPlugin.class, null),
+                new File("/tmp/broken.jar"), new LoadedPlugin(BrokenCompilerPlugin.class, null));
+        List<PluginConfig> configs = List.of(
+                pluginConfig("first", PLUGIN_TYPE.COMPILER, "/tmp/compiler.jar"),
+                pluginConfig("second", PLUGIN_TYPE.COMPILER, "/tmp/compiler.jar"),
+                pluginConfig("broken", PLUGIN_TYPE.COMPILER, "/tmp/broken.jar"));
+
         InvalidPluginException failure = assertThrows(InvalidPluginException.class,
-                () -> VirtualComputer.constructPlugins(loadedPlugins(configs, List.of(
-                        TestCompilerPlugin.class,
-                        TestCompilerPlugin.class,
-                        BrokenCompilerPlugin.class)), configs,
-                        mock(ApplicationApi.class), new AppSettings(Config.inMemory(), true), () -> {}, config -> Set.of()));
+                () -> construct(loadedPlugins, configs, mock(ApplicationApi.class)));
+
         assertEquals("Plug-in main class does not have proper constructor", failure.getMessage());
         assertEquals(List.of(2L, 1L), TestCompilerPlugin.destroyedIds);
     }
 
     @Test
-    public void initializationFailureClosesAllOwnedPluginsLoaderAndConfig() throws Exception {
-        Compiler compiler = mock(Compiler.class);
-        Memory memory = mock(Memory.class);
-        Device device = mock(Device.class);
-        AutoCloseable loader = mock(AutoCloseable.class);
-        ComputerConfig config = mock(ComputerConfig.class);
-        net.emustudio.emulib.plugin.PluginInitializationException failure =
-                new net.emustudio.emulib.plugin.PluginInitializationException("bad memory");
-        doThrow(failure).when(memory).initialize();
-        // Even a broken cleanup must not hide the original initialization failure.
-        doThrow(new AssertionError("destroy failed")).when(device).destroy();
-        VirtualComputer computer = new VirtualComputer(config, plugins(
-                plugin(1, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler),
-                plugin(2, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory),
-                plugin(3, pluginConfig("device", PLUGIN_TYPE.DEVICE), device)), loader);
-        assertSame(failure, assertThrows(net.emustudio.emulib.plugin.PluginInitializationException.class,
-                () -> computer.initialize(new ContextPoolImpl(0))));
-        computer.close();
-        verify(device).destroy();
-        verify(memory).destroy();
-        verify(compiler).destroy();
-        verify(loader).close();
-        verify(config).close();
-    }
+    public void constructorFailureIsReportedWithThePluginClassAndCause() {
+        InvalidPluginException failure = assertThrows(InvalidPluginException.class,
+                () -> VirtualComputer.createPluginInstance(1L, ThrowingCompilerPlugin.class,
+                        mock(ApplicationApi.class), PluginSettings.UNAVAILABLE));
 
-    @Test
-    public void createPluginInstanceRejectsMissingProperConstructor() {
-        assertThrows(InvalidPluginException.class, () ->
-                VirtualComputer.createPluginInstance(1L, BrokenCompilerPlugin.class, mock(ApplicationApi.class), PluginSettings.UNAVAILABLE)
-        );
-    }
-
-    @Test
-    public void createPluginInstanceReportsConstructorFailure() {
-        InvalidPluginException failure = assertThrows(InvalidPluginException.class, () ->
-                VirtualComputer.createPluginInstance(1L, ThrowingCompilerPlugin.class,
-                        mock(ApplicationApi.class), PluginSettings.UNAVAILABLE)
-        );
-
-        assertTrue(failure.getMessage().contains(ThrowingCompilerPlugin.class.getName()));
-        assertTrue(failure.getMessage().contains("Invalid compiler setting"));
+        assertEquals("Failed to construct plug-in " + ThrowingCompilerPlugin.class.getName()
+                + ": Invalid compiler setting", failure.getMessage());
         assertEquals(IllegalArgumentException.class, failure.getCause().getClass());
-        assertEquals("Invalid compiler setting", failure.getCause().getMessage());
     }
 
     @Test
-    public void createPluginInstanceRejectsNullApplicationApi() {
-        assertThrows(NullPointerException.class, () ->
-                VirtualComputer.createPluginInstance(1L, TestCompilerPlugin.class, null, PluginSettings.UNAVAILABLE)
-        );
+    public void createPluginInstanceRequiresTheStandardConstructorAndAnApplicationApi() {
+        assertThrows(InvalidPluginException.class, () -> VirtualComputer.createPluginInstance(
+                1L, BrokenCompilerPlugin.class, mock(ApplicationApi.class), PluginSettings.UNAVAILABLE));
+        assertThrows(NullPointerException.class, () -> VirtualComputer.createPluginInstance(
+                1L, TestCompilerPlugin.class, null, PluginSettings.UNAVAILABLE));
     }
 
     @Test
-    public void closeDestroysPluginsInReverseOrderAndClosesClassLoader() throws Exception {
-        Compiler compiler = mock(Compiler.class);
-        Memory memory = mock(Memory.class);
-        CPU cpu = mockCpu();
-        Device d1 = mock(Device.class);
-        Device d2 = mock(Device.class);
-        AutoCloseable classLoader = mock(AutoCloseable.class);
-        ComputerConfig computerConfig = mock(ComputerConfig.class);
+    public void initializationFailureSurvivesCleanupFailureAndCloseStillReleasesEverything() throws Exception {
+        Memory memory = recording(Memory.class, "memory");
+        Device device = recording(Device.class, "device");
+        PluginInitializationException failure = new PluginInitializationException("bad memory");
+        doThrow(failure).when(memory).initialize();
+        failDestroy(device, "device", new AssertionError("destroy failed"));
+        recordClose(computerConfig);
+        VirtualComputer computer = new VirtualComputer(computerConfig, plugins(
+                recording(Compiler.class, "compiler"), memory, device), pluginClassLoader);
 
-        VirtualComputer vc = new VirtualComputer(computerConfig, plugins(
-                plugin(0L, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler),
-                plugin(1L, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory),
-                plugin(2L, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
-                plugin(3L, pluginConfig("device-1", PLUGIN_TYPE.DEVICE), d1),
-                plugin(4L, pluginConfig("device-2", PLUGIN_TYPE.DEVICE), d2)
-        ), classLoader);
+        PluginInitializationException thrown = assertThrows(PluginInitializationException.class,
+                () -> computer.initialize(new ContextPoolImpl(0)));
+        events.clear();
+        computer.close();
 
-        vc.close();
-
-        InOrder inOrder = inOrder(d2, d1, cpu, memory, compiler, classLoader, computerConfig);
-        inOrder.verify(d2).destroy();
-        inOrder.verify(d1).destroy();
-        inOrder.verify(cpu).destroy();
-        inOrder.verify(memory).destroy();
-        inOrder.verify(compiler).destroy();
-        inOrder.verify(classLoader).close();
-        inOrder.verify(computerConfig).close();
+        assertSame(failure, thrown);
+        assertEquals(List.of("destroy device", "destroy memory", "destroy compiler", "close loader", "close config"),
+                events);
     }
 
     @Test
-    public void closeContinuesAfterDestroyFailureAndIsIdempotent() throws Exception {
-        Compiler compiler = mock(Compiler.class);
-        Memory memory = mock(Memory.class);
-        CPU cpu = mockCpu();
-        Device badDevice = mock(Device.class);
-        Device goodDevice = mock(Device.class);
-        AutoCloseable classLoader = mock(AutoCloseable.class);
-        ComputerConfig computerConfig = mock(ComputerConfig.class);
+    public void closeAttemptsEveryStepInReverseInitializationOrderOnlyOnce() throws Exception {
+        Device badDevice = recording(Device.class, "bad device");
         RuntimeException destroyFailure = new RuntimeException("boom");
-        doThrow(destroyFailure).when(badDevice).destroy();
+        failDestroy(badDevice, "bad device", destroyFailure);
+        recordClose(computerConfig);
+        VirtualComputer computer = new VirtualComputer(computerConfig, plugins(
+                recording(Compiler.class, "compiler"),
+                recording(Memory.class, "memory"),
+                recording(CPU.class, "cpu"),
+                badDevice,
+                recording(Device.class, "good device")), pluginClassLoader);
 
-        VirtualComputer vc = new VirtualComputer(computerConfig, plugins(
-                plugin(0L, pluginConfig("compiler", PLUGIN_TYPE.COMPILER), compiler),
-                plugin(1L, pluginConfig("memory", PLUGIN_TYPE.MEMORY), memory),
-                plugin(2L, pluginConfig("cpu", PLUGIN_TYPE.CPU), cpu),
-                plugin(3L, pluginConfig("bad-device", PLUGIN_TYPE.DEVICE), badDevice),
-                plugin(4L, pluginConfig("good-device", PLUGIN_TYPE.DEVICE), goodDevice)
-        ), classLoader);
+        List<Throwable> firstClose = computer.closeAndReportFailures();
+        List<Throwable> secondClose = computer.closeAndReportFailures();
 
-        assertEquals(List.of(destroyFailure), vc.closeAndReportFailures());
-        assertTrue(vc.closeAndReportFailures().isEmpty());
-
-        verify(goodDevice).destroy();
-        verify(badDevice).destroy();
-        verify(cpu).destroy();
-        verify(memory).destroy();
-        verify(compiler).destroy();
-        verify(classLoader).close();
-        verify(computerConfig).close();
-        verifyNoMoreInteractions(classLoader, computerConfig);
+        assertEquals(List.of(destroyFailure), firstClose);
+        assertTrue(secondClose.isEmpty());
+        assertEquals(List.of("destroy good device", "destroy bad device", "destroy cpu", "destroy memory",
+                "destroy compiler", "close loader", "close config"), events);
     }
 
-    private static PluginConfig pluginConfig(String id, PLUGIN_TYPE pluginType) {
-        return PluginConfig.create(id, pluginType, id, "/tmp/" + id + ".jar", SchemaPoint.of(0, 0), Config.inMemory());
+    private <T extends Plugin> T recording(Class<T> type, String name) throws Exception {
+        T plugin = mock(type);
+        doAnswer(call -> events.add("initialize " + name)).when(plugin).initialize();
+        doAnswer(call -> events.add("destroy " + name)).when(plugin).destroy();
+        return plugin;
     }
 
-    private static Map<File, LoadedPlugin> loadedPlugins(List<PluginConfig> pluginConfigs, List<Class<? extends Plugin>> pluginClasses) {
-        Map<File, LoadedPlugin> result = new LinkedHashMap<>();
-        for (int i = 0; i < pluginConfigs.size() && i < pluginClasses.size(); i++) {
-            result.put(pluginConfigs.get(i).getPluginPath().toFile(), new LoadedPlugin(pluginClasses.get(i), null));
-        }
-        return result;
+    private void failDestroy(Plugin plugin, String name, Throwable failure) {
+        doAnswer(call -> {
+            events.add("destroy " + name);
+            throw failure;
+        }).when(plugin).destroy();
     }
 
-    private static Map<Long, PluginMeta> plugins(PluginEntry... entries) {
+    private void recordClose(ComputerConfig config) {
+        doAnswer(call -> events.add("close config")).when(config).close();
+    }
+
+    /** Assigns plugin IDs 1, 2, ... with configuration IDs plugin-1, plugin-2, ... in argument order. */
+    private static Map<Long, PluginMeta> plugins(Plugin... instances) {
         Map<Long, PluginMeta> plugins = new LinkedHashMap<>();
-        for (PluginEntry entry : entries) {
-            plugins.put(entry.id, entry.meta);
+        for (Plugin instance : instances) {
+            long pluginId = plugins.size() + 1L;
+            String configId = "plugin-" + pluginId;
+            PluginConfig config = pluginConfig(configId, typeOf(instance), "/tmp/" + configId + ".jar");
+            plugins.put(pluginId, new PluginMeta(PluginSettings.UNAVAILABLE, instance, config, null));
         }
         return plugins;
     }
 
-    private static PluginEntry plugin(long id, PluginConfig pluginConfig, Plugin instance) {
-        return new PluginEntry(id, pluginMeta(pluginConfig, instance));
-    }
-
-    private static PluginMeta pluginMeta(PluginConfig pluginConfig, Plugin instance) {
-        return new PluginMeta(PluginSettings.UNAVAILABLE, instance, pluginConfig, null);
-    }
-
-    private static final class PluginEntry {
-        private final long id;
-        private final PluginMeta meta;
-
-        private PluginEntry(long id, PluginMeta meta) {
-            this.id = id;
-            this.meta = meta;
+    private static PLUGIN_TYPE typeOf(Plugin instance) {
+        if (instance instanceof Compiler) {
+            return PLUGIN_TYPE.COMPILER;
         }
+        if (instance instanceof CPU) {
+            return PLUGIN_TYPE.CPU;
+        }
+        if (instance instanceof Memory) {
+            return PLUGIN_TYPE.MEMORY;
+        }
+        return PLUGIN_TYPE.DEVICE;
+    }
+
+    private static PluginConfig pluginConfig(String id, PLUGIN_TYPE type, String pluginFile) {
+        return PluginConfig.create(id, type, id, pluginFile, SchemaPoint.of(0, 0), Config.inMemory());
+    }
+
+    private static Map<Long, PluginMeta> construct(Map<File, LoadedPlugin> loadedPlugins, List<PluginConfig> configs,
+                                                   ApplicationApi api) throws InvalidPluginException {
+        return VirtualComputer.constructPlugins(loadedPlugins, configs, api,
+                new AppSettings(Config.inMemory(), true), () -> { }, config -> Set.of());
     }
 
     public static class TestCompilerPlugin implements Compiler {
-        static long lastPluginId = -1;
-        static ApplicationApi lastApplicationApi;
-        static PluginSettings lastSettings;
         static final List<Long> destroyedIds = new ArrayList<>();
-        private final long pluginId;
+        final long pluginId;
+        final ApplicationApi api;
+        final PluginSettings settings;
 
-        public TestCompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        public TestCompilerPlugin(long pluginId, ApplicationApi api, PluginSettings settings) {
             this.pluginId = pluginId;
-            lastPluginId = pluginId;
-            lastApplicationApi = applicationApi;
-            lastSettings = settings;
+            this.api = api;
+            this.settings = settings;
         }
 
         @Override public void addCompilerListener(CompilerListener listener) {}
@@ -410,14 +292,20 @@ public class VirtualComputerTest {
     }
 
     public static final class ThrowingCompilerPlugin extends TestCompilerPlugin {
-        public ThrowingCompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
-            super(pluginId, applicationApi, settings);
+        public ThrowingCompilerPlugin(long pluginId, ApplicationApi api, PluginSettings settings) {
+            super(pluginId, api, settings);
             throw new IllegalArgumentException("Invalid compiler setting");
         }
     }
 
+    public static final class BrokenCompilerPlugin extends TestCompilerPlugin {
+        public BrokenCompilerPlugin() {
+            super(0, null, null);
+        }
+    }
+
     public static final class NotACompilerPlugin implements Plugin {
-        public NotACompilerPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {}
+        public NotACompilerPlugin(long pluginId, ApplicationApi api, PluginSettings settings) {}
 
         @Override public void reset() {}
         @Override public void initialize() {}
@@ -428,24 +316,8 @@ public class VirtualComputerTest {
     }
 
     public static final class TestMemoryPlugin implements Memory {
-        public TestMemoryPlugin(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {}
+        public TestMemoryPlugin(long pluginId, ApplicationApi api, PluginSettings settings) {}
 
-        @Override public void reset() {}
-        @Override public void initialize() {}
-        @Override public void destroy() {}
-        @Override public void showSettings(JFrame parent) {}
-        @Override public boolean isShowSettingsSupported() { return false; }
-    }
-
-    public static final class BrokenCompilerPlugin implements Compiler {
-        public BrokenCompilerPlugin() {} // wrong constructor
-
-        @Override public void addCompilerListener(CompilerListener listener) {}
-        @Override public void removeCompilerListener(CompilerListener listener) {}
-        @Override public void compile(Path inputPath, Optional<Path> outputPath) {}
-        @Override public LexicalAnalyzer createLexer() { return null; }
-        @Override public List<FileType> getSourceFileTypes() { return List.of(); }
-        @Override public List<FileType> getOutputFileTypes() { return List.of(); }
         @Override public void reset() {}
         @Override public void initialize() {}
         @Override public void destroy() {}

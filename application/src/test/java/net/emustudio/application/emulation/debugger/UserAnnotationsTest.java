@@ -2,62 +2,37 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import org.junit.Test;
 
 import java.util.List;
-import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 
 import static org.junit.Assert.*;
 
 public class UserAnnotationsTest {
+    private final MemoryAnnotations engine = new MemoryAnnotations();
+    private final UserAnnotations annotations = new UserAnnotations(8, engine);
 
     @Test
-    public void replacingCompilerAnnotationsPreservesUserMetadata() {
-        MemoryAnnotations engine = new MemoryAnnotations();
-        UserAnnotations annotations = new UserAnnotations(8, engine);
+    public void userAndCompilerOwnersChangeIndependently() {
         annotations.add(new UserAnnotations.Entry(1, "user", "CODE"));
         engine.put(new MemoryAnnotations.Entry(10, 1, 1, 2, "source", "old", null));
-
-        engine.replaceOwner(10, List.of(new MemoryAnnotations.Entry(10, 2, 2, 3, "source", "new", null)));
-
-        assertEquals("user", annotations.get(1).label);
-        assertNull(engine.get(10, 1));
-        assertEquals("new", engine.get(10, 2).text);
-    }
-
-    @Test
-    public void clearingUserMetadataPreservesCompilerAndOtherOwners() {
-        int size = 2;
-        MemoryAnnotations engine = new MemoryAnnotations();
-        UserAnnotations annotations = new UserAnnotations(size, engine);
-        annotations.add(new UserAnnotations.Entry(0, "user", "DATA"));
-        engine.put(new MemoryAnnotations.Entry(2, 1, 0, 1, "label", "compiler", null));
         engine.put(new MemoryAnnotations.Entry(99, 1, 0, 2, "custom:region", "external", null));
 
-        annotations.entries().forEach(annotations::remove);
+        engine.replaceOwner(10, List.of(new MemoryAnnotations.Entry(10, 2, 2, 3, "source", "new", null)));
+        UserAnnotations.Entry user = annotations.get(1);
+        annotations.remove(user);
 
-        assertNull(annotations.get(0));
+        assertEquals("user", user.label);
+        assertNull(annotations.get(1));
         assertTrue(annotations.entries().isEmpty());
-        assertEquals("compiler", engine.get(2, 1).text);
+        assertNull(engine.get(10, 1));
+        assertEquals("new", engine.get(10, 2).text);
         assertEquals("external", engine.get(99, 1).text);
     }
 
     @Test
-    public void annotationIsFoundAndRemovedAtItsCpuVisibleAddress() {
-        UserAnnotations annotations = new UserAnnotations(2, new MemoryAnnotations());
-        annotations.add(new UserAnnotations.Entry(1, "shared", "DATA"));
-
-        UserAnnotations.Entry shared = annotations.get(1);
-        assertEquals("shared", shared.label);
-        assertEquals(shared.id, annotations.get(1).id);
-
-        annotations.remove(shared);
-        assertNull(annotations.get(1));
-    }
-
-    @Test
-    public void updatingIdentityReplacesOnlyThatAnnotation() {
-        UserAnnotations annotations = new UserAnnotations(2, new MemoryAnnotations());
+    public void updateReplacesOnlyTheAnnotationWithThatIdentity() {
         UserAnnotations.Entry first = annotations.add(new UserAnnotations.Entry(0, "first", "CODE"));
         UserAnnotations.Entry second = annotations.add(new UserAnnotations.Entry(0, "second", "DATA"));
 
@@ -65,40 +40,13 @@ public class UserAnnotationsTest {
 
         assertEquals("updated", annotations.get(1).label);
         assertEquals(first.id, annotations.get(1).id);
-        assertEquals(second.id, annotations.get(0).id);
         assertEquals("second", annotations.get(0).label);
+        assertEquals(second.id, annotations.get(0).id);
         assertEquals(2, annotations.entries().size());
     }
 
     @Test
-    public void invalidKindAndOutOfRangeAddressLeaveIndexEmpty() {
-        UserAnnotations annotations = new UserAnnotations(1, new MemoryAnnotations());
-
-        assertThrows(IllegalArgumentException.class,
-                () -> annotations.add(new UserAnnotations.Entry(0, "", "FUNCTION")));
-        assertThrows(IllegalArgumentException.class,
-                () -> annotations.add(new UserAnnotations.Entry(0, "", "UNKNOWN")));
-        assertThrows(IllegalArgumentException.class,
-                () -> annotations.add(new UserAnnotations.Entry(1, "", "CODE")));
-        assertTrue(annotations.entries().isEmpty());
-    }
-
-    @Test
-    public void rangesOutsideAddressSpaceAreRejectedWithoutChanges() {
-        MemoryAnnotations engine = new MemoryAnnotations();
-        UserAnnotations annotations = new UserAnnotations(8, engine);
-
-        assertThrows(IllegalArgumentException.class,
-                () -> annotations.add(new UserAnnotations.Entry(-1, 3, 9, "outside", "CODE")));
-
-        assertTrue(annotations.entries().isEmpty());
-    }
-
-    @Test
-    public void rangesCanCoverAnyContiguousCpuVisibleCells() {
-        MemoryAnnotations engine = new MemoryAnnotations();
-        UserAnnotations annotations = new UserAnnotations(8, engine);
-
+    public void rangeAnnotationCoversEveryCellInside() {
         UserAnnotations.Entry entry = annotations.add(new UserAnnotations.Entry(-1, 3, 5, "shared", "CODE"));
 
         assertTrue(engine.at(4).stream().anyMatch(annotation -> annotation.ownerId == UserAnnotations.OWNER
@@ -106,4 +54,17 @@ public class UserAnnotationsTest {
         assertEquals("CODE", engine.get(UserAnnotations.OWNER, entry.id).kind);
     }
 
+    @Test
+    public void invalidKindsAndRangesAreRejectedWithoutChanges() {
+        List<UserAnnotations.Entry> invalid = List.of(
+                new UserAnnotations.Entry(0, "", "FUNCTION"),
+                new UserAnnotations.Entry(0, "", "UNKNOWN"),
+                new UserAnnotations.Entry(8, "", "CODE"),
+                new UserAnnotations.Entry(-1, 3, 9, "outside", "CODE"));
+
+        for (UserAnnotations.Entry entry : invalid)
+            assertThrows(IllegalArgumentException.class, () -> annotations.add(entry));
+
+        assertTrue(annotations.entries().isEmpty());
+    }
 }

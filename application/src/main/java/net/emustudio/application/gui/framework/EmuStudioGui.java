@@ -10,23 +10,23 @@ import com.formdev.flatlaf.ui.FlatSplitPaneUI;
 import com.formdev.flatlaf.util.FontUtils;
 import com.formdev.flatlaf.util.ScaledImageIcon;
 import com.formdev.flatlaf.util.SystemInfo;
-import net.emustudio.application.gui.components.FadingBorder;
-import net.emustudio.application.gui.components.ToolbarButton;
-import net.emustudio.application.gui.components.ToolbarPanel;
-import net.emustudio.application.gui.components.ToolbarToggleButton;
+import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.emulib.application.ui.GUI;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.accessibility.AccessibleContext;
 import javax.swing.*;
+import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
+import java.awt.image.BufferedImage;
 import java.awt.image.MultiResolutionImage;
 import java.io.IOException;
 import java.net.URI;
@@ -260,11 +260,35 @@ public class EmuStudioGui implements GUI {
         return lblLogo;
     }
 
+    /**
+     * Create an action from an event handler.
+     *
+     * @param name         action name, or null
+     * @param iconResource absolute icon resource path, or null
+     * @param tooltipText  action tooltip, or null
+     * @param handler      action handler
+     * @return new action
+     */
+    public static Action action(String name, String iconResource, String tooltipText, Consumer<ActionEvent> handler) {
+        return action(name, iconResource, tooltipText, handler, EmuStudioGui.class);
+    }
+
+    private static Action action(String name, String iconResource, String tooltipText, Consumer<ActionEvent> handler,
+                                 Class<?> callerClass) {
+        Action action = new AbstractAction(name, iconResource == null ? null : loadIcon(iconResource, callerClass)) {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                handler.accept(event);
+            }
+        };
+        action.putValue(Action.SHORT_DESCRIPTION, tooltipText);
+        return action;
+    }
+
     public JButton toolbarButton(Consumer<ActionEvent> action, String iconResource, String tooltipText) {
         Class<?> callerClass = StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass();
-        JButton button = new ToolbarButton(action, iconResource, tooltipText, callerClass);
-        toolbarIcon(button, iconResource, callerClass);
-        return button;
+        return toolbarIcon(new ToolbarButton(action(null, iconResource, tooltipText, action, callerClass)),
+                iconResource, callerClass);
     }
 
     @Override
@@ -274,30 +298,30 @@ public class EmuStudioGui implements GUI {
 
     public JButton toolbarButton(Action action, String iconResource, String tooltipText) {
         Class<?> callerClass = StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass();
-        JButton button = new ToolbarButton(action, iconResource, tooltipText, callerClass);
-        toolbarIcon(button, iconResource, callerClass);
-        return button;
+        action.putValue(Action.SHORT_DESCRIPTION, tooltipText);
+        action.putValue(Action.SMALL_ICON, loadIcon(iconResource, callerClass));
+        return toolbarIcon(new ToolbarButton(action), iconResource, callerClass);
     }
 
     public JToggleButton toolbarToggleButton(Consumer<ActionEvent> action, Consumer<ItemEvent> itemAction,
                                              String iconResource, String tooltipText) {
         Class<?> callerClass = StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass();
-        JToggleButton button = new ToolbarToggleButton(action, itemAction, iconResource, tooltipText, callerClass);
-        toolbarIcon(button, iconResource, callerClass);
+        JToggleButton button = toolbarIcon(new ToolbarToggleButton(action(null, iconResource, tooltipText, action, callerClass)),
+                iconResource, callerClass);
+        button.addItemListener(itemAction::accept);
         return button;
     }
 
     public JToggleButton toolbarToggleButton(Consumer<ActionEvent> action, String iconResource, String tooltipText) {
         Class<?> callerClass = StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass();
-        JToggleButton button = new ToolbarToggleButton(action, iconResource, tooltipText, callerClass);
-        toolbarIcon(button, iconResource, callerClass);
-        return button;
+        return toolbarIcon(new ToolbarToggleButton(action(null, iconResource, tooltipText, action, callerClass)),
+                iconResource, callerClass);
     }
 
     public JButton toolbarTextButton(Consumer<ActionEvent> action, String iconResource, String text) {
         Class<?> callerClass = StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass();
-        JButton button = new ToolbarButton(action, iconResource, text, callerClass);
-        toolbarIcon(button, iconResource, callerClass);
+        JButton button = toolbarIcon(new ToolbarButton(action(null, iconResource, text, action, callerClass)),
+                iconResource, callerClass);
         button.setText(text);
         button.setHorizontalAlignment(SwingConstants.LEADING);
         button.getAccessibleContext().setAccessibleName(text);
@@ -438,13 +462,14 @@ public class EmuStudioGui implements GUI {
         toolbarIcon(button, resource, StackWalker.getInstance(RETAIN_CLASS_REFERENCE).getCallerClass());
     }
 
-    private static void toolbarIcon(AbstractButton button, String resource, Class<?> callerClass) {
-        if (resource == null) return;
+    private static <B extends AbstractButton> B toolbarIcon(B button, String resource, Class<?> callerClass) {
+        if (resource == null) return button;
         if (button.getClientProperty(TOOLBAR_ICON) == null)
             button.addPropertyChangeListener("UI", event -> updateToolbarIcon(button));
         button.putClientProperty(TOOLBAR_ICON, resource);
         button.putClientProperty(TOOLBAR_ICON_CALLER, callerClass);
         updateToolbarIcon(button);
+        return button;
     }
 
     private static void updateToolbarIcon(AbstractButton button) {
@@ -504,7 +529,11 @@ public class EmuStudioGui implements GUI {
     }
 
     public static void bindKey(JComponent component, KeyStroke key, String name, Runnable action) {
-        component.getInputMap().put(key, name);
+        bindKey(component, JComponent.WHEN_FOCUSED, key, name, action);
+    }
+
+    public static void bindKey(JComponent component, int condition, KeyStroke key, String name, Runnable action) {
+        component.getInputMap(condition).put(key, name);
         component.getActionMap().put(name, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent event) {
@@ -531,5 +560,152 @@ public class EmuStudioGui implements GUI {
         while (model.size() > values.size()) model.remove(model.size() - 1);
     }
 
+    private static void styleToolbarButton(AbstractButton button) {
+        button.setHideActionText(true);
+        button.setToolTipText((String) button.getAction().getValue(Action.SHORT_DESCRIPTION));
+        button.setFocusable(true);
+        button.putClientProperty("JButton.buttonType", "toolBarButton");
+    }
 
+    private static void syncAccessibleName(AbstractButton button, String tooltipText) {
+        Action action = button.getAction();
+        button.putClientProperty(AccessibleContext.ACCESSIBLE_NAME_PROPERTY,
+                tooltipText != null ? tooltipText : action == null ? null : action.getValue(Action.NAME));
+    }
+
+    private static void syncAccessibleName(AbstractButton button, Action action, String propertyName) {
+        if (Action.NAME.equals(propertyName) && button.getToolTipText() == null) {
+            button.putClientProperty(AccessibleContext.ACCESSIBLE_NAME_PROPERTY, action.getValue(Action.NAME));
+        }
+    }
+
+    /**
+     * Icon-only toolbar button whose accessible name follows its tooltip or action name.
+     */
+    static final class ToolbarButton extends JButton {
+        ToolbarButton(Action action) {
+            super(action);
+            styleToolbarButton(this);
+        }
+
+        @Override
+        public void setToolTipText(String text) {
+            super.setToolTipText(text);
+            syncAccessibleName(this, text);
+        }
+
+        @Override
+        protected void actionPropertyChanged(Action action, String propertyName) {
+            super.actionPropertyChanged(action, propertyName);
+            syncAccessibleName(this, action, propertyName);
+        }
+    }
+
+    /**
+     * Icon-only toolbar toggle button whose accessible name follows its tooltip or action name.
+     */
+    static final class ToolbarToggleButton extends JToggleButton {
+        ToolbarToggleButton(Action action) {
+            super(action);
+            styleToolbarButton(this);
+        }
+
+        @Override
+        public void setToolTipText(String text) {
+            super.setToolTipText(text);
+            syncAccessibleName(this, text);
+        }
+
+        @Override
+        protected void actionPropertyChanged(Action action, String propertyName) {
+            super.actionPropertyChanged(action, propertyName);
+            syncAccessibleName(this, action, propertyName);
+        }
+    }
+
+    /**
+     * Shrinks flexible fields before resorting to horizontal toolbar scrolling.
+     */
+    private static final class ToolbarPanel extends JPanel implements Scrollable {
+        ToolbarPanel() {
+            super(new MigLayout("insets 4, fillx, hidemode 3", "[grow]", ""));
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getParent().getWidth() >= getMinimumSize().width;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return true;
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return UIScale.scale(16);
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return Math.max(getScrollableUnitIncrement(visible, orientation, direction), visible.width / 2);
+        }
+    }
+
+    /**
+     * Border that fades from the inner color to transparent.
+     */
+    static final class FadingBorder implements Border {
+        private final int thickness;
+        private final Color color;
+        private BufferedImage cachedBorder;
+        private int cachedWidth;
+        private int cachedHeight;
+
+        FadingBorder(int thickness, Color color) {
+            this.thickness = thickness;
+            this.color = color;
+        }
+
+        private void rebuildCache(int width, int height) {
+            if (cachedBorder != null && cachedWidth == width && cachedHeight == height) {
+                return;
+            }
+            cachedWidth = width;
+            cachedHeight = height;
+            cachedBorder = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+
+            int rgb = color.getRGB() & 0xFFFFFF;
+            for (int px = 0; px < width; px++) {
+                for (int py = 0; py < height; py++) {
+                    int minDist = Math.min(Math.min(px, width - 1 - px), Math.min(py, height - 1 - py));
+                    if (minDist < thickness) {
+                        float alpha = (float) minDist / thickness;
+                        cachedBorder.setRGB(px, py, ((int) (alpha * 255) << 24) | rgb);
+                    }
+                }
+            }
+        }
+
+        @Override
+        public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
+            rebuildCache(width, height);
+            g.drawImage(cachedBorder, x, y, null);
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c) {
+            return new Insets(thickness, thickness, thickness, thickness);
+        }
+
+        @Override
+        public boolean isBorderOpaque() {
+            return false;
+        }
+    }
 }

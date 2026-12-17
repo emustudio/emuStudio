@@ -2,250 +2,154 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ValueView;
-import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.activeRecording;
-import static net.emustudio.application.emulation.debugger.DebuggerTestMachine.recordedEvents;
+import static net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_RUNNING;
+import static net.emustudio.emulib.plugin.cpu.CPU.RunState.STATE_STOPPED_BREAK;
+import static net.emustudio.emulib.plugin.debugger.Debugging.Capture.INSTRUCTION;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class LiveDebuggingTest {
-    @Test
-    public void memoryValueWatchesNeedOnlyInstructionCaptureUnlessRecording() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
+    private final byte[] memory = {0};
+    private DebuggerTestMachine machine;
+    private DebuggerSession session;
 
-            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0]")));
-            assertEquals("0", session.watchValues().get("mem[0]").text);
-            assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
+    @Before
+    public void openSession() throws Exception {
+        machine = new DebuggerTestMachine(new byte[][] {memory}, 1);
+        session = machine.session(null);
+    }
 
-            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null)));
-            assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
-
-            session.update(() -> session.stopRecording());
-            assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
-        }
+    @After
+    public void closeSession() {
+        machine.execution.close();
     }
 
     @Test
-    public void recordedHistoryHasNoHiddenByteLimit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        String text = "x".repeat(65537);
-        StepView view = new StepView(text, "wide", OptionalInt.of(0), List.of(
-                new ViewRow("State", "Value", text, text, false, List.of(), List.of())));
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1000, null)));
+    public void watchesAreEvaluatedOnlyWhileTheCpuIsStopped() throws Exception {
+        watch("A");
+        machine.state(STATE_RUNNING);
 
-            for (int i = 0; i < 1001; i++)
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
+        session.update(() -> machine.values.put("A", 7L));
+        session.update(() -> { });
+        String whileRunning = session.watchValues().get("A").text;
+        machine.state(STATE_STOPPED_BREAK);
 
-            List<InstructionRecording.Event> retained = recordedEvents(session);
-            assertEquals(1000, retained.size());
-            assertEquals(1000L, retained.get(retained.size() - 1).sequence);
-            assertTrue(activeRecording(session).isComplete());
-        }
+        assertEquals("0", whileRunning);
+        assertEquals("7", session.watchValues().get("A").text);
     }
 
     @Test
-    public void watchesAreNotEvaluatedWhileRunning() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
-            assertEquals("0", session.watchValues().get("A").text);
-            verify(machine.debug).observe(any(), eq(Debugging.Capture.INSTRUCTION));
-
-            machine.state(CPU.RunState.STATE_RUNNING);
-            session.update(() -> machine.values.put("A", 7L));
-            session.update(() -> { });
-
-            assertEquals("0", session.watchValues().get("A").text);
-            machine.state(CPU.RunState.STATE_STOPPED_BREAK);
-            assertEquals("7", session.watchValues().get("A").text);
-        }
-    }
-
-    @Test
-    public void memoryValueWatchUpdatesAfterCompletedStep() throws Exception {
-        byte[] memory = {17};
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {memory}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("mem[0x0000]")));
-            assertEquals("17", session.watchValues().get("mem[0x0000]").text);
-            when(machine.cpu.step()).thenAnswer(call -> {
-                session.beforeStep();
-                memory[0] = 42;
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
-                return CPU.RunState.STATE_STOPPED_BREAK;
-            });
-
-            machineExecution.step().get(2, TimeUnit.SECONDS);
-
-            assertEquals("42", session.watchValues().get("mem[0x0000]").text);
-            assertTrue(session.watchValues().get("mem[0x0000]").changed);
-            assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
-        }
-    }
-
-    @Test
-    public void pausedWatchShowsValueFromCompletedFastStep() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
-            when(machine.cpu.step()).thenAnswer(call -> {
-                session.beforeStep();
-                machine.values.put("A", 7L);
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
-                return CPU.RunState.STATE_STOPPED_BREAK;
-            });
-
-            machineExecution.step().get(2, TimeUnit.SECONDS);
-
-            assertEquals("7", session.watchValues().get("A").text);
-            assertTrue(session.watchValues().get("A").changed);
-        }
-    }
-
-    @Test
-    public void newExecutionClearsPriorWatchChangeIndication() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
-            session.update(() -> machine.values.put("A", 7L));
-            assertTrue(session.watchValues().get("A").changed);
-
-            machine.state(CPU.RunState.STATE_RUNNING);
-
-            assertFalse(session.watchValues().get("A").changed);
-            machine.state(CPU.RunState.STATE_STOPPED_BREAK);
-        }
-    }
-
-    @Test
-    public void unrelatedUpdatesDoNotReactivateFailedWatch() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("1 / A")));
-            assertTrue(session.watchErrors().containsKey("1 / A"));
-
-            session.update(() -> machine.values.put("A", 1L));
-            session.update(() -> { });
-
-            assertTrue(session.watchErrors().containsKey("1 / A"));
-            assertFalse(session.watchValues().containsKey("1 / A"));
-        }
-    }
-
-    @Test
-    public void watchChangeIndicatorSurvivesRefreshAndUnrelatedRuleEdits() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("A")));
-            assertFalse(session.watchValues().get("A").changed);
-
-            session.update(() -> machine.values.put("A", 7L));
-            session.setBreakpoint(0, true);
-            session.update(() -> { });
-
-            assertEquals("7", session.watchValues().get("A").text);
-            assertTrue(session.watchValues().get("A").changed);
-        }
-    }
-
-    @Test
-    public void manualStepExecutesPastBreakpointAfterBoundaryEdit() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        java.util.concurrent.atomic.AtomicInteger executed = new java.util.concurrent.atomic.AtomicInteger();
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.setBreakpoint(0, true);
-            when(machine.cpu.step()).thenAnswer(call -> {
-                session.editMachine(() -> machine.values.put("A", 9L));
-                if (!machine.beforeStep(0)) executed.incrementAndGet();
-                return CPU.RunState.STATE_STOPPED_BREAK;
-            });
-
-            machineExecution.step().get(2, TimeUnit.SECONDS);
-
-            assertEquals(1, executed.get());
-            assertEquals(9L, ((Number) machine.values.get("A")).longValue());
-        }
-    }
-
-    @Test
-    public void liveChangesApplyOnCallingThreadWithoutPauseOrRestart() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            machine.state(CPU.RunState.STATE_RUNNING);
-            AtomicReference<String> thread = new AtomicReference<>();
-
-            session.update(() -> {
-                thread.set(Thread.currentThread().getName());
-                machine.values.put("A", 7L);
-                session.editWatches(expressions -> expressions.add("A"));
-            });
-            AtomicReference<ValueView> displayed = new AtomicReference<>();
-            session.update(() -> displayed.set(machine.debug.compile("A").display()));
-
-            assertEquals(Thread.currentThread().getName(), thread.get());
-            assertEquals("7", displayed.get().text);
-            assertEquals(CPU.RunState.STATE_RUNNING, machineExecution.getRunState());
-            verify(machine.cpu, times(1)).execute();
-            verify(machine.cpu, never()).step();
-            machine.state(CPU.RunState.STATE_STOPPED_BREAK);
-        }
-    }
-
-    @Test
-    public void correctionReplacesInvalidWatchAndClearsItsDiagnostic() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.update(() -> session.editWatches(expressions -> expressions.add("unknown")));
+    public void completedStepShowsChangedMemoryAndRegisterWatches() throws Exception {
+        memory[0] = 17;
+        watch("mem[0x0000]");
+        watch("A");
+        String memoryBeforeStep = session.watchValues().get("mem[0x0000]").text;
+        when(machine.cpu.step()).thenAnswer(call -> {
+            session.beforeStep();
+            memory[0] = 42;
+            machine.values.put("A", 7L);
             session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
-            assertTrue(session.watchErrors().containsKey("unknown"));
+            return STATE_STOPPED_BREAK;
+        });
 
-            session.update(() -> session.config.setWatches(List.of("A + 1")));
-            session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+        machine.execution.step().get(2, TimeUnit.SECONDS);
 
-            assertTrue(session.watchErrors().isEmpty());
-            assertEquals("1", session.watchValues().get("A + 1").text);
-        }
+        ValueView memoryWatch = session.watchValues().get("mem[0x0000]");
+        ValueView registerWatch = session.watchValues().get("A");
+        assertEquals("17", memoryBeforeStep);
+        assertEquals("42", memoryWatch.text);
+        assertTrue(memoryWatch.changed);
+        assertEquals("7", registerWatch.text);
+        assertTrue(registerWatch.changed);
+        assertEquals(INSTRUCTION, machine.captureMode.get());
     }
 
     @Test
-    public void directMachineEditDoesNotChangeBreakpointContinuation() throws Exception {
-        DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][] {{0}}, 1);
-        try (DebuggerSession session = machine.session(null);
-             net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.setBreakpoint(0, true);
-            assertTrue(machine.beforeStep(0));
+    public void watchChangeIndicatorSurvivesRefreshAndBreakpointEditsUntilExecutionStarts() throws Exception {
+        watch("A");
+        boolean changedInitially = session.watchValues().get("A").changed;
 
-            machine.values.put("A", 9L);
+        session.update(() -> machine.values.put("A", 7L));
+        session.setBreakpoint(0, true);
+        session.update(() -> { });
 
-            assertFalse(machine.beforeStep(0));
-            assertEquals(9L, machine.values.get("A"));
-        }
+        assertFalse(changedInitially);
+        assertEquals("7", session.watchValues().get("A").text);
+        assertTrue(session.watchValues().get("A").changed);
+
+        machine.state(STATE_RUNNING);
+
+        assertFalse(session.watchValues().get("A").changed);
     }
 
+    @Test
+    public void failedWatchStaysFailedUntilTheWatchListIsCorrected() throws Exception {
+        watch("1 / A");
+        boolean failedInitially = session.watchErrors().containsKey("1 / A");
+
+        session.update(() -> machine.values.put("A", 1L));
+        session.update(() -> { });
+
+        assertTrue(failedInitially);
+        assertTrue(session.watchErrors().containsKey("1 / A"));
+        assertFalse(session.watchValues().containsKey("1 / A"));
+
+        session.update(() -> session.config.setWatches(List.of("A + 1")));
+
+        assertTrue(session.watchErrors().isEmpty());
+        assertEquals("2", session.watchValues().get("A + 1").text);
+    }
+
+    @Test
+    public void liveChangesWhileRunningApplyOnTheCallingThreadWithoutPausing() throws Exception {
+        machine.state(STATE_RUNNING);
+        AtomicReference<String> changeThread = new AtomicReference<>();
+
+        session.update(() -> {
+            changeThread.set(Thread.currentThread().getName());
+            session.editWatches(watches -> watches.add("A"));
+        });
+
+        assertEquals(Thread.currentThread().getName(), changeThread.get());
+        assertEquals(List.of("A"), session.config.getWatches());
+        assertEquals(STATE_RUNNING, machine.execution.getRunState());
+        assertThrows(IllegalStateException.class, session::requirePaused);
+        verify(machine.cpu, times(1)).execute();
+        verify(machine.cpu, never()).step();
+    }
+
+    @Test
+    public void resumingFromTheHitBreakpointRunsItUntilAMachineEditRearmsIt() throws Exception {
+        session.setBreakpoint(0, true);
+        List<Boolean> stops = new ArrayList<>();
+
+        stops.add(machine.beforeStep(0));
+        stops.add(machine.beforeStep(0));
+        stops.add(machine.beforeStep(0));
+        session.editMachine(() -> machine.values.put("A", 9L));
+        stops.add(machine.beforeStep(0));
+
+        assertEquals(List.of(
+                true,  // hit
+                false, // resumed past the hit breakpoint
+                true,  // next visit
+                true   // machine edit at the hit breakpoint
+        ), stops);
+    }
+
+    private void watch(String expression) {
+        session.update(() -> session.editWatches(watches -> watches.add(expression)));
+    }
 }

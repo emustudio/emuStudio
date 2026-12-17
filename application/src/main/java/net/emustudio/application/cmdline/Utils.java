@@ -6,9 +6,9 @@ import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.framework.DialogsGui;
-import net.emustudio.application.gui.dialogs.LoadingDialog;
+import net.emustudio.application.gui.dialogs.ProgressDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
-import net.emustudio.application.gui.dialogs.StudioFrame;
+import net.emustudio.application.gui.StudioFrame;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.SwingEdt;
 import net.emustudio.application.settings.AppSettings;
@@ -110,9 +110,9 @@ public class Utils {
         }
     }
 
-    public static LoadingDialog showSplashScreen(GUI gui) {
+    public static ProgressDialog showSplashScreen(GUI gui) {
         return SwingEdt.call(() -> {
-            LoadingDialog splash = new LoadingDialog(gui);
+            ProgressDialog splash = ProgressDialog.loading(gui);
             splash.setVisible(true);
             return splash;
         });

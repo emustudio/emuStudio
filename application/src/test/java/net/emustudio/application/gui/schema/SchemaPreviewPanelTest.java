@@ -5,7 +5,6 @@ package net.emustudio.application.gui.schema;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.ui.Dialogs;
@@ -14,6 +13,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -26,10 +26,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.application.gui.schema.SchemaTestSupport.createAppSettings;
+import static net.emustudio.application.gui.schema.SchemaTestSupport.createComputerConfig;
+import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -43,37 +42,27 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         Path copy = temporaryFolder.getRoot().toPath().resolve("altair-z80.toml");
         Files.copy(installation.resolve("config/MITSAltair8800Z80.toml"), copy);
         Path output = temporaryFolder.getRoot().toPath().resolve("altair-z80.png");
-        Dialogs dialogs = mock(Dialogs.class);
-        when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
-                .thenReturn(Optional.of(output));
+        Dialogs dialogs = exportingTo(output);
 
         List<Map<String, Object>> savedConnections;
         List<Point> savedPositions;
         try (ComputerConfig config = ComputerConfig.load(copy)) {
             savedConnections = connectionValues(config);
-            savedPositions = positions(new Schema(config, SchemaTestSupport.createAppSettings(false, 10)));
+            savedPositions = positions(new Schema(config, createAppSettings(false, 10)));
             assertEquals(12, savedConnections.size());
             assertEquals(3, config.getConnections().stream().filter(line -> !line.getSchemaPoints().isEmpty()).count());
-            new Schema(config, SchemaTestSupport.createAppSettings(true, 23)).save();
+            new Schema(config, createAppSettings(true, 23)).save();
         }
 
         try (ComputerConfig config = ComputerConfig.load(copy)) {
             assertEquals(savedConnections, connectionValues(config));
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
+            Schema schema = new Schema(config, createAppSettings(false, 10));
             assertEquals(savedPositions, positions(schema));
             BufferedImage preview = onEdt(() -> {
-                DrawingPanel editor = new DrawingPanel(schema);
-                editor.setSize(600, 400);
-                BufferedImage drawing = new BufferedImage(editor.getWidth(), editor.getHeight(), BufferedImage.TYPE_INT_RGB);
-                Graphics2D graphics = drawing.createGraphics();
-                try {
-                    editor.paintComponent(graphics);
-                } finally {
-                    graphics.dispose();
-                }
+                BufferedImage drawing = SchemaTestSupport.paint(new DrawingPanel(schema));
 
                 SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, dialogs);
-                panel.setSize(editor.getSize());
+                panel.setSize(drawing.getWidth(), drawing.getHeight());
                 paint(panel);
                 panel.setSize(panel.getPreferredSize());
                 BufferedImage nativePreview = paint(panel);
@@ -94,33 +83,16 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         }
     }
 
-    private List<Map<String, Object>> connectionValues(ComputerConfig config) {
-        return config.getConnections().stream().map(PluginConnection::getConfig)
-                .map(connection -> Map.copyOf(connection.valueMap())).collect(Collectors.toList());
-    }
-
-    private List<Point> positions(Schema schema) {
-        return schema.getAllElements().stream().map(node -> new Point(node.getX(), node.getY()))
-                .collect(Collectors.toList());
-    }
-
-    private int[] pixels(BufferedImage image) {
-        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-    }
-
     @Test
     public void previewAndPngColorsFollowTheme() throws Exception {
-        Dialogs dialogs = mock(Dialogs.class);
         Path output = temporaryFolder.newFile("schema.png").toPath();
-        when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
-                .thenReturn(Optional.of(output));
+        Dialogs dialogs = exportingTo(output);
 
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "theme preview")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(80, 90));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(280, 90));
-            List<Element> nodes = schema.getAllElements();
-            schema.addConnectionLine(nodes.get(0), nodes.get(1), List.of(), true);
+        try (ComputerConfig config = createComputerConfig(temporaryFolder, "theme preview")) {
+            Schema schema = new Schema(config, createAppSettings(false, 10));
+            Element compiler = schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(80, 90));
+            Element cpu = schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(280, 90));
+            schema.addConnectionLine(cpu, compiler, List.of(), true);
 
             Dimension exportSize = onEdt(() -> {
                 LookAndFeel original = UIManager.getLookAndFeel();
@@ -151,6 +123,52 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         }
     }
 
+    @Test
+    public void fittingLargeSchemaPreservesPositionsAndSelection() throws Exception {
+        try (ComputerConfig config = createComputerConfig(temporaryFolder, "large preview")) {
+            Schema schema = new Schema(config, createAppSettings(false, 10));
+            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(450, 500));
+            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(2200, 1500));
+            schema.selectAll();
+            List<Point> positions = positions(schema);
+            SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, mock(Dialogs.class));
+            panel.setSize(320, 180);
+            BufferedImage image = paint(panel);
+
+            assertEquals(positions, positions(schema));
+            assertTrue(schema.getAllElements().stream().allMatch(Element::isSelected));
+            assertTrue(panel.getPreferredSize().width > panel.getWidth());
+            assertTrue(panel.getScrollableTracksViewportWidth());
+            assertTrue(panel.getScrollableTracksViewportHeight());
+            assertTrue(hasDrawing(image, 0, 160));
+            assertTrue(hasDrawing(image, 160, 320));
+        }
+    }
+
+    @Test
+    public void saveWithoutSchemaShowsError() {
+        Dialogs dialogs = mock(Dialogs.class);
+        SchemaPreviewPanel panel = new SchemaPreviewPanel(null, dialogs);
+
+        panel.saveSchemaImage();
+
+        verify(dialogs).showError("Could not save schema image: schema is not set.", "Save schema image");
+    }
+
+    private List<Map<String, Object>> connectionValues(ComputerConfig config) {
+        return config.getConnections().stream().map(PluginConnection::getConfig)
+                .map(connection -> Map.copyOf(connection.valueMap())).collect(Collectors.toList());
+    }
+
+    private List<Point> positions(Schema schema) {
+        return schema.getAllElements().stream().map(node -> new Point(node.getX(), node.getY()))
+                .collect(Collectors.toList());
+    }
+
+    private int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
     private BufferedImage paint(SchemaPreviewPanel panel) {
         BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
@@ -168,30 +186,6 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         assertTrue(Arrays.stream(pixels(image)).anyMatch(pixel -> pixel == palette.label.getRGB()));
     }
 
-    @Test
-    public void fittingLargeSchemaPreservesPositionsAndSelection() throws Exception {
-        try (ComputerConfig config = SchemaTestSupport.createComputerConfig(temporaryFolder, "large preview")) {
-            Schema schema = new Schema(config, SchemaTestSupport.createAppSettings(false, 10));
-            schema.placePlugin(PLUGIN_TYPE.COMPILER, "compiler.jar", new Point(450, 500));
-            schema.placePlugin(PLUGIN_TYPE.CPU, "cpu.jar", new Point(2200, 1500));
-            schema.selectAll();
-            List<Point> positions = schema.getAllElements().stream()
-                    .map(element -> new Point(element.getX(), element.getY())).collect(Collectors.toList());
-            SchemaPreviewPanel panel = new SchemaPreviewPanel(schema, mock(Dialogs.class));
-            panel.setSize(320, 180);
-            BufferedImage image = paint(panel);
-
-            assertEquals(positions, schema.getAllElements().stream()
-                    .map(element -> new Point(element.getX(), element.getY())).collect(Collectors.toList()));
-            assertTrue(schema.getAllElements().stream().allMatch(element -> element.isSelected()));
-            assertTrue(panel.getPreferredSize().width > panel.getWidth());
-            assertTrue(panel.getScrollableTracksViewportWidth());
-            assertTrue(panel.getScrollableTracksViewportHeight());
-            assertTrue(hasDrawing(image, 0, 160));
-            assertTrue(hasDrawing(image, 160, 320));
-        }
-    }
-
     private boolean hasDrawing(BufferedImage image, int from, int to) {
         for (int x = from; x < to; x++)
             for (int y = 0; y < image.getHeight(); y++)
@@ -199,20 +193,17 @@ public class SchemaPreviewPanelTest extends AbstractSwingTest {
         return false;
     }
 
-    @Test
-    public void saveWithoutSchemaShowsError() {
+    private static Dialogs exportingTo(Path output) {
         Dialogs dialogs = mock(Dialogs.class);
-        SchemaPreviewPanel panel = new SchemaPreviewPanel(null, dialogs);
-
-        panel.saveSchemaImage();
-
-        verify(dialogs).showError("Could not save schema image: schema is not set.", "Save schema image");
+        when(dialogs.chooseFile(anyString(), anyString(), any(Path.class), eq(true), anyList()))
+                .thenReturn(Optional.of(output));
+        return dialogs;
     }
 
     private BufferedImage waitForImage(Path image) throws Exception {
         for (int i = 0; i < 200; i++) {
             try {
-                BufferedImage saved = javax.imageio.ImageIO.read(image.toFile());
+                BufferedImage saved = ImageIO.read(image.toFile());
                 if (saved != null) return saved;
             } catch (IOException incomplete) { /* The export worker may still be writing. */ }
             Thread.sleep(10);

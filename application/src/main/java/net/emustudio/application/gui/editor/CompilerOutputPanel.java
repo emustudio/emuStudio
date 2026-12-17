@@ -12,7 +12,6 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.text.DefaultCaret;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -60,15 +59,12 @@ public final class CompilerOutputPanel extends JPanel {
         title.setLabelFor(log);
         ((DefaultCaret) log.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
 
-        Action openDiagnostic = new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) {
-                Diagnostic diagnostic = diagnosticAt(log.getCaretPosition());
-                if (diagnostic != null) navigateToSource.accept(diagnostic.position);
-            }
+        Runnable openDiagnostic = () -> {
+            Diagnostic diagnostic = diagnosticAt(log.getCaretPosition());
+            if (diagnostic != null) navigateToSource.accept(diagnostic.position);
         };
-        goToSource.addActionListener(openDiagnostic);
-        log.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "openDiagnostic");
-        log.getActionMap().put("openDiagnostic", openDiagnostic);
+        goToSource.addActionListener(event -> openDiagnostic.run());
+        EmuStudioGui.bindKey(log, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "openDiagnostic", openDiagnostic);
         log.addCaretListener(event -> updateGoToSource());
         log.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {

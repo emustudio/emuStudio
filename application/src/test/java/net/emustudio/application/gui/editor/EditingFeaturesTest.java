@@ -2,526 +2,495 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.AbstractSwingTest;
 import net.emustudio.application.settings.AppSettings;
-import net.emustudio.emulib.plugin.compiler.*;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.plugin.compiler.Token;
 import net.emustudio.emulib.ui.components.DialogBase;
+import org.fife.ui.rsyntaxtextarea.RSyntaxUtilities;
 import org.fife.ui.rsyntaxtextarea.TextEditorPane;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
-import org.junit.*;
+import org.fife.ui.rtextarea.TextMode;
+import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
 import javax.swing.*;
-import java.awt.Color;
-import java.awt.Container;
-import java.awt.KeyboardFocusManager;
-import java.awt.Rectangle;
-import java.awt.event.*;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
+import javax.swing.text.BadLocationException;
+import java.awt.*;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.*;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
 
 public class EditingFeaturesTest extends AbstractSwingTest {
-    @Rule public TemporaryFolder files = new TemporaryFolder();
+    private static final int SHORTCUT = RTextArea.getDefaultModifier();
+    private static final KeyStroke BACKSPACE = KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, 0);
+    private static final KeyStroke LEFT = KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, 0);
+    private static final KeyStroke RIGHT = KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0);
+    private static final KeyStroke EXTEND_DOWN = KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, InputEvent.SHIFT_DOWN_MASK);
+    private static final KeyStroke EXTEND_RIGHT = KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, InputEvent.SHIFT_DOWN_MASK);
+
+    @Rule
+    public final TemporaryFolder files = new TemporaryFolder();
+
+    @Test
+    public void tokenColorDialogKeepsPendingColorOfEachCategoryUntilOk() throws Exception {
+        Color translucentComment = new Color(0x80000000, true);
+        Path settingsFile = settingsFile("tokenColorReserved = " + Color.BLACK.getRGB() + "\n"
+                + "tokenColorComment = " + translucentComment.getRGB() + "\n");
+        AppSettings settings = AppSettings.fromFile(settingsFile, false);
+        REditor editor = shownEditor(settings);
+        JDialog dialog = openTokenColors(editor);
+        JColorChooser chooser = findComponent(dialog, JColorChooser.class, any -> true);
+        JList<?> categories = findComponent(dialog, JList.class, list -> !SwingUtilities.isDescendingFrom(list, chooser));
+        JList<?> swatches = colorList(chooser, "Swatches");
+        JList<?> recent = colorList(chooser, "Recent colors");
+
+        assertFalse(onEdt(dialog::isModal));
+        assertSame(findButton(dialog, "OK"), onEdt(() -> dialog.getRootPane().getDefaultButton()));
+        assertEquals("Reserved words", onEdt(categories::getSelectedValue));
+        assertEquals(Color.BLACK, onEdt(chooser::getColor));
+        assertEquals(Color.BLACK, onEdt(swatches::getSelectedValue));
+
+        runOnEdt(() -> {
+            swatches.setSelectedValue(Color.MAGENTA, true);
+            categories.setSelectedValue("Comments", true);
+        });
+
+        assertEquals(translucentComment, onEdt(chooser::getColor));
+        assertTrue(onEdt(swatches::isSelectionEmpty));
+        assertEquals(translucentComment, onEdt(recent::getSelectedValue));
+
+        runOnEdt(() -> {
+            chooser.setColor(Color.ORANGE);
+            categories.setSelectedValue("Reserved words", true);
+        });
+
+        assertEquals(Color.MAGENTA, onEdt(chooser::getColor));
+        assertEquals(Color.MAGENTA, onEdt(swatches::getSelectedValue));
+        assertTrue(onEdt(recent::isSelectionEmpty));
+        assertEquals(Color.BLACK.getRGB(), color(settings, "tokenColorReserved"));
+
+        triggerButton(findButton(dialog, "OK"));
+
+        AppSettings saved = AppSettings.fromFile(settingsFile, false);
+        assertEquals(Color.MAGENTA, tokenColor(editor, TokenTypes.RESERVED_WORD));
+        assertEquals(Color.ORANGE, tokenColor(editor, TokenTypes.COMMENT_EOL));
+        assertEquals(Color.MAGENTA.getRGB(), color(saved, "tokenColorReserved"));
+        assertEquals(Color.ORANGE.getRGB(), color(saved, "tokenColorComment"));
+    }
+
+    @Test
+    public void cancellingTokenColorDialogKeepsAppliedAndSavedColors() throws Exception {
+        Path settingsFile = settingsFile("tokenColorReserved = " + Color.BLACK.getRGB() + "\n");
+        REditor editor = shownEditor(AppSettings.fromFile(settingsFile, false));
+        JDialog dialog = openTokenColors(editor);
+        JColorChooser chooser = findComponent(dialog, JColorChooser.class, any -> true);
+        runOnEdt(() -> chooser.setColor(Color.CYAN));
+
+        triggerButton(findButton(dialog, "Cancel"));
+
+        assertEquals(Color.BLACK, tokenColor(editor, TokenTypes.RESERVED_WORD));
+        assertEquals(Color.BLACK.getRGB(), color(AppSettings.fromFile(settingsFile, false), "tokenColorReserved"));
+    }
+
+    @Test
+    public void toggleCommentUsesCompilerDelimiterInOpenedFile() throws Exception {
+        Path source = Files.writeString(files.newFile("program.asm").toPath(), "first\nsecond\n");
+        REditor editor = compilerEditor("", new ScriptedLexer().withLineComment("##"));
+        runOnEdt(() -> {
+            editor.openFile(source);
+            editor.textPane().select(0, 12);
+        });
+
+        command(editor, "Toggle comment");
+        String commented = text(editor);
+        command(editor, "Toggle comment");
+
+        assertEquals("##first\n##second\n", commented);
+        assertEquals("first\nsecond\n", text(editor));
+    }
+
+    @Test
+    public void commentShortcutDoesNotInsertSlashFromTypedEvent() {
+        String line = "dcx sp        ; stack initialization (0FFFFh)";
+        REditor editor = compilerEditor(line, new ScriptedLexer().withLineComment(";"));
+        TextEditorPane pane = editor.textPane();
+        List<String> texts = new ArrayList<>();
+
+        runOnEdt(() -> {
+            pane.setCaretPosition(0);
+            typeSlash(pane, KeyEvent.VK_SLASH, SHORTCUT);
+            texts.add(pane.getText());
+            typeSlash(pane, KeyEvent.VK_DIVIDE, SHORTCUT);
+            texts.add(pane.getText());
+            typeSlash(pane, KeyEvent.VK_SLASH, 0);
+            texts.add(pane.getText());
+            typeSlash(pane, KeyEvent.VK_DIVIDE, 0);
+            texts.add(pane.getText());
+        });
+
+        assertEquals(List.of(";" + line, line, "/" + line, "//" + line), texts);
+    }
+
+    @Test
+    public void compilerBracketsMatchNestedPairsButNotInsideComments() {
+        REditor brackets = compilerEditor("([{}])", separators("([{}])"));
+        REditor comment = compilerEditor("()", new ScriptedLexer(new Token(Token.COMMENT, 0, "()")));
+
+        List<Point> matches = new ArrayList<>();
+        for (int caret = 1; caret <= 6; caret++) {
+            matches.add(matchingBracket(brackets, caret));
+        }
+        Point inComment = matchingBracket(comment, 1);
+
+        assertEquals(List.of(new Point(0, 5), new Point(1, 4), new Point(2, 3),
+                new Point(3, 2), new Point(4, 1), new Point(5, 0)), matches);
+        assertEquals(-1, inComment.y);
+    }
+
+    @Test
+    public void multipleSelectionsAreReplacedTogetherAndUndoneAsOneEdit() {
+        REditor editor = editor("one two one");
+        selectRanges(editor, range(0, 3), range(8, 11));
+
+        runOnEdt(() -> editor.textPane().replaceSelection("X"));
+        String replaced = text(editor);
+        runOnEdt(editor.textPane()::undoLastAction);
+
+        assertEquals("X two X", replaced);
+        assertEquals("one two one", text(editor));
+    }
+
+    @Test
+    public void multipleCaretsDeleteWholeCodePointsAndKeepTyping() {
+        REditor editor = editor("a😀\nbc");
+        selectRanges(editor, range(3, 3), range(6, 6));
+
+        runOnEdt(() -> {
+            press(editor.textPane(), BACKSPACE);
+            editor.textPane().replaceSelection("x");
+            editor.textPane().replaceSelection("y");
+        });
+
+        assertEquals("axy\nbxy", text(editor));
+    }
+
+    @Test
+    public void pasteDistributesClipboardRowsAcrossCarets() {
+        REditor editor = editor("a\nb");
+        selectRanges(editor, range(1, 1), range(3, 3));
+        runOnEdt(() -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection("X\nY"), null));
+
+        runOnEdt(() -> press(editor.textPane(), KeyStroke.getKeyStroke(KeyEvent.VK_V, SHORTCUT)));
+
+        assertEquals("aX\nbY", text(editor));
+    }
+
+    @Test
+    public void rectanglePadsShortRowsAndHonoursTabStops() {
+        REditor padded = editor("abcd\na\nabcd");
+        REditor tabbed = editor("a\tb\nx\n    c");
+        runOnEdt(() -> tabbed.textPane().setTabSize(4));
+
+        runOnEdt(() -> {
+            padded.commands().selections().rectangle(3, 10);
+            padded.textPane().replaceSelection("!");
+            tabbed.commands().selections().rectangle(2, 10);
+            tabbed.textPane().replaceSelection("!");
+        });
+
+        assertEquals("abc!d\na  !\nabc!d", text(padded));
+        assertEquals("a\t!b\nx   !\n    !c", text(tabbed));
+    }
+
+    @Test
+    public void columnSelectionModeClampsExistingSelectionToShortRows() {
+        REditor editor = editor("abc\na\nabc");
+        runOnEdt(() -> editor.textPane().select(1, 8));
+
+        command(editor, "Column Selection Mode");
+        runOnEdt(() -> editor.textPane().replaceSelection("!"));
+
+        assertEquals("a!c\na!\na!c", text(editor));
+    }
+
+    @Test
+    public void columnSelectionModeExtendsRectangleWithKeyboardOnlyInItsEditor() {
+        REditor editor = columnModeEditor("abcd\na\nabcd", 3);
+        REditor other = editor("other");
+
+        runOnEdt(() -> {
+            press(editor.textPane(), EXTEND_DOWN);
+            press(editor.textPane(), EXTEND_DOWN);
+            press(editor.textPane(), EXTEND_RIGHT);
+            editor.textPane().replaceSelection("!");
+        });
+
+        assertEquals("abc!\na  !\nabc!", text(editor));
+        assertFalse(onEdt(() -> columnSelectionItem(other).isSelected()));
+    }
+
+    @Test
+    public void columnCaretsKeepTheirColumnOnBlankAndShortRows() {
+        REditor editor = columnModeEditor("abc\n\nx\nabc", 1);
+
+        runOnEdt(() -> {
+            for (KeyStroke key : List.of(EXTEND_DOWN, EXTEND_DOWN, EXTEND_DOWN, RIGHT, RIGHT, LEFT)) {
+                press(editor.textPane(), key);
+            }
+            editor.textPane().replaceSelection("!");
+        });
+
+        assertEquals("ab!c\n  !\nx !\nab!c", text(editor));
+    }
+
+    @Test
+    public void columnSelectionShortcutRestoresLinearSelection() {
+        REditor editor = columnModeEditor("abcd\na\nabcd", 3);
+        REditor linear = editor("abcd\na\nabcd");
+        JCheckBoxMenuItem mode = onEdt(() -> columnSelectionItem(editor));
+        runOnEdt(() -> press(editor.textPane(), EXTEND_DOWN));
+
+        runOnEdt(() -> press(editor.textPane(), mode.getAccelerator()));
+
+        assertFalse(onEdt(mode::isSelected));
+        assertTrue(onEdt(() -> editor.commands().selections().ranges().isEmpty()));
+        assertEquals(onEdt(() -> linear.textPane().getInputMap().get(EXTEND_DOWN)),
+                onEdt(() -> editor.textPane().getInputMap().get(EXTEND_DOWN)));
+    }
+
+    @Test
+    public void columnSelectionModeMakesPlainMouseDragRectangular() {
+        REditor editor = columnModeEditor("abc\ndef\nghi", 0);
+
+        onEdt(() -> {
+            drag(editor.textPane(), 1, 10);
+            editor.textPane().replaceSelection("!");
+            return null;
+        });
+
+        assertEquals("a!c\nd!f\ng!i", text(editor));
+    }
+
+    @Test
+    public void searchWrapsWithinUserSelection() {
+        REditor editor = editor("one one one one");
+        InlineSearchBar bar = searchBar(editor);
+        runOnEdt(() -> {
+            editor.textPane().select(4, 11);
+            bar.find.setText("one");
+        });
+
+        List<Integer> found = onEdt(() -> {
+            List<Integer> starts = new ArrayList<>();
+            for (boolean forward : new boolean[]{true, true, true, false}) {
+                bar.next(forward);
+                starts.add(editor.textPane().getSelectionStart());
+            }
+            return starts;
+        });
+
+        assertEquals(List.of(4, 8, 4, 8), found);
+    }
+
+    @Test
+    public void replaceSelectsFirstMatchInSelectionThenGrowsSelectionToReplacedText() {
+        REditor editor = editor("one one one one");
+        InlineSearchBar bar = searchBar(editor);
+        runOnEdt(() -> {
+            editor.textPane().select(4, 11);
+            bar.showReplace();
+            bar.find.setText("one");
+            bar.replace.setText("longer");
+        });
+
+        runOnEdt(bar::replaceCurrent);
+
+        assertEquals("one one one one", text(editor));
+        assertEquals("one", onEdt(editor.textPane()::getSelectedText));
+        assertEquals(4, onEdt(editor.textPane()::getSelectionStart).intValue());
+
+        runOnEdt(() -> {
+            bar.replaceCurrent();
+            bar.replaceAll();
+            bar.find.setText("longer");
+        });
+
+        assertEquals("one longer longer one", text(editor));
+        assertEquals(2, onEdt(() -> bar.matches().size()).intValue());
+    }
+
+    @Test
+    public void selectionAtDocumentStartKeepsItsBoundariesThroughReplacement() {
+        REditor editor = editor("one longer");
+        InlineSearchBar bar = searchBar(editor);
+        runOnEdt(() -> editor.textPane().select(0, 3));
+
+        List<?> crossingSelectionEnd = onEdt(() -> matchesFor(bar, "one longer"));
+        runOnEdt(() -> replaceAll(bar, "one", "longer"));
+        String replaced = text(editor);
+        int grownSelectionMatches = onEdt(() -> matchesFor(bar, "longer")).size();
+        runOnEdt(() -> replaceAll(bar, "longer", ""));
+        int emptiedSelectionMatches = onEdt(bar::matches).size();
+        runOnEdt(() -> editor.textPane().setCaretPosition(editor.textPane().getDocument().getLength()));
+        int wholeDocumentMatches = onEdt(bar::matches).size();
+
+        assertEquals(List.of(), crossingSelectionEnd);
+        assertEquals("longer longer", replaced);
+        assertEquals(1, grownSelectionMatches);
+        assertEquals(0, emptiedSelectionMatches);
+        assertEquals(1, wholeDocumentMatches);
+    }
+
+    @Test
+    public void disjointSelectionsStaySeparateThroughNavigationAndReplacement() {
+        REditor editor = editor("one one one one");
+        InlineSearchBar bar = searchBar(editor);
+        selectRanges(editor, range(0, 3), range(4, 7), range(12, 15));
+
+        List<?> spanningSelections = onEdt(() -> matchesFor(bar, "one one"));
+        int found = onEdt(() -> {
+            bar.find.setText("one");
+            bar.next(true);
+            return editor.textPane().getSelectionStart();
+        });
+        runOnEdt(() -> replaceAll(bar, "one", "longer"));
+        String grown = text(editor);
+        runOnEdt(() -> replaceAll(bar, "longer", "two"));
+
+        assertEquals(List.of(), spanningSelections);
+        assertEquals(4, found);
+        assertEquals("longer longer one longer", grown);
+        assertEquals("two two one two", text(editor));
+    }
+
+    @Test
+    public void zeroWidthReplacementAtSelectionEndDoesNotOverwriteNextCharacter() {
+        REditor editor = editor("one one");
+        InlineSearchBar bar = searchBar(editor);
+        runOnEdt(() -> {
+            editor.textPane().setTextMode(TextMode.OVERWRITE);
+            editor.textPane().select(0, 3);
+            bar.regex.setSelected(true);
+            bar.find.setText("$");
+            bar.replace.setText("!");
+            bar.next(true);
+        });
+
+        runOnEdt(bar::replaceCurrent);
+
+        assertEquals("one! one", text(editor));
+    }
+
+    @Test
+    public void replacementPreservesCaseOrExpandsRegexGroups() {
+        REditor words = editor("ONE One one other");
+        REditor pairs = editor("ab12 cd34");
+
+        runOnEdt(() -> {
+            EditorSearch.apply(words.textPane(), EditorSearch.find("ONE One one other", "one", "new",
+                    false, false, true, true, 0, 17));
+            EditorSearch.apply(pairs.textPane(), EditorSearch.find("ab12 cd34", "([a-z]+)([0-9]+)", "$2-$1",
+                    true, true, false, false, 0, 9));
+        });
+
+        assertEquals("NEW New new other", text(words));
+        assertEquals("12-ab 34-cd", text(pairs));
+    }
+
+    @Test
+    public void replacementReferringToMissingRegexGroupIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> EditorSearch.find("x", "(x)", "$9", true, true, false, false, 0, 1));
+    }
+
+    @Test
+    public void sourceEditorOmitsInheritedFoldingControls() {
+        REditor editor = editor("block\n  body\nend\n");
+        TextEditorPane pane = editor.textPane();
+
+        List<String> foldShortcuts = onEdt(() -> Stream.of(KeyEvent.VK_ADD, KeyEvent.VK_SUBTRACT, KeyEvent.VK_DIVIDE, KeyEvent.VK_MULTIPLY)
+                .map(key -> pane.getInputMap().get(KeyStroke.getKeyStroke(key, SHORTCUT)))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .filter(binding -> binding.contains("Fold"))
+                .collect(Collectors.toList()));
+
+        assertFalse(onEdt(pane::isCodeFoldingEnabled));
+        assertFalse(onEdt(((RTextScrollPane) editor.getView())::isFoldIndicatorEnabled));
+        assertFalse(onEdt(() -> Stream.of(pane.getPopupMenu().getComponents()).anyMatch(JMenu.class::isInstance)));
+        assertEquals(List.of(), foldShortcuts);
+    }
+
     private REditor editor(String text) {
         REditor editor = onEdt(() -> new REditor(mock(Dialogs.class)));
-        runOnEdt(() -> editor.textPane().setText(text)); return editor;
+        runOnEdt(() -> {
+            editor.textPane().setText(text);
+            editor.textPane().discardAllEdits();
+        });
+        return editor;
     }
-    private void command(REditor editor, String name) {
-        runOnEdt(() -> editor.commands().action(name).actionPerformed(new ActionEvent(editor.textPane(), 0, name)));
+
+    private REditor compilerEditor(String text, ScriptedLexer lexer) {
+        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
+        runOnEdt(() -> editor.textPane().setText(text));
+        return editor;
     }
-    @Test public void tokenColorDialogKeepsChangesAcrossCategoriesUntilConfirmed() throws Exception {
-        Path settingsFile = files.newFile("emuStudio.toml").toPath();
-        Color originalCommentColor = new Color(0x80000000, true);
-        Files.writeString(settingsFile, "tokenColorReserved = " + Color.BLACK.getRGB()
-                + "\ntokenColorComment = " + originalCommentColor.getRGB() + "\n");
-        AppSettings settings = AppSettings.fromFile(settingsFile, false);
+
+    private REditor shownEditor(AppSettings settings) {
         REditor editor = editor("NOP");
         runOnEdt(() -> editor.configure(new EditorState(settings)));
         JFrame frame = showInFrame(editor.getView());
         runOnEdt(() -> frame.setVisible(true));
-
-        JDialog dialog = openTokenColors(editor);
-        JSplitPane split = findComponent(dialog, JSplitPane.class, pane -> pane.getRightComponent() instanceof JColorChooser);
-        JList<?> categories = findComponent((Container) split.getLeftComponent(), JList.class, list -> true);
-        JColorChooser chooser = (JColorChooser) split.getRightComponent();
-        JList<?> swatches = findComponent(chooser, JList.class,
-                list -> "Swatches".equals(list.getAccessibleContext().getAccessibleName()));
-        JList<?> recent = findComponent(chooser, JList.class,
-                list -> "Recent colors".equals(list.getAccessibleContext().getAccessibleName()));
-        TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            assertEquals(JSplitPane.HORIZONTAL_SPLIT, split.getOrientation());
-            assertEquals("Reserved words", categories.getSelectedValue());
-            assertEquals(pane.getSyntaxScheme().getStyle(TokenTypes.RESERVED_WORD).foreground, chooser.getColor());
-            assertEquals(Color.BLACK, swatches.getSelectedValue());
-            swatches.setSelectedValue(Color.MAGENTA, true);
-            assertEquals(Color.MAGENTA, chooser.getColor());
-            categories.setSelectedValue("Comments", true);
-            assertEquals(originalCommentColor, chooser.getColor());
-            assertTrue(swatches.isSelectionEmpty());
-            assertEquals(originalCommentColor, recent.getSelectedValue());
-            chooser.setColor(Color.ORANGE);
-            categories.setSelectedValue("Reserved words", true);
-            assertEquals(Color.MAGENTA, chooser.getColor());
-            assertEquals(Color.MAGENTA, swatches.getSelectedValue());
-            assertTrue(recent.isSelectionEmpty());
-            assertEquals(Color.BLACK.getRGB(), settings.getInt("tokenColorReserved").orElseThrow().intValue());
-        });
-        triggerButton(findButton(dialog, "OK"));
-        runOnEdt(() -> {
-            assertEquals(Color.MAGENTA, pane.getSyntaxScheme().getStyle(TokenTypes.RESERVED_WORD).foreground);
-            assertEquals(Color.ORANGE, pane.getSyntaxScheme().getStyle(TokenTypes.COMMENT_EOL).foreground);
-        });
-        AppSettings saved = AppSettings.fromFile(settingsFile, false);
-        assertEquals(Color.MAGENTA.getRGB(), saved.getInt("tokenColorReserved").orElseThrow().intValue());
-        assertEquals(Color.ORANGE.getRGB(), saved.getInt("tokenColorComment").orElseThrow().intValue());
-        String confirmedSettings = Files.readString(settingsFile);
-
-        JDialog reopened = openTokenColors(editor);
-        JColorChooser reopenedChooser = findComponent(reopened, JColorChooser.class, picker -> true);
-        runOnEdt(() -> {
-            assertEquals(Color.MAGENTA, reopenedChooser.getColor());
-            reopenedChooser.setColor(Color.CYAN);
-        });
-        triggerButton(findButton(reopened, "Cancel"));
-        assertEquals(Color.MAGENTA, onEdt(() -> pane.getSyntaxScheme().getStyle(TokenTypes.RESERVED_WORD).foreground));
-        assertEquals(confirmedSettings, Files.readString(settingsFile));
+        return editor;
     }
 
-    private JDialog openTokenColors(REditor editor) {
-        SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
-        DialogBase dialog = waitForWindow(DialogBase.class, window -> "Token colors".equals(window.getTitle()));
-        assertFalse(onEdt(dialog::isModal));
-        assertSame(findButton(dialog, "OK"), onEdt(() -> dialog.getRootPane().getDefaultButton()));
-        return dialog;
-    }
-
-    @Test public void compilerSyntaxProvidesCommentRulesWithOldSyntaxOverride() throws Exception {
-        Path source = Files.writeString(files.newFile("program.asm").toPath(), "block\n  body\nend\n");
-        String encodedPath = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(source.toAbsolutePath().normalize().toString().getBytes(StandardCharsets.UTF_8));
-        AppSettings settings = new AppSettings(Config.inMemory(), false);
-        settings.set("editorSyntax" + encodedPath, "text/plain");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.BLOCK_START, 0, "block"),
-                new Token(Token.BLOCK_END, 13, "end"))) {
-            public String[] getLineCommentStartAndEnd() { return new String[]{"##", null}; }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
+    private REditor columnModeEditor(String text, int caret) {
+        REditor editor = editor(text);
         runOnEdt(() -> {
-            editor.configure(new EditorState(settings));
-            assertTrue(editor.openFile(source));
-        });
-        runOnEdt(() -> editor.textPane().select(0, 5)); command(editor, "Toggle comment");
-        assertTrue(onEdt(editor.textPane()::getText).startsWith("##block\n"));
-    }
-    @Test public void compilerSyntaxMatchesNestedBracketsInBothDirections() {
-        String source = "([{}])";
-        List<Token> tokens = new ArrayList<>();
-        for (int i = 0; i < source.length(); i++)
-            tokens.add(new Token(Token.SEPARATOR, i, source.substring(i, i + 1)));
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(tokens))));
-        runOnEdt(() -> editor.textPane().setText(source));
-        for (int i = 0; i < source.length(); i++) {
-            final int bracket = i;
-            java.awt.Point match = onEdt(() -> {
-                editor.textPane().setCaretPosition(bracket + 1);
-                return org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getMatchingBracketPosition(editor.textPane(), null);
-            });
-            assertEquals(new java.awt.Point(i, source.length() - 1 - i), match);
-        }
-        REditor comment = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(new TokenLexer(
-                List.of(new Token(Token.COMMENT, 0, "()"))))));
-        runOnEdt(() -> { comment.textPane().setText("()"); comment.textPane().setCaretPosition(1); });
-        assertEquals(-1, onEdt(() -> org.fife.ui.rsyntaxtextarea.RSyntaxUtilities
-                .getMatchingBracketPosition(comment.textPane(), null).y).intValue());
-    }
-    @Test public void multipleSelectionsTypeAndUndoTogether() {
-        REditor editor = editor("one two one"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> { pane.discardAllEdits(); editor.commands().selections().set(List.of(new MultipleSelection.Range(0, 3), new MultipleSelection.Range(8, 11))); pane.replaceSelection("X"); });
-        assertEquals("X two X", onEdt(pane::getText));
-        runOnEdt(pane::undoLastAction);
-        assertEquals("one two one", onEdt(pane::getText));
-    }
-    @Test public void multipleCaretsBackspaceTogether() {
-        REditor editor = editor("abc\nabc"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> { editor.commands().selections().set(List.of(new MultipleSelection.Range(3, 3), new MultipleSelection.Range(7, 7))); pane.getActionMap().get(pane.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, 0))).actionPerformed(new ActionEvent(pane, 0, "")); });
-        assertEquals("ab\nab", onEdt(pane::getText));
-    }
-    @Test public void consecutiveTypingKeepsMultipleCarets() {
-        REditor editor = editor("a\na"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            editor.commands().selections().set(List.of(new MultipleSelection.Range(1, 1), new MultipleSelection.Range(3, 3)));
-            pane.replaceSelection("b"); pane.replaceSelection("c");
-        });
-        assertEquals("abc\nabc", onEdt(pane::getText));
-    }
-    @Test public void multipleCaretsDeleteCompleteUnicodeCharacters() {
-        REditor editor = editor("a😀\nb😀"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            editor.commands().selections().set(List.of(new MultipleSelection.Range(3, 3), new MultipleSelection.Range(7, 7)));
-            pane.getActionMap().get(pane.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, 0))).actionPerformed(new ActionEvent(pane, 0, ""));
-        });
-        assertEquals("a\nb", onEdt(pane::getText));
-    }
-    @Test public void rectanglePadsRowsToTheSelectedColumn() {
-        REditor editor = editor("abcd\na\nabcd");
-        runOnEdt(() -> { editor.commands().selections().rectangle(3, 10); editor.textPane().replaceSelection("!"); });
-        assertEquals("abc!d\na  !\nabc!d", onEdt(editor.textPane()::getText));
-    }
-
-    @Test public void rectangleCountsTabsAtTabStops() {
-        REditor editor = editor("a\tb\nx\n    c");
-        runOnEdt(() -> {
-            editor.textPane().setTabSize(4);
-            editor.commands().selections().rectangle(2, 10);
-            editor.textPane().replaceSelection("!");
-        });
-        assertEquals("a\t!b\nx   !\n    !c", onEdt(editor.textPane()::getText));
-    }
-    @Test public void workspaceSearchShortcutsUseTheInlineQueryAndWrap() {
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
-        runOnEdt(() -> { tabs.activeEditor().textPane().setText("one two one"); tabs.searchBar().find.setText("one"); });
-        assertTrue(onEdt(() -> tabs.findNext().orElse(false)));
-        assertEquals(0, onEdt(() -> tabs.activeEditor().textPane().getSelectionStart()).intValue());
-        onEdt(tabs::findNext);
-        assertEquals(8, onEdt(() -> tabs.activeEditor().textPane().getSelectionStart()).intValue());
-        onEdt(tabs::findPrevious);
-        assertEquals(0, onEdt(() -> tabs.activeEditor().textPane().getSelectionStart()).intValue());
-    }
-    @Test public void columnPasteDistributesClipboardRows() {
-        REditor editor = editor("a\nb"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            editor.commands().selections().set(List.of(new MultipleSelection.Range(1, 1), new MultipleSelection.Range(3, 3)));
-            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection("X\nY"), null);
-            pane.getActionMap().get(pane.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_V, RTextArea.getDefaultModifier())))
-                    .actionPerformed(new ActionEvent(pane, 0, ""));
-        });
-        assertEquals("aX\nbY", onEdt(pane::getText));
-    }
-    @Test public void rectangularSelectionClampsShortLinesAndEditsRows() {
-        REditor editor = editor("abc\na\nabc"); TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> pane.select(1, 8));
-        command(editor, "Column Selection Mode");
-        runOnEdt(() -> pane.replaceSelection("!"));
-        assertEquals("a!c\na!\na!c", onEdt(pane::getText));
-    }
-    @Test public void columnCaretsStayOnBlankAndShortRowsWhenMovingHorizontally() {
-        REditor editor = editor("abc\n\nx\nabc");
-        TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            pane.setSize(400, 180);
-            pane.setCaretPosition(1);
+            editor.textPane().setSize(400, 180);
+            editor.textPane().setCaretPosition(caret);
             columnSelectionItem(editor).doClick(0);
-            KeyStroke extendDown = KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, InputEvent.SHIFT_DOWN_MASK);
-            for (int line = 0; line < 3; line++) editorKey(pane, extendDown);
-
-            KeyStroke right = KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0);
-            editorKey(pane, right);
-            List<MultipleSelection.Range> carets = editor.commands().selections().ranges();
-            assertEquals(4, carets.size());
-            assertEquals(4, carets.get(1).start);
-            assertEquals(6, carets.get(2).start);
-
-            editorKey(pane, right);
-            editorKey(pane, KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, 0));
-            pane.replaceSelection("!");
-            assertEquals("ab!c\n  !\nx !\nab!c", pane.getText());
         });
-    }
-    @Test public void columnSelectionModeRestoresTheOriginalKeyboardBindingWhenDisabled() {
-        REditor editor = editor("abcd\na\nabcd");
-        REditor other = editor("other");
-        TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            JCheckBoxMenuItem mode = columnSelectionItem(editor);
-            pane.setSize(400, 180);
-            pane.setCaretPosition(3);
-            assertFalse(mode.isSelected());
-            KeyStroke down = KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, InputEvent.SHIFT_DOWN_MASK);
-            Object linearSelection = pane.getInputMap().get(down);
-            mode.doClick(0);
-            assertTrue(mode.isSelected());
-            assertFalse(columnSelectionItem(other).isSelected());
-
-            editorKey(pane, down);
-            editorKey(pane, down);
-            editorKey(pane, KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, InputEvent.SHIFT_DOWN_MASK));
-            pane.replaceSelection("!");
-            assertEquals("abc!\na  !\nabc!", pane.getText());
-
-            editorKey(pane, mode.getAccelerator());
-            assertFalse(mode.isSelected());
-            assertEquals(linearSelection, pane.getInputMap().get(down));
-            assertTrue(editor.commands().selections().ranges().isEmpty());
-        });
-    }
-    @Test public void columnSelectionModeMakesPlainMouseDragRectangular() {
-        REditor editor = editor("abc\ndef\nghi");
-        TextEditorPane pane = editor.textPane();
-        onEdt(() -> {
-            pane.setSize(400, 180);
-            columnSelectionItem(editor).doClick(0);
-            Rectangle start = pane.modelToView2D(1).getBounds();
-            Rectangle end = pane.modelToView2D(10).getBounds();
-            long time = System.currentTimeMillis();
-            pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_PRESSED, time, InputEvent.BUTTON1_DOWN_MASK,
-                    start.x, start.y + start.height / 2, 1, false, MouseEvent.BUTTON1));
-            pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_DRAGGED, time, InputEvent.BUTTON1_DOWN_MASK,
-                    end.x, end.y + end.height / 2, 0, false, MouseEvent.NOBUTTON));
-            pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_RELEASED, time, 0,
-                    end.x, end.y + end.height / 2, 1, false, MouseEvent.BUTTON1));
-            pane.replaceSelection("!");
-            assertEquals("a!c\nd!f\ng!i", pane.getText());
-            return null;
-        });
-    }
-    private JCheckBoxMenuItem columnSelectionItem(REditor editor) {
-        return editor.commands().editMenuItems().stream()
-                .filter(JCheckBoxMenuItem.class::isInstance)
-                .map(JCheckBoxMenuItem.class::cast)
-                .filter(item -> "Column Selection Mode".equals(item.getText()))
-                .findFirst().orElseThrow();
-    }
-    private void editorKey(TextEditorPane pane, KeyStroke key) {
-        Action action = pane.getActionMap().get(pane.getInputMap().get(key));
-        action.actionPerformed(new ActionEvent(pane, ActionEvent.ACTION_PERFORMED, ""));
-    }
-    @Test public void selectionSearchWrapsAndReplacesWithinTheUserSelection() {
-        REditor editor = editor("one one one one");
-        InlineSearchBar bar = onEdt(() -> new InlineSearchBar(() -> editor));
-        runOnEdt(() -> {
-            TextEditorPane pane = editor.textPane();
-            bar.observe(editor);
-            pane.select(4, 11);
-            bar.showReplace();
-            bar.find.setText("one");
-            assertTrue(bar.next(true));
-            assertEquals(4, pane.getSelectionStart());
-            assertTrue(bar.next(true));
-            assertEquals(8, pane.getSelectionStart());
-            assertTrue(bar.next(true));
-            assertEquals(4, pane.getSelectionStart());
-            assertTrue(bar.next(false));
-            assertEquals(8, pane.getSelectionStart());
-
-            bar.replace.setText("longer");
-            bar.replaceCurrent();
-            bar.replaceAll();
-            assertEquals("one longer longer one", pane.getText());
-            bar.find.setText("longer");
-            assertEquals(2, bar.matches().size());
-        });
+        return editor;
     }
 
-    @Test public void replaceAllCountSurvivesQueuedEditorRefresh() {
-        String source = "alpha ALPHA alphabet\nalpha alpha\nalpha";
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
-        InlineSearchBar bar = onEdt(tabs::searchBar);
-        TextEditorPane pane = onEdt(() -> tabs.activeEditor().textPane());
-        runOnEdt(() -> {
-            pane.setText(source);
-            pane.select(source.indexOf('\n') + 1, source.lastIndexOf('\n'));
-            bar.showReplace();
-            bar.find.setText("alpha");
-            bar.replace.setText("beta");
-        });
-        JLabel count = findLabel(bar, "2 results");
-
-        triggerButton(findButtonByTooltip(bar, "Replace All"));
-        runOnEdt(() -> {
-            assertEquals("2 replaced", count.getText());
-            assertEquals("alpha ALPHA alphabet\nbeta beta\nalpha", pane.getText());
-            bar.find.setText("beta");
-            assertEquals("2 results", count.getText());
-            pane.undoLastAction();
-            assertEquals(source, pane.getText());
-        });
+    private String text(REditor editor) {
+        return onEdt(editor.textPane()::getText);
     }
 
-    @Test public void replacingASelectionAtTheStartKeepsItsNewBoundaries() {
-        REditor editor = editor("one longer");
-        InlineSearchBar bar = onEdt(() -> new InlineSearchBar(() -> editor));
-        runOnEdt(() -> {
-            TextEditorPane pane = editor.textPane();
-            bar.observe(editor);
-            bar.showReplace();
-            pane.select(0, 3);
-            bar.find.setText("one longer");
-            assertTrue(bar.matches().isEmpty());
-            bar.find.setText("one");
-            bar.replace.setText("longer");
-            bar.replaceAll();
-            assertEquals("longer longer", pane.getText());
-            bar.find.setText("longer");
-            assertEquals(1, bar.matches().size());
-
-            bar.replace.setText("");
-            bar.replaceAll();
-            assertTrue(bar.matches().isEmpty());
-            pane.setCaretPosition(pane.getDocument().getLength());
-            assertEquals(1, bar.matches().size());
-        });
+    private void command(REditor editor, String name) {
+        runOnEdt(() -> editor.commands().action(name).actionPerformed(new ActionEvent(editor.textPane(), 0, name)));
     }
 
-    @Test public void eachSourceViewUsesItsOwnSelectionOrWholeDocument() {
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
-        runOnEdt(() -> {
-            TextEditorPane first = tabs.activeEditor().textPane();
-            first.setText("one one one");
-            first.select(4, 11);
-            InlineSearchBar bar = tabs.searchBar();
-            bar.showReplace();
-            bar.find.setText("one");
-            assertTrue(bar.next(true));
-
-            tabs.newFile();
-            TextEditorPane second = tabs.activeEditor().textPane();
-            second.setText("one one one");
-            second.setCaretPosition(0);
-            assertTrue(bar.next(true));
-            bar.replace.setText("two");
-            bar.replaceAll();
-            assertEquals("two two two", second.getText());
-            assertEquals("one one one", first.getText());
-
-            ((JTabbedPane) tabs.getView()).setSelectedIndex(0);
-            bar.replaceAll();
-            assertEquals("one two two", first.getText());
-        });
+    private void selectRanges(REditor editor, MultipleSelection.Range... ranges) {
+        runOnEdt(() -> editor.commands().selections().set(List.of(ranges)));
     }
 
-    @Test public void disjointSelectionsStaySeparateThroughNavigationAndReplacement() {
-        REditor editor = editor("one one one one");
-        InlineSearchBar bar = onEdt(() -> new InlineSearchBar(() -> editor));
-        runOnEdt(() -> {
-            TextEditorPane pane = editor.textPane();
-            bar.observe(editor);
-            editor.commands().selections().set(List.of(new MultipleSelection.Range(0, 3),
-                    new MultipleSelection.Range(4, 7), new MultipleSelection.Range(12, 15)));
-            bar.find.setText("one one");
-            assertTrue(bar.matches().isEmpty());
-            bar.find.setText("one");
-            assertTrue(bar.next(true));
-            assertEquals(4, pane.getSelectionStart());
-
-            bar.replace.setText("longer");
-            bar.replaceAll();
-            assertEquals("longer longer one longer", pane.getText());
-            bar.find.setText("longer");
-            bar.replace.setText("two");
-            bar.replaceAll();
-            assertEquals("two two one two", pane.getText());
-        });
+    private static MultipleSelection.Range range(int start, int end) {
+        return new MultipleSelection.Range(start, end);
     }
 
-    @Test public void zeroWidthReplacementAtSelectionEndDoesNotOverwriteTheNextCharacter() {
-        REditor editor = editor("one one");
-        InlineSearchBar bar = onEdt(() -> new InlineSearchBar(() -> editor));
-        runOnEdt(() -> {
-            TextEditorPane pane = editor.textPane();
-            pane.setTextMode(org.fife.ui.rtextarea.TextMode.OVERWRITE);
-            pane.select(0, 3);
-            bar.regex.setSelected(true);
-            bar.find.setText("$");
-            bar.replace.setText("!");
-            assertTrue(bar.next(true));
-            bar.replaceCurrent();
-            assertEquals("one! one", pane.getText());
-        });
+    private static void press(TextEditorPane pane, KeyStroke key) {
+        pane.getActionMap().get(pane.getInputMap().get(key)).actionPerformed(new ActionEvent(pane, ActionEvent.ACTION_PERFORMED, ""));
     }
 
-    @Test public void regexGroupsAndCasePreservationAreAppliedIndependently() {
-        TextEditorPane pane = editor("ONE One one other").textPane();
-        runOnEdt(() -> {
-            String source = pane.getText();
-            EditorSearch.apply(pane, EditorSearch.find(source, "one", "new", false, false, true, true, 0, source.length()));
-            assertEquals("NEW New new other", pane.getText());
-
-            source = "ab12 cd34";
-            pane.setText(source);
-            EditorSearch.apply(pane, EditorSearch.find(source, "([a-z]+)([0-9]+)", "$2-$1", true, true, false, false, 0, source.length()));
-            assertEquals("12-ab 34-cd", pane.getText());
-        });
-    }
-    @Test public void invalidRegexReplacementIsRejectedBeforeEditing() {
-        assertThrows(IllegalArgumentException.class, () -> EditorSearch.find("x", "(x)", "$9", true, true, false, false, 0, 1));
-    }
-    @Test public void sourceEditorOmitsInheritedFoldingControls() {
-        REditor editor = editor("block\n  body\nend\n");
-        TextEditorPane pane = editor.textPane();
-        runOnEdt(() -> {
-            assertFalse(pane.isCodeFoldingEnabled());
-            assertFalse(((RTextScrollPane) editor.getView()).isFoldIndicatorEnabled());
-            assertFalse(Arrays.stream(pane.getPopupMenu().getComponents()).anyMatch(JMenu.class::isInstance));
-            int shortcut = RTextArea.getDefaultModifier();
-            for (int key : new int[]{KeyEvent.VK_ADD, KeyEvent.VK_SUBTRACT, KeyEvent.VK_DIVIDE, KeyEvent.VK_MULTIPLY}) {
-                Object binding = pane.getInputMap().get(KeyStroke.getKeyStroke(key, shortcut));
-                assertTrue(binding == null || !binding.toString().contains("Fold"));
-            }
-        });
-    }
-
-    @Test public void compilerHighlightingSurvivesOpeningSplittingAndUnsplit() throws Exception {
-        Path source = files.newFile("generic.asm").toPath();
-        Files.writeString(source, "nop\n");
-        LexicalAnalyzer lexer = new TokenLexer(List.of(new Token(Token.RESERVED, 0, "nop")));
-        TabbedEditor workspace = onEdt(() -> new TabbedEditor(mock(Dialogs.class), new CompilerStub(lexer)));
-        assertTrue(onEdt(() -> workspace.openFile(source)));
-        REditor original = workspace.activeEditor();
-        assertEquals(TokenTypes.RESERVED_WORD, onEdt(() -> original.textPane().getTokenListForLine(0).getType()).intValue());
-
-        runOnEdt(() -> workspace.split(true));
-        JSplitPane split = onEdt(() -> (JSplitPane) ((JTabbedPane) workspace.getView()).getSelectedComponent());
-        TextEditorPane mirror = findComponent((java.awt.Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
-        assertEquals(TokenTypes.RESERVED_WORD, onEdt(() -> mirror.getTokenListForLine(0).getType()).intValue());
-
-        runOnEdt(workspace::unsplit);
-        assertEquals(TokenTypes.RESERVED_WORD, onEdt(() -> original.textPane().getTokenListForLine(0).getType()).intValue());
-    }
-    @Test public void commentToggleUsesAnUnknownCompilersDelimiter() {
-        LexicalAnalyzer lexer = new TokenLexer(List.of()) {
-            public String[] getLineCommentStartAndEnd() { return new String[]{"##", null}; }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
-        runOnEdt(() -> { editor.textPane().setText("first\nsecond\n"); editor.textPane().select(0, 12); });
-        command(editor, "Toggle comment");
-        assertEquals("##first\n##second\n", onEdt(editor.textPane()::getText));
-        command(editor, "Toggle comment");
-        assertEquals("first\nsecond\n", onEdt(editor.textPane()::getText));
-    }
-    @Test public void commentShortcutDoesNotInsertTheSlashFromTheTypedEvent() {
-        LexicalAnalyzer lexer = new TokenLexer(List.of()) {
-            public String[] getLineCommentStartAndEnd() { return new String[]{";", null}; }
-        };
-        REditor editor = onEdt(() -> new REditor(mock(Dialogs.class), new CompilerStub(lexer)));
-        TextEditorPane pane = editor.textPane();
-        String line = "dcx sp        ; stack initialization (0FFFFh)";
-        int shortcut = RTextArea.getDefaultModifier();
-
-        runOnEdt(() -> {
-            pane.setText(line);
-            pane.setCaretPosition(0);
-            typeSlash(pane, KeyEvent.VK_SLASH, shortcut);
-            assertEquals(";" + line, pane.getText());
-            typeSlash(pane, KeyEvent.VK_DIVIDE, shortcut);
-            assertEquals(line, pane.getText());
-
-            pane.setCaretPosition(0);
-            typeSlash(pane, KeyEvent.VK_SLASH, 0);
-            assertEquals("/" + line, pane.getText());
-            typeSlash(pane, KeyEvent.VK_DIVIDE, 0);
-            assertEquals("//" + line, pane.getText());
-        });
-    }
-
-    private void typeSlash(TextEditorPane pane, int key, int modifiers) {
+    private static void typeSlash(TextEditorPane pane, int key, int modifiers) {
         KeyboardFocusManager keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         long time = System.currentTimeMillis();
         keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_PRESSED, time, modifiers, key, '/'));
@@ -529,54 +498,79 @@ public class EditingFeaturesTest extends AbstractSwingTest {
         keyboard.redispatchEvent(pane, new KeyEvent(pane, KeyEvent.KEY_RELEASED, time, modifiers, key, '/'));
     }
 
-    @Test public void sameFileSplitSharesDocumentAndKeepsTabCount() {
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
-        REditor original = tabs.activeEditor();
-        runOnEdt(() -> { original.textPane().setText("source"); tabs.split(true); });
-        JTabbedPane view = (JTabbedPane) tabs.getView();
-        assertEquals(1, onEdt(view::getTabCount).intValue());
-        JSplitPane split = onEdt(() -> (JSplitPane) view.getSelectedComponent());
-        assertTrue(onEdt(() -> split.getLeftComponent().isVisible()));
-        assertTrue(onEdt(() -> split.getRightComponent().isVisible()));
-        TextEditorPane second = findComponent((java.awt.Container) split.getRightComponent(), TextEditorPane.class, pane -> true);
-        runOnEdt(() -> second.append(" edited"));
-        assertEquals("source edited", onEdt(original.textPane()::getText));
-        runOnEdt(tabs::unsplit);
-        assertEquals(1, onEdt(view::getTabCount).intValue());
-        runOnEdt(() -> {
-            original.commands().selections().set(List.of(new MultipleSelection.Range(0, 0), new MultipleSelection.Range(6, 6)));
-            original.textPane().replaceSelection("!");
+    private static void drag(TextEditorPane pane, int from, int to) throws BadLocationException {
+        Rectangle start = pane.modelToView2D(from).getBounds();
+        Rectangle end = pane.modelToView2D(to).getBounds();
+        long time = System.currentTimeMillis();
+        pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_PRESSED, time, InputEvent.BUTTON1_DOWN_MASK,
+                start.x, (int) start.getCenterY(), 1, false, MouseEvent.BUTTON1));
+        pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_DRAGGED, time, InputEvent.BUTTON1_DOWN_MASK,
+                end.x, (int) end.getCenterY(), 0, false, MouseEvent.NOBUTTON));
+        pane.dispatchEvent(new MouseEvent(pane, MouseEvent.MOUSE_RELEASED, time, 0,
+                end.x, (int) end.getCenterY(), 1, false, MouseEvent.BUTTON1));
+    }
+
+    private static JCheckBoxMenuItem columnSelectionItem(REditor editor) {
+        return editor.commands().editMenuItems().stream()
+                .filter(JCheckBoxMenuItem.class::isInstance)
+                .map(JCheckBoxMenuItem.class::cast)
+                .filter(item -> "Column Selection Mode".equals(item.getText()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private InlineSearchBar searchBar(REditor editor) {
+        return onEdt(() -> {
+            InlineSearchBar bar = new InlineSearchBar(() -> editor);
+            bar.observe(editor);
+            return bar;
         });
-        assertEquals("!source! edited", onEdt(original.textPane()::getText));
     }
-    @Test public void differentFilesSplitSideBySideAndTheirTabsRemainUsable() {
-        TabbedEditor tabs = onEdt(() -> new TabbedEditor(mock(Dialogs.class), null));
-        runOnEdt(() -> { tabs.activeEditor().textPane().setText("first"); tabs.newFile(); tabs.activeEditor().textPane().setText("second"); });
-        JFrame frame = showInFrame(tabs.getView());
-        runOnEdt(() -> { frame.setSize(1000, 600); frame.setVisible(true); });
-        SwingUtilities.invokeLater(() -> tabs.split(false));
-        JDialog chooser = waitForWindow(JDialog.class, dialog -> "Split editor".equals(dialog.getTitle()));
-        triggerButton(findButton(chooser, "OK"));
-        JTabbedPane view = (JTabbedPane) tabs.getView();
-        JSplitPane split = onEdt(() -> (JSplitPane) view.getSelectedComponent());
-        assertTrue(onEdt(() -> split.getLeftComponent().isVisible()));
-        assertTrue(onEdt(() -> split.getRightComponent().isVisible()));
-        assertEquals(2, onEdt(view::getTabCount).intValue());
-        runOnEdt(() -> { view.setSelectedIndex(0); tabs.unsplit(); });
-        assertEquals("first", onEdt(tabs.activeEditor().textPane()::getText));
-        assertEquals(0, onEdt(view::getSelectedIndex).intValue());
+
+    private static List<?> matchesFor(InlineSearchBar bar, String query) {
+        bar.find.setText(query);
+        return bar.matches();
     }
-    private static class TokenLexer implements LexicalAnalyzer {
-        final List<Token> tokens; List<Token> current; int index;
-        TokenLexer(List<Token> tokens) { this.tokens = tokens; }
-        public Token next() { return current.get(index++); }
-        public boolean hasNext() { return index < current.size(); }
-        public void reset(char[] chars, int offset, int length) {
-            index = 0;
-            String text = new String(chars, offset, length);
-            current = tokens.stream().filter(token -> token.getOffset() >= 0
-                    && token.getOffset() + token.getText().length() <= length
-                    && text.startsWith(token.getText(), token.getOffset())).collect(java.util.stream.Collectors.toList());
+
+    private static void replaceAll(InlineSearchBar bar, String query, String replacement) {
+        bar.find.setText(query);
+        bar.replace.setText(replacement);
+        bar.replaceAll();
+    }
+
+    private Point matchingBracket(REditor editor, int caret) {
+        return onEdt(() -> {
+            editor.textPane().setCaretPosition(caret);
+            return RSyntaxUtilities.getMatchingBracketPosition(editor.textPane(), null);
+        });
+    }
+
+    private static ScriptedLexer separators(String text) {
+        Token[] tokens = new Token[text.length()];
+        for (int i = 0; i < text.length(); i++) {
+            tokens[i] = new Token(Token.SEPARATOR, i, text.substring(i, i + 1));
         }
+        return new ScriptedLexer(tokens);
+    }
+
+    private JDialog openTokenColors(REditor editor) {
+        SwingUtilities.invokeLater(() -> command(editor, "Token colors..."));
+        return waitForWindow(DialogBase.class, window -> "Token colors".equals(window.getTitle()));
+    }
+
+    private JList<?> colorList(JColorChooser chooser, String name) {
+        return findComponent(chooser, JList.class, list -> name.equals(list.getAccessibleContext().getAccessibleName()));
+    }
+
+    private Color tokenColor(REditor editor, int tokenType) {
+        return onEdt(() -> editor.textPane().getSyntaxScheme().getStyle(tokenType).foreground);
+    }
+
+    private static int color(AppSettings settings, String key) {
+        return settings.getInt(key).orElseThrow();
+    }
+
+    private Path settingsFile(String content) throws Exception {
+        return Files.writeString(files.newFile("emuStudio.toml").toPath(), content);
     }
 }

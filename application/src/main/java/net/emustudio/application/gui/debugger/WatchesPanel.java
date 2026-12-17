@@ -5,6 +5,7 @@ package net.emustudio.application.gui.debugger;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
 import net.emustudio.application.gui.framework.EmuStudioGui;
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.ui.components.DialogBase;
 
@@ -113,7 +114,7 @@ final class WatchesPanel extends JPanel {
         tools.add(remove);
         tools.add(gui.toolbarButton(event -> live.accept(() -> update.accept(() -> {})), ICONS + "refresh-watch.png", "Refresh"));
         tools.addSeparator();
-        tools.add(gui.toolbarButton(event -> live.accept(() -> WatchHelp.show(this, gui, session.debug)),
+        tools.add(gui.toolbarButton(event -> live.accept(() -> showWatchHelp(this, gui, session.debug)),
                 ICONS + "watch-help.png", "Show watch help"));
         add(gui.toolbarScrollPane(tools), BorderLayout.NORTH);
         setPreferredSize(new Dimension(280, 150));
@@ -363,5 +364,19 @@ final class WatchesPanel extends JPanel {
                     expressions.set(row, expression);
             }));
         }
+    }
+
+    private static void showWatchHelp(Component parent, EmuStudioGui gui, Debugging debugging) {
+        String reference = debugging == null
+                ? "This CPU does not support watch expressions."
+                : debugging.getExpressionsHelp();
+        JTextArea help = new JTextArea(reference, 20, 52);
+        help.setEditable(false);
+        help.setLineWrap(true);
+        help.setWrapStyleWord(true);
+        help.setFont(EmuStudioGui.monospaced(help));
+        help.setCaretPosition(0);
+        help.getAccessibleContext().setAccessibleName("Watch expression reference");
+        JOptionPane.showMessageDialog(parent, gui.scrollPane(help), "Watch expression help", JOptionPane.PLAIN_MESSAGE);
     }
 }

@@ -3,544 +3,175 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.Token;
+import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.junit.Test;
 
 import javax.swing.text.Segment;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.Assert.*;
+import static java.util.Map.entry;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class RTokenMakerTest {
 
     @Test
-    public void testConsumesLexerViaNextHasNext() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "LABEL"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 5, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void emuStudioTokenTypesMapToEditorTokenTypes() {
+        Map<Integer, Integer> expected = Map.ofEntries(
+                entry(Token.RESERVED, TokenTypes.RESERVED_WORD),
+                entry(Token.PREPROCESSOR, TokenTypes.PREPROCESSOR),
+                entry(Token.BLOCK_START, TokenTypes.PREPROCESSOR),
+                entry(Token.BLOCK_END, TokenTypes.PREPROCESSOR),
+                entry(Token.REGISTER, TokenTypes.RESERVED_WORD_2),
+                entry(Token.SEPARATOR, TokenTypes.SEPARATOR),
+                entry(Token.OPERATOR, TokenTypes.OPERATOR),
+                entry(Token.COMMENT, TokenTypes.COMMENT_MARKUP),
+                entry(Token.LITERAL, TokenTypes.LITERAL_NUMBER_DECIMAL_INT),
+                entry(Token.IDENTIFIER, TokenTypes.IDENTIFIER),
+                entry(Token.LABEL, TokenTypes.ANNOTATION),
+                entry(Token.ERROR, TokenTypes.ERROR_IDENTIFIER),
+                entry(Token.EOF, TokenTypes.NULL),
+                entry(Token.WHITESPACE, TokenTypes.WHITESPACE),
+                entry(0xFFFF, TokenTypes.WHITESPACE));
 
-        maker.getTokenList(segment("LABEL"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
+        Map<Integer, Integer> actual = new HashMap<>();
+        expected.keySet().forEach(type -> actual.put(type, RTokenMaker.getTokenMakerType(type)));
 
-        assertEquals(2, lexer.nextCalls);
+        assertEquals(expected, actual);
     }
 
     @Test
-    public void testResetsLexerWithSegmentText() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 0, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void lexesLineUntilEofAtDocumentOffsets() {
+        ScriptedLexer lexer = new ScriptedLexer(
+                new Token(Token.RESERVED, 0, "LD"),
+                new Token(Token.WHITESPACE, 2, " "),
+                new Token(Token.REGISTER, 3, "BC"),
+                new Token(Token.EOF, 5, ""),
+                new Token(Token.IDENTIFIER, 0, "LD"));
 
-        maker.getTokenList(segment("MOV A,B"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
+        List<String> spans = tokenize(lexer, line("LD BC"), 100);
 
-        assertEquals("MOV A,B", lexer.lastResetInput);
+        assertEquals("LD BC", lexer.lastInput);
+        assertEquals(List.of(
+                span(TokenTypes.RESERVED_WORD, "LD", 100),
+                span(TokenTypes.WHITESPACE, " ", 102),
+                span(TokenTypes.RESERVED_WORD_2, "BC", 103)), spans);
     }
 
     @Test
-    public void testTokenListAlwaysEndsWithNullToken() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "X"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 1, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void textSkippedByLexerBecomesErrorTokens() {
+        ScriptedLexer lexer = new ScriptedLexer(
+                new Token(Token.IDENTIFIER, 2, "AB"),
+                new Token(Token.IDENTIFIER, 6, "CD"));
 
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
+        List<String> spans = tokenize(lexer, line("??AB__CD"), 0);
 
-        org.fife.ui.rsyntaxtextarea.Token last = lastToken(head);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, last.getType());
+        assertEquals(List.of(
+                span(TokenTypes.ERROR_CHAR, "??", 0),
+                span(TokenTypes.IDENTIFIER, "AB", 2),
+                span(TokenTypes.ERROR_CHAR, "__", 4),
+                span(TokenTypes.IDENTIFIER, "CD", 6)), spans);
     }
 
     @Test
-    public void testEmptyInputProducesOnlyNullToken() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 0, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void adjacentReservedPunctuationPaintsAsOneSpanButBracketsStaySeparate() {
+        ScriptedLexer lexer = new ScriptedLexer(
+                new Token(Token.RESERVED, 0, "+"),
+                new Token(Token.RESERVED, 1, ">"),
+                new Token(Token.BLOCK_START, 2, "["),
+                new Token(Token.RESERVED, 3, "-"),
+                new Token(Token.RESERVED, 4, "."),
+                new Token(Token.BLOCK_END, 5, "]"),
+                new Token(Token.COMMENT, 6, "note"));
+        Segment lineInSharedBuffer = new Segment("xx+>[-.]note".toCharArray(), 2, 10);
 
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(segment(""), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
+        List<String> spans = tokenize(lexer, lineInSharedBuffer, 50);
 
-        assertNotNull(head);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, head.getType());
+        assertEquals(List.of(
+                span(TokenTypes.RESERVED_WORD, "+>", 50),
+                span(TokenTypes.PREPROCESSOR, "[", 52),
+                span(TokenTypes.RESERVED_WORD, "-.", 53),
+                span(TokenTypes.PREPROCESSOR, "]", 55),
+                span(TokenTypes.COMMENT_MARKUP, "note", 56)), spans);
     }
 
     @Test
-    public void testNoTokensFromLexerStillProducesNullToken() {
-        // Lexer returns nothing (no EOF even) — e.g. empty line with a broken lexer
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(/* no tokens */);
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(segment(""), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
-
-        assertNotNull("Must return a token list even with no lexer output", head);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, head.getType());
-    }
-
-    @Test
-    public void testReservedMapsToReservedWord() {
-        assertSingleTokenType("MOV", net.emustudio.emulib.plugin.compiler.Token.RESERVED,
-                org.fife.ui.rsyntaxtextarea.Token.RESERVED_WORD);
-    }
-
-    @Test
-    public void testPreprocessorMapsToPreprocessor() {
-        assertSingleTokenType("ORG", net.emustudio.emulib.plugin.compiler.Token.PREPROCESSOR,
-                org.fife.ui.rsyntaxtextarea.Token.PREPROCESSOR);
-    }
-
-    @Test
-    public void testRegisterMapsToReservedWord2() {
-        assertSingleTokenType("A", net.emustudio.emulib.plugin.compiler.Token.REGISTER,
-                org.fife.ui.rsyntaxtextarea.Token.RESERVED_WORD_2);
-    }
-
-    @Test
-    public void testSeparatorMapsToSeparator() {
-        assertSingleTokenType(",", net.emustudio.emulib.plugin.compiler.Token.SEPARATOR,
-                org.fife.ui.rsyntaxtextarea.Token.SEPARATOR);
-    }
-
-    @Test
-    public void testOperatorMapsToOperator() {
-        assertSingleTokenType("+", net.emustudio.emulib.plugin.compiler.Token.OPERATOR,
-                org.fife.ui.rsyntaxtextarea.Token.OPERATOR);
-    }
-
-    @Test
-    public void testCommentMapsToCommentMarkup() {
-        assertSingleTokenType("; comment", net.emustudio.emulib.plugin.compiler.Token.COMMENT,
-                org.fife.ui.rsyntaxtextarea.Token.COMMENT_MARKUP);
-    }
-
-    @Test
-    public void testLiteralMapsToLiteralNumberDecimalInt() {
-        assertSingleTokenType("42", net.emustudio.emulib.plugin.compiler.Token.LITERAL,
-                org.fife.ui.rsyntaxtextarea.Token.LITERAL_NUMBER_DECIMAL_INT);
-    }
-
-    @Test
-    public void testIdentifierMapsToIdentifier() {
-        assertSingleTokenType("myVar", net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER,
-                org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER);
-    }
-
-    @Test
-    public void testLabelMapsToAnnotation() {
-        assertSingleTokenType("loop:", net.emustudio.emulib.plugin.compiler.Token.LABEL,
-                org.fife.ui.rsyntaxtextarea.Token.ANNOTATION);
-    }
-
-    @Test
-    public void testErrorMapsToErrorIdentifier() {
-        assertSingleTokenType("@", net.emustudio.emulib.plugin.compiler.Token.ERROR,
-                org.fife.ui.rsyntaxtextarea.Token.ERROR_IDENTIFIER);
-    }
-
-    @Test
-    public void testWhitespaceMapsToWhitespace() {
-        assertSingleTokenType(" ", net.emustudio.emulib.plugin.compiler.Token.WHITESPACE,
-                org.fife.ui.rsyntaxtextarea.Token.WHITESPACE);
-    }
-
-    @Test
-    public void testUnknownTokenTypeFallsBackToWhitespace() {
-        // Use a type that doesn't match any case in the switch (e.g. 0xFFFF)
-        assertSingleTokenType("?", 0xFFFF, org.fife.ui.rsyntaxtextarea.Token.WHITESPACE);
-    }
-
-    @Test
-    public void testMultipleTokensFormLinkedList() {
-        // "MOV A"
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.RESERVED, 0, "MOV"),
-                token(net.emustudio.emulib.plugin.compiler.Token.WHITESPACE, 3, " "),
-                token(net.emustudio.emulib.plugin.compiler.Token.REGISTER, 4, "A"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 5, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(segment("MOV A"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // 3 real tokens + 1 null terminator
-        assertEquals(4, tokens.size());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.RESERVED_WORD, tokens.get(0).getType());
-        assertEquals("MOV", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.WHITESPACE, tokens.get(1).getType());
-        assertEquals(" ", tokens.get(1).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.RESERVED_WORD_2, tokens.get(2).getType());
-        assertEquals("A", tokens.get(2).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(3).getType());
-    }
-
-    @Test
-    public void testTokenOffsetsAreCorrect() {
-        // "LD BC" — offsets: LD=0, space=2, BC=3
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.RESERVED, 0, "LD"),
-                token(net.emustudio.emulib.plugin.compiler.Token.WHITESPACE, 2, " "),
-                token(net.emustudio.emulib.plugin.compiler.Token.REGISTER, 3, "BC"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 5, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(segment("LD BC"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0);
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        assertEquals(0, tokens.get(0).getOffset());
-        assertEquals(2, tokens.get(0).length());
-        assertEquals(2, tokens.get(1).getOffset());
-        assertEquals(1, tokens.get(1).length());
-        assertEquals(3, tokens.get(2).getOffset());
-        assertEquals(2, tokens.get(2).length());
-    }
-
-    @Test
-    public void testStartOffsetIsAddedToTokenOffsets() {
-        // Line starts at document offset 100
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "ABC"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 3, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("ABC"), org.fife.ui.rsyntaxtextarea.Token.NULL, 100
-        );
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        assertEquals(100, tokens.get(0).getOffset());
-    }
-
-    @Test
-    public void testNonZeroSegmentOffsetShiftsArrayIndices() {
-        // Simulate Segment with offset > 0 (e.g. from a document with shared char[])
-        char[] array = "xxABC".toCharArray();
-        Segment seg = new Segment(array, 2, 3); // text = "ABC" starting at index 2
-
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "ABC"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 3, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(seg, org.fife.ui.rsyntaxtextarea.Token.NULL, 50);
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // First real token
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(0).getType());
-        assertEquals("ABC", tokens.get(0).getLexeme());
-        assertEquals(50, tokens.get(0).getOffset());
-    }
-
-    @Test
-    public void testGapAtBeginningProducesErrorToken() {
-        // Lexer reports first token starting at offset 2, but text starts at 0 → gap [0,1]
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 2, "ABC"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 5, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("??ABC"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // Should be: ERROR_CHAR for gap, IDENTIFIER for "ABC", NULL
-        assertTrue("Expected at least 3 tokens (error, identifier, null)", tokens.size() >= 3);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.ERROR_CHAR, tokens.get(0).getType());
-        assertEquals("??", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(1).getType());
-        assertEquals("ABC", tokens.get(1).getLexeme());
-    }
-
-    @Test
-    public void testGapInMiddleProducesErrorToken() {
-        // "AB__CD" — two tokens with a gap of 2 characters between them
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "AB"),
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 4, "CD"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 6, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("AB__CD"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // Should be: IDENTIFIER("AB"), ERROR_CHAR("__"), IDENTIFIER("CD"), NULL
-        assertTrue("Expected at least 4 tokens", tokens.size() >= 4);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(0).getType());
-        assertEquals("AB", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.ERROR_CHAR, tokens.get(1).getType());
-        assertEquals("__", tokens.get(1).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(2).getType());
-        assertEquals("CD", tokens.get(2).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(3).getType());
-    }
-
-    @Test
-    public void testContiguousTokensProduceNoErrorGaps() {
-        // "AB" at 0, "CD" at 2 — no gap
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "AB"),
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 2, "CD"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 4, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("ABCD"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // Should be: IDENTIFIER("AB"), IDENTIFIER("CD"), NULL — no ERROR_CHAR
-        assertEquals(3, tokens.size());
-        for (org.fife.ui.rsyntaxtextarea.Token t : tokens) {
-            assertNotEquals("No error gap expected", org.fife.ui.rsyntaxtextarea.Token.ERROR_CHAR, t.getType());
-        }
-    }
-
-    @Test
-    public void testReservedPunctuationSharesPaintSpans() {
-        int reserved = net.emustudio.emulib.plugin.compiler.Token.RESERVED;
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(reserved, 0, "+"),
-                token(reserved, 1, ">"),
-                token(net.emustudio.emulib.plugin.compiler.Token.BLOCK_START, 2, "["),
-                token(reserved, 3, "-"),
-                token(reserved, 4, "."),
-                token(net.emustudio.emulib.plugin.compiler.Token.BLOCK_END, 5, "]"),
-                token(net.emustudio.emulib.plugin.compiler.Token.COMMENT, 6, "note")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-        Segment line = new Segment("xx+>[-.]note".toCharArray(), 2, 10);
-
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(maker.getTokenList(
-                line, org.fife.ui.rsyntaxtextarea.Token.NULL, 50
-        ));
-
-        assertEquals(6, tokens.size());
-        assertEquals("+>", tokens.get(0).getLexeme());
-        assertEquals(50, tokens.get(0).getOffset());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.RESERVED_WORD, tokens.get(0).getType());
-        assertEquals("[", tokens.get(1).getLexeme());
-        assertEquals("-.", tokens.get(2).getLexeme());
-        assertEquals(53, tokens.get(2).getOffset());
-        assertEquals("]", tokens.get(3).getLexeme());
-        assertEquals("note", tokens.get(4).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.COMMENT_MARKUP, tokens.get(4).getType());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(5).getType());
-    }
-
-    @Test
-    public void testLexerNextExceptionBreaksLoopAndProducesNullTerminator() {
-        // A lexer where next() always throws — must NOT cause an infinite loop
-        int[] nextCalls = {0};
-        LexicalAnalyzer throwingLexer = new LexicalAnalyzer() {
-            @Override
-            public net.emustudio.emulib.plugin.compiler.Token next() {
-                nextCalls[0]++;
-                throw new RuntimeException("Lexer error");
-            }
-
-            @Override
-            public boolean hasNext() {
-                return true; // would cause infinite loop if next() exception didn't break
-            }
-
-            @Override
-            public void reset(char[] array, int offset, int length) {
-                nextCalls[0] = 0;
-            }
-        };
-
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(throwingLexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        assertNotNull("Token list must not be null even after exception", head);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, lastToken(head).getType());
-        assertEquals("Loop must break after first exception in next()", 1, nextCalls[0]);
-    }
-
-    @Test
-    public void testLexerResetExceptionReturnsNullTokenOnly() {
-        // A lexer where reset() throws — simulates corrupted lexer state after compilation
-        LexicalAnalyzer resetThrowingLexer = new LexicalAnalyzer() {
-            @Override
-            public net.emustudio.emulib.plugin.compiler.Token next() {
-                throw new AssertionError("next() should not be called if reset() throws");
-            }
-
-            @Override
-            public boolean hasNext() {
-                return true;
-            }
-
-            @Override
-            public void reset(char[] array, int offset, int length) {
-                throw new RuntimeException("Reset failed");
-            }
-        };
-
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(resetThrowingLexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        assertNotNull("Must return valid token list even if reset() throws", head);
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, head.getType());
-    }
-
-    @Test
-    public void testNullTokenIsSkippedAndTokenListIsTerminated() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
+    public void nullAndEmptyTokensAreSkipped() {
+        ScriptedLexer lexer = new ScriptedLexer(
                 null,
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "X"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 1, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+                new Token(Token.IDENTIFIER, 0, ""),
+                new Token(Token.IDENTIFIER, 0, "OK"));
 
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
+        List<String> spans = tokenize(lexer, line("OK"), 0);
 
-        assertEquals("X", head.getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, lastToken(head).getType());
+        assertEquals(List.of(span(TokenTypes.IDENTIFIER, "OK", 0)), spans);
     }
 
     @Test
-    public void testEmptyTokenTextIsSkipped() {
-        // A token with empty text should be skipped to prevent end < start corruption
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, ""),
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "OK"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 2, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void failingLexerStopsAtFirstFailure() {
+        LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
+        when(lexer.hasNext()).thenReturn(true, true, false);
+        when(lexer.next()).thenThrow(new IllegalStateException("broken lexer")).thenReturn(new Token(Token.IDENTIFIER, 0, "X"));
 
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("OK"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
+        List<String> spans = tokenize(lexer, line("X"), 0);
 
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        // Empty token skipped, "OK" present, null terminator
-        assertEquals(2, tokens.size());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(0).getType());
-        assertEquals("OK", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(1).getType());
+        assertEquals(List.of(), spans);
     }
 
     @Test
-    public void testRepeatedCallsResetState() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "A"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 1, "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+    public void lexerThatCannotResetProducesEmptyLine() {
+        LexicalAnalyzer lexer = mock(LexicalAnalyzer.class);
+        doThrow(new IllegalStateException("broken lexer")).when(lexer).reset(any(), anyInt(), anyInt());
+        when(lexer.hasNext()).thenReturn(true, false);
+        when(lexer.next()).thenReturn(new Token(Token.IDENTIFIER, 0, "X"));
 
-        // First call
-        org.fife.ui.rsyntaxtextarea.Token first = maker.getTokenList(
-                segment("A"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-        List<org.fife.ui.rsyntaxtextarea.Token> firstTokens = collectTokens(first);
+        List<String> spans = tokenize(lexer, line("X"), 0);
 
-        // Second call — should produce same fresh result
-        org.fife.ui.rsyntaxtextarea.Token second = maker.getTokenList(
-                segment("A"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-        List<org.fife.ui.rsyntaxtextarea.Token> secondTokens = collectTokens(second);
-
-        assertEquals(firstTokens.size(), secondTokens.size());
-        for (int i = 0; i < firstTokens.size(); i++) {
-            assertEquals(firstTokens.get(i).getType(), secondTokens.get(i).getType());
-        }
+        assertEquals(List.of(), spans);
     }
 
     @Test
-    public void testEofTokenIsNotIncludedAsRealToken() {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(net.emustudio.emulib.plugin.compiler.Token.IDENTIFIER, 0, "X"),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, 1, "")
-        );
+    public void eachLineStartsFreshTokenList() {
+        ScriptedLexer lexer = new ScriptedLexer(
+                new Token(Token.IDENTIFIER, 0, "first"),
+                new Token(Token.IDENTIFIER, 0, "second"));
         RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
+        spans(maker, line("first"), 0);
 
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment("X"), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
+        List<String> spans = spans(maker, line("second"), 6);
 
-        // Should have: IDENTIFIER("X"), NULL — exactly 2 tokens
-        List<org.fife.ui.rsyntaxtextarea.Token> tokens = collectTokens(head);
-        assertEquals(2, tokens.size());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.IDENTIFIER, tokens.get(0).getType());
-        assertEquals("X", tokens.get(0).getLexeme());
-        assertEquals(org.fife.ui.rsyntaxtextarea.Token.NULL, tokens.get(1).getType());
+        assertEquals(List.of(span(TokenTypes.IDENTIFIER, "second", 6)), spans);
     }
 
+    private static String span(int type, String text, int offset) {
+        return "type " + type + " '" + text + "' at " + offset;
+    }
 
-    private static Segment segment(String text) {
+    private static Segment line(String text) {
         return new Segment(text.toCharArray(), 0, text.length());
     }
 
-    private static net.emustudio.emulib.plugin.compiler.Token token(int type, int offset, String text) {
-        return new net.emustudio.emulib.plugin.compiler.Token(type, offset, text);
+    private static List<String> tokenize(LexicalAnalyzer lexer, Segment line, int startOffset) {
+        return spans(new RTokenMaker(new CompilerStub(lexer)), line, startOffset);
     }
 
-    /**
-     * Asserts that a single-token input produces the expected RSyntaxTextArea token type.
-     */
-    private void assertSingleTokenType(String text, int emuStudioType, int expectedRstaType) {
-        TrackingLexicalAnalyzer lexer = new TrackingLexicalAnalyzer(
-                token(emuStudioType, 0, text),
-                token(net.emustudio.emulib.plugin.compiler.Token.EOF, text.length(), "")
-        );
-        RTokenMaker maker = new RTokenMaker(new CompilerStub(lexer));
-
-        org.fife.ui.rsyntaxtextarea.Token head = maker.getTokenList(
-                segment(text), org.fife.ui.rsyntaxtextarea.Token.NULL, 0
-        );
-
-        assertNotNull(head);
-        assertEquals("Token type mismatch for '" + text + "'", expectedRstaType, head.getType());
-        assertEquals(text, head.getLexeme());
-    }
-
-    /**
-     * Collects all tokens (including the null terminator) into a list.
-     */
-    private static List<org.fife.ui.rsyntaxtextarea.Token> collectTokens(org.fife.ui.rsyntaxtextarea.Token head) {
-        List<org.fife.ui.rsyntaxtextarea.Token> list = new ArrayList<>();
-        org.fife.ui.rsyntaxtextarea.Token current = head;
-        int safety = 1000;
-        while (current != null && safety-- > 0) {
-            list.add(current);
-            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
-                break;
-            }
-            current = current.getNextToken();
+    private static List<String> spans(RTokenMaker maker, Segment line, int startOffset) {
+        List<String> spans = new ArrayList<>();
+        var token = maker.getTokenList(line, TokenTypes.NULL, startOffset);
+        while (token.getType() != TokenTypes.NULL) {
+            spans.add(span(token.getType(), token.getLexeme(), token.getOffset()));
+            token = token.getNextToken();
+            assertNotNull("token list must end with a NULL token", token);
         }
-        return list;
+        return spans;
     }
-
-    /**
-     * Returns the last token in the linked list.
-     */
-    private static org.fife.ui.rsyntaxtextarea.Token lastToken(org.fife.ui.rsyntaxtextarea.Token head) {
-        org.fife.ui.rsyntaxtextarea.Token current = head;
-        int safety = 1000;
-        while (current.getNextToken() != null && safety-- > 0) {
-            if (current.getType() == org.fife.ui.rsyntaxtextarea.Token.NULL) {
-                break;
-            }
-            current = current.getNextToken();
-        }
-        return current;
-    }
-
 }

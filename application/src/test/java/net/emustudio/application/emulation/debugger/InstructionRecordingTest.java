@@ -20,11 +20,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
+import static java.util.Collections.nCopies;
+import static net.emustudio.application.emulation.debugger.InstructionRecording.FIRST_PAGE;
+import static net.emustudio.application.emulation.debugger.InstructionRecording.LATEST_PAGE;
+import static net.emustudio.application.emulation.debugger.InstructionRecording.Mode.FIRST;
+import static net.emustudio.application.emulation.debugger.InstructionRecording.Mode.LAST;
 import static org.junit.Assert.*;
 
 public class InstructionRecordingTest {
@@ -44,6 +51,7 @@ public class InstructionRecordingTest {
         capture.access(0x1234, 0xFF, true);
         capture.access(0x1234, 0xFF, false);
         StepView view = capture.after(0x100, true, "INR B", "04");
+        // Later captures reuse the capture buffers.
         capture.clearAccesses();
         capture.access(0, 0, false);
         b.set(0);
@@ -51,13 +59,14 @@ public class InstructionRecordingTest {
             capture.before();
             capture.after(0x100, true, "INR B", "04");
         }
-        assertEquals("258", view.rows.get(3).before);
-        InstructionRecording.Event first = new InstructionRecording.Event(1, true, view);
-        InstructionRecording.Event second = new InstructionRecording.Event(2, false, view);
-        Path path = temporary.getRoot().toPath().resolve("packed.emutrace");
-        RecordingFile.write(path, "8080", List.of(first, second));
+        Path path = file("packed.emutrace");
+
+        RecordingFile.write(path, "8080", List.of(
+                new InstructionRecording.Event(1, true, view), new InstructionRecording.Event(2, false, view)));
         RecordingFile opened = new RecordingFile(path);
         List<InstructionRecording.Event> events = read(opened);
+
+        assertEquals("258", view.rows.get(3).before);
         assertTrue(opened.complete());
         StepView restored = events.get(0).view;
         assertNotNull(restored.packed());
@@ -70,7 +79,7 @@ public class InstructionRecordingTest {
         assertEquals("Write @1234", restored.rows.get(5).label);
         assertEquals("255", restored.rows.get(5).after);
         assertEquals("Read @1234", restored.rows.get(6).label);
-        assertEquals(1L, InstructionRecording.resolveEvent(events, 2, restored.rows.get(6).links.get(0)).orElseThrow());
+        assertEquals(OptionalLong.of(1), InstructionRecording.resolveEvent(events, 2, restored.rows.get(6).links.get(0)));
         assertFalse(events.get(1).completed);
     }
 
@@ -80,12 +89,10 @@ public class InstructionRecordingTest {
         bytes.before();
         bytes.access(0x10002, 255, true);
         StepView wide = bytes.after(null, 0x10000);
-
         PackedCapture words = new PackedCapture("RASP", PackedStep.AccessFormat.WORD);
         words.before();
         words.access(-4, Integer.MIN_VALUE, true);
         StepView word = words.after(null, 0);
-
         PackedCapture tapes = new PackedCapture("RAM", List.of("input", "storage"));
         AtomicReference<Object> symbol = new AtomicReference<>(25);
         tapes.inspect("R0", symbol::get);
@@ -95,22 +102,20 @@ public class InstructionRecordingTest {
         tapes.tapeAccess("storage", 2, -12, text, true, true);
         tapes.tapeAccess("input", 2, text, text, false, false);
         StepView tape = tapes.after(null, 1);
+        Path path = file("packed-values.emutrace");
 
-        Path path = temporary.getRoot().toPath().resolve("packed-values.emutrace");
-        RecordingFile.write(path, "test",
-                List.of(new InstructionRecording.Event(1, true, wide), new InstructionRecording.Event(2, true, word),
-                        new InstructionRecording.Event(3, true, tape)));
+        RecordingFile.write(path, "test", List.of(new InstructionRecording.Event(1, true, wide),
+                new InstructionRecording.Event(2, true, word), new InstructionRecording.Event(3, true, tape)));
         RecordingFile opened = new RecordingFile(path);
         List<InstructionRecording.Event> events = read(opened);
+
         assertTrue(opened.complete());
         assertEquals("Write @10002", events.get(0).view.rows.get(1).label);
         assertEquals("255", events.get(0).view.rows.get(1).after);
         assertEquals("Write @-004", events.get(1).view.rows.get(1).label);
         assertEquals(Integer.toString(Integer.MIN_VALUE), events.get(1).view.rows.get(1).after);
-        assertEquals(1L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "BrainDuck/write/65538")).orElseThrow());
-        assertEquals(2L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "RASP/write/-4")).orElseThrow());
+        assertEquals(OptionalLong.of(1), InstructionRecording.resolveEvent(events, 4, new NavLink("Earlier", "BrainDuck/write/65538")));
+        assertEquals(OptionalLong.of(2), InstructionRecording.resolveEvent(events, 4, new NavLink("Earlier", "RASP/write/-4")));
         List<ViewRow> rows = events.get(2).view.rows;
         assertEquals("25", rows.get(1).before);
         assertEquals("25", rows.get(1).after);
@@ -121,41 +126,76 @@ public class InstructionRecordingTest {
         assertEquals("Read input[2]", rows.get(3).label);
         assertEquals(text, rows.get(3).before);
         assertFalse(rows.get(3).changed);
-        assertEquals(3L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "RAM/storage/write/2")).orElseThrow());
+        assertEquals(OptionalLong.of(3), InstructionRecording.resolveEvent(events, 4, new NavLink("Earlier", "RAM/storage/write/2")));
         assertTrue(InstructionRecording.resolveEvent(events, 4, rows.get(3).links.get(0)).isEmpty());
     }
 
     @Test
-    public void otherFormatVersionsAreRejected() throws Exception {
-        Path path = temporary.getRoot().toPath().resolve("version-four.emutrace");
-        InstructionRecording.Event event = instruction(1, 0x10);
-        RecordingFile.write(path, "RAM", List.of(event));
-        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
-            file.seek(Integer.BYTES);
-            file.writeInt(4);
-        }
-        IOException failure = assertThrows(IOException.class, () -> new RecordingFile(path));
+    public void savedStepsKeepTheirPresentationFailureStateAndOfflineNavigation() throws Exception {
+        Path path = file("symbolic.emutrace");
+        ViewRow write = new ViewRow("Tape", "Current cell", "hello", "world", true,
+                List.of("ram/write/cell"), List.of(new NavLink("Find earlier write", "ram/write/cell")));
+        ViewRow mode = new ViewRow("Machine", "Mode", "symbolic", "symbolic", false, List.of(), List.of());
 
-        assertEquals("Invalid or incomplete recording header", failure.getMessage());
+        RecordingFile.write(path, "Uninstalled symbolic machine", List.of(
+                new InstructionRecording.Event(10, true, new StepView("STORE input", "store/input", OptionalInt.of(0x1234), List.of(write, mode))),
+                new InstructionRecording.Event(11, false, new StepView("STORE input", "store/input", OptionalInt.empty(), List.of(write)))));
+        RecordingFile opened = new RecordingFile(path);
+        List<InstructionRecording.Event> events = read(opened);
+
+        assertTrue(opened.complete());
+        assertEquals(List.of(
+                "10 completed STORE input [store/input] at 4660",
+                "11 failed STORE input [store/input] at none"
+        ), events.stream().map(InstructionRecordingTest::describe).collect(Collectors.toList()));
+        assertEquals(List.of(
+                "Tape/Current cell: hello -> world changed, tags [ram/write/cell], links [Find earlier write: ram/write/cell]",
+                "Machine/Mode: symbolic -> symbolic, tags [], links []"
+        ), events.get(0).view.rows.stream().map(InstructionRecordingTest::describe).collect(Collectors.toList()));
+        NavLink earlierWrite = events.get(1).view.rows.get(0).links.get(0);
+        assertEquals(OptionalLong.of(10), InstructionRecording.resolveEvent(events, 11, earlierWrite));
+        assertTrue(InstructionRecording.resolveEvent(events, 10, earlierWrite).isEmpty());
+        assertTrue(InstructionRecording.resolveEvent(events, 11, new NavLink("Missing", "other/tag")).isEmpty());
     }
 
     @Test
-    public void pagesPreserveRetainedOrderAfterWrapAndStartingAnotherRecording() throws Exception {
-        try (InstructionRecording recording = new InstructionRecording(true, () -> "RAM", () -> 256)) {
-            recording.start(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 300, null));
-            InstructionRecording.Recording first = recording.recordings().get(0);
-            for (int i = 0; i < 400; i++) recording.capture(true, Optional.of(instruction(i + 1, 0).view));
+    public void corruptedHeaderFooterAndCountsAreRejectedOnOpen() throws Exception {
+        Path otherVersion = recordingOf("version-four.emutrace", instruction(1, 0x10));
+        Path truncatedHeader = Files.write(file("bad-header.emutrace"), new byte[] {0x45, 0x4d});
+        Path footer = recordingOf("bad-footer.emutrace", instruction(1, 0x10));
+        Path rowCount = recordingOf("bad-row-count.emutrace", instruction(1, 0));
+        Path eventSize = recordingOf("bad-size.emutrace", instruction(1, 0));
 
-            recording.start(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1, null));
+        overwriteInt(otherVersion, Integer.BYTES, 4);
+        // Instruction count in the completion footer.
+        overwriteLong(footer, Files.size(footer) - 16, 2);
+        // Row count of the only event, just before the completion footer.
+        overwriteInt(rowCount, Files.size(rowCount) - 17 - 4, 4097);
+        // Magic and version, length-prefixed processor "RAM", event marker and sequence.
+        overwriteInt(eventSize, 8 + 4 + 3 + 1 + 8, Integer.MAX_VALUE);
+
+        assertEquals("Invalid or incomplete recording header", openFailure(otherVersion));
+        assertEquals("Invalid or incomplete recording header", openFailure(truncatedHeader));
+        assertTrue(openFailure(footer).contains("footer does not match"));
+        assertTrue(openFailure(rowCount).contains("presentation rows"));
+        assertTrue(openFailure(eventSize).contains("event bytes"));
+    }
+
+    @Test
+    public void pagesKeepRetainedOrderAfterWrapAndAfterAnotherRecordingStarts() throws Exception {
+        try (InstructionRecording recording = newRecording()) {
+            recording.start(options(LAST, 300));
+            InstructionRecording.Recording first = recording.recordings().get(0);
+            for (int i = 0; i < 400; i++) capture(recording, 0);
+
+            recording.start(options(FIRST, 1));
+            InstructionRecording.Page latest = recording.page(first, LATEST_PAGE);
+            InstructionRecording.Page older = recording.page(first, latest.previous);
+
             assertEquals(2, recording.recordings().size());
             assertSame(first, recording.recordings().get(0));
-            InstructionRecording.Page latest = recording.page(first, InstructionRecording.LATEST_PAGE);
-            InstructionRecording.Page older = recording.page(first, latest.previous);
-            assertEquals(101L, older.events.get(0).sequence);
-            assertEquals(250L, older.events.get(older.events.size() - 1).sequence);
-            assertEquals(251L, latest.events.get(0).sequence);
-            assertEquals(400L, latest.events.get(latest.events.size() - 1).sequence);
+            assertEquals("101..250", sequenceRange(older));
+            assertEquals("251..400", sequenceRange(latest));
             assertEquals(latest.start, older.next);
             assertEquals(-1, older.previous);
             assertEquals(-1, latest.next);
@@ -164,165 +204,135 @@ public class InstructionRecordingTest {
 
     @Test
     public void continuousRecordingPagesTheFileAndHonorsRangeAndPause() throws Exception {
-        Path path = temporary.getRoot().toPath().resolve("continuous.emutrace");
-        InstructionRecording recording = new InstructionRecording(true, () -> "RAM", () -> 256);
+        Path path = file("continuous.emutrace");
+        InstructionRecording recording = newRecording();
         InstructionRecording.Recording saved;
         try (recording) {
             recording.prepare(path, new InstructionRecording.AddressRange(10, 20));
             saved = recording.recordings().get(0);
+
             assertTrue(saved.isPending());
             assertFalse(recording.isRecording());
             assertFalse(Files.exists(path));
+
             recording.startPrepared(saved);
-            assertTrue(recording.isRecording());
-            recording.capture(true, Optional.of(instruction(1, 0).view));
+            capture(recording, 0);
             recording.setPaused(true);
-            recording.capture(true, Optional.of(instruction(1, 10).view));
+            capture(recording, 10);
             recording.setPaused(false);
-            for (int i = 0; i < 251; i++) recording.capture(true, Optional.of(instruction(1, 20).view));
+            for (int i = 0; i < 251; i++) capture(recording, 20);
+
+            assertTrue(recording.isRecording());
         }
-        assertTrue(saved.isComplete());
-        InstructionRecording.Page latest = recording.page(saved, InstructionRecording.LATEST_PAGE);
-        assertEquals(253L, latest.events.get(0).sequence);
-        assertEquals(3L, recording.page(saved, latest.previous).events.get(0).sequence);
+        InstructionRecording.Page latest = recording.page(saved, LATEST_PAGE);
         RecordingFile opened = new RecordingFile(path);
+
+        assertTrue(saved.isComplete());
+        assertEquals("253..253", sequenceRange(latest));
+        assertEquals("3..252", sequenceRange(recording.page(saved, latest.previous)));
         assertEquals(251, read(opened).size());
         assertTrue(opened.complete());
+
+        // Another CPU opens the saved recording read-only and saves an identical copy.
         try (InstructionRecording library = new InstructionRecording(false, () -> "Other CPU", () -> 0)) {
             library.open(path);
             InstructionRecording.Recording reopened = library.recordings().get(0);
+            InstructionRecording.Page reopenedLatest = library.page(reopened, LATEST_PAGE);
+            Path copy = file("copy.emutrace");
+            library.save(reopened, copy);
+
             assertTrue(reopened.isComplete());
             assertFalse(library.isRecording());
-            InstructionRecording.Page reopenedLatest = library.page(reopened, InstructionRecording.LATEST_PAGE);
-            assertEquals(253L, reopenedLatest.events.get(0).sequence);
-            assertEquals(3L, library.page(reopened, reopenedLatest.previous).events.get(0).sequence);
-            Path copy = path.resolveSibling("copy.emutrace");
-            library.save(reopened, copy);
+            assertEquals("253..253", sequenceRange(reopenedLatest));
+            assertEquals("3..252", sequenceRange(library.page(reopened, reopenedLatest.previous)));
             assertArrayEquals(Files.readAllBytes(path), Files.readAllBytes(copy));
         }
     }
 
     @Test
     public void queuedFileRejectsOversizedEventAndKeepsReadablePrefix() throws Exception {
-        Path path = temporary.getRoot().toPath().resolve("incomplete.emutrace");
-        InstructionRecording recording = new InstructionRecording(true, () -> "RAM", () -> 256);
+        Path path = file("incomplete.emutrace");
+        InstructionRecording recording = newRecording();
         InstructionRecording.Recording saved;
         try (recording) {
             recording.prepare(path, null);
             saved = recording.recordings().get(0);
             recording.startPrepared(saved);
+
             recording.capture(true, Optional.empty());
-            recording.capture(true, Optional.of(instruction(1, 0x10).view));
+            capture(recording, 0x10);
             recording.capture(true, Optional.of(oversizedSummary()));
-            recording.capture(true, Optional.of(instruction(1, 0x30).view));
+            capture(recording, 0x30);
 
             assertFalse(recording.requiresFullCapture());
             assertTrue(saved.error().startsWith("Incomplete recording"));
         }
+        RecordingFile opened = new RecordingFile(path);
+        List<InstructionRecording.Event> events = read(opened);
+
         assertTrue(saved.isFileFinished());
         assertFalse(saved.isComplete());
         assertEquals(2L, recording.page(saved, 0).events.get(0).sequence);
-        RecordingFile opened = new RecordingFile(path);
-        List<InstructionRecording.Event> events = read(opened);
-        assertEquals(1, events.size());
-        assertEquals(2L, events.get(0).sequence);
+        assertEquals(List.of(2L), sequences(events));
         assertFalse(opened.complete());
     }
 
     @Test
-    public void failedFileStartPreservesActiveMemoryRecording() throws Exception {
+    public void failedFileStartKeepsTheExistingFileAndTheActiveMemoryRecording() throws Exception {
         Path existing = temporary.newFile("keep.emutrace").toPath();
         Files.writeString(existing, "keep existing recording");
-        try (InstructionRecording recording = new InstructionRecording(true, () -> "RAM", () -> 256)) {
-            recording.start(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null));
+        try (InstructionRecording recording = newRecording()) {
+            recording.start(options(LAST, 2));
             InstructionRecording.Recording memory = recording.recordings().get(0);
-            recording.capture(true, Optional.of(instruction(1, 0x10).view));
+            capture(recording, 0x10);
             recording.prepare(existing, null);
             InstructionRecording.Recording file = recording.recordings().get(1);
 
             assertThrows(IOException.class, () -> recording.startPrepared(file));
+            capture(recording, 0x20);
 
             assertTrue(recording.isRecording());
             assertTrue(file.isPending());
             assertEquals("keep existing recording", Files.readString(existing));
-            recording.capture(true, Optional.of(instruction(1, 0x20).view));
-            assertEquals(2, recording.page(memory, InstructionRecording.LATEST_PAGE).events.size());
+            assertEquals(2, recording.page(memory, LATEST_PAGE).events.size());
         }
     }
 
     @Test
-    public void memoryCaptureRetainsEventsBeyondBinaryEncodingLimits() throws Exception {
-        Path dir = temporary.getRoot().toPath();
+    public void memoryRecordingRetainsEventsBeyondBinaryEncodingLimitsButCannotSaveThem() throws Exception {
         StepView oversized = oversizedSummary();
-        try (InstructionRecording recording = new InstructionRecording(true, () -> "RAM", () -> 256)) {
-            recording.start(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 2, null));
-            recording.capture(true, Optional.of(oversized));
-            assertTrue(recording.isRecording());
-            recording.capture(true, Optional.of(instruction(1, 0x20).view));
+        try (InstructionRecording recording = newRecording()) {
+            recording.start(options(FIRST, 2));
 
+            recording.capture(true, Optional.of(oversized));
+            boolean recordingAfterOversized = recording.isRecording();
+            capture(recording, 0x20);
             InstructionRecording.Recording memory = recording.recordings().get(0);
+
+            assertTrue(recordingAfterOversized);
             assertTrue(memory.isComplete());
-            assertThrows(IOException.class, () -> recording.save(memory, dir.resolve("oversized.emutrace")));
-            List<InstructionRecording.Event> events = recording.page(memory, InstructionRecording.FIRST_PAGE).events;
+            assertThrows(IOException.class, () -> recording.save(memory, file("oversized.emutrace")));
+            List<InstructionRecording.Event> events = recording.page(memory, FIRST_PAGE).events;
             assertEquals(2, events.size());
             assertSame(oversized, events.get(0).view);
         }
     }
 
-    private static StepView oversizedSummary() {
-        return new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of());
-    }
-
-    @Test
-    public void savedStepRetainsSymbolicValuesGroupsChangesNavigationAndFailureState() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("failed-write.emutrace");
-        InstructionRecording.Event failed = new InstructionRecording.Event(7, false,
-                new StepView("STORE input", "store/input", OptionalInt.of(0x1234), List.of(
-                        new ViewRow("Tape", "Current cell", "hello", "world", true,
-                                List.of("ram/write/cell"), List.of(new NavLink("Find earlier write", "ram/write/cell"))),
-                        new ViewRow("Machine", "Mode", "symbolic", "symbolic", false, List.of(), List.of()))));
-
-        RecordingFile.write(recording, "Abstract RAM", List.of(failed));
-
-        RecordingFile opened = new RecordingFile(recording);
-        assertTrue(opened.complete());
-        List<InstructionRecording.Event> page = read(opened);
-        assertEquals(1, page.size());
-        InstructionRecording.Event restored = page.get(0);
-        assertEquals(7, restored.sequence);
-        assertFalse(restored.completed);
-        assertEquals("STORE input", restored.view.summary);
-        assertEquals("store/input", restored.view.foldKey);
-        assertEquals(0x1234, restored.view.programLocation.getAsInt());
-        assertEquals(2, restored.view.rows.size());
-        ViewRow cell = restored.view.rows.get(0);
-        assertEquals("Tape", cell.group);
-        assertEquals("Current cell", cell.label);
-        assertEquals("hello", cell.before);
-        assertEquals("world", cell.after);
-        assertTrue(cell.changed);
-        assertEquals(List.of("ram/write/cell"), cell.tags);
-        assertEquals("Find earlier write", cell.links.get(0).label);
-        assertEquals("ram/write/cell", cell.links.get(0).tag);
-        assertFalse(restored.view.rows.get(1).changed);
-    }
-
     @Test
     public void measuredSizesMatchFileFramesForAsciiUnicodeAndMalformedSurrogates() throws Exception {
         for (String text : List.of("", "ASCII\0", "é", "€", "\uD83D\uDE42", "\uD800", "\uDC00", "A\uD800B")) {
-            ViewRow row = new ViewRow(text, text, text, text, true,
-                    List.of(text), List.of(new NavLink(text, text)));
+            ViewRow row = new ViewRow(text, text, text, text, true, List.of(text), List.of(new NavLink(text, text)));
             InstructionRecording.Event event = new InstructionRecording.Event(1, true,
                     new StepView(text, text, OptionalInt.of(0), List.of(row)));
             int size = RecordingFile.sizeOf(event);
             Path file = temporary.newFolder().toPath().resolve("utf8.emutrace");
 
             RecordingFile.write(file, "8080", List.of(event));
+            RecordingFile opened = new RecordingFile(file);
+            InstructionRecording.Event restored = read(opened).get(0);
 
             // Header: 16 bytes; event framing: 13; completion footer: 17.
             assertEquals(size + 46L, Files.size(file));
-            RecordingFile opened = new RecordingFile(file);
-            InstructionRecording.Event restored = read(opened).get(0);
             assertEquals(size, RecordingFile.sizeOf(new InstructionRecording.Event(1, true, restored.view)));
             assertEquals(new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8), restored.view.summary);
             assertTrue(opened.complete());
@@ -330,116 +340,66 @@ public class InstructionRecordingTest {
     }
 
     @Test
-    public void emptyRecordingBecomesCompleteAfterReadingItsFooter() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("empty.emutrace");
-        RecordingFile.write(recording, "RAM", List.of());
+    public void emptyRecordingIsCompleteAndClosingItsWriterTwiceAddsNoSecondFooter() throws Exception {
+        Path path = file("empty.emutrace");
+        RecordingFile.Writer writer = new RecordingFile.Writer(path, "RAM");
 
-        RecordingFile opened = new RecordingFile(recording);
-        assertTrue(read(opened).isEmpty());
+        writer.close();
+        writer.close();
+        RecordingFile opened = new RecordingFile(path);
+        List<InstructionRecording.Event> events = read(opened);
+
+        assertThrows(IOException.class, () -> writer.append(instruction(1, 0x10)));
+        assertTrue(events.isEmpty());
         assertTrue(opened.complete());
         assertEquals("", opened.error());
     }
 
     @Test
-    public void missingFooterPreservesReadableInstructionsButReportsIncompleteRecording() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("missing-footer.emutrace");
-        RecordingFile.write(recording, "RAM",
-                List.of(instruction(1, 0x10), instruction(2, 0x20)));
-        try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            // Remove only the completion marker and its two long counters.
-            file.setLength(file.length() - 17);
-        }
+    public void truncatedRecordingKeepsItsCompleteInstructionsAndReportsWhereItEnds() throws Exception {
+        // Completion marker and its two long counters.
+        RecordingFile withoutFooter = new RecordingFile(twoInstructionsWithout("missing-footer.emutrace", 17));
+        // Footer and the final instruction's access-count field.
+        RecordingFile withoutLastInstruction = new RecordingFile(twoInstructionsWithout("truncated-event.emutrace", 21));
 
-        RecordingFile opened = new RecordingFile(recording);
-        assertEquals(2, read(opened).size());
-        assertFalse(opened.complete());
-        assertTrue(opened.error().contains("Incomplete recording"));
-        assertTrue(opened.error().contains("after 2 instructions"));
+        List<Long> readableWithoutFooter = sequences(read(withoutFooter));
+        List<Long> readableWithoutLastInstruction = sequences(read(withoutLastInstruction));
+
+        assertEquals(List.of(1L, 2L), readableWithoutFooter);
+        assertFalse(withoutFooter.complete());
+        assertTrue(withoutFooter.error().contains("Incomplete recording"));
+        assertTrue(withoutFooter.error().contains("after 2 instructions"));
+        assertEquals(List.of(1L), readableWithoutLastInstruction);
+        assertFalse(withoutLastInstruction.complete());
+        assertTrue(withoutLastInstruction.error().contains("after 1 instructions"));
     }
 
     @Test
-    public void truncatedLastInstructionDoesNotHideEarlierCompleteInstructions() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("truncated-event.emutrace");
-        RecordingFile.write(recording, "RAM",
-                List.of(instruction(1, 0x10), instruction(2, 0x20)));
-        try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            // Remove footer and the final instruction's access-count field.
-            file.setLength(file.length() - 21);
-        }
+    public void failedOrAbortedWriterKeepsWrittenEventsWithoutACompletionFooter() throws Exception {
+        Path duplicated = file("duplicate-sequence.emutrace");
+        Path aborted = file("aborted.emutrace");
+        IOException duplicate;
+        IOException afterFailure;
 
-        RecordingFile opened = new RecordingFile(recording);
-        List<InstructionRecording.Event> readable = read(opened);
-
-        assertEquals(1, readable.size());
-        assertEquals(1, readable.get(0).sequence);
-        assertFalse(opened.complete());
-        assertTrue(opened.error().contains("after 1 instructions"));
-    }
-
-    @Test
-    public void incorrectFooterCountersAreReportedAsInvalid() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("bad-footer.emutrace");
-        RecordingFile.write(recording, "RAM",
-                List.of(instruction(1, 0x10)));
-        try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            file.seek(file.length() - 16);
-            file.writeLong(2);
-        }
-
-        IOException failure = assertThrows(IOException.class, () -> new RecordingFile(recording));
-
-        assertTrue(failure.getMessage().contains("footer does not match"));
-    }
-
-    @Test
-    public void truncatedHeaderIsRejectedWhenOpening() throws Exception {
-        Path recording = temporary.newFile("bad-header.emutrace").toPath();
-        Files.write(recording, new byte[]{0x45, 0x4d});
-
-        IOException failure = assertThrows(IOException.class, () -> new RecordingFile(recording));
-
-        assertEquals("Invalid or incomplete recording header", failure.getMessage());
-    }
-
-    @Test
-    public void repeatedSequenceFailsWriterAndLeavesReadablePrefixIncomplete() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("duplicate-sequence.emutrace");
-        try (RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM")) {
+        try (RecordingFile.Writer writer = new RecordingFile.Writer(duplicated, "RAM")) {
             writer.append(instruction(4, 0x10));
-
-            IOException duplicate = assertThrows(IOException.class, () -> writer.append(instruction(4, 0x20)));
-            IOException failedWriter = assertThrows(IOException.class, () -> writer.append(instruction(5, 0x30)));
-
-            assertTrue(duplicate.getMessage().contains("sequence is not increasing"));
-            assertEquals("Recording is closed or failed", failedWriter.getMessage());
+            duplicate = assertThrows(IOException.class, () -> writer.append(instruction(4, 0x20)));
+            afterFailure = assertThrows(IOException.class, () -> writer.append(instruction(5, 0x30)));
         }
-        RecordingFile opened = new RecordingFile(recording);
-        assertEquals(1, read(opened).size());
-        assertFalse(opened.complete());
-    }
+        RecordingFile.Writer abortedWriter = new RecordingFile.Writer(aborted, "RAM");
+        abortedWriter.append(instruction(1, 0));
+        abortedWriter.abort();
+        abortedWriter.close();
+        RecordingFile failedFile = new RecordingFile(duplicated);
+        RecordingFile abortedFile = new RecordingFile(aborted);
 
-    @Test
-    public void closingWriterTwiceDoesNotAddAnotherFooterAndPreventsFurtherAppends() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("closed.emutrace");
-        RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM");
-        writer.close();
-
-        writer.close();
-        assertThrows(IOException.class, () -> writer.append(instruction(1, 0x10)));
-
-        RecordingFile opened = new RecordingFile(recording);
-        assertTrue(read(opened).isEmpty());
-        assertTrue(opened.complete());
-    }
-
-    @Test
-    public void writerNeverOverwritesAnExistingFile() throws Exception {
-        Path recording = temporary.newFile("existing.emutrace").toPath();
-        Files.writeString(recording, "keep this recording");
-
-        assertThrows(IOException.class, () -> new RecordingFile.Writer(recording, "RAM"));
-
-        assertEquals("keep this recording", Files.readString(recording));
+        assertEquals("Recording sequence is not increasing", duplicate.getMessage());
+        assertEquals("Recording is closed or failed", afterFailure.getMessage());
+        assertEquals(List.of(4L), sequences(read(failedFile)));
+        assertFalse(failedFile.complete());
+        assertEquals(List.of(1L), sequences(read(abortedFile)));
+        assertFalse(abortedFile.complete());
+        assertTrue(abortedFile.error().contains("Incomplete recording"));
     }
 
     @Test
@@ -456,172 +416,158 @@ public class InstructionRecordingTest {
     }
 
     @Test
-    public void abortKeepsCompleteEventsButNeverWritesACompletionFooter() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("capture-failed.emutrace");
-        RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM");
-        writer.append(instruction(1, 0));
-
-        writer.abort();
-        writer.close();
-
-        RecordingFile opened = new RecordingFile(recording);
-        assertEquals(1, read(opened).size());
-        assertFalse(opened.complete());
-        assertTrue(opened.error().contains("Incomplete recording"));
-    }
-
-    @Test
     public void missingOrOversizedProcessorIsRejectedBeforeCreatingTheFile() {
-        Path recording = temporary.getRoot().toPath().resolve("processor.emutrace");
+        Path path = file("processor.emutrace");
 
-        assertThrows(IllegalArgumentException.class, () -> RecordingFile.write(recording, " ", List.of()));
-        assertThrows(IllegalArgumentException.class,
-                () -> RecordingFile.write(recording, "a".repeat(65536 + 1), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> RecordingFile.write(path, " ", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> RecordingFile.write(path, "a".repeat(65536 + 1), List.of()));
 
-        assertFalse(Files.exists(recording));
+        assertFalse(Files.exists(path));
     }
 
     @Test
     public void interruptedOpenCanBeRetried() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("interrupted.emutrace");
-        RecordingFile.write(recording, "RAM",
-                List.of(instruction(1, 0x10)));
+        Path path = recordingOf("interrupted.emutrace", instruction(1, 0x10));
 
         Thread.currentThread().interrupt();
         try {
-            assertThrows(InterruptedIOException.class, () -> new RecordingFile(recording));
+            assertThrows(InterruptedIOException.class, () -> new RecordingFile(path));
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
             Thread.interrupted();
         }
-        RecordingFile opened = new RecordingFile(recording);
+        RecordingFile opened = new RecordingFile(path);
+
         assertEquals(1, read(opened).size());
         assertTrue(opened.complete());
     }
 
     @Test
-    public void offlineNavigationUsesTheOwningOrdinalAndOpaqueTags() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("navigation.emutrace");
-        ViewRow write = new ViewRow("Tape", "Write", "one", "two", true,
-                List.of("symbol/write/current"), List.of(new NavLink("Earlier", "symbol/write/current")));
-        RecordingFile.write(recording, "Uninstalled symbolic machine", List.of(
-                new InstructionRecording.Event(10, true, new StepView("STORE", "same", OptionalInt.empty(), List.of(write))),
-                new InstructionRecording.Event(11, true, new StepView("STORE", "same", OptionalInt.empty(), List.of(write)))));
+    public void liveCaptureBeyondEncodingLimitsHasNoRecordSize() {
+        ViewRow plain = new ViewRow("State", "Value", "a", "b", true, List.of(), List.of());
+        ViewRow tagged = new ViewRow("State", "Value", "a", "b", true, nCopies(257, "tag"), List.of());
+        ViewRow linked = new ViewRow("State", "Value", "a", "b", true, List.of(), nCopies(257, new NavLink("Earlier", "tag")));
 
-        RecordingFile opened = new RecordingFile(recording);
-        List<InstructionRecording.Event> events = read(opened);
-        NavLink secondLink = events.get(1).view.rows.get(0).links.get(0);
-        assertEquals(10, InstructionRecording.resolveEvent(events, 11, secondLink).getAsLong());
-        assertTrue(InstructionRecording.resolveEvent(events, 10, secondLink).isEmpty());
-        assertTrue(InstructionRecording.resolveEvent(events, 11, new NavLink("Missing", "other/tag")).isEmpty());
+        assertEquals(List.of(
+                "Invalid count of presentation rows",
+                "Invalid count of search tags",
+                "Invalid count of navigation links",
+                "Invalid or oversized recording text",
+                "Invalid program location"
+        ), List.of(
+                sizeFailure(view(OptionalInt.empty(), nCopies(4097, plain))),
+                sizeFailure(view(OptionalInt.empty(), List.of(tagged))),
+                sizeFailure(view(OptionalInt.empty(), List.of(linked))),
+                sizeFailure(oversizedSummary()),
+                sizeFailure(view(OptionalInt.of(-1), List.of()))));
     }
 
     @Test
     public void oversizedEventFailsBeforeWritingAnUnboundedRecord() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("oversized.emutrace");
-        ViewRow large = new ViewRow("Details", "Large value", "a".repeat(65536),
-                "b".repeat(65536), true, List.of(), List.of());
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Large", "", OptionalInt.empty(), java.util.Collections.nCopies(100, large)));
-        try (RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM")) {
-            IOException failure = assertThrows(IOException.class, () -> writer.append(event));
-            assertTrue(failure.getMessage().contains("byte limit"));
+        Path path = file("oversized.emutrace");
+        ViewRow large = new ViewRow("Details", "Large value", "a".repeat(65536), "b".repeat(65536), true, List.of(), List.of());
+        InstructionRecording.Event event = new InstructionRecording.Event(1, true, view(OptionalInt.empty(), nCopies(100, large)));
+        IOException failure;
+
+        try (RecordingFile.Writer writer = new RecordingFile.Writer(path, "RAM")) {
+            failure = assertThrows(IOException.class, () -> writer.append(event));
         }
-        assertTrue(Files.size(recording) < 1024);
-        RecordingFile opened = new RecordingFile(recording);
+        RecordingFile opened = new RecordingFile(path);
+
+        assertTrue(failure.getMessage().contains("byte limit"));
+        assertTrue(Files.size(path) < 1024);
         assertTrue(read(opened).isEmpty());
         assertFalse(opened.complete());
     }
 
     @Test
-    public void oversizedEncodedRecordIsRejectedBeforeAllocatingItsPayload() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("bad-size.emutrace");
-        RecordingFile.write(recording, "RAM", List.of(instruction(1, 0)));
-        try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            file.seek(8);
-            file.skipBytes(4 + 3); // Length-prefixed processor text.
-            file.skipBytes(1 + 8); // Event marker and sequence.
-            file.writeInt(Integer.MAX_VALUE);
-        }
-
-        IOException failure = assertThrows(IOException.class, () -> new RecordingFile(recording));
-        assertTrue(failure.getMessage().contains("event bytes"));
-    }
-
-    @Test
-    public void codecRejectsTooManyRowsOnWriteAndRead() throws Exception {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true, List.of(), List.of());
-        InstructionRecording.Event oversized = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), java.util.Collections.nCopies(4097, row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(oversized))
-                .getMessage().contains("presentation rows"));
-
-        Path recording = temporary.getRoot().toPath().resolve("bad-row-count.emutrace");
-        RecordingFile.write(recording, "RAM", List.of(instruction(1, 0)));
-        try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            file.seek(file.length() - 17 - 4);
-            file.writeInt(4097);
-        }
-        assertTrue(assertThrows(IOException.class, () -> new RecordingFile(recording))
-                .getMessage().contains("presentation rows"));
-    }
-
-    @Test
-    public void codecRejectsTooManyTags() {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true,
-                java.util.Collections.nCopies(257, "tag"), List.of());
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), List.of(row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(event))
-                .getMessage().contains("search tags"));
-    }
-
-    @Test
-    public void codecRejectsTooManyLinks() {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true, List.of(),
-                java.util.Collections.nCopies(257, new NavLink("Earlier", "tag")));
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), List.of(row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(event))
-                .getMessage().contains("navigation links"));
-    }
-
-    @Test
-    public void codecRejectsOversizedTextAndInvalidLocationsFromLiveCapture() {
-        InstructionRecording.Event text = new InstructionRecording.Event(1, true,
-                new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of()));
-        InstructionRecording.Event location = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.of(-1), List.of()));
-
-        assertThrows(IOException.class, () -> RecordingFile.sizeOf(text));
-        assertThrows(IOException.class, () -> RecordingFile.sizeOf(location));
-    }
-
-    @Test
     public void pageByteLimitAppliesEvenWhenTheRequestedCountIsLarge() throws Exception {
-        Path recording = temporary.getRoot().toPath().resolve("large-pages.emutrace");
-        ViewRow large = new ViewRow("Details", "Value", "a".repeat(65536),
-                "b".repeat(65536), true, List.of(), List.of());
-        StepView view = new StepView("Large step", "", OptionalInt.empty(), java.util.Collections.nCopies(49, large));
-        try (RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM")) {
+        Path path = file("large-pages.emutrace");
+        ViewRow large = new ViewRow("Details", "Value", "a".repeat(65536), "b".repeat(65536), true, List.of(), List.of());
+        StepView view = view(OptionalInt.empty(), nCopies(49, large));
+        try (RecordingFile.Writer writer = new RecordingFile.Writer(path, "RAM")) {
             for (int i = 1; i <= 6; i++) writer.append(new InstructionRecording.Event(i, true, view));
         }
 
-        RecordingFile opened = new RecordingFile(recording);
-        assertEquals(2, opened.page(InstructionRecording.FIRST_PAGE).events.size());
-        InstructionRecording.Page latest = opened.page(InstructionRecording.LATEST_PAGE);
+        RecordingFile opened = new RecordingFile(path);
+        InstructionRecording.Page first = opened.page(FIRST_PAGE);
+        InstructionRecording.Page latest = opened.page(LATEST_PAGE);
+
+        assertEquals("1..2", sequenceRange(first));
         assertEquals(3, latest.number);
-        assertEquals(2, latest.events.size());
-        assertEquals(6, latest.events.get(1).sequence);
+        assertEquals("5..6", sequenceRange(latest));
         assertTrue(opened.complete());
+    }
+
+    private Path file(String name) {
+        return temporary.getRoot().toPath().resolve(name);
+    }
+
+    private Path recordingOf(String name, InstructionRecording.Event event) throws IOException {
+        Path path = file(name);
+        RecordingFile.write(path, "RAM", List.of(event));
+        return path;
+    }
+
+    private Path twoInstructionsWithout(String name, long trailingBytes) throws IOException {
+        Path path = file(name);
+        RecordingFile.write(path, "RAM", List.of(instruction(1, 0x10), instruction(2, 0x20)));
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.setLength(file.length() - trailingBytes);
+        }
+        return path;
+    }
+
+    private static void overwriteInt(Path path, long offset, int value) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.seek(offset);
+            file.writeInt(value);
+        }
+    }
+
+    private static void overwriteLong(Path path, long offset, long value) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.seek(offset);
+            file.writeLong(value);
+        }
+    }
+
+    private static String openFailure(Path path) {
+        return assertThrows(IOException.class, () -> new RecordingFile(path)).getMessage();
+    }
+
+    private static String sizeFailure(StepView view) {
+        return assertThrows(IOException.class,
+                () -> RecordingFile.sizeOf(new InstructionRecording.Event(1, true, view))).getMessage();
+    }
+
+    private static InstructionRecording newRecording() {
+        return new InstructionRecording(true, () -> "RAM", () -> 256);
+    }
+
+    private static InstructionRecording.Options options(InstructionRecording.Mode mode, int limit) {
+        return new InstructionRecording.Options(mode, limit, null);
+    }
+
+    private static void capture(InstructionRecording recording, int address) {
+        recording.capture(true, Optional.of(instruction(1, address).view));
+    }
+
+    private static InstructionRecording.Event instruction(long sequence, int address) {
+        return new InstructionRecording.Event(sequence, true, view(OptionalInt.of(address), List.of()));
+    }
+
+    private static StepView view(OptionalInt location, List<ViewRow> rows) {
+        return new StepView("NOP", "00/NOP", location, rows);
+    }
+
+    private static StepView oversizedSummary() {
+        return new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of());
     }
 
     private static List<InstructionRecording.Event> read(RecordingFile file) throws IOException {
         List<InstructionRecording.Event> events = new ArrayList<>();
-        for (long page = InstructionRecording.FIRST_PAGE; page >= 0; ) {
+        for (long page = FIRST_PAGE; page >= 0; ) {
             InstructionRecording.Page next = file.page(page);
             events.addAll(next.events);
             page = next.next;
@@ -629,9 +575,25 @@ public class InstructionRecordingTest {
         return events;
     }
 
-    private static InstructionRecording.Event instruction(long sequence, int address) {
-        return new InstructionRecording.Event(sequence, true,
-                new StepView("NOP", "00/NOP", OptionalInt.of(address), List.of()));
+    private static List<Long> sequences(List<InstructionRecording.Event> events) {
+        return events.stream().map(event -> event.sequence).collect(Collectors.toList());
+    }
+
+    private static String sequenceRange(InstructionRecording.Page page) {
+        return page.events.get(0).sequence + ".." + page.events.get(page.events.size() - 1).sequence;
+    }
+
+    private static String describe(InstructionRecording.Event event) {
+        StepView view = event.view;
+        String location = view.programLocation.isPresent() ? Integer.toString(view.programLocation.getAsInt()) : "none";
+        return event.sequence + (event.completed ? " completed " : " failed ") + view.summary
+                + " [" + view.foldKey + "] at " + location;
+    }
+
+    private static String describe(ViewRow row) {
+        String links = row.links.stream().map(link -> link.label + ": " + link.tag).collect(Collectors.joining(", "));
+        return row.group + "/" + row.label + ": " + row.before + " -> " + row.after + (row.changed ? " changed" : "")
+                + ", tags " + row.tags + ", links [" + links + "]";
     }
 
     private static final class FailingOutputStream extends OutputStream {

@@ -3,15 +3,16 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.Resources;
+import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.settings.ComputerConfig;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import picocli.CommandLine;
 
-import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -21,94 +22,111 @@ public class RunnerTest {
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
+    private final CommandLine cmdline = Runner.createCommandLine(new Runner());
+    private final StringWriter output = new StringWriter();
+
     @Test
-    public void versionProviderReturnsApplicationVersion() throws Exception {
-        assertArrayEquals(new String[]{Resources.getVersion()}, new Runner.VersionProvider().getVersion());
+    public void automationDefaultsToGuiWithoutWaitingOrAProgramLocation() throws Exception {
+        AutomationCommand command = automation("automation");
+
+        assertTrue(command.opensGui());
+        assertEquals(Automation.DONT_WAIT, field(command, "waitForFinishMillis"));
+        assertEquals("-1", field(command, "programLocation"));
     }
 
     @Test
-    public void loadsConfigurationFromExplicitFileAndReturnsEmptyWithoutOptions() throws Exception {
-        File configFile = temporaryFolder.newFile("computer.toml");
-        configFile.delete();
-        try (ComputerConfig ignored = ComputerConfig.create("Test computer", configFile.toPath())) {
-            Runner runner = new Runner();
-            runner.configFile = configFile.toPath();
+    public void automationOptionsAcceptShortAndLongNamesUnderBothCommandNames() throws Exception {
+        AutomationCommand shortNames = automation("auto", "-w", "0", "--no-gui", "-p", "0x100");
+        AutomationCommand longNames = automation("automation", "--waitmax", "3000", "--gui", "--program-location", "256");
 
-            Optional<ComputerConfig> loaded = runner.loadConfiguration();
-            assertTrue(loaded.isPresent());
-            assertEquals("Test computer", loaded.orElseThrow(AssertionError::new).getName());
-            loaded.orElseThrow(AssertionError::new).close();
-        }
-
-        assertFalse(new Runner().loadConfiguration().isPresent());
+        assertFalse(shortNames.opensGui());
+        assertEquals(0, field(shortNames, "waitForFinishMillis"));
+        assertEquals("0x100", field(shortNames, "programLocation"));
+        assertTrue(longNames.opensGui());
+        assertEquals(3000, field(longNames, "waitForFinishMillis"));
+        assertEquals("256", field(longNames, "programLocation"));
     }
 
     @Test
-    public void rootAndAutomationHelpShowTheInheritedOptions() {
-        StringWriter output = new StringWriter();
-        CommandLine cmdline = Runner.createCommandLine(new Runner()).setOut(new PrintWriter(output));
-
-        assertEquals(0, cmdline.execute("--help"));
-        assertTrue(output.toString().contains("Usage: emuStudio "));
-        assertTrue(output.toString().contains("automation, auto"));
-        assertTrue(output.toString().contains("--computer-name"));
-        assertFalse(output.toString().contains("--waitmax"));
-
-        for (String command : new String[]{"automation", "auto"}) {
-            output.getBuffer().setLength(0);
-            assertEquals(0, cmdline.execute(command, "--help"));
-            assertTrue(output.toString().contains("Usage: emuStudio automation "));
-            assertTrue(output.toString().contains("--computer-name"));
-            assertTrue(output.toString().contains("--waitmax"));
-        }
+    public void removedDebuggerOptionsAreRejected() {
+        assertThrows(CommandLine.UnmatchedArgumentException.class,
+                () -> parse("auto", "--record-instructions", "run.emutrace"));
+        assertThrows(CommandLine.UnmatchedArgumentException.class,
+                () -> parse("auto", "--debug-script", "check.debug"));
     }
 
     @Test
-    public void commandLineParsesInheritedOptionsBeforeAndAfterSubcommand() {
-        CommandLine cmdline = Runner.createCommandLine(new Runner());
+    public void inheritedOptionsParseBeforeAndAfterTheSubcommand() {
+        CommandLine.ParseResult before = parse("-cn", "auto", "-i", "test.asm", "automation", "--no-gui");
+        Runner after = runner(parse(
+                "-i", "automation", "auto", "--no-gui", "-cn", "auto", "--config-dir", "/config", "--plugins-dir=/plugins"));
 
-        CommandLine.ParseResult before = cmdline.parseArgs("-cn", "auto", "automation", "--no-gui");
         assertTrue(before.hasSubcommand());
-        assertEquals("auto", ((Runner) before.commandSpec().userObject()).configName);
-
-        CommandLine.ParseResult after = cmdline.parseArgs(
-                "-i", "automation", "auto", "--no-gui", "-cn", "auto", "--config-dir", "/config", "--plugins-dir=/plugins");
-        assertTrue(after.hasSubcommand());
-        Runner runner = (Runner) after.commandSpec().userObject();
-        assertEquals(Path.of("automation"), runner.inputFile);
-        assertEquals("auto", runner.configName);
-        assertEquals(Path.of("/config"), runner.configDirectory);
-        assertEquals(Path.of("/plugins"), runner.pluginsDirectory);
+        assertEquals("auto", runner(before).configName);
+        assertEquals(Path.of("test.asm"), runner(before).inputFile);
+        assertEquals(Path.of("automation"), after.inputFile);
+        assertEquals("auto", after.configName);
+        assertEquals(Path.of("/config"), after.configDirectory);
+        assertEquals(Path.of("/plugins"), after.pluginsDirectory);
     }
 
     @Test
     public void commandNamesCanBeOptionValuesWithoutSelectingASubcommand() {
-        Runner runner = new Runner();
-        CommandLine.ParseResult result = Runner.createCommandLine(runner).parseArgs(
+        CommandLine.ParseResult result = parse(
                 "--computer-name", "auto", "--computers-list", "--input-file", "automation");
 
         assertFalse(result.hasSubcommand());
         assertTrue(result.hasMatchedOption("--computers-list"));
-        assertEquals("auto", runner.configName);
-        assertEquals(Path.of("automation"), runner.inputFile);
+        assertEquals("auto", runner(result).configName);
+        assertEquals(Path.of("automation"), runner(result).inputFile);
     }
 
     @Test
-    public void rejectsConflictingComputerSelectorsAcrossCommands() {
-        StringWriter errors = new StringWriter();
-        CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
+    public void helpAndVersionDescribeTheRootAndAutomationCommands() {
+        cmdline.setOut(new PrintWriter(output));
 
-        assertEquals(2, cmdline.execute("-cn", "BrainDuck", "automation", "-ci", "1", "--no-gui"));
-        assertTrue(errors.toString().contains("Specify only one of --computer-name, --computer-file, or --computer-index"));
+        String version = execute(0, "--version");
+        String rootHelp = execute(0, "--help");
+        String automationHelp = execute(0, "automation", "--help");
+        String aliasHelp = execute(0, "auto", "--help");
+
+        assertTrue(version.contains(Resources.getVersion()));
+        assertTrue(rootHelp.contains("Usage: emuStudio "));
+        assertTrue(rootHelp.contains("automation, auto"));
+        assertTrue(rootHelp.contains("--computer-name"));
+        assertFalse(rootHelp.contains("--waitmax"));
+        for (String help : new String[]{automationHelp, aliasHelp}) {
+            assertTrue(help.contains("Usage: emuStudio automation "));
+            assertTrue(help.contains("--computer-name"));
+            assertTrue(help.contains("--waitmax"));
+        }
     }
 
     @Test
-    public void rejectsRepeatedInheritedOptionsAcrossCommands() {
-        StringWriter errors = new StringWriter();
-        CommandLine cmdline = Runner.createCommandLine(new Runner()).setErr(new PrintWriter(errors));
+    public void conflictingOrRepeatedComputerSelectorsAcrossCommandsAreUsageErrors() {
+        cmdline.setErr(new PrintWriter(output));
 
-        assertEquals(2, cmdline.execute("-cn", "BrainDuck", "auto", "--computer-name", "auto", "--no-gui"));
-        assertTrue(errors.toString().contains("Option '--computer-name' should be specified only once"));
+        String conflicting = execute(2, "-cn", "BrainDuck", "automation", "-ci", "1", "--no-gui");
+        String repeated = execute(2, "-cn", "BrainDuck", "auto", "--computer-name", "auto", "--no-gui");
+
+        assertTrue(conflicting.contains("Specify only one of --computer-name, --computer-file, or --computer-index"));
+        assertTrue(repeated.contains("Option '--computer-name' should be specified only once"));
+    }
+
+    @Test
+    public void explicitComputerFileIsLoadedAndNoSelectionLoadsNothing() throws Exception {
+        Path configFile = temporaryFolder.getRoot().toPath().resolve("computer.toml");
+        ComputerConfig.create("Test computer", configFile).close();
+        Runner runner = new Runner();
+        runner.configFile = configFile;
+
+        Optional<ComputerConfig> loaded = runner.loadConfiguration();
+        Optional<ComputerConfig> nothing = new Runner().loadConfiguration();
+
+        try (ComputerConfig config = loaded.orElseThrow()) {
+            assertEquals("Test computer", config.getName());
+        }
+        assertTrue(nothing.isEmpty());
     }
 
     @Test
@@ -116,5 +134,29 @@ public class RunnerTest {
         assertEquals(Path.of("cli"), Runner.resolveDirectory(Path.of("cli"), "environment"));
         assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment"));
         assertEquals(Path.of(System.getProperty("user.dir")), Runner.resolveDirectory(null, ""));
+    }
+
+    private static CommandLine.ParseResult parse(String... args) {
+        return Runner.createCommandLine(new Runner()).parseArgs(args);
+    }
+
+    private static AutomationCommand automation(String... args) {
+        return (AutomationCommand) parse(args).subcommand().commandSpec().userObject();
+    }
+
+    private static Runner runner(CommandLine.ParseResult result) {
+        return (Runner) result.commandSpec().userObject();
+    }
+
+    private String execute(int expectedExitCode, String... args) {
+        output.getBuffer().setLength(0);
+        assertEquals(expectedExitCode, cmdline.execute(args));
+        return output.toString();
+    }
+
+    private static Object field(AutomationCommand command, String name) throws ReflectiveOperationException {
+        Field field = AutomationCommand.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(command);
     }
 }

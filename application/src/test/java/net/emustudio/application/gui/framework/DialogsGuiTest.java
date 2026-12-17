@@ -3,8 +3,8 @@
 package net.emustudio.application.gui.framework;
 
 import net.emustudio.application.gui.AbstractSwingTest;
-import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.FileType;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -16,130 +16,79 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.emulib.application.ui.Dialogs.Answer.*;
+import static org.junit.Assert.*;
 
 public class DialogsGuiTest extends AbstractSwingTest {
     @Rule
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
+    private final DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+
     @Test
-    public void messageAndConfirmationDialogsReturnExpectedAnswers() throws Exception {
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
+    public void messagesReturnOnceClosedAndQuestionsReturnTheClickedAnswer() throws Exception {
         dialogs.setParent(showFrame(onEdt(() -> new JFrame("parent"))));
 
-        FutureTask<Void> errorTask = startDialogCall(() -> {
-            dialogs.showError("Broken", "Error");
-            return null;
-        });
-        closeDialog(waitForWindow(JDialog.class, dialog -> "Error".equals(dialog.getTitle())));
-        errorTask.get(5, TimeUnit.SECONDS);
+        closeMessage("Error", () -> dialogs.showError("Broken", "Error"));
+        closeMessage("Information", () -> dialogs.showInfo("FYI", "Information"));
+        Dialogs.Answer yes = answer("Yes?", "Yes");
+        Dialogs.Answer no = answer("No?", "No");
+        Dialogs.Answer cancel = answer("Cancel?", "Cancel");
 
-        FutureTask<Void> infoTask = startDialogCall(() -> {
-            dialogs.showInfo("FYI", "Information");
-            return null;
-        });
-        closeDialog(waitForWindow(JDialog.class, dialog -> "Information".equals(dialog.getTitle())));
-        infoTask.get(5, TimeUnit.SECONDS);
-
-        FutureTask<Dialogs.Answer> yesTask = startDialogCall(() -> dialogs.ask("Proceed?", "Confirm"));
-        triggerButton(findButton(waitForWindow(JDialog.class, dialog -> "Confirm".equals(dialog.getTitle())), "Yes"));
-        assertEquals(Dialogs.Answer.YES, yesTask.get(5, TimeUnit.SECONDS));
-
-        FutureTask<Dialogs.Answer> noTask = startDialogCall(() -> dialogs.ask("Proceed?", "Confirmation"));
-        JDialog question = waitForWindow(JDialog.class, dialog -> "Confirmation".equals(dialog.getTitle()));
-        triggerButton(findButton(question, "No"));
-        assertEquals(Dialogs.Answer.NO, noTask.get(5, TimeUnit.SECONDS));
-
-        FutureTask<Dialogs.Answer> cancelTask = startDialogCall(() -> dialogs.ask("Proceed?", "Cancel"));
-        triggerButton(findButton(waitForWindow(JDialog.class, dialog -> "Cancel".equals(dialog.getTitle())), "Cancel"));
-        assertEquals(Dialogs.Answer.CANCEL, cancelTask.get(5, TimeUnit.SECONDS));
+        assertEquals(List.of(YES, NO, CANCEL), List.of(yes, no, cancel));
     }
 
     @Test
-    public void questionUsesOnlyTheRequestedButtonsInOrder() throws Exception {
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
-        FutureTask<Dialogs.Answer> answer = startDialogCall(() -> dialogs.ask("Proceed?", "Custom buttons",
-                Dialogs.Answer.NO, Dialogs.Answer.YES));
-        JDialog dialog = waitForWindow(JDialog.class, window -> "Custom buttons".equals(window.getTitle()));
+    public void questionShowsOnlyTheRequestedButtonsInOrder() throws Exception {
+        FutureTask<Dialogs.Answer> answer = startDialogCall(() -> dialogs.ask("Proceed?", "Custom buttons", NO, YES));
+        JDialog dialog = dialogTitled("Custom buttons");
         JOptionPane options = findComponent(dialog, JOptionPane.class, pane -> true);
 
         String[] labels = onEdt(() -> Arrays.stream(options.getOptions()).map(Object::toString).toArray(String[]::new));
-        assertArrayEquals(new String[]{"No", "Yes"}, labels);
         triggerButton(findButton(dialog, "Yes"));
-        assertEquals(Dialogs.Answer.YES, answer.get(5, TimeUnit.SECONDS));
+
+        assertArrayEquals(new String[]{"No", "Yes"}, labels);
+        assertEquals(YES, answer.get(5, TimeUnit.SECONDS));
     }
 
     @Test
-    public void inputAndChooserDialogsReturnParsedValuesAndSelections() throws Exception {
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
-        Path baseDirectory = temporaryFolder.newFolder("chooser").toPath();
-        FileType filter = new FileType("Text", "txt");
+    public void inputDialogsParseTheTypedValue() throws Exception {
+        Optional<String> name = type("Name", "emu", () -> dialogs.readString("Name?", "Name", null));
+        Optional<Integer> value = type("Value", "0x10", () -> dialogs.readInteger("Value?", "Value", null));
+        Optional<Double> rate = type("Rate", "12.5", () -> dialogs.readDouble("Rate?", "Rate", null));
 
-        FutureTask<Optional<String>> stringTask = startDialogCall(() -> dialogs.readString("Name?", "Name", null));
-        JDialog stringDialog = waitForWindow(JDialog.class, dialog -> "Name".equals(dialog.getTitle()));
-        setText(findComponent(stringDialog, JTextField.class, field -> true), "emu");
-        triggerButton(findButton(stringDialog, "OK"));
-        assertEquals(Optional.of("emu"), stringTask.get(5, TimeUnit.SECONDS));
+        assertEquals(Optional.of("emu"), name);
+        assertEquals(Optional.of(16), value);
+        assertEquals(Optional.of(12.5), rate);
+    }
 
-        FutureTask<Optional<Integer>> integerTask = startDialogCall(() -> dialogs.readInteger("Value?", "Value", null));
-        JDialog integerDialog = waitForWindow(JDialog.class, dialog -> "Value".equals(dialog.getTitle()));
-        setText(findComponent(integerDialog, JTextField.class, field -> true), "0x10");
-        triggerButton(findButton(integerDialog, "OK"));
-        assertEquals(Optional.of(16), integerTask.get(5, TimeUnit.SECONDS));
+    @Test
+    public void saveChooserAppendsMissingExtensionAndCancelledChoosersReturnNothing() throws Exception {
+        Path directory = temporaryFolder.newFolder("chooser").toPath();
+        List<FileType> text = List.of(new FileType("Text", "txt"));
 
-        FutureTask<Optional<Double>> doubleTask = startDialogCall(() -> dialogs.readDouble("Rate?", "Rate", null));
-        JDialog doubleDialog = waitForWindow(JDialog.class, dialog -> "Rate".equals(dialog.getTitle()));
-        setText(findComponent(doubleDialog, JTextField.class, field -> true), "12.5");
-        triggerButton(findButton(doubleDialog, "OK"));
-        assertEquals(12.5, doubleTask.get(5, TimeUnit.SECONDS).orElseThrow(AssertionError::new), 0.0);
+        Optional<Path> appended = choose("Save", directory.resolve("program"),
+                () -> dialogs.chooseFile("Save", "Save", directory, true, text));
+        Optional<Path> kept = choose("Save as", directory.resolve("already.txt"),
+                () -> dialogs.chooseFile("Save as", "Save", directory, true, text));
+        Optional<Path> chosenDirectory = choose("Directory", directory,
+                () -> dialogs.chooseDirectory("Directory", "Choose", directory));
+        Optional<Path> cancelledFile = choose("Open", null,
+                () -> dialogs.chooseFile("Open", "Open", null, false, text));
+        Optional<Path> cancelledDirectory = choose("Default directory", null,
+                () -> dialogs.chooseDirectory("Default directory", "Choose", null));
 
-        FutureTask<Optional<Path>> saveTask = startDialogCall(() ->
-                dialogs.chooseFile("Save file", "Save", baseDirectory, true, Collections.singletonList(filter))
-        );
-        approveFileChooser(
-                waitForWindow(JDialog.class, dialog -> "Save file".equals(dialog.getTitle())),
-                baseDirectory.resolve("program")
-        );
-        assertEquals(Optional.of(baseDirectory.resolve("program.txt")), saveTask.get(5, TimeUnit.SECONDS));
-
-        FutureTask<Optional<Path>> listTask = startDialogCall(() ->
-                dialogs.chooseFile("Save with list", "Save", baseDirectory, true, Collections.singletonList(filter))
-        );
-        approveFileChooser(
-                waitForWindow(JDialog.class, dialog -> "Save with list".equals(dialog.getTitle())),
-                baseDirectory.resolve("already.txt")
-        );
-        assertEquals(Optional.of(baseDirectory.resolve("already.txt")), listTask.get(5, TimeUnit.SECONDS));
-
-        FutureTask<Optional<Path>> cancelTask = startDialogCall(() ->
-                dialogs.chooseFile("Open file", "Open", null, false, Collections.singletonList(filter))
-        );
-        cancelFileChooser(waitForWindow(JDialog.class, dialog -> "Open file".equals(dialog.getTitle())));
-        assertFalse(cancelTask.get(5, TimeUnit.SECONDS).isPresent());
-
-        FutureTask<Optional<Path>> directoryTask = startDialogCall(() ->
-                dialogs.chooseDirectory("Choose directory", "Choose", baseDirectory)
-        );
-        approveDirectoryChooser(
-                waitForWindow(JDialog.class, dialog -> "Choose directory".equals(dialog.getTitle())),
-                baseDirectory
-        );
-        assertEquals(Optional.of(baseDirectory), directoryTask.get(5, TimeUnit.SECONDS));
-
-        FutureTask<Optional<Path>> defaultDirectoryTask = startDialogCall(() ->
-                dialogs.chooseDirectory("Default directory", "Choose", null)
-        );
-        cancelFileChooser(waitForWindow(JDialog.class, dialog -> "Default directory".equals(dialog.getTitle())));
-        assertFalse(defaultDirectoryTask.get(5, TimeUnit.SECONDS).isPresent());
+        assertEquals(Optional.of(directory.resolve("program.txt")), appended);
+        assertEquals(Optional.of(directory.resolve("already.txt")), kept);
+        assertEquals(Optional.of(directory), chosenDirectory);
+        assertEquals(Optional.empty(), cancelledFile);
+        assertEquals(Optional.empty(), cancelledDirectory);
     }
 
     @Test
@@ -147,7 +96,6 @@ public class DialogsGuiTest extends AbstractSwingTest {
         JFrame frame = showFrame(onEdt(() -> new JFrame("parent")));
         JDialog memory = showDialog(onEdt(() -> new JDialog(frame, "Byte Operating Memory", false)));
         JDialog settings = onEdt(() -> new JDialog(memory, "Memory Settings", true));
-        DialogsGui dialogs = new DialogsGui(new EmuStudioGui());
         dialogs.setParent(frame);
         runOnEdt(() -> {
             settings.add(new JButton("Add ROM range"));
@@ -160,30 +108,78 @@ public class DialogsGuiTest extends AbstractSwingTest {
         });
         waitForWindow(JDialog.class, dialog -> dialog == settings);
 
+        Robot robot = new Robot();
+
         FutureTask<Optional<Integer>> inputTask = startDialogCall(() ->
                 dialogs.readInteger("Enter FROM address:", "Add ROM range", 0).flatMap(from ->
                         dialogs.readInteger("Enter TO address:", "Add ROM range", 0)));
-        JDialog from = waitForWindow(JDialog.class, dialog -> "Add ROM range".equals(dialog.getTitle()));
-        assertSame(settings, onEdt(from::getOwner));
-        Robot robot = new Robot();
-        click(robot, findButton(from, "OK"));
+        JDialog from = dialogTitled("Add ROM range");
 
+        assertSame(settings, onEdt(from::getOwner));
+
+        click(robot, findButton(from, "OK"));
         JDialog to = waitForWindow(JDialog.class, dialog -> dialog != from && "Add ROM range".equals(dialog.getTitle()));
-        assertSame(settings, onEdt(to::getOwner));
         JTextField toField = findComponent(to, JTextField.class, field -> true);
         click(robot, toField);
+
+        assertSame(settings, onEdt(to::getOwner));
         assertTrue(onEdt(toField::isFocusOwner));
-        robot.keyPress(KeyEvent.VK_END);
-        robot.keyRelease(KeyEvent.VK_END);
-        robot.keyPress(KeyEvent.VK_7);
-        robot.keyRelease(KeyEvent.VK_7);
-        robot.waitForIdle();
+
+        press(robot, KeyEvent.VK_END, KeyEvent.VK_7);
+
         assertEquals("07", onEdt(toField::getText));
 
-        robot.keyPress(KeyEvent.VK_ESCAPE);
-        robot.keyRelease(KeyEvent.VK_ESCAPE);
+        press(robot, KeyEvent.VK_ESCAPE);
+
         assertEquals(Optional.empty(), inputTask.get(5, TimeUnit.SECONDS));
         assertTrue(onEdt(settings::isShowing));
+    }
+
+    private void closeMessage(String title, Runnable show) throws Exception {
+        FutureTask<Void> shown = startDialogCall(() -> {
+            show.run();
+            return null;
+        });
+        runOnEdt(dialogTitled(title)::dispose);
+        shown.get(5, TimeUnit.SECONDS);
+    }
+
+    private Dialogs.Answer answer(String title, String button) throws Exception {
+        FutureTask<Dialogs.Answer> answer = startDialogCall(() -> dialogs.ask("Proceed?", title));
+        triggerButton(findButton(dialogTitled(title), button));
+        return answer.get(5, TimeUnit.SECONDS);
+    }
+
+    private <T> Optional<T> type(String title, String text, Callable<Optional<T>> read) throws Exception {
+        FutureTask<Optional<T>> value = startDialogCall(read);
+        JDialog dialog = dialogTitled(title);
+        setText(findComponent(dialog, JTextField.class, field -> true), text);
+        triggerButton(findButton(dialog, "OK"));
+        return value.get(5, TimeUnit.SECONDS);
+    }
+
+    private Optional<Path> choose(String title, Path selection, Callable<Optional<Path>> choose) throws Exception {
+        FutureTask<Optional<Path>> chosen = startDialogCall(choose);
+        JFileChooser chooser = findComponent(dialogTitled(title), JFileChooser.class, component -> true);
+        runOnEdt(() -> {
+            if (selection == null) {
+                chooser.cancelSelection();
+            } else {
+                chooser.setSelectedFile(selection.toFile());
+                chooser.approveSelection();
+            }
+        });
+        return chosen.get(5, TimeUnit.SECONDS);
+    }
+
+    private JDialog dialogTitled(String title) {
+        return waitForWindow(JDialog.class, dialog -> title.equals(dialog.getTitle()));
+    }
+
+    private <T> FutureTask<T> startDialogCall(Callable<T> callable) {
+        FutureTask<T> task = new FutureTask<>(callable);
+        SwingUtilities.invokeLater(task);
+        return task;
     }
 
     private void click(Robot robot, JComponent component) {
@@ -198,35 +194,11 @@ public class DialogsGuiTest extends AbstractSwingTest {
         robot.waitForIdle();
     }
 
-    private <T> FutureTask<T> startDialogCall(java.util.concurrent.Callable<T> callable) {
-        FutureTask<T> task = new FutureTask<>(callable);
-        SwingUtilities.invokeLater(task);
-        return task;
-    }
-
-    private void closeDialog(JDialog dialog) {
-        runOnEdt(dialog::dispose);
-    }
-
-
-    private void approveFileChooser(JDialog dialog, Path file) {
-        JFileChooser chooser = findComponent(dialog, JFileChooser.class, component -> true);
-        runOnEdt(() -> {
-            chooser.setSelectedFile(file.toFile());
-            chooser.approveSelection();
-        });
-    }
-
-    private void approveDirectoryChooser(JDialog dialog, Path directory) {
-        JFileChooser chooser = findComponent(dialog, JFileChooser.class, component -> true);
-        runOnEdt(() -> {
-            chooser.setSelectedFile(directory.toFile());
-            chooser.approveSelection();
-        });
-    }
-
-    private void cancelFileChooser(JDialog dialog) {
-        JFileChooser chooser = findComponent(dialog, JFileChooser.class, component -> true);
-        runOnEdt(chooser::cancelSelection);
+    private void press(Robot robot, int... keys) {
+        for (int key : keys) {
+            robot.keyPress(key);
+            robot.keyRelease(key);
+        }
+        robot.waitForIdle();
     }
 }

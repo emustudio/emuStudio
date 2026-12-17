@@ -4,6 +4,7 @@ package net.emustudio.application.gui.editor;
 
 import com.formdev.flatlaf.FlatLaf;
 import net.emustudio.application.Constants;
+import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.io.FileType;
@@ -19,7 +20,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import java.awt.*;
-import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextAttribute;
@@ -80,7 +80,6 @@ public class REditor implements Editor {
         this(dialogs, null);
     }
 
-    @SuppressWarnings("unused")
     public REditor(Dialogs dialogs, Compiler compiler) {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.compiler = compiler;
@@ -127,10 +126,6 @@ public class REditor implements Editor {
 
     TextEditorPane textPane() {
         return textPane;
-    }
-
-    Compiler compiler() {
-        return compiler;
     }
 
     REditor sourceEditor() {
@@ -184,14 +179,8 @@ public class REditor implements Editor {
     }
 
     private void bindFontZoom(String name, int step, KeyStroke... keys) {
-        textPane.getActionMap().put(name, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                setFontSize(getFontSize() + step);
-            }
-        });
         for (KeyStroke key : keys) {
-            textPane.getInputMap().put(key, name);
+            EmuStudioGui.bindKey(textPane, key, name, () -> setFontSize(getFontSize() + step));
         }
     }
 

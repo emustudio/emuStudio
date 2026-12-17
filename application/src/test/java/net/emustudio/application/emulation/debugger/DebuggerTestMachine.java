@@ -3,6 +3,7 @@
 package net.emustudio.application.emulation.debugger;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -29,7 +30,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static net.emustudio.application.TestCpu.context;
 import static net.emustudio.application.TestCpu.mockCpu;
+import static net.emustudio.application.TestCpu.publish;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -44,7 +47,7 @@ public final class DebuggerTestMachine {
     final AtomicReference<Debugging.Capture> captureMode = new AtomicReference<>();
     private final AtomicReference<Debugging.Observer> observer = new AtomicReference<>();
     private DebuggerSession session;
-    public net.emustudio.application.emulation.EmulationController execution;
+    public EmulationController execution;
     private final AtomicReference<CPU.RunState> result = new AtomicReference<>(CPU.RunState.STATE_RUNNING);
     private CountDownLatch entered;
 
@@ -54,7 +57,7 @@ public final class DebuggerTestMachine {
 
     @SuppressWarnings("unchecked")
     public DebuggerTestMachine(byte[][] banks, int commonBoundary, boolean debugging) throws Exception {
-        cpu = debugging ? mockCpu( withSettings().extraInterfaces(Debugging.class)) : mockCpu();
+        cpu = debugging ? mockCpu(withSettings().extraInterfaces(Debugging.class)) : mockCpu();
         debug = debugging ? (Debugging) cpu : null;
         memory = mock(MemoryContext.class);
         when(cpu.getAddressSpaceSize()).thenReturn(banks[0].length);
@@ -93,42 +96,29 @@ public final class DebuggerTestMachine {
 
     private Supplier<Object> variable(String name) {
         String key = name.toUpperCase(Locale.ROOT);
-        if (key.equals("PC") || key.equals("IP")) return () -> (long) net.emustudio.application.TestCpu.context(cpu).getInstructionLocation();
         if (!values.containsKey(key)) throw new IllegalArgumentException("Unknown name: " + name);
         return () -> values.get(key);
     }
 
     private Function<List<Object>, Object> function(String name) {
-        switch (name.toLowerCase(Locale.ROOT)) {
-            case "reg": return args -> args.get(0) instanceof String
-                    ? variable((String) args.get(0)).get() : args.get(0);
-            case "mem": return args -> bytes(args, 1, false);
-            case "mem16": return args -> bytes(args, 2, false);
-            case "mem16be": return args -> bytes(args, 2, true);
-            case "mem32": return args -> bytes(args, 4, false);
-            case "mem32be": return args -> bytes(args, 4, true);
-            default: throw new IllegalArgumentException("Unknown function: " + name);
-        }
-    }
-
-    private long bytes(List<Object> arguments, int width, boolean bigEndian) {
-        int at = Math.toIntExact(((Number) arguments.get(0)).longValue());
-        if (at < 0 || at > memory.getSize() - width) throw new IllegalArgumentException("Outside byte memory");
-        long value = 0;
-        for (int i = 0; i < width; i++) value |= (memory.peek(at + i) & 255L) << (8 * (bigEndian ? width - i - 1 : i));
-        return value;
+        if (!name.equalsIgnoreCase("mem")) throw new IllegalArgumentException("Unknown function: " + name);
+        return arguments -> {
+            int at = Math.toIntExact(((Number) arguments.get(0)).longValue());
+            if (at < 0 || at >= memory.getSize()) throw new IllegalArgumentException("Outside byte memory");
+            return memory.peek(at) & 255L;
+        };
     }
 
     void observedStep(DecodedInstruction instruction, OptionalInt nextAddress, boolean completed) {
         Debugging.Observer installed = observer.get();
         if (installed == null) throw new AssertionError("No runtime observer installed");
-        if (instruction != null) when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(instruction.address());
+        if (instruction != null) when(context(cpu).getInstructionLocation()).thenReturn(instruction.address());
         if (installed.beforeStep()) throw new AssertionError("Unexpected pre-execution stop");
         installed.afterStep(completed, Optional.ofNullable(instruction), nextAddress, Optional.empty());
     }
 
     boolean beforeStep(int address) {
-        when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(address);
+        when(context(cpu).getInstructionLocation()).thenReturn(address);
         return session.beforeStep();
     }
 
@@ -145,7 +135,7 @@ public final class DebuggerTestMachine {
         } else if (state == CPU.RunState.STATE_STOPPED_BREAK) {
             execution.step().join();
         }
-        net.emustudio.application.TestCpu.publish(cpu, state);
+        publish(cpu, state);
     }
 
     public DebuggerSession session(Config settings) { return session(settings, true); }
@@ -155,9 +145,9 @@ public final class DebuggerTestMachine {
     }
 
     DebuggerSession session(Config settings, boolean withMemory, Compiler compiler) {
-        session = new DebuggerSession(cpu, "Test CPU", net.emustudio.application.TestCpu.context(cpu), withMemory ? memory : null, settings, new MemoryAnnotations());
-        execution = new net.emustudio.application.emulation.EmulationController(
-                cpu, net.emustudio.application.TestCpu.context(cpu), null, List.of(), compiler);
+        session = new DebuggerSession(cpu, "Test CPU", context(cpu), withMemory ? memory : null, settings, new MemoryAnnotations());
+        execution = new EmulationController(
+                cpu, context(cpu), null, List.of(), compiler);
         execution.attachDebugger(session);
         return session;
     }

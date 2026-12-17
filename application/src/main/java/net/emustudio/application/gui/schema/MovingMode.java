@@ -1,0 +1,182 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+package net.emustudio.application.gui.schema;
+
+
+import java.awt.*;
+import java.awt.event.MouseEvent;
+
+/**
+ * Moving drawing mode, initial.
+ * <p>
+ * If no objects are selected, mouse is just moving - if the mouse hovers over components or line points, they are
+ * highlighted.
+ * <p>
+ * If a user presses left mouse button over existing selection, selected components are going to be moved by following
+ * mouse moves. The mouse release finishes the movement.
+ * <p>
+ * If a user presses left mouse button over a line point, it is going to be moved by following mouse moves. The mouse
+ * release finishes the movement.
+ * <p>
+ * If a user presses left mouse button over a line (not on a line point), new line point is created on this location and
+ * it is immediately selected for movement.
+ * <p>
+ * If a user presses left mouse button over empty area, the mode is switched to "selection" mode.
+ */
+class MovingMode extends Mode {
+    private int insertionIndex;
+
+    MovingMode(DrawingPanel panel, DrawingModel drawingModel) {
+        super(panel, drawingModel);
+    }
+
+    @Override
+    public void drawTemporaryGraphics(Graphics2D graphics) {
+        // modelling a small red circle around selected connection line point
+        if (drawingModel.selectedPoint != null) {
+            ConnectionLine.highlightPoint(drawingModel.selectedPoint, graphics);
+        }
+    }
+
+    @Override
+    public SelectMode mouseClicked(MouseEvent e) {
+        return SelectMode.MOVING;
+    }
+
+    @Override
+    public SelectMode mousePressed(MouseEvent e) {
+        Point clickPoint = e.getPoint();
+        if (e.getButton() == MouseEvent.BUTTON1) {
+            // detect if user wants to resize an element
+            drawingModel.tmpElem1 = schema.getElementByBorderPoint(clickPoint);
+            if (drawingModel.tmpElem1 != null) {
+                return SelectMode.RESIZING;
+            }
+            drawingModel.tmpElem1 = schema.getCrossingElement(clickPoint);
+            if (drawingModel.tmpElem1 != null) {
+                drawingModel.selectedLine = null;
+                drawingModel.elementDragged = false;
+                return SelectMode.MOVING;
+            }
+        }
+
+        // add/remove a point to/from line, or start point drag-n-drop
+        // if the user is near a connection line
+        drawingModel.selectedPoint = null;
+        drawingModel.selectedLine = null;
+        drawingModel.selectedLine = schema.findCrossingLine(clickPoint);
+
+        if (drawingModel.selectedLine != null) {
+            drawingModel.selectedPoint = drawingModel.selectedLine.findPoint(clickPoint);
+            insertionIndex = drawingModel.selectedLine.findCrossingPoint(clickPoint);
+        }
+        panel.repaint(); // because of drawing selected point
+
+        // if user press a mouse button on empty area, activate "selection" mode
+        if (drawingModel.selectedLine == null) {
+            drawingModel.selectionStart = e.getPoint(); // point without grid correction
+            return SelectMode.SELECTING;
+        }
+        return SelectMode.MOVING;
+    }
+
+    @Override
+    public SelectMode mouseReleased(MouseEvent e) {
+        Point clickPoint = e.getPoint();
+        // if an element was clicked, selecting it, if user holds CTRL or SHIFT
+        if (e.getButton() == MouseEvent.BUTTON1) {
+            int ctrl_shift = e.getModifiersEx() & (MouseEvent.SHIFT_DOWN_MASK | MouseEvent.CTRL_DOWN_MASK);
+            if ((!drawingModel.elementDragged) && (ctrl_shift == 0)) {
+                schema.select(-1, -1, 0, 0);
+            }
+            Element elem = schema.getCrossingElement(clickPoint);
+            if ((drawingModel.tmpElem1 == elem) && (elem != null) && (!drawingModel.elementDragged)) {
+                elem.setSelected(true);
+                panel.repaint();
+                return SelectMode.MOVING;
+            }
+            if ((drawingModel.selectedLine == null) || (drawingModel.selectedLine != schema.findCrossingLine(clickPoint))) {
+                return SelectMode.MOVING;
+            }
+            drawingModel.selectedLine.setSelected(true);
+        }
+
+        // if a point is selected, remove it if user pressed, right mouse button
+        if (drawingModel.selectedLine != null && drawingModel.selectedPoint != null) {
+            if (e.getButton() != MouseEvent.BUTTON3) {
+                return SelectMode.MOVING;
+            }
+            P linePoint = drawingModel.selectedLine.findPoint(clickPoint);
+            if ((drawingModel.selectedLine != schema.findCrossingLine(clickPoint))
+                    || (drawingModel.selectedPoint != linePoint)) {
+                drawingModel.selectedLine = null;
+                drawingModel.selectedPoint = null;
+                return SelectMode.MOVING;
+            }
+            drawingModel.selectedLine.removePoint(drawingModel.selectedPoint);
+            drawingModel.selectedPoint = null;
+            drawingModel.selectedLine = null;
+        }
+        return SelectMode.MOVING;
+    }
+
+    @Override
+    public SelectMode mouseDragged(MouseEvent e) {
+        Point clickPoint = e.getPoint();
+        if (drawingModel.selectedLine != null) {
+            if (clickPoint.getX() < 0 || clickPoint.getY() < 0) {
+                return SelectMode.MOVING;
+            }
+
+            if (drawingModel.selectedPoint == null && insertionIndex >= 0) {
+                drawingModel.selectedPoint = schema.addLinePoint(drawingModel.selectedLine, insertionIndex, clickPoint);
+            } else if (drawingModel.selectedPoint != null) {
+                schema.moveLinePoint(drawingModel.selectedLine, drawingModel.selectedPoint, clickPoint);
+            }
+        } else if (drawingModel.tmpElem1 != null) {
+            drawingModel.elementDragged = true;
+            // if the element is part of a selection, we must move the selection as well.
+            if (drawingModel.tmpElem1.isSelected()) {
+                int diffX, diffY;
+                diffX = clickPoint.x - drawingModel.tmpElem1.getX();
+                diffY = clickPoint.y - drawingModel.tmpElem1.getY();
+                schema.moveSelection(diffX, diffY);
+            } else {
+                schema.moveElement(drawingModel.tmpElem1, clickPoint);
+            }
+        }
+        return SelectMode.MOVING;
+    }
+
+    @Override
+    public SelectMode mouseMoved(MouseEvent e) {
+        Point mousePoint = e.getPoint();
+        drawingModel.selectedPoint = null;
+        if (drawingModel.selectedLine != null) {
+            panel.repaint();
+        }
+        drawingModel.selectedLine = null;
+
+        // resize mouse pointers
+        if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_NOTHING) {
+            drawingModel.tmpElem1 = schema.getElementByBorderPoint(mousePoint);
+            Element.Border border = drawingModel.tmpElem1 == null ? null : drawingModel.tmpElem1.borderAt(mousePoint);
+            panel.setCursor(border == null ? Cursor.getDefaultCursor() : border.resizeCursor());
+        }
+
+        // highlight line points
+        outerloop:
+        for (ConnectionLine line : schema.getConnectionLines()) {
+            for (P point : line.getPoints()) {
+                if (line.findPoint(mousePoint) == point) {
+                    drawingModel.selectedLine = line;
+                    drawingModel.selectedPoint = point;
+                    panel.repaint();
+                    break outerloop;
+                }
+            }
+        }
+
+        return SelectMode.MOVING;
+    }
+}

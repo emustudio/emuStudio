@@ -8,7 +8,7 @@ import net.emustudio.application.compilation.CompilerSession;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.framework.EmuStudioGui;
 import net.emustudio.application.gui.framework.DialogsGui;
-import net.emustudio.application.gui.dialogs.LoadingDialog;
+import net.emustudio.application.gui.dialogs.ProgressDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
@@ -170,7 +170,7 @@ public class Runner implements Callable<Integer> {
 
             ComputerConfig computerConfig = computerConfigOpt.get();
 
-            LoadingDialog splash = showSplashScreen(gui);
+            ProgressDialog splash = showSplashScreen(gui);
             ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
             ApplicationApiImpl api = new ApplicationApiImpl(contextPool, dialogs, gui);
             VirtualComputer computer = loadComputer(appConfig, computerConfig, api, contextPool);

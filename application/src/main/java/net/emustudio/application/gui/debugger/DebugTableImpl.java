@@ -5,6 +5,7 @@ package net.emustudio.application.gui.debugger;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableColumn;
 import javax.swing.event.TableModelEvent;
 import java.awt.*;
@@ -17,6 +18,8 @@ import java.util.Objects;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import java.util.function.IntConsumer;
+
+import static net.emustudio.application.gui.framework.EmuStudioGui.loadIcon;
 
 public class DebugTableImpl extends JTable {
     private final DebugTableModel tableModel;
@@ -212,7 +215,6 @@ public class DebugTableImpl extends JTable {
         this.breakpointRow = Objects.requireNonNull(breakpointRow);
         this.rowTooltip = Objects.requireNonNull(rowTooltip);
         this.restoreSelection = Objects.requireNonNull(restoreSelection);
-        ToolTipManager.sharedInstance().registerComponent(this);
     }
 
     public void setRowBackground(IntFunction<Color> background) {
@@ -267,5 +269,22 @@ public class DebugTableImpl extends JTable {
         super.setDefaultRenderer(Object.class, textRenderer);
         super.setDefaultRenderer(String.class, textRenderer);
         super.setDefaultRenderer(Boolean.class, boolRenderer);
+    }
+
+    private static final class BooleanCellRenderer extends DefaultTableCellRenderer {
+        private static final Icon BOOLEAN_ICON = loadIcon("/net/emustudio/application/gui/icons/breakpoint.png");
+
+        BooleanCellRenderer() {
+            setHorizontalAlignment(SwingConstants.CENTER);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+
+            super.getTableCellRendererComponent(table, null, isSelected, hasFocus, row, column);
+            setIcon((value != null && (Boolean) value) ? BOOLEAN_ICON : null);
+            return this;
+        }
     }
 }

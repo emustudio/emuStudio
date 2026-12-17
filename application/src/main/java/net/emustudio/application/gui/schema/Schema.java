@@ -3,9 +3,6 @@
 package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.components.P;
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
