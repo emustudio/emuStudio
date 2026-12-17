@@ -6,7 +6,7 @@ import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.audio.SamplePlayer;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.emulib.recording.RecordingSession;
+import net.emustudio.emulib.io.recording.RecordingSession;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 
