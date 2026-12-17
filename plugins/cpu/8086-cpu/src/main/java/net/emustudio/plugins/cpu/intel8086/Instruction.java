@@ -163,7 +163,7 @@ final class Instruction {
             String name = variable && reg == 6 ? "SETMOC" : SHIFT[reg];
             return name + " " + operand(word) + ", " + (variable ? "CL" : "1");
         }
-        if (op >= 0xd8 && op <= 0xdf) return "ESC " + hex(op) + ", " + operand(true);
+        if (op >= 0xd8 && op <= 0xdf) return String.format("ESC %02Xh, ", (op & 7) << 3 | reg) + operand(true);
         if (op >= 0xe0 && op <= 0xe3)
             return new String[]{"LOOPNE", "LOOPE", "LOOP", "JCXZ"}[op & 3] + " " + signedOffset();
         if (op == 0xf6 || op == 0xf7)

@@ -288,6 +288,18 @@ public class ControlTest extends InstructionsTest {
         accumulator(0x1234, CF, 0x1234, CF, 0, 0xd8, 0xc0);
     }
 
+    @Test
+    public void escDisassemblyUsesTheAssemblerEscapeNumber() throws Exception {
+        memory.load(CODE, 0xdb, 0xe3);
+        assertEquals("ESC 1Ch, BX", cpu.getDecoder().decode(CODE).mnemonic());
+
+        memory.load(CODE, 0xdf, 0x06, 0x0b, 0x01);
+        assertEquals("ESC 38h, [10Bh]", cpu.getDecoder().decode(CODE).mnemonic());
+
+        memory.load(CODE, 0xd8, 0xc0);
+        assertEquals("ESC 00h, AX", cpu.getDecoder().decode(CODE).mnemonic());
+    }
+
     private void flagInstruction(int opcode, int input, int set, int clear) {
         accumulator(0, input, 0, set, clear, opcode);
     }
