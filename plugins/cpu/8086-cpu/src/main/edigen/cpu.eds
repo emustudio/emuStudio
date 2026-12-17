@@ -91,8 +91,8 @@ instruction =
   "IRET":           0xCF |
   "%s, 1":          0xD0 grp2_eb |
   "%s, 1":          0xD1 grp2_ew |
-  "%s, CL":         0xD2 grp2_eb |
-  "%s, CL":         0xD3 grp2_ew |
+  "%s, CL":         0xD2 grp2c_eb |
+  "%s, CL":         0xD3 grp2c_ew |
   "AAM %Xh":        0xD4 imm8(8) |
   "AAD %Xh":        0xD5 imm8(8) |
   "SALC":           0xD6 |
@@ -276,6 +276,24 @@ grp2_ew =
   "%s [%s+%Xh]":  10 grp2(3) ea(3) d16(16) |
   "%s %s":        11 grp2(3) rw2(3);
 
+grp2c_eb =
+  "%s [%s]":      00 grp2c(3) ea[0](3) |
+  "%s [%s]":      00 grp2c(3) ea[10](3) |
+  "%s [%s]":      00 grp2c(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2c(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2c(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2c(3) ea(3) d16(16) |
+  "%s %s":        11 grp2c(3) rb2(3);
+
+grp2c_ew =
+  "%s [%s]":      00 grp2c(3) ea[0](3) |
+  "%s [%s]":      00 grp2c(3) ea[10](3) |
+  "%s [%s]":      00 grp2c(3) ea[111](3) |
+  "%s [%Xh]":     00 grp2c(3) 110 addr(16) |
+  "%s [%s%s]":    01 grp2c(3) ea(3) disp8(8) |
+  "%s [%s+%Xh]":  10 grp2c(3) ea(3) d16(16) |
+  "%s %s":        11 grp2c(3) rw2(3);
+
 grp3_eb =
   "%s [%s], %Xh":      00 grp3[00](3) ea[0](3) imm8(8) |
   "%s [%s], %Xh":      00 grp3[00](3) ea[10](3) imm8(8) |
@@ -342,6 +360,8 @@ grp5_ew =
 
 alu = "ADD": 000 | "OR": 001 | "ADC": 010 | "SBB": 011 | "AND": 100 | "SUB": 101 | "XOR": 110 | "CMP": 111;
 grp2 = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 101 | "SETMO": 110 | "SAR": 111;
+# With a CL count, operation 110 sets the operand only when CL is nonzero.
+grp2c = "ROL": 000 | "ROR": 001 | "RCL": 010 | "RCR": 011 | "SHL": 100 | "SHR": 101 | "SETMOC": 110 | "SAR": 111;
 grp3 = "TEST": 000 | "TEST": 001 | "NOT": 010 | "NEG": 011 | "MUL": 100 | "IMUL": 101 | "DIV": 110 | "IDIV": 111;
 incdec = "INC": 000 | "DEC": 001;
 grp5 = "INC": 000 | "DEC": 001 | "CALL": 010 | "CALL FAR": 011 | "JMP": 100 | "JMP FAR": 101 | "PUSH": 110 | "PUSH": 111;
@@ -452,6 +472,16 @@ esc8 = "8": 000 | "9": 001 | "A": 010 | "B": 011 | "C": 100 | "D": 101 | "E": 11
 "%s%s" = [prefix] instruction grp2_ew grp2 ea disp8 d8(absolute);
 "%s%s" = [prefix] instruction grp2_ew grp2 ea d16(reverse_bytes);
 "%s%s" = [prefix] instruction grp2_ew grp2 rw2;
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea;
+"%s%s" = [prefix] instruction grp2c_eb grp2c addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2c_eb grp2c ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_eb grp2c rb2;
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea;
+"%s%s" = [prefix] instruction grp2c_ew grp2c addr(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea disp8 d8(absolute);
+"%s%s" = [prefix] instruction grp2c_ew grp2c ea d16(reverse_bytes);
+"%s%s" = [prefix] instruction grp2c_ew grp2c rw2;
 "%s%s" = [prefix] instruction grp3_eb grp3 ea imm8;
 "%s%s" = [prefix] instruction grp3_eb grp3 addr(reverse_bytes) imm8;
 "%s%s" = [prefix] instruction grp3_eb grp3 ea disp8 d8(absolute) imm8;

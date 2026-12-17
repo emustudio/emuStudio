@@ -9,6 +9,7 @@ import java.util.function.IntUnaryOperator;
  */
 final class Instruction {
     static final int MAX_BYTES = 15;
+    private final int[] bytes = new int[MAX_BYTES];
     int length, prefixes, opcode, mode, reg, rm, displacement, immediate, second, segment, repeat;
     boolean lock;
 
@@ -74,9 +75,15 @@ final class Instruction {
         }
     }
 
+    int fetched(int index) {
+        return bytes[index];
+    }
+
     private int next(IntUnaryOperator source) {
         if (length == MAX_BYTES) throw new IllegalArgumentException("Too many instruction prefixes");
-        return source.applyAsInt(length++);
+        int value = source.applyAsInt(length);
+        bytes[length++] = value;
+        return value;
     }
 
     private int word(IntUnaryOperator source) {

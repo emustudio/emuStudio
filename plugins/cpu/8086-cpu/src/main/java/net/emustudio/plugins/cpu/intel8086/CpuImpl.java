@@ -56,7 +56,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         processor.reset();
         context.setEngine(processor);
         decoder = limitLength(new DecoderImpl(memory));
-        debugger = new MachineDebugging(processor, memory, decoder, model);
+        debugger = new MachineDebugging(processor, memory, model);
         processor.debugger = debugger;
         context.addPassedCyclesListener(context.frequencyCalculator);
         if (applicationApi.getGUI() != null) {

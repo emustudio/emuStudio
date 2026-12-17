@@ -637,6 +637,9 @@ public class EmulatorEngineTest {
         assertDecoded(decoder, memory, "TEST AL, 33h", 0xf6, 0xc0, 0x33);
         assertDecoded(decoder, memory, "NOT AL", 0xf6, 0xd0);
         assertDecoded(decoder, memory, "SHL [SI], CL", 0xd2, 0x24);
+        assertDecoded(decoder, memory, "SETMO AX, 1", 0xd1, 0xf0);
+        assertDecoded(decoder, memory, "SETMOC AL, CL", 0xd2, 0xf0);
+        assertDecoded(decoder, memory, "SETMOC [BX+SI], CL", 0xd3, 0x30);
         assertDecoded(decoder, memory, "MOV ES, AX", 0x8e, 0xc0);
         assertDecoded(decoder, memory, "PUSH [BX]", 0xff, 0x37);
         assertDecoded(decoder, memory, "ESC 08h, [BP+SI]", 0xd9, 0x02);
