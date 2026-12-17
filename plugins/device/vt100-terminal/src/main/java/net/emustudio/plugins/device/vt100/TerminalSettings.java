@@ -5,81 +5,61 @@ package net.emustudio.plugins.device.vt100;
 import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
-import javax.annotation.concurrent.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
 @NotThreadSafe
-public class TerminalSettings {
-    private final static Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
+public final class TerminalSettings {
+    private static final Logger LOGGER = LoggerFactory.getLogger(TerminalSettings.class);
 
-    public final static String DEFAULT_INPUT_FILE_NAME = "vt100-terminal.in";
-    public final static String DEFAULT_OUTPUT_FILE_NAME = "vt100-terminal.out";
-    public final static int DEFAULT_COLUMNS = 80;
-    public final static int DEFAULT_ROWS = 24;
-    public final static int DEFAULT_INPUT_READ_DELAY_MILLIS = 0;
+    static final String DEFAULT_INPUT_FILE_NAME = "vt100-terminal.in";
+    static final String DEFAULT_OUTPUT_FILE_NAME = "vt100-terminal.out";
+    public static final int DEFAULT_COLUMNS = 80;
+    public static final int DEFAULT_ROWS = 24;
 
-    private final static String KEY_INPUT_FILE_NAME = "inputFileName";
-    private final static String KEY_OUTPUT_FILE_NAME = "outputFileName";
-    private final static String KEY_INPUT_READ_DELAY_MILLIS = "inputReadDelayMillis";
-    private final static String KEY_COLUMNS = "columns";
-    private final static String KEY_ROWS = "rows";
+    private static final String KEY_INPUT_FILE_NAME = "inputFileName";
+    private static final String KEY_OUTPUT_FILE_NAME = "outputFileName";
+    private static final String KEY_INPUT_READ_DELAY_MILLIS = "inputReadDelayMillis";
+    private static final String KEY_COLUMNS = "columns";
+    private static final String KEY_ROWS = "rows";
 
-    private final Dialogs dialogs;
     private final PluginSettings settings;
+    private final Dialogs dialogs;
     private final boolean guiSupported;
 
-    private final List<SizeChangedObserver> sizeChangedObservers = new ArrayList<>();
-
-    private volatile Path inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
-    private volatile Path outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);
-    private int inputReadDelayMillis = DEFAULT_INPUT_READ_DELAY_MILLIS;
-    private int columns = DEFAULT_COLUMNS;
-    private int rows = DEFAULT_ROWS;
-
-    public interface SizeChangedObserver {
-        void sizeChanged(int columns, int rows);
-    }
+    private Path inputPath;
+    private Path outputPath;
+    private int inputReadDelayMillis;
+    private int columns;
+    private int rows;
 
     TerminalSettings(PluginSettings settings, Dialogs dialogs) {
-        this.dialogs = Objects.requireNonNull(dialogs);
         this.settings = Objects.requireNonNull(settings);
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
 
-        guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        readSettings();
+        inputPath = Path.of(settings.getString(KEY_INPUT_FILE_NAME).orElse(DEFAULT_INPUT_FILE_NAME));
+        outputPath = Path.of(settings.getString(KEY_OUTPUT_FILE_NAME).orElse(DEFAULT_OUTPUT_FILE_NAME));
+        inputReadDelayMillis = readInt(KEY_INPUT_READ_DELAY_MILLIS, 0);
+        columns = readInt(KEY_COLUMNS, DEFAULT_COLUMNS);
+        rows = readInt(KEY_ROWS, DEFAULT_ROWS);
+        validate();
     }
 
-    public void addSizeChangedObserver(SizeChangedObserver observer) {
-        this.sizeChangedObservers.add(observer);
-    }
-
-    public void destroy() {
-        sizeChangedObservers.clear();
-    }
-
-    public boolean isGuiSupported() {
+    boolean isGuiSupported() {
         return guiSupported;
     }
 
-    public int getInputReadDelayMillis() {
-        return inputReadDelayMillis;
-    }
-
-    public void setInputReadDelayMillis(int inputReadDelayMillis) {
-        this.inputReadDelayMillis = inputReadDelayMillis;
+    boolean isInputConfigured() {
+        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
     }
 
     public Path getInputPath() {
         return inputPath;
-    }
-
-    public boolean isInputConfigured() {
-        return !inputPath.equals(Path.of(DEFAULT_INPUT_FILE_NAME));
     }
 
     public void setInputPath(Path inputPath) {
@@ -90,8 +70,16 @@ public class TerminalSettings {
         return outputPath;
     }
 
-    public void setOutputPath(Path outputFileName) {
-        this.outputPath = outputFileName;
+    public void setOutputPath(Path outputPath) {
+        this.outputPath = outputPath;
+    }
+
+    public int getInputReadDelayMillis() {
+        return inputReadDelayMillis;
+    }
+
+    public void setInputReadDelayMillis(int inputReadDelayMillis) {
+        this.inputReadDelayMillis = inputReadDelayMillis;
     }
 
     public int getColumns() {
@@ -105,7 +93,6 @@ public class TerminalSettings {
     public void setSize(int columns, int rows) {
         this.columns = columns;
         this.rows = rows;
-        sizeChangedObservers.forEach(a -> a.sizeChanged(columns, rows));
     }
 
     public void write() {
@@ -121,34 +108,16 @@ public class TerminalSettings {
         }
     }
 
-    private void readSettings() {
-        this.inputPath = Path.of(settings.getString(KEY_INPUT_FILE_NAME).orElse(DEFAULT_INPUT_FILE_NAME));
-        this.outputPath = Path.of(settings.getString(KEY_OUTPUT_FILE_NAME).orElse(DEFAULT_OUTPUT_FILE_NAME));
+    private int readInt(String key, int defaultValue) {
         try {
-            this.inputReadDelayMillis = settings.getInt(KEY_INPUT_READ_DELAY_MILLIS).orElse(DEFAULT_INPUT_READ_DELAY_MILLIS);
+            return settings.getInt(key).orElse(defaultValue);
         } catch (NumberFormatException e) {
-            this.inputReadDelayMillis = DEFAULT_INPUT_READ_DELAY_MILLIS;
-            LOGGER.error(
-                    "Could not read '" + KEY_INPUT_READ_DELAY_MILLIS + "' setting. Using default value ({})", inputReadDelayMillis, e
-            );
+            LOGGER.error("Could not read '{}' setting. Using default value ({})", key, defaultValue, e);
+            return defaultValue;
         }
-        try {
-            this.columns = settings.getInt(KEY_COLUMNS).orElse(DEFAULT_COLUMNS);
-        } catch (NumberFormatException e) {
-            this.columns = DEFAULT_COLUMNS;
-            LOGGER.error(
-                    "Could not read '" + KEY_COLUMNS + "' setting. Using default value ({})", columns, e
-            );
-        }
-        try {
-            this.rows = settings.getInt(KEY_ROWS).orElse(DEFAULT_ROWS);
-        } catch (NumberFormatException e) {
-            this.rows = DEFAULT_ROWS;
-            LOGGER.error(
-                    "Could not read '" + KEY_ROWS + "' setting. Using default value ({})", rows, e
-            );
-        }
+    }
 
+    private void validate() {
         if (!guiSupported && (columns <= 0 || rows <= 0)) {
             throw new IllegalArgumentException("Terminal columns and rows must be positive");
         }
@@ -157,10 +126,12 @@ public class TerminalSettings {
         }
         if (!inputPath.toString().isBlank() && !outputPath.toString().isBlank()
                 && inputPath.toAbsolutePath().normalize().equals(outputPath.toAbsolutePath().normalize())) {
-            if (!guiSupported) throw new IllegalArgumentException("Terminal input and output must use different files");
+            if (!guiSupported) {
+                throw new IllegalArgumentException("Terminal input and output must use different files");
+            }
             LOGGER.error("VT100 Terminal settings: Input path is not allowed to be equal to the output path. Setting to default.");
-            this.inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
-            this.outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);
+            inputPath = Path.of(DEFAULT_INPUT_FILE_NAME);
+            outputPath = Path.of(DEFAULT_OUTPUT_FILE_NAME);
         }
     }
 }

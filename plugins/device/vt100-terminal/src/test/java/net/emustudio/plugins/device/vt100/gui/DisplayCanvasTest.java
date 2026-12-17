@@ -2,10 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100.gui;
 
-import net.emustudio.plugins.device.vt100.api.Display;
+import net.emustudio.plugins.device.vt100.Display;
+import org.junit.After;
 import org.junit.Test;
 
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import java.awt.event.HierarchyEvent;
 import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
@@ -16,25 +17,45 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DisplayCanvasTest {
-    @Test
-    public void reopeningPaintsUnchangedDisplayWithNewBuffers() throws Exception {
-        TestCanvas canvas = new TestCanvas();
-        try {
-            SwingUtilities.invokeAndWait(() -> canvas.setShowing(true));
-            BufferStrategy first = canvas.paintedFrames.poll(5, SECONDS);
-            assertNotNull(first);
+    private final TestCanvas canvas = new TestCanvas();
 
-            SwingUtilities.invokeAndWait(() -> {
-                canvas.setShowing(false);
-                assertNull(canvas.getBufferStrategy());
-                canvas.setShowing(true);
-            });
-            BufferStrategy second = canvas.paintedFrames.poll(5, SECONDS);
-            assertNotNull(second);
-            assertNotSame(first, second);
-        } finally {
-            SwingUtilities.invokeAndWait(() -> canvas.setShowing(false));
-        }
+    @After
+    public void hideCanvas() throws Exception {
+        setShowing(false);
+    }
+
+    @Test
+    public void shownCanvasPaintsDisplay() throws Exception {
+        setShowing(true);
+
+        assertNotNull(canvas.paintedFrames.poll(5, SECONDS));
+    }
+
+    @Test
+    public void hiddenCanvasDisposesBuffers() throws Exception {
+        setShowing(true);
+        canvas.paintedFrames.poll(5, SECONDS);
+
+        setShowing(false);
+
+        assertNull(canvas.getBufferStrategy());
+    }
+
+    @Test
+    public void reshownCanvasRepaintsUnchangedDisplayIntoNewBuffers() throws Exception {
+        setShowing(true);
+        BufferStrategy first = canvas.paintedFrames.poll(5, SECONDS);
+        setShowing(false);
+
+        setShowing(true);
+        BufferStrategy second = canvas.paintedFrames.poll(5, SECONDS);
+
+        assertNotNull(second);
+        assertNotSame(first, second);
+    }
+
+    private void setShowing(boolean showing) throws Exception {
+        SwingUtilities.invokeAndWait(() -> canvas.setShowing(showing));
     }
 
     private static class TestCanvas extends DisplayCanvas {
@@ -43,7 +64,7 @@ public class DisplayCanvasTest {
         private boolean showing;
 
         TestCanvas() {
-            super(Display.DUMMY);
+            super(new Display(80, 24));
             setBounds(0, 0, 80, 40);
         }
 

@@ -5,194 +5,133 @@ package net.emustudio.plugins.device.vt100;
 import org.junit.Test;
 
 import java.awt.*;
+import java.util.List;
 
+import static net.emustudio.plugins.device.vt100.VideoAttribute.*;
 import static org.junit.Assert.*;
 
 public class VideoAttributeTest {
 
     @Test
-    public void testDefaultAttribute() {
-        assertEquals(VideoAttribute.DEFAULT_FG, VideoAttribute.getFg(VideoAttribute.DEFAULT));
-        assertEquals(VideoAttribute.DEFAULT_BG, VideoAttribute.getBg(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isBold(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isDim(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isItalic(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isUnderline(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isBlink(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isInverse(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isHidden(VideoAttribute.DEFAULT));
-        assertFalse(VideoAttribute.isStrikethrough(VideoAttribute.DEFAULT));
+    public void defaultAttributeIsLightGrayOnBlack() {
+        assertEquals(new Color(170, 170, 170), foregroundColor(DEFAULT));
+        assertEquals(Color.BLACK, backgroundColor(DEFAULT));
     }
 
     @Test
-    public void testPackAndGetFg() {
-        int attr = VideoAttribute.pack(5, 0, 0);
-        assertEquals(5, VideoAttribute.getFg(attr));
+    public void emptyOrZeroParameterRestoresDefault() {
+        int styled = sgr(1, 31, 44);
+
+        assertEquals(DEFAULT, selectGraphicRendition(styled, List.of()));
+        assertEquals(DEFAULT, selectGraphicRendition(styled, List.of(0)));
     }
 
     @Test
-    public void testPackAndGetBg() {
-        int attr = VideoAttribute.pack(0, 3, 0);
-        assertEquals(3, VideoAttribute.getBg(attr));
+    public void renditionParametersSetFlags() {
+        int attribute = sgr(1, 2, 3, 4, 5, 7, 8, 9);
+
+        assertTrue(has(attribute, BOLD));
+        assertTrue(has(attribute, DIM));
+        assertTrue(has(attribute, ITALIC));
+        assertTrue(has(attribute, UNDERLINE));
+        assertTrue(has(attribute, BLINK));
+        assertTrue(has(attribute, INVERSE));
+        assertTrue(has(attribute, HIDDEN));
+        assertTrue(has(attribute, STRIKETHROUGH));
+        assertTrue(has(sgr(6), BLINK));
     }
 
     @Test
-    public void testWithFg() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 1);
-        assertEquals(1, VideoAttribute.getFg(attr));
-        assertEquals(VideoAttribute.DEFAULT_BG, VideoAttribute.getBg(attr));
+    public void normalIntensityClearsBothBoldAndDim() {
+        int attribute = sgr(1, 2, 4, 22);
+
+        assertFalse(has(attribute, BOLD));
+        assertFalse(has(attribute, DIM));
+        assertTrue(has(attribute, UNDERLINE));
     }
 
     @Test
-    public void testWithBg() {
-        int attr = VideoAttribute.withBg(VideoAttribute.DEFAULT, 4);
-        assertEquals(4, VideoAttribute.getBg(attr));
-        assertEquals(VideoAttribute.DEFAULT_FG, VideoAttribute.getFg(attr));
+    public void negatingParametersClearOnlyTheirFlag() {
+        assertEquals(UNDERLINE, flags(sgr(3, 4, 23)));
+        assertEquals(ITALIC, flags(sgr(3, 4, 24)));
+        assertEquals(ITALIC, flags(sgr(3, 5, 25)));
+        assertEquals(ITALIC, flags(sgr(3, 7, 27)));
+        assertEquals(ITALIC, flags(sgr(3, 8, 28)));
+        assertEquals(ITALIC, flags(sgr(3, 9, 29)));
     }
 
     @Test
-    public void testWithBold() {
-        int attr = VideoAttribute.withBold(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isBold(attr));
-        attr = VideoAttribute.withBold(attr, false);
-        assertFalse(VideoAttribute.isBold(attr));
+    public void standardColoursSelectFirstEightPaletteEntries() {
+        int attribute = sgr(31, 42);
+
+        assertEquals(new Color(170, 0, 0), foregroundColor(attribute));
+        assertEquals(new Color(0, 170, 0), backgroundColor(attribute));
     }
 
     @Test
-    public void testWithDim() {
-        int attr = VideoAttribute.withDim(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isDim(attr));
+    public void brightColoursSelectSecondEightPaletteEntries() {
+        int attribute = sgr(91, 102);
+
+        assertEquals(new Color(255, 85, 85), foregroundColor(attribute));
+        assertEquals(new Color(85, 255, 85), backgroundColor(attribute));
     }
 
     @Test
-    public void testWithItalic() {
-        int attr = VideoAttribute.withItalic(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isItalic(attr));
+    public void defaultColourParametersRestoreDefaultColours() {
+        assertEquals(DEFAULT, sgr(31, 42, 39, 49));
     }
 
     @Test
-    public void testWithUnderline() {
-        int attr = VideoAttribute.withUnderline(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isUnderline(attr));
+    public void indexedColoursSelectXtermColourCubeAndGrayRamp() {
+        assertEquals(Color.BLACK, foregroundColor(sgr(38, 5, 16)));
+        assertEquals(new Color(255, 0, 0), foregroundColor(sgr(38, 5, 196)));
+        assertEquals(new Color(0, 0, 255), backgroundColor(sgr(48, 5, 21)));
+        assertEquals(Color.WHITE, foregroundColor(sgr(38, 5, 231)));
+        assertEquals(new Color(8, 8, 8), foregroundColor(sgr(38, 5, 232)));
+        assertEquals(new Color(238, 238, 238), foregroundColor(sgr(38, 5, 255)));
     }
 
     @Test
-    public void testWithBlink() {
-        int attr = VideoAttribute.withBlink(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isBlink(attr));
+    public void indexedColourOutsidePaletteIsSkipped() {
+        int attribute = sgr(38, 5, 300, 4);
+
+        assertEquals(foregroundColor(DEFAULT), foregroundColor(attribute));
+        assertTrue(has(attribute, UNDERLINE));
     }
 
     @Test
-    public void testWithInverse() {
-        int attr = VideoAttribute.withInverse(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isInverse(attr));
+    public void trueColourIsSkipped() {
+        int attribute = sgr(38, 2, 255, 0, 0, 4);
+
+        assertEquals(foregroundColor(DEFAULT), foregroundColor(attribute));
+        assertTrue(has(attribute, UNDERLINE));
     }
 
     @Test
-    public void testWithHidden() {
-        int attr = VideoAttribute.withHidden(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isHidden(attr));
+    public void boldBrightensOnlyStandardForegroundColours() {
+        assertEquals(new Color(255, 85, 85), foregroundColor(sgr(1, 31)));
+        assertEquals(new Color(255, 85, 85), foregroundColor(sgr(1, 91)));
+        assertEquals(new Color(170, 0, 0), backgroundColor(sgr(1, 41)));
     }
 
     @Test
-    public void testWithStrikethrough() {
-        int attr = VideoAttribute.withStrikethrough(VideoAttribute.DEFAULT, true);
-        assertTrue(VideoAttribute.isStrikethrough(attr));
+    public void dimHalvesForegroundColour() {
+        assertEquals(new Color(85, 0, 0), foregroundColor(sgr(2, 31)));
     }
 
     @Test
-    public void testMultipleAttributes() {
-        int attr = VideoAttribute.DEFAULT;
-        attr = VideoAttribute.withFg(attr, 1);   // red
-        attr = VideoAttribute.withBg(attr, 4);   // blue bg
-        attr = VideoAttribute.withBold(attr, true);
-        attr = VideoAttribute.withUnderline(attr, true);
+    public void inverseSwapsForegroundAndBackground() {
+        int attribute = sgr(7, 31, 44);
 
-        assertEquals(1, VideoAttribute.getFg(attr));
-        assertEquals(4, VideoAttribute.getBg(attr));
-        assertTrue(VideoAttribute.isBold(attr));
-        assertTrue(VideoAttribute.isUnderline(attr));
-        assertFalse(VideoAttribute.isItalic(attr));
+        assertEquals(new Color(0, 0, 170), foregroundColor(attribute));
+        assertEquals(new Color(170, 0, 0), backgroundColor(attribute));
     }
 
-    @Test
-    public void testResolveFgColorDefault() {
-        Color fg = VideoAttribute.resolveFgColor(VideoAttribute.DEFAULT);
-        assertEquals(VideoAttribute.COLOR_TABLE[VideoAttribute.DEFAULT_FG], fg);
+    private static int sgr(Integer... params) {
+        return selectGraphicRendition(DEFAULT, List.of(params));
     }
 
-    @Test
-    public void testResolveBgColorDefault() {
-        Color bg = VideoAttribute.resolveBgColor(VideoAttribute.DEFAULT);
-        assertEquals(VideoAttribute.COLOR_TABLE[VideoAttribute.DEFAULT_BG], bg);
-    }
-
-    @Test
-    public void testResolveFgColorRed() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 1);
-        Color fg = VideoAttribute.resolveFgColor(attr);
-        assertEquals(VideoAttribute.COLOR_TABLE[1], fg);
-    }
-
-    @Test
-    public void testResolveFgColorBoldMappsToBright() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 1); // red
-        attr = VideoAttribute.withBold(attr, true);
-        Color fg = VideoAttribute.resolveFgColor(attr);
-        assertEquals(VideoAttribute.COLOR_TABLE[9], fg); // bright red
-    }
-
-    @Test
-    public void testResolveFgColorBoldDoesNotMapBrightColors() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 9); // bright red (already bright)
-        attr = VideoAttribute.withBold(attr, true);
-        Color fg = VideoAttribute.resolveFgColor(attr);
-        assertEquals(VideoAttribute.COLOR_TABLE[9], fg); // stays bright red
-    }
-
-    @Test
-    public void testResolveInverse() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 1); // red fg
-        attr = VideoAttribute.withBg(attr, 4);                       // blue bg
-        attr = VideoAttribute.withInverse(attr, true);
-        Color fg = VideoAttribute.resolveFgColor(attr);   // should be blue (from bg)
-        Color bg = VideoAttribute.resolveBgColor(attr);   // should be red (from fg)
-        assertEquals(VideoAttribute.COLOR_TABLE[4], fg);
-        assertEquals(VideoAttribute.COLOR_TABLE[1], bg);
-    }
-
-    @Test
-    public void testResolveDim() {
-        int attr = VideoAttribute.withFg(VideoAttribute.DEFAULT, 7); // white
-        attr = VideoAttribute.withDim(attr, true);
-        Color fg = VideoAttribute.resolveFgColor(attr);
-        Color normalWhite = VideoAttribute.COLOR_TABLE[7];
-        assertEquals(normalWhite.getRed() / 2, fg.getRed());
-        assertEquals(normalWhite.getGreen() / 2, fg.getGreen());
-        assertEquals(normalWhite.getBlue() / 2, fg.getBlue());
-    }
-
-    @Test
-    public void testColorTableHas256Entries() {
-        assertEquals(256, VideoAttribute.COLOR_TABLE.length);
-    }
-
-    @Test
-    public void testExtendedColorPaletteBoundaries() {
-        assertEquals(Color.BLACK, VideoAttribute.COLOR_TABLE[16]);
-        assertEquals(Color.WHITE, VideoAttribute.COLOR_TABLE[231]);
-        assertEquals(new Color(8, 8, 8), VideoAttribute.COLOR_TABLE[232]);
-        assertEquals(new Color(238, 238, 238), VideoAttribute.COLOR_TABLE[255]);
-    }
-
-    @Test
-    public void testColorTableBlackIsBlack() {
-        assertEquals(new Color(0, 0, 0), VideoAttribute.COLOR_TABLE[0]);
-    }
-
-    @Test
-    public void testColorTableBrightWhite() {
-        assertEquals(new Color(255, 255, 255), VideoAttribute.COLOR_TABLE[15]);
+    private static int flags(int attribute) {
+        return attribute & ~0xFFFF;
     }
 }
-

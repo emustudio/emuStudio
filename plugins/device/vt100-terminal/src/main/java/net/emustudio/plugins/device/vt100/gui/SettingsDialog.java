@@ -6,18 +6,18 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
+import net.emustudio.plugins.device.vt100.Display;
 import net.emustudio.plugins.device.vt100.TerminalSettings;
 
 import javax.swing.*;
-import java.awt.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-
-public class SettingsDialog extends DialogBase {
+public final class SettingsDialog extends DialogBase {
     private final GUI gui;
     private final TerminalSettings settings;
+    private final Display display;
     private final Dialogs dialogs;
     private final JTextField txtInputFile = new JTextField();
     private final JTextField txtOutputFile = new JTextField();
@@ -25,11 +25,12 @@ public class SettingsDialog extends DialogBase {
     private final JTextField txtRows = new JTextField();
     private final JSpinner spnInputDelay = new JSpinner();
 
-    public SettingsDialog(JFrame parent, TerminalSettings settings, Dialogs dialogs, GUI gui) {
+    public SettingsDialog(JFrame parent, TerminalSettings settings, Display display, Dialogs dialogs, GUI gui) {
         super(parent, "VT100 Terminal Settings", false);
         this.gui = gui;
 
         this.settings = Objects.requireNonNull(settings);
+        this.display = Objects.requireNonNull(display);
         this.dialogs = Objects.requireNonNull(dialogs);
 
         setResizable(false);
@@ -89,7 +90,7 @@ public class SettingsDialog extends DialogBase {
         // Save button
         JButton btnSave = gui.button("Save");
         gui.buttonMakePrimary(btnSave);
-        btnSave.addActionListener(this::btnSaveActionPerformed);
+        btnSave.addActionListener(e -> save());
 
         JPanel content = gui.panel("insets dialog", "[grow]", "[][][]");
         content.add(panelSize, "growx, wrap");
@@ -99,7 +100,7 @@ public class SettingsDialog extends DialogBase {
         return content;
     }
 
-    private void btnSaveActionPerformed(java.awt.event.ActionEvent evt) {
+    private void save() {
         String inputFile = txtInputFile.getText().trim();
         String outputFile = txtOutputFile.getText().trim();
         if (!inputFile.isEmpty() && !outputFile.isEmpty()
@@ -109,21 +110,12 @@ public class SettingsDialog extends DialogBase {
             return;
         }
 
-        int rows;
-        try {
-            rows = Numbers.parseRadix(txtRows.getText());
-        } catch (NumberFormatException e) {
-            dialogs.showError("Could not parse rows (expected integer number)", "VT100-terminal settings");
-            txtRows.grabFocus();
+        int rows = parsePositive(txtRows, "rows");
+        if (rows == 0) {
             return;
         }
-
-        int columns;
-        try {
-            columns = Numbers.parseRadix(txtColumns.getText());
-        } catch (NumberFormatException e) {
-            dialogs.showError("Could not parse columns (expected integer number)", "VT100-terminal settings");
-            txtColumns.grabFocus();
+        int columns = parsePositive(txtColumns, "columns");
+        if (columns == 0) {
             return;
         }
 
@@ -132,6 +124,20 @@ public class SettingsDialog extends DialogBase {
         settings.setInputReadDelayMillis((Integer) spnInputDelay.getValue());
         settings.setSize(columns, rows);
         settings.write();
+        display.setSize(columns, rows);
         dispose();
+    }
+
+    private int parsePositive(JTextField field, String name) {
+        try {
+            int value = Numbers.parseRadix(field.getText());
+            if (value > 0) {
+                return value;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        dialogs.showError("Could not parse " + name + " (expected positive integer number)", "VT100-terminal settings");
+        field.grabFocus();
+        return 0;
     }
 }

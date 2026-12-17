@@ -6,45 +6,43 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.ui.components.DialogBase;
-import net.emustudio.plugins.device.vt100.interaction.DisplayImpl;
-import net.emustudio.plugins.device.vt100.interaction.KeyboardGui;
+import net.emustudio.plugins.device.vt100.ContextVt100;
+import net.emustudio.plugins.device.vt100.Display;
 
 import javax.swing.*;
+import java.awt.*;
+import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.util.Objects;
 import java.util.StringTokenizer;
 
-import static net.emustudio.plugins.device.vt100.gui.Constants.*;
+public final class TerminalWindow extends DialogBase {
+    private static final String ICONS = "/net/emustudio/plugins/device/vt100/gui/icons/";
+    private static final ImageIcon IDLE_ICON = GUI.loadIcon(ICONS + "indicator-blue.png", TerminalWindow.class);
+    private static final ImageIcon INPUT_REQUESTED_ICON = GUI.loadIcon(ICONS + "indicator-red.png", TerminalWindow.class);
+    private static final ImageIcon ASCII_ICON = GUI.loadIcon(ICONS + "ascii.png", TerminalWindow.class);
 
-public class TerminalWindow extends DialogBase {
     private final GUI gui;
     private final Dialogs dialogs;
-
+    private final ContextVt100 context;
     private final DisplayCanvas canvas;
-    private final KeyboardGui keyboard;
-    private final JLabel lblStatusIcon = new JLabel();
-    private final JButton btnASCII = new JButton();
+    private final JLabel lblStatus = new JLabel();
+    private final JButton btnAscii = new JButton();
 
-    public TerminalWindow(JFrame parent, String title, DisplayImpl display, Dialogs dialogs, KeyboardGui keyboard, GUI gui) {
+    public TerminalWindow(JFrame parent, String title, Display display, ContextVt100 context, Dialogs dialogs, GUI gui) {
         super(parent, title, false);
         this.gui = gui;
+        this.dialogs = dialogs;
+        this.context = context;
         this.canvas = new DisplayCanvas(display);
-        this.keyboard = Objects.requireNonNull(keyboard);
-        this.dialogs = Objects.requireNonNull(dialogs);
 
-        keyboard.addInputRequestHandler(inputRequested -> {
-            if (inputRequested) {
-                lblStatusIcon.setIcon(RED_ICON);
-                lblStatusIcon.setToolTipText("Input requested from keyboard");
-                btnASCII.setEnabled(true);
-            } else {
-                lblStatusIcon.setIcon(BLUE_ICON);
-                lblStatusIcon.setToolTipText("Input not requested");
-                btnASCII.setEnabled(false);
+        context.setInputRequestListener(requested -> SwingUtilities.invokeLater(() -> showInputRequested(requested)));
+        buildContent();
+        GUI.addKeyListenerRecursively(this, new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                type(e.getKeyChar());
             }
         });
-
-        buildContent();
         setLocationRelativeTo(parent);
     }
 
@@ -55,44 +53,51 @@ public class TerminalWindow extends DialogBase {
 
     @Override
     protected JComponent initializeComponents() {
-        canvas.setBounds(0, 0, 900, 700);
+        Dimension canvasSize = new Dimension(900, 700);
+        canvas.setPreferredSize(canvasSize);
+        canvas.setMinimumSize(canvasSize);
 
-        lblStatusIcon.setIcon(BLUE_ICON);
-        lblStatusIcon.setToolTipText("Input not requested");
-        lblStatusIcon.setVerticalAlignment(SwingConstants.TOP);
+        lblStatus.setVerticalAlignment(SwingConstants.TOP);
+        showInputRequested(false);
 
-        btnASCII.setIcon(ASCII_ICON);
-        btnASCII.setToolTipText("Input by ASCII code");
-        btnASCII.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
-        btnASCII.setEnabled(false);
-        btnASCII.setVerticalAlignment(SwingConstants.TOP);
-        btnASCII.addActionListener(this::btnASCIIActionPerformed);
+        btnAscii.setIcon(ASCII_ICON);
+        btnAscii.setToolTipText("Input by ASCII code");
+        btnAscii.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+        btnAscii.setVerticalAlignment(SwingConstants.TOP);
+        btnAscii.addActionListener(e -> typeAsciiCodes());
 
         JPanel panelStatus = gui.panel("insets 2 6 2 6", "[20!]6[]push", "[24!]");
-        panelStatus.add(lblStatusIcon);
-        panelStatus.add(btnASCII);
+        panelStatus.add(lblStatus);
+        panelStatus.add(btnAscii);
 
         JPanel content = gui.panel("insets 0", "[grow]", "[grow]0[]");
         content.add(canvas, "grow, wrap");
         content.add(panelStatus, "growx");
-
         return content;
     }
 
-    private void btnASCIIActionPerformed(java.awt.event.ActionEvent evt) {
-        dialogs
-                .readString("Enter ASCII codes separated with spaces:", "Add ASCII codes", "")
-                .ifPresent(asciiCodes -> {
-                    StringTokenizer tokenizer = new StringTokenizer(asciiCodes);
+    private void showInputRequested(boolean requested) {
+        lblStatus.setIcon(requested ? INPUT_REQUESTED_ICON : IDLE_ICON);
+        lblStatus.setToolTipText(requested ? "Input requested from keyboard" : "Input not requested");
+        btnAscii.setEnabled(requested);
+    }
 
-                    try {
-                        while (tokenizer.hasMoreTokens()) {
-                            int ascii = Numbers.parseRadix(tokenizer.nextToken());
-                            keyboard.keyPressed(new KeyEvent(this, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, ascii, (char) ascii));
-                        }
-                    } catch (NumberFormatException ex) {
-                        dialogs.showError("Invalid number format in the input: " + ex.getMessage(), "Add ASCII codes");
-                    }
-                });
+    private void typeAsciiCodes() {
+        dialogs.readString("Enter ASCII codes separated with spaces:", "Add ASCII codes", "").ifPresent(codes -> {
+            StringTokenizer tokenizer = new StringTokenizer(codes);
+            try {
+                while (tokenizer.hasMoreTokens()) {
+                    type(Numbers.parseRadix(tokenizer.nextToken()));
+                }
+            } catch (NumberFormatException e) {
+                dialogs.showError("Invalid number format in the input: " + e.getMessage(), "Add ASCII codes");
+            }
+        });
+    }
+
+    private void type(int code) {
+        if (code >= 0 && code < 0xFF) {
+            context.keyPressed((byte) code);
+        }
     }
 }

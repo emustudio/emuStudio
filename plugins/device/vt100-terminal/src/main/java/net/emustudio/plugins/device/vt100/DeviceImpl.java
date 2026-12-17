@@ -2,77 +2,52 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100;
 
-import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.plugin.AbstractPlugin;
-import net.emustudio.emulib.plugin.PluginInitializationException;
-import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.SleepUtils;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextNotFoundException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.brainduck.BrainCPUContext;
-import net.emustudio.plugins.device.vt100.api.ContextVt100;
-import net.emustudio.plugins.device.vt100.api.Keyboard;
 import net.emustudio.plugins.device.vt100.gui.SettingsDialog;
 import net.emustudio.plugins.device.vt100.gui.TerminalWindow;
-import net.emustudio.plugins.device.vt100.interaction.Cursor;
-import net.emustudio.plugins.device.vt100.interaction.DisplayImpl;
-import net.emustudio.plugins.device.vt100.interaction.KeyboardFromFile;
-import net.emustudio.plugins.device.vt100.interaction.KeyboardGui;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 @SuppressWarnings("unused")
 public class DeviceImpl extends AbstractPlugin implements Device {
-    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
-
     private final TerminalSettings terminalSettings;
+    private final Display display;
     private final ContextVt100 context;
-    private final Keyboard keyboard;
-    private final DisplayImpl display;
 
-    private boolean guiIOset = false;
-    private TerminalWindow terminalGUI;
-
+    private TerminalWindow terminalWindow;
     private SettingsDialog settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         this.terminalSettings = new TerminalSettings(settings, applicationApi.getDialogs());
-
-        Cursor cursor = new Cursor(terminalSettings.getColumns(), terminalSettings.getRows());
-        this.display = new DisplayImpl(cursor, terminalSettings);
-
-        if (terminalSettings.isGuiSupported()) {
-            LOGGER.debug("Creating GUI-based keyboard");
-            this.keyboard = new KeyboardGui();
-        } else {
-            LOGGER.debug("Creating file-based keyboard ({})", terminalSettings.getInputPath());
-            this.keyboard = new KeyboardFromFile(terminalSettings);
-        }
-        this.context = new ContextVt100(keyboard);
-
+        this.display = new Display(terminalSettings.getColumns(), terminalSettings.getRows());
+        this.context = new ContextVt100(display, openOutput());
         applicationApi.getContextPool().register(pluginID, context, DeviceContext.class);
-    }
-
-    @Override
-    public boolean isAutomationSupported() {
-        return true;
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
         try {
-            BrainCPUContext cpu = applicationApi.getContextPool().get(pluginID, BrainCPUContext.class);
-            cpu.attachDevice(context);
+            applicationApi.getContextPool().get(pluginID, BrainCPUContext.class).attachDevice(context);
         } catch (ContextNotFoundException e) {
-            context.setExternalDevice(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
+            context.connect(applicationApi.getContextPool().getDevice(pluginID, Byte.class, Byte.class));
         }
-        context.setDisplay(display);
-        terminalSettings.addSizeChangedObserver(display::setSize);
-        keyboard.process();
+        if (!terminalSettings.isGuiSupported()) {
+            typeInputFile();
+        }
     }
 
     @Override
@@ -82,21 +57,39 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        if (settingsDialog != null) settingsDialog.dispose();
-        settingsDialog = null;
-        terminalSettings.destroy();
-        keyboard.close();
-        if (terminalGUI != null) {
-            terminalGUI.dispose();
+        if (settingsDialog != null) {
+            settingsDialog.dispose();
         }
-        display.close();
+        if (terminalWindow != null) {
+            terminalWindow.dispose();
+        }
+        try {
+            context.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot close terminal output " + terminalSettings.getOutputPath(), e);
+        }
+    }
+
+    @Override
+    public void showGUI(JFrame parent) {
+        if (!isGuiSupported()) {
+            return;
+        }
+        if (terminalWindow == null) {
+            String title = settings.getString("windowTitle").filter(t -> !t.isBlank()).orElse("VT100 Terminal");
+            terminalWindow = new TerminalWindow(parent, title, display, context, applicationApi.getDialogs(),
+                    applicationApi.getGUI());
+        }
+        terminalWindow.setVisible(true);
     }
 
     @Override
     public void showSettings(JFrame parent) {
-        if (!isShowSettingsSupported()) return;
+        if (!isShowSettingsSupported()) {
+            return;
+        }
         if (settingsDialog == null || !settingsDialog.isDisplayable()) {
-            settingsDialog = new SettingsDialog(parent, terminalSettings, applicationApi.getDialogs(),
+            settingsDialog = new SettingsDialog(parent, terminalSettings, display, applicationApi.getDialogs(),
                     applicationApi.getGUI());
         }
         settingsDialog.setVisible(true);
@@ -108,21 +101,47 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     }
 
     @Override
-    public void showGUI(JFrame parent) {
-        if (guiIOset) {
-            terminalGUI.setVisible(true);
-        } else if (terminalSettings.isGuiSupported()) {
-            terminalGUI = new TerminalWindow(parent, settings.getString("windowTitle").filter(title -> !title.isBlank())
-                    .orElse("VT100 Terminal"), display, applicationApi.getDialogs(), (KeyboardGui) keyboard, applicationApi.getGUI());
-            GUI.addKeyListenerRecursively(terminalGUI, (KeyboardGui) keyboard);
-            guiIOset = true;
-            terminalGUI.setVisible(true);
-        }
-    }
-
-    @Override
     public boolean isGuiSupported() {
         return terminalSettings.isGuiSupported();
     }
 
+    @Override
+    public boolean isAutomationSupported() {
+        return true;
+    }
+
+    private OutputStream openOutput() {
+        Path path = terminalSettings.getOutputPath();
+        if (terminalSettings.isGuiSupported() || path.toString().isBlank()) {
+            return OutputStream.nullOutputStream();
+        }
+        try {
+            return Files.newOutputStream(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot open terminal output " + path, e);
+        }
+    }
+
+    private void typeInputFile() {
+        Path path = terminalSettings.getInputPath();
+        if (path.toString().isBlank() || (!terminalSettings.isInputConfigured() && Files.notExists(path))) {
+            return;
+        }
+        if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+            throw new IllegalArgumentException("Cannot read terminal input " + path);
+        }
+        byte[] keys;
+        try {
+            keys = Files.readAllBytes(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read terminal input " + path, e);
+        }
+        long delayNanos = terminalSettings.getInputReadDelayMillis() * 1_000_000L;
+        for (byte key : keys) {
+            context.keyPressed(key);
+            if (delayNanos > 0) {
+                SleepUtils.preciseSleepNanos(delayNanos);
+            }
+        }
+    }
 }

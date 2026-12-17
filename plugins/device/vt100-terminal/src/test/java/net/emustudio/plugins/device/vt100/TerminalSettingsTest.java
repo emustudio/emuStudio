@@ -2,145 +2,137 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100;
 
+import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.file.Path;
-import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Map;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class TerminalSettingsTest {
-    private Dialogs dialogs;
-    private TerminalSettings settings;
+    private final Dialogs dialogs = niceMock(Dialogs.class);
 
-    @Before
-    public void setUp() {
-        dialogs = createNiceMock(Dialogs.class);
-        replay(dialogs);
-        settings = new TerminalSettings(PluginSettings.UNAVAILABLE, dialogs);
+    @Test
+    public void missingSettingsUseDefaults() {
+        TerminalSettings settings = new TerminalSettings(TestSettings.headless(), dialogs);
+
+        assertEquals(Path.of("vt100-terminal.in"), settings.getInputPath());
+        assertEquals(Path.of("vt100-terminal.out"), settings.getOutputPath());
+        assertEquals(0, settings.getInputReadDelayMillis());
+        assertEquals(80, settings.getColumns());
+        assertEquals(24, settings.getRows());
+        assertFalse(settings.isInputConfigured());
     }
 
     @Test
-    public void testDefaultInputPath() {
-        assertEquals(Path.of(TerminalSettings.DEFAULT_INPUT_FILE_NAME), settings.getInputPath());
+    public void configuredSettingsAreRead() {
+        TestSettings configured = TestSettings.headless()
+                .with("inputFileName", "keys.txt")
+                .with("outputFileName", "screen.txt")
+                .with("inputReadDelayMillis", 5)
+                .with("columns", 132)
+                .with("rows", 43);
+
+        TerminalSettings settings = new TerminalSettings(configured, dialogs);
+
+        assertEquals(Path.of("keys.txt"), settings.getInputPath());
+        assertEquals(Path.of("screen.txt"), settings.getOutputPath());
+        assertEquals(5, settings.getInputReadDelayMillis());
+        assertEquals(132, settings.getColumns());
+        assertEquals(43, settings.getRows());
+        assertTrue(settings.isInputConfigured());
     }
 
     @Test
-    public void testDefaultOutputPath() {
-        assertEquals(Path.of(TerminalSettings.DEFAULT_OUTPUT_FILE_NAME), settings.getOutputPath());
+    public void unparsableNumbersFallBackToDefaults() {
+        TestSettings configured = TestSettings.headless()
+                .with("inputReadDelayMillis", "soon")
+                .with("columns", "wide")
+                .with("rows", "tall");
+
+        TerminalSettings settings = new TerminalSettings(configured, dialogs);
+
+        assertEquals(0, settings.getInputReadDelayMillis());
+        assertEquals(80, settings.getColumns());
+        assertEquals(24, settings.getRows());
     }
 
     @Test
-    public void testDefaultColumns() {
-        assertEquals(TerminalSettings.DEFAULT_COLUMNS, settings.getColumns());
+    public void headlessTerminalRejectsNonPositiveSize() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new TerminalSettings(TestSettings.headless().with("columns", 0), dialogs));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TerminalSettings(TestSettings.headless().with("rows", -1), dialogs));
     }
 
     @Test
-    public void testDefaultRows() {
-        assertEquals(TerminalSettings.DEFAULT_ROWS, settings.getRows());
+    public void headlessTerminalRejectsNegativeInputDelay() {
+        TestSettings configured = TestSettings.headless().with("inputReadDelayMillis", -1);
+
+        assertThrows(IllegalArgumentException.class, () -> new TerminalSettings(configured, dialogs));
     }
 
     @Test
-    public void testDefaultInputReadDelayMillis() {
-        assertEquals(TerminalSettings.DEFAULT_INPUT_READ_DELAY_MILLIS, settings.getInputReadDelayMillis());
+    public void headlessTerminalRejectsSameFileForInputAndOutput() {
+        TestSettings configured = TestSettings.headless()
+                .with("inputFileName", "dir/../same.txt")
+                .with("outputFileName", "same.txt");
+
+        assertThrows(IllegalArgumentException.class, () -> new TerminalSettings(configured, dialogs));
     }
 
     @Test
-    public void testSetInputPath() {
-        settings.setInputPath(Path.of("custom-input.txt"));
-        assertEquals(Path.of("custom-input.txt"), settings.getInputPath());
-    }
+    public void guiTerminalReplacesSameInputAndOutputFileWithDefaults() {
+        TestSettings configured = TestSettings.gui()
+                .with("inputFileName", "same.txt")
+                .with("outputFileName", "same.txt");
 
-    @Test
-    public void testSetOutputPath() {
-        settings.setOutputPath(Path.of("custom-output.txt"));
-        assertEquals(Path.of("custom-output.txt"), settings.getOutputPath());
-    }
+        TerminalSettings settings = new TerminalSettings(configured, dialogs);
 
-    @Test
-    public void testSetInputReadDelayMillis() {
-        settings.setInputReadDelayMillis(100);
-        assertEquals(100, settings.getInputReadDelayMillis());
-    }
-
-    @Test
-    public void testSetSize() {
-        settings.setSize(120, 40);
-        assertEquals(120, settings.getColumns());
-        assertEquals(40, settings.getRows());
-    }
-
-    @Test
-    public void testSizeChangedObserverNotified() {
-        AtomicInteger observedColumns = new AtomicInteger();
-        AtomicInteger observedRows = new AtomicInteger();
-
-        settings.addSizeChangedObserver((cols, rows) -> {
-            observedColumns.set(cols);
-            observedRows.set(rows);
-        });
-
-        settings.setSize(100, 50);
-
-        assertEquals(100, observedColumns.get());
-        assertEquals(50, observedRows.get());
-    }
-
-    @Test
-    public void testMultipleObserversNotified() {
-        AtomicBoolean observer1 = new AtomicBoolean(false);
-        AtomicBoolean observer2 = new AtomicBoolean(false);
-
-        settings.addSizeChangedObserver((c, r) -> observer1.set(true));
-        settings.addSizeChangedObserver((c, r) -> observer2.set(true));
-
-        settings.setSize(80, 25);
-
-        assertTrue(observer1.get());
-        assertTrue(observer2.get());
-    }
-
-    @Test
-    public void testDestroyClearsObservers() {
-        AtomicBoolean notified = new AtomicBoolean(false);
-        settings.addSizeChangedObserver((c, r) -> notified.set(true));
-
-        settings.destroy();
-        settings.setSize(100, 50);
-
-        assertFalse(notified.get());
-    }
-
-    @Test
-    public void testGuiNotSupportedWhenNoGui() {
-        PluginSettings pluginSettings = createNiceMock(PluginSettings.class);
-        expect(pluginSettings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI)).andReturn(Optional.of(true));
-        expect(pluginSettings.getString(anyString())).andStubReturn(Optional.empty());
-        expect(pluginSettings.getInt(anyString())).andStubReturn(Optional.empty());
-        replay(pluginSettings);
-
-        TerminalSettings noGuiSettings = new TerminalSettings(pluginSettings, dialogs);
-        assertFalse(noGuiSettings.isGuiSupported());
-    }
-
-    @Test
-    public void testGuiSupportedByDefault() {
         assertTrue(settings.isGuiSupported());
+        assertEquals(Path.of("vt100-terminal.in"), settings.getInputPath());
+        assertEquals(Path.of("vt100-terminal.out"), settings.getOutputPath());
     }
 
     @Test
-    public void testDefaultConstants() {
-        assertEquals("vt100-terminal.in", TerminalSettings.DEFAULT_INPUT_FILE_NAME);
-        assertEquals("vt100-terminal.out", TerminalSettings.DEFAULT_OUTPUT_FILE_NAME);
-        assertEquals(80, TerminalSettings.DEFAULT_COLUMNS);
-        assertEquals(24, TerminalSettings.DEFAULT_ROWS);
-        assertEquals(0, TerminalSettings.DEFAULT_INPUT_READ_DELAY_MILLIS);
+    public void writeStoresAllValues() {
+        TestSettings stored = TestSettings.gui();
+        TerminalSettings settings = new TerminalSettings(stored, dialogs);
+        settings.setInputPath(Path.of("keys.txt"));
+        settings.setOutputPath(Path.of("screen.txt"));
+        settings.setInputReadDelayMillis(7);
+        settings.setSize(100, 30);
+
+        settings.write();
+
+        assertEquals(Map.of(
+                PluginSettings.EMUSTUDIO_NO_GUI, false,
+                "inputFileName", "keys.txt",
+                "outputFileName", "screen.txt",
+                "inputReadDelayMillis", 7,
+                "columns", 100,
+                "rows", 30), stored.values);
+    }
+
+    @Test
+    public void failedWriteShowsError() {
+        TestSettings readOnly = new TestSettings() {
+            @Override
+            public void set(String key, Object value) {
+                throw new CannotUpdateSettingException("read-only");
+            }
+        };
+        Dialogs strictDialogs = strictMock(Dialogs.class);
+        strictDialogs.showError("Could not save settings. Please see log file for details.", "VT100 Terminal");
+        replay(strictDialogs);
+        TerminalSettings settings = new TerminalSettings(readOnly, strictDialogs);
+
+        settings.write();
+
+        verify(strictDialogs);
     }
 }
-
