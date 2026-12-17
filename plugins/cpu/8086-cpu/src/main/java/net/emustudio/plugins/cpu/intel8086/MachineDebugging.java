@@ -3,6 +3,8 @@
 package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.emustudio.emulib.plugin.debugger.*;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 
@@ -12,9 +14,13 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
-final class CpuDebugging implements Debugging {
+final class MachineDebugging implements Debugging {
+    private static final String[] WORDS = {"AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI"};
+    private static final String[] SEGMENTS = {"ES", "CS", "SS", "DS"};
+
     private final EmulatorEngine cpu;
     private final MemoryContext<Byte> memory;
+    private final Decoder decoder;
     private final String model;
     private final PackedCapture capture;
     private final DebuggingSupport support;
@@ -22,18 +28,19 @@ final class CpuDebugging implements Debugging {
     private DecodedInstruction instruction;
     private boolean tracking;
 
-    CpuDebugging(EmulatorEngine cpu, MemoryContext<Byte> memory, String model) {
+    MachineDebugging(EmulatorEngine cpu, MemoryContext<Byte> memory, Decoder decoder, String model) {
         this.cpu = cpu;
         this.memory = memory;
+        this.decoder = decoder;
         this.model = model;
         capture = new PackedCapture(model, PackedStep.AccessFormat.WIDE_BYTE);
-        for (int i = 0; i < Instruction.WORD.length; i++) {
+        for (int i = 0; i < WORDS.length; i++) {
             int register = i;
-            capture.register(Instruction.WORD[i], 2, () -> cpu.general[register]);
+            capture.register(WORDS[i], 2, () -> cpu.general[register]);
         }
-        for (int i = 0; i < Instruction.SEGMENT.length; i++) {
+        for (int i = 0; i < SEGMENTS.length; i++) {
             int register = i;
-            capture.register(Instruction.SEGMENT[i], 2, () -> cpu.segments[register]);
+            capture.register(SEGMENTS[i], 2, () -> cpu.segments[register]);
         }
         capture.register("IP", 2, () -> cpu.ip);
         capture.register("FLAGS", 2, () -> cpu.flags);
@@ -61,7 +68,11 @@ final class CpuDebugging implements Debugging {
     boolean begin() {
         capture.clearAccesses();
         address = cpu.address();
-        instruction = null;
+        try {
+            instruction = decoder.decode(address);
+        } catch (InvalidInstructionException | RuntimeException invalid) {
+            instruction = null;
+        }
         if (!support.begin()) return false;
         tracking = support.requiresAccesses();
         return true;
@@ -69,7 +80,7 @@ final class CpuDebugging implements Debugging {
 
     boolean end(boolean completed) {
         tracking = false;
-        if (completed) instruction = cpu.instruction.describe(address);
+        if (!completed) instruction = null;
         return support.end(completed, Optional.ofNullable(instruction), OptionalInt.of(cpu.address()));
     }
 
@@ -87,7 +98,7 @@ final class CpuDebugging implements Debugging {
             if ("read".equalsIgnoreCase(name) || "write".equalsIgnoreCase(name)) {
                 return args -> capture.accessed(location(args), "write".equalsIgnoreCase(name));
             }
-            var function = ByteMemoryExpressions.resolve(name, model, memory, CpuDebugging::location);
+            var function = ByteMemoryExpressions.resolve(name, model, memory, MachineDebugging::location);
             if (function == null) throw new IllegalArgumentException("Unknown " + model + " function " + name);
             return function;
         });

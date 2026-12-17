@@ -30,9 +30,9 @@ public class TransferTest extends InstructionsTest {
         memory.load(CODE, 0x2e, 0xa3, 0x78, 0x56);
         DecodedInstruction store = cpu.getDecoder().decode(CODE);
 
-        assertEquals("MOV AX, ES:[1234h]", load.mnemonic());
+        assertEquals("ES: MOV AX, [1234h]", load.mnemonic());
         assertEquals("26 A1 34 12", load.encoding());
-        assertEquals("MOV CS:[5678h], AX", store.mnemonic());
+        assertEquals("CS: MOV [5678h], AX", store.mnemonic());
         assertEquals("2E A3 78 56", store.encoding());
     }
 

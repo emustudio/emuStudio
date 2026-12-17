@@ -10,25 +10,22 @@ import net.emustudio.emulib.plugin.cpu.*;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
+import net.emustudio.plugins.cpu.intel8086.gui.DecoderImpl;
 import net.emustudio.plugins.cpu.intel8086.gui.StatusPanel;
 
 import javax.swing.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public final class CpuImpl extends AbstractCPU implements Debugging {
     private static final Context8086.Bus OPEN_BUS = new Context8086.Bus() {
     };
-    private final Context context = new Context();
+    private final Context8086Impl context = new Context8086Impl();
     private final AccurateFrequencyRunner clock = new AccurateFrequencyRunner();
-    private final FrequencyCalculator frequency = new FrequencyCalculator();
-    private final AtomicInteger interruptVector = new AtomicInteger(-1);
     private EmulatorEngine processor;
     private MemoryContext<Byte> memory;
-    private CpuDebugging debugger;
+    private MachineDebugging debugger;
     private boolean observingWait;
     private Decoder decoder;
     private JPanel statusPanel;
-    private volatile int frequencyKhz;
 
     public CpuImpl(long id, ApplicationApi api, PluginSettings settings) {
         super(id, api, settings);
@@ -41,8 +38,9 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         String model = settings.getString("model").orElse("8088");
         boolean narrowBus = model.equals("8088");
         if (!narrowBus && !model.equals("8086")) throw new PluginInitializationException("model must be 8088 or 8086");
-        frequencyKhz = settings.getInt("frequency_khz").orElse(narrowBus ? 4773 : 5000);
+        int frequencyKhz = settings.getInt("frequency_khz").orElse(narrowBus ? 4773 : 5000);
         if (frequencyKhz <= 0) throw new PluginInitializationException("frequency_khz must be positive");
+        context.setCPUFrequency(frequencyKhz);
         var pool = applicationApi.getContextPool();
         memory = pool.getMemory(pluginID, Byte.class);
         if (memory.getSize() < getAddressSpaceSize()) {
@@ -56,35 +54,38 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
         }
         processor = new EmulatorEngine(narrowBus, memory, bus);
         processor.reset();
-        debugger = new CpuDebugging(processor, memory, model);
+        context.setEngine(processor);
+        decoder = limitLength(new DecoderImpl(memory));
+        debugger = new MachineDebugging(processor, memory, decoder, model);
         processor.debugger = debugger;
-        Decoder generated = new DecoderImpl(memory);
-        decoder = address -> {
-            // The generated decoder recurses on each prefix. Stop before a long run can reach it.
-            if (address >= 0 && address <= memory.getSize() - Instruction.MAX_BYTES) {
-                int prefixes = 0;
-                while (prefixes < Instruction.MAX_BYTES
-                        && Instruction.isPrefix(memory.read(address + prefixes) & 0xff)) {
-                    prefixes++;
-                }
-                if (prefixes == Instruction.MAX_BYTES) {
+        context.addPassedCyclesListener(context.frequencyCalculator);
+        if (applicationApi.getGUI() != null) {
+            statusPanel = new StatusPanel(applicationApi.getGUI(), context, this::registerSnapshot,
+                    context::setCPUFrequency);
+        }
+    }
+
+    // The generated decoder recurses once per prefix; the engine rejects instructions over 15 bytes.
+    private Decoder limitLength(Decoder generated) {
+        return address -> {
+            for (int prefixes = 0; Instruction.isPrefix(memory.read(address + prefixes) & 0xff); ) {
+                if (++prefixes == Instruction.MAX_BYTES) {
                     throw new InvalidInstructionException("Too many 8086 instruction prefixes");
                 }
             }
-            return Instruction.describe(generated.decode(address));
+            DecodedInstruction instruction = generated.decode(address);
+            if (instruction.length() > Instruction.MAX_BYTES) {
+                throw new InvalidInstructionException("8086 instruction exceeds 15 bytes");
+            }
+            return instruction;
         };
-        context.addPassedCyclesListener(frequency);
-        if (applicationApi.getGUI() != null) {
-            statusPanel = new StatusPanel(applicationApi.getGUI(), context, this::registerSnapshot,
-                    value -> frequencyKhz = value);
-        }
     }
 
     @Override
     protected void resetInternal(int location) {
         finishObservedWait(false);
         processor.reset();
-        interruptVector.set(-1);
+        context.clearInterrupt();
         if (location > 0) processor.goTo(location & EmulatorEngine.ADDRESS_MASK);
     }
 
@@ -98,14 +99,14 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
 
     @Override
     protected RunState executeInternal() {
-        frequency.start();
+        context.frequencyCalculator.start();
         boolean notify = memory.areMemoryNotificationsEnabled();
         memory.setMemoryNotificationsEnabled(false);
         try {
-            return clock.run(() -> (double) frequencyKhz, () -> cycle(true));
+            return clock.run(() -> (double) context.getCPUFrequency(), () -> cycle(true));
         } finally {
             memory.setMemoryNotificationsEnabled(notify);
-            frequency.stop();
+            context.frequencyCalculator.stop();
         }
     }
 
@@ -116,7 +117,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
 
     private RunState cycle(boolean running) {
         if (processor.stopped()) return RunState.STATE_STOPPED_NORMAL;
-        if (processor.doInterrupt(() -> interruptVector.getAndSet(-1))) {
+        if (processor.doInterrupt(context::takeInterruptVector)) {
             finishObservedWait(false);
             elapsed(running);
             return RunState.STATE_RUNNING;
@@ -167,7 +168,7 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
 
     @Override
     protected void destroyInternal() {
-        context.removePassedCyclesListener(frequency);
+        context.removePassedCyclesListener(context.frequencyCalculator);
     }
 
     @Override
@@ -207,47 +208,5 @@ public final class CpuImpl extends AbstractCPU implements Debugging {
     @Override
     public AutoCloseable observe(Observer observer, Capture capture) {
         return debugger.observe(observer, capture);
-    }
-
-    private final class Context extends AbstractCPUContext implements Context8086 {
-        @Override
-        public String getName() {
-            return "Intel 8086/8088 CPU";
-        }
-
-        @Override
-        public void signalNonMaskableInterrupt() {
-            processor.requestNonMaskableInterrupt();
-        }
-
-        @Override
-        public int getInstructionLocation() {
-            return processor == null ? -1 : processor.address();
-        }
-
-        @Override
-        public int getCPUFrequency() {
-            return frequencyKhz;
-        }
-
-        @Override
-        public float getCpuFrequencyKhz() {
-            return frequency.sample();
-        }
-
-        @Override
-        public boolean isPassedCyclesSupported() {
-            return true;
-        }
-
-        @Override
-        public boolean isInterruptSupported() {
-            return true;
-        }
-
-        @Override
-        public void signalInterrupt(byte[] data) {
-            if (data.length == 1) interruptVector.set(data[0] & 0xff);
-        }
     }
 }

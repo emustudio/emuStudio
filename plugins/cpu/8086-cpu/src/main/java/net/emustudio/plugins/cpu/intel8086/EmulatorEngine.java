@@ -5,17 +5,18 @@ package net.emustudio.plugins.cpu.intel8086;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 
+import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntSupplier;
 import java.util.function.IntUnaryOperator;
 
+import static net.emustudio.plugins.cpu.intel8086.DispatchTables.*;
 import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.LOOP_FALLTHROUGH_CLOCKS;
 import static net.emustudio.plugins.cpu.intel8086.EmulatorTables.LOOP_TAKEN_CLOCKS;
 
 final class EmulatorEngine {
     static final int ADDRESS_MASK = 0xfffff;
-    static final int RESET_VECTOR = 0xffff0;
 
     private static final int AX = 0, CX = 1, DX = 2, BX = 3, SP = 4, BP = 5, SI = 6, DI = 7;
     private static final int ES = 0, CS = 1, SS = 2, DS = 3;
@@ -37,13 +38,16 @@ final class EmulatorEngine {
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
     int ip, flags;
     boolean halted;
-    CpuDebugging debugger;
+    MachineDebugging debugger;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
     private int waitExit;
     private boolean waiting;
     private int immediateDestination, immediateDeadline;
     private boolean interrupted, trapPending, redirected, repeating, busLocked;
+    // Operands of the dispatched instruction: the opcode's W bit and the address of its first prefix.
+    private boolean word;
+    private int instructionStart;
 
     EmulatorEngine(boolean narrowBus, MemoryContext<Byte> memory, Context8086.Bus bus) {
         this.narrowBus = narrowBus;
@@ -183,13 +187,14 @@ final class EmulatorEngine {
         shadow = 0;
         boolean trace = flag(TF);
         interrupted = false;
-        int start = ip;
+        instructionStart = ip;
         try {
             if (repeating) ip = repeatExit;
             else instruction.read(fetchByte, beforeImmediate);
             int opcode = instruction.opcode;
+            word = (opcode & 1) != 0;
             busLocked = instruction.lock || (opcode & 0xfe) == 0x86 && instruction.mode != 3;
-            DispatchTables.OPCODES[opcode].run(this, (opcode & 1) != 0, start);
+            DISPATCH(DISPATCH_TABLE, opcode);
             if (redirected && timing.isShortBranch()) {
                 finishShortBranch();
             } else if (timing.usesCompletionBudget()) {
@@ -284,32 +289,32 @@ final class EmulatorEngine {
         if (!narrowBus) work(1);
     }
 
-    void I_PUSH_SEG(boolean word, int start) {
+    void I_PUSH_SEG() {
         int op = instruction.opcode;
         pushInstruction(segments[(op >>> 3) & 3]);
     }
 
-    void I_POP_SEG(boolean word, int start) {
+    void I_POP_SEG() {
         setSegment((instruction.opcode >>> 3) & 3, popInstruction());
     }
 
-    void I_DAA(boolean word, int start) {
+    void I_DAA() {
         decimal(false);
     }
 
-    void I_DAS(boolean word, int start) {
+    void I_DAS() {
         decimal(true);
     }
 
-    void I_AAA(boolean word, int start) {
+    void I_AAA() {
         ascii(false);
     }
 
-    void I_AAS(boolean word, int start) {
+    void I_AAS() {
         ascii(true);
     }
 
-    void I_ALU_RM_IMM(boolean word, int start) {
+    void I_ALU_RM_IMM() {
         int op = instruction.opcode;
         boolean registerOperand = instruction.mode == 3;
         int immediate = op == 0x83 ? (byte) instruction.immediate & 0xffff : instruction.immediate;
@@ -343,7 +348,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_TEST_RM_REG(boolean word, int start) {
+    void I_TEST_RM_REG() {
         Instruction in = instruction;
         boolean timed = timing.hasTimedMemoryRead();
         int value = readOperand(word, timed);
@@ -351,7 +356,7 @@ final class EmulatorEngine {
         if (timed) work(3);
     }
 
-    void I_XCHG_RM_REG(boolean word, int start) {
+    void I_XCHG_RM_REG() {
         Instruction in = instruction;
         int registerValue = getReg(in.reg, word);
         int value;
@@ -367,7 +372,7 @@ final class EmulatorEngine {
         putReg(in.reg, word, value);
     }
 
-    void I_MOV_RM_REG(boolean word, int start) {
+    void I_MOV_RM_REG() {
         Instruction in = instruction;
         int value = getReg(in.reg, word);
         if (in.mode == 3) {
@@ -383,7 +388,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_MOV_REG_RM(boolean word, int start) {
+    void I_MOV_REG_RM() {
         boolean timed = timing.hasTimedMemoryRead();
         putReg(instruction.reg, word, readOperand(word, timed));
         if (timed) work(narrowBus ? 1 : 2);
@@ -451,7 +456,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_MOV_RM_SEG(boolean word, int start) {
+    void I_MOV_RM_SEG() {
         Instruction in = instruction;
         int value = segments[in.reg & 3];
         if (in.mode == 3) {
@@ -478,7 +483,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_LEA(boolean word, int start) {
+    void I_LEA() {
         Instruction in = instruction;
         requireMemory();
         locateAddress();
@@ -486,14 +491,14 @@ final class EmulatorEngine {
         general[in.reg] = effectiveOffset;
     }
 
-    void I_MOV_SEG_RM(boolean word, int start) {
+    void I_MOV_SEG_RM() {
         Instruction in = instruction;
         int value = in.mode == 3 ? operand(true) : readTimedOperand(true);
         if (in.mode != 3) work(2);
         setSegment(in.reg & 3, value);
     }
 
-    void I_POP_RM(boolean word, int start) {
+    void I_POP_RM() {
         if (instruction.mode == 3) {
             waitForDataRequest(timing.lastByteClock + 4, narrowBus ? 3 : 2, !narrowBus);
             operand(true, pop());
@@ -509,20 +514,20 @@ final class EmulatorEngine {
         }
     }
 
-    void I_NOP(boolean word, int start) {
+    void I_NOP() {
     }
 
-    void I_CBW(boolean word, int start) {
+    void I_CBW() {
         general[AX] = (byte) general[AX] & 0xffff;
     }
 
-    void I_CWD(boolean word, int start) {
+    void I_CWD() {
         boolean negative = (short) general[AX] < 0;
         work(narrowBus && negative ? 5 : 4);
         general[DX] = negative ? 0xffff : 0;
     }
 
-    void I_CALL_FAR_IMM(boolean word, int start) {
+    void I_CALL_FAR_IMM() {
         Instruction in = instruction;
         int saveSegment = !narrowBus && !timing.delayedDirectBranch ? 10 : 8;
         workUntil(timing.farImmediateClock() + saveSegment);
@@ -538,24 +543,24 @@ final class EmulatorEngine {
         push(returnAddress, true);
     }
 
-    void I_PUSHF(boolean word, int start) {
+    void I_PUSHF() {
         pushInstruction(flags);
     }
 
-    void I_POPF(boolean word, int start) {
+    void I_POPF() {
         flags = (popInstruction() & FLAGS_MASK) | FLAGS_FIXED;
     }
 
-    void I_SAHF(boolean word, int start) {
+    void I_SAHF() {
         flags = (flags & 0xff00) | (getReg(4, false) & 0xd5) | 2;
     }
 
-    void I_LAHF(boolean word, int start) {
+    void I_LAHF() {
         work(1);
         putReg(4, false, flags);
     }
 
-    void I_MOV_ACC_MEM(boolean word, int start) {
+    void I_MOV_ACC_MEM() {
         if (narrowBus) workUntil(timing.lastByteClock + 4);
         else waitForWideDataRequest(timing.lastByteClock + 3, false);
         int value = read(segment(DS), instruction.immediate, word, narrowBus);
@@ -563,7 +568,7 @@ final class EmulatorEngine {
         putReg(AX, word, value);
     }
 
-    void I_MOV_MEM_ACC(boolean word, int start) {
+    void I_MOV_MEM_ACC() {
         Instruction in = instruction;
         if (narrowBus) work(3);
         else waitForWideDataRequest(timing.lastByteClock + 5, false);
@@ -571,12 +576,12 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_TEST_ACC_IMM(boolean word, int start) {
+    void I_TEST_ACC_IMM() {
         Instruction in = instruction;
         alu(4, getReg(AX, word), in.immediate, word);
     }
 
-    void I_RET(boolean word, int start) {
+    void I_RET() {
         int op = instruction.opcode;
         boolean far = (op & 8) != 0;
         boolean immediate = (op & 1) == 0;
@@ -588,7 +593,7 @@ final class EmulatorEngine {
         finishRedirect(far ? 7 : immediate ? 9 : 8);
     }
 
-    void I_LOAD_FAR_POINTER(boolean word, int start) {
+    void I_LOAD_FAR_POINTER() {
         int op = instruction.opcode;
         Instruction in = instruction;
         requireMemory();
@@ -598,7 +603,7 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_MOV_RM_IMM(boolean word, int start) {
+    void I_MOV_RM_IMM() {
         if (instruction.mode == 3) {
             work(timing.registerMoveImmediateClocks(word));
             operand(word, instruction.immediate);
@@ -614,17 +619,17 @@ final class EmulatorEngine {
         writeTimedOperand(word, instruction.immediate);
     }
 
-    void I_INT3(boolean word, int start) {
+    void I_INT3() {
         softwareInterrupt(3, narrowBus && !timing.lastByteStalled ? 10 : 11);
     }
 
-    void I_INT(boolean word, int start) {
+    void I_INT() {
         int firstReadClocks = narrowBus ? 6 : 9;
         if (narrowBus && timing.lastByteStalled) firstReadClocks++;
         softwareInterrupt(instruction.immediate, firstReadClocks);
     }
 
-    void I_INTO(boolean word, int start) {
+    void I_INTO() {
         if (flag(OF)) softwareInterrupt(4, narrowBus ? 11 : 12);
         else work(3);
     }
@@ -657,7 +662,7 @@ final class EmulatorEngine {
         trapPending = halted = false;
     }
 
-    void I_IRET(boolean word, int start) {
+    void I_IRET() {
         startReturnRead(true, false);
         int target = pop();
         jump(popReturnSegment(), target);
@@ -683,7 +688,7 @@ final class EmulatorEngine {
         return pop();
     }
 
-    void I_AAM(boolean word, int start) {
+    void I_AAM() {
         Instruction in = instruction;
         if (in.immediate == 0) {
             resultFlags(0, false);
@@ -698,19 +703,19 @@ final class EmulatorEngine {
         }
     }
 
-    void I_AAD(boolean word, int start) {
+    void I_AAD() {
         Instruction in = instruction;
         workUntil(timing.lastByteClock + 57 + Integer.bitCount(in.immediate));
         general[AX] = ((general[AX] >>> 8) * in.immediate + general[AX]) & 0xff;
         resultFlags(general[AX], false);
     }
 
-    void I_SALC(boolean word, int start) {
+    void I_SALC() {
         work(flag(CF) ? 3 : 2);
         putReg(AX, false, flag(CF) ? 0xff : 0);
     }
 
-    void I_XLAT(boolean word, int start) {
+    void I_XLAT() {
         int address = (general[BX] + getReg(AX, false)) & 0xffff;
         if (narrowBus) {
             waitForDataRequest(timing.lastByteClock + (timing.lastByteStalled ? 7 : 8));
@@ -721,7 +726,7 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_ESC(boolean word, int start) {
+    void I_ESC() {
         Instruction in = instruction;
         int operandAddress = -1;
         int firstWord = 0;
@@ -731,26 +736,26 @@ final class EmulatorEngine {
             work(2);
         }
         int modRm = in.mode << 6 | in.reg << 3 | in.rm;
-        bus.escape(in.opcode, modRm, physical(segments[CS], start + in.prefixes), operandAddress, firstWord);
+        bus.escape(in.opcode, modRm, physical(segments[CS], instructionStart + in.prefixes), operandAddress, firstWord);
     }
 
-    void I_WAIT(boolean word, int start) {
+    void I_WAIT() {
         finishTiming(3 + 2 * instruction.prefixes);
         waiting = bus.isTestActive();
         if (waiting) {
             waitExit = ip;
-            ip = start;
+            ip = instructionStart;
         }
     }
 
-    void I_LOOP(boolean word, int start) {
+    void I_LOOP() {
         int op = instruction.opcode;
         general[CX] = (general[CX] - 1) & 0xffff;
         boolean taken = general[CX] != 0 && (op == 0xe2 || flag(ZF) == (op == 0xe1));
         finishLoop(taken);
     }
 
-    void I_JCXZ(boolean word, int start) {
+    void I_JCXZ() {
         finishLoop(general[CX] == 0);
     }
 
@@ -773,7 +778,7 @@ final class EmulatorEngine {
         redirectAfterOperand(timing.lastByteClock, clocks);
     }
 
-    void I_IN(boolean word, int start) {
+    void I_IN() {
         int op = instruction.opcode;
         Instruction in = instruction;
         waitForInputOrPop();
@@ -781,7 +786,7 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_OUT(boolean word, int start) {
+    void I_OUT() {
         int op = instruction.opcode;
         Instruction in = instruction;
         if (narrowBus && timing.lastByteStalled) {
@@ -796,7 +801,7 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_CALL(boolean word, int start) {
+    void I_CALL() {
         int target = (ip + (short) instruction.immediate) & 0xffff;
         callNearTimed(target, timing.lastByteClock, timing.delayedDirectBranch ? 13 : 11);
     }
@@ -809,13 +814,13 @@ final class EmulatorEngine {
         push(returnAddress, true);
     }
 
-    void I_JMP_NEAR(boolean word, int start) {
+    void I_JMP_NEAR() {
         Instruction in = instruction;
         branch((short) in.immediate);
         redirectAfterOperand(timing.lastByteClock, timing.delayedDirectBranch ? 14 : 12);
     }
 
-    void I_JMP_FAR(boolean word, int start) {
+    void I_JMP_FAR() {
         Instruction in = instruction;
         jump(in.second, in.immediate);
         redirectAfterOperand(timing.farImmediateClock(), narrowBus || timing.delayedDirectBranch ? 12 : 10);
@@ -825,20 +830,20 @@ final class EmulatorEngine {
         finishRedirect(Math.max(4, operandClock + clocks - cycles));
     }
 
-    void I_JMP_SHORT(boolean word, int start) {
+    void I_JMP_SHORT() {
         Instruction in = instruction;
         branch((byte) in.immediate);
     }
 
-    void I_HLT(boolean word, int start) {
+    void I_HLT() {
         halted = true;
     }
 
-    void I_CMC(boolean word, int start) {
+    void I_CMC() {
         flags ^= CF;
     }
 
-    void I_UNARY(boolean word, int start) {
+    void I_UNARY() {
         if (instruction.reg < 2) {
             boolean memoryOperand = instruction.mode != 3;
             alu(4, memoryOperand ? immediateDestination : operand(word), instruction.immediate, word);
@@ -868,65 +873,73 @@ final class EmulatorEngine {
         workUntil(operandClock + clocks + extraClocks - (memoryOperand && narrowBus ? 2 : 1));
     }
 
-    void I_CLC(boolean word, int start) {
+    void I_CLC() {
         flags &= ~CF;
     }
 
-    void I_STC(boolean word, int start) {
+    void I_STC() {
         flags |= CF;
     }
 
-    void I_CLI(boolean word, int start) {
+    void I_CLI() {
         flags &= ~IF;
     }
 
-    void I_STI(boolean word, int start) {
+    void I_STI() {
         if (!flag(IF)) shadow = INTERRUPT_SHADOW;
         flags |= IF;
     }
 
-    void I_CLD(boolean word, int start) {
+    void I_CLD() {
         flags &= ~DF;
     }
 
-    void I_STD(boolean word, int start) {
+    void I_STD() {
         flags |= DF;
     }
 
-    void I_CONTROL_BYTE(boolean word, int start) {
-        DispatchTables.CONTROL_BYTE[instruction.reg].run(this, false, start);
+    void FE_DISPATCH() {
+        DISPATCH(DISPATCH_TABLE_FE, instruction.reg);
     }
 
-    void I_CONTROL_WORD(boolean word, int start) {
-        DispatchTables.CONTROL_WORD[instruction.reg].run(this, true, start);
+    void FF_DISPATCH() {
+        DISPATCH(DISPATCH_TABLE_FF, instruction.reg);
     }
 
-    void I_INVALID(boolean word, int start) {
-        throw invalid();
+    private void DISPATCH(MethodHandle[] table, int index) {
+        MethodHandle instr = table[index];
+        if (instr == null) throw invalid();
+        try {
+            instr.invokeExact(this);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    void I_INC_REG(boolean word, int start) {
+    void I_INC_REG() {
         incDecRegister(false);
     }
 
-    void I_DEC_REG(boolean word, int start) {
+    void I_DEC_REG() {
         incDecRegister(true);
     }
 
-    void I_PUSH(boolean word, int start) {
+    void I_PUSH() {
         int r = instruction.opcode & 7;
         pushInstruction(r == SP ? general[SP] - 2 : general[r]);
     }
 
-    void I_POP(boolean word, int start) {
+    void I_POP() {
         general[instruction.opcode & 7] = popInstruction();
     }
 
-    void I_JMP_COND(boolean word, int start) {
+    void I_JMP_COND() {
         if (condition(instruction.opcode & 15)) branch((byte) instruction.immediate);
     }
 
-    void I_MOV_REG_IMM(boolean word, int start) {
+    void I_MOV_REG_IMM() {
         boolean wordOperand = (instruction.opcode & 8) != 0;
         // A prefetched word immediate on the 8088 takes another clock after a prefix.
         int copyClocks = wordOperand ? 1 : 2;
@@ -935,13 +948,13 @@ final class EmulatorEngine {
         putReg(instruction.opcode & 7, wordOperand, instruction.immediate);
     }
 
-    void I_ALU_ACC_IMM(boolean word, int start) {
+    void I_ALU_ACC_IMM() {
         int kind = instruction.opcode >>> 3;
         int result = alu(kind, getReg(AX, word), instruction.immediate, word);
         if (kind != 7) putReg(AX, word, result);
     }
 
-    void I_ALU_REG_RM(boolean word, int start) {
+    void I_ALU_REG_RM() {
         int kind = instruction.opcode >>> 3;
         boolean timed = timing.hasTimedMemoryRead();
         boolean toRegister = (instruction.opcode & 2) != 0;
@@ -971,18 +984,18 @@ final class EmulatorEngine {
         general[r] = increment(general[r], decrement, true);
     }
 
-    void I_XCHG(boolean word, int start) {
+    void I_XCHG() {
         int r = instruction.opcode & 7;
         int other = general[r];
         general[r] = general[AX];
         general[AX] = other;
     }
 
-    void I_INC_RM(boolean word, int start) {
+    void I_INC_RM() {
         incDecOperand(word, false);
     }
 
-    void I_DEC_RM(boolean word, int start) {
+    void I_DEC_RM() {
         incDecOperand(word, true);
     }
 
@@ -1001,7 +1014,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_JMP_RM(boolean word, int start) {
+    void I_JMP_RM() {
         int target;
         int operandClock;
         int restartClocks;
@@ -1029,7 +1042,7 @@ final class EmulatorEngine {
         return prefetch.isFetching() ? 6 : 5;
     }
 
-    void I_JMP_FAR_RM(boolean word, int start) {
+    void I_JMP_FAR_RM() {
         requireMemory();
         int target = readTimedOperand(true, true);
         waitWithSequentialFetch(6, 1);
@@ -1039,7 +1052,7 @@ final class EmulatorEngine {
         work(1);
     }
 
-    void I_PUSH_RM(boolean word, int start) {
+    void I_PUSH_RM() {
         boolean register = instruction.mode == 3;
         int value = register ? operand(true) : readTimedOperand(true);
         waitForDataRequest((register ? timing.lastByteClock : cycles) + 7, register && narrowBus ? 3 : 2, false);
@@ -1047,7 +1060,7 @@ final class EmulatorEngine {
         prefetch.resume();
     }
 
-    void I_CALL_RM(boolean word, int start) {
+    void I_CALL_RM() {
         if (instruction.mode == 3) {
             int clocks = 12 + registerTransferFetchDelay();
             prefetch.suspend();
@@ -1068,7 +1081,7 @@ final class EmulatorEngine {
         return fetching ? 1 : 0;
     }
 
-    void I_CALL_FAR_RM(boolean word, int start) {
+    void I_CALL_FAR_RM() {
         requireMemory();
         int target = readTimedOperand(true);
         waitWithSequentialFetch(5, 1);
@@ -1161,7 +1174,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_STRING(boolean word, int start) {
+    void I_STRING() {
         int repeat = instruction.repeat;
         if (repeat != 0 && general[CX] == 0) {
             work(6);
@@ -1208,7 +1221,7 @@ final class EmulatorEngine {
         repeating = repeat != 0 && --general[CX] != 0 && !comparisonEndedRepeat;
         if (repeating) {
             repeatExit = ip;
-            ip = start;
+            ip = instructionStart;
             waitForDataRequest(cycles + EmulatorTables.REPEAT_NEXT_ITERATION[operation]);
         } else if (repeat != 0) {
             work(EmulatorTables.REPEAT_FINISH[operation] - (comparisonEndedRepeat ? 1 : 0));
@@ -1230,7 +1243,7 @@ final class EmulatorEngine {
         }
     }
 
-    void I_SHIFT(boolean word, int start) {
+    void I_SHIFT() {
         boolean variable = (instruction.opcode & 2) != 0;
         int count = variable ? general[CX] & 0xff : 1;
         boolean memoryOperand = instruction.mode != 3;

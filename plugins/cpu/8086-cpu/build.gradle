@@ -16,7 +16,7 @@ dependencies {
 }
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.intel8086.DecoderImpl'
+  decoderName = 'net.emustudio.plugins.cpu.intel8086.gui.DecoderImpl'
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"
