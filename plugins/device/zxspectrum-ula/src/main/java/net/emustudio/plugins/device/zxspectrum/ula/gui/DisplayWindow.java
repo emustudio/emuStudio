@@ -5,7 +5,7 @@ package net.emustudio.plugins.device.zxspectrum.ula.gui;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.audio.AudioSink;
-import net.emustudio.emulib.recording.RecordingSession;
+import net.emustudio.emulib.io.recording.RecordingSession;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.emulib.ui.components.RecordingControls;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ModelProfile;

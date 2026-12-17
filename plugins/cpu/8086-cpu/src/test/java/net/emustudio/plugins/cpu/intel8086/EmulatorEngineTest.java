@@ -4,6 +4,7 @@ package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
+import net.emustudio.plugins.cpu.intel8086.gui.DecoderImpl;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -622,27 +623,38 @@ public class EmulatorEngineTest {
     }
 
     @Test
-    public void edigenRecognizesPrefixesDisplacementsAndGroupImmediates() throws Exception {
+    public void decoderRendersPrefixesDisplacementsAndGroups() throws Exception {
         TestMemory memory = new TestMemory();
-        memory.load(0x100, 0x2e, 0xf3, 0xa5); // REP CS:MOVSW
-        memory.load(0x103, 0xc7, 0x86, 0x80, 0, 0x34, 0x12); // MOV [BP+80h],1234h
-        memory.load(0x109, 0xf6, 0xc0, 0x33); // TEST AL,33h
-        memory.load(0x10c, 0xf6, 0xd0); // NOT AL (same opcode group, no immediate)
-        memory.load(0x10e, 0x64, 0x02); // JE alias
-        memory.load(0x110, 0xc8, 0x02, 0x00); // RETF imm16 alias
         DecoderImpl decoder = new DecoderImpl(memory);
+        assertDecoded(decoder, memory, "REP MOVSW", 0x2e, 0xf3, 0xa5);
+        assertDecoded(decoder, memory, "ES: ADD [BX+SI], AL", 0xf0, 0x26, 0x00, 0x00);
+        assertDecoded(decoder, memory, "LOCK XCHG [BX], AL", 0xf0, 0x86, 0x07);
+        assertDecoded(decoder, memory, "MOV [BP+80h], 1234h", 0xc7, 0x86, 0x80, 0, 0x34, 0x12);
+        assertDecoded(decoder, memory, "MOV CX, [BP-2h]", 0x8b, 0x4e, 0xfe);
+        assertDecoded(decoder, memory, "DS: MOV [1234h], DL", 0x3e, 0x88, 0x16, 0x34, 0x12);
+        assertDecoded(decoder, memory, "SUB SP, BX", 0x29, 0xdc);
+        assertDecoded(decoder, memory, "CMP [DI+7h], FEh", 0x83, 0x7d, 0x07, 0xfe);
+        assertDecoded(decoder, memory, "TEST AL, 33h", 0xf6, 0xc0, 0x33);
+        assertDecoded(decoder, memory, "NOT AL", 0xf6, 0xd0);
+        assertDecoded(decoder, memory, "SHL [SI], CL", 0xd2, 0x24);
+        assertDecoded(decoder, memory, "SETMO AX, 1", 0xd1, 0xf0);
+        assertDecoded(decoder, memory, "SETMOC AL, CL", 0xd2, 0xf0);
+        assertDecoded(decoder, memory, "SETMOC [BX+SI], CL", 0xd3, 0x30);
+        assertDecoded(decoder, memory, "MOV ES, AX", 0x8e, 0xc0);
+        assertDecoded(decoder, memory, "PUSH [BX]", 0xff, 0x37);
+        assertDecoded(decoder, memory, "ESC 08h, [BP+SI]", 0xd9, 0x02);
+        assertDecoded(decoder, memory, "JE -3h", 0x64, 0xfd);
+        assertDecoded(decoder, memory, "CALL F000h:FFF0h", 0x9a, 0xf0, 0xff, 0x00, 0xf0);
+        assertDecoded(decoder, memory, "RETF 2h", 0xc8, 0x02, 0x00);
+        assertDecoded(decoder, memory, "POP CS", 0x0f);
+    }
 
-        DecodedInstruction repeated = decoder.decode(0x100);
-        DecodedInstruction displaced = decoder.decode(0x103);
-        DecodedInstruction test = decoder.decode(0x109);
-        DecodedInstruction complement = decoder.decode(0x10c);
-
-        assertEquals(3, repeated.length());
-        assertEquals(6, displaced.length());
-        assertEquals(3, test.length());
-        assertEquals(2, complement.length());
-        assertEquals(2, decoder.decode(0x10e).length());
-        assertEquals(3, decoder.decode(0x110).length());
+    private static void assertDecoded(DecoderImpl decoder, TestMemory memory, String mnemonic, int... encoding)
+            throws Exception {
+        memory.load(0x100, encoding);
+        DecodedInstruction instruction = decoder.decode(0x100);
+        assertEquals(mnemonic, instruction.mnemonic());
+        assertEquals(mnemonic, encoding.length, instruction.length());
     }
 
     private static class Clock implements Context8086.Bus {
