@@ -28,6 +28,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 
@@ -96,11 +97,7 @@ public class StudioFrame extends JFrame {
         this.closeTabAction = new CloseTabAction(editor, this::updateWindowTitle);
         this.findNextAction = new FindNextAction(editor, dialogs, editorPanel.getFindAction());
         this.findPreviousAction = new FindPreviousAction(editor, dialogs, editorPanel.getFindAction());
-        Runnable closeMachine = () -> {
-            compilation.close();
-            emulation.close();
-            computer.close();
-        };
+        Runnable closeMachine = () -> closeMachine(compilation, emulation, computer);
         this.exitAction = new ExitAction(this, this::confirmSaveBeforeExit, emulation, closeMachine, this::formWindowClosing);
 
         this.viewComputerAction = new ViewComputerAction(this, computer, dialogs, appSettings, gui);
@@ -127,6 +124,20 @@ public class StudioFrame extends JFrame {
         }
         updateWindowTitle();
         editor.grabFocus();
+    }
+
+    /** Attempts every close so a failed debugger cleanup does not leave plugins open. */
+    static void closeMachine(CompilerSession compilation, EmulationController emulation, VirtualComputer computer) {
+        RuntimeException failure = null;
+        for (Runnable close : List.<Runnable>of(compilation::close, emulation::close, computer::close)) {
+            try {
+                close.run();
+            } catch (RuntimeException e) {
+                if (failure == null) failure = e;
+                else failure.addSuppressed(e);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     @Override
