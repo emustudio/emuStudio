@@ -2,10 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.drive;
 
+import net.emustudio.emulib.io.cpmfs.CpmFileSystem;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

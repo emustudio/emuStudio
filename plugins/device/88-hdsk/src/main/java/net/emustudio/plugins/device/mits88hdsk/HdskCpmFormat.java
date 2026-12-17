@@ -2,11 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88hdsk;
 
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DateFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DiskParameterBlock;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.Position;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.sectorops.SectorOps;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DateFormat;
+import net.emustudio.emulib.io.cpmfs.DiskParameterBlock;
+import net.emustudio.emulib.io.cpmfs.Position;
+import net.emustudio.emulib.io.cpmfs.sectorops.SectorOps;
 
 import java.nio.ByteBuffer;
 import java.util.List;

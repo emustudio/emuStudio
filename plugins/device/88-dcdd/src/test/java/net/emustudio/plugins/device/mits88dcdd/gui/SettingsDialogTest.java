@@ -7,12 +7,13 @@ import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
+import net.emustudio.emulib.io.cpmfs.CpmFileSystem;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormatCatalog;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.After;
 import org.junit.Before;
@@ -123,7 +124,7 @@ public class SettingsDialogTest extends AbstractSwingTest {
     public void formatSelectorShowsAllConfiguredProfiles() {
         List<String> expected = new ArrayList<>();
         expected.add("Unspecified");
-        CpmFormat.load(CpmFormat.defaultPath()).forEach(format -> expected.add(format.id));
+        CpmFormat.load(CpmFormatCatalog.defaultPath()).forEach(format -> expected.add(format.id));
         replay(dialogs);
         openSettings();
 
@@ -139,7 +140,7 @@ public class SettingsDialogTest extends AbstractSwingTest {
 
     @Test
     public void refreshListsFilesAddedWhileSettingsAreOpen() throws Exception {
-        CpmFormat format = CpmFormat.load(CpmFormat.defaultPath()).stream()
+        CpmFormat format = CpmFormat.load(CpmFormatCatalog.defaultPath()).stream()
                 .filter(candidate -> candidate.id.equals("cpm2-simh")).findFirst().orElseThrow();
         Path image = temporary.getRoot().toPath().resolve("refresh.dsk");
         DriveIO.format(image, format);

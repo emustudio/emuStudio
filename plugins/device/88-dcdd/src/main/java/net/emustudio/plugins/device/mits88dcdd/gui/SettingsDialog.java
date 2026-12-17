@@ -6,12 +6,13 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormatCatalog;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -227,7 +228,7 @@ public class SettingsDialog extends DialogBase {
 
         List<CpmFormat> formats;
         try {
-            formats = CpmFormat.loadForDrive(sectorSize, sectorsPerTrack);
+            formats = CpmFormatCatalog.loadForDrive(sectorSize, sectorsPerTrack);
         } catch (IllegalArgumentException ex) {
             LOGGER.error(ex.getMessage(), ex);
             dialogs.showError(ex.getMessage(), CREATE_IMAGE);

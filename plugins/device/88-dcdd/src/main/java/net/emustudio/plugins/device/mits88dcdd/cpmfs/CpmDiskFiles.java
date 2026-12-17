@@ -3,6 +3,7 @@
 package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 
 import net.emustudio.emulib.application.MachineControl;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
 import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import net.emustudio.plugins.device.mits88dcdd.drive.MountedImage;
@@ -113,7 +114,7 @@ public final class CpmDiskFiles {
     }
 
     private synchronized List<CpmFormat> formats() {
-        if (formats == null) formats = CpmFormat.load(CpmFormat.defaultPath());
+        if (formats == null) formats = CpmFormat.load(CpmFormatCatalog.defaultPath());
         return formats;
     }
 

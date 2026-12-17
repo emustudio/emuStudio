@@ -9,7 +9,6 @@ ext {
 dependencies {
   implementation libs.picocli
   annotationProcessor libs.picocliAnnotation
-  implementation libs.tomlj
 
   cpuLib project(":plugins:cpu:8080-cpu")
 }
