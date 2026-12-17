@@ -39,7 +39,9 @@ import java.util.stream.Collectors;
 
 import static net.emustudio.application.TestCpu.mockCpu;
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class StudioFrameTest extends AbstractSwingTest {
