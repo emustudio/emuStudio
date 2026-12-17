@@ -525,7 +525,7 @@ public class PcVideoTest {
         video.writeData(0x3d8, 0x0e);
         BufferedImage image = video.image();
 
-        assertArrayEquals(new int[]{0xffaa00aa, 0xff5555ff, 0xffff5555, WHITE}, pixels(image, 0, 0, 4, 1));
+        assertArrayEquals(new int[]{0xffaa00aa, 0xff55ffff, 0xffff5555, WHITE}, pixels(image, 0, 0, 4, 1));
     }
 
     @Test

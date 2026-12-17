@@ -49,9 +49,9 @@ final class PcVideo implements VideoContext {
         if ((frame.mode & 8) == 0) return image;
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         int intensity = (frame.color & 0x10) == 0 ? 0 : 8;
-        int set = (frame.mode & 4) != 0 ? 1 : (frame.color & 0x20) != 0 ? 3 : 2;
-        int[] palette = {frame.color & 15, set + intensity, 4 + (set == 3 ? 1 : 0) + intensity,
-                6 + (set == 2 ? 0 : 1) + intensity};
+        int[] colors = (frame.mode & 4) != 0 ? new int[]{3, 4, 7} // Burst off: cyan, red, white.
+                : (frame.color & 0x20) != 0 ? new int[]{3, 5, 7} : new int[]{2, 4, 6};
+        int[] palette = {frame.color & 15, colors[0] + intensity, colors[1] + intensity, colors[2] + intensity};
         for (int y = 0; y < 200; y++) {
             int row = (y & 1) * 8192 + (y >>> 1) * 80;
             for (int x = 0; x < width; x++) {
