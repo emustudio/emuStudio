@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.i8087;
 
-import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import org.junit.Before;
 import org.junit.Test;
@@ -13,7 +11,6 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.easymock.EasyMock.*;
@@ -29,67 +26,13 @@ public class DialogsTest {
         expect(gui.panel(anyString(), anyString(), anyString())).andStubAnswer(JPanel::new);
         expect(gui.label(anyString())).andStubAnswer(() -> new JLabel((String) getCurrentArgument(0)));
         expect(gui.button(anyString())).andStubAnswer(() -> new JButton((String) getCurrentArgument(0)));
-        expect(gui.buttonMakePrimary(anyObject(JButton.class))).andStubAnswer(() -> getCurrentArgument(0));
         expect(gui.scrollPane(anyObject(Component.class))).andStubAnswer(() -> new JScrollPane(getCurrentArgument(0)));
         replay(gui);
     }
 
     @Test
-    public void installCheckboxLoadsTheSavedSettingAndSavePersistsIt() throws Exception {
-        PluginSettings settings = mock(PluginSettings.class);
-        expect(settings.getBoolean(DeviceImpl.ENABLED)).andReturn(Optional.of(false)).times(2);
-        settings.set(DeviceImpl.ENABLED, true);
-        replay(settings);
-
-        SwingUtilities.invokeAndWait(() -> {
-            SettingsDialog cancelled = new SettingsDialog(null, gui, null, settings);
-            try {
-                checkbox(cancelled).setSelected(true);
-                button(cancelled, "Cancel").doClick();
-                assertFalse(cancelled.isDisplayable());
-            } finally {
-                cancelled.dispose();
-            }
-            SettingsDialog dialog = new SettingsDialog(null, gui, null, settings);
-            try {
-                JCheckBox install = checkbox(dialog);
-                assertFalse(install.isSelected());
-                install.setSelected(true);
-                dialog.getRootPane().getDefaultButton().doClick();
-                assertFalse(dialog.isDisplayable());
-            } finally {
-                dialog.dispose();
-            }
-        });
-        verify(settings);
-    }
-
-    @Test
-    public void failedSaveLeavesSettingsOpen() throws Exception {
-        PluginSettings settings = mock(PluginSettings.class);
-        Dialogs dialogs = mock(Dialogs.class);
-        expect(settings.getBoolean(DeviceImpl.ENABLED)).andReturn(Optional.of(false));
-        settings.set(DeviceImpl.ENABLED, true);
-        expectLastCall().andThrow(new IllegalStateException("Cannot save settings"));
-        dialogs.showError("Cannot save settings", "Intel 8087 settings");
-        replay(settings, dialogs);
-
-        SwingUtilities.invokeAndWait(() -> {
-            SettingsDialog dialog = new SettingsDialog(null, gui, dialogs, settings);
-            try {
-                checkbox(dialog).setSelected(true);
-                dialog.getRootPane().getDefaultButton().doClick();
-                assertTrue(dialog.isDisplayable());
-            } finally {
-                dialog.dispose();
-            }
-        });
-        verify(settings, dialogs);
-    }
-
-    @Test
     public void statusRefreshShowsTheStackAndBusyFlag() throws Exception {
-        NumericCoprocessor chip = new NumericCoprocessor(true);
+        NumericCoprocessor chip = new NumericCoprocessor();
         SwingUtilities.invokeAndWait(() -> {
             StatusDialog dialog = new StatusDialog(null, gui, chip);
             try {
@@ -114,16 +57,6 @@ public class DialogsTest {
     private static boolean hasLabel(Container container, String text) {
         return descendants(container).filter(JLabel.class::isInstance)
                 .map(JLabel.class::cast).anyMatch(label -> text.equals(label.getText()));
-    }
-
-    private static JCheckBox checkbox(Container container) {
-        return descendants(container).filter(JCheckBox.class::isInstance)
-                .map(JCheckBox.class::cast).findFirst().orElseThrow();
-    }
-
-    private static JButton button(Container container, String text) {
-        return descendants(container).filter(JButton.class::isInstance)
-                .map(JButton.class::cast).filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
     }
 
     private static Stream<Component> descendants(Container container) {

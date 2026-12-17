@@ -11,8 +11,6 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
  * including clocks granted to another device.
  */
 public interface Coprocessor8087 extends Context {
-    boolean isInstalled();
-
     /**
      * Deliver the decoded opcode and ModR/M. Addresses are physical.
      * A negative operand address indicates a register form. Otherwise firstWord is the CPU's dummy read.

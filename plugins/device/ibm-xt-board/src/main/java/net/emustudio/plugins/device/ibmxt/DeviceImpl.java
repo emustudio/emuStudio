@@ -84,8 +84,7 @@ public final class DeviceImpl extends AbstractPlugin implements Device {
 
     private Coprocessor8087 findCoprocessor(ContextPool pool) {
         try {
-            Coprocessor8087 coprocessor = pool.get(pluginID, Coprocessor8087.class);
-            return coprocessor.isInstalled() ? coprocessor : null;
+            return pool.get(pluginID, Coprocessor8087.class);
         } catch (ContextNotFoundException absent) {
             return null;
         }

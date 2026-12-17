@@ -84,7 +84,7 @@ final class StatusDialog extends DialogBase {
     public void setVisible(boolean visible) {
         if (visible) {
             refresh();
-            if (coprocessor.isInstalled()) refreshTimer.start();
+            refreshTimer.start();
         } else {
             refreshTimer.stop();
         }
@@ -98,22 +98,21 @@ final class StatusDialog extends DialogBase {
     }
 
     private void refresh() {
-        boolean installed = coprocessor.isInstalled();
         var snapshot = coprocessor.snapshot();
-        state.setText(installed ? snapshot.busy() ? "Busy" : "Idle" : "Disabled");
-        interrupt.setText(installed ? snapshot.interrupt ? "Asserted" : "Inactive" : EMPTY);
-        control.setText(installed ? word(snapshot.control) : EMPTY);
-        status.setText(installed ? word(snapshot.status) : EMPTY);
-        tags.setText(installed ? word(snapshot.tags) : EMPTY);
-        top.setText(installed ? Integer.toString(snapshot.top) : EMPTY);
-        String exceptionText = installed ? exceptions(snapshot.status) : EMPTY;
+        state.setText(snapshot.busy() ? "Busy" : "Idle");
+        interrupt.setText(snapshot.interrupt ? "Asserted" : "Inactive");
+        control.setText(word(snapshot.control));
+        status.setText(word(snapshot.status));
+        tags.setText(word(snapshot.tags));
+        top.setText(Integer.toString(snapshot.top));
+        String exceptionText = exceptions(snapshot.status);
         exceptions.setText(exceptionText);
-        exceptions.setToolTipText(installed ? exceptionText : null);
+        exceptions.setToolTipText(exceptionText);
         for (int i = 0; i < 8; i++) {
             int tag = snapshot.tag(i);
             ExtendedReal value = snapshot.register(i);
-            setCell(i, 1, installed && tag != 3 ? String.format(Locale.ROOT, "%04X %016X", value.signExponent, value.significand) : EMPTY);
-            setCell(i, 2, installed ? TAGS[tag] : EMPTY);
+            setCell(i, 1, tag != 3 ? String.format(Locale.ROOT, "%04X %016X", value.signExponent, value.significand) : EMPTY);
+            setCell(i, 2, TAGS[tag]);
         }
     }
 

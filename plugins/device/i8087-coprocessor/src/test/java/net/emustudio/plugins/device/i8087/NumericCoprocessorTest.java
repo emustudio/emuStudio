@@ -13,7 +13,7 @@ import static org.junit.Assert.*;
 
 public class NumericCoprocessorTest {
     private static final int INPUT = 0x100, OUTPUT = 0x200;
-    private final NumericCoprocessor chip = new NumericCoprocessor(true);
+    private final NumericCoprocessor chip = new NumericCoprocessor();
     private final ByteBuffer ram = ByteBuffer.allocate(1 << 20).order(ByteOrder.LITTLE_ENDIAN);
     private final MemoryContext<Byte> memory = createMemory();
 

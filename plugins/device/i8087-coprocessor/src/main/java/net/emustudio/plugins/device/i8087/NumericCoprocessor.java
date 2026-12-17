@@ -33,15 +33,13 @@ final class NumericCoprocessor implements Coprocessor8087 {
             ExtendedReal.ZERO
     };
 
-    private final boolean installed;
     private final ExtendedReal[] registers = new ExtendedReal[8];
     private int control, status, tags, top;
     private int instructionAddress, operandAddress, opcode;
     private boolean waitOverridesInterruptMask;
     private Command command, queued, immediateStore;
 
-    NumericCoprocessor(boolean installed) {
-        this.installed = installed;
+    NumericCoprocessor() {
         reset();
     }
 
@@ -61,11 +59,9 @@ final class NumericCoprocessor implements Coprocessor8087 {
     }
 
     @Override public String getName() { return "Intel 8087"; }
-    @Override public boolean isInstalled() { return installed; }
 
     @Override
     public synchronized void escape(int opcode, int modRm, int instructionAddress, int operandAddress, int firstWord) {
-        if (!installed) return;
         EscapeInstruction decoded = EscapeInstruction.decode(opcode, modRm);
         if (decoded == null) return;
         Command next = new Command(decoded, instructionAddress, operandAddress, (opcode & 7) << 8 | modRm, firstWord);

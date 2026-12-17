@@ -11,6 +11,3 @@ requires = []
 
 [[provides]]
 interface = "net.emustudio.plugins.device.i8087.api.Coprocessor8087"
-
-[settings]
-enabled = { label = "Enabled", type = "boolean", default = true }
