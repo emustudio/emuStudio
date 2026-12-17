@@ -9,29 +9,40 @@ import net.emustudio.plugins.device.pcpic.api.PicContext;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.List;
+
+import static net.emustudio.plugins.device.pcfloppy.DiskDrive.SECTOR_BYTES;
 
 /**
  * PC/XT uPD765 controller for drives A: to D:.
+ * The adapter ties the READY input high, so a command to an empty drive waits for index pulses until reset.
  */
 final class FloppyController implements FloppyContext, DmaContext.Completion {
     private static final System.Logger LOG = System.getLogger(FloppyController.class.getName());
     // Command and parameter bytes, indexed by the low five bits of the command byte.
     private static final int[] COMMAND_SIZE = {0, 0, 9, 3, 2, 9, 9, 2, 1, 9, 2, 0, 9, 6, 0, 3,
             1, 9, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0};
+    private static final int ST0_ABNORMAL = 0x40, ST0_HEAD = 4;
+    private static final int ST1_EN = 0x80, ST1_DE = 0x20, ST1_OR = 0x10, ST1_ND = 4, ST1_NW = 2, ST1_MA = 1;
+    private static final int ST2_CM = 0x40, ST2_WC = 0x10;
 
     private final DriveState[] drives;
     private final int[] command = new int[9];
     private final Deque<Integer> result = new ArrayDeque<>();
     private final Deque<Integer> senses = new ArrayDeque<>();
+    private final List<Step> steps = new ArrayList<>();
     private DmaContext dma;
     private PicContext pic;
     private MemoryContext<Byte> memory;
     private int irq, dmaChannel;
-    private int control, length, operation, position, unit, head, track, sector, size, firstSector;
-    private boolean nonDma, writing, dmaActive;
+    private int control, length, operation, position, unit, head, stepBytes;
+    private boolean nonDma, writing, dmaActive, stalled;
     private byte[] transfer;
+    // Result bytes when the execution phase ends without terminal count.
+    private int[] end;
     private DiskGeometry geometry;
     private long mediaGeneration;
 
@@ -62,8 +73,9 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         if (dmaActive) dma.cancelTransfer(dmaChannel);
         control = length = 0;
         for (DriveState drive : drives) drive.cylinder = drive.head = drive.sector = 0;
-        nonDma = dmaActive = false;
+        nonDma = dmaActive = stalled = false;
         transfer = null;
+        steps.clear();
         result.clear();
         senses.clear();
     }
@@ -74,7 +86,7 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         if (port != 0x3f5 || dmaActive) return 0xff;
         if (transfer != null && !writing) {
             int value = transfer[position++] & 0xff;
-            if (position == transfer.length) transferCompleted(position);
+            pioByteDone();
             return value;
         }
         return result.isEmpty() ? 0xff : result.removeFirst();
@@ -90,11 +102,11 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
                 for (int drive = 0; drive < drives.length; drive++) senses.addLast(0xc0 | drive);
                 irq();
             }
-        } else if (port == 0x3f5 && (control & 4) != 0 && result.isEmpty() && !dmaActive) {
+        } else if (port == 0x3f5 && (control & 4) != 0 && result.isEmpty() && !dmaActive && !stalled) {
             if (transfer != null) {
                 if (writing) {
                     transfer[position++] = value.byteValue();
-                    if (position == transfer.length) transferCompleted(position);
+                    pioByteDone();
                 }
                 return;
             }
@@ -110,13 +122,21 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
     private int mainStatus() {
         if ((control & 4) == 0) return 0x80;
         if (!result.isEmpty()) return 0xd0;
-        if (dmaActive) return 0x10;
+        if (dmaActive || stalled) return 0x10;
         if (transfer != null) return writing ? 0xb0 : 0xf0;
         return length == 0 ? 0x80 : 0x90;
     }
 
     private void irq() {
         if ((control & 8) != 0) pic.raise(irq);
+    }
+
+    /**
+     * In non-DMA mode the controller interrupts for every byte, and has no terminal count input.
+     */
+    private void pioByteDone() {
+        if (position == transfer.length) complete(position, false);
+        else irq();
     }
 
     private void execute() {
@@ -126,21 +146,17 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         mediaGeneration = disk.generation();
         geometry = disk.geometry();
         head = (command[1] >>> 2) & 1;
-        track = command[2];
-        sector = command[4];
-        size = command[5];
         switch (operation) {
             case 3: // SPECIFY
                 nonDma = (command[2] & 1) != 0;
                 break;
             case 4: // SENSE DRIVE STATUS
-                result.add((head << 2) | unit | (drive.cylinder == 0 ? 0x10 : 0)
-                        | (disk.isMounted() ? 0x20 | (geometry.heads == 2 ? 8 : 0)
-                        | (disk.isReadOnly() ? 0x40 : 0) : 0));
+                result.add((head << 2) | unit | 0x20 | (drive.cylinder == 0 ? 0x10 : 0)
+                        | (disk.isMounted() ? (geometry.heads == 2 ? 8 : 0) | (disk.isReadOnly() ? 0x40 : 0) : 0));
                 break;
             case 7: // RECALIBRATE
             case 15: // SEEK
-                drive.cylinder = operation == 7 ? 0 : track;
+                drive.cylinder = operation == 7 ? 0 : command[2];
                 drive.head = head;
                 drive.sector = 0;
                 senses.addLast((drive.cylinder << 8) | 0x20 | (head << 2) | unit);
@@ -154,25 +170,14 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
                     result.add(sense >>> 8);
                 }
                 break;
-            case 10: // READ ID
-                track = drive.cylinder;
-                sector = 1;
-                size = 2;
-                finish(disk.isMounted() && track < DiskGeometry.CYLINDERS && head < geometry.heads ? 0 : 4);
-                break;
             case 2: // READ TRACK
             case 5: // WRITE DATA
             case 6: // READ DATA
             case 9: // WRITE DELETED DATA
+            case 10: // READ ID
             case 12: // READ DELETED DATA
-                head = command[3];
-                startTransfer(operation == 5 || operation == 9, false);
-                break;
             case 13: // FORMAT TRACK
-                track = drive.cylinder;
-                sector = 1;
-                size = command[2];
-                startTransfer(true, true);
+                startMediaCommand(drive);
                 break;
             default: // Invalid; the original 765 also has no VERSION command.
                 result.add(0x80);
@@ -180,106 +185,249 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         }
     }
 
-    private void startTransfer(boolean write, boolean format) {
-        DriveState drive = drives[unit];
-        DiskDrive disk = drive.disk;
-        int sectorsPerTrack = geometry.sectorsPerTrack;
-        if (!disk.isMounted() || track != drive.cylinder || track >= DiskGeometry.CYLINDERS || head >= geometry.heads
-                || sector < 1 || sector > sectorsPerTrack || size != 2) {
-            finish(4);
+    private void startMediaCommand(DriveState drive) {
+        if (!drive.disk.isMounted()) {
+            stalled = true; // No diskette, no index pulses: the ID search never ends.
             return;
         }
-        if (write && disk.isReadOnly()) {
-            finish(2);
+        drive.head = head;
+        boolean write = operation == 5 || operation == 9 || operation == 13;
+        if (write && drive.disk.isReadOnly()) {
+            finish(failure(ST1_NW));
             return;
         }
-        int eot = Math.min(sectorsPerTrack, command[6]);
-        int count = eot - sector + 1;
-        if ((command[0] & 0x80) != 0 && head == 0 && geometry.heads == 2) count += eot;
-        if (format) count = command[3];
-        if (count <= 0 || format && count > sectorsPerTrack) {
-            finish(4);
+        steps.clear();
+        stepBytes = SECTOR_BYTES;
+        switch (operation) {
+            case 10:
+                readId(drive);
+                return;
+            case 13:
+                startFormat(drive);
+                return;
+            case 2:
+                planReadTrack(drive);
+                break;
+            default:
+                planData(drive);
+                break;
+        }
+        if (steps.isEmpty()) {
+            finish(end);
             return;
         }
-        firstSector = ((track * geometry.heads + head) * sectorsPerTrack) + sector - 1;
-        if (!format) count = Math.min(count, geometry.sectors - firstSector);
-        transfer = new byte[count * (format ? 4 : DiskDrive.SECTOR_BYTES)];
-        writing = write;
-        position = 0;
+        byte[] buffer = new byte[steps.size() * stepBytes];
         if (!write) {
             try {
-                disk.read(mediaGeneration, firstSector, transfer);
+                byte[] data = new byte[SECTOR_BYTES];
+                for (int i = 0; i < steps.size(); i++) {
+                    drive.disk.read(mediaGeneration, steps.get(i).imageSector, data);
+                    System.arraycopy(data, 0, buffer, i * stepBytes, stepBytes);
+                }
             } catch (IOException error) {
                 failed(error);
                 return;
             }
         }
-        if (nonDma) return;
-        dmaActive = (control & 8) != 0 && dma.transfer(dmaChannel, memory, transfer, !write, this);
-        if (!dmaActive) finish(0x10);
-    }
-
-    @Override
-    public synchronized void transferCompleted(int bytes) {
-        DiskDrive disk = drives[unit].disk;
-        dmaActive = false;
-        if (bytes == 0) {
-            finish(0x10);
-            return;
-        }
-        if (mediaGeneration != disk.generation()) {
-            finish(4);
-            return;
-        }
-        int error = 0;
-        try {
-            if (operation == 13) {
-                if (bytes != transfer.length) error = 0x10;
-                else error = formatTrack(disk, bytes);
-            } else {
-                if (writing) disk.write(mediaGeneration, firstSector, transfer, bytes);
-                int last = firstSector + (bytes - 1) / DiskDrive.SECTOR_BYTES;
-                head = (last / geometry.sectorsPerTrack) % geometry.heads;
-                sector = last % geometry.sectorsPerTrack + 1;
-            }
-        } catch (IOException failure) {
-            failed(failure);
-            return;
-        }
-        finish(error);
+        startTransfer(buffer, write);
     }
 
     /**
-     * Fills each sector named by the C/H/R/N IDs; returns ST1 for the first invalid ID.
+     * Plans READ DATA, WRITE DATA and their deleted-data variants. Each sector found gets the result that terminal
+     * count during that sector produces; {@link #end} holds the result when the sequence ends by itself.
      */
-    private int formatTrack(DiskDrive disk, int bytes) throws IOException {
-        byte[] fill = new byte[DiskDrive.SECTOR_BYTES];
-        Arrays.fill(fill, (byte) command[5]);
-        for (int i = 0; i < bytes; i += 4) {
-            int id = transfer[i + 2] & 0xff;
-            if ((transfer[i] & 0xff) != track || (transfer[i + 1] & 0xff) != head
-                    || id < 1 || id > geometry.sectorsPerTrack || transfer[i + 3] != 2) {
-                return 4;
+    private void planData(DriveState drive) {
+        boolean multiTrack = (command[0] & 0x80) != 0;
+        boolean readDeleted = operation == 12;
+        boolean skip = (command[0] & 0x20) != 0;
+        int c = command[2], h = command[3], r = command[4], n = command[5], eot = command[6];
+        int side = head, st0 = (head << 2) | unit, st2 = 0;
+        while (true) {
+            if (!trackInImage(drive.cylinder, side)) {
+                end = status(st0 | ST0_ABNORMAL, ST1_MA | ST1_ND, st2, c, h, r, n);
+                return;
             }
-            disk.write(mediaGeneration, firstSector + id - 1, fill, fill.length);
-            sector = id;
+            if (c != drive.cylinder || h != side || r < 1 || r > geometry.sectorsPerTrack || n != 2) {
+                end = status(st0 | ST0_ABNORMAL, ST1_ND, st2 | (c != drive.cylinder ? ST2_WC : 0), c, h, r, n);
+                return;
+            }
+            int sector = r, sectorSide = side;
+            if (readDeleted) {
+                // A raw image stores only normal data address marks.
+                st2 |= ST2_CM;
+                if (!skip) {
+                    end = status(st0, 0, st2, c, h, r, n);
+                    steps.add(new Step(drive.cylinder, sectorSide, sector, end));
+                    return;
+                }
+            }
+            boolean last = false;
+            int[] afterTerminalCount;
+            if (r == eot) {
+                if (multiTrack) {
+                    h ^= 1;
+                    r = 1;
+                }
+                if (!multiTrack || (h & 1) == 0) {
+                    afterTerminalCount = status(st0, 0, st2, c + 1, h, 1, n);
+                    end = status(st0 | ST0_ABNORMAL, ST1_EN, st2, c, h, r, n);
+                    last = true;
+                } else {
+                    afterTerminalCount = status(st0, 0, st2, c, h, r, n);
+                    side = 1;
+                    st0 |= ST0_HEAD;
+                }
+            } else {
+                r++;
+                afterTerminalCount = status(st0, 0, st2, c, h, r, n);
+            }
+            if (!readDeleted) steps.add(new Step(drive.cylinder, sectorSide, sector, afterTerminalCount));
+            if (last) return;
         }
-        return 0;
+    }
+
+    /**
+     * Plans READ TRACK: data fields in physical order from the index hole, until EOT sectors or the second index hole.
+     */
+    private void planReadTrack(DriveState drive) {
+        int c = command[2], h = command[3], r = command[4], n = command[5], eot = command[6];
+        int st0 = (head << 2) | unit;
+        if (!trackInImage(drive.cylinder, head)) {
+            end = status(st0 | ST0_ABNORMAL, ST1_MA | ST1_ND, 0, c, h, r, n);
+            return;
+        }
+        int sectorsPerTrack = geometry.sectorsPerTrack;
+        int count = eot == 0 ? 2 * sectorsPerTrack : Math.min(eot, 2 * sectorsPerTrack);
+        stepBytes = n < 2 ? 128 << n : SECTOR_BYTES;
+        int notFound = ST1_ND;
+        for (int i = 0; i < count; i++) {
+            int sector = i % sectorsPerTrack + 1;
+            if (c == drive.cylinder && h == head && r == sector && n == 2) notFound = 0;
+            steps.add(new Step(drive.cylinder, head, sector, status(st0, notFound, 0, c, h, r, n)));
+        }
+        int endOfTrack = eot != 0 && eot <= 2 * sectorsPerTrack ? ST1_EN : 0;
+        end = status(st0 | ST0_ABNORMAL, notFound | endOfTrack, 0, c, h, r, n);
+    }
+
+    private void readId(DriveState drive) {
+        int st0 = (head << 2) | unit;
+        if (!trackInImage(drive.cylinder, head)) {
+            finish(status(st0 | ST0_ABNORMAL, ST1_MA | ST1_ND, 0, drive.cylinder, head, 1, 2));
+            return;
+        }
+        // The next ID field to pass under the head follows the last sector the drive accessed.
+        drive.sector = drive.sector % geometry.sectorsPerTrack + 1;
+        finish(status(st0, 0, 0, drive.cylinder, head, drive.sector, 2));
+    }
+
+    private void startFormat(DriveState drive) {
+        int sectors = command[3];
+        if (!trackInImage(drive.cylinder, head) || command[2] != 2 || sectors < 1
+                || sectors > geometry.sectorsPerTrack) {
+            finish(failure(ST1_ND));
+            return;
+        }
+        startTransfer(new byte[sectors * 4], true);
+    }
+
+    private void startTransfer(byte[] buffer, boolean write) {
+        transfer = buffer;
+        writing = write;
+        position = 0;
+        if (nonDma) {
+            irq();
+            return;
+        }
+        dmaActive = (control & 8) != 0 && dma.transfer(dmaChannel, memory, transfer, !write, this);
+        if (!dmaActive) finish(failure(ST1_OR));
+    }
+
+    @Override
+    public synchronized void transferCompleted(int bytes, boolean terminalCount) {
+        dmaActive = false;
+        complete(bytes, terminalCount);
+    }
+
+    private void complete(int bytes, boolean terminalCount) {
+        DiskDrive disk = drives[unit].disk;
+        if (mediaGeneration != disk.generation()) {
+            finish(failure(ST1_ND));
+            return;
+        }
+        try {
+            if (operation == 13) finish(bytes == transfer.length ? formatTrack(disk) : failure(ST1_OR));
+            else finishData(disk, bytes, terminalCount);
+        } catch (IOException failure) {
+            failed(failure);
+        }
+    }
+
+    private void finishData(DiskDrive disk, int bytes, boolean terminalCount) throws IOException {
+        // Terminal count ends the command after the sector in progress.
+        int done = terminalCount ? (bytes + stepBytes - 1) / stepBytes : steps.size();
+        if (writing) {
+            // The controller fills the rest of a sector cut short by terminal count with zeros.
+            Arrays.fill(transfer, bytes, done * stepBytes, (byte) 0);
+            for (int i = 0; i < done; i++) {
+                byte[] data = Arrays.copyOfRange(transfer, i * stepBytes, (i + 1) * stepBytes);
+                disk.write(mediaGeneration, steps.get(i).imageSector, data, data.length);
+            }
+        }
+        Step last = steps.get(done - 1);
+        DriveState drive = drives[unit];
+        drive.head = last.head;
+        drive.sector = last.sector;
+        finish(terminalCount ? last.afterTerminalCount : end);
+    }
+
+    /**
+     * Fills each sector named by the C/H/R/N IDs; fails with ND on the first ID the raw image cannot hold.
+     */
+    private int[] formatTrack(DiskDrive disk) throws IOException {
+        DriveState drive = drives[unit];
+        byte[] fill = new byte[SECTOR_BYTES];
+        Arrays.fill(fill, (byte) command[5]);
+        for (int i = 0; i < transfer.length; i += 4) {
+            int id = transfer[i + 2] & 0xff;
+            if ((transfer[i] & 0xff) != drive.cylinder || (transfer[i + 1] & 0xff) != head
+                    || id < 1 || id > geometry.sectorsPerTrack || transfer[i + 3] != 2) {
+                return failure(ST1_ND);
+            }
+            disk.write(mediaGeneration, imageSector(drive.cylinder, head, id), fill, fill.length);
+            drive.sector = id;
+        }
+        return status((head << 2) | unit, 0, 0, drive.cylinder, head, drive.sector, command[2]);
+    }
+
+    private boolean trackInImage(int cylinder, int side) {
+        return cylinder < DiskGeometry.CYLINDERS && side < geometry.heads;
+    }
+
+    private int imageSector(int cylinder, int side, int sector) {
+        return (cylinder * geometry.heads + side) * geometry.sectorsPerTrack + sector - 1;
+    }
+
+    private static int[] status(int st0, int st1, int st2, int c, int h, int r, int n) {
+        return new int[]{st0, st1, st2, c, h, r, n};
+    }
+
+    /**
+     * Abnormal termination that reports the ID the command asked for.
+     */
+    private int[] failure(int st1) {
+        int st0 = ST0_ABNORMAL | (head << 2) | unit;
+        if (operation == 13) return status(st0, st1, 0, drives[unit].cylinder, head, 1, command[2]);
+        return status(st0, st1, 0, command[2], command[3], command[4], command[5]);
     }
 
     private void failed(IOException failure) {
         LOG.log(System.Logger.Level.ERROR, "Floppy image I/O failed", failure);
-        finish(0x20);
+        finish(failure(ST1_DE));
     }
 
-    private void finish(int error) {
+    private void finish(int[] status) {
         transfer = null;
-        DriveState drive = drives[unit];
-        drive.head = head;
-        drive.sector = sector;
-        int normal = error == 0 ? 0 : 0x40;
-        if (!drive.disk.isMounted()) normal |= 8;
-        result.addAll(Arrays.asList(normal | (head << 2) | unit, error, 0, track, head, sector, size));
+        for (int value : status) result.add(value & 0xff);
         irq();
     }
 
@@ -308,6 +456,18 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
 
         int driveSelect() {
             return outputRegister & 3;
+        }
+    }
+
+    private final class Step {
+        final int head, sector, imageSector;
+        final int[] afterTerminalCount;
+
+        Step(int cylinder, int head, int sector, int[] afterTerminalCount) {
+            this.head = head;
+            this.sector = sector;
+            this.afterTerminalCount = afterTerminalCount;
+            imageSector = imageSector(cylinder, head, sector);
         }
     }
 

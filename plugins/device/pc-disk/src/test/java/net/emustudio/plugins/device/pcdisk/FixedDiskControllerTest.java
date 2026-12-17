@@ -121,7 +121,7 @@ public class FixedDiskControllerTest {
     }
 
     private void completeDma() {
-        completion.getValue().transferCompleted(SECTOR_BYTES);
+        completion.getValue().transferCompleted(SECTOR_BYTES, true);
         completion.reset();
         buffer.reset();
     }
