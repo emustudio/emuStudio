@@ -15,11 +15,12 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     private final boolean guiSupported;
     private final KempstonJoystick joystick;
     private ZxSpectrumBus bus;
+    private SettingsDialog settingsDialog;
 
     public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginID, applicationApi, settings);
         guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI).orElse(false);
-        joystick = new KempstonJoystick(settings, applicationApi.getDialogs(), applicationApi.getGUI());
+        joystick = new KempstonJoystick(settings, LinuxGamepad.defaultDirectory());
     }
 
     @Override
@@ -32,7 +33,9 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void destroy() {
-        joystick.closeBindings();
+        if (settingsDialog != null) {
+            settingsDialog.dispose();
+        }
         joystick.setActive(false);
         if (bus != null) {
             bus.detachDevice(KempstonJoystick.PORT, joystick);
@@ -46,7 +49,10 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
     @Override
     public void showSettings(JFrame parent) {
-        joystick.showBindings(parent);
+        if (settingsDialog == null || !settingsDialog.isDisplayable()) {
+            settingsDialog = new SettingsDialog(parent, joystick, applicationApi.getGUI(), applicationApi.getDialogs());
+        }
+        settingsDialog.setVisible(true);
     }
 
     @Override

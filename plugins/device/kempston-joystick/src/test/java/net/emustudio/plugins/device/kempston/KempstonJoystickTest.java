@@ -5,7 +5,6 @@ package net.emustudio.plugins.device.kempston;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.plugins.device.kempston.KempstonJoystick.Control;
 import net.emustudio.plugins.device.zxspectrum.bus.ZxSpectrumBusImpl;
 import net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus;
@@ -33,12 +32,9 @@ public class KempstonJoystickTest {
         ZxSpectrumBus bus = new ZxSpectrumBusImpl();
         ContextPool contexts = mock(ContextPool.class);
         ApplicationApi application = mock(ApplicationApi.class);
-        GUI gui = mock(GUI.class);
-        expect(application.getDialogs()).andReturn(null);
-        expect(application.getGUI()).andReturn(gui);
         expect(application.getContextPool()).andReturn(contexts);
         expect(contexts.get(pluginId, ZxSpectrumBus.class)).andReturn(bus);
-        replay(application, contexts, gui);
+        replay(application, contexts);
 
         DeviceImpl plugin = new DeviceImpl(pluginId, application, PluginSettings.UNAVAILABLE);
         try {
@@ -52,7 +48,7 @@ public class KempstonJoystickTest {
             plugin.destroy();
         }
         assertTrue(bus.findAttachedDevice(KempstonInputContext.class).isEmpty());
-        verify(application, contexts, gui);
+        verify(application, contexts);
     }
 
     @Test

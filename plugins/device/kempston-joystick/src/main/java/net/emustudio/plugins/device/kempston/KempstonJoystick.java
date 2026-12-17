@@ -2,44 +2,33 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.kempston;
 
-import net.emustudio.emulib.application.settings.CannotUpdateSettingException;
 import net.emustudio.emulib.application.settings.PluginSettings;
-import net.emustudio.emulib.application.ui.Dialogs;
-import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import net.emustudio.emulib.ui.components.DialogBase;
 import net.emustudio.plugins.device.zxspectrum.ula.api.KempstonInputContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.awt.Window;
-import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 
+/** Kempston port state from bound host keys and an optional Linux gamepad. */
 final class KempstonJoystick implements DeviceContext<Integer, Integer>, KempstonInputContext {
     static final int PORT = 0x1F;
-    private static final Logger LOGGER = LoggerFactory.getLogger(KempstonJoystick.class);
 
+    /** Declared in Kempston bit order: bit 0 is right, bit 4 is fire. */
     enum Control {
-        RIGHT("Right", 0x01, KeyEvent.VK_RIGHT),
-        LEFT("Left", 0x02, KeyEvent.VK_LEFT),
-        DOWN("Down", 0x04, KeyEvent.VK_DOWN),
-        UP("Up", 0x08, KeyEvent.VK_UP),
-        FIRE("Fire", 0x10, KeyEvent.VK_SPACE);
+        RIGHT(KeyEvent.VK_RIGHT), LEFT(KeyEvent.VK_LEFT), DOWN(KeyEvent.VK_DOWN), UP(KeyEvent.VK_UP), FIRE(KeyEvent.VK_SPACE);
 
-        final String label;
-        final int mask;
+        final int mask = 1 << ordinal();
         private final int defaultKey;
 
-        Control(String label, int mask, int defaultKey) {
-            this.label = label;
-            this.mask = mask;
+        Control(int defaultKey) {
             this.defaultKey = defaultKey;
+        }
+
+        String label() {
+            return name().charAt(0) + name().substring(1).toLowerCase(Locale.ROOT);
         }
 
         private String setting() {
@@ -49,27 +38,15 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
 
     private final PluginSettings settings;
     private final Path gamepadDirectory;
-    private final Dialogs dialogs;
-    private final GUI gui;
     private final Map<Control, Integer> keys = new EnumMap<>(Control.class);
     private volatile int keyboardState;
     private volatile LinuxGamepad gamepad;
     private boolean active;
-    private DialogBase bindingsDialog;
 
-    KempstonJoystick(PluginSettings settings, Dialogs dialogs, GUI gui) {
-        this(settings, LinuxGamepad.defaultDirectory(), dialogs, gui);
-    }
-
+    /** @param gamepadDirectory joydev directory, or {@code null} for keyboard only */
     KempstonJoystick(PluginSettings settings, Path gamepadDirectory) {
-        this(settings, gamepadDirectory, null, null);
-    }
-
-    private KempstonJoystick(PluginSettings settings, Path gamepadDirectory, Dialogs dialogs, GUI gui) {
         this.settings = settings;
         this.gamepadDirectory = gamepadDirectory;
-        this.dialogs = dialogs;
-        this.gui = gui;
         for (Control control : Control.values()) {
             keys.put(control, settings.getInt(control.setting()).orElse(control.defaultKey));
         }
@@ -81,18 +58,11 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
             return;
         }
         this.active = active;
-        if (active) {
-            if (gamepadDirectory != null) {
-                gamepad = new LinuxGamepad(gamepadDirectory);
-            }
-        } else {
-            keyboardState = 0;
-            LinuxGamepad previous = gamepad;
-            gamepad = null;
-            if (previous != null) {
-                previous.close();
-            }
+        keyboardState = 0;
+        if (gamepad != null) {
+            gamepad.close();
         }
+        gamepad = active && gamepadDirectory != null ? new LinuxGamepad(gamepadDirectory) : null;
     }
 
     synchronized int getKey(Control control) {
@@ -101,11 +71,10 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
 
     synchronized void setKeys(Map<Control, Integer> bindings) {
         keyboardState = 0;
-        for (Control control : Control.values()) {
-            int key = bindings.get(control);
+        bindings.forEach((control, key) -> {
             settings.set(control.setting(), key);
             keys.put(control, key);
-        }
+        });
     }
 
     @Override
@@ -115,9 +84,9 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
             return false;
         }
         int mask = 0;
-        for (Control control : Control.values()) {
-            if (keys.get(control) == event.getKeyCode()) {
-                mask |= control.mask;
+        for (Map.Entry<Control, Integer> binding : keys.entrySet()) {
+            if (binding.getValue() == event.getKeyCode()) {
+                mask |= binding.getKey().mask;
             }
         }
         keyboardState = pressed ? keyboardState | mask : keyboardState & ~mask;
@@ -135,75 +104,23 @@ final class KempstonJoystick implements DeviceContext<Integer, Integer>, Kempsto
         // The interface only responds to reads.
     }
 
-    @Override public Class<Integer> getReadType() { return Integer.class; }
-    @Override public Class<Integer> getWriteType() { return Integer.class; }
-    @Override public String getName() { return "Kempston joystick"; }
-
-    @Override public boolean canWrite(int port) { return false; }
-
-    void showBindings(Window parent) {
-        if (bindingsDialog == null || !bindingsDialog.isDisplayable()) {
-            bindingsDialog = createBindingsDialog(parent);
-        }
-        bindingsDialog.setVisible(true);
+    @Override
+    public boolean canWrite(int port) {
+        return false;
     }
 
-    private DialogBase createBindingsDialog(Window parent) {
-        JPanel panel = gui.panel("insets dialog", "[][grow]", "");
-        panel.add(new JLabel("Select a field, then press a key."), "span 2, wrap");
-        Map<Control, Integer> bindings = new EnumMap<>(Control.class);
-        for (Control control : Control.values()) {
-            int currentKey = getKey(control);
-            bindings.put(control, currentKey);
-            JTextField field = new JTextField(KeyEvent.getKeyText(currentKey), 12);
-            field.setEditable(false);
-            field.addKeyListener(new KeyAdapter() {
-                @Override
-                public void keyPressed(KeyEvent event) {
-                    if (event.getKeyCode() != KeyEvent.VK_UNDEFINED) {
-                        bindings.put(control, event.getKeyCode());
-                        field.setText(KeyEvent.getKeyText(event.getKeyCode()));
-                        event.consume();
-                    }
-                }
-            });
-            JLabel label = new JLabel(control.label);
-            label.setLabelFor(field);
-            panel.add(label);
-            panel.add(field, "growx, wrap");
-        }
-        String title = "Kempston Joystick Settings";
-        return new DialogBase(parent, title, false) {
-            {
-                buildContent();
-            }
-
-            @Override
-            protected JComponent initializeComponents() {
-                JButton ok = gui.buttonMakePrimary(gui.button(UIManager.getString("OptionPane.okButtonText")));
-                JButton cancel = gui.button(UIManager.getString("OptionPane.cancelButtonText"));
-                ok.addActionListener(event -> {
-                    dispose();
-                    try {
-                        setKeys(bindings);
-                    } catch (CannotUpdateSettingException e) {
-                        LOGGER.error("Could not save Kempston key bindings", e);
-                        dialogs.showError("Could not save Kempston key bindings.", title);
-                    }
-                });
-                cancel.addActionListener(event -> dispose());
-                getRootPane().setDefaultButton(ok);
-                JPanel buttons = gui.panel("insets 0", "[]rel[]", "");
-                buttons.add(ok);
-                buttons.add(cancel);
-                panel.add(buttons, "span 2, align right, gaptop 8");
-                return panel;
-            }
-        };
+    @Override
+    public Class<Integer> getReadType() {
+        return Integer.class;
     }
 
-    void closeBindings() {
-        if (bindingsDialog != null) bindingsDialog.dispose();
-        bindingsDialog = null;
+    @Override
+    public Class<Integer> getWriteType() {
+        return Integer.class;
+    }
+
+    @Override
+    public String getName() {
+        return "Kempston joystick";
     }
 }

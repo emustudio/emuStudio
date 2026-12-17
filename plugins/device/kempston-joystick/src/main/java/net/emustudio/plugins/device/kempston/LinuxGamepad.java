@@ -32,57 +32,9 @@ final class LinuxGamepad implements AutoCloseable {
         reader.start();
     }
 
+    /** @return joydev directory on Linux, otherwise {@code null} */
     static Path defaultDirectory() {
         return System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("linux") ? Path.of("/dev/input") : null;
-    }
-
-    int state() {
-        return state;
-    }
-
-    @Override
-    public void close() {
-        // FileChannel reads are interruptible, including when a connected pad is idle.
-        reader.interrupt();
-    }
-
-    private void readGamepad() {
-        while (!Thread.currentThread().isInterrupted()) {
-            try {
-                Path device = findDevice();
-                if (device != null) {
-                    try (FileChannel channel = FileChannel.open(device)) {
-                        readEvents(channel);
-                    }
-                }
-            } catch (IOException ignored) {
-                // The input directory or gamepad can disappear. Retry while the joystick is active.
-            } finally {
-                state = 0;
-            }
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException stopped) {
-                return;
-            }
-        }
-    }
-
-    private Path findDevice() throws IOException {
-        try (Stream<Path> inputs = Files.list(inputDirectory)) {
-            return inputs.filter(path -> path.getFileName().toString().matches("js[0-9]+"))
-                    .filter(Files::isReadable).min(Path::compareTo).orElse(null);
-        }
-    }
-
-    private void readEvents(FileChannel channel) throws IOException {
-        ByteBuffer event = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.nativeOrder());
-        while (channel.read(event) >= 0) {
-            if (!event.hasRemaining()) {
-                state = decodeEvent(state, event);
-                event.clear();
-            }
-        }
     }
 
     static int decodeEvent(int state, ByteBuffer event) {
@@ -106,9 +58,51 @@ final class LinuxGamepad implements AutoCloseable {
         if (value < -DEAD_ZONE) {
             return state | negative;
         }
-        if (value > DEAD_ZONE) {
-            return state | positive;
-        }
+        return value > DEAD_ZONE ? state | positive : state;
+    }
+
+    int state() {
         return state;
+    }
+
+    @Override
+    public void close() {
+        // FileChannel reads are interruptible, including when a connected pad is idle.
+        reader.interrupt();
+    }
+
+    private void readGamepad() {
+        ByteBuffer event = ByteBuffer.allocate(EVENT_SIZE).order(ByteOrder.nativeOrder());
+        while (!Thread.currentThread().isInterrupted()) {
+            Path device = findDevice();
+            if (device != null) {
+                try (FileChannel channel = FileChannel.open(device)) {
+                    event.clear();
+                    while (channel.read(event) >= 0) {
+                        if (!event.hasRemaining()) {
+                            state = decodeEvent(state, event);
+                            event.clear();
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // The gamepad was unplugged or the reader was stopped.
+                }
+                state = 0;
+            }
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException stopped) {
+                return;
+            }
+        }
+    }
+
+    private Path findDevice() {
+        try (Stream<Path> inputs = Files.list(inputDirectory)) {
+            return inputs.filter(path -> path.getFileName().toString().matches("js[0-9]+"))
+                    .filter(Files::isReadable).min(Path::compareTo).orElse(null);
+        } catch (IOException missingDirectory) {
+            return null;
+        }
     }
 }
