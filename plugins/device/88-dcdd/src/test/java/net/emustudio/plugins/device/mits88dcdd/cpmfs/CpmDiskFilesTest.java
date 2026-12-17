@@ -5,6 +5,10 @@ package net.emustudio.plugins.device.mits88dcdd.cpmfs;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
+import net.emustudio.emulib.io.cpmfs.CpmFileSystem;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
+import net.emustudio.emulib.io.cpmfs.Position;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles.FileEntry;
@@ -60,7 +64,7 @@ public class CpmDiskFilesTest {
     }
 
     private static CpmFormat format(String id) {
-        return CpmFormat.load(CpmFormat.defaultPath()).stream()
+        return CpmFormat.load(CpmFormatCatalog.defaultPath()).stream()
                 .filter(format -> format.id.equals(id)).findFirst().orElseThrow();
     }
 
@@ -191,7 +195,7 @@ public class CpmDiskFilesTest {
 
     @Test
     public void configuredFormatsSupportMountedFileOperations() throws IOException {
-        List<CpmFormat> formats = CpmFormat.load(CpmFormat.defaultPath());
+        List<CpmFormat> formats = CpmFormat.load(CpmFormatCatalog.defaultPath());
         assertFalse(formats.isEmpty());
         FileEntry program = new FileEntry(0, "HELLO.COM");
         for (CpmFormat format : formats) {

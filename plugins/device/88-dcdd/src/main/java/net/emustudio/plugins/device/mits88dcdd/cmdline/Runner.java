@@ -2,10 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
+import net.emustudio.emulib.io.cpmfs.CpmFileSystem;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.plugins.device.mits88dcdd.Resources;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormatCatalog;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
@@ -61,7 +62,7 @@ public class Runner implements Runnable {
     }
 
     public List<CpmFormat> loadFormats() {
-        return CpmFormat.load(formatFile == null ? CpmFormat.defaultPath() : formatFile);
+        return CpmFormat.load(formatFile == null ? CpmFormatCatalog.defaultPath() : formatFile);
     }
 
     public CpmFormat findFormat() {

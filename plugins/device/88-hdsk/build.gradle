@@ -4,7 +4,6 @@
 dependencies {
   cpuLib project(":plugins:cpu:8080-cpu")
   deviceLib project(":plugins:device:88-pio")
-  deviceLib project(":plugins:device:88-dcdd")
 }
 
 apply from: "$rootDir/gradle/conventions/java-conventions.gradle"

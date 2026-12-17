@@ -3,9 +3,9 @@
 package net.emustudio.plugins.device.mits88hdsk;
 
 import net.emustudio.emulib.application.MachineControl;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.emulib.io.cpmfs.CpmFileSystem;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

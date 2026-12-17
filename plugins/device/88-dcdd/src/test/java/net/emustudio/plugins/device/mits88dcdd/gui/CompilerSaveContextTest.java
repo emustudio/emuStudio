@@ -8,6 +8,8 @@ import net.emustudio.emulib.application.settings.PluginSettings;
 import net.emustudio.emulib.application.ui.Dialogs;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.payload.Artifact;
 import net.emustudio.emulib.plugin.compiler.payload.ByteBlock;
@@ -15,8 +17,7 @@ import net.emustudio.emulib.plugin.compiler.payload.ByteCode;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.DiskSettings;
 import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmDiskFiles;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormatCatalog;
 import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
 import org.junit.Rule;
 import org.junit.Test;
@@ -76,7 +77,7 @@ public class CompilerSaveContextTest extends AbstractSwingTest {
 
     @Test
     public void cancelingTheModelessWindowCompletesTheLoadAsCanceled() throws Exception {
-        CpmFormat format = CpmFormat.load(CpmFormat.defaultPath()).stream()
+        CpmFormat format = CpmFormat.load(CpmFormatCatalog.defaultPath()).stream()
                 .filter(candidate -> candidate.id.equals("cpm2-simh")).findFirst().orElseThrow();
         Path image = temporary.getRoot().toPath().resolve("programs.dsk");
         DriveIO.format(image, format);
