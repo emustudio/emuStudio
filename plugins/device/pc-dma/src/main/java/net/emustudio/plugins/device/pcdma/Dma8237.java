@@ -180,7 +180,7 @@ final class Dma8237 implements DmaContext {
         }
         if (transfer != null && complete) {
             cancelTransfer(channel);
-            transfer.completion.transferCompleted(transfer.position);
+            transfer.completion.transferCompleted(transfer.position, terminalCount);
         }
     }
 

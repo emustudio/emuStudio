@@ -46,7 +46,7 @@ public interface DmaContext extends DeviceContext<Integer, Integer> {
      * @param memory     CPU-visible physical memory
      * @param buffer     device bytes to send or receive
      * @param toMemory   true for device-to-memory transfer
-     * @param completion receives the number of bytes transferred
+     * @param completion receives the number of bytes transferred and whether terminal count ended the transfer
      * @return false if the channel already has a request or its programmed direction does not match
      */
     boolean transfer(int channel, MemoryContext<Byte> memory, byte[] buffer, boolean toMemory, Completion completion);
@@ -86,6 +86,11 @@ public interface DmaContext extends DeviceContext<Integer, Integer> {
      * Endpoint for a device waiting for the end of a transfer.
      */
     interface Completion extends Context {
-        void transferCompleted(int bytes);
+        /**
+         * @param bytes         number of bytes transferred
+         * @param terminalCount true if the channel reached terminal count on the last byte, which a device sees as
+         *                      its TC input; false if the device buffer ended first
+         */
+        void transferCompleted(int bytes, boolean terminalCount);
     }
 }

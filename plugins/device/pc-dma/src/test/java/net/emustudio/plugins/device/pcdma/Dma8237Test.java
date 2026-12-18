@@ -20,6 +20,7 @@ public class Dma8237Test {
 
     private final Dma8237 dma = new Dma8237();
     private final List<Integer> completions = new ArrayList<>();
+    private final List<Boolean> terminalCounts = new ArrayList<>();
     private final DmaContext.Completion device = new DmaContext.Completion() {
         @Override
         public String getName() {
@@ -27,8 +28,9 @@ public class Dma8237Test {
         }
 
         @Override
-        public void transferCompleted(int bytes) {
+        public void transferCompleted(int bytes, boolean terminalCount) {
             completions.add(bytes);
+            terminalCounts.add(terminalCount);
         }
     };
 
@@ -125,8 +127,26 @@ public class Dma8237Test {
         grant(5);
 
         assertEquals(List.of(1), completions);
+        assertEquals(List.of(true), terminalCounts);
         assertFalse(dma.isBusRequested());
         assertEquals(2, dma.readData(8).intValue());
+        verify(memory);
+    }
+
+    @Test
+    public void bufferEndingBeforeTerminalCountIsReportedWithoutTerminalCount() {
+        program(1, 0x0040, 2, BLOCK | WRITE);
+        MemoryContext<Byte> memory = memory();
+        memory.write(0x0040, (byte) 1);
+        memory.write(0x0041, (byte) 2);
+        replay(memory);
+
+        assertTrue(dma.transfer(1, memory, new byte[]{1, 2}, true, device));
+        grant(10);
+
+        assertEquals(List.of(2), completions);
+        assertEquals(List.of(false), terminalCounts);
+        assertEquals("No terminal count in the status register", 0, dma.readData(8).intValue());
         verify(memory);
     }
 

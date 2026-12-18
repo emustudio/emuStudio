@@ -253,7 +253,7 @@ final class FixedDiskController implements PcDiskContext, DmaContext.Completion 
     }
 
     @Override
-    public synchronized void transferCompleted(int bytes) {
+    public synchronized void transferCompleted(int bytes, boolean terminalCount) {
         IntConsumer completion = pendingCompletion;
         pendingCompletion = null;
         if (completion != null) completion.accept(bytes);
