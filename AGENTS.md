@@ -57,7 +57,7 @@ current repository.
 - Start with the affected Gradle module's test task. See the [build guide](README.md#building-and-contributing) for JDK
   and local sibling builds.
 - For changes to the packaged launcher, bundled plugin wiring, or headless automation, run
-  `./gradlew :application:test --tests '*PackagedAutomationTest'`.
+  `./gradlew :application:test --tests '*EndToEndTest'`.
 - For a reproducible bug, run the same focused check before and after the fix when practical. Report the command,
   observed result, and any verification blocker.
 

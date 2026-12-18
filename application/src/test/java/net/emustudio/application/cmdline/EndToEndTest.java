@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeFalse;
 
-public class PackagedAutomationTest {
+public class EndToEndTest {
     private static final String RAM = "Random Access Machine (RAM)";
     private static final String RASP = "Random-Access Stored Program (RASP)";
     private static final String SSEM = "SSEM (Baby)";
