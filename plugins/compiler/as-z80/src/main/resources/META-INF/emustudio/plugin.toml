@@ -5,5 +5,7 @@ type = "compiler"
 title = "Z80 ASM"
 description = "Assembles Zilog Z80 source for computers such as the Altair and ZX Spectrum. Supports labels, expressions, macros, and include files. Use it from the source editor or the command line."
 documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/as-z80"
+requires = []
+
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"

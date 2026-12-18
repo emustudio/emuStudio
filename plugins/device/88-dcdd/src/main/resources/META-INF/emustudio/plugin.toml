@@ -8,6 +8,8 @@ documentationUrl = "https://www.emustudio.net/documentation/user/altair8800/88-d
 category = "controller"
 tags = ["storage", "floppy", "s-100"]
 
+provides = []
+
 [[requires]]
 interface = "net.emustudio.plugins.cpu.intel8080.api.Context8080"
 
