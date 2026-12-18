@@ -5,5 +5,7 @@ type = "compiler"
 title = "Brainfuck"
 description = "Translates brainfuck source into instructions for the BrainDuck CPU. Provides syntax highlighting in the source editor and can produce a binary from the command line."
 documentationUrl = "https://www.emustudio.net/documentation/user/brainduck/compiler"
+requires = []
+
 [[provides]]
 interface = "net.emustudio.emulib.plugin.compiler.CompilerContext"
