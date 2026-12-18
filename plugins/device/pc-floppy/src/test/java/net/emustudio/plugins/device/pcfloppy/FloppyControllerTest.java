@@ -20,7 +20,8 @@ import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class FloppyControllerTest {
-    private static final int READ = 0x46, WRITE = 0x45, READ_DELETED = 0x4c, READ_TRACK = 0x42, READ_ID = 0x4a;
+    private static final int READ = 0x46, WRITE = 0x45, READ_DELETED = 0x4c, READ_TRACK = 0x42, READ_ID = 0x4a,
+            FORMAT = 0x4d;
     private static final int MT = 0x80, SK = 0x20;
     // Drive A: motor, DMA and interrupts enabled, controller out of reset.
     private static final int DOR = 0x1c;
@@ -349,11 +350,62 @@ public class FloppyControllerTest {
         controller.transferCompleted(256, true);
         assertArrayEquals("No ID field matched N = 1", new int[]{4, 4, 0, 1, 1, 5, 1}, result(controller));
 
+        command(controller, READ_TRACK, 4, 1, 1, 5, 2, 27, 0x2a, 0xff);
+        buffer = dmaBuffer.getValue();
+        assertEquals("Index holes don't end a readable track", 27 * SECTOR_BYTES, buffer.length);
+        assertEquals("Third revolution", 27, sectorAt(buffer, 18 * SECTOR_BYTES));
+        assertEquals(35, sectorAt(buffer, 26 * SECTOR_BYTES));
+        controller.transferCompleted(buffer.length, false);
+        assertArrayEquals(new int[]{0x44, 0x80, 0, 1, 1, 5, 2}, result(controller));
+
         command(controller, READ_TRACK, 4, 1, 1, 1, 2, 0, 0x2a, 0xff);
-        assertEquals(18 * SECTOR_BYTES, dmaBuffer.getValue().length);
-        controller.transferCompleted(18 * SECTOR_BYTES, false);
-        assertArrayEquals("The second index hole ends the command",
-                new int[]{0x44, 0, 0, 1, 1, 1, 2}, result(controller));
+        assertEquals("The sector count wraps after 255", 256 * SECTOR_BYTES, dmaBuffer.getValue().length);
+        controller.transferCompleted(256 * SECTOR_BYTES, false);
+        assertArrayEquals(new int[]{0x44, 0x80, 0, 1, 1, 1, 2}, result(controller));
+    }
+
+    @Test
+    public void formatTrackReportsTheSectorAfterTheLastId() throws Exception {
+        attach(DiskGeometry.FLOPPY_360, false);
+        seek(1);
+
+        command(controller, FORMAT, 4, 2, 9, 0x50, 0xe5);
+        assertFalse(toMemory.getValue());
+        byte[] ids = dmaBuffer.getValue();
+        assertEquals(9 * 4, ids.length);
+        int[] interleave = {1, 3, 5, 7, 9, 2, 4, 6, 8};
+        for (int i = 0; i < interleave.length; i++) {
+            ids[4 * i] = 1;
+            ids[4 * i + 1] = 1;
+            ids[4 * i + 2] = (byte) interleave[i];
+            ids[4 * i + 3] = 2;
+        }
+        controller.transferCompleted(ids.length, true);
+
+        assertArrayEquals(new int[]{4, 0, 0, 1, 1, 9, 2}, result(controller));
+        for (int sector = 27; sector < 36; sector++) {
+            for (byte value : readSector(sector)) assertEquals((byte) 0xe5, value);
+        }
+        assertEquals("Head 0 keeps its data", 19, readSector(18)[0]);
+    }
+
+    @Test
+    public void multiTrackWriteSkipsTheSectorsAfterEot() throws Exception {
+        attach(DiskGeometry.FLOPPY_360, false);
+
+        command(controller, MT | WRITE, 0, 0, 0, 8, 2, 8, 0x2a, 0xff);
+        byte[] buffer = dmaBuffer.getValue();
+        assertEquals(9 * SECTOR_BYTES, buffer.length);
+        for (int i = 0; i < 9; i++) Arrays.fill(buffer, i * SECTOR_BYTES, (i + 1) * SECTOR_BYTES, (byte) (0x80 + i));
+        controller.transferCompleted(buffer.length, false);
+
+        assertArrayEquals(new int[]{0x44, 0x80, 0, 0, 0, 1, 2}, result(controller));
+        assertEquals(0x80, readSector(7)[0] & 0xff);
+        assertEquals("Head 0, sector 9 lies after EOT", 9, readSector(8)[0]);
+        for (int sector = 1; sector <= 8; sector++) {
+            assertEquals("Head 1, sector " + sector, 0x80 + sector, readSector(8 + sector)[0] & 0xff);
+        }
+        assertEquals(18, readSector(17)[0]);
     }
 
     @Test
