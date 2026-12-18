@@ -287,7 +287,8 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
     }
 
     /**
-     * Plans READ TRACK: data fields in physical order from the index hole, until EOT sectors or the second index hole.
+     * Plans READ TRACK: data fields in physical order from the index hole, around the track until EOT sectors.
+     * The 8-bit sector count wraps, so EOT = 0 reads 256 sectors.
      */
     private void planReadTrack(DriveState drive) {
         int c = command[2], h = command[3], r = command[4], n = command[5], eot = command[6];
@@ -296,17 +297,15 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
             end = status(st0 | ST0_ABNORMAL, ST1_MA | ST1_ND, 0, c, h, r, n);
             return;
         }
-        int sectorsPerTrack = geometry.sectorsPerTrack;
-        int count = eot == 0 ? 2 * sectorsPerTrack : Math.min(eot, 2 * sectorsPerTrack);
+        int count = eot == 0 ? 256 : eot;
         stepBytes = n < 2 ? 128 << n : SECTOR_BYTES;
         int notFound = ST1_ND;
         for (int i = 0; i < count; i++) {
-            int sector = i % sectorsPerTrack + 1;
+            int sector = i % geometry.sectorsPerTrack + 1;
             if (c == drive.cylinder && h == head && r == sector && n == 2) notFound = 0;
             steps.add(new Step(drive.cylinder, head, sector, status(st0, notFound, 0, c, h, r, n)));
         }
-        int endOfTrack = eot != 0 && eot <= 2 * sectorsPerTrack ? ST1_EN : 0;
-        end = status(st0 | ST0_ABNORMAL, notFound | endOfTrack, 0, c, h, r, n);
+        end = status(st0 | ST0_ABNORMAL, notFound | ST1_EN, 0, c, h, r, n);
     }
 
     private void readId(DriveState drive) {
@@ -368,9 +367,14 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
         if (writing) {
             // The controller fills the rest of a sector cut short by terminal count with zeros.
             Arrays.fill(transfer, bytes, done * stepBytes, (byte) 0);
-            for (int i = 0; i < done; i++) {
-                byte[] data = Arrays.copyOfRange(transfer, i * stepBytes, (i + 1) * stepBytes);
-                disk.write(mediaGeneration, steps.get(i).imageSector, data, data.length);
+            // Each image write forces the image to storage, so write each run of adjacent image sectors at once.
+            int first = 0;
+            for (int i = 1; i <= done; i++) {
+                if (i == done || steps.get(i).imageSector != steps.get(i - 1).imageSector + 1) {
+                    byte[] data = Arrays.copyOfRange(transfer, first * stepBytes, i * stepBytes);
+                    disk.write(mediaGeneration, steps.get(first).imageSector, data, data.length);
+                    first = i;
+                }
             }
         }
         Step last = steps.get(done - 1);
@@ -382,6 +386,7 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
 
     /**
      * Fills each sector named by the C/H/R/N IDs; fails with ND on the first ID the raw image cannot hold.
+     * The chip increments R after each sector, so the result reports the last ID plus one.
      */
     private int[] formatTrack(DiskDrive disk) throws IOException {
         DriveState drive = drives[unit];
@@ -396,7 +401,7 @@ final class FloppyController implements FloppyContext, DmaContext.Completion {
             disk.write(mediaGeneration, imageSector(drive.cylinder, head, id), fill, fill.length);
             drive.sector = id;
         }
-        return status((head << 2) | unit, 0, 0, drive.cylinder, head, drive.sector, command[2]);
+        return status((head << 2) | unit, 0, 0, drive.cylinder, head, drive.sector + 1, command[2]);
     }
 
     private boolean trackInImage(int cylinder, int side) {
