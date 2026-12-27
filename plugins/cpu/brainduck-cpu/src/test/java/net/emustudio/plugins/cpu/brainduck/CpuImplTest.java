@@ -117,7 +117,7 @@ public class CpuImplTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            public boolean afterStep(Debugging.Step step) {
                 return false;
             }
         };
@@ -391,8 +391,8 @@ public class CpuImplTest {
         java.util.List<StepView> events = new java.util.ArrayList<>();
         cpu.observe(new Debugging.Observer() {
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
-                StepView event = capture.orElseThrow();
+            public boolean afterStep(Debugging.Step step) {
+                StepView event = step.capture().orElseThrow();
                 events.add(event);
                 return true;
             }

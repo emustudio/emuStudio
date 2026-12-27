@@ -158,7 +158,8 @@ public class DebuggerPanelTest {
     }
 
     private static void capture(DebuggerSession session, InstructionRecording.Event event) {
-        session.afterStep(event.completed, Optional.empty(), OptionalInt.empty(), Optional.of(event.view));
+        session.afterStep(new Debugging.Step(
+                event.completed, Optional.empty(), OptionalInt.empty(), Optional.of(event.view)));
     }
 
     private static void showRecording(Workspace workspace, List<InstructionRecording.Event> events) {
@@ -168,7 +169,8 @@ public class DebuggerPanelTest {
         for (InstructionRecording.Event event : events) {
             // Steps without a view still consume sequence numbers, which keeps the given gaps.
             for (long gap = previous + 1; gap < event.sequence; gap++)
-                workspace.session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+                workspace.session.afterStep(new Debugging.Step(
+                        true, Optional.empty(), OptionalInt.empty(), Optional.empty()));
             capture(workspace.session, event);
             previous = event.sequence;
         }
@@ -277,7 +279,7 @@ public class DebuggerPanelTest {
     }
 
     private static void observed(DebuggerSession session, DecodedInstruction instruction, OptionalInt next) {
-        session.afterStep(true, Optional.of(instruction), next, Optional.empty());
+        session.afterStep(new Debugging.Step(true, Optional.of(instruction), next, Optional.empty()));
     }
 
     private static AbstractButton button(Container root, String name) {

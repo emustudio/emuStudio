@@ -64,7 +64,8 @@ public class DebuggerSessionTest {
     }
 
     private static void observed(DebuggerSession session, int address, int length, String mnemonic, OptionalInt next) {
-        session.afterStep(true, Optional.of(DecodedInstruction.of(address, length, mnemonic, "00")), next, Optional.empty());
+        session.afterStep(new Debugging.Step(true, Optional.of(DecodedInstruction.of(address, length, mnemonic, "00")),
+                next, Optional.empty()));
     }
 
     private static StepView instruction(long sequence) {
@@ -72,7 +73,7 @@ public class DebuggerSessionTest {
     }
 
     private static boolean capture(DebuggerSession session, StepView view) {
-        return session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
+        return session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.of(view)));
     }
 
     private static List<StepView> views(DebuggerSession session) {
@@ -144,8 +145,8 @@ public class DebuggerSessionTest {
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
             assertTrue(recordedEvents(session).isEmpty());
             StepView captured = addressInstruction(1, 1);
-            session.afterStep(true, Optional.of(DecodedInstruction.of(1, 1, "NOP", "00")),
-                    OptionalInt.of(2), Optional.of(captured));
+            session.afterStep(new Debugging.Step(true, Optional.of(DecodedInstruction.of(1, 1, "NOP", "00")),
+                    OptionalInt.of(2), Optional.of(captured)));
             assertEquals(List.of(0, 1), session.flow.instructionsBefore(2, 8));
             assertEquals(List.of(captured), views(session));
             assertEquals(1, recordedEvents(session).get(0).sequence);
@@ -615,9 +616,9 @@ public class DebuggerSessionTest {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0, 0}}, 2);
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
-            session.afterStep(false, Optional.of(DecodedInstruction.of(0, 1, "FAILED", "00")),
-                    OptionalInt.of(1), Optional.empty());
-            session.afterStep(true, Optional.empty(), OptionalInt.of(1), Optional.empty());
+            session.afterStep(new Debugging.Step(false, Optional.of(DecodedInstruction.of(0, 1, "FAILED", "00")),
+                    OptionalInt.of(1), Optional.empty()));
+            session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.of(1), Optional.empty()));
 
             assertTrue(session.flow.instructionsBefore(2, 8).isEmpty());
 

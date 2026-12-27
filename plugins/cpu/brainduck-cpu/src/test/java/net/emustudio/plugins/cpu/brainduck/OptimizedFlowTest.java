@@ -6,7 +6,6 @@ import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
-import net.emustudio.emulib.plugin.debugger.StepView;
 import org.junit.Test;
 
 import java.util.*;
@@ -304,13 +303,12 @@ public class OptimizedFlowTest {
         }
 
         @Override
-        public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                 OptionalInt nextAddress, Optional<StepView> capture) {
-            if (capture.isPresent()) captures++;
-            if (completed && instruction.isPresent()) {
-                add(instruction.get());
-                last = instruction.get().address();
-                nextAddress.ifPresent(next -> edges.add(last + ":" + next));
+        public boolean afterStep(Debugging.Step step) {
+            if (step.capture().isPresent()) captures++;
+            if (step.completed() && step.instruction().isPresent()) {
+                add(step.instruction().get());
+                last = step.instruction().get().address();
+                step.nextAddress().ifPresent(next -> edges.add(last + ":" + next));
             }
             return false;
         }
