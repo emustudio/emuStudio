@@ -35,16 +35,19 @@ import java.util.stream.Collectors;
  * Contexts registered by plugins of one computer.
  * <p>
  * Each plugin gets its own {@link ContextPool} from {@link #forPlugin(long, PluginDescriptor)}. It can register contexts
- * only until {@link #closeRegistration(long)} is called after its constructor. Lookups return contexts of the plugins
- * which the caller is connected to.
+ * only until {@link #closeRegistration(long)} is called after its constructor. Lookups follow the connections and their
+ * context IDs as described in {@link Wiring}.
  */
 @ThreadSafe
 public class ContextPoolImpl {
-    private final PluginConnections connections;
+    private final Wiring<Long> wiring;
     private final Map<Long, PluginContextPool> pools = new LinkedHashMap<>();
 
-    public ContextPoolImpl(PluginConnections connections) {
-        this.connections = Objects.requireNonNull(connections);
+    /**
+     * @param wiring connections between plugins, which are identified by their plugin IDs
+     */
+    public ContextPoolImpl(Wiring<Long> wiring) {
+        this.wiring = Objects.requireNonNull(wiring);
     }
 
     /**
@@ -84,10 +87,12 @@ public class ContextPoolImpl {
                 .findFirst();
     }
 
-    private synchronized <T extends Context> List<T> lookup(PluginContextPool requester, Class<T> type, String id) {
-        return pools.values().stream()
-                .filter(pool -> pool.pluginId != requester.pluginId)
-                .filter(pool -> connections.isConnected(requester.pluginId, pool.pluginId))
+    private synchronized <T extends Context> List<T> lookup(PluginContextPool caller, Class<T> type, String id) {
+        return wiring.resolve(caller.pluginId, id, (pluginId, contextId) -> registered(pluginId, type, contextId));
+    }
+
+    private <T extends Context> List<T> registered(long pluginId, Class<T> type, String id) {
+        return Optional.ofNullable(pools.get(pluginId)).stream()
                 .flatMap(pool -> pool.registrations.stream())
                 .filter(registration -> registration.type == type && registration.id.equals(id))
                 .map(registration -> type.cast(registration.context))

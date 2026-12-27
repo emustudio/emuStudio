@@ -83,6 +83,7 @@ compileTestJava.options.encoding = 'UTF-8'
 // Tests load the test plugins as real JARs, see TestPlugins
 test {
   testPlugins.each { dependsOn "$it:jar" }
+  inputs.dir('src/main/files/config').withPropertyName('computerConfigs').withPathSensitivity(PathSensitivity.RELATIVE)
   doFirst {
     testPlugins.each { path ->
       def plugin = project(path)

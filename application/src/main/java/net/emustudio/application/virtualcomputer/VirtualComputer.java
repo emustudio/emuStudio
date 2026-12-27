@@ -21,6 +21,7 @@ package net.emustudio.application.virtualcomputer;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
@@ -50,7 +51,7 @@ import java.util.stream.Stream;
  * {@link #create} constructs all plugins, {@link #initialize()} initializes them in the order compiler, memory, CPU,
  * devices, and {@link #close()} destroys them. If a plugin fails, all plugins constructed so far are destroyed.
  */
-public class VirtualComputer implements PluginConnections, AutoCloseable {
+public class VirtualComputer implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(VirtualComputer.class);
     private static final List<PluginDescriptor.Type> INITIALIZATION_ORDER = List.of(
             PluginDescriptor.Type.COMPILER, PluginDescriptor.Type.MEMORY, PluginDescriptor.Type.CPU, PluginDescriptor.Type.DEVICE
@@ -58,9 +59,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     private final ComputerConfig computerConfig;
     private final RunMode runMode;
-    private final ContextPoolImpl contextPool = new ContextPoolImpl(this);
+    private final Wiring<Long> wiring;
+    private final ContextPoolImpl contextPool;
     private final List<ComputerPlugin> plugins = new ArrayList<>();
-    private final List<String> configIds = new ArrayList<>();
     private PluginLoader loader;
 
     /**
@@ -79,9 +80,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         PluginLoader load(List<Path> jars) throws InvalidPluginException;
     }
 
-    private VirtualComputer(ComputerConfig computerConfig, RunMode runMode) {
+    private VirtualComputer(ComputerConfig computerConfig, RunMode runMode, Wiring<Long> wiring) {
         this.computerConfig = Objects.requireNonNull(computerConfig);
         this.runMode = Objects.requireNonNull(runMode);
+        this.wiring = Objects.requireNonNull(wiring);
+        this.contextPool = new ContextPoolImpl(wiring);
     }
 
     /**
@@ -91,7 +94,8 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
      * @param apiFactory     creates services for each plugin
      * @param runMode        run mode; in automation, changes of plugin settings are not saved
      * @return computer with constructed plugins, not initialized yet
-     * @throws InvalidPluginException if a plugin cannot be loaded or constructed. Plugins constructed so far are destroyed.
+     * @throws InvalidPluginException if a connection has an invalid context ID, or if a plugin cannot be loaded or
+     *                                constructed. Plugins constructed so far are destroyed.
      */
     public static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory,
                                          RunMode runMode) throws InvalidPluginException {
@@ -100,14 +104,10 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
     static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory, RunMode runMode,
                                   PluginClasses pluginClasses) throws InvalidPluginException {
-        List<PluginConfig> pluginConfigs = Stream.of(
-                computerConfig.getCompiler().stream(),
-                computerConfig.getCPU().stream(),
-                computerConfig.getMemory().stream(),
-                computerConfig.getDevices().stream()
-        ).flatMap(s -> s).collect(Collectors.toList());
+        List<PluginConfig> pluginConfigs = pluginConfigs(computerConfig);
+        Wiring<Long> wiring = wiring(pluginConfigs, computerConfig.getConnections());
 
-        VirtualComputer computer = new VirtualComputer(computerConfig, runMode);
+        VirtualComputer computer = new VirtualComputer(computerConfig, runMode, wiring);
         try {
             computer.constructPlugins(pluginConfigs, apiFactory, pluginClasses);
         } catch (InvalidPluginException | RuntimeException e) {
@@ -117,9 +117,57 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         return computer;
     }
 
+    /**
+     * @return configurations of the plugins in the order of their plugin IDs
+     */
+    static List<PluginConfig> pluginConfigs(ComputerConfig computerConfig) {
+        return Stream.of(
+                computerConfig.getCompiler().stream(),
+                computerConfig.getCPU().stream(),
+                computerConfig.getMemory().stream(),
+                computerConfig.getDevices().stream()
+        ).flatMap(s -> s).collect(Collectors.toList());
+    }
+
+    /**
+     * @param pluginConfigs configurations of the plugins in the order of their plugin IDs
+     * @param connections   connections of the plugins
+     * @return connections between plugin IDs
+     * @throws InvalidPluginException if a connection has an invalid context ID
+     */
+    static Wiring<Long> wiring(List<PluginConfig> pluginConfigs,
+                               List<PluginConnection> connections) throws InvalidPluginException {
+        Map<String, Long> pluginIds = new HashMap<>();
+        for (int i = 0; i < pluginConfigs.size(); i++) {
+            pluginIds.put(pluginConfigs.get(i).getPluginId(), (long) i);
+        }
+        List<Wiring.Link<Long>> links = new ArrayList<>();
+        for (PluginConnection connection : connections) {
+            Long from = pluginIds.get(connection.getFromPluginId());
+            Long to = pluginIds.get(connection.getToPluginId());
+            if (from == null || to == null) {
+                LOGGER.warn(
+                        "Ignoring connection from {} to {}: the computer has no such plugin",
+                        connection.getFromPluginId(), connection.getToPluginId()
+                );
+                continue;
+            }
+            try {
+                links.add(new Wiring.Link<>(
+                        from, connection.getFromPort(), to, connection.getToPort(), connection.isBidirectional()
+                ));
+            } catch (IllegalArgumentException e) {
+                throw new InvalidPluginException(
+                        "Connection from " + pluginConfigs.get(from.intValue()).getPluginName() + " to "
+                                + pluginConfigs.get(to.intValue()).getPluginName() + " is not valid: " + e.getMessage(), e
+                );
+            }
+        }
+        return new Wiring<>(links);
+    }
+
     private void constructPlugins(List<PluginConfig> pluginConfigs, ApplicationApiFactory apiFactory,
                                   PluginClasses pluginClasses) throws InvalidPluginException {
-        pluginConfigs.forEach(config -> configIds.add(config.getPluginId()));
         List<Path> jars = pluginConfigs.stream().map(PluginConfig::getPluginPath).collect(Collectors.toList());
         LOGGER.debug("Loading plugin files: {}", jars);
         loader = pluginClasses.load(jars);
@@ -284,15 +332,15 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 .flatMap(p -> contextPool.findRegistered(p.getId(), type));
     }
 
-    @Override
-    public boolean isConnected(long pluginA, long pluginB) {
-        String fst = configIds.get((int) pluginA);
-        String snd = configIds.get((int) pluginB);
-        return computerConfig.getConnections().stream().anyMatch(connection -> {
-            boolean oneWay = connection.getFromPluginId().equals(fst) && connection.getToPluginId().equals(snd);
-            boolean otherWay = connection.getFromPluginId().equals(snd) && connection.getToPluginId().equals(fst);
-            return oneWay || (connection.isBidirectional() && otherWay);
-        });
+    /**
+     * Tells whether a plugin can look up contexts of another plugin.
+     *
+     * @param pluginId plugin ID of the plugin which looks up
+     * @param otherId  plugin ID of the other plugin
+     * @return true if a connection leads from the plugin to the other one
+     */
+    public boolean isConnected(long pluginId, long otherId) {
+        return wiring.sees(pluginId, otherId);
     }
 
     /**

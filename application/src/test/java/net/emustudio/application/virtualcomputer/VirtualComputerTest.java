@@ -20,6 +20,8 @@ package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextNotFoundException;
@@ -38,7 +40,11 @@ import org.junit.rules.TemporaryFolder;
 
 import java.lang.reflect.Field;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -139,6 +145,59 @@ public class VirtualComputerTest {
             PluginInitializationException e = assertThrows(PluginInitializationException.class, computer::initialize);
             assertTrue(e.getMessage(), e.getMessage().startsWith("Plugin Test CPU could not be initialized: "));
             assertTrue(e.getCause() instanceof ContextNotFoundException);
+        }
+    }
+
+    @Test
+    public void testInvalidConnectionIdIsRejected() {
+        PluginConnection connection = connection("terminal", "cpu");
+        connection.getConfig().set("to_port", "Bad id");
+        config.setConnections(List.of(connection));
+
+        InvalidPluginException e = assertThrows(
+                InvalidPluginException.class, () -> VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)
+        );
+        assertTrue(e.getMessage(), e.getMessage().contains("'Bad id'"));
+    }
+
+    @Test
+    public void testTapeRolesDoNotDependOnTheOrderOfDevices() throws Exception {
+        assertTapeRoles("RandomAccessMachineRAM.toml", Map.of(
+                "storage", "ba7e7035-a074-4666-b3fc-d08ca55305f7",
+                "input", "57389401-fdf7-4bcd-8a66-f936332273bf",
+                "output", "c3d76043-bb08-4711-bb8c-14f908fa763b"
+        ));
+        assertTapeRoles("RandomAccessStoredProgramRASP.toml", Map.of(
+                "input", "d3ddf28a-b865-41af-986f-bd1b2584a1bc",
+                "output", "c6bbc8b5-fed7-4940-8d08-fb5ecd3f41bc"
+        ));
+    }
+
+    private void assertTapeRoles(String file, Map<String, String> tapeOfRole) throws Exception {
+        Path copy = folder.newFolder().toPath().resolve(file);
+        Files.copy(Path.of("src/main/files/config", file), copy);
+        try (ComputerConfig computer = ComputerConfig.load(copy)) {
+            for (boolean reversed : new boolean[]{false, true}) {
+                if (reversed) {
+                    List<PluginConfig> devices = new ArrayList<>(computer.getDevices());
+                    Collections.reverse(devices);
+                    computer.setDevices(devices);
+                }
+                List<PluginConfig> plugins = VirtualComputer.pluginConfigs(computer);
+                Wiring<Long> wiring = VirtualComputer.wiring(plugins, computer.getConnections());
+                long cpu = plugins.indexOf(plugins.stream()
+                        .filter(p -> p.getPluginType() == PluginDescriptor.Type.CPU).findFirst().orElseThrow());
+
+                tapeOfRole.forEach((role, tape) -> assertEquals(
+                        file + " " + role + (reversed ? " reversed" : ""),
+                        List.of(tape),
+                        wiring.resolve(cpu, role, (plugin, id) -> {
+                            PluginConfig config = plugins.get(plugin.intValue());
+                            boolean isTape = config.getPluginType() == PluginDescriptor.Type.DEVICE && id.equals("default");
+                            return isTape ? List.of(config.getPluginId()) : List.of();
+                        })
+                ));
+            }
         }
     }
 

@@ -131,6 +131,12 @@ Settings declared in the descriptor get a page in the Settings dialog (Emulation
 in the computer editor). The values are stored in the `settings` table of the plugin in the computer configuration;
 lists are TOML arrays. Settings which the plugin does not declare are logged as warnings and left in the file.
 
+A plugin finds the contexts of other plugins through its connections. A connection may have a context ID at each end,
+stored in `from_port` and `to_port`; a missing key means `default`. IDs tell apart connections to the same kind of
+context, for example the input and output tapes of the RAM machine. To set them in the computer editor, double-click a
+connection. A plugin whose required contexts are missing or connected more than once gets a warning badge; hover over
+it to see what is wrong. The computer can still be saved.
+
 The plugins are left out of the build while they move to the new emuLib
 ([#734](https://github.com/emustudio/emuStudio/issues/734)). Until they are back, the application tests use the
 small plugins in `test-plugins/`.

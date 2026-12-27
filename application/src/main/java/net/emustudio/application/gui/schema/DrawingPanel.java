@@ -49,8 +49,10 @@ import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public class DrawingPanel extends JPanel implements MouseListener, MouseMotionListener {
     private final static float[] DASH = {10.0f};
@@ -69,9 +71,13 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             1.0f,
             DOT,
             0.0f);
+    private final static int BADGE_SIZE = 16;
+    private final static Color BADGE_COLOR = new Color(0xE8A317);
+    private final static Font BADGE_FONT = new Font(Font.DIALOG, Font.BOLD, 12);
     private final Color gridColor = new Color(0xDDDDDD);
     private final List<ToolListener> toolListeners = new ArrayList<>();
     private final List<Consumer<Element>> elementOpenListeners = new ArrayList<>();
+    private final List<Consumer<ConnectionLine>> lineOpenListeners = new ArrayList<>();
     private final ModeSelector mode;
     private final DrawingModel drawingModel = new DrawingModel();
     private final Schema schema;
@@ -84,6 +90,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
+        ToolTipManager.sharedInstance().registerComponent(this);
     }
 
     public void addToolListener(ToolListener listener) {
@@ -97,6 +104,15 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
      */
     public void addElementOpenListener(Consumer<Element> listener) {
         elementOpenListeners.add(listener);
+    }
+
+    /**
+     * Adds a listener which is called when the user double-clicks a connection line.
+     *
+     * @param listener listener
+     */
+    public void addLineOpenListener(Consumer<ConnectionLine> listener) {
+        lineOpenListeners.add(listener);
     }
 
     public void fireToolWasUsed() {
@@ -131,7 +147,51 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         for (Element elem : schema.getAllElements()) {
             elem.draw(graphics);
         }
+        schema.getProblems().keySet().forEach(element -> paintBadge(graphics, element));
         mode.get().drawTemporaryGraphics(graphics);
+    }
+
+    private void paintBadge(Graphics2D graphics, Element element) {
+        Rectangle bounds = element.getRectangle();
+        int x = bounds.x + bounds.width - BADGE_SIZE / 2;
+        int y = bounds.y - BADGE_SIZE / 2;
+
+        Object antialiasing = graphics.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.setColor(BADGE_COLOR);
+        graphics.fillOval(x, y, BADGE_SIZE, BADGE_SIZE);
+        graphics.setColor(Color.WHITE);
+        graphics.setFont(BADGE_FONT);
+        FontMetrics metrics = graphics.getFontMetrics();
+        graphics.drawString(
+                "!", x + (BADGE_SIZE - metrics.stringWidth("!")) / 2,
+                y + (BADGE_SIZE - metrics.getHeight()) / 2 + metrics.getAscent()
+        );
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, antialiasing);
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        Map<Element, List<String>> problems = schema.getProblems();
+        return problems.entrySet().stream()
+                .filter(entry -> badgeOrElementContains(entry.getKey(), event.getPoint()))
+                .findFirst()
+                .map(entry -> "<html><b>" + escape(entry.getKey().getPluginName()) + "</b><ul>" + entry.getValue().stream()
+                        .map(problem -> "<li>" + escape(problem) + "</li>")
+                        .collect(Collectors.joining()) + "</ul></html>")
+                .orElse(null);
+    }
+
+    private static boolean badgeOrElementContains(Element element, Point point) {
+        Rectangle bounds = element.getRectangle();
+        Rectangle badge = new Rectangle(
+                bounds.x + bounds.width - BADGE_SIZE / 2, bounds.y - BADGE_SIZE / 2, BADGE_SIZE, BADGE_SIZE
+        );
+        return bounds.contains(point) || badge.contains(point);
+    }
+
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     public Schema getSchema() {
@@ -177,6 +237,11 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             Element element = schema.getCrossingElement(e.getPoint());
             if (element != null) {
                 elementOpenListeners.forEach(listener -> listener.accept(element));
+            } else {
+                ConnectionLine line = schema.findCrossingLine(e.getPoint());
+                if (line != null) {
+                    lineOpenListeners.forEach(listener -> listener.accept(line));
+                }
             }
         }
     }

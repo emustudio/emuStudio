@@ -22,10 +22,15 @@ import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.*;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.virtualcomputer.Wiring;
+import net.emustudio.emulib.plugin.ContextDescriptor;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.awt.*;
 import java.util.List;
@@ -33,19 +38,42 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class Schema {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Schema.class);
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
     private final List<DeviceElement> deviceElements = new ArrayList<>();
     private final List<ConnectionLine> lines = new ArrayList<>();
+    private final Map<Element, Descriptor> descriptors = new IdentityHashMap<>();
     private final ComputerConfig config;
     private final AppSettings appSettings;
+    private final DescriptorReader descriptorReader;
     private CompilerElement compilerElement;
     private CpuElement cpuElement;
     private MemoryElement memoryElement;
 
+    /**
+     * Reads the descriptor of a plugin.
+     */
+    @FunctionalInterface
+    public interface DescriptorReader {
+        /**
+         * @param type       plugin type
+         * @param pluginFile plugin file name, as in the configuration
+         * @return descriptor
+         * @throws IllegalArgumentException if the descriptor cannot be read
+         */
+        PluginDescriptor read(PluginDescriptor.Type type, String pluginFile);
+    }
+
     public Schema(ComputerConfig config, AppSettings appSettings) throws NumberFormatException {
+        this(config, appSettings, (type, file) -> PluginDescriptor.fromJar(ConfigFiles.getAbsolutePluginPath(file, type)));
+    }
+
+    public Schema(ComputerConfig config, AppSettings appSettings, DescriptorReader descriptorReader)
+            throws NumberFormatException {
         this.config = Objects.requireNonNull(config);
         this.appSettings = Objects.requireNonNull(appSettings);
+        this.descriptorReader = Objects.requireNonNull(descriptorReader);
 
         load();
     }
@@ -112,8 +140,9 @@ public class Schema {
 
     public void removeElement(Element element) {
         removeIncidentLines(element);
+        descriptors.remove(element);
         if (element instanceof CompilerElement) {
-            cpuElement = null;
+            compilerElement = null;
         } else if (element instanceof CpuElement) {
             cpuElement = null;
         } else if (element instanceof MemoryElement) {
@@ -144,6 +173,53 @@ public class Schema {
 
     public List<ConnectionLine> getConnectionLines() {
         return Collections.unmodifiableList(lines);
+    }
+
+    /**
+     * Returns the descriptor of the plugin of an element. It is read from the plugin file once.
+     *
+     * @param element element
+     * @return descriptor, or empty if it cannot be read
+     */
+    public Optional<PluginDescriptor> getDescriptor(Element element) {
+        return Optional.ofNullable(readDescriptor(element).descriptor);
+    }
+
+    private Descriptor readDescriptor(Element element) {
+        return descriptors.computeIfAbsent(element, e -> {
+            try {
+                return new Descriptor(descriptorReader.read(e.getPluginType(), e.getPluginFileName()), null);
+            } catch (IllegalArgumentException ex) {
+                LOGGER.warn("Could not read plugin {}", e.getPluginFileName(), ex);
+                return new Descriptor(null, ex.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Finds what is wrong with the plugins and their connections; see {@link WiringCheck}. A computer with problems can
+     * still be saved.
+     *
+     * @return problems of each element which has some
+     */
+    public Map<Element, List<String>> getProblems() {
+        List<Element> elements = getAllElements();
+        Map<Element, List<String>> problems = new IdentityHashMap<>();
+        elements.forEach(element -> Optional.ofNullable(readDescriptor(element).error).ifPresent(
+                error -> problems.put(element, new ArrayList<>(List.of("Cannot read the plugin: " + error)))
+        ));
+        Wiring<Element> wiring = new Wiring<>(lines.stream()
+                .map(line -> new Wiring.Link<>(
+                        line.getFrom(), line.getFromPort(), line.getTo(), line.getToPort(), line.isBidirectional()
+                ))
+                .collect(Collectors.toList()));
+        WiringCheck.check(elements, this::getDescriptor, wiring)
+                .forEach((element, found) -> problems.computeIfAbsent(element, e -> new ArrayList<>()).addAll(found));
+        for (ConnectionLine line : lines) {
+            line.getFromPortProblem().ifPresent(problem -> addPortProblem(problems, line.getFrom(), line.getTo(), problem));
+            line.getToPortProblem().ifPresent(problem -> addPortProblem(problems, line.getTo(), line.getFrom(), problem));
+        }
+        return problems;
     }
 
     public void addConnectionLine(Element e1, Element e2, List<P> points, boolean bidirectional) {
@@ -429,6 +505,7 @@ public class Schema {
      * @param e2 new element
      */
     private void updateIncidentLines(Element e1, Element e2) {
+        descriptors.remove(e1);
         for (int i = lines.size() - 1; i >= 0; i--) {
             lines.get(i).replaceElement(e1, e2);
         }
@@ -479,9 +556,21 @@ public class Schema {
             if (from != null && to != null) {
                 List<P> points = c.getSchemaPoints().stream().map(P::of).collect(Collectors.toList());
                 ConnectionLine line = new ConnectionLine(from, to, points, c.isBidirectional());
+                line.loadPorts(c);
+                line.getFromPortProblem().ifPresent(problem -> LOGGER.warn("Connection from {} to {}: {}",
+                        from.getPluginName(), to.getPluginName(), problem));
+                line.getToPortProblem().ifPresent(problem -> LOGGER.warn("Connection from {} to {}: {}",
+                        from.getPluginName(), to.getPluginName(), problem));
                 lines.add(line);
             }
         });
+    }
+
+    private static void addPortProblem(Map<Element, List<String>> problems, Element element, Element other, String problem) {
+        problems.computeIfAbsent(element, e -> new ArrayList<>()).add(
+                "Connection to " + other.getPluginName() + ": " + problem + " Using '" + ContextDescriptor.DEFAULT_ID
+                        + "' until you set it; double-click the connection."
+        );
     }
 
     private P searchGridPoint(Point old) {
@@ -504,26 +593,44 @@ public class Schema {
     }
 
     private CompilerElement createCompilerElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        return new CompilerElement(
+        CompilerElement element = new CompilerElement(
                 searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
         );
+        descriptors.put(element, new Descriptor(descriptor, null));
+        return element;
     }
 
     private CpuElement createCpuElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        return new CpuElement(
+        CpuElement element = new CpuElement(
                 searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
         );
+        descriptors.put(element, new Descriptor(descriptor, null));
+        return element;
     }
 
     private MemoryElement createMemoryElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        return new MemoryElement(
+        MemoryElement element = new MemoryElement(
                 searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
         );
+        descriptors.put(element, new Descriptor(descriptor, null));
+        return element;
     }
 
     private DeviceElement createDeviceElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        return new DeviceElement(
+        DeviceElement element = new DeviceElement(
                 searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
         );
+        descriptors.put(element, new Descriptor(descriptor, null));
+        return element;
+    }
+
+    private static final class Descriptor {
+        final PluginDescriptor descriptor;
+        final String error;
+
+        Descriptor(PluginDescriptor descriptor, String error) {
+            this.descriptor = descriptor;
+            this.error = error;
+        }
     }
 }

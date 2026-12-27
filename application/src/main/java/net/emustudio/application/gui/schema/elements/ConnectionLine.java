@@ -22,11 +22,13 @@ import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.application.settings.SchemaPoint;
+import net.emustudio.emulib.plugin.ContextDescriptor;
 
 import java.awt.*;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +43,8 @@ public class ConnectionLine {
     private final static int SELECTION_TOLERANCE = 5;
 
     private final static BasicStroke thickLine = new BasicStroke(2);
+    private final static Font portFont = new Font(Font.DIALOG, Font.PLAIN, 11);
+    private final static Color portBackground = new Color(255, 255, 255, 220);
 
     private final Color lineColor = new Color(0x333333);
     private final List<P> points;
@@ -64,6 +68,10 @@ public class ConnectionLine {
     private P arrow2LeftEnd;
     private P arrow2RightEnd;
     private boolean selected = false;
+    private String fromPort = ContextDescriptor.DEFAULT_ID;
+    private String toPort = ContextDescriptor.DEFAULT_ID;
+    private String fromPortProblem;
+    private String toPortProblem;
 
 
     public ConnectionLine(Element from, Element to, List<P> points, boolean bidirectional) {
@@ -71,6 +79,85 @@ public class ConnectionLine {
         this.elementTo = Objects.requireNonNull(to);
         this.points = new ArrayList<>(Objects.requireNonNull(points));
         this.bidirectional = bidirectional;
+    }
+
+    public Element getFrom() {
+        return elementFrom;
+    }
+
+    public Element getTo() {
+        return elementTo;
+    }
+
+    public boolean isBidirectional() {
+        return bidirectional;
+    }
+
+    /**
+     * @return context ID at the "from" end
+     */
+    public String getFromPort() {
+        return fromPort;
+    }
+
+    /**
+     * @return context ID at the "to" end
+     */
+    public String getToPort() {
+        return toPort;
+    }
+
+    /**
+     * Sets the context IDs at the ends of this line.
+     *
+     * @param fromPort context ID at the "from" end
+     * @param toPort   context ID at the "to" end
+     * @throws IllegalArgumentException if an ID is not valid, see {@link PluginConnection#requireValidId(String)}
+     */
+    public void setPorts(String fromPort, String toPort) {
+        PluginConnection.requireValidId(fromPort);
+        PluginConnection.requireValidId(toPort);
+        this.fromPort = fromPort;
+        this.toPort = toPort;
+        this.fromPortProblem = null;
+        this.toPortProblem = null;
+    }
+
+    /**
+     * Sets the context IDs of a saved connection. An ID that cannot be read is replaced by the default ID, and the
+     * reason is kept until the IDs are set again.
+     *
+     * @param connection saved connection
+     */
+    public void loadPorts(PluginConnection connection) {
+        try {
+            fromPort = connection.getFromPort();
+            fromPortProblem = null;
+        } catch (IllegalArgumentException e) {
+            fromPort = ContextDescriptor.DEFAULT_ID;
+            fromPortProblem = e.getMessage();
+        }
+        try {
+            toPort = connection.getToPort();
+            toPortProblem = null;
+        } catch (IllegalArgumentException e) {
+            toPort = ContextDescriptor.DEFAULT_ID;
+            toPortProblem = e.getMessage();
+        }
+    }
+
+    /**
+     * @return why the ID at the "from" end was replaced by the default ID, if it was
+     */
+    public Optional<String> getFromPortProblem() {
+        return Optional.ofNullable(fromPortProblem);
+    }
+
+    /**
+     * @return why the ID at the "to" end was replaced by the default ID, if it was
+     */
+    public Optional<String> getToPortProblem() {
+        return Optional.ofNullable(toPortProblem);
     }
 
     private static P intersection(P l1s, P l1e, P l2s, P l2e) {
@@ -605,6 +692,43 @@ public class ConnectionLine {
             g.fillPolygon(xx2, yy2, 4);
         }
         g.setStroke(ss);
+        drawPort(g, fromPort, arrow1, points.isEmpty() ? arrow2 : points.get(0));
+        drawPort(g, toPort, arrow2, points.isEmpty() ? arrow1 : points.get(points.size() - 1));
+    }
+
+    /**
+     * Draws a context ID beside the line, near the element where the line ends.
+     */
+    private void drawPort(Graphics2D g, String port, P end, P next) {
+        if (ContextDescriptor.DEFAULT_ID.equals(port) || end == null || next == null) {
+            return;
+        }
+        double length = Math.hypot(next.x - end.x, next.y - end.y);
+        if (length < 1) {
+            return;
+        }
+        double dx = (next.x - end.x) / length;
+        double dy = (next.y - end.y) / length;
+
+        Font font = g.getFont();
+        g.setFont(portFont);
+        FontMetrics metrics = g.getFontMetrics();
+        int width = metrics.stringWidth(port) + 6;
+        int height = metrics.getHeight();
+        double distance = ARROW_ARM_LENGTH + 4 + Math.abs(dx) * width / 2.0 + Math.abs(dy) * height / 2.0;
+        double side = Math.abs(dy) * width / 2.0 + Math.abs(dx) * height / 2.0 + 3;
+        int centerX = (int) Math.round(end.x + dx * distance - dy * side);
+        int centerY = (int) Math.round(end.y + dy * distance + dx * side);
+        int left = centerX - width / 2;
+        int top = centerY - height / 2;
+
+        Color color = g.getColor();
+        g.setColor(portBackground);
+        g.fillRoundRect(left, top, width, height, 6, 6);
+        g.setColor(selected ? Color.BLUE : lineColor);
+        g.drawString(port, left + 3, top + metrics.getAscent());
+        g.setColor(color);
+        g.setFont(font);
     }
 
     /**
@@ -797,7 +921,9 @@ public class ConnectionLine {
                 elementFrom.getPluginId(),
                 elementTo.getPluginId(),
                 bidirectional,
-                schemaPoints
+                schemaPoints,
+                fromPort,
+                toPort
         );
     }
 }

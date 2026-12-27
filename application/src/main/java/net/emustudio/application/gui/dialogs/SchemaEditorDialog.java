@@ -104,6 +104,9 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
             buttonSelected = false;
         });
         panel.addElementOpenListener(this::openPluginSettings);
+        panel.addLineOpenListener(line -> new ConnectionDialog(
+                this, line, schema.getDescriptor(line.getFrom()), schema.getDescriptor(line.getTo()), panel::repaint
+        ).setVisible(true));
     }
 
     private void btnPluginSettingsActionPerformed(ActionEvent evt) {

@@ -24,11 +24,9 @@ import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.Context;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.device.DeviceContext;
-import org.junit.Before;
 import org.junit.Test;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
@@ -37,9 +35,7 @@ import static org.mockito.Mockito.when;
 public class ContextPoolImplTest {
     private static final String CLOCK = ClockContext.class.getName();
     private static final String DEVICE = DeviceContext.class.getName();
-
-    private final Set<String> connections = new HashSet<>();
-    private ContextPoolImpl pools;
+    private static final String DEFAULT = "default";
 
     public interface ClockContext extends Context {
     }
@@ -50,13 +46,17 @@ public class ContextPoolImplTest {
     private static final class Clock implements FastClockContext {
     }
 
-    @Before
-    public void setUp() {
-        pools = new ContextPoolImpl((a, b) -> connections.contains(Math.min(a, b) + "-" + Math.max(a, b)));
+    @SafeVarargs
+    private static ContextPoolImpl pools(Wiring.Link<Long>... links) {
+        return new ContextPoolImpl(new Wiring<>(List.of(links)));
     }
 
-    private void connect(long a, long b) {
-        connections.add(Math.min(a, b) + "-" + Math.max(a, b));
+    private static Wiring.Link<Long> link(long from, long to) {
+        return new Wiring.Link<>(from, DEFAULT, to, DEFAULT, false);
+    }
+
+    private static Wiring.Link<Long> link(long from, String fromId, long to, String toId) {
+        return new Wiring.Link<>(from, fromId, to, toId, false);
     }
 
     private static PluginDescriptor descriptor(String provides) {
@@ -75,18 +75,35 @@ public class ContextPoolImplTest {
 
     @Test
     public void testConnectedPluginFindsContext() throws Exception {
+        ContextPoolImpl pools = pools(link(1, 0));
         ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
         ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
         Clock clock = new Clock();
         provider.register(ClockContext.class, clock);
-        connect(0, 1);
 
         assertSame(clock, user.getOrThrow(ClockContext.class));
         assertSame(clock, pools.findRegistered(0, FastClockContext.class).orElseThrow());
     }
 
     @Test
+    public void testConnectionLeadsFromItsStartUnlessBidirectional() throws Exception {
+        ContextPoolImpl oneWay = pools(link(0, 1));
+        ContextPool provider = oneWay.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool user = oneWay.forPlugin(1, descriptor(provides(DEVICE)));
+        provider.register(ClockContext.class, new Clock());
+
+        assertTrue(user.get(ClockContext.class).isEmpty());
+
+        ContextPoolImpl bothWays = pools(new Wiring.Link<>(0L, DEFAULT, 1L, DEFAULT, true));
+        Clock clock = new Clock();
+        bothWays.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, clock);
+
+        assertSame(clock, bothWays.forPlugin(1, descriptor(provides(DEVICE))).getOrThrow(ClockContext.class));
+    }
+
+    @Test
     public void testContextOfUnconnectedOrSamePluginIsNotFound() throws Exception {
+        ContextPoolImpl pools = pools(link(0, 0));
         ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
         ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
         provider.register(ClockContext.class, new Clock());
@@ -98,37 +115,99 @@ public class ContextPoolImplTest {
 
     @Test
     public void testContextIsFoundOnlyByTheRegisteredType() throws Exception {
+        ContextPoolImpl pools = pools(link(1, 0));
         ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
         ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
         provider.register(ClockContext.class, new Clock());
-        connect(0, 1);
 
         assertTrue(user.get(FastClockContext.class).isEmpty());
     }
 
     @Test
-    public void testSameContextsAreDistinguishedByIds() throws Exception {
+    public void testWithoutConnectionIdsContextsAreFoundByRegisteredIds() throws Exception {
+        ContextPoolImpl pools = pools(link(2, 0), link(2, 1));
         ContextPool first = pools.forPlugin(0, descriptor(provides(CLOCK)));
         ContextPool second = pools.forPlugin(1, descriptor(provides(CLOCK, "second")));
-        ContextPool third = pools.forPlugin(2, descriptor(provides(CLOCK)));
-        ContextPool user = pools.forPlugin(3, descriptor(provides(DEVICE)));
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
         Clock firstClock = new Clock();
         Clock secondClock = new Clock();
         first.register(ClockContext.class, firstClock);
         second.register(ClockContext.class, "second", secondClock);
-        third.register(ClockContext.class, new Clock());
-        connect(0, 3);
-        connect(1, 3);
 
         assertSame(firstClock, user.getOrThrow(ClockContext.class));
         assertSame(secondClock, user.getOrThrow(ClockContext.class, "second"));
+    }
 
-        connect(2, 3);
+    @Test
+    public void testSameContextsOfTwoPluginsAreAmbiguous() {
+        ContextPoolImpl pools = pools(link(2, 0), link(2, 1));
+        pools.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, new Clock());
+        pools.forPlugin(1, descriptor(provides(CLOCK))).register(ClockContext.class, new Clock());
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
         assertThrows(AmbiguousContextException.class, () -> user.get(ClockContext.class));
+        assertThrows(AmbiguousContextException.class, () -> user.getOrThrow(ClockContext.class));
+    }
+
+    @Test
+    public void testConnectionIdsTellSameContextsApart() throws Exception {
+        for (boolean reversed : new boolean[]{false, true}) {
+            long input = reversed ? 1 : 0;
+            long output = reversed ? 0 : 1;
+            ContextPoolImpl pools = reversed
+                    ? pools(link(2, "output", output, DEFAULT), link(2, "input", input, DEFAULT))
+                    : pools(link(2, "input", input, DEFAULT), link(2, "output", output, DEFAULT));
+            Clock inputClock = new Clock();
+            Clock outputClock = new Clock();
+            pools.forPlugin(input, descriptor(provides(CLOCK))).register(ClockContext.class, inputClock);
+            pools.forPlugin(output, descriptor(provides(CLOCK))).register(ClockContext.class, outputClock);
+            ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
+            assertSame(inputClock, user.getOrThrow(ClockContext.class, "input"));
+            assertSame(outputClock, user.getOrThrow(ClockContext.class, "output"));
+            assertThrows(AmbiguousContextException.class, () -> user.get(ClockContext.class));
+        }
+    }
+
+    @Test
+    public void testConnectionIdAtOtherEndSelectsContext() throws Exception {
+        ContextPoolImpl pools = pools(link(1, "clock", 0, "second"));
+        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK) + provides(CLOCK, "second")));
+        Clock secondClock = new Clock();
+        provider.register(ClockContext.class, new Clock());
+        provider.register(ClockContext.class, "second", secondClock);
+        ContextPool user = pools.forPlugin(1, descriptor(provides(DEVICE)));
+
+        assertSame(secondClock, user.getOrThrow(ClockContext.class, "clock"));
+    }
+
+    @Test
+    public void testOnlyConnectionsWithTheIdAreFollowed() throws Exception {
+        ContextPoolImpl pools = pools(link(2, "main", 0, DEFAULT), link(2, 1));
+        Clock mainClock = new Clock();
+        Clock otherClock = new Clock();
+        pools.forPlugin(0, descriptor(provides(CLOCK))).register(ClockContext.class, mainClock);
+        pools.forPlugin(1, descriptor(provides(CLOCK) + provides(CLOCK, "main")))
+                .register(ClockContext.class, otherClock);
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
+        assertSame(mainClock, user.getOrThrow(ClockContext.class, "main"));
+        assertSame(otherClock, user.getOrThrow(ClockContext.class));
+    }
+
+    @Test
+    public void testConnectionWithIdToPluginWithoutContextFindsNothing() {
+        ContextPoolImpl pools = pools(link(2, "main", 0, DEFAULT), link(2, 1));
+        pools.forPlugin(0, descriptor(provides(DEVICE)));
+        pools.forPlugin(1, descriptor(provides(CLOCK, "main"))).register(ClockContext.class, "main", new Clock());
+        ContextPool user = pools.forPlugin(2, descriptor(provides(DEVICE)));
+
+        assertThrows(ContextNotFoundException.class, () -> user.getOrThrow(ClockContext.class, "main"));
     }
 
     @Test
     public void testRegistrationEndsAfterConstructor() {
+        ContextPoolImpl pools = pools();
         ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
         pools.closeRegistration(0);
 
@@ -137,7 +216,7 @@ public class ContextPoolImplTest {
 
     @Test
     public void testContextMustBeDeclaredInDescriptor() {
-        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK, "other")));
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(CLOCK, "other")));
 
         assertThrows(IllegalArgumentException.class, () -> provider.register(ClockContext.class, new Clock()));
         assertThrows(IllegalArgumentException.class, () -> provider.register(FastClockContext.class, "other", new Clock()));
@@ -145,14 +224,14 @@ public class ContextPoolImplTest {
 
     @Test
     public void testContextTypeMustBeInterface() {
-        ContextPool provider = pools.forPlugin(0, descriptor(provides(Clock.class.getName())));
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(Clock.class.getName())));
 
         assertThrows(IllegalArgumentException.class, () -> provider.register(Clock.class, new Clock()));
     }
 
     @Test
     public void testContextCannotBeRegisteredTwice() {
-        ContextPool provider = pools.forPlugin(0, descriptor(provides(CLOCK)));
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(CLOCK)));
         provider.register(ClockContext.class, new Clock());
 
         assertThrows(IllegalStateException.class, () -> provider.register(ClockContext.class, new Clock()));
@@ -161,7 +240,7 @@ public class ContextPoolImplTest {
     @Test
     @SuppressWarnings("unchecked")
     public void testCellTypeMustMatchDescriptor() {
-        ContextPool provider = pools.forPlugin(0, descriptor(provides(DEVICE) + "    cellType: java.lang.Byte\n"));
+        ContextPool provider = pools().forPlugin(0, descriptor(provides(DEVICE) + "    cellType: java.lang.Byte\n"));
         DeviceContext<Short> device = mock(DeviceContext.class);
         when(device.getDataType()).thenReturn(Short.class);
 
@@ -170,6 +249,7 @@ public class ContextPoolImplTest {
 
     @Test
     public void testPluginGetsOnlyOnePool() {
+        ContextPoolImpl pools = pools();
         pools.forPlugin(0, descriptor(provides(CLOCK)));
 
         assertThrows(IllegalStateException.class, () -> pools.forPlugin(0, descriptor(provides(CLOCK))));

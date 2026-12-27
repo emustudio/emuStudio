@@ -20,10 +20,12 @@ package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.P;
+import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
+import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.After;
@@ -34,9 +36,12 @@ import org.junit.rules.TemporaryFolder;
 
 import java.awt.*;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.PluginSettingsImplTest.DESCRIPTOR;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class SchemaTest {
     @Rule
@@ -80,5 +85,116 @@ public class SchemaTest {
 
         schema.save();
         assertEquals("new", config.getCPU().orElseThrow().getPluginSettings().get("text"));
+    }
+
+    private static final String DEVICE = "net.emustudio.emulib.plugin.device.DeviceContext";
+    private static final PluginDescriptor CPU = PluginDescriptor.parse(
+            "type: cpu\npluginClass: test.Plugin\ntitle: CPU\nversion: 1.0.0\nrequires:\n"
+                    + "  - {context: " + DEVICE + ", id: input, label: Input tape}\n"
+                    + "  - {context: " + DEVICE + ", id: output, label: Output tape}\n",
+            "cpu"
+    );
+    private static final PluginDescriptor TAPE = PluginDescriptor.parse(
+            "type: device\npluginClass: test.Plugin\ntitle: Tape\nversion: 1.0.0\ncategory: storage\nprovides:\n"
+                    + "  - {context: " + DEVICE + "}\n",
+            "tape"
+    );
+
+    private void tapeComputer() {
+        config.setCPU(PluginConfig.create("cpu", PluginDescriptor.Type.CPU, "CPU", "cpu.jar", P.of(100, 100), Config.inMemory()));
+        config.setDevices(List.of(
+                PluginConfig.create("in", PluginDescriptor.Type.DEVICE, "In", "tape.jar", P.of(50, 200), Config.inMemory()),
+                PluginConfig.create("out", PluginDescriptor.Type.DEVICE, "Out", "tape.jar", P.of(150, 200), Config.inMemory())
+        ));
+    }
+
+    private Schema schema() {
+        return new Schema(config, appSettings, (type, file) -> {
+            if (file.equals("broken.jar")) {
+                throw new IllegalArgumentException("broken.jar: no descriptor");
+            }
+            return file.equals("cpu.jar") ? CPU : TAPE;
+        });
+    }
+
+    @Test
+    public void testConnectionIdsSurviveOpeningAndSaving() {
+        tapeComputer();
+        config.setConnections(List.of(
+                PluginConnection.create("cpu", "in", false, List.of(), "input", "default"),
+                PluginConnection.create("out", "cpu", true, List.of(), "default", "output")
+        ));
+
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
+        assertEquals("input", line.getFromPort());
+        assertEquals("output", schema.getConnectionLines().get(1).getToPort());
+        assertTrue(schema.getProblems().isEmpty());
+
+        line.setPorts("input", "data");
+        schema.save();
+
+        List<PluginConnection> saved = config.getConnections();
+        assertEquals(List.of("input", "default"), List.of(saved.get(0).getFromPort(), saved.get(1).getFromPort()));
+        assertEquals(List.of("data", "output"), List.of(saved.get(0).getToPort(), saved.get(1).getToPort()));
+    }
+
+    @Test
+    public void testProblemsAreShownOnPlugins() {
+        tapeComputer();
+        config.setCompiler(PluginConfig.create(
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", P.of(100, 10), Config.inMemory()
+        ));
+        config.setConnections(List.of(
+                PluginConnection.create("cpu", "in", false, List.of(), "input", "default"),
+                PluginConnection.create("cpu", "out", false, List.of())
+        ));
+
+        Map<String, List<String>> problems = schema().getProblems().entrySet().stream()
+                .collect(Collectors.toMap(e -> e.getKey().getPluginName(), Map.Entry::getValue));
+
+        assertEquals(Map.of(
+                "CPU", List.of("Output tape is not connected"),
+                "Compiler", List.of("Cannot read the plugin: broken.jar: no descriptor")
+        ), problems);
+    }
+
+    @Test
+    public void testInvalidIdIsReplacedOnlyAtItsEnd() {
+        tapeComputer();
+        PluginConnection connection = PluginConnection.create("cpu", "in", false, List.of(), "input", "default");
+        connection.getConfig().set("to_port", "Tape");
+        config.setConnections(List.of(connection, PluginConnection.create("cpu", "out", false, List.of(), "output", "default")));
+
+        Schema schema = schema();
+        ConnectionLine line = schema.getConnectionLines().get(0);
+        assertEquals(List.of("input", "default"), List.of(line.getFromPort(), line.getToPort()));
+        assertEquals(
+                List.of("Connection to CPU: Invalid connection ID 'Tape'. Use up to 32 lowercase letters, digits or hyphens, "
+                        + "starting with a letter. Using 'default' until you set it; double-click the connection."),
+                schema.getProblems().get(line.getTo())
+        );
+
+        line.setPorts("input", "default");
+        assertTrue(schema.getProblems().isEmpty());
+        schema.save();
+        assertEquals("input", config.getConnections().get(0).getFromPort());
+    }
+
+    @Test
+    public void testRemovingTheCompilerKeepsTheCpu() {
+        tapeComputer();
+        config.setCompiler(PluginConfig.create(
+                "compiler", PluginDescriptor.Type.COMPILER, "Compiler", "broken.jar", P.of(100, 10), Config.inMemory()
+        ));
+        Schema schema = schema();
+        Element compiler = schema.getAllElements().stream()
+                .filter(e -> e.getPluginName().equals("Compiler")).findFirst().orElseThrow();
+
+        schema.removeElement(compiler);
+
+        assertEquals(List.of("CPU", "In", "Out"),
+                schema.getAllElements().stream().map(Element::getPluginName).sorted().collect(Collectors.toList()));
+        assertTrue(schema.getProblems().keySet().stream().noneMatch(e -> e == compiler));
     }
 }
