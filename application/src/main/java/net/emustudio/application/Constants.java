@@ -34,6 +34,7 @@ public class Constants {
 
     // "Label.disabledForeground" is white in some looks and feels
     public static final Color HINT_COLOR = new Color(0x666666);
+    public static final Color ERROR_COLOR = new Color(0xb00020);
 
     public static final Color DEBUGTABLE_COLOR_ROW_EVEN = new Color(241, 245, 250);
     public static final Color DEBUGTABLE_COLOR_ROW_ODD = Color.WHITE;

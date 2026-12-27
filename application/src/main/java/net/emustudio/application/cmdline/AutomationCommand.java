@@ -19,6 +19,7 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.emulation.AutomationException;
 import net.emustudio.application.emulation.EmulationController;
@@ -86,9 +87,12 @@ public class AutomationCommand implements Runnable {
             Optional<LoadingDialog> splash = runMode.isGui() ? Optional.of(showSplashScreen()) : Optional.empty();
 
             EmulationController controller = new EmulationController();
+            AnnotationStore annotations = new AnnotationStore();
             VirtualComputer computer;
             try {
-                computer = loadComputer(appConfig, computerConfig, dialogs, controller, new AnnotationStore());
+                computer = loadComputer(
+                        appConfig, computerConfig, dialogs, controller, annotations, new DebuggingImpl(annotations)
+                );
             } catch (Exception e) {
                 controller.close();
                 throw e;

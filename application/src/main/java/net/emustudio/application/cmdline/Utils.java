@@ -24,6 +24,7 @@ import ch.qos.logback.core.ConsoleAppender;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.SharedConsole;
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
@@ -35,6 +36,8 @@ import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +88,7 @@ public class Utils {
      * In automation, plugins share the standard input and output.
      *
      * @param annotations annotations of the computer; empty
+     * @param debugging   debugging of the computer; new
      *
      * @return initialized computer
      * @throws InvalidPluginException        if a plugin cannot be loaded or created
@@ -95,22 +99,27 @@ public class Utils {
             ComputerConfig computerConfig,
             ExtendedDialogs dialogs,
             EmulationController controller,
-            AnnotationStore annotations
+            AnnotationStore annotations,
+            DebuggingImpl debugging
     ) throws InvalidPluginException, PluginInitializationException {
         RunMode runMode = appSettings.getRunMode();
         SharedConsole console = runMode.isAutomation() ? SharedConsole.standard() : null;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
                 (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                        runMode, contextPool, controller, annotations.forPlugin(pluginId), dialogs,
+                        runMode, contextPool, controller, annotations.forPlugin(pluginId), debugging, dialogs,
                         (console != null) ? console.forPlugin() : null
                 ),
                 runMode
         );
         try {
+            Optional<CPU> cpu = computer.getCPU();
+            cpu.ifPresent(c -> computer.findContext(c, CPUContext.class)
+                    .ifPresent(context -> debugging.attach(c, context)));
             computer.initialize();
-            computer.getCPU().ifPresent(cpu -> {
-                controller.attach(cpu, computer.getMemory().orElse(null), computer.getDevices());
+            debugging.finishInitialization();
+            cpu.ifPresent(c -> {
+                controller.attach(c, computer.getMemory().orElse(null), computer.getDevices());
                 controller.reset().join();
             });
             return computer;
@@ -138,9 +147,11 @@ public class Utils {
     }
 
     public static void showMainWindow(VirtualComputer computer, EmulationController controller,
-                                      AnnotationStore annotations, AppSettings appSettings, ExtendedDialogs dialogs,
-                                      Optional<Path> inputFile) {
-        StudioFrame mainWindow = new StudioFrame(computer, controller, annotations, appSettings, dialogs, inputFile);
+                                      AnnotationStore annotations, DebuggingImpl debugging, AppSettings appSettings,
+                                      ExtendedDialogs dialogs, Optional<Path> inputFile) {
+        StudioFrame mainWindow = new StudioFrame(
+                computer, controller, annotations, debugging, appSettings, dialogs, inputFile
+        );
         dialogs.setParent(mainWindow);
         mainWindow.setVisible(true);
     }

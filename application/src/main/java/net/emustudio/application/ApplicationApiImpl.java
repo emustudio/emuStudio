@@ -24,9 +24,6 @@ import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.application.debugging.Debugging;
-import net.emustudio.emulib.application.debugging.Expression;
-import net.emustudio.emulib.application.debugging.ExpressionException;
-import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
@@ -38,8 +35,7 @@ import java.util.Objects;
 /**
  * Services of emuStudio for one plugin.
  * <p>
- * Debugging and plugin windows are not implemented yet: debugging symbols and columns are ignored, and expressions cannot
- * be compiled.
+ * Plugin windows are not implemented yet.
  */
 @Immutable
 public class ApplicationApiImpl implements ApplicationApi {
@@ -47,19 +43,22 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final ContextPool contextPool;
     private final MachineControl machineControl;
     private final Annotations annotations;
+    private final Debugging debugging;
     private final Dialogs dialogs;
     private final Console console;
 
     /**
      * @param annotations annotations as the plugin sees them
+     * @param debugging   debugging of the computer, shared by all plugins
      * @param console     console of the plugin; required in automation, ignored otherwise
      */
     public ApplicationApiImpl(RunMode runMode, ContextPool contextPool, MachineControl machineControl,
-                              Annotations annotations, Dialogs dialogs, Console console) {
+                              Annotations annotations, Debugging debugging, Dialogs dialogs, Console console) {
         this.runMode = Objects.requireNonNull(runMode);
         this.contextPool = Objects.requireNonNull(contextPool);
         this.machineControl = Objects.requireNonNull(machineControl);
         this.annotations = Objects.requireNonNull(annotations);
+        this.debugging = Objects.requireNonNull(debugging);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.console = runMode.isAutomation() ? Objects.requireNonNull(console) : null;
     }
@@ -94,7 +93,7 @@ public class ApplicationApiImpl implements ApplicationApi {
 
     @Override
     public Debugging getDebugging() {
-        return NoDebugging.INSTANCE;
+        return debugging;
     }
 
     @Override
@@ -105,27 +104,6 @@ public class ApplicationApiImpl implements ApplicationApi {
     @Override
     public Dialogs getDialogs() {
         return dialogs;
-    }
-
-    private static final class NoDebugging implements Debugging {
-        static final NoDebugging INSTANCE = new NoDebugging();
-
-        @Override
-        public void register(Symbol<?> symbol) {
-        }
-
-        @Override
-        public void addDebugColumn(String title, String expression) {
-        }
-
-        @Override
-        public void addStatusEntry(String group, String label, String expression) {
-        }
-
-        @Override
-        public Expression compile(String expression) throws ExpressionException {
-            throw new ExpressionException("Expressions are not supported yet", 0);
-        }
     }
 
     private static final class NoGUI implements GUI {

@@ -19,6 +19,7 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -73,7 +74,7 @@ public class EmulationControllerTest {
      */
     @SuppressWarnings("unchecked")
     private void startComputer(byte... program) throws Exception {
-        computer = VirtualComputer.create(computer(folder.getRoot().toPath()), apiFactory(controller, annotations), RunMode.GUI);
+        computer = VirtualComputer.create(computer(folder.getRoot().toPath()), apiFactory(controller, annotations, new DebuggingImpl(annotations)), RunMode.GUI);
         computer.initialize();
         CPU cpu = computer.getCPU().orElseThrow();
         cpuContext = computer.findContext(cpu, CPUContext.class).orElseThrow();

@@ -42,7 +42,6 @@ import java.util.stream.Collectors;
  * Each end offers the IDs which its plugin declares in "provides" and "requires". Any other valid ID can be typed.
  */
 public class ConnectionDialog extends JDialog {
-    private static final Color ERROR_COLOR = new Color(0xb00020);
     private static final String ID_RULE = "Enter up to 32 lowercase letters, digits or hyphens, starting with a letter.";
 
     private final ConnectionLine line;
@@ -92,7 +91,7 @@ public class ConnectionDialog extends JDialog {
                         + "plugin needs to tell its connections apart.</body></html>"
         );
         lblHint.setForeground(Constants.HINT_COLOR);
-        lblError.setForeground(ERROR_COLOR);
+        lblError.setForeground(Constants.ERROR_COLOR);
 
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();

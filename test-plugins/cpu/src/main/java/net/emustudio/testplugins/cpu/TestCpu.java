@@ -42,9 +42,7 @@ public class TestCpu extends AbstractCPU {
 
         Debugging debugging = applicationApi.getDebugging();
         debugging.register(Symbol.value("a", "Register A", ValueType.number(8), () -> a));
-        debugging.addDebugColumn("Address", "hex(addr)");
-        debugging.addDebugColumn("Instruction", "instr()");
-        debugging.addDebugColumn("Opcode", "opcode()");
+        debugging.addDebugColumn("Length", "dec(len())");
         debugging.addStatusEntry("Registers", "PC", "pc");
         debugging.addStatusEntry("Registers", "A", "a");
         debugging.addStatusEntry("CPU", "State", "state");

@@ -19,6 +19,7 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AnnotationOwners;
 import net.emustudio.application.gui.AnnotationRefresh;
@@ -28,6 +29,8 @@ import net.emustudio.application.gui.debugtable.DebugTableImpl;
 import net.emustudio.application.gui.debugtable.DebugTableModel;
 import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.debugtable.PagesPanel;
+import net.emustudio.application.gui.debugging.StatusPanel;
+import net.emustudio.application.gui.debugging.WatchesPanel;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -39,6 +42,7 @@ import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.ToolbarButton;
 
 import javax.swing.*;
+import java.awt.*;
 import java.awt.event.*;
 import java.util.List;
 import java.util.Objects;
@@ -47,9 +51,6 @@ import java.util.stream.Collectors;
 
 public class EmulatorPanel extends JPanel {
     private final static int MIN_PERIPHERAL_PANEL_HEIGHT = 100;
-
-    private final JPanel statusWindow = new JPanel();
-    private final GroupLayout statusWindowLayout = new GroupLayout(statusWindow);
 
     private final JToolBar toolDebug = new JToolBar();
     private final JPanel panelPages;
@@ -60,6 +61,8 @@ public class EmulatorPanel extends JPanel {
 
     private final DebugTableModel debugTableModel;
     private final JTable debugTable;
+    private final StatusPanel statusPanel;
+    private final WatchesPanel watchesPanel;
 
     private final StepBackAction stepBackAction;
     private final ResetAction resetAction;
@@ -81,16 +84,19 @@ public class EmulatorPanel extends JPanel {
     private boolean listensToMemory;
 
     public EmulatorPanel(VirtualComputer computer, ExtendedDialogs dialogs, EmulationController emulationController,
-                         AnnotationStore annotations, AnnotationOwners owners) {
+                         AnnotationStore annotations, DebuggingImpl debugging, AnnotationOwners owners) {
         this.emulationController = Objects.requireNonNull(emulationController);
         this.memoryContext = computer.getMemory()
                 .flatMap(memory -> computer.findContext(memory, MemoryContext.class))
                 .orElse(null);
         Optional<CPU> cpu = computer.getCPU();
         Optional<CPUContext> cpuContext = cpu.flatMap(c -> computer.findContext(c, CPUContext.class));
+        List<DebuggingImpl.Column> columns = debugging.getDebugColumns();
         this.debugTableModel = cpuContext
-                .<DebugTableModel>map(context -> new DebugTableModelImpl(cpu.get(), context, annotations, owners))
-                .orElseGet(DebugTableModelImpl::new);
+                .<DebugTableModel>map(context -> new DebugTableModelImpl(
+                        cpu.get(), context, columns, annotations, owners
+                ))
+                .orElseGet(() -> new DebugTableModelImpl(columns));
         this.debugTable = new DebugTableImpl(debugTableModel);
         boolean breakpointsSupported = cpu.filter(CPU::isBreakpointSupported).isPresent();
         if (cpuContext.isPresent()) {
@@ -109,8 +115,20 @@ public class EmulatorPanel extends JPanel {
             }
         });
 
-        statusWindow.setBorder(BorderFactory.createTitledBorder("Status"));
-        statusWindow.setLayout(statusWindowLayout);
+        this.statusPanel = new StatusPanel(
+                cpu.orElse(null), cpuContext.orElse(null), debugging.getStatusEntries(), dialogs
+        );
+        statusPanel.setBorder(BorderFactory.createTitledBorder("CPU status"));
+        this.watchesPanel = new WatchesPanel(debugging);
+        JPanel watchesWindow = new JPanel(new BorderLayout());
+        watchesWindow.setBorder(BorderFactory.createTitledBorder("Watches"));
+        watchesWindow.add(watchesPanel, BorderLayout.CENTER);
+
+        JSplitPane splitStatusWatches = new JSplitPane(JSplitPane.VERTICAL_SPLIT, statusPanel, watchesWindow);
+        splitStatusWatches.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+        splitStatusWatches.setContinuousLayout(true);
+        splitStatusWatches.setResizeWeight(0.5);
+        splitStatusWatches.setPreferredSize(new Dimension(330, 400));
 
         this.stepBackAction = new StepBackAction(emulationController, debugTableModel, this::refreshDebugTable);
         this.resetAction = new ResetAction(emulationController);
@@ -221,8 +239,8 @@ public class EmulatorPanel extends JPanel {
         splitLeftRight.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
         splitLeftRight.setContinuousLayout(true);
         splitLeftRight.setFocusable(false);
-        splitLeftRight.setDividerLocation(1.0);
-        splitLeftRight.setRightComponent(statusWindow);
+        splitLeftRight.setResizeWeight(1.0);
+        splitLeftRight.setRightComponent(splitStatusWatches);
         splitLeftRight.setLeftComponent(splitPerDebug);
 
         GroupLayout panelEmulatorLayout = new GroupLayout(this);
@@ -299,6 +317,8 @@ public class EmulatorPanel extends JPanel {
     private void refreshDebugTable() {
         if (debugTable.isEnabled()) {
             debugTable.repaint();
+            statusPanel.refresh();
+            watchesPanel.refresh();
         }
     }
 
@@ -311,6 +331,8 @@ public class EmulatorPanel extends JPanel {
         debugTable.setEnabled(true);
         debugTable.setVisible(true);
         panelPages.setVisible(true);
+        statusPanel.setRunning(false);
+        watchesPanel.emulationStopped();
 
         if (state == CPU.RunState.STATE_STOPPED_BREAK && !timedRunning) {
             stopAction.setEnabled(true);
@@ -352,6 +374,8 @@ public class EmulatorPanel extends JPanel {
         debugTable.setVisible(false);
         paneDebug.setEnabled(false);
         panelPages.setVisible(false);
+        statusPanel.setRunning(true);
+        watchesPanel.emulationStarted();
 
         if (memoryContext != null && listensToMemory) {
             memoryContext.removeMemoryListener(memoryListener);

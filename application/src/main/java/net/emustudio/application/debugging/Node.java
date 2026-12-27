@@ -1,0 +1,589 @@
+/*
+ * This file is part of emuStudio.
+ *
+ * Copyright (C) 2006-2023  Peter Jakubčo
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.emustudio.application.debugging;
+
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.debugging.ValueType;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.jcip.annotations.Immutable;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Compiled part of an expression. It is a number or a text, and it never changes. Evaluation throws
+ * {@link EvaluationException} if the value cannot be computed.
+ */
+@Immutable
+abstract class Node {
+    final int position;
+
+    Node(int position) {
+        this.position = position;
+    }
+
+    abstract boolean isText();
+
+    /**
+     * @return number of bits of the widest number symbol used by the node; 0 if it uses none
+     */
+    int width() {
+        return 0;
+    }
+
+    long number(Scope scope) {
+        throw new IllegalStateException("Not a number");
+    }
+
+    String text(Scope scope) {
+        throw new IllegalStateException("Not a text");
+    }
+
+    /**
+     * @return a text as it is, a number in hexadecimal digits
+     */
+    final String show(Scope scope) {
+        return isText() ? text(scope) : showNumber(number(scope), width());
+    }
+
+    abstract void collectNames(Set<String> names);
+
+    static String showNumber(long value, int width) {
+        return Numbers.formatHex(value, (width > 0) ? width : minimalBits(value));
+    }
+
+    /**
+     * @return whole bytes which the value needs, at least one
+     */
+    static int minimalBits(long value) {
+        int needed = 64 - Long.numberOfLeadingZeros(value);
+        return Math.max(8, (needed + 7) & ~7);
+    }
+
+    /**
+     * Where an expression is evaluated.
+     */
+    interface Scope {
+
+        /**
+         * @return value of the built-in symbol addr
+         */
+        long addr();
+    }
+
+    static final class NumberLiteral extends Node {
+        final long value;
+
+        NumberLiteral(int position, long value) {
+            super(position);
+            this.value = value;
+        }
+
+        @Override
+        boolean isText() {
+            return false;
+        }
+
+        @Override
+        long number(Scope scope) {
+            return value;
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+        }
+    }
+
+    static final class TextLiteral extends Node {
+        private final String value;
+
+        TextLiteral(int position, String value) {
+            super(position);
+            this.value = value;
+        }
+
+        @Override
+        boolean isText() {
+            return true;
+        }
+
+        @Override
+        String text(Scope scope) {
+            return value;
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+        }
+    }
+
+    static final class Unary extends Node {
+        private final char operator;
+        private final Node operand;
+
+        Unary(int position, char operator, Node operand) {
+            super(position);
+            this.operator = operator;
+            this.operand = operand;
+        }
+
+        @Override
+        boolean isText() {
+            return false;
+        }
+
+        @Override
+        int width() {
+            return (operator == '!') ? 1 : operand.width();
+        }
+
+        @Override
+        long number(Scope scope) {
+            long value = operand.number(scope);
+            switch (operator) {
+                case '-':
+                    return -value;
+                case '~':
+                    return ~value;
+                case '!':
+                    return (value == 0) ? 1 : 0;
+                default:
+                    return value;
+            }
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            operand.collectNames(names);
+        }
+    }
+
+    /**
+     * Operators which take two numbers.
+     */
+    static final class Binary extends Node {
+        private final String operator;
+        private final Node left;
+        private final Node right;
+
+        Binary(int position, String operator, Node left, Node right) {
+            super(position);
+            this.operator = operator;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        boolean isText() {
+            return false;
+        }
+
+        @Override
+        int width() {
+            switch (operator) {
+                case "<<":
+                case ">>":
+                    return left.width();
+                case "<":
+                case "<=":
+                case ">":
+                case ">=":
+                case "==":
+                case "!=":
+                case "&&":
+                case "||":
+                    return 1;
+                default:
+                    return Math.max(left.width(), right.width());
+            }
+        }
+
+        @Override
+        long number(Scope scope) {
+            long a = left.number(scope);
+            if (operator.equals("&&")) {
+                return (a != 0 && right.number(scope) != 0) ? 1 : 0;
+            } else if (operator.equals("||")) {
+                return (a != 0 || right.number(scope) != 0) ? 1 : 0;
+            }
+            long b = right.number(scope);
+            switch (operator) {
+                case "*":
+                    return a * b;
+                case "/":
+                    return Long.divideUnsigned(a, nonZero(b));
+                case "%":
+                    return Long.remainderUnsigned(a, nonZero(b));
+                case "+":
+                    return a + b;
+                case "-":
+                    return a - b;
+                case "<<":
+                    return (Long.compareUnsigned(b, 64) < 0) ? a << b : 0;
+                case ">>":
+                    return (Long.compareUnsigned(b, 64) < 0) ? a >>> b : 0;
+                case "<":
+                    return bool(Long.compareUnsigned(a, b) < 0);
+                case "<=":
+                    return bool(Long.compareUnsigned(a, b) <= 0);
+                case ">":
+                    return bool(Long.compareUnsigned(a, b) > 0);
+                case ">=":
+                    return bool(Long.compareUnsigned(a, b) >= 0);
+                case "==":
+                    return bool(a == b);
+                case "!=":
+                    return bool(a != b);
+                case "&":
+                    return a & b;
+                case "^":
+                    return a ^ b;
+                case "|":
+                    return a | b;
+                default:
+                    throw new IllegalStateException("Unknown operator " + operator);
+            }
+        }
+
+        private static long nonZero(long divisor) {
+            if (divisor == 0) {
+                throw new EvaluationException("division by zero");
+            }
+            return divisor;
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            left.collectNames(names);
+            right.collectNames(names);
+        }
+    }
+
+    /**
+     * {@code ==} and {@code !=} of texts.
+     */
+    static final class TextEquality extends Node {
+        private final boolean equal;
+        private final Node left;
+        private final Node right;
+
+        TextEquality(int position, boolean equal, Node left, Node right) {
+            super(position);
+            this.equal = equal;
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        boolean isText() {
+            return false;
+        }
+
+        @Override
+        int width() {
+            return 1;
+        }
+
+        @Override
+        long number(Scope scope) {
+            return bool(left.show(scope).equals(right.show(scope)) == equal);
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            left.collectNames(names);
+            right.collectNames(names);
+        }
+    }
+
+    static final class Concatenation extends Node {
+        private final Node left;
+        private final Node right;
+
+        Concatenation(int position, Node left, Node right) {
+            super(position);
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        boolean isText() {
+            return true;
+        }
+
+        @Override
+        String text(Scope scope) {
+            return left.show(scope) + right.show(scope);
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            left.collectNames(names);
+            right.collectNames(names);
+        }
+    }
+
+    static final class Conditional extends Node {
+        private final Node condition;
+        private final Node yes;
+        private final Node no;
+
+        Conditional(int position, Node condition, Node yes, Node no) {
+            super(position);
+            this.condition = condition;
+            this.yes = yes;
+            this.no = no;
+        }
+
+        @Override
+        boolean isText() {
+            return yes.isText() || no.isText();
+        }
+
+        @Override
+        int width() {
+            return Math.max(yes.width(), no.width());
+        }
+
+        @Override
+        long number(Scope scope) {
+            return ((condition.number(scope) != 0) ? yes : no).number(scope);
+        }
+
+        @Override
+        String text(Scope scope) {
+            Node chosen = (condition.number(scope) != 0) ? yes : no;
+            return chosen.isText() ? chosen.text(scope) : showNumber(chosen.number(scope), width());
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            condition.collectNames(names);
+            yes.collectNames(names);
+            no.collectNames(names);
+        }
+    }
+
+    /**
+     * Value or function registered by a plugin.
+     */
+    static final class SymbolCall extends Node {
+        private final Symbol<?> symbol;
+        private final List<Node> arguments;
+
+        SymbolCall(int position, Symbol<?> symbol, List<Node> arguments) {
+            super(position);
+            this.symbol = Objects.requireNonNull(symbol);
+            this.arguments = List.copyOf(arguments);
+        }
+
+        @Override
+        boolean isText() {
+            return !symbol.getType().isNumber();
+        }
+
+        @Override
+        int width() {
+            return symbol.getType().getBits();
+        }
+
+        @Override
+        long number(Scope scope) {
+            Symbol.Arguments values = evaluateArguments(scope);
+            try {
+                return symbol.getNumber(values);
+            } catch (RuntimeException e) {
+                throw failure(e);
+            }
+        }
+
+        @Override
+        String text(Scope scope) {
+            Symbol.Arguments values = evaluateArguments(scope);
+            try {
+                return Objects.requireNonNullElse(symbol.getText(values), "");
+            } catch (RuntimeException e) {
+                throw failure(e);
+            }
+        }
+
+        private Symbol.Arguments evaluateArguments(Scope scope) {
+            List<ValueType<?>> parameters = symbol.getParameters();
+            long[] numbers = new long[parameters.size()];
+            String[] texts = new String[parameters.size()];
+            for (int i = 0; i < parameters.size(); i++) {
+                ValueType<?> parameter = parameters.get(i);
+                if (parameter.isNumber()) {
+                    numbers[i] = parameter.truncate(arguments.get(i).number(scope));
+                } else {
+                    texts[i] = arguments.get(i).text(scope);
+                }
+            }
+            return new Symbol.Arguments() {
+                @Override
+                public long number(int index) {
+                    return numbers[index];
+                }
+
+                @Override
+                public String text(int index) {
+                    return texts[index];
+                }
+            };
+        }
+
+        private EvaluationException failure(RuntimeException e) {
+            String message = e.getMessage();
+            return new EvaluationException(symbol.getName() + ": "
+                    + ((message == null || message.isBlank()) ? e.getClass().getSimpleName() : message));
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            names.add(symbol.getName());
+            arguments.forEach(argument -> argument.collectNames(names));
+        }
+    }
+
+    static final class BuiltinCall extends Node {
+        private final Builtin builtin;
+        private final List<Node> arguments;
+        private final Machine machine;
+
+        BuiltinCall(int position, Builtin builtin, List<Node> arguments, Machine machine) {
+            super(position);
+            this.builtin = Objects.requireNonNull(builtin);
+            this.arguments = List.copyOf(arguments);
+            this.machine = Objects.requireNonNull(machine);
+        }
+
+        @Override
+        boolean isText() {
+            return builtin.text;
+        }
+
+        @Override
+        int width() {
+            switch (builtin) {
+                case PC:
+                case ADDR:
+                case NEXT:
+                    return machine.addressBits();
+                case LEN:
+                    return 8;
+                default:
+                    return 0;
+            }
+        }
+
+        @Override
+        long number(Scope scope) {
+            switch (builtin) {
+                case PC:
+                    return machine.pc();
+                case ADDR:
+                    return scope.addr();
+                case LEN:
+                    return machine.decode(address(scope)).getLength();
+                case NEXT:
+                    return machine.next(address(scope));
+                default:
+                    throw new IllegalStateException("Not a number: " + builtin.name);
+            }
+        }
+
+        @Override
+        String text(Scope scope) {
+            switch (builtin) {
+                case STATE:
+                    return machine.state();
+                case FREQ:
+                    return machine.frequency();
+                case INSTR:
+                    return machine.tryDecode(address(scope)).map(DecodedInstruction::getText).orElse("unknown");
+                case OPCODE:
+                    return machine.tryDecode(address(scope))
+                            .map(instruction -> Numbers.formatHexDigits(instruction.getOpcode()))
+                            .orElse("");
+                case LABEL:
+                    return machine.annotations(address(scope), Annotations.Kind.LABEL, ", ");
+                case COMMENT:
+                    return machine.annotations(address(scope), Annotations.Kind.COMMENT, "; ");
+                default:
+                    return format(arguments.get(0).number(scope), scope);
+            }
+        }
+
+        private String format(long value, Scope scope) {
+            switch (builtin) {
+                case HEX:
+                    return Numbers.formatHex(value, bits(scope, value));
+                case DEC:
+                    return Long.toUnsignedString(value);
+                case SDEC:
+                    return Numbers.formatSigned(value, bits(scope, value));
+                case BIN:
+                    return Numbers.formatBinary(value, bits(scope, value));
+                case CHR:
+                    return Numbers.formatChar(value);
+                case FLT: {
+                    int bits = bits(scope, value);
+                    if (bits != 32 && bits != 64) {
+                        throw new EvaluationException("flt needs 32 or 64 bits, not " + bits);
+                    }
+                    return Numbers.formatFloat(value, bits);
+                }
+                default:
+                    throw new IllegalStateException("Not a text: " + builtin.name);
+            }
+        }
+
+        private long address(Scope scope) {
+            if (arguments.isEmpty()) {
+                return scope.addr();
+            }
+            return ValueType.number(machine.addressBits()).truncate(arguments.get(0).number(scope));
+        }
+
+        private int bits(Scope scope, long value) {
+            if (arguments.size() < 2) {
+                int width = arguments.get(0).width();
+                return (width > 0) ? width : minimalBits(value);
+            }
+            long bits = arguments.get(1).number(scope);
+            if (bits < 1 || bits > 64) {
+                throw new EvaluationException("bits must be from 1 to 64, not " + Long.toUnsignedString(bits));
+            }
+            return (int) bits;
+        }
+
+        @Override
+        void collectNames(Set<String> names) {
+            names.add(builtin.name);
+            arguments.forEach(argument -> argument.collectNames(names));
+        }
+    }
+
+    private static long bool(boolean value) {
+        return value ? 1 : 0;
+    }
+}

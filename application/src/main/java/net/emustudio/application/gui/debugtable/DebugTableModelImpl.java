@@ -19,47 +19,29 @@
 package net.emustudio.application.gui.debugtable;
 
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.application.debugging.Evaluation;
 import net.emustudio.application.gui.AnnotationOwners;
-import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.cpu.Decoder;
-import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 
 import javax.swing.event.TableModelEvent;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
- * Debugger table filled by the decoder of the CPU. Next to the instruction, it shows labels and comments; if the CPU
- * supports breakpoints, the first column shows them and a click adds or removes a breakpoint of the user.
+ * Debugger table filled by the decoder of the CPU. Columns are expressions evaluated at the address of each row; if the
+ * CPU supports breakpoints, the first column shows them and a click adds or removes a breakpoint of the user.
  */
 public class DebugTableModelImpl extends DebugTableModel {
-    private enum Column {
-        BREAKPOINT("", Boolean.class),
-        ADDRESS("Address", String.class),
-        LABEL("Label", String.class),
-        INSTRUCTION("Instruction", String.class),
-        OPCODE("Opcode", String.class),
-        COMMENT("Comment", String.class);
-
-        final String title;
-        final Class<?> type;
-
-        Column(String title, Class<?> type) {
-            this.title = title;
-            this.type = type;
-        }
-    }
-
-    private final List<Column> columns;
+    private final List<DebuggingImpl.Column> columns;
+    private final int firstExpressionColumn;
+    private final int commentColumn;
     private final CPUContext cpuContext;
-    private final Decoder decoder;
     private final PaginatingDisassembler ida;
     private final int addressBits;
     private final AnnotationStore annotations;
@@ -67,27 +49,53 @@ public class DebugTableModelImpl extends DebugTableModel {
 
     /**
      * Creates an empty table for a computer without a CPU.
+     *
+     * @param columns columns of the debugger
      */
-    public DebugTableModelImpl() {
-        this.columns = List.of(Column.ADDRESS, Column.INSTRUCTION, Column.OPCODE);
+    public DebugTableModelImpl(List<DebuggingImpl.Column> columns) {
+        this.columns = List.copyOf(columns);
+        this.firstExpressionColumn = 0;
+        this.commentColumn = findCommentColumn(this.columns, 0);
         this.cpuContext = null;
-        this.decoder = null;
         this.ida = null;
         this.addressBits = 16;
         this.annotations = null;
         this.owners = null;
     }
 
-    public DebugTableModelImpl(CPU cpu, CPUContext cpuContext, AnnotationStore annotations, AnnotationOwners owners) {
-        this.columns = cpu.isBreakpointSupported()
-                ? List.of(Column.values())
-                : List.of(Column.ADDRESS, Column.LABEL, Column.INSTRUCTION, Column.OPCODE, Column.COMMENT);
+    public DebugTableModelImpl(CPU cpu, CPUContext cpuContext, List<DebuggingImpl.Column> columns,
+                               AnnotationStore annotations, AnnotationOwners owners) {
+        this.columns = List.copyOf(columns);
+        this.firstExpressionColumn = cpu.isBreakpointSupported() ? 1 : 0;
+        this.commentColumn = findCommentColumn(this.columns, firstExpressionColumn);
         this.cpuContext = Objects.requireNonNull(cpuContext);
-        this.decoder = Objects.requireNonNull(cpuContext.getDecoder());
-        this.ida = new PaginatingDisassembler(new CallFlow(decoder), cpu::getAddressSpaceSize);
+        this.ida = new PaginatingDisassembler(
+                new CallFlow(Objects.requireNonNull(cpuContext.getDecoder())), cpu::getAddressSpaceSize
+        );
         this.addressBits = Math.max(1, 32 - Integer.numberOfLeadingZeros(Math.max(1, cpu.getAddressSpaceSize() - 1)));
         this.annotations = Objects.requireNonNull(annotations);
         this.owners = Objects.requireNonNull(owners);
+    }
+
+    /**
+     * @return index of the first column which shows just the comments, or -1
+     */
+    private static int findCommentColumn(List<DebuggingImpl.Column> columns, int offset) {
+        for (int i = 0; i < columns.size(); i++) {
+            String source = columns.get(i).getExpression().getSource().replaceAll("\\s", "").toLowerCase(Locale.ROOT);
+            if (source.equals("comment()") || source.equals("comment")) {
+                return offset + i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean isBreakpointColumn(int columnIndex) {
+        return columnIndex < firstExpressionColumn;
+    }
+
+    private DebuggingImpl.Column expressionColumn(int columnIndex) {
+        return columns.get(columnIndex - firstExpressionColumn);
     }
 
     @Override
@@ -105,17 +113,17 @@ public class DebugTableModelImpl extends DebugTableModel {
 
     @Override
     public int getColumnCount() {
-        return columns.size();
+        return firstExpressionColumn + columns.size();
     }
 
     @Override
     public String getColumnName(int col) {
-        return columns.get(col).title;
+        return isBreakpointColumn(col) ? "" : expressionColumn(col).getTitle();
     }
 
     @Override
     public Class<?> getColumnClass(int columnIndex) {
-        return columns.get(columnIndex).type;
+        return isBreakpointColumn(columnIndex) ? Boolean.class : Evaluation.class;
     }
 
     @Override
@@ -193,7 +201,7 @@ public class DebugTableModelImpl extends DebugTableModel {
 
     @Override
     public int getCommentColumn() {
-        return columns.indexOf(Column.COMMENT);
+        return commentColumn;
     }
 
     @Override
@@ -202,44 +210,16 @@ public class DebugTableModelImpl extends DebugTableModel {
         if (location < 0) {
             return null;
         }
-        switch (columns.get(columnIndex)) {
-            case BREAKPOINT:
-                return annotations.contains(location, Annotations.Kind.BREAKPOINT);
-            case ADDRESS:
-                return formatAddress(location);
-            case LABEL:
-                return texts(location, Annotations.Kind.LABEL, ", ");
-            case COMMENT:
-                return texts(location, Annotations.Kind.COMMENT, "; ");
-            default:
-                return decode(location, columns.get(columnIndex));
+        if (isBreakpointColumn(columnIndex)) {
+            return annotations.contains(location, Annotations.Kind.BREAKPOINT);
         }
-    }
-
-    private String decode(int location, Column column) {
-        try {
-            DecodedInstruction instruction = decoder.decode(location);
-            return (column == Column.INSTRUCTION)
-                    ? instruction.getText()
-                    : Numbers.formatHexDigits(instruction.getOpcode());
-        } catch (InvalidInstructionException e) {
-            return (column == Column.INSTRUCTION) ? "unknown" : "";
-        } catch (IndexOutOfBoundsException e) {
-            return "";
-        }
-    }
-
-    private String texts(int location, Annotations.Kind kind, String separator) {
-        return annotations.get(location, location + 1).stream()
-                .filter(a -> a.getKind() == kind && !a.getText().isBlank())
-                .map(Annotation::getText)
-                .collect(Collectors.joining(separator));
+        return expressionColumn(columnIndex).getExpression().evaluateAt(location);
     }
 
     @Override
     public void setValueAt(Object value, int rowIndex, int columnIndex) {
         int location = getLocationAt(rowIndex);
-        if (columns.get(columnIndex) == Column.BREAKPOINT && location >= 0 && value instanceof Boolean) {
+        if (isBreakpointColumn(columnIndex) && location >= 0 && value instanceof Boolean) {
             annotations.setUserBreakpoint(location, (Boolean) value);
             fireTableCellUpdated(rowIndex, columnIndex);
         }
@@ -247,7 +227,7 @@ public class DebugTableModelImpl extends DebugTableModel {
 
     @Override
     public boolean isCellEditable(int rowIndex, int columnIndex) {
-        return columns.get(columnIndex) == Column.BREAKPOINT && getLocationAt(rowIndex) >= 0;
+        return isBreakpointColumn(columnIndex) && getLocationAt(rowIndex) >= 0;
     }
 
     @Override
@@ -256,16 +236,11 @@ public class DebugTableModelImpl extends DebugTableModel {
         if (location < 0) {
             return null;
         }
-        switch (columns.get(columnIndex)) {
-            case BREAKPOINT:
-                return owners.describeBreakpoint(annotations.get(location, location + 1));
-            case LABEL:
-            case COMMENT:
-                Object text = getValueAt(rowIndex, columnIndex);
-                return "".equals(text) ? null : (String) text;
-            default:
-                return null;
+        if (isBreakpointColumn(columnIndex)) {
+            return owners.describeBreakpoint(annotations.get(location, location + 1));
         }
+        String text = expressionColumn(columnIndex).getExpression().evaluateAt(location).getText();
+        return text.isEmpty() ? null : text;
     }
 
     @Override

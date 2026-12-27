@@ -21,6 +21,7 @@ package net.emustudio.application.virtualcomputer;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.gui.P;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
@@ -121,17 +122,20 @@ public final class TestPlugins {
      * @return factory of services for plugins, as in the GUI mode, with the given machine control
      */
     public static VirtualComputer.ApplicationApiFactory apiFactory(MachineControl machineControl) {
-        return apiFactory(machineControl, new AnnotationStore());
+        AnnotationStore annotations = new AnnotationStore();
+        return apiFactory(machineControl, annotations, new DebuggingImpl(annotations));
     }
 
     /**
-     * @return factory of services for plugins, as in the GUI mode, with the given machine control and annotations
+     * @return factory of services for plugins, as in the GUI mode, with the given machine control, annotations and
+     * debugging
      */
     public static VirtualComputer.ApplicationApiFactory apiFactory(MachineControl machineControl,
-                                                                   AnnotationStore annotations) {
+                                                                   AnnotationStore annotations,
+                                                                   DebuggingImpl debugging) {
         Dialogs dialogs = Mockito.mock(Dialogs.class);
         return (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                RunMode.GUI, contextPool, machineControl, annotations.forPlugin(pluginId), dialogs, null
+                RunMode.GUI, contextPool, machineControl, annotations.forPlugin(pluginId), debugging, dialogs, null
         );
     }
 }
