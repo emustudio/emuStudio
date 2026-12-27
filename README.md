@@ -86,6 +86,24 @@ which includes information like:
 - Which git branch to use
 - Code architecture, naming conventions, best practices
 
+### Building with local sibling projects
+
+The normal build (`./gradlew build`) uses the emuLib, Edigen and CPU test suite versions declared in Gradle.
+To try changes in a sibling project without publishing it, point the build at its local checkout:
+
+```bash
+./gradlew build -PemuLibPath=../emuLib -PcpuTestSuitePath=../cpu-testsuite \
+  -PedigenPluginPath=../edigen-gradle-plugin -PedigenPath=../edigen
+```
+
+- `emuLibPath` replaces `net.emustudio:emulib`.
+- `cpuTestSuitePath` replaces the CPU test suite used by the CPU plugin tests.
+- `edigenPath` replaces `net.emustudio:edigen`, also inside the Edigen Gradle plugin.
+- `edigenPluginPath` provides the Edigen Gradle plugin. It is used only by plugins that apply the plugin ID the
+  checkout defines.
+
+Use only the options you need. Including emuLib from source requires Gradle to run on JDK 17 or later.
+
 ### Related projects
 
 There exist some additional projects, which are used by emuStudio, useful for contributors:

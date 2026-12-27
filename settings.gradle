@@ -18,6 +18,9 @@
  */
 
 pluginManagement {
+    if (providers.gradleProperty('edigenPluginPath').isPresent()) {
+        includeBuild(providers.gradleProperty('edigenPluginPath').get())
+    }
     repositories {
         mavenCentral()
         gradlePluginPortal()
@@ -25,6 +28,31 @@ pluginManagement {
 }
 
 rootProject.name = 'emuStudio'
+
+// Use local checkouts of emuLib, edigen and cpu-testsuite instead of published artifacts.
+if (providers.gradleProperty('edigenPath').isPresent()) {
+    includeBuild(providers.gradleProperty('edigenPath').get()) {
+        dependencySubstitution {
+            substitute module('net.emustudio:edigen') using project(':')
+        }
+    }
+}
+
+if (providers.gradleProperty('emuLibPath').isPresent()) {
+    includeBuild(providers.gradleProperty('emuLibPath').get()) {
+        dependencySubstitution {
+            substitute module('net.emustudio:emulib') using project(':')
+        }
+    }
+}
+
+if (providers.gradleProperty('cpuTestSuitePath').isPresent()) {
+    includeBuild(providers.gradleProperty('cpuTestSuitePath').get()) {
+        dependencySubstitution {
+            substitute module('net.emustudio:cpu-testsuite_12.0') using project(':')
+        }
+    }
+}
 
 include ':application'
 
