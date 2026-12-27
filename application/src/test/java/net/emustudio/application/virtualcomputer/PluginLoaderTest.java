@@ -1,145 +1,140 @@
 /*
- * Run-time library for emuStudio and plugins.
+ * This file is part of emuStudio.
  *
- *     Copyright (C) 2006-2023  Peter Jakubčo
+ * Copyright (C) 2006-2023  Peter Jakubčo
  *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU General Public License as published by
- *     the Free Software Foundation, either version 3 of the License, or
- *     (at your option) any later version.
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  *
- *     You should have received a copy of the GNU General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package net.emustudio.application.virtualcomputer;
 
-import net.emustudio.application.virtualcomputer.stubs.CPUImplStub;
-import net.emustudio.application.virtualcomputer.stubs.CPUListenerStub;
-import net.emustudio.application.virtualcomputer.stubs.UnannotatedCPUStub;
-import net.emustudio.emulib.plugins.Plugin;
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import org.junit.Before;
+import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
-import java.io.IOException;
-import java.lang.reflect.Constructor;
-import java.net.URISyntaxException;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
 
-import static net.emustudio.application.internal.Reflection.doesImplement;
-import static org.easymock.EasyMock.createNiceMock;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.application.virtualcomputer.TestPlugins.*;
+import static org.junit.Assert.*;
 
 public class PluginLoaderTest {
-    private static final String BAD_PLUGIN_PATH = "plugin-invalid.jar";
-    private static final String NOT_A_PLUGIN_PATH = "not-a-plugin.jar";
+    private static final String MEMORY_CLASS = "net.emustudio.testplugins.memory.TestMemory";
 
     @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    public TemporaryFolder folder = new TemporaryFolder();
 
-    private PluginLoader pluginLoader;
-
-    @Before
-    public void setUp() {
-        pluginLoader = new PluginLoader();
+    private static String descriptor(String type, String pluginClass) {
+        return "type: " + type + "\npluginClass: " + pluginClass + "\ntitle: Test\nversion: 1.0.0\n";
     }
 
-    private File toFile(String filename) throws URISyntaxException {
-        return new File(getClass().getClassLoader().getResource(filename).toURI());
-    }
-
-    private Collection<Class<Plugin>> loadBadPlugin(PluginLoader instance) throws Exception {
-        return instance.loadPlugins(Collections.singletonList(toFile(BAD_PLUGIN_PATH)));
-    }
-
-    @Test(expected = InvalidPluginException.class)
-    public void testLoadNotAPlugin() throws Exception {
-        pluginLoader.loadPlugins(Collections.singletonList(toFile(NOT_A_PLUGIN_PATH)));
-    }
-
-    @Test
-    public void testDoesImplement() {
-        // test for nested interface
-        assertFalse(doesImplement(CPUListenerStub.class, Plugin.class));
-        // test for inherited interface
-        assertTrue(doesImplement(CPUImplStub.class, Plugin.class));
-    }
-
-    @Test
-    public void testCorrectTrustedPlugin() {
-        assertTrue(PluginLoader.trustedPlugin(CPUImplStub.class));
-    }
-
-    @Test
-    public void testTrustedPluginOnNotAPluginClassReturnsFalse() {
-        assertFalse(PluginLoader.trustedPlugin(CPUListenerStub.class));
-    }
-
-    @Test
-    public void testTrustedPluginOnInterfaceReturnsFalse() {
-        assertFalse(PluginLoader.trustedPlugin(CPU.class));
-    }
-
-    @Test
-    public void testTrustedPluginOnPluginClassWithoutAnnotation() {
-        assertFalse(PluginLoader.trustedPlugin(UnannotatedCPUStub.class));
-    }
-
-    @Test(expected = NullPointerException.class)
-    public void testLoadPluginNullFileNameThrows() throws Exception {
-        pluginLoader.loadPlugins(null);
-    }
-
-    @Test(expected = Throwable.class)
-    public void testInvalidPluginConstructorThrows() throws Exception {
-        Collection<Class<Plugin>> result = loadBadPlugin(pluginLoader);
-
-        for (Class<Plugin> pluginClass : result) {
-            pluginClass.getConstructor(Long.class, ContextPool.class);
+    private static String loadAndExpectError(List<Path> jars) {
+        try (PluginLoader ignored = PluginLoader.load(jars)) {
+            fail("Expected InvalidPluginException");
+            return null;
+        } catch (InvalidPluginException e) {
+            return e.getMessage();
+        } catch (Exception e) {
+            throw new AssertionError(e);
         }
     }
 
-    private File createJar(String className, String... dependsOn) throws IOException, URISyntaxException {
-        File file = temporaryFolder.newFile(className.replaceAll("/", ".").concat(".jar"));
-        JarCreator jarCreator = new JarCreator();
+    @Test
+    public void testLoadsPluginsInOrderIntoOneClassLoader() throws Exception {
+        try (PluginLoader loader = PluginLoader.load(List.of(jar(COMPILER), jar(CPU), jar(MEMORY), jar(DEVICE)))) {
+            List<PluginLoader.LoadedPlugin> plugins = loader.getPlugins();
 
-        file.getParentFile().mkdirs();
-        file.createNewFile();
-        jarCreator.createJar(file, toFile(className), Arrays.asList(dependsOn));
+            assertEquals(
+                    List.of("Test compiler", "Test CPU", "Test memory", "Test terminal"),
+                    plugins.stream().map(p -> p.getDescriptor().getTitle()).collect(Collectors.toList())
+            );
+            assertTrue(Compiler.class.isAssignableFrom(plugins.get(0).getPluginClass()));
+            assertTrue(CPU.class.isAssignableFrom(plugins.get(1).getPluginClass()));
+            assertTrue(Memory.class.isAssignableFrom(plugins.get(2).getPluginClass()));
+            assertTrue(Device.class.isAssignableFrom(plugins.get(3).getPluginClass()));
 
-        return file;
+            // the terminal uses a context interface from the JAR of the CPU
+            ClassLoader classLoader = plugins.get(3).getPluginClass().getClassLoader();
+            assertSame(classLoader, plugins.get(1).getPluginClass().getClassLoader());
+            assertNotSame(Plugin.class.getClassLoader(), classLoader);
+        }
     }
 
     @Test
-    public void testDependenciesAreLoadedCorrectly() throws Exception {
-        System.setProperty("sun.misc.URLClassPath.debugLookupCache", "true");
+    public void testMissingDescriptorNamesTheFile() throws Exception {
+        Path jar = writeJar(folder.getRoot().toPath().resolve("empty.jar"), null, null);
 
-        File lastDep = createJar("dependencies/hidden/C.class", "");
-        File secondDep = createJar("dependencies/hidden/BdependsOnC.class", lastDep.getAbsolutePath());
-        File plugin = createJar("dependencies/APluginDependsOnB.class", secondDep.getAbsolutePath());
+        String error = loadAndExpectError(List.of(jar));
 
-        // Since PluginLoader must share ClassLoader with current one, emuLib is preloaded automatically
-        pluginLoader = new PluginLoader();
-        Class<Plugin> cl = pluginLoader.loadPlugins(List.of(plugin)).iterator().next();
+        assertTrue(error, error.contains("empty.jar"));
+    }
 
-        Constructor<Plugin> constructor = cl.getDeclaredConstructor(long.class, ApplicationApi.class, PluginSettings.class);
-        cl.getDeclaredMethod("hi").invoke(constructor.newInstance(
-                0L, createNiceMock(ApplicationApi.class), createNiceMock(PluginSettings.class)
-        ));
+    @Test
+    public void testInvalidDescriptorNamesTheFile() throws Exception {
+        Path jar = writeJar(folder.getRoot().toPath().resolve("invalid.jar"), "type: [", null);
+
+        String error = loadAndExpectError(List.of(jar));
+
+        assertTrue(error, error.contains("invalid.jar"));
+    }
+
+    @Test
+    public void testMissingPluginClassIsReported() throws Exception {
+        Path jar = writeJar(
+                folder.getRoot().toPath().resolve("missing.jar"), descriptor("memory", "com.example.Missing"), null
+        );
+
+        String error = loadAndExpectError(List.of(jar));
+
+        assertTrue(error, error.contains("missing.jar") && error.contains("com.example.Missing"));
+    }
+
+    @Test
+    public void testPluginClassMustImplementInterfaceOfItsType() throws Exception {
+        Path jar = writeJar(folder.getRoot().toPath().resolve("cpu.jar"), descriptor("cpu", MEMORY_CLASS), null);
+
+        String error = loadAndExpectError(List.of(jar(MEMORY), jar));
+
+        assertTrue(error, error.contains(CPU.class.getName()));
+    }
+
+    @Test
+    public void testManifestClassPathIsRelativeToTheJar() throws Exception {
+        Path root = folder.getRoot().toPath();
+        Files.createDirectory(root.resolve("lib"));
+        Files.copy(jar(MEMORY), root.resolve("lib").resolve("memory.jar"));
+        Path jar = writeJar(root.resolve("plugin.jar"), descriptor("memory", MEMORY_CLASS), "lib/memory.jar");
+
+        try (PluginLoader loader = PluginLoader.load(List.of(jar))) {
+            assertEquals(MEMORY_CLASS, loader.getPlugins().get(0).getPluginClass().getName());
+        }
+    }
+
+    @Test
+    public void testPluginsSeeSharedLibrariesButNotTheApplication() throws Exception {
+        ClassLoader shared = new SharedLibrariesClassLoader(getClass().getClassLoader());
+
+        assertSame(Plugin.class, shared.loadClass(Plugin.class.getName()));
+        assertSame(org.slf4j.Logger.class, shared.loadClass(org.slf4j.Logger.class.getName()));
+        assertSame(String.class, shared.loadClass(String.class.getName()));
+        assertThrows(ClassNotFoundException.class, () -> shared.loadClass(PluginLoader.class.getName()));
+        assertNull(shared.getResource("net/emustudio/application/gui/dialogs/compile.png"));
     }
 }

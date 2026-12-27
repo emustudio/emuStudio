@@ -20,7 +20,7 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.P;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.nio.file.Path;
 import java.util.Objects;
@@ -34,7 +34,7 @@ public class PluginConfig {
         this.config = Objects.requireNonNull(config);
     }
 
-    public static PluginConfig create(String id, PLUGIN_TYPE pluginType, String pluginName, String pluginFile,
+    public static PluginConfig create(String id, PluginDescriptor.Type pluginType, String pluginName, String pluginFile,
                                       P schemaLocation, Config pluginSettings) {
         Config config = Config.inMemory();
         config.set("id", id);
@@ -51,9 +51,9 @@ public class PluginConfig {
         return config.get("id");
     }
 
-    public PLUGIN_TYPE getPluginType() {
+    public PluginDescriptor.Type getPluginType() {
         String pluginType = config.get("type");
-        return PLUGIN_TYPE.valueOf(pluginType);
+        return PluginDescriptor.Type.valueOf(pluginType);
     }
 
     public String getPluginName() {

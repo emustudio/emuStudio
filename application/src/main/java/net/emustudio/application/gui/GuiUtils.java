@@ -24,6 +24,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import java.awt.*;
+import java.awt.event.KeyListener;
+import java.awt.font.TextAttribute;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.Objects;
 
 public class GuiUtils {
     private static final Logger LOGGER = LoggerFactory.getLogger(GuiUtils.class);
@@ -116,5 +122,28 @@ public class GuiUtils {
         UIManager.put("ToolTip.font", Constants.FONT_COMMON);
         UIManager.put("Tree.font", Constants.FONT_COMMON);
         UIManager.put("Viewport.font", Constants.FONT_COMMON);
+    }
+
+    public static void addKeyListener(Component component, KeyListener listener) {
+        component.addKeyListener(listener);
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                addKeyListener(child, listener);
+            }
+        }
+    }
+
+    public static Font loadFontResource(String path, Class<?> resourceClass, int size) {
+        try (InputStream in = resourceClass.getResourceAsStream(path)) {
+            Font font = Font
+                    .createFont(Font.TRUETYPE_FONT, Objects.requireNonNull(in))
+                    .deriveFont(Font.PLAIN, size)
+                    .deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (Exception e) {
+            LOGGER.warn("Could not load font {}", path, e);
+            return new Font(Font.MONOSPACED, Font.PLAIN, size);
+        }
     }
 }

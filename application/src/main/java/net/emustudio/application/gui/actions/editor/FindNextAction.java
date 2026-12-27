@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.actions.editor;
 
 import net.emustudio.application.gui.editor.Editor;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -29,10 +29,10 @@ import java.util.Objects;
 public class FindNextAction extends AbstractAction {
 
     private final Editor editor;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final Action findAction;
 
-    public FindNextAction(Editor editor, Dialogs dialogs, Action findAction) {
+    public FindNextAction(Editor editor, ExtendedDialogs dialogs, Action findAction) {
         super("Find next");
 
         this.editor = Objects.requireNonNull(editor);

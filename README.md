@@ -104,6 +104,15 @@ To try changes in a sibling project without publishing it, point the build at it
 
 Use only the options you need. Including emuLib from source requires Gradle to run on JDK 17 or later.
 
+### Plugins
+
+Each plugin JAR describes itself in `META-INF/emustudio/plugin.yaml`. emuStudio reads this file to list the plugin
+and to load its main class. A JAR with a missing or invalid descriptor is listed as broken, with the reason.
+
+The plugins are left out of the build while they move to the new emuLib
+([#734](https://github.com/emustudio/emuStudio/issues/734)). Until they are back, the application tests use the
+small plugins in `test-plugins/`.
+
 ### Related projects
 
 There exist some additional projects, which are used by emuStudio, useful for contributors:

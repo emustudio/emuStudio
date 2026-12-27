@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.emulib.plugins.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.Compiler;
 import org.fife.ui.rsyntaxtextarea.OccurrenceMarker;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rsyntaxtextarea.TokenMaker;

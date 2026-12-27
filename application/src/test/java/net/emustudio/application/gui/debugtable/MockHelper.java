@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.emulib.plugins.cpu.Disassembler;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
@@ -41,8 +41,8 @@ class MockHelper {
     private static CallFlow callFlow;
 
 
-    static CallFlow makeCallFlow(Disassembler disassembler, int... updateLocations) {
-        CallFlow callFlow = new CallFlow(disassembler);
+    static CallFlow makeCallFlow(Decoder decoder, int... updateLocations) {
+        CallFlow callFlow = new CallFlow(decoder);
         for (int knownLocation : updateLocations) {
             callFlow.updateCache(knownLocation);
         }
@@ -57,15 +57,15 @@ class MockHelper {
         return makeCallFlow(makeDisassemblerStep(), updateLocations);
     }
 
-    static DisassemblerStub makeDisassembler() {
-        return new DisassemblerStub(10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    static DecoderStub makeDisassembler() {
+        return new DecoderStub(10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
     }
 
-    private static DisassemblerStub makeDisassemblerStep() {
-        return new DisassemblerStub(10, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1);
+    private static DecoderStub makeDisassemblerStep() {
+        return new DecoderStub(10, 2, -1, 4, -1, 6, -1, 8, -1, 10, -1);
     }
 
-    static void modify(CallFlow callFlow, DisassemblerStub disasm, int location, int value) {
+    static void modify(CallFlow callFlow, DecoderStub disasm, int location, int value) {
         disasm.set(location, value);
         callFlow.updateCache(location);
     }
@@ -185,7 +185,7 @@ class MockHelper {
         return asm;
     }
 
-    static DisassemblerStub makeDisassembler(int memorySize, int step) {
+    static DecoderStub makeDisassembler(int memorySize, int step) {
         int[] nextPositions = new int[memorySize];
         Arrays.fill(nextPositions, -1);
 
@@ -193,7 +193,7 @@ class MockHelper {
             nextPositions[i - step] = i;
         }
 
-        return new DisassemblerStub(memorySize, nextPositions);
+        return new DecoderStub(memorySize, nextPositions);
     }
 
 }

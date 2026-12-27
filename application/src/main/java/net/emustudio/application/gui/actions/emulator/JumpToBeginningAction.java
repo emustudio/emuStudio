@@ -18,31 +18,28 @@
  */
 package net.emustudio.application.gui.actions.emulator;
 
-import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.emulation.EmulationController;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.util.Objects;
 
 public class JumpToBeginningAction extends AbstractAction {
-    private final VirtualComputer computer;
+    private final EmulationController controller;
     private final Runnable refreshDebugTable;
 
-    public JumpToBeginningAction(VirtualComputer computer, Runnable refreshDebugTable) {
+    public JumpToBeginningAction(EmulationController controller, Runnable refreshDebugTable) {
         super(
                 "Jump to beginning",
                 new ImageIcon(JumpToBeginningAction.class.getResource("/net/emustudio/application/gui/dialogs/go-first.png"))
         );
         putValue(SHORT_DESCRIPTION, "Jump to beginning");
-        this.computer = Objects.requireNonNull(computer);
+        this.controller = Objects.requireNonNull(controller);
         this.refreshDebugTable = Objects.requireNonNull(refreshDebugTable);
     }
 
     @Override
     public void actionPerformed(ActionEvent actionEvent) {
-        computer.getCPU().ifPresent(cpu -> {
-            cpu.setInstructionLocation(0);
-            refreshDebugTable.run();
-        });
+        controller.setInstructionLocation(0).thenRun(() -> SwingUtilities.invokeLater(refreshDebugTable));
     }
 }

@@ -1,0 +1,19 @@
+type: device
+pluginClass: net.emustudio.testplugins.device.TestTerminal
+title: Test terminal
+version: 1.0.0
+description: Reads keys and writes characters
+category: communication
+
+provides:
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+requires:
+  - context: net.emustudio.testplugins.cpu.TestCpuContext
+
+settings:
+  - name: port
+    label: Port
+    type: integer
+    choices: [16, 17, 18]
+    default: 16

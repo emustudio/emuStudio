@@ -130,11 +130,21 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
         drawingModel.clear();
     }
 
-    public void setTool(Tool tool, String fileName) {
+    public void setTool(Tool tool) {
+        setTool(tool, null, null);
+    }
+
+    /**
+     * @param tool     drawing tool
+     * @param fileName file name of the plugin to place, or null
+     * @param title    title of the plugin to place, or null
+     */
+    public void setTool(Tool tool, String fileName, String title) {
         drawingModel.clear();
 
         drawingModel.drawTool = tool;
         drawingModel.pluginFileName = fileName;
+        drawingModel.pluginTitle = title;
 
         if ((tool == null) || (tool == Tool.TOOL_NOTHING)) {
             mode.select(ModeSelector.SelectMode.MOVING);

@@ -23,8 +23,8 @@ import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.ToolbarButton;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.ToolbarButton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,7 +49,7 @@ public class OpenComputerDialog extends JDialog {
     private final ConfigurationsListModel configurationsModel;
     private final SchemaPreviewPanel preview;
     private final AppSettings appSettings;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
 
     private final AddNewComputerAction addNewComputerAction;
     private final DeleteComputerAction deleteComputerAction;
@@ -60,7 +60,7 @@ public class OpenComputerDialog extends JDialog {
 
     private final JList<ComputerConfig> lstConfig = new JList<>();
 
-    public OpenComputerDialog(AppSettings appSettings, Dialogs dialogs,
+    public OpenComputerDialog(AppSettings appSettings, ExtendedDialogs dialogs,
                               Consumer<ComputerConfig> selectComputer) {
         this.configurationsModel = new ConfigurationsListModel();
         this.appSettings = Objects.requireNonNull(appSettings);

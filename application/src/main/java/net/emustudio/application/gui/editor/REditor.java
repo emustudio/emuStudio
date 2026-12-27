@@ -19,10 +19,9 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.Constants;
-import net.emustudio.emulib.plugins.compiler.Compiler;
-import net.emustudio.emulib.plugins.compiler.FileExtension;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.FileExtensionsFilter;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.io.FileType;
 import org.fife.io.UnicodeWriter;
 import org.fife.rsta.ui.search.SearchEvent;
 import org.fife.ui.rsyntaxtextarea.*;
@@ -42,7 +41,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
 import static net.emustudio.application.Constants.FONT_CODE;
@@ -54,17 +52,17 @@ public class REditor implements Editor {
     private final TextEditorPane textPane = new TextEditorPane(RTextArea.INSERT_MODE, true);
     private final RTextScrollPane scrollPane = new RTextScrollPane(textPane);
 
-    private final Dialogs dialogs;
-    private final List<FileExtension> fileExtensions;
+    private final ExtendedDialogs dialogs;
+    private final List<FileType> fileTypes;
     private boolean isnew = true;
     private SearchContext lastSearchedContext;
 
-    public REditor(Dialogs dialogs) {
+    public REditor(ExtendedDialogs dialogs) {
         this(dialogs, null);
     }
 
     @SuppressWarnings("unused")
-    public REditor(Dialogs dialogs, Compiler compiler) {
+    public REditor(ExtendedDialogs dialogs, Compiler compiler) {
         this.dialogs = Objects.requireNonNull(dialogs);
 
         UnicodeWriter.setWriteUtf8BOM(false);
@@ -116,14 +114,14 @@ public class REditor implements Editor {
         setupSyntaxTheme();
 
         if (compiler != null) {
-            fileExtensions = compiler.getSourceFileExtensions();
+            fileTypes = compiler.getSourceFileTypes();
             RTokenMakerWrapper unusedButUseful = new RTokenMakerWrapper(compiler);
 
             AbstractTokenMakerFactory atmf = (AbstractTokenMakerFactory) TokenMakerFactory.getDefaultInstance();
             atmf.putMapping("text/emustudio", RTokenMakerWrapper.class.getName());
             textPane.setSyntaxEditingStyle("text/emustudio");
         } else {
-            fileExtensions = Collections.emptyList();
+            fileTypes = Collections.emptyList();
         }
         textPane.setDirty(false);
     }
@@ -187,16 +185,13 @@ public class REditor implements Editor {
 
     @Override
     public boolean saveFileAs() {
-        List<FileExtensionsFilter> filters = fileExtensions.stream()
-                .map(FileExtensionsFilter::new).collect(Collectors.toList());
-
         File currentDirectory = Optional
                 .ofNullable(textPane.getFileFullPath())
                 .filter(p -> !isnew)
                 .map(File::new)
                 .orElse(new File(System.getProperty("user.dir")));
 
-        Optional<Path> savedPath = dialogs.chooseFile("Save file", "Save", currentDirectory.toPath(), true, filters);
+        Optional<Path> savedPath = dialogs.saveFile("Save file", currentDirectory.toPath(), fileTypes);
         if (savedPath.isPresent()) {
             try {
                 textPane.saveAs(FileLocation.create(savedPath.get().toFile()));
@@ -212,14 +207,15 @@ public class REditor implements Editor {
 
     @Override
     public boolean openFile() {
-        List<FileExtensionsFilter> filters = new ArrayList<>();
-        List<String> sourceExtensions = fileExtensions.stream()
-                .map(FileExtension::getExtension)
-                .collect(Collectors.toList());
-
-        if (sourceExtensions.size() > 0) {
-            filters.add(new FileExtensionsFilter("All source files", sourceExtensions));
+        List<FileType> types = new ArrayList<>();
+        String[] sourceExtensions = fileTypes.stream()
+                .flatMap(type -> type.getExtensions().stream())
+                .distinct()
+                .toArray(String[]::new);
+        if (fileTypes.size() > 1) {
+            types.add(new FileType("All source files", sourceExtensions));
         }
+        types.addAll(fileTypes);
 
         File currentDirectory = Optional
                 .ofNullable(textPane.getFileFullPath())
@@ -227,9 +223,7 @@ public class REditor implements Editor {
                 .map(File::new)
                 .orElse(new File(System.getProperty("user.dir")));
 
-        Optional<Path> openedFile = dialogs.chooseFile(
-                "Open a file", "Open", currentDirectory.toPath(), false, filters
-        );
+        Optional<Path> openedFile = dialogs.openFile("Open a file", currentDirectory.toPath(), types);
         return openedFile.map(this::openFile).orElse(false);
     }
 

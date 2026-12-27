@@ -19,14 +19,10 @@
 
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.emulib.runtime.interaction.debugger.DebuggerColumn;
-import net.emustudio.emulib.runtime.interaction.debugger.DebuggerTable;
 
 import javax.swing.table.AbstractTableModel;
 
-public abstract class DebugTableModel extends AbstractTableModel implements DebuggerTable {
-
-    public abstract DebuggerColumn<?> getColumnAt(int index);
+public abstract class DebugTableModel extends AbstractTableModel {
 
     public abstract void previousPage();
 
@@ -45,10 +41,6 @@ public abstract class DebugTableModel extends AbstractTableModel implements Debu
     public abstract boolean isRowAtCurrentInstruction(int rowIndex);
 
     public abstract void memoryChanged(int from, int to);
-
-    public abstract void memorySizeChanged(int memorySize);
-
-    public abstract void setDefaultColumns();
 
     public abstract int guessPreviousInstructionLocation();
 

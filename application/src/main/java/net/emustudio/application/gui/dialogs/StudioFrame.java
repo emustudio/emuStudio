@@ -20,19 +20,16 @@ package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.actions.AboutAction;
-import net.emustudio.application.gui.actions.CompilerSettingsAction;
 import net.emustudio.application.gui.actions.ExitAction;
 import net.emustudio.application.gui.actions.ViewComputerAction;
 import net.emustudio.application.gui.actions.editor.FindNextAction;
 import net.emustudio.application.gui.actions.editor.FindPreviousAction;
 import net.emustudio.application.gui.actions.editor.SaveFileAsAction;
-import net.emustudio.application.gui.debugtable.DebugTableModel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.REditor;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
@@ -55,29 +52,22 @@ public class StudioFrame extends JFrame {
     private final ExitAction exitAction;
 
     private final ViewComputerAction viewComputerAction;
-    private final CompilerSettingsAction compilerSettingsAction;
     private final AboutAction aboutAction;
 
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
 
-    public StudioFrame(VirtualComputer computer, AppSettings appSettings, Dialogs dialogs,
-                       DebugTableModel debugTableModel, MemoryContext<?> memoryContext, Optional<Path> fileName) {
+    public StudioFrame(VirtualComputer computer, EmulationController emulationController, AppSettings appSettings,
+                       ExtendedDialogs dialogs, Optional<Path> fileName) {
         Objects.requireNonNull(computer);
 
         this.editor = computer.getCompiler()
                 .map(compiler -> new REditor(dialogs, compiler))
                 .orElse(new REditor(dialogs));
 
-        EmulationController emulationController = computer.getCPU().map(cpu -> new EmulationController(
-                cpu, computer.getMemory().orElse(null), computer.getDevices()
-        )).orElse(null);
-
-        this.emulatorPanel = new EmulatorPanel(
-                this, computer, debugTableModel, dialogs, emulationController, memoryContext
-        );
+        this.emulatorPanel = new EmulatorPanel(computer, dialogs, emulationController);
         this.editorPanel = new EditorPanel(
-                this, dialogs, editor, computer, this::updateTitleOfSourceCodePanel, emulatorPanel::getRunState
+                this, dialogs, editor, computer, this::updateTitleOfSourceCodePanel
         );
 
         this.saveFileAsAction = new SaveFileAsAction(editor, this::updateTitleOfSourceCodePanel);
@@ -86,7 +76,6 @@ public class StudioFrame extends JFrame {
         this.exitAction = new ExitAction(editorPanel::confirmSave, emulationController, computer, this::formWindowClosing);
 
         this.viewComputerAction = new ViewComputerAction(this, computer, dialogs, appSettings);
-        this.compilerSettingsAction = new CompilerSettingsAction(this, computer);
         this.aboutAction = new AboutAction(this);
 
         initComponents();
@@ -188,7 +177,6 @@ public class StudioFrame extends JFrame {
         mnuProject.setText("Project");
         mnuProject.add(createMenuItem(editorPanel.getCompileAction()));
         mnuProject.add(createMenuItem(viewComputerAction));
-        mnuProject.add(createMenuItem(compilerSettingsAction));
         mainMenuBar.add(mnuProject);
 
         mnuHelp.setText("Help");

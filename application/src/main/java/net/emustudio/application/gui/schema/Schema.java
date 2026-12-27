@@ -79,32 +79,32 @@ public class Schema {
         appSettings.setSchemaGridGap(gridGap);
     }
 
-    public void setCompilerElement(Point clickPoint, String pluginFile) {
-        CompilerElement element = createCompilerElement(clickPoint, pluginFile);
+    public void setCompilerElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        CompilerElement element = createCompilerElement(clickPoint, pluginFile, pluginTitle);
         if (this.compilerElement != null) {
             updateIncidentLines(this.compilerElement, element);
         }
         compilerElement = element;
     }
 
-    public void setCpuElement(Point clickPoint, String pluginFile) {
-        CpuElement element = createCpuElement(clickPoint, pluginFile);
+    public void setCpuElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        CpuElement element = createCpuElement(clickPoint, pluginFile, pluginTitle);
         if (this.cpuElement != null) {
             updateIncidentLines(this.cpuElement, element);
         }
         this.cpuElement = element;
     }
 
-    public void setMemoryElement(Point clickPoint, String pluginFile) {
-        MemoryElement element = createMemoryElement(clickPoint, pluginFile);
+    public void setMemoryElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        MemoryElement element = createMemoryElement(clickPoint, pluginFile, pluginTitle);
         if (this.memoryElement != null) {
             updateIncidentLines(this.memoryElement, element);
         }
         this.memoryElement = element;
     }
 
-    public void addDeviceElement(Point clickPoint, String pluginFile) {
-        DeviceElement element = createDeviceElement(clickPoint, pluginFile);
+    public void addDeviceElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        DeviceElement element = createDeviceElement(clickPoint, pluginFile, pluginTitle);
         deviceElements.add(element);
     }
 
@@ -501,23 +501,19 @@ public class Schema {
         return P.of(dX * gridGap, dY * gridGap);
     }
 
-    private CompilerElement createCompilerElement(Point clickPoint, String pluginFile) {
-        String pluginName = pluginFile.substring(0, pluginFile.length() - ".jar".length());
-        return new CompilerElement(searchGridPoint(P.of(clickPoint)), pluginName, pluginFile);
+    private CompilerElement createCompilerElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        return new CompilerElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
     }
 
-    private CpuElement createCpuElement(Point clickPoint, String pluginFile) {
-        String pluginName = pluginFile.substring(0, pluginFile.length() - ".jar".length());
-        return new CpuElement(searchGridPoint(P.of(clickPoint)), pluginName, pluginFile);
+    private CpuElement createCpuElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        return new CpuElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
     }
 
-    private MemoryElement createMemoryElement(Point clickPoint, String pluginFile) {
-        String pluginName = pluginFile.substring(0, pluginFile.length() - ".jar".length());
-        return new MemoryElement(searchGridPoint(P.of(clickPoint)), pluginName, pluginFile);
+    private MemoryElement createMemoryElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        return new MemoryElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
     }
 
-    private DeviceElement createDeviceElement(Point clickPoint, String pluginFile) {
-        String pluginName = pluginFile.substring(0, pluginFile.length() - ".jar".length());
-        return new DeviceElement(searchGridPoint(P.of(clickPoint)), pluginName, pluginFile);
+    private DeviceElement createDeviceElement(Point clickPoint, String pluginFile, String pluginTitle) {
+        return new DeviceElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
     }
 }

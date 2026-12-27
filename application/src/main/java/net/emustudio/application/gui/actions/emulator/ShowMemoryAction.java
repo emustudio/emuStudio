@@ -19,8 +19,8 @@
 package net.emustudio.application.gui.actions.emulator;
 
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.memory.Memory;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.emulib.plugin.memory.Memory;
+import net.emustudio.application.gui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -28,14 +28,12 @@ import java.util.Objects;
 
 public class ShowMemoryAction extends AbstractAction {
 
-    private final JFrame parent;
     private final VirtualComputer computer;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
 
-    public ShowMemoryAction(JFrame parent, VirtualComputer computer, Dialogs dialogs) {
+    public ShowMemoryAction(VirtualComputer computer, ExtendedDialogs dialogs) {
         super("Show memory...", new ImageIcon(ShowMemoryAction.class.getResource("/net/emustudio/application/gui/dialogs/grid_memory.gif")));
         putValue(SHORT_DESCRIPTION, "Show operating memory");
-        this.parent = Objects.requireNonNull(parent);
         this.computer = Objects.requireNonNull(computer);
         this.dialogs = Objects.requireNonNull(dialogs);
     }
@@ -43,9 +41,9 @@ public class ShowMemoryAction extends AbstractAction {
     @Override
     public void actionPerformed(ActionEvent actionEvent) {
         computer.getMemory()
-                .filter(Memory::isShowSettingsSupported)
+                .filter(Memory::isGuiSupported)
                 .ifPresentOrElse(
-                        p -> p.showSettings(parent),
+                        Memory::showGUI,
                         () -> dialogs.showInfo("Memory GUI is not supported", "Show Memory")
                 );
     }

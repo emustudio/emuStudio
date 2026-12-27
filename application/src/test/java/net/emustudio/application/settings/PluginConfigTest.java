@@ -20,7 +20,7 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.P;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import org.junit.Test;
 
 import java.io.File;
@@ -33,7 +33,7 @@ public class PluginConfigTest {
     @Test
     public void testAbsolutePathInPluginConfigWontBeRelativized() {
         PluginConfig config = PluginConfig.create(
-                "xx", PLUGIN_TYPE.CPU, "myName", System.getProperty("user.dir") + File.separator + "path.jar",
+                "xx", PluginDescriptor.Type.CPU, "myName", System.getProperty("user.dir") + File.separator + "path.jar",
                 P.of(0, 0), Config.inMemory()
         );
         assertEquals(Path.of(System.getProperty("user.dir") + File.separator + "path.jar"), config.getPluginPath());
@@ -42,7 +42,7 @@ public class PluginConfigTest {
     @Test
     public void testRelativePathInPluginConfigWillBeRelativized() {
         PluginConfig config = PluginConfig.create(
-                "xx", PLUGIN_TYPE.CPU, "myName", "relativepath.jar", P.of(0, 0), Config.inMemory()
+                "xx", PluginDescriptor.Type.CPU, "myName", "relativepath.jar", P.of(0, 0), Config.inMemory()
         );
         assertEquals(Path.of(System.getProperty("user.dir"), "cpu", "relativepath.jar"), config.getPluginPath());
     }

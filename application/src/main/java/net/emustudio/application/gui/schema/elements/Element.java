@@ -21,7 +21,7 @@ package net.emustudio.application.gui.schema.elements;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.P;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.awt.*;
 import java.awt.geom.Rectangle2D;
@@ -43,7 +43,7 @@ public abstract class Element {
     private final Color foreColor = new Color(0x909090);
 
     private final String pluginId;
-    private final PLUGIN_TYPE pluginType;
+    private final PluginDescriptor.Type pluginType;
     private final String pluginName;
     private final String pluginFileName;
     private final Config pluginSettings;
@@ -73,7 +73,7 @@ public abstract class Element {
     private int detailsX;
     private int detailsY;
 
-    public Element(Color backColor, P schemaPoint, String pluginId, PLUGIN_TYPE pluginType, String pluginName,
+    public Element(Color backColor, P schemaPoint, String pluginId, PluginDescriptor.Type pluginType, String pluginName,
                    String pluginFileName, Config pluginSettings) {
         this.pluginId = Objects.requireNonNull(pluginId);
         this.pluginType = Objects.requireNonNull(pluginType);

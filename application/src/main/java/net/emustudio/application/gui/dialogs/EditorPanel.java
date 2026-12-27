@@ -23,23 +23,22 @@ import net.emustudio.application.gui.actions.CompileAction;
 import net.emustudio.application.gui.actions.editor.*;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.ToolbarButton;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.application.gui.ToolbarButton;
 import org.fife.rsta.ui.search.FindDialog;
 import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 public class EditorPanel extends JPanel {
     private final static int MIN_COMPILER_OUTPUT_HEIGHT = 200;
     private final static double GOLDEN_RATIO = 1.6180339887;
 
     private final Editor editor;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
 
     private final FindAction findAction;
     private final ReplaceAction replaceAction;
@@ -53,8 +52,7 @@ public class EditorPanel extends JPanel {
 
     private final JSplitPane splitSource = new JSplitPane();
 
-    public EditorPanel(JFrame parent, Dialogs dialogs, Editor editor, VirtualComputer computer, Runnable updateTitle,
-                       Supplier<CPU.RunState> runState) {
+    public EditorPanel(JFrame parent, ExtendedDialogs dialogs, Editor editor, VirtualComputer computer, Runnable updateTitle) {
 
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -76,7 +74,7 @@ public class EditorPanel extends JPanel {
         this.newFileAction = new NewFileAction(this::confirmSave, editor, compilerOutput, updateTitle);
         this.openFileAction = new OpenFileAction(this::confirmSave, editor, compilerOutput, updateTitle);
         this.compileAction = new CompileAction(
-                computer, dialogs, editor, runState, compilerOutput, updateTitle
+                computer, dialogs, editor, compilerOutput, updateTitle
         );
 
         JScrollPane compilerPane = new JScrollPane();
@@ -154,10 +152,10 @@ public class EditorPanel extends JPanel {
 
     public final boolean confirmSave() {
         if (editor.isDirty()) {
-            Dialogs.DialogAnswer answer = dialogs.ask("File is not saved yet. Do you want to save it?");
-            if (answer == Dialogs.DialogAnswer.ANSWER_YES) {
+            Dialogs.Answer answer = dialogs.ask("File is not saved yet. Do you want to save it?");
+            if (answer == Dialogs.Answer.YES) {
                 return editor.saveFile();
-            } else return answer != Dialogs.DialogAnswer.ANSWER_CANCEL;
+            } else return answer != Dialogs.Answer.CANCEL;
         }
         return true;
     }

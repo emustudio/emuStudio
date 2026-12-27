@@ -19,16 +19,16 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.emulation.Automation;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.GuiDialogsImpl;
 import net.emustudio.application.gui.NoGuiDialogsImpl;
-import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.runtime.helpers.RadixUtils;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.number.Numbers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -62,7 +62,7 @@ public class AutomationCommand implements Runnable {
     public void run() {
         ExtendedDialogs dialogs = new NoGuiDialogsImpl();
         try {
-            AppSettings appConfig = loadAppSettings(gui, true);
+            AppSettings appConfig = loadAppSettings(gui ? RunMode.GUI_AUTO : RunMode.CLI_AUTO);
             if (gui) {
                 setupLookAndFeel(appConfig);
                 dialogs = new GuiDialogsImpl();
@@ -82,16 +82,20 @@ public class AutomationCommand implements Runnable {
 
             Optional<LoadingDialog> splash = gui ? Optional.of(showSplashScreen()) : Optional.empty();
 
-            ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-            DebugTableModelImpl debugTableModel = new DebugTableModelImpl();
-            try (VirtualComputer computer = loadComputer(
-                    appConfig, computerConfig, dialogs, contextPool, debugTableModel
-            )) {
+            EmulationController controller = new EmulationController();
+            VirtualComputer computer;
+            try {
+                computer = loadComputer(appConfig, computerConfig, dialogs, controller);
+            } catch (Exception e) {
+                controller.close();
+                throw e;
+            }
+            try {
                 Optional<Integer> programLocation = this.programLocation.equals("-1") ? Optional.empty() :
-                        Optional.of(RadixUtils.getInstance().parseRadix(this.programLocation));
+                        Optional.of(Numbers.parseInt(this.programLocation));
 
                 Automation automation = new Automation(
-                        computer, runner.inputFile,
+                        computer, controller, runner.inputFile,
                         appConfig,
                         dialogs,
                         waitForFinishMillis,
@@ -99,6 +103,9 @@ public class AutomationCommand implements Runnable {
                 );
                 splash.ifPresent(Window::dispose);
                 automation.run();
+            } finally {
+                controller.close();
+                computer.close();
             }
             if (!gui) {
                 // Let GUI live!

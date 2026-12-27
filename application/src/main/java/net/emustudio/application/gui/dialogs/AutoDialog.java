@@ -18,8 +18,7 @@
  */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.cpu.CPU;
+import net.emustudio.emulib.application.MachineControl;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -30,13 +29,13 @@ import java.util.Objects;
  * is running.
  */
 public class AutoDialog extends JDialog {
-    private final VirtualComputer computer;
+    private final MachineControl machineControl;
 
     private final JLabel lblAction = new JLabel();
     private final JButton btnStop = new JButton("Stop");
 
-    public AutoDialog(VirtualComputer computer) {
-        this.computer = Objects.requireNonNull(computer);
+    public AutoDialog(MachineControl machineControl) {
+        this.machineControl = Objects.requireNonNull(machineControl);
 
         initComponents();
         setLocationRelativeTo(null);
@@ -94,6 +93,6 @@ public class AutoDialog extends JDialog {
     }
 
     private void btnStopActionPerformed(ActionEvent e) {
-        computer.getCPU().ifPresent(CPU::stop);
+        machineControl.stop();
     }
 }

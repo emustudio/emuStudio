@@ -21,7 +21,7 @@ package net.emustudio.application.gui.schema.elements;
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.gui.P;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.awt.*;
 import java.util.UUID;
@@ -32,14 +32,14 @@ public class DeviceElement extends Element {
 
     public DeviceElement(P schemaPoint, String pluginName, String pluginFileName) {
         super(
-                BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PLUGIN_TYPE.DEVICE, pluginName, pluginFileName,
+                BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PluginDescriptor.Type.DEVICE, pluginName, pluginFileName,
                 Config.inMemory()
         );
     }
 
     public DeviceElement(PluginConfig config, Function<P, P> searchGridPoint) {
         super(
-                BACK_COLOR, searchGridPoint.apply(P.of(config.getSchemaPoint())), config.getPluginId(), PLUGIN_TYPE.DEVICE,
+                BACK_COLOR, searchGridPoint.apply(P.of(config.getSchemaPoint())), config.getPluginId(), PluginDescriptor.Type.DEVICE,
                 config.getPluginName(), config.getPluginFile(), config.getPluginSettings()
         );
     }

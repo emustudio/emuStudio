@@ -22,7 +22,7 @@ import net.emustudio.application.gui.dialogs.SchemaEditorDialog;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -30,13 +30,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 public class EditComputerAction extends AbstractAction {
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final AppSettings appSettings;
     private final Runnable update;
     private final JDialog parent;
     private final JList<ComputerConfig> lstConfig;
 
-    public EditComputerAction(Dialogs dialogs, AppSettings appSettings,
+    public EditComputerAction(ExtendedDialogs dialogs, AppSettings appSettings,
                               Runnable update, JDialog parent, JList<ComputerConfig> lstConfig) {
         super(
                 "Edit computer...", new ImageIcon(EditComputerAction.class.getResource("/net/emustudio/application/gui/dialogs/computer.png"))

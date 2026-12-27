@@ -16,72 +16,78 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.virtualcomputer.PluginCatalog;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+
 import javax.swing.*;
-import javax.swing.event.ListDataListener;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.awt.*;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
-public final class PluginComboModel implements ComboBoxModel<String> {
+/**
+ * Plugins which can be placed in the schema. Devices are grouped by their category. Broken plugins are shown with their
+ * error, but cannot be selected.
+ */
+public final class PluginComboModel extends DefaultComboBoxModel<PluginCatalog.Entry> {
+    private static final Comparator<PluginCatalog.Entry> BY_CATEGORY = Comparator
+            .comparing(PluginCatalog.Entry::isBroken)
+            .thenComparing(entry -> entry.getDescriptor()
+                    .flatMap(PluginDescriptor::getCategory)
+                    .map(Enum::ordinal)
+                    .orElse(Integer.MAX_VALUE));
 
-    private final Map<Integer, String> namesByIndex = new HashMap<>();
-    private final Map<Integer, String> fileNamesByIndex = new HashMap<>();
-    private final Map<String, Integer> indexesByName = new HashMap<>();
-    private String selectedName = null;
-    private String selectedFileName = null;
-
-    PluginComboModel(List<String> pluginFiles) {
-        final AtomicInteger i = new AtomicInteger();
-        Objects.requireNonNull(pluginFiles).forEach(fileName -> {
-            String name = fileName;
-            int suffixIndex = name.lastIndexOf(".jar");
-            if (suffixIndex != -1) {
-                name = name.substring(0, suffixIndex);
-            }
-            this.namesByIndex.put(i.get(), name);
-            this.fileNamesByIndex.put(i.get(), fileName);
-            this.indexesByName.put(name, i.getAndIncrement());
-        });
-    }
-
-    @Override
-    public String getSelectedItem() {
-        return selectedName;
+    PluginComboModel(List<PluginCatalog.Entry> entries, boolean groupByCategory) {
+        super(new java.util.Vector<>(
+                groupByCategory ? entries.stream().sorted(BY_CATEGORY).collect(Collectors.toList()) : entries
+        ));
+        setSelectedItem(null);
     }
 
     @Override
     public void setSelectedItem(Object item) {
-        if (item == null) {
-            selectedName = null;
-            selectedFileName = null;
-        } else {
-            int index = indexesByName.get(String.valueOf(item));
-            selectedName = namesByIndex.get(index);
-            selectedFileName = fileNamesByIndex.get(index);
+        if (item instanceof PluginCatalog.Entry && ((PluginCatalog.Entry) item).isBroken()) {
+            return;
         }
+        super.setSelectedItem(item);
     }
 
-    @Override
-    public int getSize() {
-        return indexesByName.size();
+    public Optional<PluginCatalog.Entry> getSelectedEntry() {
+        return Optional.ofNullable((PluginCatalog.Entry) getSelectedItem());
     }
 
-    @Override
-    public String getElementAt(int index) {
-        return namesByIndex.get(index);
+    static ListCellRenderer<? super PluginCatalog.Entry> renderer() {
+        return new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
+                                                          boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                setToolTipText(null);
+                if (value instanceof PluginCatalog.Entry) {
+                    PluginCatalog.Entry entry = (PluginCatalog.Entry) value;
+                    setText(entry.getDescriptor()
+                            .flatMap(PluginDescriptor::getCategory)
+                            .map(category -> category + ": " + entry.getTitle())
+                            .orElse(entry.getTitle()));
+                    setEnabled(!entry.isBroken());
+                    setToolTipText(entry.getError().orElseGet(() -> tooltip(entry.getDescriptor().orElseThrow())));
+                }
+                return this;
+            }
+        };
     }
 
-    @Override
-    public void addListDataListener(ListDataListener l) {
+    private static String tooltip(PluginDescriptor descriptor) {
+        String text = descriptor.getTitle() + " " + descriptor.getVersion()
+                + descriptor.getDescription().map(d -> "\n" + d).orElse("")
+                + descriptor.getDocumentationUrl().map(url -> "\n" + url).orElse("");
+        return "<html>" + escape(text).replace("\n", "<br>") + "</html>";
     }
 
-    @Override
-    public void removeListDataListener(ListDataListener l) {
-    }
-
-    public Optional<String> getSelectedFileName() {
-        return Optional.ofNullable(selectedFileName);
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

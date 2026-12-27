@@ -16,26 +16,28 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.emustudio.application.gui;
 
-import net.emustudio.emulib.runtime.helpers.RadixUtils;
-import net.emustudio.emulib.runtime.interaction.FileExtensionsFilter;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.number.Numbers;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class GuiDialogsImpl implements ExtendedDialogs {
-    private final RadixUtils radixUtils = RadixUtils.getInstance();
-    private Component parent;
+    private volatile Component parent;
 
     @Override
     public void setParent(Component parent) {
@@ -43,173 +45,160 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     }
 
     @Override
-    public void showError(String message) {
-        showError(message, "Error");
-    }
-
-    @Override
     public void showError(String message, String title) {
-        JOptionPane.showMessageDialog(parent, message, title, JOptionPane.ERROR_MESSAGE);
-    }
-
-    @Override
-    public void showInfo(String message) {
-        showInfo(message, "Information");
+        onUiThread(() -> {
+            JOptionPane.showMessageDialog(parent, message, title, JOptionPane.ERROR_MESSAGE);
+            return null;
+        });
     }
 
     @Override
     public void showInfo(String message, String title) {
-        JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
+        onUiThread(() -> {
+            JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
+            return null;
+        });
     }
 
     @Override
-    public Optional<Integer> readInteger(String message) {
-        return readInteger(message, NoGuiDialogsImpl.INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<Integer> readInteger(String message, String title) {
-        return readInteger(message, title, 0);
-    }
-
-    @Override
-    public Optional<Integer> readInteger(String message, String title, int initial) {
-        Object inputValue = JOptionPane.showInputDialog(
-                parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial
-        );
-        return Optional.ofNullable(inputValue).map(String::valueOf).map(radixUtils::parseRadix);
-    }
-
-    @Override
-    public Optional<String> readString(String message) {
-        return readString(message, NoGuiDialogsImpl.INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<String> readString(String message, String title) {
-        return readString(message, title, "");
+    public Answer ask(String message, String title) {
+        return onUiThread(() -> {
+            switch (JOptionPane.showConfirmDialog(parent, message, title, JOptionPane.YES_NO_CANCEL_OPTION)) {
+                case JOptionPane.YES_OPTION:
+                    return Answer.YES;
+                case JOptionPane.NO_OPTION:
+                    return Answer.NO;
+                default:
+                    return Answer.CANCEL;
+            }
+        });
     }
 
     @Override
     public Optional<String> readString(String message, String title, String initial) {
-        Object inputValue = JOptionPane.showInputDialog(
-                parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial
-        );
-        return Optional.ofNullable(inputValue).map(String::valueOf);
+        return onUiThread(() -> Optional.ofNullable(
+                JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial)
+        ).map(String::valueOf));
     }
 
     @Override
-    public Optional<Double> readDouble(String message) {
-        return readDouble(message, NoGuiDialogsImpl.INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<Double> readDouble(String message, String title) {
-        return readDouble(message, title, 0);
+    public Optional<Integer> readInteger(String message, String title, int initial) {
+        return readNumber(message, title, String.valueOf(initial), Numbers::parseInt);
     }
 
     @Override
     public Optional<Double> readDouble(String message, String title, double initial) {
-        Object inputValue = JOptionPane.showInputDialog(
-                parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial
-        );
-        return Optional.ofNullable(inputValue).map(String::valueOf).map(Double::parseDouble);
+        return readNumber(message, title, String.valueOf(initial), Double::parseDouble);
     }
 
     @Override
-    public DialogAnswer ask(String message) {
-        return ask(message, "Confirmation");
+    public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
+        return onUiThread(() -> {
+            JFileChooser chooser = createFileChooser(title, directory, types);
+            while (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
+                Path file = chooser.getSelectedFile().toPath();
+                if (Files.isRegularFile(file)) {
+                    return Optional.of(file);
+                }
+                JOptionPane.showMessageDialog(parent, "File does not exist: " + file, title, JOptionPane.ERROR_MESSAGE);
+            }
+            return Optional.empty();
+        });
     }
 
     @Override
-    public DialogAnswer ask(String message, String title) {
-        int answer = JOptionPane.showConfirmDialog(
-                parent, message, title, JOptionPane.YES_NO_CANCEL_OPTION
-        );
+    public Optional<Path> saveFile(String title, Path directory, List<FileType> types) {
+        return onUiThread(() -> {
+            JFileChooser chooser = createFileChooser(title, directory, types);
+            while (chooser.showSaveDialog(parent) == JFileChooser.APPROVE_OPTION) {
+                Path file = appendMissingExtension(chooser.getSelectedFile(), chooser.getFileFilter());
+                if (Files.notExists(file) || JOptionPane.showConfirmDialog(
+                        parent, "File " + file + " already exists. Overwrite it?", title, JOptionPane.YES_NO_OPTION
+                ) == JOptionPane.YES_OPTION) {
+                    return Optional.of(file);
+                }
+            }
+            return Optional.empty();
+        });
+    }
 
-        switch (answer) {
-            case JOptionPane.YES_OPTION:
-                return DialogAnswer.ANSWER_YES;
-            case JOptionPane.NO_OPTION:
-                return DialogAnswer.ANSWER_NO;
+    @Override
+    public Optional<Path> chooseDirectory(String title, Path directory) {
+        return onUiThread(() -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle(title);
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            if (directory != null) {
+                chooser.setCurrentDirectory(directory.toFile());
+            }
+            if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
+                return Optional.of(chooser.getSelectedFile().toPath());
+            }
+            return Optional.empty();
+        });
+    }
+
+    private <T> Optional<T> readNumber(String message, String title, String initial, Function<String, T> parse) {
+        return onUiThread(() -> {
+            Object text = initial;
+            while ((text = JOptionPane.showInputDialog(
+                    parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, text)) != null) {
+                try {
+                    return Optional.of(parse.apply(String.valueOf(text).trim()));
+                } catch (NumberFormatException e) {
+                    JOptionPane.showMessageDialog(parent, "Invalid number: " + text, title, JOptionPane.ERROR_MESSAGE);
+                }
+            }
+            return Optional.empty();
+        });
+    }
+
+    private static JFileChooser createFileChooser(String title, Path directory, List<FileType> types) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(title);
+        if (directory != null) {
+            chooser.setCurrentDirectory(directory.toFile());
         }
-        return DialogAnswer.ANSWER_CANCEL;
-    }
-
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, boolean appendMissingExtension,
-                                     FileExtensionsFilter... filters) {
-        return chooseFile(title, approveButtonText, Path.of(System.getProperty("user.dir")), appendMissingExtension, filters);
-    }
-
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonTest, boolean appendMissingExtension,
-                                     List<FileExtensionsFilter> filters) {
-        return chooseFile(title, approveButtonTest, appendMissingExtension, filters.toArray(FileExtensionsFilter[]::new));
-    }
-
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, Path baseDirectory,
-                                     boolean appendMissingExtension, FileExtensionsFilter... filters) {
-
-        JFileChooser fileChooser = new JFileChooser();
-        fileChooser.setDialogTitle(title);
-        fileChooser.setAcceptAllFileFilterUsed(false);
-        fileChooser.setApproveButtonText(approveButtonText);
-        fileChooser.setCurrentDirectory(baseDirectory.toFile());
-
-        FileNameExtensionFilter firstFilter = null;
-        for (FileExtensionsFilter filter : filters) {
-            String formattedExtensions = filter.getExtensions().stream()
+        FileFilter firstFilter = null;
+        for (FileType type : types) {
+            String extensions = type.getExtensions().stream()
                     .map(e -> "*." + e)
                     .collect(Collectors.joining(", ", " (", ")"));
-
-            FileNameExtensionFilter extensionFilter = new FileNameExtensionFilter(
-                    filter.getDescription() + formattedExtensions,
-                    filter.getExtensions().toArray(new String[0])
+            FileFilter filter = new FileNameExtensionFilter(
+                    type.getDescription() + extensions, type.getExtensions().toArray(new String[0])
             );
+            chooser.addChoosableFileFilter(filter);
             if (firstFilter == null) {
-                firstFilter = extensionFilter;
+                firstFilter = filter;
             }
-            fileChooser.addChoosableFileFilter(extensionFilter);
         }
-        fileChooser.setAcceptAllFileFilterUsed(true);
         if (firstFilter != null) {
-            fileChooser.setFileFilter(firstFilter);
+            chooser.setFileFilter(firstFilter);
         }
-
-        int result = appendMissingExtension ? fileChooser.showSaveDialog(parent) : fileChooser.showOpenDialog(parent);
-        fileChooser.setVisible(true);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            List<String> allExtensions = new ArrayList<>();
-            FileFilter selectedFilter = fileChooser.getFileFilter();
-            if (selectedFilter instanceof FileNameExtensionFilter) {
-                allExtensions.addAll(List.of(((FileNameExtensionFilter) selectedFilter).getExtensions()));
-            }
-
-            File selectedFile = fileChooser.getSelectedFile();
-
-            if (selectedFile != null) {
-                String extension = "";
-                if (appendMissingExtension && selectedFilter != null) {
-                    if (!allExtensions.isEmpty()) {
-                        extension = "." + allExtensions.get(0); // get the first one
-                    }
-                }
-                if (!extension.isEmpty() && !selectedFile.getName().endsWith(extension)) {
-                    selectedFile = new File(selectedFile.getAbsolutePath() + extension);
-                }
-                return Optional.of(selectedFile.toPath());
-            }
-        }
-        return Optional.empty();
+        return chooser;
     }
 
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, Path baseDirectory,
-                                     boolean appendMissingExtension, List<FileExtensionsFilter> filters) {
-        return chooseFile(
-                title, approveButtonText, baseDirectory, appendMissingExtension, filters.toArray(FileExtensionsFilter[]::new)
-        );
+    private static Path appendMissingExtension(File file, FileFilter filter) {
+        if (filter instanceof FileNameExtensionFilter && !filter.accept(file)) {
+            String extension = ((FileNameExtensionFilter) filter).getExtensions()[0];
+            return Path.of(file.getAbsolutePath() + "." + extension);
+        }
+        return file.toPath();
+    }
+
+    private static <T> T onUiThread(Supplier<T> dialog) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return dialog.get();
+        }
+        AtomicReference<T> result = new AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> result.set(dialog.get()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the user", e);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException(e.getCause());
+        }
+        return result.get();
     }
 }

@@ -22,11 +22,12 @@ import net.emustudio.application.gui.ToolbarToggleButton;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.DrawingPanel.Tool;
 import net.emustudio.application.gui.schema.Schema;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.GuiUtils;
-import net.emustudio.emulib.runtime.interaction.ToolbarButton;
-import net.emustudio.emulib.runtime.settings.CannotUpdateSettingException;
+import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.virtualcomputer.PluginCatalog;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.gui.ToolbarButton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,14 +43,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import static net.emustudio.application.settings.ConfigFiles.listPluginFiles;
 
 public class SchemaEditorDialog extends JDialog implements KeyListener {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
-    private final static PluginComboModel EMPTY_MODEL = new PluginComboModel(Collections.emptyList());
+    private final static PluginComboModel EMPTY_MODEL = new PluginComboModel(Collections.emptyList(), false);
 
     private final Schema schema;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
 
     private DrawingPanel panel;
     private boolean buttonSelected = false;
@@ -61,12 +61,12 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
     private ToolbarToggleButton btnLine;
     private ToolbarToggleButton btnRAM;
     private ToolbarToggleButton btnUseGrid;
-    private JComboBox<String> cmbPlugin;
+    private JComboBox<PluginCatalog.Entry> cmbPlugin;
     private ButtonGroup groupDraw;
     private JScrollPane scrollScheme;
     private JSlider sliderGridGap;
 
-    public SchemaEditorDialog(JDialog parent, Schema schema, Dialogs dialogs) {
+    public SchemaEditorDialog(JDialog parent, Schema schema, ExtendedDialogs dialogs) {
         super(parent, true);
 
         this.schema = Objects.requireNonNull(schema);
@@ -94,7 +94,7 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         GuiUtils.addKeyListener(this, this);
 
         panel.addToolListener(() -> {
-            panel.setTool(Tool.TOOL_NOTHING, null);
+            panel.setTool(Tool.TOOL_NOTHING);
             cmbPlugin.setModel(EMPTY_MODEL);
             groupDraw.clearSelection();
             buttonSelected = false;
@@ -216,6 +216,7 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         groupDraw.add(btnDelete);
 
         cmbPlugin.setToolTipText("Select plug-in");
+        cmbPlugin.setRenderer(PluginComboModel.renderer());
         cmbPlugin.addActionListener(this::cmbPluginActionPerformed);
         toolDraw.add(cmbPlugin);
         toolDraw.add(separator5);
@@ -269,54 +270,55 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
     private void btnCompilerActionPerformed(ActionEvent evt) {
         if (checkUnsetDrawingTool()) {
             buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.COMPILER);
+            resetComboWithPluginFiles(PluginDescriptor.Type.COMPILER);
         }
     }
 
     private void btnCPUActionPerformed(ActionEvent evt) {
         if (checkUnsetDrawingTool()) {
             buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.CPU);
+            resetComboWithPluginFiles(PluginDescriptor.Type.CPU);
         }
     }
 
     private void btnRAMActionPerformed(ActionEvent evt) {
         if (checkUnsetDrawingTool()) {
             buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.MEMORY);
+            resetComboWithPluginFiles(PluginDescriptor.Type.MEMORY);
         }
     }
 
     private void btnDeviceActionPerformed(ActionEvent evt) {
         if (checkUnsetDrawingTool()) {
             buttonSelected = true;
-            resetComboWithPluginFiles(PLUGIN_TYPE.DEVICE);
+            resetComboWithPluginFiles(PluginDescriptor.Type.DEVICE);
         }
     }
 
     private void btnLineActionPerformed(ActionEvent evt) {
-        panel.setTool(Tool.TOOL_NOTHING, null);
+        panel.setTool(Tool.TOOL_NOTHING);
         cmbPlugin.setModel(EMPTY_MODEL);
         if (buttonSelected) {
             groupDraw.clearSelection();
             return;
         }
-        panel.setTool(Tool.TOOL_CONNECTION, null);
+        panel.setTool(Tool.TOOL_CONNECTION);
         buttonSelected = true;
     }
 
     private void cmbPluginActionPerformed(ActionEvent evt) {
-        Optional<String> pluginFile = ((PluginComboModel) cmbPlugin.getModel()).getSelectedFileName();
-        pluginFile.ifPresentOrElse(fileName -> {
+        Optional<PluginCatalog.Entry> plugin = ((PluginComboModel) cmbPlugin.getModel()).getSelectedEntry();
+        plugin.ifPresentOrElse(entry -> {
+            String fileName = entry.getFileName();
+            String title = entry.getTitle();
             if (btnCompiler.isSelected()) {
-                panel.setTool(Tool.TOOL_COMPILER, fileName);
-            }
-            if (btnCPU.isSelected()) {
-                panel.setTool(Tool.TOOL_CPU, fileName);
+                panel.setTool(Tool.TOOL_COMPILER, fileName, title);
+            } else if (btnCPU.isSelected()) {
+                panel.setTool(Tool.TOOL_CPU, fileName, title);
             } else if (btnRAM.isSelected()) {
-                panel.setTool(Tool.TOOL_MEMORY, fileName);
+                panel.setTool(Tool.TOOL_MEMORY, fileName, title);
             } else if (btnDevice.isSelected()) {
-                panel.setTool(Tool.TOOL_DEVICE, fileName);
+                panel.setTool(Tool.TOOL_DEVICE, fileName, title);
             }
         }, () -> panel.cancelDrawing());
     }
@@ -358,23 +360,18 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
     }
 
     private void btnDeleteActionPerformed(ActionEvent evt) {
-        panel.setTool(Tool.TOOL_NOTHING, null);
+        panel.setTool(Tool.TOOL_NOTHING);
         cmbPlugin.setModel(EMPTY_MODEL);
         if (buttonSelected) {
             groupDraw.clearSelection();
         } else {
-            panel.setTool(Tool.TOOL_DELETE, null);
+            panel.setTool(Tool.TOOL_DELETE);
             buttonSelected = true;
         }
     }
 
     private void btnSaveActionPerformed(ActionEvent evt) {
-        try {
-            schema.save();
-        } catch (CannotUpdateSettingException e) {
-            LOGGER.error("Could not save computer schema", e);
-            dialogs.showError("Could not save computer schema. Please consult log file for details.", "Save schema");
-        }
+        schema.save();
         dispose();
     }
 
@@ -389,13 +386,13 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         panel.setFutureLineDirection(btnBidirection.isSelected());
     }
 
-    private void resetComboWithPluginFiles(PLUGIN_TYPE pluginType) {
+    private void resetComboWithPluginFiles(PluginDescriptor.Type pluginType) {
         try {
-            List<String> pluginFiles = listPluginFiles(pluginType);
-            cmbPlugin.setModel(new PluginComboModel(pluginFiles));
+            List<PluginCatalog.Entry> plugins = PluginCatalog.list(ConfigFiles.getPluginDirectory(pluginType), pluginType);
+            cmbPlugin.setModel(new PluginComboModel(plugins, pluginType == PluginDescriptor.Type.DEVICE));
             selectFirstPlugin();
         } catch (IOException e) {
-            LOGGER.error("Could not load CPU plugin files", e);
+            LOGGER.error("Could not list {} plugins", pluginType, e);
             cmbPlugin.setModel(EMPTY_MODEL);
         }
     }
@@ -404,7 +401,7 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         if (buttonSelected) {
             cmbPlugin.setModel(EMPTY_MODEL);
             groupDraw.clearSelection();
-            panel.setTool(Tool.TOOL_NOTHING, null);
+            panel.setTool(Tool.TOOL_NOTHING);
             buttonSelected = false;
             return false;
         }
@@ -412,8 +409,11 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
     }
 
     private void selectFirstPlugin() {
-        if (cmbPlugin.getItemCount() > 0) {
-            cmbPlugin.setSelectedIndex(0);
+        for (int i = 0; i < cmbPlugin.getItemCount(); i++) {
+            if (!cmbPlugin.getItemAt(i).isBroken()) {
+                cmbPlugin.setSelectedIndex(i);
+                return;
+            }
         }
     }
 }

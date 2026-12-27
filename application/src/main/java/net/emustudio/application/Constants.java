@@ -21,7 +21,7 @@ package net.emustudio.application;
 
 import java.awt.*;
 
-import static net.emustudio.emulib.runtime.interaction.GuiUtils.loadFontResource;
+import static net.emustudio.application.gui.GuiUtils.loadFontResource;
 
 public class Constants {
 

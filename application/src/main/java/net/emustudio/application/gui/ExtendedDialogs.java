@@ -18,13 +18,33 @@
  */
 package net.emustudio.application.gui;
 
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.emulib.ui.Dialogs;
 
 import java.awt.*;
+import java.util.Optional;
 
+/**
+ * Dialogs with shortcuts used by emuStudio itself.
+ */
 public interface ExtendedDialogs extends Dialogs {
 
     default void setParent(Component component) {
 
+    }
+
+    default void showError(String message) {
+        showError(message, "Error");
+    }
+
+    default void showInfo(String message) {
+        showInfo(message, "Information");
+    }
+
+    default Answer ask(String message) {
+        return ask(message, "Confirmation");
+    }
+
+    default Optional<String> readString(String message, String title) {
+        return readString(message, title, "");
     }
 }

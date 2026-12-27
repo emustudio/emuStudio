@@ -19,7 +19,8 @@
 package net.emustudio.application.gui.actions.opencomputer;
 
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,11 +35,11 @@ import static net.emustudio.application.settings.ConfigFiles.removeConfiguration
 public class DeleteComputerAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(DeleteComputerAction.class);
 
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final Runnable update;
     private final JList<ComputerConfig> lstConfig;
 
-    public DeleteComputerAction(Dialogs dialogs, Runnable update, JList<ComputerConfig> lstConfig) {
+    public DeleteComputerAction(ExtendedDialogs dialogs, Runnable update, JList<ComputerConfig> lstConfig) {
         super(
                 "Delete computer", new ImageIcon(DeleteComputerAction.class.getResource("/net/emustudio/application/gui/dialogs/list-remove.png"))
         );
@@ -53,8 +54,8 @@ public class DeleteComputerAction extends AbstractAction {
         Optional
                 .ofNullable(lstConfig.getSelectedValue())
                 .ifPresentOrElse(computer -> {
-                    Dialogs.DialogAnswer answer = dialogs.ask("Do you really want to delete selected computer?", "Delete computer");
-                    if (answer == Dialogs.DialogAnswer.ANSWER_YES) {
+                    Dialogs.Answer answer = dialogs.ask("Do you really want to delete selected computer?", "Delete computer");
+                    if (answer == Dialogs.Answer.YES) {
                         try {
                             removeConfiguration(computer.getName());
                             update.run();

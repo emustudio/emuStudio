@@ -20,7 +20,7 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -83,52 +83,52 @@ public class ComputerConfig implements Closeable {
     }
 
     public Optional<PluginConfig> getCompiler() {
-        Optional<Config> pluginConfigOpt = config.getOptional(PLUGIN_TYPE.COMPILER.name());
+        Optional<Config> pluginConfigOpt = config.getOptional(PluginDescriptor.Type.COMPILER.name());
         return pluginConfigOpt.map(PluginConfig::new);
     }
 
     public void setCompiler(PluginConfig compiler) {
         if (compiler == null) {
-            config.remove(PLUGIN_TYPE.COMPILER.name());
+            config.remove(PluginDescriptor.Type.COMPILER.name());
         } else {
             Config sub = config.createSubConfig(); // to inherit autosave
             sub.addAll(compiler.getConfig());
-            config.set(PLUGIN_TYPE.COMPILER.name(), sub);
+            config.set(PluginDescriptor.Type.COMPILER.name(), sub);
         }
     }
 
     public Optional<PluginConfig> getCPU() {
-        Optional<Config> pluginConfigOpt = config.getOptional(PLUGIN_TYPE.CPU.name());
+        Optional<Config> pluginConfigOpt = config.getOptional(PluginDescriptor.Type.CPU.name());
         return pluginConfigOpt.map(PluginConfig::new);
     }
 
     public void setCPU(PluginConfig cpu) {
         if (cpu == null) {
-            config.remove(PLUGIN_TYPE.CPU.name());
+            config.remove(PluginDescriptor.Type.CPU.name());
         } else {
             Config sub = config.createSubConfig();
             sub.addAll(cpu.getConfig());
-            config.set(PLUGIN_TYPE.CPU.name(), sub);
+            config.set(PluginDescriptor.Type.CPU.name(), sub);
         }
     }
 
     public Optional<PluginConfig> getMemory() {
-        Optional<Config> pluginConfigOpt = config.getOptional(PLUGIN_TYPE.MEMORY.name());
+        Optional<Config> pluginConfigOpt = config.getOptional(PluginDescriptor.Type.MEMORY.name());
         return pluginConfigOpt.map(PluginConfig::new);
     }
 
     public void setMemory(PluginConfig memory) {
         if (memory == null) {
-            config.remove(PLUGIN_TYPE.MEMORY.name());
+            config.remove(PluginDescriptor.Type.MEMORY.name());
         } else {
             Config sub = config.createSubConfig();
             sub.addAll(memory.getConfig());
-            config.set(PLUGIN_TYPE.MEMORY.name(), sub);
+            config.set(PluginDescriptor.Type.MEMORY.name(), sub);
         }
     }
 
     public List<PluginConfig> getDevices() {
-        Optional<List<Config>> devicesConfig = config.getOptional(PLUGIN_TYPE.DEVICE.name());
+        Optional<List<Config>> devicesConfig = config.getOptional(PluginDescriptor.Type.DEVICE.name());
         if (devicesConfig.isEmpty()) {
             return Collections.emptyList();
         } else {
@@ -142,7 +142,7 @@ public class ComputerConfig implements Closeable {
             sub.addAll(d.getConfig());
             return sub;
         }).collect(toList());
-        config.set(PLUGIN_TYPE.DEVICE.name(), devicesConfig);
+        config.set(PluginDescriptor.Type.DEVICE.name(), devicesConfig);
     }
 
     public List<PluginConnection> getConnections() {

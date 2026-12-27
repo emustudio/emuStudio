@@ -19,8 +19,7 @@
 package net.emustudio.application.gui.actions.opencomputer;
 
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.settings.CannotUpdateSettingException;
+import net.emustudio.application.gui.ExtendedDialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,11 +34,11 @@ import static net.emustudio.application.settings.ConfigFiles.renameConfiguration
 public class RenameComputerAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(RenameComputerAction.class);
 
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final Runnable update;
     private final JList<ComputerConfig> lstConfig;
 
-    public RenameComputerAction(Dialogs dialogs, Runnable update,
+    public RenameComputerAction(ExtendedDialogs dialogs, Runnable update,
                                 JList<ComputerConfig> lstConfig) {
         super(
                 "Rename computer...", new ImageIcon(RenameComputerAction.class.getResource("/net/emustudio/application/gui/dialogs/rename-computer.png"))
@@ -63,7 +62,7 @@ public class RenameComputerAction extends AbstractAction {
                                 try {
                                     renameConfiguration(computer, newName);
                                     update.run();
-                                } catch (CannotUpdateSettingException | IOException ex) {
+                                } catch (IOException ex) {
                                     LOGGER.error("Could not rename computer", ex);
                                     dialogs.showError("Computer could not be renamed. Please see log file for details.");
                                 }

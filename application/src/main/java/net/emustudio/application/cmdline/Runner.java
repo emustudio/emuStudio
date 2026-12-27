@@ -19,15 +19,15 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.Resources;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.GuiDialogsImpl;
-import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
-import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.RunMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -93,7 +93,7 @@ public class Runner implements Runnable {
 
         if (!runsSomeCommand) {
             try {
-                AppSettings appConfig = loadAppSettings(true, false);
+                AppSettings appConfig = loadAppSettings(RunMode.GUI);
                 setupLookAndFeel(appConfig);
                 ExtendedDialogs dialogs = new GuiDialogsImpl();
                 Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
@@ -108,16 +108,11 @@ public class Runner implements Runnable {
                 ComputerConfig computerConfig = computerConfigOpt.get();
 
                 LoadingDialog splash = showSplashScreen();
-                ContextPoolImpl contextPool = new ContextPoolImpl(EMUSTUDIO_ID);
-                DebugTableModelImpl debugTableModel = new DebugTableModelImpl();
-                VirtualComputer computer = loadComputer(
-                        appConfig, computerConfig, dialogs, contextPool, debugTableModel
-                );
+                EmulationController controller = new EmulationController();
+                VirtualComputer computer = loadComputer(appConfig, computerConfig, dialogs, controller);
                 splash.dispose();
 
-                showMainWindow(
-                        computer, appConfig, dialogs, debugTableModel, contextPool, Optional.ofNullable(inputFile)
-                );
+                showMainWindow(computer, controller, appConfig, dialogs, Optional.ofNullable(inputFile));
             } catch (Exception e) {
                 LOGGER.error("Unexpected error", e);
                 System.exit(1);

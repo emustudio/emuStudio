@@ -18,7 +18,8 @@
  */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.emulib.plugins.cpu.Disassembler;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,17 +31,25 @@ import java.util.function.Consumer;
 class CallFlow {
     private final static Logger LOGGER = LoggerFactory.getLogger(CallFlow.class);
 
-    private final Disassembler disassembler;
+    private final Decoder decoder;
     private final NavigableMap<Integer, Integer> flowGraph = new TreeMap<>();
     private int longestInstructionSize = 1;
 
-    CallFlow(Disassembler disassembler) {
-        this.disassembler = Objects.requireNonNull(disassembler);
+    CallFlow(Decoder decoder) {
+        this.decoder = Objects.requireNonNull(decoder);
+    }
+
+    private int nextInstructionPosition(int location) {
+        try {
+            return location + decoder.decode(location).getLength();
+        } catch (InvalidInstructionException e) {
+            return location + 1;
+        }
     }
 
     void updateCache(int currentLocation) {
         try {
-            int nextPosition = disassembler.getNextInstructionPosition(currentLocation);
+            int nextPosition = nextInstructionPosition(currentLocation);
             if (nextPosition - currentLocation > longestInstructionSize) {
                 longestInstructionSize = nextPosition - currentLocation;
             }
@@ -86,7 +95,7 @@ class CallFlow {
             consumer.accept(lastKnownFrom);
 
             try {
-                knownFrom = disassembler.getNextInstructionPosition(knownFrom);
+                knownFrom = nextInstructionPosition(knownFrom);
             } catch (IndexOutOfBoundsException e) {
                 break;
             }
@@ -102,7 +111,7 @@ class CallFlow {
             int lastKnownFrom = knownFrom;
 
             try {
-                knownFrom = disassembler.getNextInstructionPosition(knownFrom);
+                knownFrom = nextInstructionPosition(knownFrom);
             } catch (IndexOutOfBoundsException e) {
                 break;
             }
@@ -126,7 +135,7 @@ class CallFlow {
 
             int lastKnownFrom = knownFrom;
             try {
-                knownFrom = disassembler.getNextInstructionPosition(previousLocation);
+                knownFrom = nextInstructionPosition(previousLocation);
             } catch (IndexOutOfBoundsException e) {
                 break;
             }
@@ -170,7 +179,7 @@ class CallFlow {
             if (!knownInterval.isEmpty() && from < knownInterval.firstKey()) {
                 lastLocation = traverseUpTo(from, knownInterval.firstKey(), locations::add);
                 if (lastLocation != knownInterval.firstKey()) {
-                    lastLocation = disassembler.getNextInstructionPosition(lastLocation);
+                    lastLocation = nextInstructionPosition(lastLocation);
                 }
             }
         }
@@ -195,7 +204,7 @@ class CallFlow {
                     invalidLocations.add(currentDecodedLocation);
                     // move ahead because we will try to traverse to the end from the lastLocation
                     // after the loop
-                    lastLocation = disassembler.getNextInstructionPosition(lastLocation);
+                    lastLocation = nextInstructionPosition(lastLocation);
                     break;
                 } else if (lastLocation == to) {
                     // we fit

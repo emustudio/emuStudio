@@ -19,184 +19,109 @@
 package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.emulib.runtime.settings.BasicSettings;
-import net.emustudio.emulib.runtime.settings.CannotUpdateSettingException;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.PluginSetting;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.Collections;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
-public class PluginSettingsImpl extends BasicSettingsImpl implements PluginSettings {
-    private final AppSettings application;
+/**
+ * Settings of one plugin, stored in the {@code settings} table of the plugin in the computer configuration.
+ * <p>
+ * Only settings declared in the plugin descriptor are accessible. A stored value which does not match the declaration
+ * is ignored with a warning, so the plugin sees no value.
+ */
+@ThreadSafe
+public class PluginSettingsImpl implements PluginSettings {
+    private final static Logger LOGGER = LoggerFactory.getLogger(PluginSettingsImpl.class);
 
-    public PluginSettingsImpl(Config pluginConfig, AppSettings application, Runnable save) {
-        super(pluginConfig, save);
-        this.application = Objects.requireNonNull(application);
+    private final PluginDescriptor descriptor;
+    private final Config config;
+
+    /**
+     * @param descriptor descriptor of the plugin
+     * @param config     settings of the plugin. Changes are saved if the configuration saves itself.
+     */
+    public PluginSettingsImpl(PluginDescriptor descriptor, Config config) {
+        this.descriptor = Objects.requireNonNull(descriptor);
+        this.config = Objects.requireNonNull(config);
     }
 
     @Override
-    public boolean contains(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.contains(key.substring(EMUSTUDIO_PREFIX.length()));
+    public synchronized <T> Optional<T> get(String name, Class<T> type) {
+        PluginSetting setting = declared(name);
+        if (setting.getType() == PluginSetting.Type.LIST || setting.getType().getJavaType() != type) {
+            throw new IllegalArgumentException(
+                    "Setting '" + name + "' is of type " + setting.getType() + ", not " + type.getSimpleName()
+            );
         }
-        return super.contains(key);
+        return read(setting).map(type::cast);
     }
 
     @Override
-    public void remove(String key) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.remove(key);
-    }
-
-    @Override
-    public Optional<String> getString(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getString(key.substring(EMUSTUDIO_PREFIX.length()));
+    @SuppressWarnings("unchecked")
+    public synchronized <T> Optional<List<T>> getList(String name, Class<T> itemType) {
+        PluginSetting setting = declared(name);
+        if (setting.getType() != PluginSetting.Type.LIST || setting.getItemType().getJavaType() != itemType) {
+            throw new IllegalArgumentException(
+                    "Setting '" + name + "' is not a list of " + itemType.getSimpleName() + ", but " + describe(setting)
+            );
         }
-        return super.getString(key);
+        return read(setting).map(value -> (List<T>) value);
     }
 
     @Override
-    public String getString(String key, String defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getString(key.substring(EMUSTUDIO_PREFIX.length())).orElse(defaultValue);
+    public synchronized void set(String name, Object value) {
+        Object converted = declared(name).convert(value);
+        config.set(List.of(name), toConfigValue(converted));
+    }
+
+    @Override
+    public synchronized void remove(String name) {
+        declared(name);
+        config.remove(List.of(name));
+    }
+
+    private PluginSetting declared(String name) {
+        return descriptor.getSetting(name).orElseThrow(() -> new IllegalArgumentException(
+                "Setting '" + name + "' is not declared in plugin " + descriptor.getTitle()
+        ));
+    }
+
+    private Optional<Object> read(PluginSetting setting) {
+        Object stored = config.get(List.of(setting.getName()));
+        if (stored == null) {
+            return Optional.empty();
         }
-        return super.getString(key, defaultValue);
-    }
-
-    @Override
-    public Optional<Boolean> getBoolean(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getBoolean(key.substring(EMUSTUDIO_PREFIX.length()));
+        try {
+            return Optional.of(setting.convert(stored));
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("Ignoring stored value of plugin {}: {}", descriptor.getTitle(), e.getMessage());
+            return Optional.empty();
         }
-        return super.getBoolean(key);
     }
 
-    @Override
-    public boolean getBoolean(String key, boolean defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getBoolean(key.substring(EMUSTUDIO_PREFIX.length())).orElse(defaultValue);
+    static Object toConfigValue(Object value) {
+        if (value instanceof Path) {
+            return value.toString();
         }
-        return super.getBoolean(key, defaultValue);
-    }
-
-    @Override
-    public Optional<Integer> getInt(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getInt(key.substring(EMUSTUDIO_PREFIX.length()));
+        if (value instanceof List) {
+            return ((List<?>) value).stream().map(PluginSettingsImpl::toConfigValue).collect(Collectors.toList());
         }
-        return super.getInt(key);
+        return value;
     }
 
-    @Override
-    public int getInt(String key, int defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getInt(key.substring(EMUSTUDIO_PREFIX.length())).orElse(defaultValue);
+    private static String describe(PluginSetting setting) {
+        if (setting.getType() == PluginSetting.Type.LIST) {
+            return "a list of " + setting.getItemType();
         }
-        return super.getInt(key, defaultValue);
-    }
-
-    @Override
-    public Optional<Long> getLong(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getLong(key.substring(EMUSTUDIO_PREFIX.length()));
-        }
-        return super.getLong(key);
-    }
-
-    @Override
-    public long getLong(String key, long defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getLong(key.substring(EMUSTUDIO_PREFIX.length())).orElse(defaultValue);
-        }
-        return super.getLong(key, defaultValue);
-    }
-
-    @Override
-    public Optional<Double> getDouble(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getDouble(key.substring(EMUSTUDIO_PREFIX.length()));
-        }
-        return super.getDouble(key);
-    }
-
-    @Override
-    public double getDouble(String key, double defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getDouble(key.substring(EMUSTUDIO_PREFIX.length())).orElse(defaultValue);
-        }
-        return super.getDouble(key, defaultValue);
-    }
-
-    @Override
-    public List<String> getArray(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getArray(key.substring(EMUSTUDIO_PREFIX.length()));
-        }
-        return super.getArray(key, Collections.emptyList());
-    }
-
-    @Override
-    public List<String> getArray(String key, List<String> defaultValue) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            return application.getArray(key.substring(EMUSTUDIO_PREFIX.length()));
-        }
-        return super.getArray(key, defaultValue);
-    }
-
-    @Override
-    public void setString(String key, String value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setString(key, value);
-    }
-
-    @Override
-    public void setBoolean(String key, boolean value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setBoolean(key, value);
-    }
-
-    @Override
-    public void setInt(String key, int value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setInt(key, value);
-    }
-
-    @Override
-    public void setLong(String key, long value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setLong(key, value);
-    }
-
-    @Override
-    public void setDouble(String key, double value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setDouble(key, value);
-    }
-
-    @Override
-    public void setArray(String key, List<String> value) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        super.setArray(key, value);
-    }
-
-    @Override
-    public Optional<BasicSettings> getSubSettings(String key) {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        return super.getSubSettings(key);
-    }
-
-    @Override
-    public BasicSettings setSubSettings(String key) throws CannotUpdateSettingException {
-        checkDoesNotStartWithEmuStudioPrefix(key);
-        return super.setSubSettings(key);
-    }
-
-    private void checkDoesNotStartWithEmuStudioPrefix(String key) {
-        if (key.startsWith(EMUSTUDIO_PREFIX)) {
-            throw new IllegalArgumentException("Key cannot start with " + EMUSTUDIO_PREFIX);
-        }
+        return "of type " + setting.getType();
     }
 }

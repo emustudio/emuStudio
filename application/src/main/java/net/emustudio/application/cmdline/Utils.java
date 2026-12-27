@@ -19,23 +19,17 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
-import net.emustudio.application.gui.debugtable.DebugTableModel;
-import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
 import net.emustudio.application.gui.dialogs.StudioFrame;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.virtualcomputer.ContextPoolImpl;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextNotFoundException;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.InvalidContextException;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,40 +37,51 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 public class Utils {
-    public static final long EMUSTUDIO_ID = UUID.randomUUID().toString().hashCode();
     private static final Logger LOGGER = LoggerFactory.getLogger(Runner.class);
 
-    public static AppSettings loadAppSettings(boolean gui, boolean auto) throws IOException {
+    public static AppSettings loadAppSettings(RunMode runMode) throws IOException {
         Path configFile = Path.of("emuStudio.toml");
         if (Files.notExists(configFile)) {
             LOGGER.warn("No configuration file found; creating empty one");
             Files.createFile(configFile);
         }
 
-        return AppSettings.fromFile(configFile, !gui, auto);
+        return AppSettings.fromFile(configFile, runMode);
     }
 
+    /**
+     * Loads and initializes a computer. The controller then controls its CPU, and the computer is reset.
+     *
+     * @return initialized computer
+     */
     public static VirtualComputer loadComputer(
-            AppSettings appConfig,
+            AppSettings appSettings,
             ComputerConfig computerConfig,
             ExtendedDialogs dialogs,
-            ContextPoolImpl contextPool,
-            DebugTableModelImpl debugTableModel
-    ) throws InvalidPluginException, IOException, PluginInitializationException {
-        ApplicationApi applicationApi = new ApplicationApiImpl(debugTableModel, contextPool, dialogs);
-
-        VirtualComputer computer = VirtualComputer.create(computerConfig, applicationApi, appConfig);
-        computer.initialize(contextPool);
-        computer.reset();
-
-        Optional<Supplier<Integer>> memory = computer.getMemory().map(m -> m::getSize);
-        computer.getCPU().ifPresent(cpu -> debugTableModel.setCPU(cpu, memory.orElse(() -> 0)));
-        return computer;
+            EmulationController controller
+    ) throws InvalidPluginException, PluginInitializationException {
+        RunMode runMode = appSettings.getRunMode();
+        VirtualComputer computer = VirtualComputer.create(
+                computerConfig,
+                (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
+                        pluginId, runMode, contextPool, controller, dialogs
+                ),
+                !runMode.isAutomation()
+        );
+        try {
+            computer.initialize();
+            computer.getCPU().ifPresent(cpu -> {
+                controller.attach(cpu, computer.getMemory().orElse(null), computer.getDevices());
+                controller.reset().join();
+            });
+            return computer;
+        } catch (PluginInitializationException | RuntimeException e) {
+            computer.close();
+            throw e;
+        }
     }
 
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
@@ -96,20 +101,9 @@ public class Utils {
         return splash;
     }
 
-    @SuppressWarnings("unchecked")
-    public static void showMainWindow(VirtualComputer computer, AppSettings appSettings, ExtendedDialogs dialogs,
-                                      DebugTableModel debugTableModel, ContextPool contextPool, Optional<Path> inputFile) {
-        MemoryContext<?> memoryContext = null;
-        try {
-            memoryContext = contextPool.getMemoryContext(EMUSTUDIO_ID, MemoryContext.class);
-        } catch (ContextNotFoundException | InvalidContextException e) {
-            LOGGER.warn("No memory context is available", e);
-        }
-
-        StudioFrame mainWindow = new StudioFrame(
-                computer, appSettings, dialogs, debugTableModel, memoryContext, inputFile
-        );
-
+    public static void showMainWindow(VirtualComputer computer, EmulationController controller, AppSettings appSettings,
+                                      ExtendedDialogs dialogs, Optional<Path> inputFile) {
+        StudioFrame mainWindow = new StudioFrame(computer, controller, appSettings, dialogs, inputFile);
         dialogs.setParent(mainWindow);
         mainWindow.setVisible(true);
     }

@@ -186,7 +186,7 @@ public class CallFlowTest {
 
     @Test
     public void testSelfModificationKnownFromKnownUntilTo() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         CallFlow callFlow = makeCallFlow(disasm, 2, 4);
         modify(callFlow, disasm, 2, 6);
 
@@ -197,7 +197,7 @@ public class CallFlowTest {
 
     @Test
     public void testSelfModificationPreviousKnownFromPreviousKnownUntilTo() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         CallFlow callFlow = makeCallFlow(disasm, 2, 4);
         modify(callFlow, disasm, 2, 6);
 
@@ -208,7 +208,7 @@ public class CallFlowTest {
 
     @Test
     public void testSelfModificationAfterKnownFromPreviousKnownUntilTo() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         CallFlow callFlow = makeCallFlow(disasm, 2, 4);
         modify(callFlow, disasm, 2, 6);
 
@@ -219,7 +219,7 @@ public class CallFlowTest {
 
     @Test
     public void testSelfModificationKnownFromEmptyUntilTo() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         CallFlow callFlow = makeCallFlow(disasm, 2);
         modify(callFlow, disasm, 2, 6);
 
@@ -230,7 +230,7 @@ public class CallFlowTest {
 
     @Test
     public void testSelfModificationKnownFromKnownUntilToLonger() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         CallFlow callFlow = makeCallFlow(disasm, 2, 4, 5, 8);
         modify(callFlow, disasm, 2, 6);
 
@@ -241,7 +241,7 @@ public class CallFlowTest {
 
     @Test
     public void testInvalidLocationBetweenFromAndTo() {
-        DisassemblerStub disasm = makeDisassembler();
+        DecoderStub disasm = makeDisassembler();
         disasm.set(1, 10);
         CallFlow callFlow = makeCallFlow(disasm, 0, 6);
 

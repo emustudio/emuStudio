@@ -130,16 +130,16 @@ class ModelingMode extends AbstractMode {
                 panel.fireToolWasUsed();
             }
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_COMPILER) {
-            schema.setCompilerElement(clickPoint, drawingModel.pluginFileName);
+            schema.setCompilerElement(clickPoint, drawingModel.pluginFileName, drawingModel.pluginTitle);
             panel.fireToolWasUsed();
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_CPU) {
-            schema.setCpuElement(clickPoint, drawingModel.pluginFileName);
+            schema.setCpuElement(clickPoint, drawingModel.pluginFileName, drawingModel.pluginTitle);
             panel.fireToolWasUsed();
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_MEMORY) {
-            schema.setMemoryElement(clickPoint, drawingModel.pluginFileName);
+            schema.setMemoryElement(clickPoint, drawingModel.pluginFileName, drawingModel.pluginTitle);
             panel.fireToolWasUsed();
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_DEVICE) {
-            schema.addDeviceElement(clickPoint, drawingModel.pluginFileName);
+            schema.addDeviceElement(clickPoint, drawingModel.pluginFileName, drawingModel.pluginTitle);
             panel.fireToolWasUsed();
         } else if (drawingModel.drawTool == DrawingPanel.Tool.TOOL_CONNECTION) {
             sketchLastPoint = null;

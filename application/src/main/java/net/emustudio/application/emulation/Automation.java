@@ -19,68 +19,69 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.gui.dialogs.AutoDialog;
-import net.emustudio.application.internal.Unchecked;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.compiler.Compiler;
-import net.emustudio.emulib.plugins.compiler.CompilerListener;
-import net.emustudio.emulib.plugins.compiler.CompilerMessage;
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.device.Device;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.emulib.application.RunStateListener;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.Compiler;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
- * This class manages the emuStudio automation process. In the process
- * the emulation is started automatically and results are collected.
+ * Automatic emulation: compiles the input file, resets the computer, runs it and reports the result.
  */
 public class Automation implements Runnable {
     public static final int DONT_WAIT = -1;
     private static final Logger LOGGER = LoggerFactory.getLogger("automation");
 
-    private final File inputFile;
+    private final Path inputFile;
     private final VirtualComputer computer;
+    private final EmulationController controller;
     private final AppSettings appSettings;
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
     private final Optional<Integer> programLocation;
     private AutoDialog progressGUI;
-    private volatile CPU.RunState resultState;
 
-    public Automation(VirtualComputer computer, Path inputFile, AppSettings appSettings,
+    public Automation(VirtualComputer computer, EmulationController controller, Path inputFile, AppSettings appSettings,
                       Dialogs dialogs, int waitForFinishMillis, Optional<Integer> programLocation) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
+        this.controller = Objects.requireNonNull(controller);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.waitForFinishMillis = waitForFinishMillis;
         this.programLocation = Objects.requireNonNull(programLocation);
 
-        if (inputFile != null) {
-            this.inputFile = Objects.requireNonNull(inputFile, "Input file must be defined").toFile();
-            if (!this.inputFile.exists()) {
-                throw new AutomationException("Input file not found");
-            }
-        } else {
-            this.inputFile = null;
+        if (inputFile != null && !Files.exists(inputFile)) {
+            throw new AutomationException("Input file not found");
         }
+        this.inputFile = inputFile;
 
-        if (!appSettings.noGUI) {
-            progressGUI = new AutoDialog(computer);
+        if (appSettings.getRunMode().isGui()) {
+            progressGUI = new AutoDialog(controller);
         }
     }
 
     /**
-     * Executes automatic emulation.
-     * <p/>
-     * It assumes that the virtual computer is loaded.
-     * <p/>
-     * All output is saved into output file.
+     * Executes automatic emulation. The computer must be initialized.
      */
     @Override
     public void run() {
@@ -90,32 +91,26 @@ public class Automation implements Runnable {
 
         LOGGER.info("Starting emulation automation...");
         LOGGER.info("Emulating computer: " + computer.getComputerConfig().getName());
-
-        computer.getCompiler().ifPresent(
-                compiler -> LOGGER.info("Compiler: " + compiler.getTitle() + ", version " + compiler.getVersion())
-        );
-        computer.getCPU().ifPresent(cpu -> LOGGER.info("CPU: " + cpu.getTitle() + ", version " + cpu.getVersion()));
-        computer.getMemory().ifPresent(memory -> {
-            LOGGER.info("Memory: " + memory.getTitle() + ", version " + memory.getVersion());
-            LOGGER.info("Memory size: {}", memory.getSize());
-        });
-        computer.getDevices().forEach(
-                device -> LOGGER.info("Device: " + device.getTitle() + ", version " + device.getVersion())
-        );
+        computer.getPlugins().forEach(plugin -> LOGGER.info(
+                plugin.getDescriptor().getType() + ": " + plugin.getDescriptor().getTitle() +
+                        ", version " + plugin.getDescriptor().getVersion()
+        ));
 
         try {
-            computer.getCompiler().ifPresent(compiler -> {
-                Unchecked.run(() -> autoCompile(compiler));
-            });
+            OptionalInt entryPoint = OptionalInt.empty();
+            Optional<Compiler> compiler = computer.getCompiler();
+            if (compiler.isPresent() && inputFile != null) {
+                entryPoint = autoCompile(compiler.get());
+            }
 
-            computer.getCPU().ifPresent(cpu -> {
-                setProgress("Resetting CPU...", false);
-                programLocation.ifPresentOrElse(l -> {
-                    setProgress("Program start location: " + String.format("%04Xh", l), false);
-                    cpu.reset(l);
-                }, cpu::reset);
-                autoEmulate(cpu);
-            });
+            Optional<CPU> cpu = computer.getCPU();
+            if (cpu.isPresent()) {
+                int start = programLocation.orElse(entryPoint.orElse(0));
+                setProgress("Resetting computer; program start location: " + String.format("%04Xh", start), false);
+                controller.setProgramStart(start);
+                controller.reset().get();
+                autoEmulate(cpu.get());
+            }
         } catch (Exception e) {
             LOGGER.error("Error during automation", e);
             dialogs.showError("Error during automation. Please consult log file for details.", "Emulation automation");
@@ -134,10 +129,8 @@ public class Automation implements Runnable {
         }
     }
 
-    private void autoCompile(Compiler compiler) throws AutomationException {
-        if (inputFile == null) {
-            return;
-        }
+    @SuppressWarnings("unchecked")
+    private OptionalInt autoCompile(Compiler compiler) throws AutomationException {
         setProgress("Compiling input file: " + inputFile, false);
         CompilerListener reporter = new CompilerListener() {
             @Override
@@ -147,76 +140,74 @@ public class Automation implements Runnable {
 
             @Override
             public void onMessage(CompilerMessage message) {
-
-                switch (message.getMessageType()) {
-                    case TYPE_ERROR:
-                        LOGGER.error(message.getFormattedMessage());
+                switch (message.getType()) {
+                    case ERROR:
+                        LOGGER.error(message.toString());
                         break;
-                    case TYPE_WARNING:
-                        LOGGER.warn(message.getFormattedMessage());
+                    case WARNING:
+                        LOGGER.warn(message.toString());
                         break;
                     default:
-                        LOGGER.info(message.getFormattedMessage());
+                        LOGGER.info(message.toString());
                         break;
                 }
             }
 
             @Override
-            public void onFinish() {
+            public void onFinish(boolean successful) {
                 LOGGER.info("Compilation finished.");
             }
         };
 
-        // Initialize compiler
-        compiler.addCompilerListener(reporter);
-
-        String fileName = inputFile.getAbsolutePath();
-        if (!compiler.compile(fileName)) {
-            throw new AutomationException("Compile failed. Automation cannot continue.");
+        List<FileType> outputTypes = compiler.getOutputFileTypes();
+        if (outputTypes.isEmpty()) {
+            throw new AutomationException("Compiler has no output file type");
         }
+        Path outputFile = FileType.replaceExtension(
+                inputFile, compiler.getSourceFileTypes(), outputTypes.get(0).getExtensions().get(0)
+        );
+
+        compiler.addCompilerListener(reporter);
+        try {
+            if (!compiler.compile(inputFile, outputFile)) {
+                throw new AutomationException("Compile failed. Automation cannot continue.");
+            }
+        } finally {
+            compiler.removeCompilerListener(reporter);
+        }
+
+        return computer.findContext(compiler, CompilerContext.class)
+                .flatMap(context -> ((CompilerContext<Object>) context).getCompiledProgram())
+                .map(CompiledProgram::getEntryPoint)
+                .orElse(OptionalInt.empty());
     }
 
-    private void autoEmulate(CPU cpu) {
+    private void autoEmulate(CPU cpu) throws Exception {
         setProgress("Running emulation...", true);
 
-        final Object resultStateLock = new Object();
-
-        // Show all devices if GUI is supported
-        for (Device device : computer.getDevices()) {
-            if (!appSettings.noGUI && device.isGuiSupported()) {
-                device.showGUI(null);
-            }
+        if (appSettings.getRunMode().isGui()) {
+            computer.getDevices().stream().filter(Device::isGuiSupported).forEach(Device::showGUI);
         }
 
-        resultState = CPU.RunState.STATE_RUNNING;
-        cpu.addCPUListener(new CPU.CPUListener() {
-            @Override
-            public void runStateChanged(CPU.RunState state) {
-                if (state != CPU.RunState.STATE_RUNNING) {
-                    synchronized (resultStateLock) {
-                        resultState = state;
-                        resultStateLock.notify();
-                    }
-                }
+        CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
+        RunStateListener listener = state -> {
+            if (state != CPU.RunState.STATE_RUNNING) {
+                result.complete(state);
             }
-
-            @Override
-            public void internalStateChanged() {
-            }
-        });
-        cpu.execute();
-
-        synchronized (resultStateLock) {
-            try {
-                if (waitForFinishMillis == DONT_WAIT) {
-                    resultStateLock.wait();
-                } else {
-                    resultStateLock.wait(waitForFinishMillis);
-                }
-            } catch (InterruptedException e) {
-                LOGGER.error("Emulation has been interrupted");
-                Thread.currentThread().interrupt();
-            }
+        };
+        controller.addRunStateListener(listener);
+        CPU.RunState resultState;
+        try {
+            controller.start().get();
+            resultState = (waitForFinishMillis == DONT_WAIT)
+                    ? result.get()
+                    : result.get(waitForFinishMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            LOGGER.error("Emulation did not finish in {} ms; stopping", waitForFinishMillis);
+            controller.stop().get();
+            resultState = controller.getRunState();
+        } finally {
+            controller.removeRunStateListener(listener);
         }
 
         switch (resultState) {
@@ -236,7 +227,9 @@ public class Automation implements Runnable {
                 LOGGER.error("Invalid state (" + resultState + ")");
                 break;
         }
-        LOGGER.info("Instruction location = " + String.format("0x%04X", cpu.getInstructionLocation()));
+        computer.findContext(cpu, CPUContext.class).ifPresent(context -> LOGGER.info(
+                "Instruction location = " + String.format("0x%04X", context.getInstructionLocation())
+        ));
 
         setProgress("Emulation completed", false);
     }

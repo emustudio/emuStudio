@@ -23,9 +23,10 @@ import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.Plugin;
-import net.emustudio.emulib.plugins.device.Device;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.application.gui.ExtendedDialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,7 +52,7 @@ public class ViewComputerDialog extends JDialog {
     private JLabel lblVersion;
     private JScrollPane scrollPane;
     private JTextArea txtDescription;
-    public ViewComputerDialog(JFrame parent, VirtualComputer computer, AppSettings appSettings, Dialogs dialogs) {
+    public ViewComputerDialog(JFrame parent, VirtualComputer computer, AppSettings appSettings, ExtendedDialogs dialogs) {
         super(parent, true);
         this.computer = Objects.requireNonNull(computer);
 
@@ -62,7 +63,7 @@ public class ViewComputerDialog extends JDialog {
 
         final List<Device> devices = computer.getDevices();
         for (Device device : devices) {
-            cmbDevice.addItem(device.getTitle());
+            cmbDevice.addItem(device.getDescriptor().getTitle());
         }
 
         cmbDevice.addActionListener(e -> {
@@ -104,11 +105,12 @@ public class ViewComputerDialog extends JDialog {
     }
 
     private void setInfo(Plugin plugin, PluginConfig config) {
-        lblName.setText(plugin.getTitle());
-        lblVersion.setText(plugin.getVersion());
+        PluginDescriptor descriptor = plugin.getDescriptor();
+        lblName.setText(descriptor.getTitle());
+        lblVersion.setText(descriptor.getVersion());
         lblFileName.setText(config.getPluginFile());
-        lblCopyright.setText(plugin.getCopyright());
-        txtDescription.setText(plugin.getDescription());
+        lblCopyright.setText(descriptor.getCopyright().orElse(""));
+        txtDescription.setText(descriptor.getDescription().orElse(""));
     }
 
     private void setVisibleInfo(boolean visible) {

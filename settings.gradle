@@ -49,38 +49,17 @@ if (providers.gradleProperty('emuLibPath').isPresent()) {
 if (providers.gradleProperty('cpuTestSuitePath').isPresent()) {
     includeBuild(providers.gradleProperty('cpuTestSuitePath').get()) {
         dependencySubstitution {
-            substitute module('net.emustudio:cpu-testsuite_12.0') using project(':')
+            substitute module('net.emustudio:cpu-testsuite_13') using project(':')
         }
     }
 }
 
 include ':application'
 
-include ':plugins:compiler:as-8080'
-include ':plugins:compiler:as-ssem'
-include ':plugins:compiler:as-z80'
-include ':plugins:compiler:brainc-brainduck'
-include ':plugins:compiler:ramc-ram'
-include ':plugins:compiler:raspc-rasp'
+// Plugins return here one by one as they move to the new emuLib (#747 - #753).
 
-include ':plugins:cpu:8080-cpu'
-include ':plugins:cpu:brainduck-cpu'
-include ':plugins:cpu:ram-cpu'
-include ':plugins:cpu:rasp-cpu'
-include ':plugins:cpu:ssem-cpu'
-include ':plugins:cpu:z80-cpu'
-
-include ':plugins:device:88-dcdd'
-include ':plugins:device:88-sio'
-include ':plugins:device:abstract-tape'
-include ':plugins:device:adm3A-terminal'
-include ':plugins:device:vt100-terminal'
-include ':plugins:device:simh-pseudo'
-include ':plugins:device:ssem-display'
-include ':plugins:device:zxspectrum-display'
-
-include ':plugins:memory:ram-mem'
-include ':plugins:memory:rasp-mem'
-include ':plugins:memory:ssem-mem'
-include ':plugins:memory:byte-mem'
-
+// Small plugins of each type, used by the application tests until the real plugins are back
+include ':test-plugins:compiler'
+include ':test-plugins:cpu'
+include ':test-plugins:memory'
+include ':test-plugins:device'

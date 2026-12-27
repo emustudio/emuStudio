@@ -18,32 +18,48 @@
  */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.cpu.Disassembler;
-import net.emustudio.emulib.runtime.interaction.debugger.*;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 
 import javax.swing.event.TableModelEvent;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
+/**
+ * Debugger table with columns address, instruction and opcode, filled by the decoder of the CPU.
+ */
 public class DebugTableModelImpl extends DebugTableModel {
-    private DebuggerColumn<?>[] columns = new DebuggerColumn[0];
-    private CPU cpu;
-    private PaginatingDisassembler ida;
+    private static final String[] COLUMNS = {"Address", "Instruction", "Opcode"};
+    private static final int COLUMN_ADDRESS = 0;
+    private static final int COLUMN_INSTRUCTION = 1;
 
+    private final CPUContext cpuContext;
+    private final Decoder decoder;
+    private final PaginatingDisassembler ida;
+    private final int addressBits;
+
+    /**
+     * Creates an empty table for a computer without a CPU.
+     */
     public DebugTableModelImpl() {
+        this.cpuContext = null;
+        this.decoder = null;
+        this.ida = null;
+        this.addressBits = 16;
     }
 
-    public void setCPU(CPU cpu, Supplier<Integer> getMemorySize) {
-        this.cpu = Objects.requireNonNull(cpu);
-        CallFlow callFlow = new CallFlow(cpu.getDisassembler());
-        this.ida = new PaginatingDisassembler(callFlow, getMemorySize);
-        setDefaultColumns();
+    public DebugTableModelImpl(CPU cpu, CPUContext cpuContext) {
+        this.cpuContext = Objects.requireNonNull(cpuContext);
+        this.decoder = Objects.requireNonNull(cpuContext.getDecoder());
+        this.ida = new PaginatingDisassembler(new CallFlow(decoder), cpu::getAddressSpaceSize);
+        this.addressBits = Math.max(1, 32 - Integer.numberOfLeadingZeros(Math.max(1, cpu.getAddressSpaceSize() - 1)));
     }
 
+    @Override
     public void setMaxRows(int maxRows) {
         if (ida != null) {
             ida.setInstructionsPerPage(maxRows);
@@ -57,23 +73,18 @@ public class DebugTableModelImpl extends DebugTableModel {
     }
 
     @Override
-    public DebuggerColumn<?> getColumnAt(int index) {
-        return columns[index];
-    }
-
-    @Override
     public int getColumnCount() {
-        return columns.length;
+        return COLUMNS.length;
     }
 
     @Override
     public String getColumnName(int col) {
-        return columns[col].getTitle();
+        return COLUMNS[col];
     }
 
     @Override
     public Class<?> getColumnClass(int columnIndex) {
-        return columns[columnIndex].getClassType();
+        return String.class;
     }
 
     @Override
@@ -114,7 +125,7 @@ public class DebugTableModelImpl extends DebugTableModel {
     public void seekForwardPage(final int value) {
         Optional.ofNullable(ida).ifPresent(i -> {
             for (int counter = 0; counter < value; counter++) {
-                ida.pageNext();
+                i.pageNext();
             }
             fireTableDataChanged();
         });
@@ -138,34 +149,31 @@ public class DebugTableModelImpl extends DebugTableModel {
 
     @Override
     public Object getValueAt(int rowIndex, int columnIndex) {
-        return Optional.ofNullable(ida).map(i -> {
-            int location = i.rowToLocation(cpu.getInstructionLocation(), rowIndex);
-            if (location != -1) {
-                return columns[columnIndex].getValue(location);
-            }
+        if (ida == null) {
             return null;
-        }).orElse(null);
-    }
-
-    @Override
-    public void setValueAt(Object value, int rowIndex, int columnIndex) {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            int location = i.rowToLocation(cpu.getInstructionLocation(), rowIndex);
-            if (location != -1) {
-                DebuggerColumn<?> column = columns[columnIndex];
-                if (value.getClass() == column.getClassType()) {
-                    try {
-                        column.setValue(location, value);
-                    } catch (CannotSetDebuggerValueException ignored) {
-                    }
-                }
-            }
-        });
+        }
+        int location = ida.rowToLocation(cpuContext.getInstructionLocation(), rowIndex);
+        if (location == -1) {
+            return null;
+        }
+        if (columnIndex == COLUMN_ADDRESS) {
+            return Numbers.formatHex(location, addressBits);
+        }
+        try {
+            DecodedInstruction instruction = decoder.decode(location);
+            return (columnIndex == COLUMN_INSTRUCTION)
+                    ? instruction.getText()
+                    : Numbers.formatHexDigits(instruction.getOpcode());
+        } catch (InvalidInstructionException e) {
+            return (columnIndex == COLUMN_INSTRUCTION) ? "unknown" : "";
+        } catch (IndexOutOfBoundsException e) {
+            return "";
+        }
     }
 
     @Override
     public boolean isCellEditable(int rowIndex, int columnIndex) {
-        return columns[columnIndex].isEditable();
+        return false;
     }
 
     @Override
@@ -180,43 +188,15 @@ public class DebugTableModelImpl extends DebugTableModel {
     }
 
     @Override
-    public void memorySizeChanged(int memorySize) {
-        fireTableChanged(new TableModelEvent(this));
-    }
-
-    @Override
-    public final void setDefaultColumns() {
-        Optional.ofNullable(cpu).ifPresent(cpu -> {
-            Disassembler dis = cpu.getDisassembler();
-            if (cpu.isBreakpointSupported()) {
-                setDebuggerColumns(Arrays.asList(
-                        new BreakpointColumn(cpu), new AddressColumn(), new MnemoColumn(dis), new OpcodeColumn(dis)
-                ));
-            } else {
-                setDebuggerColumns(Arrays.asList(
-                        new AddressColumn(), new MnemoColumn(dis), new OpcodeColumn(dis)
-                ));
-            }
-        });
-    }
-
-    @Override
     public int guessPreviousInstructionLocation() {
-        PaginatingDisassembler i = ida;
-        CPU cpu = this.cpu;
-        if (i != null && cpu != null) {
-            int location = i.rowToLocation(cpu.getInstructionLocation(), i.getCurrentInstructionRow() - 1);
-            if (location < 0) {
-                return Math.max(0, cpu.getInstructionLocation() - 1);
-            }
-            return location;
+        if (ida == null) {
+            return 0;
         }
-        return 0;
-    }
-
-    @Override
-    public void setDebuggerColumns(List<DebuggerColumn<?>> columns) {
-        this.columns = columns.toArray(new DebuggerColumn[0]);
-        fireTableStructureChanged();
+        int current = cpuContext.getInstructionLocation();
+        int location = ida.rowToLocation(current, ida.getCurrentInstructionRow() - 1);
+        if (location < 0) {
+            return Math.max(0, current - 1);
+        }
+        return location;
     }
 }

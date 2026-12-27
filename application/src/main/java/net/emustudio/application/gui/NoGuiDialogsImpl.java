@@ -16,10 +16,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.emustudio.application.gui;
 
-import net.emustudio.emulib.runtime.interaction.FileExtensionsFilter;
+import net.emustudio.emulib.io.FileType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,17 +26,14 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Dialogs in automation: messages are only logged and questions are answered at once, without waiting for a user.
+ */
 public class NoGuiDialogsImpl implements ExtendedDialogs {
-    public final static String INPUT_MESSAGE = "Please insert a value";
     private final static Logger LOGGER = LoggerFactory.getLogger(NoGuiDialogsImpl.class);
 
     public static String formatMessage(String title, String message) {
         return "[" + title + "] " + message;
-    }
-
-    @Override
-    public void showError(String message) {
-        showError(message, "Error");
     }
 
     @Override
@@ -46,91 +42,52 @@ public class NoGuiDialogsImpl implements ExtendedDialogs {
     }
 
     @Override
-    public void showInfo(String message) {
-        showInfo(message, "Information");
-    }
-
-    @Override
     public void showInfo(String message, String title) {
         LOGGER.info(formatMessage(title, message));
     }
 
     @Override
-    public Optional<Integer> readInteger(String message) {
-        return readInteger(message, INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<Integer> readInteger(String message, String title) {
-        return readInteger(message, title, 0);
-    }
-
-    @Override
-    public Optional<Integer> readInteger(String message, String title, int initial) {
-        throw new RuntimeException("Cannot read value: implemented just for GUI version");
-    }
-
-    @Override
-    public Optional<String> readString(String message) {
-        return readString(message, INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<String> readString(String message, String title) {
-        return readString(message, title, "");
+    public Answer ask(String message, String title) {
+        warnUnanswered(title, message);
+        return Answer.CANCEL;
     }
 
     @Override
     public Optional<String> readString(String message, String title, String initial) {
-        throw new RuntimeException("Cannot read value: implemented just for GUI version");
+        return unanswered(title, message);
     }
 
     @Override
-    public Optional<Double> readDouble(String message) {
-        return readDouble(message, INPUT_MESSAGE);
-    }
-
-    @Override
-    public Optional<Double> readDouble(String message, String title) {
-        return readDouble(message, title, 0);
+    public Optional<Integer> readInteger(String message, String title, int initial) {
+        return unanswered(title, message);
     }
 
     @Override
     public Optional<Double> readDouble(String message, String title, double initial) {
-        throw new RuntimeException("Cannot read value: implemented just for GUI version");
+        return unanswered(title, message);
     }
 
     @Override
-    public DialogAnswer ask(String message) {
-        return ask(message, "Confirmation");
+    public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
+        return unanswered(title, "Open file");
     }
 
     @Override
-    public DialogAnswer ask(String message, String title) {
-        throw new RuntimeException("Cannot ask for confirmation: implemented just for GUI version");
+    public Optional<Path> saveFile(String title, Path directory, List<FileType> types) {
+        return unanswered(title, "Save file");
     }
 
     @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, boolean appendMissingExtension,
-                                     FileExtensionsFilter... filters) {
+    public Optional<Path> chooseDirectory(String title, Path directory) {
+        return unanswered(title, "Choose directory");
+    }
+
+    private static <T> Optional<T> unanswered(String title, String message) {
+        warnUnanswered(title, message);
         return Optional.empty();
     }
 
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, boolean appendMissingExtension,
-                                     List<FileExtensionsFilter> list) {
-        return Optional.empty();
-    }
-
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, Path baseDirectory,
-                                     boolean appendMissingExtension, FileExtensionsFilter... filters) {
-        return Optional.empty();
-    }
-
-    @Override
-    public Optional<Path> chooseFile(String title, String approveButtonText, Path baseDirectory,
-                                     boolean appendMissingExtension, List<FileExtensionsFilter> list) {
-        return Optional.empty();
+    private static void warnUnanswered(String title, String message) {
+        LOGGER.warn("Nobody can answer in automation: {}", formatMessage(title, message));
     }
 }

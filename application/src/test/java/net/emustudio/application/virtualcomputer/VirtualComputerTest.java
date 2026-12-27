@@ -18,103 +18,92 @@
  */
 package net.emustudio.application.virtualcomputer;
 
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.virtualcomputer.VirtualComputer.PluginMeta;
-import net.emustudio.emulib.plugins.Plugin;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.compiler.Compiler;
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.device.Device;
-import net.emustudio.emulib.plugins.memory.Memory;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextNotFoundException;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.stream.Collectors;
 
-import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static net.emustudio.application.virtualcomputer.TestPlugins.*;
+import static org.junit.Assert.*;
 
 public class VirtualComputerTest {
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
-    @Test
-    public void testGetCPUworks() {
-        CPU instance = createNiceMock(CPU.class);
-        replay(instance);
-        PluginMeta meta = mockPluginMeta(PLUGIN_TYPE.CPU, instance);
+    private final EmulationController controller = new EmulationController();
+    private ComputerConfig config;
 
-        VirtualComputer virtualComputer = new VirtualComputer(mockComputerConfig(), mockPlugins(meta));
-        Optional<CPU> cpu = virtualComputer.getCPU();
+    @Before
+    public void setUp() throws Exception {
+        config = computer(folder.getRoot().toPath());
+    }
 
-        assertTrue(cpu.isPresent());
-        assertEquals(cpu.get(), instance);
+    @After
+    public void tearDown() {
+        controller.close();
+        config.close();
     }
 
     @Test
-    public void testGetMemoryWorks() {
-        Memory instance = createNiceMock(Memory.class);
-        replay(instance);
-        PluginMeta meta = mockPluginMeta(PLUGIN_TYPE.MEMORY, instance);
+    public void testCreatesAndInitializesAllPlugins() throws Exception {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+            computer.initialize();
 
-        VirtualComputer virtualComputer = new VirtualComputer(mockComputerConfig(), mockPlugins(meta));
-        Optional<Memory> memory = virtualComputer.getMemory();
+            assertEquals(
+                    List.of("compiler", "cpu", "memory", "terminal"),
+                    computer.getPlugins().stream().map(p -> p.getConfig().getPluginId()).collect(Collectors.toList())
+            );
+            assertEquals(List.of(0L, 1L, 2L, 3L),
+                    computer.getPlugins().stream().map(VirtualComputer.ComputerPlugin::getId).collect(Collectors.toList()));
+            assertEquals("Test compiler", computer.getCompiler().orElseThrow().getDescriptor().getTitle());
+            assertEquals("Test CPU", computer.getCPU().orElseThrow().getDescriptor().getTitle());
+            assertEquals("Test memory", computer.getMemory().orElseThrow().getDescriptor().getTitle());
+            assertEquals(1, computer.getDevices().size());
 
-        assertTrue(memory.isPresent());
-        assertEquals(memory.get(), instance);
-    }
-
-    @Test
-    public void testGetCompilerWorks() {
-        Compiler instance = createNiceMock(Compiler.class);
-        replay(instance);
-        PluginMeta meta = mockPluginMeta(PLUGIN_TYPE.COMPILER, instance);
-
-        VirtualComputer virtualComputer = new VirtualComputer(mockComputerConfig(), mockPlugins(meta));
-        Optional<Compiler> compiler = virtualComputer.getCompiler();
-
-        assertTrue(compiler.isPresent());
-        assertEquals(compiler.get(), instance);
-    }
-
-    @Test
-    public void testGetDevicesWorks() {
-        Device instance1 = createNiceMock(Device.class);
-        Device instance2 = createNiceMock(Device.class);
-        replay(instance1, instance2);
-        PluginMeta meta1 = mockPluginMeta(PLUGIN_TYPE.DEVICE, instance1);
-        PluginMeta meta2 = mockPluginMeta(PLUGIN_TYPE.DEVICE, instance2);
-
-        VirtualComputer virtualComputer = new VirtualComputer(mockComputerConfig(), mockPlugins(meta1, meta2));
-        List<Device> devices = virtualComputer.getDevices();
-
-        assertEquals(2, devices.size());
-        assertEquals(instance1, devices.get(0));
-        assertEquals(instance2, devices.get(1));
-    }
-
-    private ComputerConfig mockComputerConfig() {
-        ComputerConfig computerConfig = createNiceMock(ComputerConfig.class);
-        replay(computerConfig);
-        return computerConfig;
-    }
-
-    private Map<Long, PluginMeta> mockPlugins(PluginMeta... meta) {
-        Map<Long, PluginMeta> plugins = new HashMap<>();
-        long i = 0;
-        for (PluginMeta m : meta) {
-            plugins.put(i++, m);
+            assertTrue(computer.findContext(computer.getCPU().orElseThrow(), CPUContext.class).isPresent());
+            assertTrue(computer.findContext(computer.getMemory().orElseThrow(), MemoryContext.class).isPresent());
+            assertTrue(computer.findContext(computer.getDevices().get(0), DeviceContext.class).isPresent());
+            assertTrue(computer.findContext(computer.getCPU().orElseThrow(), MemoryContext.class).isEmpty());
         }
-        return plugins;
     }
 
-    private PluginMeta mockPluginMeta(PLUGIN_TYPE pluginType, Plugin instance) {
-        PluginConfig pluginConfig = createNiceMock(PluginConfig.class);
-        expect(pluginConfig.getPluginType()).andReturn(pluginType).once();
-        replay(pluginConfig);
-        return new PluginMeta(PluginSettings.UNAVAILABLE, instance, pluginConfig);
+    @Test
+    public void testPluginsAreConnectedByTheSchema() throws Exception {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+            assertTrue(computer.isConnected(1, 2));
+            assertTrue(computer.isConnected(2, 1));
+            assertTrue(computer.isConnected(3, 1));
+            assertFalse(computer.isConnected(3, 2));
+        }
+    }
+
+    @Test
+    public void testPluginOfOtherTypeIsRejected() {
+        config.setCPU(plugin("cpu", PluginDescriptor.Type.CPU, MEMORY));
+
+        InvalidPluginException e = assertThrows(
+                InvalidPluginException.class, () -> VirtualComputer.create(config, apiFactory(controller), false)
+        );
+        assertTrue(e.getMessage(), e.getMessage().contains("MEMORY"));
+    }
+
+    @Test
+    public void testMissingConnectionFailsInitialization() throws Exception {
+        config.setConnections(List.of(connection("terminal", "cpu")));
+
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+            assertThrows(ContextNotFoundException.class, computer::initialize);
+        }
     }
 }

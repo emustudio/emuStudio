@@ -18,8 +18,8 @@
  */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.ToolbarButton;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.ToolbarButton;
 
 import javax.swing.*;
 import java.util.Objects;
@@ -33,16 +33,16 @@ public class PagesPanel extends JPanel {
     private static final String PAGE_SEEK_BACKWARD_PNG = "/net/emustudio/application/gui/dialogs/page-seek-backward.png";
     private static final String PAGE_SEEK_FORWARD_PNG = "/net/emustudio/application/gui/dialogs/page-seek-forward.png";
 
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final DebugTableModel debugTableModel;
     private int pageSeekLastValue = 10;
 
-    private PagesPanel(DebugTableModel debugTableModel, Dialogs dialogs) {
+    private PagesPanel(DebugTableModel debugTableModel, ExtendedDialogs dialogs) {
         this.debugTableModel = Objects.requireNonNull(debugTableModel);
         this.dialogs = Objects.requireNonNull(dialogs);
     }
 
-    public static PagesPanel create(DebugTableModel debugTableModel, Dialogs dialogs) {
+    public static PagesPanel create(DebugTableModel debugTableModel, ExtendedDialogs dialogs) {
         PagesPanel pagesPanel = new PagesPanel(debugTableModel, dialogs);
         pagesPanel.initComponents();
 

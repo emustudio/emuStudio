@@ -1,0 +1,8 @@
+type: compiler
+pluginClass: net.emustudio.testplugins.compiler.TestCompiler
+title: Test compiler
+version: 1.0.0
+description: One hexadecimal byte per line, with an optional comment after ";"
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

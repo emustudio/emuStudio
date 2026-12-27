@@ -18,7 +18,7 @@
  */
 package net.emustudio.application.settings;
 
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.jcip.annotations.NotThreadSafe;
 
 import java.io.IOException;
@@ -36,11 +36,11 @@ public class ConfigFiles {
     private final static String DIR_MEMORY = "memory";
     private final static String DIR_DEVICE = "device";
 
-    private final static Map<PLUGIN_TYPE, String> PLUGIN_SUBDIRS = Map.of(
-            PLUGIN_TYPE.COMPILER, DIR_COMPILER,
-            PLUGIN_TYPE.CPU, DIR_CPU,
-            PLUGIN_TYPE.MEMORY, DIR_MEMORY,
-            PLUGIN_TYPE.DEVICE, DIR_DEVICE
+    private final static Map<PluginDescriptor.Type, String> PLUGIN_SUBDIRS = Map.of(
+            PluginDescriptor.Type.COMPILER, DIR_COMPILER,
+            PluginDescriptor.Type.CPU, DIR_CPU,
+            PluginDescriptor.Type.MEMORY, DIR_MEMORY,
+            PluginDescriptor.Type.DEVICE, DIR_DEVICE
     );
     private static final Path basePath = Path.of(System.getProperty("user.dir"));
 
@@ -84,25 +84,17 @@ public class ConfigFiles {
         }
     }
 
-    public static Path getAbsolutePluginPath(String relativePluginPath, PLUGIN_TYPE pluginType) {
+    public static Path getAbsolutePluginPath(String relativePluginPath, PluginDescriptor.Type pluginType) {
         Path basicPath = Path.of(relativePluginPath);
         if (basicPath.isAbsolute()) {
             return basicPath;
         } else {
-            Path pluginBasePath = basePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
-            return pluginBasePath.resolve(relativePluginPath);
+            return getPluginDirectory(pluginType).resolve(relativePluginPath);
         }
     }
 
-    public static List<String> listPluginFiles(PLUGIN_TYPE pluginType) throws IOException {
-        Path pluginBasePath = basePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
-        try (Stream<Path> paths = Files.list(pluginBasePath)) {
-            return paths
-                    .filter(p -> !Files.isDirectory(p) && Files.isReadable(p))
-                    .map(p -> p.getFileName().toString())
-                    .sorted()
-                    .collect(Collectors.toList());
-        }
+    public static Path getPluginDirectory(PluginDescriptor.Type pluginType) {
+        return basePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
     }
 
     public static ComputerConfig createConfiguration(String computerName) throws IOException {

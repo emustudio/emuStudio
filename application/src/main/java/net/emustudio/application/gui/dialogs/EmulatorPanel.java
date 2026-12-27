@@ -22,20 +22,24 @@ import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.actions.emulator.*;
 import net.emustudio.application.gui.debugtable.DebugTableImpl;
 import net.emustudio.application.gui.debugtable.DebugTableModel;
+import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.debugtable.PagesPanel;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.device.Device;
-import net.emustudio.emulib.plugins.memory.Memory;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.ToolbarButton;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
+import net.emustudio.emulib.plugin.memory.Memory;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryListener;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.ToolbarButton;
 
 import javax.swing.*;
 import java.awt.event.*;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class EmulatorPanel extends JPanel {
     private final static int MIN_PERIPHERAL_PANEL_HEIGHT = 100;
@@ -62,20 +66,25 @@ public class EmulatorPanel extends JPanel {
     private final RunTimedAction runTimedAction;
     private final StepAction stepAction;
     private final JumpAction jumpAction;
-    private final BreakpointAction breakpointAction;
     private final ShowMemoryAction showMemoryAction;
 
-    private final ShowDeviceSettingsAction showDeviceSettingsAction;
     private final ShowDeviceGuiAction showDeviceGuiAction;
 
+    private final EmulationController emulationController;
     private final MemoryContext<?> memoryContext;
-    private final Memory.MemoryListener memoryListener;
-    private volatile CPU.RunState runState = CPU.RunState.STATE_STOPPED_BREAK;
+    private final MemoryListener memoryListener;
+    private boolean listensToMemory;
 
-    public EmulatorPanel(JFrame parent, VirtualComputer computer, DebugTableModel debugTableModel, Dialogs dialogs,
-                         EmulationController emulationController, MemoryContext<?> memoryContext) {
-        this.memoryContext = memoryContext;
-        this.debugTableModel = Objects.requireNonNull(debugTableModel);
+    public EmulatorPanel(VirtualComputer computer, ExtendedDialogs dialogs, EmulationController emulationController) {
+        this.emulationController = Objects.requireNonNull(emulationController);
+        this.memoryContext = computer.getMemory()
+                .flatMap(memory -> computer.findContext(memory, MemoryContext.class))
+                .orElse(null);
+        Optional<CPU> cpu = computer.getCPU();
+        Optional<CPUContext> cpuContext = cpu.flatMap(c -> computer.findContext(c, CPUContext.class));
+        this.debugTableModel = cpuContext
+                .<DebugTableModel>map(context -> new DebugTableModelImpl(cpu.get(), context))
+                .orElseGet(DebugTableModelImpl::new);
         this.debugTable = new DebugTableImpl(debugTableModel);
 
         paneDebug.setViewportView(debugTable);
@@ -92,24 +101,18 @@ public class EmulatorPanel extends JPanel {
         statusWindow.setBorder(BorderFactory.createTitledBorder("Status"));
         statusWindow.setLayout(statusWindowLayout);
 
-        computer.getCPU()
-                .flatMap(cpu -> Optional.ofNullable(cpu.getStatusPanel()))
-                .ifPresent(this::setStatusPanel);
-
-        this.stepBackAction = new StepBackAction(computer, debugTableModel, this::refreshDebugTable);
+        this.stepBackAction = new StepBackAction(emulationController, debugTableModel, this::refreshDebugTable);
         this.resetAction = new ResetAction(emulationController);
-        this.jumpToBeginningAction = new JumpToBeginningAction(computer, this::refreshDebugTable);
+        this.jumpToBeginningAction = new JumpToBeginningAction(emulationController, this::refreshDebugTable);
         this.stopAction = new StopAction(emulationController);
-        this.pauseAction = new PauseAction(emulationController, () -> this.setStateNotRunning(CPU.RunState.STATE_STOPPED_BREAK, false));
+        this.pauseAction = new PauseAction(emulationController);
         this.runAction = new RunAction(emulationController, debugTable);
         this.runTimedAction = new RunTimedAction(emulationController, dialogs);
         this.stepAction = new StepAction(emulationController);
-        this.jumpAction = new JumpAction(computer, dialogs, this::refreshDebugTable);
-        this.breakpointAction = new BreakpointAction(parent, computer, dialogs, this::refreshDebugTable);
-        this.showMemoryAction = new ShowMemoryAction(parent, computer, dialogs);
+        this.jumpAction = new JumpAction(emulationController, dialogs, this::refreshDebugTable);
+        this.showMemoryAction = new ShowMemoryAction(computer, dialogs);
 
-        showMemoryAction.setEnabled(computer.getMemory().filter(Memory::isShowSettingsSupported).isPresent());
-        breakpointAction.setEnabled(computer.getCPU().filter(CPU::isBreakpointSupported).isPresent());
+        showMemoryAction.setEnabled(computer.getMemory().filter(Memory::isGuiSupported).isPresent());
 
         setupDebugToolbar();
 
@@ -134,27 +137,27 @@ public class EmulatorPanel extends JPanel {
                         .addComponent(paneDebug, 0, GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                         .addComponent(panelPages, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE));
 
-        this.showDeviceSettingsAction = new ShowDeviceSettingsAction(parent, computer, dialogs, lstDevices::getSelectedIndex);
-        this.showDeviceGuiAction = new ShowDeviceGuiAction(parent, computer, dialogs, lstDevices::getSelectedIndex);
+        this.showDeviceGuiAction = new ShowDeviceGuiAction(computer, dialogs, lstDevices::getSelectedIndex);
 
         lstDevices.setModel(new AbstractListModel<>() {
-            private final List<Device> devices = computer.getDevices();
+            private final List<String> titles = computer.getDevices().stream()
+                    .map(device -> device.getDescriptor().getTitle())
+                    .collect(Collectors.toList());
 
             @Override
             public int getSize() {
-                return devices.size();
+                return titles.size();
             }
 
             @Override
             public String getElementAt(int index) {
-                return devices.get(index).getTitle();
+                return titles.get(index);
             }
         });
         lstDevices.addListSelectionListener(listSelectionEvent -> {
             if (!listSelectionEvent.getValueIsAdjusting()) {
                 int i = lstDevices.getSelectedIndex();
-                showDeviceSettingsAction.setEnabled(i >= 0 && computer.getDevices().get(i).isShowSettingsSupported());
-                showDeviceGuiAction.setEnabled(i >= 0);
+                showDeviceGuiAction.setEnabled(i >= 0 && computer.getDevices().get(i).isGuiSupported());
             }
         });
         lstDevices.addMouseListener(new MouseAdapter() {
@@ -171,7 +174,6 @@ public class EmulatorPanel extends JPanel {
         JScrollPane paneDevices = new JScrollPane();
         paneDevices.setViewportView(lstDevices);
 
-        JButton btnShowSettings = new JButton(showDeviceSettingsAction);
         JButton btnShowGUI = new JButton(showDeviceGuiAction);
 
         GroupLayout peripheralPanelLayout = new GroupLayout(peripheralPanel);
@@ -182,8 +184,6 @@ public class EmulatorPanel extends JPanel {
                         .addGroup(GroupLayout.Alignment.TRAILING,
                                 peripheralPanelLayout.createSequentialGroup()
                                         .addContainerGap()
-                                        .addComponent(btnShowSettings)
-                                        .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
                                         .addComponent(btnShowGUI)
                                         .addContainerGap()));
         peripheralPanelLayout.setVerticalGroup(
@@ -191,7 +191,6 @@ public class EmulatorPanel extends JPanel {
                         .addComponent(paneDevices)
                         .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
                         .addGroup(peripheralPanelLayout.createParallelGroup(GroupLayout.Alignment.BASELINE)
-                                .addComponent(btnShowSettings)
                                 .addComponent(btnShowGUI)));
 
         splitPerDebug.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
@@ -221,39 +220,20 @@ public class EmulatorPanel extends JPanel {
                         .addComponent(splitLeftRight, 0, GroupLayout.PREFERRED_SIZE, Short.MAX_VALUE)
                         .addContainerGap());
 
-        this.memoryListener = new Memory.MemoryListener() {
-            @Override
-            public void memoryChanged(int memoryPosition) {
-                debugTableModel.memoryChanged(memoryPosition, memoryPosition + 1);
-                refreshDebugTable();
-            }
-
-            @Override
-            public void memorySizeChanged() {
-                debugTableModel.memorySizeChanged(memoryContext == null ? 0 : memoryContext.getSize());
-            }
+        this.memoryListener = (from, to) -> {
+            debugTableModel.memoryChanged(from, to);
+            SwingUtilities.invokeLater(this::refreshDebugTable);
         };
 
-        computer.getCPU().ifPresent(cpu -> cpu.addCPUListener(new CPU.CPUListener() {
-
+        cpuContext.ifPresent(context -> context.addCPUListener(new CPUListener() {
             @Override
             public void internalStateChanged() {
-                refreshDebugTable();
-            }
-
-            @Override
-            public void runStateChanged(CPU.RunState state) {
-                runState = state;
-                if (state == CPU.RunState.STATE_RUNNING) {
-                    setStateRunning();
-                } else {
-                    setStateNotRunning(state, Optional.ofNullable(emulationController).filter(EmulationController::isTimedRunning).isPresent());
-                }
+                SwingUtilities.invokeLater(EmulatorPanel.this::refreshDebugTable);
             }
         }));
+        emulationController.addRunStateListener(state -> SwingUtilities.invokeLater(() -> updateRunState(state)));
 
-        // initial state
-        setStateNotRunning(runState, false);
+        updateRunState(emulationController.getRunState());
     }
 
     public void resizeComponents(int height) {
@@ -269,18 +249,14 @@ public class EmulatorPanel extends JPanel {
         splitPerDebug.setDividerLocation(dividerLocation);
     }
 
-    public CPU.RunState getRunState() {
-        return runState;
-    }
-
-
-    private void setStatusPanel(JPanel statusPanel) {
-        statusWindowLayout.setHorizontalGroup(
-                statusWindowLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addComponent(statusPanel));
-        statusWindowLayout.setVerticalGroup(
-                statusWindowLayout.createSequentialGroup()
-                        .addComponent(statusPanel));
+    private void updateRunState(CPU.RunState state) {
+        if (state != CPU.RunState.STATE_RUNNING) {
+            setStateNotRunning(state, false);
+        } else if (emulationController.isTimedRunning()) {
+            setStateNotRunning(CPU.RunState.STATE_STOPPED_BREAK, true);
+        } else {
+            setStateRunning();
+        }
     }
 
     private void setupDebugToolbar() {
@@ -299,8 +275,6 @@ public class EmulatorPanel extends JPanel {
         toolDebug.add(new ToolbarButton(stepAction));
         toolDebug.addSeparator();
         toolDebug.add(new ToolbarButton(jumpAction));
-        toolDebug.addSeparator();
-        toolDebug.add(new ToolbarButton(breakpointAction));
         toolDebug.addSeparator();
         toolDebug.add(new ToolbarButton(showMemoryAction));
     }
@@ -343,7 +317,10 @@ public class EmulatorPanel extends JPanel {
         }
         refreshDebugTable();
 
-        Optional.ofNullable(memoryContext).ifPresent(m -> m.addMemoryListener(memoryListener));
+        if (memoryContext != null && !listensToMemory) {
+            memoryContext.addMemoryListener(memoryListener);
+            listensToMemory = true;
+        }
     }
 
     private void setStateRunning() {
@@ -359,6 +336,9 @@ public class EmulatorPanel extends JPanel {
         paneDebug.setEnabled(false);
         panelPages.setVisible(false);
 
-        Optional.ofNullable(memoryContext).ifPresent(m -> m.removeMemoryListener(memoryListener));
+        if (memoryContext != null && listensToMemory) {
+            memoryContext.removeMemoryListener(memoryListener);
+            listensToMemory = false;
+        }
     }
 }

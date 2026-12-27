@@ -1,0 +1,20 @@
+type: memory
+pluginClass: net.emustudio.testplugins.memory.TestMemory
+title: Test memory
+version: 1.0.0
+description: 64 kB of RAM for application tests
+documentationUrl: https://www.emustudio.net/documentation
+copyright: (c) Copyright 2006-2026, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+requires:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    optional: true
+
+settings:
+  - name: image
+    label: Load at start
+    type: file
+    extensions: [bin]

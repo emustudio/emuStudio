@@ -23,7 +23,7 @@ import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.internal.Unchecked;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,12 +39,12 @@ import static net.emustudio.application.settings.ConfigFiles.loadConfiguration;
 public class AddNewComputerAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(AddNewComputerAction.class);
 
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final AppSettings appSettings;
     private final Runnable update;
     private final JDialog parent;
 
-    public AddNewComputerAction(Dialogs dialogs, AppSettings appSettings, Runnable update, JDialog parent) {
+    public AddNewComputerAction(ExtendedDialogs dialogs, AppSettings appSettings, Runnable update, JDialog parent) {
         super(
                 "Create new computer...", new ImageIcon(AddNewComputerAction.class.getResource("/net/emustudio/application/gui/dialogs/list-add.png"))
         );

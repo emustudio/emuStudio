@@ -19,10 +19,8 @@
 package net.emustudio.application.gui.debugtable;
 
 import net.emustudio.application.Constants;
-import net.emustudio.emulib.runtime.interaction.debugger.DebuggerColumn;
 
 import javax.swing.*;
-import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -48,7 +46,7 @@ public class DebugTableImpl extends JTable {
         setOpaque(true);
 
         setupRenderers();
-        setupBooleanCellEditorAndDefaultWidth();
+        setupBooleanCellEditor();
 
         addComponentListener(new ComponentAdapter() {
             @Override
@@ -60,17 +58,11 @@ public class DebugTableImpl extends JTable {
         });
     }
 
-    private void setupBooleanCellEditorAndDefaultWidth() {
+    private void setupBooleanCellEditor() {
         int columnCount = tableModel.getColumnCount();
         for (int i = 0; i < columnCount; i++) {
-            TableColumn tableColumn = getColumn(getColumnName(i));
-            DebuggerColumn<?> debugColumn = tableModel.getColumnAt(i);
-
-            if (debugColumn.getClassType() == Boolean.class) {
-                tableColumn.setCellEditor(new BooleanCellEditor());
-            }
-            if (debugColumn.getDefaultWidth() != -1) {
-                tableColumn.setPreferredWidth(debugColumn.getDefaultWidth());
+            if (tableModel.getColumnClass(i) == Boolean.class) {
+                getColumnModel().getColumn(i).setCellEditor(new BooleanCellEditor());
             }
         }
     }

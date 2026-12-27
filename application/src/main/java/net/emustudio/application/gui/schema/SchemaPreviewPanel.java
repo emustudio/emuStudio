@@ -21,8 +21,8 @@ package net.emustudio.application.gui.schema;
 import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.interaction.FileExtensionsFilter;
+import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.io.FileType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,6 +33,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -40,7 +41,7 @@ import java.util.Optional;
 public class SchemaPreviewPanel extends JPanel {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaPreviewPanel.class);
 
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
 
     private Schema schema;
     private int schemaWidth;
@@ -60,7 +61,7 @@ public class SchemaPreviewPanel extends JPanel {
 
     private boolean panelResized = false;
 
-    public SchemaPreviewPanel(Schema schema, Dialogs dialogs) {
+    public SchemaPreviewPanel(Schema schema, ExtendedDialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.schema = schema;
 
@@ -107,9 +108,8 @@ public class SchemaPreviewPanel extends JPanel {
                     .map(File::toPath)
                     .orElse(Path.of(System.getProperty("user.dir")));
 
-            dialogs.chooseFile(
-                    "Save schema image", "Save", currentDirectory, true,
-                    new FileExtensionsFilter("PNG image", "png")
+            dialogs.saveFile(
+                    "Save schema image", currentDirectory, List.of(new FileType("PNG image", "png"))
             ).ifPresent(path -> {
                 lastImageFile = path.toFile();
 

@@ -19,7 +19,7 @@
 package net.emustudio.application.gui.actions.opencomputer;
 
 import net.emustudio.application.settings.ComputerConfig;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -28,12 +28,12 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 public class OpenComputerAction extends AbstractAction {
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final JDialog parent;
     private final JList<ComputerConfig> lstConfig;
     private final Consumer<ComputerConfig> selectComputer;
 
-    public OpenComputerAction(Dialogs dialogs, JDialog parent, JList<ComputerConfig> lstConfig,
+    public OpenComputerAction(ExtendedDialogs dialogs, JDialog parent, JList<ComputerConfig> lstConfig,
                               Consumer<ComputerConfig> selectComputer) {
         super(
                 "Create new computer...", new ImageIcon(OpenComputerAction.class.getResource("/net/emustudio/application/gui/dialogs/list-add.png"))

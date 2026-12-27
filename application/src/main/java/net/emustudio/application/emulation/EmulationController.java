@@ -18,159 +18,383 @@
  */
 package net.emustudio.application.emulation;
 
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.device.Device;
-import net.emustudio.emulib.plugins.memory.Memory;
+import net.emustudio.emulib.application.MachineControl;
+import net.emustudio.emulib.application.RunStateListener;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.Closeable;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.*;
 
+import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
+
+/**
+ * Controls the computer. Commands are executed one by one in a command thread. The CPU runs in the emulation thread, which
+ * also resets plugins.
+ */
 @ThreadSafe
-public class EmulationController implements Closeable {
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private final CPU cpu;
-    private final Memory memory;
-    private final List<Device> devices;
+public class EmulationController implements MachineControl, Closeable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EmulationController.class);
+    private static final long REQUEST_REPEAT_MILLIS = 10;
 
-    private volatile CountDownLatch countDownLatch;
-    private volatile CPU.RunState runState = CPU.RunState.STATE_STOPPED_BREAK;
-    private volatile boolean timedRunning = false;
+    private final ExecutorService commands = Executors.newSingleThreadExecutor(daemon("emuStudio-commands"));
+    private final ExecutorService emulation = Executors.newSingleThreadExecutor(daemon("emuStudio-emulation"));
+    private final List<RunStateListener> listeners = new CopyOnWriteArrayList<>();
+    private final Semaphore wakeUp = new Semaphore(0);
 
-    public EmulationController(CPU cpu, Memory memory, List<Device> devices) {
-        this.cpu = Objects.requireNonNull(cpu);
-        this.memory = memory;
-        this.devices = Objects.requireNonNull(devices);
+    private volatile Machine machine;
 
-        cpu.addCPUListener(new TheCPUListener());
-    }
+    private volatile CPU.RunState runState = STATE_STOPPED_BREAK;
+    private volatile boolean timedRunning;
+    private volatile int programStart;
+    private volatile boolean closed;
 
-    private void awaitLatch() {
-        try {
-            countDownLatch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+    // used only in the command thread
+    private Future<?> running = CompletableFuture.completedFuture(null);
+
+    /**
+     * Gives the controller the plugins of an initialized computer. Commands given before fail.
+     *
+     * @param cpu     CPU
+     * @param memory  memory, or null
+     * @param devices devices
+     * @throws IllegalStateException if plugins were already given
+     */
+    public synchronized void attach(CPU cpu, Memory memory, List<Device> devices) {
+        if (machine != null) {
+            throw new IllegalStateException("The controller already controls a computer");
         }
+        machine = new Machine(Objects.requireNonNull(cpu), memory, List.copyOf(devices));
     }
 
-    public void start() {
-        executor.submit(() -> {
-            if (runState != CPU.RunState.STATE_STOPPED_BREAK) {
-                return; // invalid state
-            }
-            countDownLatch = new CountDownLatch(1);
-            cpu.execute();
-            awaitLatch();
-        });
+    @Override
+    public CPU.RunState getRunState() {
+        return runState;
     }
 
-    public void stop() {
-        executor.submit(() -> {
-            if (runState != CPU.RunState.STATE_STOPPED_BREAK && runState != CPU.RunState.STATE_RUNNING) {
-                return; // invalid state
-            }
-            countDownLatch = new CountDownLatch(1);
-            cpu.stop();
-            awaitLatch();
-        });
+    @Override
+    public void addRunStateListener(RunStateListener listener) {
+        listeners.add(Objects.requireNonNull(listener));
     }
 
-    public void step() {
-        executor.submit(() -> {
-            if (runState != CPU.RunState.STATE_STOPPED_BREAK) {
-                return; // invalid state
-            }
-            countDownLatch = new CountDownLatch(1);
-            cpu.step();
-            awaitLatch();
-        });
+    @Override
+    public void removeRunStateListener(RunStateListener listener) {
+        listeners.remove(listener);
+    }
+
+    /**
+     * Sets the address where the CPU starts after {@link #reset()}.
+     *
+     * @param address address of the first instruction
+     */
+    public void setProgramStart(int address) {
+        this.programStart = address;
     }
 
     public boolean isTimedRunning() {
         return timedRunning;
     }
 
-    public void step(long sleep, TimeUnit timeUnit) {
-        this.timedRunning = true;
-        internalStep(sleep, timeUnit);
-    }
-
-    private void internalStep(final long sleep, final TimeUnit timeUnit) {
-        executor.submit(() -> {
-            if (runState == CPU.RunState.STATE_STOPPED_BREAK && timedRunning) {
-                countDownLatch = new CountDownLatch(1);
-                cpu.step();
-                awaitLatch();
-
-                LockSupport.parkNanos(timeUnit.toNanos(sleep));
-                internalStep(sleep, timeUnit);
-            } else {
-                timedRunning = false;
-            }
+    @Override
+    public CompletableFuture<Void> start() {
+        return command(() -> {
+            requirePaused("start");
+            setState(STATE_RUNNING);
+            runOnEmulationThread(machine.cpu::run);
         });
     }
 
-    public void pause() {
-        timedRunning = false;
-        executor.submit(() -> {
-            if (runState == CPU.RunState.STATE_RUNNING) {
-                countDownLatch = new CountDownLatch(1);
-                cpu.pause();
-                awaitLatch();
-            }
+    /**
+     * Executes one instruction after another, with a delay between them. The computer is running all the time.
+     *
+     * @param delay delay between instructions
+     * @param unit  unit of the delay
+     * @return future which completes when the first instruction is about to be executed
+     */
+    public CompletableFuture<Void> startTimed(long delay, TimeUnit unit) {
+        return command(() -> {
+            requirePaused("start");
+            wakeUp.drainPermits();
+            timedRunning = true;
+            setState(STATE_RUNNING);
+            CPU cpu = machine.cpu;
+            runOnEmulationThread(() -> {
+                CPU.RunState state = cpu.step();
+                while (state == STATE_STOPPED_BREAK && timedRunning && !wakeUp.tryAcquire(delay, unit)) {
+                    state = cpu.step();
+                }
+                return state;
+            });
         });
     }
 
-    public void reset() {
-        timedRunning = false;
-        executor.submit(() -> {
-            countDownLatch = new CountDownLatch(1);
-
-            if (memory != null) {
-                memory.reset();
-            }
-            cpu.reset();
-
-            awaitLatch();
-
-            for (Device device : devices) {
-                device.reset();
+    @Override
+    public CompletableFuture<Void> pause() {
+        return command(() -> {
+            if (runState == STATE_RUNNING) {
+                CPU cpu = machine.cpu;
+                awaitRunning(() -> {
+                    interruptTimedRunning();
+                    cpu.pause();
+                });
             }
         });
     }
 
     @Override
+    public CompletableFuture<Void> step() {
+        return command(() -> {
+            requirePaused("step");
+            try {
+                setState(onEmulationThread(machine.cpu::step));
+            } catch (Exception e) {
+                setState(STATE_STOPPED_NORMAL);
+                throw e;
+            }
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> stop() {
+        return command(this::stopCpu);
+    }
+
+    @Override
+    public CompletableFuture<Void> reset() {
+        return command(() -> {
+            haltRunningCpu();
+            Machine m = machine;
+            onEmulationThread(() -> {
+                if (m.memory != null) {
+                    m.memory.reset();
+                }
+                m.cpu.reset(programStart);
+                m.devices.forEach(Device::reset);
+                return null;
+            });
+            setState(STATE_STOPPED_BREAK);
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> resetCpu(int address) {
+        return command(() -> {
+            haltRunningCpu();
+            onEmulationThread(() -> {
+                machine.cpu.reset(address);
+                return null;
+            });
+            setState(STATE_STOPPED_BREAK);
+        });
+    }
+
+    /**
+     * Sets the address of the next instruction. The computer must not be running.
+     *
+     * @param address address of the next instruction
+     * @return future which completes after the change; it fails with {@link IllegalArgumentException} for an invalid address
+     */
+    public CompletableFuture<Void> setInstructionLocation(int address) {
+        return command(() -> {
+            if (runState == STATE_RUNNING) {
+                throw new IllegalStateException("Cannot jump while the computer is running");
+            }
+            onEmulationThread(() -> {
+                machine.cpu.setInstructionLocation(address);
+                return null;
+            });
+        });
+    }
+
+    @Override
+    public CompletableFuture<Void> resetDevices() {
+        return command(() -> {
+            if (runState == STATE_RUNNING) {
+                throw new IllegalStateException("Devices cannot be reset while the computer is running");
+            }
+            onEmulationThread(() -> {
+                machine.devices.forEach(Device::reset);
+                return null;
+            });
+        });
+    }
+
+    /**
+     * Stops the CPU and ends the threads. Further commands fail.
+     */
+    @Override
     public void close() {
-        executor.shutdown();
+        closed = true;
+        interruptTimedRunning();
+        Machine m = machine;
+        if (m != null) {
+            m.cpu.stop();
+        }
+        commands.shutdown();
+        emulation.shutdown();
         try {
-            if (!executor.awaitTermination(5, TimeUnit.MINUTES)) {
-                executor.shutdownNow();
+            if (!commands.awaitTermination(5, TimeUnit.SECONDS)) {
+                commands.shutdownNow();
+            }
+            if (!emulation.awaitTermination(5, TimeUnit.SECONDS)) {
+                LOGGER.warn("The CPU did not stop in time; interrupting the emulation thread");
+                emulation.shutdownNow();
             }
         } catch (InterruptedException e) {
-            executor.shutdownNow();
+            commands.shutdownNow();
+            emulation.shutdownNow();
             Thread.currentThread().interrupt();
         }
     }
 
-    private class TheCPUListener implements CPU.CPUListener {
+    /**
+     * Runs the CPU on the emulation thread, and waits until it is about to begin.
+     */
+    private void runOnEmulationThread(Callable<CPU.RunState> emulate) throws InterruptedException {
+        CountDownLatch began = new CountDownLatch(1);
+        running = emulation.submit(() -> {
+            began.countDown();
+            finished(emulate);
+        });
+        began.await();
+    }
 
-        @Override
-        public void runStateChanged(CPU.RunState runState) {
-            EmulationController.this.runState = runState;
-            if (countDownLatch != null) {
-                countDownLatch.countDown();
+    private void finished(Callable<CPU.RunState> emulate) {
+        CPU.RunState state = STATE_STOPPED_NORMAL;
+        try {
+            state = emulate.call();
+        } catch (Exception | LinkageError e) {
+            LOGGER.error("CPU failed", e);
+        } finally {
+            timedRunning = false;
+            setState(state);
+        }
+    }
+
+    private void stopCpu() throws Exception {
+        haltRunningCpu();
+        if (runState == STATE_STOPPED_BREAK) {
+            machine.cpu.stop();
+            setState(STATE_STOPPED_NORMAL);
+        }
+    }
+
+    private void haltRunningCpu() throws InterruptedException {
+        if (runState == STATE_RUNNING) {
+            CPU cpu = machine.cpu;
+            awaitRunning(() -> {
+                interruptTimedRunning();
+                cpu.stop();
+            });
+        }
+    }
+
+    private void interruptTimedRunning() {
+        timedRunning = false;
+        wakeUp.release();
+    }
+
+    /**
+     * Asks the CPU to end the run until it ends. The request is repeated, because a CPU ignores it if it has not begun
+     * to run yet.
+     */
+    private void awaitRunning(Runnable request) throws InterruptedException {
+        while (true) {
+            request.run();
+            try {
+                running.get(REQUEST_REPEAT_MILLIS, TimeUnit.MILLISECONDS);
+                return;
+            } catch (TimeoutException e) {
+                // the CPU still runs
+            } catch (ExecutionException e) {
+                LOGGER.error("Emulation failed", e.getCause());
+                return;
             }
         }
+    }
 
-        @Override
-        public void internalStateChanged() {
-
+    private void requirePaused(String command) {
+        if (runState != STATE_STOPPED_BREAK) {
+            throw new IllegalStateException("Cannot " + command + " the computer in state " + runState);
         }
+    }
+
+    private <T> T onEmulationThread(Callable<T> task) throws Exception {
+        try {
+            return emulation.submit(task).get();
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception) {
+                throw (Exception) cause;
+            }
+            throw e;
+        }
+    }
+
+    private void setState(CPU.RunState state) {
+        runState = state;
+        for (RunStateListener listener : listeners) {
+            try {
+                listener.runStateChanged(state);
+            } catch (RuntimeException e) {
+                LOGGER.error("Run state listener failed", e);
+            }
+        }
+    }
+
+    private CompletableFuture<Void> command(Command command) {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        if (closed) {
+            result.completeExceptionally(new IllegalStateException("The computer is closed"));
+            return result;
+        }
+        if (machine == null) {
+            result.completeExceptionally(new IllegalStateException("The computer is not initialized"));
+            return result;
+        }
+        try {
+            commands.execute(() -> {
+                try {
+                    command.run();
+                    result.complete(null);
+                } catch (Throwable e) {
+                    result.completeExceptionally(e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            result.completeExceptionally(new IllegalStateException("The computer is closed", e));
+        }
+        return result;
+    }
+
+    private static final class Machine {
+        final CPU cpu;
+        final Memory memory;
+        final List<Device> devices;
+
+        Machine(CPU cpu, Memory memory, List<Device> devices) {
+            this.cpu = cpu;
+            this.memory = memory;
+            this.devices = devices;
+        }
+    }
+
+    @FunctionalInterface
+    private interface Command {
+        void run() throws Exception;
+    }
+
+    private static ThreadFactory daemon(String name) {
+        return runnable -> {
+            Thread thread = new Thread(runnable, name);
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 }

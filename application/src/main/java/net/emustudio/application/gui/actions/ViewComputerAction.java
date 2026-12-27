@@ -21,7 +21,7 @@ package net.emustudio.application.gui.actions;
 import net.emustudio.application.gui.dialogs.ViewComputerDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
+import net.emustudio.application.gui.ExtendedDialogs;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -32,10 +32,10 @@ public class ViewComputerAction extends AbstractAction {
 
     private final JFrame parent;
     private final VirtualComputer computer;
-    private final Dialogs dialogs;
+    private final ExtendedDialogs dialogs;
     private final AppSettings appSettings;
 
-    public ViewComputerAction(JFrame parent, VirtualComputer computer, Dialogs dialogs, AppSettings appSettings) {
+    public ViewComputerAction(JFrame parent, VirtualComputer computer, ExtendedDialogs dialogs, AppSettings appSettings) {
         super("View computer...");
 
         this.parent = Objects.requireNonNull(parent);

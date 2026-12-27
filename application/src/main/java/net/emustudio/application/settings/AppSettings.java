@@ -20,41 +20,36 @@ package net.emustudio.application.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import com.electronwill.nightconfig.core.file.FileConfig;
+import net.emustudio.emulib.application.RunMode;
 
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
-
-import static net.emustudio.emulib.runtime.settings.PluginSettings.*;
-
 
 @SuppressWarnings("unused")
 public class AppSettings extends BasicSettingsImpl {
-    public final static String KEY_NOGUI = EMUSTUDIO_NO_GUI.substring(EMUSTUDIO_PREFIX.length());
-    public final static String KEY_AUTO = EMUSTUDIO_AUTO.substring(EMUSTUDIO_PREFIX.length());
     public final static String KEY_USE_SCHEMA_GRID = "useSchemaGrid";
     public final static String KEY_SCHEMA_GRID_GAP = "schemaGridGap";
     public final static String KEY_LOOK_AND_FEEL = "lookAndFeel";
 
     private final static int DEFAULT_GRID_GAP = 20;
 
-    public transient final boolean emuStudioAuto;
-    public transient final boolean noGUI;
+    private final RunMode runMode;
 
-    public AppSettings(Config config, boolean nogui, boolean auto) {
-        super(config, System.out::println);
-        this.emuStudioAuto = auto;
-        this.noGUI = nogui;
+    public AppSettings(Config config, RunMode runMode) {
+        super(config, () -> {
+        });
+        this.runMode = Objects.requireNonNull(runMode);
     }
 
-    public static AppSettings fromFile(Path file, boolean nogui, boolean auto) {
+    public static AppSettings fromFile(Path file, RunMode runMode) {
         FileConfig config = FileConfig.builder(file).autosave().concurrent().sync().build();
         config.load();
-        return new AppSettings(config, nogui, auto);
+        return new AppSettings(config, runMode);
     }
 
-    @Override
-    public boolean contains(String key) {
-        return KEY_NOGUI.equals(key) || KEY_AUTO.equals(key) || super.contains(key);
+    public RunMode getRunMode() {
+        return runMode;
     }
 
     public boolean useSchemaGrid() {
@@ -75,15 +70,5 @@ public class AppSettings extends BasicSettingsImpl {
 
     public Optional<String> getLookAndFeel() {
         return getString(KEY_LOOK_AND_FEEL);
-    }
-
-    @Override
-    public Optional<Boolean> getBoolean(String key) {
-        if (KEY_AUTO.equals(key)) {
-            return Optional.of(emuStudioAuto);
-        } else if (KEY_NOGUI.equals(key)) {
-            return Optional.of(noGUI);
-        }
-        return super.getBoolean(key);
     }
 }
