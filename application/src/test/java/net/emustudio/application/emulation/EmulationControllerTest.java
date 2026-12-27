@@ -23,15 +23,20 @@ import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUListener;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.InOrder;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -40,8 +45,7 @@ import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 public class EmulationControllerTest {
     private static final byte LOAD = 1;
@@ -219,5 +223,98 @@ public class EmulationControllerTest {
 
         get(controller.reset());
         assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+    }
+
+    @Test
+    public void testCommandsRunInTheOrderTheyWereGiven() throws Exception {
+        startComputer(LOAD, (byte) 1, LOAD, (byte) 2, LOAD, (byte) 3, LOAD, (byte) 4, HALT);
+
+        controller.step();
+        controller.resetCpu(4);
+        get(controller.step());
+
+        assertEquals(6, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testResetStartsTheCpuAtTheProgramStart() throws Exception {
+        CPU cpu = mock(CPU.class);
+        Memory memory = mock(Memory.class);
+        Device device = mock(Device.class);
+        controller.attach(cpu, memory, List.of(device));
+
+        controller.setProgramStart(0x100);
+        get(controller.reset());
+
+        InOrder order = inOrder(memory, cpu, device);
+        order.verify(memory).reset();
+        order.verify(cpu).reset(0x100);
+        order.verify(device).reset();
+    }
+
+    @Test
+    public void testCommandGivenFromTheEmulationThread() throws Exception {
+        CountDownLatch stopRequested = new CountDownLatch(1);
+        CompletableFuture<Future<Void>> reset = new CompletableFuture<>();
+        CPU cpu = mock(CPU.class);
+        doAnswer(invocation -> {
+            stopRequested.countDown();
+            return null;
+        }).when(cpu).stop();
+        when(cpu.run()).thenAnswer(invocation -> {
+            reset.complete(controller.reset());
+            return stopRequested.await(5, TimeUnit.SECONDS) ? STATE_STOPPED_NORMAL : STATE_STOPPED_BREAK;
+        });
+        controller.attach(cpu, null, List.of());
+
+        get(controller.start());
+        get(reset.get(5, TimeUnit.SECONDS));
+
+        verify(cpu).reset(0);
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+    }
+
+    @Test
+    public void testFailingStepFailsTheCommand() throws Exception {
+        CPU cpu = mock(CPU.class);
+        when(cpu.step()).thenThrow(new IllegalStateException("broken"));
+        controller.attach(cpu, null, List.of());
+
+        assertEquals("broken", failureOf(controller.step()).getMessage());
+        assertEquals(STATE_STOPPED_NORMAL, controller.getRunState());
+    }
+
+    @Test
+    public void testStopReachesCpuWhileEarlierPauseWaits() throws Exception {
+        CountDownLatch stopRequested = new CountDownLatch(1);
+        CPU cpu = mock(CPU.class);
+        doAnswer(invocation -> {
+            stopRequested.countDown();
+            return null;
+        }).when(cpu).stop();
+        // the CPU ignores pause, e.g. in a long instruction
+        when(cpu.run()).thenAnswer(invocation ->
+                stopRequested.await(30, TimeUnit.SECONDS) ? STATE_STOPPED_NORMAL : STATE_STOPPED_BREAK
+        );
+        controller.attach(cpu, null, List.of());
+        get(controller.start());
+
+        Future<Void> pause = controller.pause();
+        get(controller.stop());
+
+        assertTrue(pause.isDone());
+        assertEquals(STATE_STOPPED_NORMAL, controller.getRunState());
+    }
+
+    @Test
+    public void testCloseStopsCpuStartedByQueuedCommands() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+
+        controller.reset();
+        controller.start();
+        controller.close();
+
+        assertEquals(STATE_STOPPED_NORMAL, cpuContext.getRunState());
     }
 }

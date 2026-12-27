@@ -31,12 +31,14 @@ import java.io.Closeable;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 
 /**
- * Controls the computer. Commands are executed one by one in a command thread. The CPU runs in the emulation thread, which
- * also resets plugins.
+ * Controls the computer. Commands are executed one by one in a command thread, in the order they were given. The CPU runs
+ * in the emulation thread, which also resets plugins. {@link #pause()} and {@link #stop()} also ask a running CPU at once,
+ * so they reach it even if an earlier command still waits.
  */
 @ThreadSafe
 public class EmulationController implements MachineControl, Closeable {
@@ -51,6 +53,7 @@ public class EmulationController implements MachineControl, Closeable {
     private volatile Machine machine;
 
     private volatile CPU.RunState runState = STATE_STOPPED_BREAK;
+    private volatile int programStart;
     private volatile boolean timedRunning;
     private volatile boolean closed;
 
@@ -91,6 +94,15 @@ public class EmulationController implements MachineControl, Closeable {
         return timedRunning;
     }
 
+    /**
+     * Sets the address where the CPU starts after {@link #reset()}. emuStudio sets it after a memory has loaded a program.
+     *
+     * @param address entry point of the program
+     */
+    public void setProgramStart(int address) {
+        programStart = address;
+    }
+
     @Override
     public CompletableFuture<Void> start() {
         return command(() -> {
@@ -126,6 +138,7 @@ public class EmulationController implements MachineControl, Closeable {
 
     @Override
     public CompletableFuture<Void> pause() {
+        askRunningCpu(CPU::pause);
         return command(() -> {
             if (runState == STATE_RUNNING) {
                 CPU cpu = machine.cpu;
@@ -152,6 +165,7 @@ public class EmulationController implements MachineControl, Closeable {
 
     @Override
     public CompletableFuture<Void> stop() {
+        askRunningCpu(CPU::stop);
         return command(this::stopCpu);
     }
 
@@ -160,11 +174,12 @@ public class EmulationController implements MachineControl, Closeable {
         return command(() -> {
             haltRunningCpu();
             Machine m = machine;
+            int start = programStart;
             onEmulationThread(() -> {
                 if (m.memory != null) {
                     m.memory.reset();
                 }
-                m.cpu.reset();
+                m.cpu.reset(start);
                 m.devices.forEach(Device::reset);
                 return null;
             });
@@ -216,30 +231,45 @@ public class EmulationController implements MachineControl, Closeable {
     }
 
     /**
-     * Stops the CPU and ends the threads. Further commands fail.
+     * Stops the CPU and ends the threads. Commands which wait in the queue and further commands fail.
      */
     @Override
     public void close() {
         closed = true;
-        interruptTimedRunning();
-        Machine m = machine;
-        if (m != null) {
-            m.cpu.stop();
-        }
+        haltCpu();
         commands.shutdown();
-        emulation.shutdown();
         try {
             if (!commands.awaitTermination(5, TimeUnit.SECONDS)) {
                 commands.shutdownNow();
             }
+            // the command which was being executed could have started the CPU
+            haltCpu();
+            emulation.shutdown();
             if (!emulation.awaitTermination(5, TimeUnit.SECONDS)) {
                 LOGGER.warn("The CPU did not stop in time; interrupting the emulation thread");
                 emulation.shutdownNow();
             }
         } catch (InterruptedException e) {
             commands.shutdownNow();
+            haltCpu();
             emulation.shutdownNow();
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private void haltCpu() {
+        interruptTimedRunning();
+        Machine m = machine;
+        if (m != null) {
+            m.cpu.stop();
+        }
+    }
+
+    private void askRunningCpu(Consumer<CPU> request) {
+        Machine m = machine;
+        if (m != null && !closed && runState == STATE_RUNNING) {
+            interruptTimedRunning();
+            request.accept(m.cpu);
         }
     }
 
@@ -351,6 +381,9 @@ public class EmulationController implements MachineControl, Closeable {
         try {
             commands.execute(() -> {
                 try {
+                    if (closed) {
+                        throw new IllegalStateException("The computer is closed");
+                    }
                     command.run();
                     result.complete(null);
                 } catch (Throwable e) {
