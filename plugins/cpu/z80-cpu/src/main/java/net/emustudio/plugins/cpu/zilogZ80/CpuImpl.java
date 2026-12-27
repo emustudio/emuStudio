@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
@@ -51,7 +52,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     public void initialize() throws PluginInitializationException {
         var pool = applicationApi.getContextPool();
         MemoryContext<Byte> memory = pool.getMemory(pluginID, Byte.class);
-        disassembler = new DecoderImpl(MachineDebugging.inspectionMemory(memory));
+        disassembler = new DecoderImpl(DebuggingSupport.readOnly(memory, at -> at & 0xFFFF));
         engine = new EmulatorEngine(memory, context);
         context.setEngine(engine);
         context.addPassedCyclesListener(context.frequencyCalculator);

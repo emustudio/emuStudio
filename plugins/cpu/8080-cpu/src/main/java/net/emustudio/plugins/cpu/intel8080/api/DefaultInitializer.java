@@ -5,8 +5,8 @@ package net.emustudio.plugins.cpu.intel8080.api;
 import net.emustudio.emulib.application.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
-import net.emustudio.plugins.cpu.intel8080.MachineDebugging;
 
 import java.util.Objects;
 
@@ -23,7 +23,7 @@ public abstract class DefaultInitializer<Engine> {
 
     public final void initialize() throws PluginInitializationException {
         MemoryContext<Byte> memory = contextPool.getMemory(pluginId, Byte.class);
-        disassembler = createDecoder(MachineDebugging.inspectionMemory(memory));
+        disassembler = createDecoder(DebuggingSupport.readOnly(memory, at -> at & 0xFFFF));
         engine = createEmulatorEngine(memory);
     }
 

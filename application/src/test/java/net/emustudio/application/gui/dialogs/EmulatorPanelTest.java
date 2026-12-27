@@ -19,7 +19,6 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -50,8 +49,8 @@ public class EmulatorPanelTest extends AbstractSwingTest {
             }
 
             @Override
-            public ValueView display() {
-                return new ValueView("ready", List.of(), false);
+            public Debugging.Value display() {
+                return new Debugging.Value("ready", List.of(), false);
             }
         });
         return cpu;

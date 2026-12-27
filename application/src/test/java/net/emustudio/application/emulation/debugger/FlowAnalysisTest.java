@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import org.junit.Test;
 
 import java.util.List;
@@ -59,8 +59,8 @@ public class FlowAnalysisTest {
                 DecodedInstruction.of(100, 1, "CHANGED", "00"),
                 DecodedInstruction.of(100, 1, "ORIGINAL", "FF"));
         for (DecodedInstruction changed : changes) {
-            observations.executed(new ExecutedBlock(List.of(changed),
-                    List.of(new ExecutedBlock.Transition(100, 101)), 100, 101));
+            observations.executed(new Debugging.Block(List.of(changed),
+                    List.of(new Debugging.Block.Transition(100, 101)), 100, 101));
             assertEquals(List.of(List.of(100), List.of(101)), observations.instructionRuns());
             observations.executed(original, OptionalInt.of(101));
             assertEquals(List.of(List.of(100, 101)), observations.instructionRuns());
@@ -94,9 +94,9 @@ public class FlowAnalysisTest {
         FlowAnalysis expected = observations;
         FlowAnalysis compact = new FlowAnalysis();
 
-        compact.executed(new ExecutedBlock(List.of(last, first, loop), List.of(
-                new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 100),
-                new ExecutedBlock.Transition(101, 200), new ExecutedBlock.Transition(200, 300)), 200, 300));
+        compact.executed(new Debugging.Block(List.of(last, first, loop), List.of(
+                new Debugging.Block.Transition(100, 101), new Debugging.Block.Transition(101, 100),
+                new Debugging.Block.Transition(101, 200), new Debugging.Block.Transition(200, 300)), 200, 300));
 
         FlowAnalysis actual = compact;
         assertEquals(addresses(expected), addresses(actual));
@@ -108,8 +108,8 @@ public class FlowAnalysisTest {
     public void repeatedBlockAdvancesRevisionAndLastAddressWhilePreservingNewSingleStepEdges() {
         DecodedInstruction first = DecodedInstruction.of(100, 1, "FIRST", "01");
         DecodedInstruction last = DecodedInstruction.of(101, 1, "LAST", "02");
-        ExecutedBlock block = new ExecutedBlock(List.of(first, last), List.of(
-                new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 200)), 101, 200);
+        Debugging.Block block = new Debugging.Block(List.of(first, last), List.of(
+                new Debugging.Block.Transition(100, 101), new Debugging.Block.Transition(101, 200)), 101, 200);
         observations.executed(block);
         Set<String> before = edges(observations);
         observations.executed(DecodedInstruction.of(100, 1, "FIRST", "01"), OptionalInt.of(300));
@@ -125,8 +125,8 @@ public class FlowAnalysisTest {
     public void repeatedBlockRestoresFactsAfterLengthMnemonicOrEncodingChanges() {
         DecodedInstruction first = DecodedInstruction.of(100, 1, "NOP", "00");
         DecodedInstruction last = DecodedInstruction.of(101, 1, "NOP", "00");
-        ExecutedBlock block = new ExecutedBlock(List.of(first, last), List.of(
-                new ExecutedBlock.Transition(100, 101), new ExecutedBlock.Transition(101, 102)), 101, 102);
+        Debugging.Block block = new Debugging.Block(List.of(first, last), List.of(
+                new Debugging.Block.Transition(100, 101), new Debugging.Block.Transition(101, 102)), 101, 102);
         List<DecodedInstruction> changes = List.of(
                 DecodedInstruction.of(100, 2, "NOP", "00"),
                 DecodedInstruction.of(100, 1, "CHANGED", "00"),
@@ -146,8 +146,8 @@ public class FlowAnalysisTest {
 
     @Test
     public void resetAllowsPreviouslyMergedBlockToRestoreAllObservations() {
-        ExecutedBlock block = new ExecutedBlock(List.of(DecodedInstruction.of(100, 1, "NOP", "00")),
-                List.of(new ExecutedBlock.Transition(100, 200)), 100, 200);
+        Debugging.Block block = new Debugging.Block(List.of(DecodedInstruction.of(100, 1, "NOP", "00")),
+                List.of(new Debugging.Block.Transition(100, 200)), 100, 200);
         observations.executed(block);
         observations.reset();
         assertTrue(addresses(observations).isEmpty());

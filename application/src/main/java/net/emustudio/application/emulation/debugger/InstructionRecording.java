@@ -2,8 +2,6 @@
 SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
-import net.emustudio.emulib.plugin.debugger.NavLink;
-import net.emustudio.emulib.plugin.debugger.PackedStep;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,15 +49,12 @@ public final class InstructionRecording implements AutoCloseable {
     }
 
     /**
-     * Resolves a recorded link using only retained passive presentation, without loading a plugin.
+     * Finds the latest event before the owner that wrote the location of a {@link StepView.Row#tag}.
      */
-    public static OptionalLong resolveEvent(List<Event> history, long ownerOrdinal, NavLink link) {
+    public static OptionalLong resolveEvent(List<Event> history, long ownerOrdinal, String tag) {
         for (int i = history.size() - 1; i >= 0; i--) {
             Event event = history.get(i);
-            if (event.sequence >= ownerOrdinal) continue;
-            PackedStep packed = event.view.packed();
-            if (packed == null ? event.view.rows.stream().anyMatch(row -> row.tags.contains(link.tag)) : packed.hasWrite(link.tag))
-                return OptionalLong.of(event.sequence);
+            if (event.sequence < ownerOrdinal && event.view.hasWrite(tag)) return OptionalLong.of(event.sequence);
         }
         return OptionalLong.empty();
     }

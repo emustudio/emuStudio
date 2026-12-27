@@ -6,6 +6,7 @@ import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.emulation.debugger.DebuggerTestMachine;
 import net.emustudio.application.emulation.debugger.InstructionRecording;
+import net.emustudio.application.emulation.debugger.TestSteps;
 import net.emustudio.application.emulation.debugger.UserAnnotations;
 import net.emustudio.application.gui.LogCapture;
 import net.emustudio.application.gui.dialogs.BreakpointDialog;
@@ -137,24 +138,18 @@ public class DebuggerPanelTest {
     }
 
     private static InstructionRecording.Event traceEvent(long sequence, String mnemonic, String opcode, boolean completed) {
-        return event(sequence, 0, mnemonic, opcode, List.of(), completed);
+        return event(sequence, 0, mnemonic, opcode, steps(), completed);
     }
 
-    private static InstructionRecording.Event event(long sequence, int address, String summary, String foldKey,
-                                                    List<ViewRow> rows, boolean completed) {
+    private static InstructionRecording.Event event(long sequence, int address, String summary, String encoding,
+                                                    TestSteps steps, boolean completed) {
         return new InstructionRecording.Event(sequence, completed,
-                new StepView(summary, summary + "/" + foldKey, OptionalInt.of(address), rows));
+                steps.build(summary, encoding, OptionalInt.of(address)));
     }
 
-    private static ViewRow changed(String name, int before, int after) {
-        return new ViewRow("Machine state", name, Integer.toHexString(before).toUpperCase(),
-                Integer.toHexString(after).toUpperCase(), before != after, List.of(), List.of());
-    }
-
-    private static ViewRow access(boolean write, String before, String after) {
-        return new ViewRow("Memory accesses", (write ? "WRITE" : "READ") + " 0003", before, after, write,
-                write ? List.of("test/write/3") : List.of(),
-                List.of(new NavLink("Find earlier write", "test/write/3")));
+    /** Steps of machine "test", whose memory accesses are tagged "test/write/address". */
+    private static TestSteps steps() {
+        return new TestSteps("test", StepView.AccessFormat.BYTE);
     }
 
     private static void capture(DebuggerSession session, InstructionRecording.Event event) {
@@ -844,7 +839,7 @@ public class DebuggerPanelTest {
         try (Workspace workspace = workspace(new byte[][]{{0}}, 1, session -> {
         })) {
             Debugging.Expression watch = mock(Debugging.Expression.class);
-            ValueView value = new ValueView("1", List.of(new ValueView.Format("CRT order", "1000 0000")), false);
+            Debugging.Value value = new Debugging.Value("1", List.of(new Debugging.Value.Format("CRT order", "1000 0000")), false);
             when(watch.display()).thenReturn(value);
             doReturn(watch).when((Debugging) workspace.machine.cpu).compile("line[0]");
             workspace.session.editWatches(expressions -> expressions.add("line[0]"));
@@ -944,7 +939,7 @@ public class DebuggerPanelTest {
     @Test
     public void recordingsHaveStableNumbersAndDefaultNamesAcrossCaptureModes() throws Exception {
         List<InstructionRecording.Event> events = new ArrayList<>();
-        for (int i = 0; i < 4; i++) events.add(event(i + 1, i, "NOP", "00", List.of(), true));
+        for (int i = 0; i < 4; i++) events.add(event(i + 1, i, "NOP", "00", steps(), true));
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -1118,18 +1113,13 @@ public class DebuggerPanelTest {
 
     @Test
     public void recordedStateUsesBoldMonospacedSectionsAndMemoryNavigationFindsTheEarlierWriter() throws Exception {
-        ViewRow write = new ViewRow("Memory", "Write @0010", "", "1", true,
-                List.of("memory/write/16"), List.of());
-        ViewRow read = new ViewRow("Memory", "Read @0010", "", "1", false, List.of(),
-                List.of(new NavLink("Find earlier write", "memory/write/16")));
-        ViewRow unchanged = new ViewRow("State", "A", "0", "0", false, List.of(), List.of());
-        ViewRow pc = new ViewRow("State", "PC", "1135", "1137", true, List.of(), List.of());
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(
-                        event(1, 0, "WRITE", "01", List.of(write), true),
-                        event(2, 1, "READ", "02", List.of(pc, unchanged, read), true)));
+                        event(1, 0, "WRITE", "01", steps().access(0x10, 1, true), true),
+                        event(2, 1, "READ", "02", steps().field("PC", 1135, 1137).field("A", 0, 0)
+                                .access(0x10, 1, false), true)));
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
                 timeline.setRowSelectionInterval(1, 1);
                 JTextPane detail = component(workspace.panel, JTextPane.class, "Recorded instruction state");
@@ -1264,8 +1254,8 @@ public class DebuggerPanelTest {
     public void recordingFoldsNopsAcrossChangingAddressesAndRegistersAndUnfoldsEveryEvent() throws Exception {
         List<InstructionRecording.Event> events = new ArrayList<>();
         for (int i = 0; i < 3; i++)
-            events.add(event(3617234 + i, 0x2FBA + i, "nop", "00", List.of(
-                    changed("PC", 0x2FBA + i, 0x2FBB + i), changed("R", 0x5A + i, 0x5B + i)), true));
+            events.add(event(3617234 + i, 0x2FBA + i, "nop", "00", steps()
+                    .field("PC", 0x2FBA + i, 0x2FBB + i).field("R", 0x5A + i, 0x5B + i), true));
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -1277,7 +1267,7 @@ public class DebuggerPanelTest {
                 assertEquals("Address", timeline.getColumnName(0));
                 assertEquals("2FBA → 2FBC", timeline.getValueAt(0, 0));
                 assertEquals("nop × 3", timeline.getValueAt(0, 1));
-                assertEquals("PC=2FBA→2FBD R=5A→5D", timeline.getValueAt(0, 2));
+                assertEquals("PC=12218→12221 R=90→93", timeline.getValueAt(0, 2));
                 AbstractButton previous = button(workspace.panel, "Previous recording page");
                 Container paging = previous.getParent();
                 JLabel range = component(paging, JLabel.class, null);
@@ -1292,8 +1282,8 @@ public class DebuggerPanelTest {
                 assertEquals(rangeX + 120, range.getX());
                 timeline.setRowSelectionInterval(0, 0);
                 String detail = component(workspace.panel, JTextPane.class, "Recorded instruction state").getText();
-                assertTrue(detail.contains("PC\t2FBA → 2FBD"));
-                assertTrue(detail.contains("R\t5A → 5D"));
+                assertTrue(detail.contains("PC\t12218 → 12221"));
+                assertTrue(detail.contains("R\t90 → 93"));
                 button(recordingPanel(workspace), "Fold identical repeats").doClick(0);
 
                 assertEquals(3, timeline.getRowCount());
@@ -1332,7 +1322,7 @@ public class DebuggerPanelTest {
     @Test
     public void singletonRecordingPreservesReadAndWriteRowsAtTheSameAddress() throws Exception {
         InstructionRecording.Event increment = event(1, 0, "INC (HL)", "34",
-                List.of(access(false, "03", "03"), access(true, "03", "04")), true);
+                steps().access(3, 3, false).access(3, 4, true), true);
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -1341,9 +1331,11 @@ public class DebuggerPanelTest {
                 timeline.setRowSelectionInterval(0, 0);
                 String detail = component(workspace.panel, JTextPane.class, "Recorded instruction state").getText();
 
-                assertTrue(detail.contains("READ 0003\t03"));
-                assertTrue(detail.contains("WRITE 0003\t03 → 04"));
-                assertEquals(2, component(workspace.panel, JComboBox.class, "Memory navigation").getItemCount());
+                assertTrue(detail.contains("Read @0003\t → 3"));
+                assertTrue(detail.contains("Write @0003\t → 4"));
+                JComboBox<?> navigation = component(workspace.panel, JComboBox.class, "Memory navigation");
+                assertEquals(1, navigation.getItemCount());
+                assertEquals("Read 0x0003", navigation.getItemAt(0).toString());
             });
         }
     }
@@ -1351,8 +1343,8 @@ public class DebuggerPanelTest {
     @Test
     public void foldedRecordingPreservesAllMemoryAccessesAndEarlierWriteSearchWithinRun() throws Exception {
         List<InstructionRecording.Event> events = List.of(
-                event(1, 0, "INC (HL)", "34", List.of(changed("A", 0, 1), access(false, "00", "00"), access(true, "00", "01")), true),
-                event(2, 1, "INC (HL)", "34", List.of(changed("A", 1, 0), access(false, "01", "01"), access(true, "01", "02")), true));
+                event(1, 0, "INC (HL)", "34", steps().field("A", 0, 1).access(3, 0, false).access(3, 1, true), true),
+                event(2, 1, "INC (HL)", "34", steps().field("A", 1, 0).access(3, 1, false).access(3, 2, true), true));
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {
@@ -1362,14 +1354,15 @@ public class DebuggerPanelTest {
                 JTextPane detail = component(workspace.panel, JTextPane.class, "Recorded instruction state");
                 JComboBox<?> access = component(workspace.panel, JComboBox.class, "Memory navigation");
 
-                assertEquals("A=0→0 WRITE 0003=00→01 WRITE 0003=01→02", timeline.getValueAt(0, 2));
+                assertEquals("A=0→0 Write @0003=→1 Write @0003=→2", timeline.getValueAt(0, 2));
                 assertTrue(detail.getText().contains("0 → 0 (changed within run)"));
-                assertTrue(detail.getText().contains("#1 · WRITE 0003\t= 00 → 01"));
-                assertTrue(detail.getText().contains("#2 · WRITE 0003\t= 01 → 02"));
-                assertEquals(4, access.getItemCount());
-                assertTrue(detail.getText().contains("#1 · READ 0003\t= 00"));
-                assertTrue(detail.getText().contains("#2 · READ 0003\t= 01"));
-                access.setSelectedIndex(2);
+                assertTrue(detail.getText().contains("#1 · Write @0003\t= 1"));
+                assertTrue(detail.getText().contains("#2 · Write @0003\t= 2"));
+                assertEquals(2, access.getItemCount());
+                assertEquals("#2 · Read 0x0003", access.getItemAt(1).toString());
+                assertTrue(detail.getText().contains("#1 · Read @0003\t= 0"));
+                assertTrue(detail.getText().contains("#2 · Read @0003\t= 1"));
+                access.setSelectedIndex(1);
                 button(workspace.panel, "Find previous write").doClick(0);
 
                 assertEquals(2, timeline.getRowCount());
@@ -1386,7 +1379,7 @@ public class DebuggerPanelTest {
         })) {
             SwingUtilities.invokeAndWait(() -> {
                 showRecording(workspace, List.of(
-                        event(1, 0, "READ", "02", List.of(access(false, "01", "01")), true)));
+                        event(1, 0, "READ", "02", steps().access(3, 1, false), true)));
                 JTable timeline = component(workspace.panel, JTable.class, "Recorded instructions");
                 timeline.setRowSelectionInterval(0, 0);
                 JFrame frame = new JFrame();
@@ -1409,9 +1402,9 @@ public class DebuggerPanelTest {
     @Test
     public void findEarlierWriteLoadsItsPage() throws Exception {
         List<InstructionRecording.Event> events = new ArrayList<>();
-        events.add(event(1, 0x042D, "WRITE", "01", List.of(access(true, "00", "01")), true));
+        events.add(event(1, 0x042D, "WRITE", "01", steps().access(3, 1, true), true));
         for (int i = 2; i <= InstructionRecording.PAGE_SIZE; i++) events.add(traceEvent(i, "NOP", "00", true));
-        events.add(event(InstructionRecording.PAGE_SIZE + 1, 3, "READ", "02", List.of(access(false, "01", "01")), true));
+        events.add(event(InstructionRecording.PAGE_SIZE + 1, 3, "READ", "02", steps().access(3, 1, false), true));
         CountDownLatch found = new CountDownLatch(1);
         try (Workspace workspace = workspace(new byte[][]{new byte[4]}, 4, session -> {
         })) {
@@ -1460,7 +1453,7 @@ public class DebuggerPanelTest {
                     recordingPanel(workspace).refresh();
                     recordingControl(workspace).doClick(0);
                     for (int i = 0; i < limit + tailSize; i++) {
-                        capture(workspace.session, event(i + 1, i, i % 2 == 0 ? "NOP" : "INC A", "", List.of(), true));
+                        capture(workspace.session, event(i + 1, i, i % 2 == 0 ? "NOP" : "INC A", "", steps(), true));
                     }
                 });
                 awaitRecordingPage(workspace, limit - pageSize, pageSize,
@@ -1494,9 +1487,9 @@ public class DebuggerPanelTest {
     @Test
     public void recordingTabBrowsesIndependentRecordingsWithoutChangingLiveMachine() throws Exception {
         InstructionRecording.Event first =
-                event(1, 0, "INC A", "3C", List.of(changed("A", 1, 2)), true);
+                event(1, 0, "INC A", "3C", steps().field("A", 1, 2), true);
         InstructionRecording.Event second =
-                event(2, 1, "NOP", "00", List.of(), true);
+                event(2, 1, "NOP", "00", steps(), true);
         try (Workspace workspace = workspace(new byte[][]{{0, 0}}, 2, session -> {
         })) {
             SwingUtilities.invokeAndWait(() -> {

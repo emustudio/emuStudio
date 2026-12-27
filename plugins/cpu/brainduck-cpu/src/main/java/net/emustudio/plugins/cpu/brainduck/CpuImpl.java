@@ -125,7 +125,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
 
     @Override
     public AutoCloseable observe(Observer observer, Capture capture) {
-        return engine.debugger.observe(observer, capture);
+        return engine.observe(observer, capture);
     }
 
     @Override

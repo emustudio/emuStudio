@@ -11,6 +11,7 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.AbstractCPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.ssem.gui.CpuPanel;
 
@@ -80,7 +81,7 @@ public class CpuImpl extends AbstractCPU implements net.emustudio.emulib.plugin.
     }
 
     void writeAutomationSnapshot(Path output) throws IOException {
-        MemoryContext<Byte> snapshotMemory = MachineDebugging.inspectionMemory(memory);
+        MemoryContext<Byte> snapshotMemory = DebuggingSupport.readOnly(memory, at -> at);
         try (BufferedWriter writer = Files.newBufferedWriter(output)) {
             writer.write("ACC=0x" + Integer.toHexString(engine.Acc.get()));
             writer.newLine();

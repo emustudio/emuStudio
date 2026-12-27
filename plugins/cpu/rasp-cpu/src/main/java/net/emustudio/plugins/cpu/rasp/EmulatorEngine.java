@@ -3,6 +3,8 @@
 package net.emustudio.plugins.cpu.rasp;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.cpu.rasp.gui.RaspDecoder;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
@@ -16,7 +18,7 @@ import static net.emustudio.programs.RaspOpcodes.HALT;
 
 public class EmulatorEngine {
     public final AtomicInteger IP = new AtomicInteger();
-    public final MachineDebugging debugger;
+    public final DebuggingSupport debugger;
     private final AbstractTapeContext inputTape;
     private final AbstractTapeContext outputTape;
     private final RaspMemoryContext memory;
@@ -47,14 +49,22 @@ public class EmulatorEngine {
         this.inputTape = Objects.requireNonNull(inputTape);
         this.outputTape = Objects.requireNonNull(outputTape);
         this.memory = Objects.requireNonNull(memory);
-        debugger = new MachineDebugging("RASP", new RaspDecoder(memory));
+        debugger = new DebuggingSupport("RASP", StepView.AccessFormat.WORD, new RaspDecoder(memory));
         debugger.register("IP", 4, () -> Integer.toUnsignedLong(IP.get()));
         debugger.inspect("ACC", () -> memory.peek(0));
         debugger.inspect("INPUT", () -> inspect(inputTape, inputTape.getHeadPosition()));
         debugger.inspect("OUTPUT", () -> inspect(outputTape, Math.max(0, outputTape.getHeadPosition() - 1)));
         debugger.inspect("INPUT_POSITION", inputTape::getHeadPosition);
         debugger.inspect("OUTPUT_POSITION", outputTape::getHeadPosition);
-        debugger.functions(java.util.Set.of("mem"), (name, args) -> memory.peek(MachineDebugging.location(args)));
+        debugger.setDescription(String.join("\n",
+                "Random Access Stored Program (RASP)",
+                "",
+                "Values: IP (instruction pointer), ACC (accumulator),",
+                "INPUT (current input symbol), OUTPUT (last output symbol),",
+                "INPUT_POSITION, OUTPUT_POSITION.",
+                "Example: mem[IP]"));
+        debugger.addFunction("mem", "mem[address]           Read one memory word.",
+                args -> memory.peek(DebuggingSupport.location(args)));
     }
 
     private static Object inspect(AbstractTapeContext tape, int at) {
@@ -247,13 +257,13 @@ public class EmulatorEngine {
 
     private int readWord(int address) {
         int value = memory.read(address);
-        if (debugger.requiresAccesses()) debugger.access(address, value, false);
+        debugger.access(address, value, false);
         return value;
     }
 
     private void writeWord(int address, int value) {
         memory.write(address, value);
-        if (debugger.requiresAccesses()) debugger.access(address, value, true);
+        debugger.access(address, value, true);
     }
 
     @FunctionalInterface

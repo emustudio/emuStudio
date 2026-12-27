@@ -17,7 +17,6 @@ import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import org.junit.Rule;
 import org.junit.Test;
@@ -56,7 +55,7 @@ public class DebuggerSessionTest {
     }
 
     private static StepView addressInstruction(long sequence, int address) {
-        return new StepView("Step " + sequence, "nop", OptionalInt.of(address), List.of());
+        return TestSteps.step("Step " + sequence, address);
     }
 
     private static Config firstAnnotation(ComputerConfig config) {
@@ -88,9 +87,9 @@ public class DebuggerSessionTest {
             observed(session, 0, 1, "BEFORE", OptionalInt.of(1));
             List<Integer> before = session.flow.instructionsBefore(3, 8);
             long revision = session.flow.revision();
-            session.afterBlock(new ExecutedBlock(List.of(
+            session.afterBlock(new Debugging.Block(List.of(
                     DecodedInstruction.of(2, 1, "LAST", "02"), DecodedInstruction.of(1, 1, "NEXT", "01")),
-                    List.of(new ExecutedBlock.Transition(1, 2), new ExecutedBlock.Transition(2, 3)), 2, 3));
+                    List.of(new Debugging.Block.Transition(1, 2), new Debugging.Block.Transition(2, 3)), 2, 3));
 
             assertEquals(List.of(0), before);
             assertEquals(revision + 1, session.flow.revision());
@@ -138,8 +137,8 @@ public class DebuggerSessionTest {
             assertFalse(session.canBatchInstructions());
             assertEquals(Debugging.Capture.INSTRUCTION, machine.captureMode.get());
 
-            session.afterBlock(new ExecutedBlock(List.of(DecodedInstruction.of(0, 1, "NOP", "00")),
-                    List.of(new ExecutedBlock.Transition(0, 1)), 0, 1));
+            session.afterBlock(new Debugging.Block(List.of(DecodedInstruction.of(0, 1, "NOP", "00")),
+                    List.of(new Debugging.Block.Transition(0, 1)), 0, 1));
 
             assertEquals(List.of(0), session.flow.instructionsBefore(1, 8));
             assertEquals(Debugging.Capture.FULL, machine.captureMode.get());
@@ -281,41 +280,38 @@ public class DebuggerSessionTest {
     @Test
     public void recordingModeHandoffsNeverDropExecutedInstructionFlow() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{new byte[8]}, 8);
-        java.util.concurrent.atomic.AtomicInteger before = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.concurrent.atomic.AtomicInteger after = new java.util.concurrent.atomic.AtomicInteger();
-        DebuggingSupport support = new DebuggingSupport(() -> {
-        }, before::incrementAndGet,
-                () -> {
-                    after.incrementAndGet();
-                    return addressInstruction(1, 1);
-                }, active -> {
-        });
+        // A full capture reads each field once when the step begins and once when it ends.
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        DebuggingSupport support = new DebuggingSupport("test", StepView.AccessFormat.BYTE, null);
+        support.register("A", 1, reads::incrementAndGet);
         doAnswer(call -> support.observe(call.getArgument(0), call.getArgument(1)))
                 .when(machine.debug).observe(any(), any(Debugging.Capture.class));
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             machine.state(CPU.RunState.STATE_RUNNING);
-            assertTrue(support.begin());
+            assertTrue(support.begin(0));
             session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.LAST, 2, null));
             assertFalse(support.isCapturing());
-            support.end(true, Optional.of(DecodedInstruction.of(0, 1, "NOP", "00")), OptionalInt.of(1));
+            support.describe(DecodedInstruction.of(0, 1, "NOP", "00"));
+            support.end(true, 1);
             assertEquals(1, session.flow.edgesAt(0).size());
             assertTrue(recordedEvents(session).isEmpty());
-            assertEquals(0, after.get());
+            assertEquals(0, reads.get());
 
-            assertTrue(support.begin());
-            support.end(true, Optional.of(DecodedInstruction.of(1, 1, "NOP", "00")), OptionalInt.of(2));
+            assertTrue(support.begin(1));
+            assertEquals(1, reads.get());
+            support.describe(DecodedInstruction.of(1, 1, "NOP", "00"));
+            support.end(true, 2);
             assertEquals(1, recordedEvents(session).size());
-            assertEquals(1, before.get());
-            assertEquals(1, after.get());
+            assertEquals(2, reads.get());
 
-            assertTrue(support.begin());
+            assertTrue(support.begin(2));
             session.setRecordingPaused(true);
-            support.end(true, Optional.of(DecodedInstruction.of(2, 1, "NOP", "00")), OptionalInt.of(3));
+            support.describe(DecodedInstruction.of(2, 1, "NOP", "00"));
+            support.end(true, 3);
             assertEquals(List.of(0, 1, 2), session.flow.instructionsBefore(3, 8));
             assertEquals(1, recordedEvents(session).size());
-            assertEquals(2, before.get());
-            assertEquals(2, after.get());
+            assertEquals(4, reads.get());
             machine.state(CPU.RunState.STATE_STOPPED_BREAK);
         }
     }

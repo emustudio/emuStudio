@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.ram;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
@@ -24,16 +25,16 @@ public class DebugHooksTest extends AbstractEngineTest {
     }
 
     private static Long state(net.emustudio.emulib.plugin.debugger.StepView event, String name, boolean before) {
-        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
+        StepView.Row row = event.rows.stream()
                 .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
         return Long.valueOf(before ? row.before : row.after);
     }
 
     @Test
     public void reusedSnapshotsKeepEarlierValuesAndSupportNewBindings() {
-        MachineDebugging debug = new MachineDebugging("ram", address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
+        DebuggingSupport debug = new DebuggingSupport("ram", List.of("input", "output", "storage"), address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
         java.util.concurrent.atomic.AtomicLong value = new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
-        debug.register("CUSTOM", value::get);
+        debug.register("CUSTOM", 8, value::get);
         java.util.concurrent.atomic.AtomicReference<Object> symbol = new java.util.concurrent.atomic.AtomicReference<>(List.of("before"));
         debug.inspect("SYMBOL", symbol::get);
         List<StepView> events = new ArrayList<>();
@@ -53,20 +54,20 @@ public class DebugHooksTest extends AbstractEngineTest {
         value.set(Long.MAX_VALUE);
         symbol.set("after");
         debug.end(true, 1);
-        debug.register("ADDED", () -> 42);
+        debug.register("ADDED", 8, () -> 42);
         assertTrue(debug.begin(0));
         value.set(0);
         symbol.set("last");
         debug.end(true, 1);
 
-        assertNotNull(events.get(0).packed());
+        assertTrue(events.get(0).encodedSize() > 0);
         assertEquals(Long.valueOf(Long.MIN_VALUE), state(events.get(0), "CUSTOM", true));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(0), "CUSTOM", false));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(1), "CUSTOM", true));
         assertEquals(Long.valueOf(0), state(events.get(1), "CUSTOM", false));
         assertEquals(Long.valueOf(42), state(events.get(1), "ADDED", false));
         assertTrue(debug.compile("CUSTOM == 0").test());
-        net.emustudio.emulib.plugin.debugger.ViewRow first = events.get(0).rows.stream()
+        StepView.Row first = events.get(0).rows.stream()
                 .filter(row -> row.label.equals("SYMBOL")).findFirst().orElseThrow();
         assertEquals("[before]", first.before);
         assertEquals("after", first.after);

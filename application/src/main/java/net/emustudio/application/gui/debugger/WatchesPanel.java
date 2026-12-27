@@ -5,7 +5,7 @@ package net.emustudio.application.gui.debugger;
 import net.emustudio.application.emulation.debugger.DebuggerSession;
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.plugin.debugger.ValueView;
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.ui.components.DialogBase;
 
 import javax.swing.*;
@@ -120,9 +120,9 @@ final class WatchesPanel extends JPanel {
         setPreferredSize(new Dimension(280, 150));
     }
 
-    private static String formatValue(ValueView view, String format) {
+    private static String formatValue(Debugging.Value view, String format) {
         if (view == null) return null;
-        for (ValueView.Format option : view.formats) {
+        for (Debugging.Value.Format option : view.formats) {
             if (option.label.equals(format)) return option.text;
         }
         if (format.equals("Octal")) {
@@ -195,7 +195,7 @@ final class WatchesPanel extends JPanel {
         if (row < 0) return;
         watches.setRowSelectionInterval(row, row);
         String expression = model.rows.get(row).getKey();
-        ValueView view = session.watchValues().get(expression);
+        Debugging.Value view = session.watchValues().get(expression);
         JPopupMenu menu = new JPopupMenu();
         ButtonGroup group = new ButtonGroup();
         Set<String> formats = new LinkedHashSet<>(VALUE_FORMATS);
@@ -219,7 +219,7 @@ final class WatchesPanel extends JPanel {
         if (watches.isEditing()) return;
         int selectedRow = watches.getSelectedRow();
         String selectedExpression = selected();
-        Map<String, ValueView> values = session.watchValues();
+        Map<String, Debugging.Value> values = session.watchValues();
         Map<String, String> errors = session.watchErrors();
         List<String> expressions = session.config.getWatches();
         while (rowFormats.size() < expressions.size()) rowFormats.add(DEFAULT_FORMAT);
@@ -227,7 +227,7 @@ final class WatchesPanel extends JPanel {
         List<Map.Entry<String, String>> watchText = new ArrayList<>();
         for (int row = 0; row < expressions.size(); row++) {
             String expression = expressions.get(row);
-            ValueView view = values.get(expression);
+            Debugging.Value view = values.get(expression);
             if (errors.containsKey(expression))
                 watchText.add(Map.entry(expression, "Inactive: " + errors.get(expression)));
             else if (view == null) watchText.add(Map.entry(expression, "Pending"));

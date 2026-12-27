@@ -6,6 +6,7 @@ import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
 import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import org.junit.Test;
 
@@ -21,7 +22,7 @@ public class DebugHooksTest {
     }
 
     private static Long state(net.emustudio.emulib.plugin.debugger.StepView event, String name, boolean before) {
-        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
+        StepView.Row row = event.rows.stream()
                 .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
         return Long.valueOf(before ? row.before : row.after);
     }
@@ -69,9 +70,10 @@ public class DebugHooksTest {
 
     @Test
     public void reusedSnapshotsKeepEarlierValuesAndSupportNewBindings() {
-        MachineDebugging debug = new MachineDebugging("ssem", null, address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
+        DebuggingSupport debug = new DebuggingSupport(
+                "ssem", StepView.AccessFormat.BYTE, address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
         java.util.concurrent.atomic.AtomicLong value = new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
-        debug.register("CUSTOM", value::get);
+        debug.register("CUSTOM", 8, value::get);
         List<StepView> events = new ArrayList<>();
         debug.observe(new Debugging.Observer() {
             @Override
@@ -88,12 +90,12 @@ public class DebugHooksTest {
         assertTrue(debug.begin(0));
         value.set(Long.MAX_VALUE);
         debug.end(true, 1);
-        debug.register("ADDED", () -> 42);
+        debug.register("ADDED", 8, () -> 42);
         assertTrue(debug.begin(0));
         value.set(0);
         debug.end(true, 1);
 
-        assertNotNull(events.get(0).packed());
+        assertTrue(events.get(0).encodedSize() > 0);
         assertEquals(Long.valueOf(Long.MIN_VALUE), state(events.get(0), "CUSTOM", true));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(0), "CUSTOM", false));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(1), "CUSTOM", true));

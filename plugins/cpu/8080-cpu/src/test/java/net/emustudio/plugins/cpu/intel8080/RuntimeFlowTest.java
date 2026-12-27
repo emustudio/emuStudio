@@ -137,7 +137,7 @@ public class RuntimeFlowTest {
     public void lightObservationKeepsExecutionMemoryAndSkipsFullPresentation() throws Exception {
         ByteMemoryStub memory = memory(0);
         EmulatorEngine engine = new EmulatorEngine(memory, new Context8080Impl());
-        engine.debugger.register("BROKEN", () -> {
+        engine.debugger.register("BROKEN", 8, () -> {
             throw new AssertionError("Full presentation requested");
         });
         List<DecodedInstruction> instructions = new ArrayList<>();

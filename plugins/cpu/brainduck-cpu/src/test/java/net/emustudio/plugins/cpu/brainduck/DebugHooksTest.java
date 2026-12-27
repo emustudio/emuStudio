@@ -4,6 +4,7 @@ package net.emustudio.plugins.cpu.brainduck;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.debugger.StepView;
 import org.junit.Test;
 
@@ -15,7 +16,7 @@ import static org.junit.Assert.*;
 
 public class DebugHooksTest {
     private static Long state(StepView event, String name, boolean before) {
-        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
+        StepView.Row row = event.rows.stream()
                 .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
         return Long.valueOf(before ? row.before : row.after);
     }
@@ -26,9 +27,9 @@ public class DebugHooksTest {
 
     @Test
     public void reusedSnapshotsKeepEarlierValuesAndSupportNewBindings() {
-        MachineDebugging debug = new MachineDebugging("brainduck", null, address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
+        DebuggingSupport debug = new DebuggingSupport("brainduck", StepView.AccessFormat.WIDE_BYTE, address -> net.emustudio.emulib.plugin.cpu.DecodedInstruction.of(address, 1, "step", "00"));
         java.util.concurrent.atomic.AtomicLong value = new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
-        debug.register("CUSTOM", value::get);
+        debug.register("CUSTOM", 8, value::get);
         java.util.concurrent.atomic.AtomicReference<Object> symbol = new java.util.concurrent.atomic.AtomicReference<>(List.of("before"));
         debug.inspect("SYMBOL", symbol::get);
         List<StepView> events = new ArrayList<>();
@@ -48,20 +49,20 @@ public class DebugHooksTest {
         value.set(Long.MAX_VALUE);
         symbol.set("after");
         debug.end(true, 1);
-        debug.register("ADDED", () -> 42);
+        debug.register("ADDED", 8, () -> 42);
         assertTrue(debug.begin(0));
         value.set(0);
         symbol.set("last");
         debug.end(true, 1);
 
-        assertNotNull(events.get(0).packed());
+        assertTrue(events.get(0).encodedSize() > 0);
         assertEquals(Long.valueOf(Long.MIN_VALUE), state(events.get(0), "CUSTOM", true));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(0), "CUSTOM", false));
         assertEquals(Long.valueOf(Long.MAX_VALUE), state(events.get(1), "CUSTOM", true));
         assertEquals(Long.valueOf(0), state(events.get(1), "CUSTOM", false));
         assertEquals(Long.valueOf(42), state(events.get(1), "ADDED", false));
         assertTrue(debug.compile("CUSTOM == 0").test());
-        net.emustudio.emulib.plugin.debugger.ViewRow first = events.get(0).rows.stream()
+        StepView.Row first = events.get(0).rows.stream()
                 .filter(row -> row.label.equals("SYMBOL")).findFirst().orElseThrow();
         assertEquals("[before]", first.before);
         assertEquals("after", first.after);
@@ -76,7 +77,7 @@ public class DebugHooksTest {
         replay(context);
         EmulatorEngine engine = new EmulatorEngine(memory, context, new Profiler(memory));
         engine.reset(0);
-        AutoCloseable observation = engine.debugger.observe(new Debugging.Observer() {
+        AutoCloseable observation = engine.observe(new Debugging.Observer() {
             @Override
             public boolean beforeStep() {
                 return false;
@@ -105,7 +106,7 @@ public class DebugHooksTest {
         EmulatorEngine engine = new EmulatorEngine(memory, context, new Profiler(memory));
         engine.reset(0);
         List<Integer> nextAddresses = new ArrayList<>();
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean beforeStep() {
                 return false;
@@ -140,7 +141,7 @@ public class DebugHooksTest {
         int data = engine.P;
         assertFalse(engine.debugger.isActive());
         List<StepView> events = new ArrayList<>();
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean afterStep(Debugging.Step step) {
                 StepView event = step.capture().orElseThrow();
@@ -186,7 +187,7 @@ public class DebugHooksTest {
                 return false;
             }
         };
-        AutoCloseable observation = engine.debugger.observe(before, Debugging.Capture.FULL);
+        AutoCloseable observation = engine.observe(before, Debugging.Capture.FULL);
         assertEquals(CPU.RunState.STATE_STOPPED_BREAK, engine.step(true));
         assertEquals(0, engine.IP);
         assertTrue(engine.debugStopped);
@@ -205,7 +206,7 @@ public class DebugHooksTest {
         replay(context);
         EmulatorEngine engine = new EmulatorEngine(memory, context, new Profiler(memory));
         List<StepView> events = new ArrayList<>();
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean afterStep(Debugging.Step step) {
                 StepView event = step.capture().orElseThrow();
@@ -270,7 +271,7 @@ public class DebugHooksTest {
         engine.reset(0);
         List<StepView> events = new ArrayList<>();
         List<Integer> beforeBanks = new ArrayList<>();
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean beforeStep() {
                 int address = engine.IP;
@@ -301,7 +302,7 @@ public class DebugHooksTest {
         replay(context);
         EmulatorEngine engine = new EmulatorEngine(memory, context, new Profiler(memory));
         engine.reset(0);
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean afterStep(Debugging.Step step) {
                 StepView event = step.capture().orElseThrow();
@@ -326,7 +327,7 @@ public class DebugHooksTest {
         replay(context);
         EmulatorEngine engine = new EmulatorEngine(memory, context, new Profiler(memory));
         engine.reset(0);
-        engine.debugger.observe(new Debugging.Observer() {
+        engine.observe(new Debugging.Observer() {
             @Override
             public boolean afterStep(Debugging.Step step) {
                 StepView event = step.capture().orElseThrow();

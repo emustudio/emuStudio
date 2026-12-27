@@ -38,7 +38,7 @@ public class DebugHooksTest {
     }
 
     private static Long state(net.emustudio.emulib.plugin.debugger.StepView event, String name, boolean before) {
-        net.emustudio.emulib.plugin.debugger.ViewRow row = event.rows.stream()
+        StepView.Row row = event.rows.stream()
                 .filter(value -> value.group.equals("State") && value.label.equals(name)).findFirst().orElseThrow();
         return Long.valueOf(before ? row.before : row.after);
     }
@@ -163,7 +163,7 @@ public class DebugHooksTest {
         memory.write(0, (byte) 0);
         EmulatorEngine engine = new EmulatorEngine(memory, new Context8080Impl());
         java.util.concurrent.atomic.AtomicLong value = new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
-        engine.debugger.register("CUSTOM", value::get);
+        engine.debugger.register("CUSTOM", 8, value::get);
         List<StepView> events = collect(engine);
         engine.regs[EmulatorEngine.REG_B] = 0x12;
         engine.regs[EmulatorEngine.REG_C] = 0x34;
@@ -172,7 +172,7 @@ public class DebugHooksTest {
         value.set(Long.MAX_VALUE);
         engine.step();
 
-        assertNotNull(events.get(0).packed());
+        assertTrue(events.get(0).encodedSize() > 0);
         assertSame(events.get(0).rows.get(0), events.get(1).rows.get(0));
         assertEquals(Long.valueOf(0x1234), state(events.get(0), "BC", true));
         assertEquals(Long.valueOf(0), state(events.get(1), "BC", true));
@@ -327,7 +327,7 @@ public class DebugHooksTest {
         ByteMemoryStub memory = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
         memory.write(0, new Byte[]{0x3c, 0x3c}, 2);
         EmulatorEngine engine = new EmulatorEngine(memory, new Context8080Impl());
-        engine.debugger.register("BROKEN", () -> {
+        engine.debugger.register("BROKEN", 8, () -> {
             throw new IllegalStateException("Cannot format value");
         });
         List<String> failures = new ArrayList<>();

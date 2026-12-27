@@ -4,10 +4,7 @@ package net.emustudio.application.emulation.debugger;
 
 import net.emustudio.application.emulation.debugger.InstructionRecording.Event;
 import net.emustudio.application.emulation.debugger.InstructionRecording.Page;
-import net.emustudio.emulib.plugin.debugger.NavLink;
-import net.emustudio.emulib.plugin.debugger.PackedStep;
 import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
 
 import java.io.*;
 import java.nio.ByteBuffer;
@@ -32,10 +29,11 @@ import static net.emustudio.application.emulation.debugger.InstructionRecording.
  */
 final class RecordingFile {
     private static final int MAGIC = 0x454D5554, VERSION = 5;
-    private static final int END = 0, EVENT = 1, PACKED_EVENT = 2;
+    // Marker 1 held unpacked row events, which are no longer produced or read.
+    private static final int END = 0, PACKED_EVENT = 2;
     // Frame header: marker, sequence and payload size.
     private static final int FRAME = 13;
-    private static final int MAX_TEXT = 65536, MAX_ROWS = 4096, MAX_ITEMS = 256;
+    private static final int MAX_TEXT = 65536;
     private static final int MAX_EVENT_BYTES = 8 * 1024 * 1024;
     private static final int MAX_PAGE_BYTES = 16 * 1024 * 1024;
     private static final int QUEUE_EVENTS = 16_384;
@@ -128,15 +126,14 @@ final class RecordingFile {
     }
 
     private static Event readFrame(DataInput in, int marker) throws IOException {
-        if (marker != EVENT && marker != PACKED_EVENT) throw new IOException("Invalid recording event marker");
+        if (marker != PACKED_EVENT) throw new IOException("Invalid or unsupported recording event marker");
         long sequence = in.readLong();
         byte[] encoded = new byte[readCount(in, MAX_EVENT_BYTES, "event bytes")];
         in.readFully(encoded);
         try (DataInputStream data = new DataInputStream(new ByteArrayInputStream(encoded))) {
             boolean completed = data.readBoolean();
             String summary = readText(data);
-            Event event = new Event(sequence, completed, marker == PACKED_EVENT
-                    ? PackedStep.read(summary, readLocation(data), data) : readRows(data, summary));
+            Event event = new Event(sequence, completed, StepView.read(summary, readLocation(data), data));
             if (data.read() != -1) throw new IOException("Unexpected event data");
             event.encodedSize = encoded.length;
             return event;
@@ -153,61 +150,10 @@ final class RecordingFile {
         StepView view = event.view;
         if (view.programLocation == null || view.programLocation.orElse(0) < 0)
             throw new IOException("Invalid program location");
-        long size = 5L + textSize(view.summary);
-        PackedStep packed = view.packed();
-        if (packed != null) size += packed.encodedSize();
-        else {
-            size += textSize(view.foldKey) + countSize(view.rows.size(), MAX_ROWS, "presentation rows");
-            for (ViewRow row : view.rows) {
-                size += 1L + textSize(row.group) + textSize(row.label) + textSize(row.before) + textSize(row.after)
-                        + countSize(row.tags.size(), MAX_ITEMS, "search tags")
-                        + countSize(row.links.size(), MAX_ITEMS, "navigation links");
-                for (String tag : row.tags) size += textSize(tag);
-                for (NavLink link : row.links) size += textSize(link.label) + textSize(link.tag);
-                if (size > MAX_EVENT_BYTES) break;
-            }
-        }
+        long size = 5L + textSize(view.summary) + view.encodedSize();
         if (size > MAX_EVENT_BYTES) throw new IOException("Recording event exceeds byte limit");
         event.encodedSize = (int) size;
         return event.encodedSize;
-    }
-
-    private static void writeRows(ByteBuffer out, StepView view) {
-        writeText(out, view.foldKey);
-        out.putInt(view.programLocation.orElse(-1));
-        out.putInt(view.rows.size());
-        for (ViewRow row : view.rows) {
-            writeText(out, row.group);
-            writeText(out, row.label);
-            writeText(out, row.before);
-            writeText(out, row.after);
-            out.put((byte) (row.changed ? 1 : 0));
-            out.putInt(row.tags.size());
-            for (String tag : row.tags) writeText(out, tag);
-            out.putInt(row.links.size());
-            for (NavLink link : row.links) {
-                writeText(out, link.label);
-                writeText(out, link.tag);
-            }
-        }
-    }
-
-    private static StepView readRows(DataInput in, String summary) throws IOException {
-        String foldKey = readText(in);
-        OptionalInt location = readLocation(in);
-        int size = readCount(in, MAX_ROWS, "presentation rows");
-        List<ViewRow> rows = new ArrayList<>();
-        for (int i = 0; i < size; i++) {
-            String group = readText(in), label = readText(in), before = readText(in), after = readText(in);
-            boolean changed = in.readBoolean();
-            List<String> tags = new ArrayList<>();
-            for (int j = readCount(in, MAX_ITEMS, "search tags"); j > 0; j--) tags.add(readText(in));
-            List<NavLink> links = new ArrayList<>();
-            for (int j = readCount(in, MAX_ITEMS, "navigation links"); j > 0; j--)
-                links.add(new NavLink(readText(in), readText(in)));
-            rows.add(new ViewRow(group, label, before, after, changed, tags, links));
-        }
-        return new StepView(summary, foldKey, location, rows);
     }
 
     private static OptionalInt readLocation(DataInput in) throws IOException {
@@ -248,14 +194,9 @@ final class RecordingFile {
         return 4 + text.length();
     }
 
-    private static int countSize(int count, int maximum, String what) throws IOException {
-        if (count < 0 || count > maximum) throw new IOException("Invalid count of " + what);
-        return 4;
-    }
-
     private static int readCount(DataInput in, int maximum, String what) throws IOException {
         int count = in.readInt();
-        countSize(count, maximum, what);
+        if (count < 0 || count > maximum) throw new IOException("Invalid count of " + what);
         return count;
     }
 
@@ -447,15 +388,11 @@ final class RecordingFile {
                 if (frame.capacity() < FRAME + size)
                     frame = ByteBuffer.allocate(Math.max(FRAME + size, frame.capacity() * 2));
                 frame.clear();
-                PackedStep packed = event.view.packed();
-                frame.put((byte) (packed == null ? EVENT : PACKED_EVENT)).putLong(event.sequence).putInt(size);
+                frame.put((byte) PACKED_EVENT).putLong(event.sequence).putInt(size);
                 frame.put((byte) (event.completed ? 1 : 0));
                 writeText(frame, event.view.summary);
-                if (packed == null) writeRows(frame, event.view);
-                else {
-                    frame.putInt(event.view.programLocation.orElse(-1));
-                    packed.write(frame);
-                }
+                frame.putInt(event.view.programLocation.orElse(-1));
+                event.view.write(frame);
                 out.write(frame.array(), 0, frame.position());
                 count++;
                 lastSequence = event.sequence;

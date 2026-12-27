@@ -3,7 +3,7 @@
 package net.emustudio.plugins.cpu.brainduck;
 
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
+import net.emustudio.emulib.plugin.debugger.Debugging;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +17,7 @@ final class ExecutionBatch {
     private final DecodedInstruction[] facts;
     private final int[] firstNext, secondNext;
     private final List<DecodedInstruction> instructions = new ArrayList<>();
-    private final List<ExecutedBlock.Transition> transitions = new ArrayList<>();
+    private final List<Debugging.Block.Transition> transitions = new ArrayList<>();
     private long epoch = 1, batch;
     private DecodedInstruction last;
     private int nextAddress;
@@ -50,20 +50,20 @@ final class ExecutionBatch {
         nextAddress = next;
     }
 
-    void executed(OptimizedBlock operation, ExecutedBlock path) {
+    void executed(OptimizedBlock operation, Debugging.Block path) {
         if (operation.firstObservation(path, epoch)) {
             for (DecodedInstruction instruction : path.instructions()) instruction(instruction);
-            for (ExecutedBlock.Transition transition : path.transitions()) edge(transition.from(), transition.to());
+            for (Debugging.Block.Transition transition : path.transitions()) edge(transition.from(), transition.to());
         }
         last = facts[path.lastAddress()];
         nextAddress = path.nextAddress();
     }
 
-    ExecutedBlock finish() {
+    Debugging.Block finish() {
         if (last == null) return null;
         include(last);
-        transitions.add(new ExecutedBlock.Transition(last.address(), nextAddress));
-        return new ExecutedBlock(instructions, transitions, last.address(), nextAddress);
+        transitions.add(new Debugging.Block.Transition(last.address(), nextAddress));
+        return new Debugging.Block(instructions, transitions, last.address(), nextAddress);
     }
 
     private void instruction(DecodedInstruction instruction) {
@@ -100,6 +100,6 @@ final class ExecutionBatch {
         else if (secondNext[from] == -1) secondNext[from] = to;
         // Changed code can produce additional destinations; retain them even beyond the usual two.
         include(facts[from]);
-        transitions.add(new ExecutedBlock.Transition(from, to));
+        transitions.add(new Debugging.Block.Transition(from, to));
     }
 }

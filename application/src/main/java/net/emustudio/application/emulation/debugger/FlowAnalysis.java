@@ -2,8 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 
 import java.util.*;
 
@@ -18,7 +18,7 @@ public final class FlowAnalysis {
     private final Map<Integer, Set<Integer>> successors = new TreeMap<>();
     private final Map<Integer, Set<Integer>> predecessors = new TreeMap<>();
     // Reuse immutable block and step facts until any executed instruction changes the current code facts.
-    private final Map<ExecutedBlock, Long> mergedBlocks = new IdentityHashMap<>();
+    private final Map<Debugging.Block, Long> mergedBlocks = new IdentityHashMap<>();
     private final Map<DecodedInstruction, MergedStep> mergedSteps = new IdentityHashMap<>();
     private long revision, generation;
 
@@ -54,12 +54,12 @@ public final class FlowAnalysis {
     /**
      * A compact block supplies executed facts, not an instruction ordering to infer edges from.
      */
-    synchronized void executed(ExecutedBlock block) {
+    synchronized void executed(Debugging.Block block) {
         revision++;
         Long merged = mergedBlocks.get(block);
         if (merged != null && merged == generation) return;
         for (DecodedInstruction instruction : block.instructions()) putInstruction(instruction);
-        for (ExecutedBlock.Transition transition : block.transitions()) addEdge(transition.from(), transition.to());
+        for (Debugging.Block.Transition transition : block.transitions()) addEdge(transition.from(), transition.to());
         if (merged == null && mergedBlocks.size() >= MAX_CACHED_BLOCKS) mergedBlocks.clear();
         mergedBlocks.put(block, generation);
     }

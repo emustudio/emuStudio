@@ -6,6 +6,7 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.application.ui.GUI;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.ssem.EmulatorEngine;
 
@@ -45,7 +46,7 @@ public class CpuPanel extends JPanel {
         this.gui = gui;
         this.cpuContext = execution;
         this.engine = Objects.requireNonNull(engine);
-        this.memory = net.emustudio.plugins.cpu.ssem.MachineDebugging.inspectionMemory(Objects.requireNonNull(memory));
+        this.memory = DebuggingSupport.readOnly(Objects.requireNonNull(memory), at -> at);
 
         initComponents();
         observeCPU(new Updater());
