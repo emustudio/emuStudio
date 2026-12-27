@@ -1,0 +1,313 @@
+/*
+ * This file is part of emuStudio.
+ *
+ * Copyright (C) 2006-2023  Peter Jakubčo
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.emustudio.application.annotations;
+
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.AnnotationListener;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.jcip.annotations.GuardedBy;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+/**
+ * Annotations of one virtual computer. Plugins see it through {@link #forPlugin(long)}, which adds the owner; emuStudio uses
+ * it directly and can remove any annotation.
+ * <p>
+ * {@link #contains(int, Annotations.Kind)} reads a bitmap for each kind, so it needs no lock and allocates nothing. Other
+ * reads and all changes lock the store. Listeners are called after the change, without the lock.
+ */
+@ThreadSafe
+public class AnnotationStore {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AnnotationStore.class);
+
+    private final Object lock = new Object();
+    private final Map<Annotations.Kind, AddressBitmap> bitmaps = new EnumMap<>(Annotations.Kind.class);
+    private final List<AnnotationListener> listeners = new CopyOnWriteArrayList<>();
+
+    @GuardedBy("lock")
+    private final NavigableMap<Integer, List<Annotation>> byStart = new TreeMap<>();
+    // lengths of all annotations, to find the ones which reach an address
+    @GuardedBy("lock")
+    private final NavigableMap<Integer, Integer> lengths = new TreeMap<>();
+
+    public AnnotationStore() {
+        for (Annotations.Kind kind : Annotations.Kind.values()) {
+            bitmaps.put(kind, new AddressBitmap());
+        }
+    }
+
+    /**
+     * @param pluginId ID of the plugin
+     * @return annotations as the plugin sees them; what it adds belongs to it
+     */
+    public Annotations forPlugin(long pluginId) {
+        return new PluginAnnotations(this, pluginId);
+    }
+
+    /**
+     * @param annotation annotation of a plugin or of the user
+     * @return the annotation
+     */
+    public Annotation add(Annotation annotation) {
+        synchronized (lock) {
+            insert(annotation);
+        }
+        notify(List.of(), List.of(annotation));
+        return annotation;
+    }
+
+    /**
+     * Removes an annotation of anybody.
+     *
+     * @param annotation annotation; nothing happens if it is not in the store
+     */
+    public void remove(Annotation annotation) {
+        List<Annotation> removed;
+        synchronized (lock) {
+            removed = delete(annotation.getStart(), annotation.getEnd(), a -> a == annotation);
+        }
+        notify(removed, List.of());
+    }
+
+    /**
+     * Removes all annotations which match.
+     *
+     * @param filter which annotations to remove
+     * @return removed annotations
+     */
+    public List<Annotation> removeIf(Predicate<Annotation> filter) {
+        List<Annotation> removed;
+        synchronized (lock) {
+            removed = delete(0, Integer.MAX_VALUE, filter);
+        }
+        notify(removed, List.of());
+        return removed;
+    }
+
+    /**
+     * Replaces an annotation. Listeners see that the old one was removed and the new one added. An address which both
+     * annotations contain keeps its kind all the time.
+     *
+     * @param old         annotation in the store
+     * @param replacement new annotation
+     * @return the new annotation
+     * @throws IllegalArgumentException if the old annotation is not in the store
+     */
+    public Annotation replace(Annotation old, Annotation replacement) {
+        Objects.requireNonNull(replacement);
+        List<Annotation> removed;
+        synchronized (lock) {
+            if (overlapping(old.getStart(), old.getEnd()).stream().noneMatch(a -> a == old)) {
+                throw new IllegalArgumentException("The annotation was already removed: " + old);
+            }
+            insert(replacement);
+            removed = delete(old.getStart(), old.getEnd(), a -> a == old);
+        }
+        notify(removed, List.of(replacement));
+        return replacement;
+    }
+
+    /**
+     * Adds a breakpoint of the user at an address, or removes the breakpoints of the user which contain it. Breakpoints
+     * of plugins stay.
+     *
+     * @param address address
+     * @param present true to add, false to remove
+     * @return true if something changed
+     * @throws IllegalArgumentException if the address is negative
+     */
+    public boolean setUserBreakpoint(int address, boolean present) {
+        Annotation added = null;
+        List<Annotation> removed = List.of();
+        synchronized (lock) {
+            if (!present) {
+                removed = delete(address, address + 1, a -> isUser(a, Annotations.Kind.BREAKPOINT));
+            } else if (overlapping(address, address + 1).stream().noneMatch(a -> isUser(a, Annotations.Kind.BREAKPOINT))) {
+                added = Annotation.ofUser(address, address + 1, Annotations.Kind.BREAKPOINT, "");
+                insert(added);
+            }
+        }
+        notify(removed, (added == null) ? List.of() : List.of(added));
+        return added != null || !removed.isEmpty();
+    }
+
+    /**
+     * @param address address
+     * @return text of the comment which the user wrote at the address
+     */
+    public Optional<String> getUserComment(int address) {
+        synchronized (lock) {
+            return userComment(address).map(Annotation::getText);
+        }
+    }
+
+    /**
+     * Writes, changes or removes the comment of the user at an address.
+     *
+     * @param address address
+     * @param text    text of the comment; a blank one removes the comment
+     * @throws IllegalArgumentException if the address is negative
+     */
+    public void setUserComment(int address, String text) {
+        Optional<Annotation> old;
+        Annotation added = null;
+        synchronized (lock) {
+            old = userComment(address);
+            if (!text.isBlank()) {
+                added = Annotation.ofUser(address, address + 1, Annotations.Kind.COMMENT, text);
+                insert(added);
+            }
+            old.ifPresent(a -> delete(address, address + 1, b -> b == a));
+        }
+        notify(old.map(List::of).orElse(List.of()), (added == null) ? List.of() : List.of(added));
+    }
+
+    /**
+     * Tells whether an address has an annotation of a kind. It takes constant time, does not lock and does not allocate.
+     *
+     * @param address address
+     * @param kind    kind
+     * @return true if there is at least one such annotation; false for an invalid address
+     */
+    public boolean contains(int address, Annotations.Kind kind) {
+        AddressBitmap bitmap = (kind == null) ? null : bitmaps.get(kind);
+        return bitmap != null && bitmap.get(address);
+    }
+
+    /**
+     * @param start first address
+     * @param end   address after the last one
+     * @return annotations which contain any address of the range, ordered by their start
+     */
+    public List<Annotation> get(int start, int end) {
+        synchronized (lock) {
+            return List.copyOf(overlapping(start, end));
+        }
+    }
+
+    /**
+     * @param kind kind
+     * @return all annotations of the kind, ordered by their start
+     */
+    public List<Annotation> getAll(Annotations.Kind kind) {
+        synchronized (lock) {
+            return byStart.values().stream()
+                    .flatMap(List::stream)
+                    .filter(a -> a.getKind() == kind)
+                    .collect(Collectors.toUnmodifiableList());
+        }
+    }
+
+    public void addListener(AnnotationListener listener) {
+        listeners.add(Objects.requireNonNull(listener));
+    }
+
+    public void removeListener(AnnotationListener listener) {
+        listeners.remove(listener);
+    }
+
+    @GuardedBy("lock")
+    private Optional<Annotation> userComment(int address) {
+        if (address < 0) {
+            return Optional.empty();
+        }
+        List<Annotation> sameStart = byStart.getOrDefault(address, List.of());
+        return sameStart.stream().filter(a -> isUser(a, Annotations.Kind.COMMENT)).findFirst();
+    }
+
+    private static boolean isUser(Annotation annotation, Annotations.Kind kind) {
+        return annotation.getKind() == kind && annotation.getPluginId().isEmpty();
+    }
+
+    @GuardedBy("lock")
+    private void insert(Annotation annotation) {
+        byStart.computeIfAbsent(annotation.getStart(), start -> new ArrayList<>(1)).add(annotation);
+        lengths.merge(length(annotation), 1, Integer::sum);
+        bitmaps.get(annotation.getKind()).set(annotation.getStart(), annotation.getEnd());
+    }
+
+    @GuardedBy("lock")
+    private List<Annotation> delete(int start, int end, Predicate<Annotation> filter) {
+        List<Annotation> removed = new ArrayList<>();
+        for (Annotation annotation : overlapping(start, end)) {
+            if (filter.test(annotation)) {
+                List<Annotation> sameStart = byStart.get(annotation.getStart());
+                sameStart.removeIf(a -> a == annotation);
+                if (sameStart.isEmpty()) {
+                    byStart.remove(annotation.getStart());
+                }
+                lengths.computeIfPresent(length(annotation), (length, count) -> (count == 1) ? null : count - 1);
+                removed.add(annotation);
+            }
+        }
+        removed.forEach(this::unsetBits);
+        return removed;
+    }
+
+    @GuardedBy("lock")
+    private void unsetBits(Annotation removed) {
+        int start = removed.getStart();
+        int end = removed.getEnd();
+        BitSet covered = new BitSet();
+        for (Annotation other : overlapping(start, end)) {
+            if (other.getKind() == removed.getKind()) {
+                covered.set(Math.max(other.getStart(), start) - start, Math.min(other.getEnd(), end) - start);
+            }
+        }
+        bitmaps.get(removed.getKind()).replace(start, end, covered);
+    }
+
+    @GuardedBy("lock")
+    private List<Annotation> overlapping(int start, int end) {
+        if (byStart.isEmpty() || end <= start) {
+            return List.of();
+        }
+        long from = Math.max(0, (long) start - lengths.lastKey() + 1);
+        List<Annotation> result = new ArrayList<>();
+        for (List<Annotation> sameStart : byStart.subMap((int) from, true, end, false).values()) {
+            for (Annotation annotation : sameStart) {
+                if (annotation.getEnd() > start) {
+                    result.add(annotation);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int length(Annotation annotation) {
+        return annotation.getEnd() - annotation.getStart();
+    }
+
+    private void notify(List<Annotation> removed, List<Annotation> added) {
+        for (AnnotationListener listener : listeners) {
+            try {
+                removed.forEach(listener::removed);
+                added.forEach(listener::added);
+            } catch (RuntimeException e) {
+                LOGGER.error("Annotation listener failed", e);
+            }
+        }
+    }
+}

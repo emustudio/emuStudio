@@ -23,6 +23,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.ConsoleAppender;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.SharedConsole;
+import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
@@ -83,6 +84,8 @@ public class Utils {
      * Loads and initializes a computer. The controller then controls its CPU, and the computer is reset.
      * In automation, plugins share the standard input and output.
      *
+     * @param annotations annotations of the computer; empty
+     *
      * @return initialized computer
      * @throws InvalidPluginException        if a plugin cannot be loaded or created
      * @throws PluginInitializationException if a plugin cannot be initialized, or does not support automation in it
@@ -91,14 +94,16 @@ public class Utils {
             AppSettings appSettings,
             ComputerConfig computerConfig,
             ExtendedDialogs dialogs,
-            EmulationController controller
+            EmulationController controller,
+            AnnotationStore annotations
     ) throws InvalidPluginException, PluginInitializationException {
         RunMode runMode = appSettings.getRunMode();
         SharedConsole console = runMode.isAutomation() ? SharedConsole.standard() : null;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
                 (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                        pluginId, runMode, contextPool, controller, dialogs, (console != null) ? console.forPlugin() : null
+                        runMode, contextPool, controller, annotations.forPlugin(pluginId), dialogs,
+                        (console != null) ? console.forPlugin() : null
                 ),
                 runMode
         );
@@ -132,9 +137,10 @@ public class Utils {
         return splash;
     }
 
-    public static void showMainWindow(VirtualComputer computer, EmulationController controller, AppSettings appSettings,
-                                      ExtendedDialogs dialogs, Optional<Path> inputFile) {
-        StudioFrame mainWindow = new StudioFrame(computer, controller, appSettings, dialogs, inputFile);
+    public static void showMainWindow(VirtualComputer computer, EmulationController controller,
+                                      AnnotationStore annotations, AppSettings appSettings, ExtendedDialogs dialogs,
+                                      Optional<Path> inputFile) {
+        StudioFrame mainWindow = new StudioFrame(computer, controller, annotations, appSettings, dialogs, inputFile);
         dialogs.setParent(mainWindow);
         mainWindow.setVisible(true);
     }

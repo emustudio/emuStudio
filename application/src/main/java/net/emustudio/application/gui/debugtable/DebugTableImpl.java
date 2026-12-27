@@ -24,6 +24,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseEvent;
 import java.util.Objects;
 
 public class DebugTableImpl extends JTable {
@@ -58,11 +59,23 @@ public class DebugTableImpl extends JTable {
         });
     }
 
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        int row = rowAtPoint(event.getPoint());
+        int column = columnAtPoint(event.getPoint());
+        if (row < 0 || column < 0) {
+            return null;
+        }
+        return tableModel.getToolTipAt(row, convertColumnIndexToModel(column));
+    }
+
     private void setupBooleanCellEditor() {
         int columnCount = tableModel.getColumnCount();
         for (int i = 0; i < columnCount; i++) {
             if (tableModel.getColumnClass(i) == Boolean.class) {
                 getColumnModel().getColumn(i).setCellEditor(new BooleanCellEditor());
+                getColumnModel().getColumn(i).setMinWidth(24);
+                getColumnModel().getColumn(i).setMaxWidth(24);
             }
         }
     }

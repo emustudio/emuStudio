@@ -19,6 +19,8 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.Constants;
+import net.emustudio.application.annotations.AnnotationStore;
+import net.emustudio.application.gui.AnnotationOwners;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
@@ -56,6 +58,7 @@ public class REditor implements Editor {
     private final List<FileType> fileTypes;
     private boolean isnew = true;
     private SearchContext lastSearchedContext;
+    private BreakpointGutter breakpoints;
 
     public REditor(ExtendedDialogs dialogs) {
         this(dialogs, null);
@@ -124,6 +127,20 @@ public class REditor implements Editor {
             fileTypes = Collections.emptyList();
         }
         textPane.setDirty(false);
+    }
+
+    /**
+     * Shows breakpoints in the margin, and lets the user add or remove them there. Call it only if the CPU supports
+     * breakpoints.
+     */
+    public void showBreakpoints(AnnotationStore annotations, AnnotationOwners owners) {
+        breakpoints = new BreakpointGutter(scrollPane, textPane, this::getCurrentFile, annotations, owners);
+    }
+
+    private void currentFileChanged() {
+        if (breakpoints != null) {
+            breakpoints.refresh();
+        }
     }
 
     @Override
@@ -196,6 +213,7 @@ public class REditor implements Editor {
             try {
                 textPane.saveAs(FileLocation.create(savedPath.get().toFile()));
                 isnew = false;
+                currentFileChanged();
                 return true;
             } catch (IOException e) {
                 LOGGER.error("Could not save file: " + savedPath.get(), e);
@@ -233,6 +251,7 @@ public class REditor implements Editor {
             textPane.load(FileLocation.create(fileName.toString()));
             textPane.discardAllEdits();
             isnew = false;
+            currentFileChanged();
             return true;
         } catch (IOException e) {
             LOGGER.error("Could not open file.", e);
@@ -247,6 +266,7 @@ public class REditor implements Editor {
         textPane.discardAllEdits();
         textPane.setDirty(false);
         isnew = true;
+        currentFileChanged();
     }
 
     @Override

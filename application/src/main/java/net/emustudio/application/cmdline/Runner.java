@@ -19,6 +19,7 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.Resources;
+import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.GuiDialogsImpl;
@@ -120,14 +121,15 @@ public class Runner implements Runnable {
 
             LoadingDialog splash = showSplashScreen();
             EmulationController controller = new EmulationController();
+            AnnotationStore annotations = new AnnotationStore();
             VirtualComputer computer;
             try {
-                computer = loadComputer(appConfig, computerConfig, dialogs, controller);
+                computer = loadComputer(appConfig, computerConfig, dialogs, controller, annotations);
             } finally {
                 splash.dispose();
             }
 
-            showMainWindow(computer, controller, appConfig, dialogs, Optional.ofNullable(inputFile));
+            showMainWindow(computer, controller, annotations, appConfig, dialogs, Optional.ofNullable(inputFile));
         } catch (InvalidPluginException | PluginInitializationException e) {
             LOGGER.error("Could not open the computer", e);
             dialogs.showError(e.getMessage(), "Open computer");

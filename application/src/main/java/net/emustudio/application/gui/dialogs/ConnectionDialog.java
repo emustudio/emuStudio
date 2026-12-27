@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.Constants;
 import net.emustudio.application.gui.schema.WiringCheck;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
@@ -90,7 +91,7 @@ public class ConnectionDialog extends JDialog {
                 "<html><body style='width: 300px'>Each end has the ID of a context. Keep <i>default</i> unless a "
                         + "plugin needs to tell its connections apart.</body></html>"
         );
-        lblHint.setForeground(UIManager.getColor("Label.disabledForeground"));
+        lblHint.setForeground(Constants.HINT_COLOR);
         lblError.setForeground(ERROR_COLOR);
 
         JPanel form = new JPanel(new GridBagLayout());

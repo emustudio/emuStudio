@@ -18,7 +18,9 @@
  */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.gui.AnnotationOwners;
 import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.actions.ExitAction;
 import net.emustudio.application.gui.actions.SettingsAction;
@@ -31,6 +33,7 @@ import net.emustudio.application.gui.editor.REditor;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
@@ -59,15 +62,20 @@ public class StudioFrame extends JFrame {
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
 
-    public StudioFrame(VirtualComputer computer, EmulationController emulationController, AppSettings appSettings,
-                       ExtendedDialogs dialogs, Optional<Path> fileName) {
+    public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
+                       AppSettings appSettings, ExtendedDialogs dialogs, Optional<Path> fileName) {
         Objects.requireNonNull(computer);
 
-        this.editor = computer.getCompiler()
+        AnnotationOwners owners = new AnnotationOwners(computer);
+        REditor editor = computer.getCompiler()
                 .map(compiler -> new REditor(dialogs, compiler))
                 .orElse(new REditor(dialogs));
+        if (computer.getCPU().filter(CPU::isBreakpointSupported).isPresent()) {
+            editor.showBreakpoints(annotations, owners);
+        }
+        this.editor = editor;
 
-        this.emulatorPanel = new EmulatorPanel(computer, dialogs, emulationController);
+        this.emulatorPanel = new EmulatorPanel(computer, dialogs, emulationController, annotations, owners);
         this.editorPanel = new EditorPanel(
                 this, dialogs, editor, computer, this::updateTitleOfSourceCodePanel
         );

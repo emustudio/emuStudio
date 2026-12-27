@@ -45,4 +45,27 @@ public abstract class DebugTableModel extends AbstractTableModel {
     public abstract int guessPreviousInstructionLocation();
 
     public abstract void setMaxRows(int maxRows);
+
+    /**
+     * @param rowIndex row
+     * @return address of the instruction in the row, or -1 if the row is empty
+     */
+    public abstract int getLocationAt(int rowIndex);
+
+    /**
+     * @return address as the debugger shows it
+     */
+    public abstract String formatAddress(int location);
+
+    /**
+     * @return index of the column with comments, or -1 if there is none
+     */
+    public abstract int getCommentColumn();
+
+    /**
+     * @return tool tip of a cell, or null
+     */
+    public String getToolTipAt(int rowIndex, int columnIndex) {
+        return null;
+    }
 }

@@ -18,8 +18,12 @@
  */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.gui.AnnotationOwners;
+import net.emustudio.application.gui.AnnotationRefresh;
 import net.emustudio.application.gui.actions.emulator.*;
+import net.emustudio.application.gui.debugtable.AnnotationMenu;
 import net.emustudio.application.gui.debugtable.DebugTableImpl;
 import net.emustudio.application.gui.debugtable.DebugTableModel;
 import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
@@ -66,6 +70,7 @@ public class EmulatorPanel extends JPanel {
     private final RunTimedAction runTimedAction;
     private final StepAction stepAction;
     private final JumpAction jumpAction;
+    private final BreakpointsAction breakpointsAction;
     private final ShowMemoryAction showMemoryAction;
 
     private final ShowDeviceGuiAction showDeviceGuiAction;
@@ -75,7 +80,8 @@ public class EmulatorPanel extends JPanel {
     private final MemoryListener memoryListener;
     private boolean listensToMemory;
 
-    public EmulatorPanel(VirtualComputer computer, ExtendedDialogs dialogs, EmulationController emulationController) {
+    public EmulatorPanel(VirtualComputer computer, ExtendedDialogs dialogs, EmulationController emulationController,
+                         AnnotationStore annotations, AnnotationOwners owners) {
         this.emulationController = Objects.requireNonNull(emulationController);
         this.memoryContext = computer.getMemory()
                 .flatMap(memory -> computer.findContext(memory, MemoryContext.class))
@@ -83,9 +89,14 @@ public class EmulatorPanel extends JPanel {
         Optional<CPU> cpu = computer.getCPU();
         Optional<CPUContext> cpuContext = cpu.flatMap(c -> computer.findContext(c, CPUContext.class));
         this.debugTableModel = cpuContext
-                .<DebugTableModel>map(context -> new DebugTableModelImpl(cpu.get(), context))
+                .<DebugTableModel>map(context -> new DebugTableModelImpl(cpu.get(), context, annotations, owners))
                 .orElseGet(DebugTableModelImpl::new);
         this.debugTable = new DebugTableImpl(debugTableModel);
+        boolean breakpointsSupported = cpu.filter(CPU::isBreakpointSupported).isPresent();
+        if (cpuContext.isPresent()) {
+            AnnotationMenu.install(debugTable, debugTableModel, annotations, dialogs, breakpointsSupported);
+        }
+        annotations.addListener(new AnnotationRefresh(this::refreshDebugTable));
 
         paneDebug.setViewportView(debugTable);
         paneDebug.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
@@ -110,8 +121,13 @@ public class EmulatorPanel extends JPanel {
         this.runTimedAction = new RunTimedAction(emulationController, dialogs);
         this.stepAction = new StepAction(emulationController);
         this.jumpAction = new JumpAction(emulationController, dialogs, this::refreshDebugTable);
+        this.breakpointsAction = new BreakpointsAction(() -> new BreakpointDialog(
+                SwingUtilities.getWindowAncestor(this), annotations, owners, emulationController, dialogs,
+                debugTableModel::formatAddress, cpu.map(CPU::getAddressSpaceSize).orElse(0), this::refreshDebugTable
+        ));
         this.showMemoryAction = new ShowMemoryAction(computer, dialogs);
 
+        breakpointsAction.setEnabled(breakpointsSupported && cpuContext.isPresent());
         showMemoryAction.setEnabled(computer.getMemory().filter(Memory::isGuiSupported).isPresent());
 
         setupDebugToolbar();
@@ -275,6 +291,7 @@ public class EmulatorPanel extends JPanel {
         toolDebug.add(new ToolbarButton(stepAction));
         toolDebug.addSeparator();
         toolDebug.add(new ToolbarButton(jumpAction));
+        toolDebug.add(new ToolbarButton(breakpointsAction));
         toolDebug.addSeparator();
         toolDebug.add(new ToolbarButton(showMemoryAction));
     }

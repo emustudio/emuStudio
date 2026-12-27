@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.cmdline;
 
+import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.emulation.Automation;
 import net.emustudio.application.emulation.AutomationException;
 import net.emustudio.application.emulation.EmulationController;
@@ -87,7 +88,7 @@ public class AutomationCommand implements Runnable {
             EmulationController controller = new EmulationController();
             VirtualComputer computer;
             try {
-                computer = loadComputer(appConfig, computerConfig, dialogs, controller);
+                computer = loadComputer(appConfig, computerConfig, dialogs, controller, new AnnotationStore());
             } catch (Exception e) {
                 controller.close();
                 throw e;

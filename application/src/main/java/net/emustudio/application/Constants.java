@@ -32,6 +32,8 @@ public class Constants {
     public static final Font FONT_CODE = loadFontResource(
             "/net/emustudio/application/gui/FiraCode-Regular.ttf", Constants.class, 13);
 
+    // "Label.disabledForeground" is white in some looks and feels
+    public static final Color HINT_COLOR = new Color(0x666666);
 
     public static final Color DEBUGTABLE_COLOR_ROW_EVEN = new Color(241, 245, 250);
     public static final Color DEBUGTABLE_COLOR_ROW_ODD = Color.WHITE;
