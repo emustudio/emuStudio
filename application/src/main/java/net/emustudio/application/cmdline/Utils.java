@@ -18,7 +18,11 @@
  */
 package net.emustudio.application.cmdline;
 
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.ConsoleAppender;
 import net.emustudio.application.ApplicationApiImpl;
+import net.emustudio.application.SharedConsole;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
@@ -30,6 +34,7 @@ import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,9 +58,34 @@ public class Utils {
     }
 
     /**
+     * Moves the log from the standard output to the standard error output, so that the standard output carries only the
+     * output of plugins.
+     */
+    @SuppressWarnings("unchecked")
+    public static void moveLogToStandardError() {
+        ILoggerFactory factory = LoggerFactory.getILoggerFactory();
+        if (!(factory instanceof LoggerContext)) {
+            return;
+        }
+        for (ch.qos.logback.classic.Logger logger : ((LoggerContext) factory).getLoggerList()) {
+            logger.iteratorForAppenders().forEachRemaining(appender -> {
+                if (appender instanceof ConsoleAppender) {
+                    ConsoleAppender<ILoggingEvent> console = (ConsoleAppender<ILoggingEvent>) appender;
+                    console.stop();
+                    console.setTarget("System.err");
+                    console.start();
+                }
+            });
+        }
+    }
+
+    /**
      * Loads and initializes a computer. The controller then controls its CPU, and the computer is reset.
+     * In automation, plugins share the standard input and output.
      *
      * @return initialized computer
+     * @throws InvalidPluginException        if a plugin cannot be loaded or created
+     * @throws PluginInitializationException if a plugin cannot be initialized, or does not support automation in it
      */
     public static VirtualComputer loadComputer(
             AppSettings appSettings,
@@ -64,12 +94,13 @@ public class Utils {
             EmulationController controller
     ) throws InvalidPluginException, PluginInitializationException {
         RunMode runMode = appSettings.getRunMode();
+        SharedConsole console = runMode.isAutomation() ? SharedConsole.standard() : null;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
                 (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                        pluginId, runMode, contextPool, controller, dialogs
+                        pluginId, runMode, contextPool, controller, dialogs, (console != null) ? console.forPlugin() : null
                 ),
-                !runMode.isAutomation()
+                runMode
         );
         try {
             computer.initialize();

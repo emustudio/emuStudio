@@ -73,6 +73,24 @@ Then, unzip the tar/zip file (`emuStudio-xxx.zip`) and run it using command:
 
 NOTE: Currently supported are Linux and Windows. Mac is NOT supported, but it might work to some extent.
 
+### Run modes
+
+| Command                         | Runs                                                                  |
+|---------------------------------|-----------------------------------------------------------------------|
+| `emuStudio`                     | with windows                                                          |
+| `emuStudio --no-gui`            | in a terminal (not available yet, [#746](https://github.com/emustudio/emuStudio/issues/746)) |
+| `emuStudio automation`          | automatic emulation, with windows                                     |
+| `emuStudio automation --no-gui` | automatic emulation in a terminal                                     |
+
+Automation compiles the input file (`-i FILE`), resets the computer and runs it. Choose the computer with `-cn`, `-cf`
+or `-ci` before `automation`. The CPU starts at the address given by `-p`/`--program-location`, or else at the entry
+point of the compiled program. Standard input and output belong to the emulated computer: every plugin reads the whole
+input, and the log goes to standard error. For example:
+
+```
+> printf 'abc' | ./emuStudio -cn "MITS Altair8800" -i program.asm automation --no-gui > output.txt
+```
+
 For more information, please read [user documentation](https://www.emustudio.net/documentation/user/introduction/).
 
 ## Contributing

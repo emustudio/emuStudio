@@ -21,10 +21,12 @@ package net.emustudio.application.virtualcomputer;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextNotFoundException;
 import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -63,7 +65,7 @@ public class VirtualComputerTest {
 
     @Test
     public void testCreatesAndInitializesAllPlugins() throws Exception {
-        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
             computer.initialize();
 
             assertEquals(
@@ -86,7 +88,7 @@ public class VirtualComputerTest {
 
     @Test
     public void testPluginsAreConnectedByTheSchema() throws Exception {
-        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
             assertTrue(computer.isConnected(1, 2));
             assertTrue(computer.isConnected(2, 1));
             assertTrue(computer.isConnected(3, 1));
@@ -99,14 +101,14 @@ public class VirtualComputerTest {
         config.setCPU(plugin("cpu", PluginDescriptor.Type.CPU, MEMORY));
 
         InvalidPluginException e = assertThrows(
-                InvalidPluginException.class, () -> VirtualComputer.create(config, apiFactory(controller), false)
+                InvalidPluginException.class, () -> VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)
         );
         assertTrue(e.getMessage(), e.getMessage().contains("MEMORY"));
     }
 
     @Test
     public void testPluginWritesAreSavedOutsideAutomation() throws Exception {
-        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), true)) {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
             settingsOf(computer.getDevices().get(0)).set("port", 17L);
         }
         config.close();
@@ -119,7 +121,7 @@ public class VirtualComputerTest {
     public void testPluginWritesAreNotSavedInAutomation() throws Exception {
         String saved = Files.readString(config.getPath());
 
-        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.CLI_AUTO)) {
             PluginSettings settings = settingsOf(computer.getDevices().get(0));
             settings.set("port", 17L);
             assertEquals(Optional.of(17L), settings.get("port", Long.class));
@@ -133,8 +135,10 @@ public class VirtualComputerTest {
     public void testMissingConnectionFailsInitialization() throws Exception {
         config.setConnections(List.of(connection("terminal", "cpu")));
 
-        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
-            assertThrows(ContextNotFoundException.class, computer::initialize);
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
+            PluginInitializationException e = assertThrows(PluginInitializationException.class, computer::initialize);
+            assertTrue(e.getMessage(), e.getMessage().startsWith("Plugin Test CPU could not be initialized: "));
+            assertTrue(e.getCause() instanceof ContextNotFoundException);
         }
     }
 

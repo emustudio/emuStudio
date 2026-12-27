@@ -19,6 +19,7 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUListener;
@@ -66,7 +67,7 @@ public class EmulationControllerTest {
      */
     @SuppressWarnings("unchecked")
     private void startComputer(byte... program) throws Exception {
-        computer = VirtualComputer.create(computer(folder.getRoot().toPath()), apiFactory(controller), false);
+        computer = VirtualComputer.create(computer(folder.getRoot().toPath()), apiFactory(controller), RunMode.GUI);
         computer.initialize();
         CPU cpu = computer.getCPU().orElseThrow();
         cpuContext = computer.findContext(cpu, CPUContext.class).orElseThrow();
@@ -166,13 +167,15 @@ public class EmulationControllerTest {
     }
 
     @Test
-    public void testResetMovesToProgramStart() throws Exception {
+    public void testResetCpuMovesToTheAddress() throws Exception {
         startComputer(LOAD, (byte) 1, LOAD, (byte) 2, HALT);
-        controller.setProgramStart(2);
+        get(controller.step());
+
+        get(controller.resetCpu(4));
+        assertEquals(4, cpuContext.getInstructionLocation());
 
         get(controller.reset());
-
-        assertEquals(2, cpuContext.getInstructionLocation());
+        assertEquals(0, cpuContext.getInstructionLocation());
     }
 
     @Test

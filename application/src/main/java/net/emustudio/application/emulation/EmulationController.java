@@ -52,7 +52,6 @@ public class EmulationController implements MachineControl, Closeable {
 
     private volatile CPU.RunState runState = STATE_STOPPED_BREAK;
     private volatile boolean timedRunning;
-    private volatile int programStart;
     private volatile boolean closed;
 
     // used only in the command thread
@@ -86,15 +85,6 @@ public class EmulationController implements MachineControl, Closeable {
     @Override
     public void removeRunStateListener(RunStateListener listener) {
         listeners.remove(listener);
-    }
-
-    /**
-     * Sets the address where the CPU starts after {@link #reset()}.
-     *
-     * @param address address of the first instruction
-     */
-    public void setProgramStart(int address) {
-        this.programStart = address;
     }
 
     public boolean isTimedRunning() {
@@ -174,7 +164,7 @@ public class EmulationController implements MachineControl, Closeable {
                 if (m.memory != null) {
                     m.memory.reset();
                 }
-                m.cpu.reset(programStart);
+                m.cpu.reset();
                 m.devices.forEach(Device::reset);
                 return null;
             });

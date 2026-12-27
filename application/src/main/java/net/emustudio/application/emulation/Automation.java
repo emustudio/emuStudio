@@ -19,10 +19,11 @@
 package net.emustudio.application.emulation;
 
 import net.emustudio.application.gui.dialogs.AutoDialog;
-import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.RunStateListener;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
@@ -31,6 +32,7 @@ import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +49,9 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Automatic emulation: compiles the input file, resets the computer, runs it and reports the result.
+ * <p>
+ * The CPU starts at the program location if it is given, else at the entry point of the compiled program.
+ * In {@link RunMode#GUI_AUTO}, windows of all memories and devices which have one are shown first.
  */
 public class Automation implements Runnable {
     public static final int DONT_WAIT = -1;
@@ -55,17 +60,17 @@ public class Automation implements Runnable {
     private final Path inputFile;
     private final VirtualComputer computer;
     private final EmulationController controller;
-    private final AppSettings appSettings;
+    private final RunMode runMode;
     private final Dialogs dialogs;
     private final int waitForFinishMillis;
-    private final Optional<Integer> programLocation;
+    private final OptionalInt programLocation;
     private AutoDialog progressGUI;
 
-    public Automation(VirtualComputer computer, EmulationController controller, Path inputFile, AppSettings appSettings,
-                      Dialogs dialogs, int waitForFinishMillis, Optional<Integer> programLocation) throws AutomationException {
+    public Automation(VirtualComputer computer, EmulationController controller, Path inputFile, RunMode runMode,
+                      Dialogs dialogs, int waitForFinishMillis, OptionalInt programLocation) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
-        this.appSettings = Objects.requireNonNull(appSettings);
+        this.runMode = Objects.requireNonNull(runMode);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.waitForFinishMillis = waitForFinishMillis;
         this.programLocation = Objects.requireNonNull(programLocation);
@@ -75,7 +80,7 @@ public class Automation implements Runnable {
         }
         this.inputFile = inputFile;
 
-        if (appSettings.getRunMode().isGui()) {
+        if (runMode.isGui()) {
             progressGUI = new AutoDialog(controller);
         }
     }
@@ -97,6 +102,11 @@ public class Automation implements Runnable {
         ));
 
         try {
+            if (runMode.isGui()) {
+                computer.getMemory().filter(Memory::isGuiSupported).ifPresent(memory -> showGui(memory, memory::showGUI));
+                computer.getDevices().stream().filter(Device::isGuiSupported).forEach(device -> showGui(device, device::showGUI));
+            }
+
             OptionalInt entryPoint = OptionalInt.empty();
             Optional<Compiler> compiler = computer.getCompiler();
             if (compiler.isPresent() && inputFile != null) {
@@ -105,10 +115,13 @@ public class Automation implements Runnable {
 
             Optional<CPU> cpu = computer.getCPU();
             if (cpu.isPresent()) {
-                int start = programLocation.orElse(entryPoint.orElse(0));
-                setProgress("Resetting computer; program start location: " + String.format("%04Xh", start), false);
-                controller.setProgramStart(start);
+                OptionalInt start = programLocation.isPresent() ? programLocation : entryPoint;
+                setProgress("Resetting computer", false);
                 controller.reset().get();
+                if (start.isPresent()) {
+                    setProgress("Program start location: " + String.format("%04Xh", start.getAsInt()), false);
+                    controller.resetCpu(start.getAsInt()).get();
+                }
                 autoEmulate(cpu.get());
             }
         } catch (Exception e) {
@@ -119,6 +132,15 @@ public class Automation implements Runnable {
                 progressGUI.dispose();
                 progressGUI = null;
             }
+        }
+    }
+
+    // A window which cannot be shown does not stop the automation
+    private static void showGui(Plugin plugin, Runnable show) {
+        try {
+            show.run();
+        } catch (RuntimeException e) {
+            LOGGER.error("Cannot show the window of " + plugin.getDescriptor().getTitle(), e);
         }
     }
 
@@ -184,10 +206,6 @@ public class Automation implements Runnable {
 
     private void autoEmulate(CPU cpu) throws Exception {
         setProgress("Running emulation...", true);
-
-        if (appSettings.getRunMode().isGui()) {
-            computer.getDevices().stream().filter(Device::isGuiSupported).forEach(Device::showGUI);
-        }
 
         CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
         RunStateListener listener = state -> {

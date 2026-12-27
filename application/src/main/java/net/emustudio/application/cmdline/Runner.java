@@ -26,8 +26,10 @@ import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.PluginInitializationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -60,6 +62,8 @@ public class Runner implements Runnable {
     public Path inputFile;
     @CommandLine.Option(names = {"-cl", "--computers-list"}, description = "list all existing virtual computers")
     private boolean listConfigs;
+    @CommandLine.Option(names = "--no-gui", description = "run in a terminal, without windows", scope = CommandLine.ScopeType.INHERIT)
+    public boolean noGui;
 
     public static void main(String[] args) {
         CommandLine cmdline = new CommandLine(new Runner());
@@ -91,32 +95,46 @@ public class Runner implements Runnable {
             System.exit(0);
         }
 
-        if (!runsSomeCommand) {
-            try {
-                AppSettings appConfig = loadAppSettings(RunMode.GUI);
-                setupLookAndFeel(appConfig);
-                ExtendedDialogs dialogs = new GuiDialogsImpl();
-                Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
-                        exclusive.loadConfiguration() :
-                        loadComputerConfigFromGui(appConfig, dialogs);
+        if (runsSomeCommand) {
+            return;
+        }
+        if (noGui) {
+            // The terminal user interface comes with emuStudio#746
+            System.err.println("emuStudio cannot run in a terminal yet. Run it with windows, or use: automation --no-gui");
+            System.exit(1);
+        }
+        ExtendedDialogs dialogs = new GuiDialogsImpl();
+        try {
+            AppSettings appConfig = loadAppSettings(RunMode.GUI);
+            setupLookAndFeel(appConfig);
+            Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
+                    exclusive.loadConfiguration() :
+                    loadComputerConfigFromGui(appConfig, dialogs);
 
-                if (computerConfigOpt.isEmpty()) {
-                    System.err.println("Virtual computer must be selected!");
-                    System.exit(1);
-                }
-
-                ComputerConfig computerConfig = computerConfigOpt.get();
-
-                LoadingDialog splash = showSplashScreen();
-                EmulationController controller = new EmulationController();
-                VirtualComputer computer = loadComputer(appConfig, computerConfig, dialogs, controller);
-                splash.dispose();
-
-                showMainWindow(computer, controller, appConfig, dialogs, Optional.ofNullable(inputFile));
-            } catch (Exception e) {
-                LOGGER.error("Unexpected error", e);
+            if (computerConfigOpt.isEmpty()) {
+                System.err.println("Virtual computer must be selected!");
                 System.exit(1);
             }
+
+            ComputerConfig computerConfig = computerConfigOpt.get();
+
+            LoadingDialog splash = showSplashScreen();
+            EmulationController controller = new EmulationController();
+            VirtualComputer computer;
+            try {
+                computer = loadComputer(appConfig, computerConfig, dialogs, controller);
+            } finally {
+                splash.dispose();
+            }
+
+            showMainWindow(computer, controller, appConfig, dialogs, Optional.ofNullable(inputFile));
+        } catch (InvalidPluginException | PluginInitializationException e) {
+            LOGGER.error("Could not open the computer", e);
+            dialogs.showError(e.getMessage(), "Open computer");
+            System.exit(1);
+        } catch (Exception e) {
+            LOGGER.error("Unexpected error", e);
+            System.exit(1);
         }
     }
 

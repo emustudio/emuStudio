@@ -42,8 +42,8 @@ import java.util.Objects;
 /**
  * Services of emuStudio for one plugin.
  * <p>
- * Annotations, debugging, the console and plugin windows are not implemented yet: annotations are not kept, debugging
- * symbols and columns are ignored, and expressions cannot be compiled.
+ * Annotations, debugging and plugin windows are not implemented yet: annotations are not kept, debugging symbols and
+ * columns are ignored, and expressions cannot be compiled.
  */
 @Immutable
 public class ApplicationApiImpl implements ApplicationApi {
@@ -52,14 +52,19 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final ContextPool contextPool;
     private final MachineControl machineControl;
     private final Dialogs dialogs;
+    private final Console console;
 
+    /**
+     * @param console console of the plugin; required in automation, ignored otherwise
+     */
     public ApplicationApiImpl(long pluginId, RunMode runMode, ContextPool contextPool, MachineControl machineControl,
-                              Dialogs dialogs) {
+                              Dialogs dialogs, Console console) {
         this.pluginId = pluginId;
         this.runMode = Objects.requireNonNull(runMode);
         this.contextPool = Objects.requireNonNull(contextPool);
         this.machineControl = Objects.requireNonNull(machineControl);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.console = runMode.isAutomation() ? Objects.requireNonNull(console) : null;
     }
 
     @Override
@@ -87,7 +92,7 @@ public class ApplicationApiImpl implements ApplicationApi {
         if (!runMode.isAutomation()) {
             throw new IllegalStateException("Console is available only in automation");
         }
-        throw new UnsupportedOperationException("Console is not implemented yet");
+        return console;
     }
 
     @Override

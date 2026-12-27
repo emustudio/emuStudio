@@ -24,6 +24,7 @@ import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -47,7 +48,7 @@ import java.util.stream.Stream;
  * Plugins of one computer.
  * <p>
  * {@link #create} constructs all plugins, {@link #initialize()} initializes them in the order compiler, memory, CPU,
- * devices, and {@link #close()} destroys them, even if initialization failed.
+ * devices, and {@link #close()} destroys them. If a plugin fails, all plugins constructed so far are destroyed.
  */
 public class VirtualComputer implements PluginConnections, AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(VirtualComputer.class);
@@ -56,6 +57,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     );
 
     private final ComputerConfig computerConfig;
+    private final RunMode runMode;
     private final ContextPoolImpl contextPool = new ContextPoolImpl(this);
     private final List<ComputerPlugin> plugins = new ArrayList<>();
     private final List<String> configIds = new ArrayList<>();
@@ -69,8 +71,17 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
         ApplicationApi create(long pluginId, PluginDescriptor descriptor, ContextPool contextPool);
     }
 
-    private VirtualComputer(ComputerConfig computerConfig) {
+    /**
+     * Loads classes of plugin JARs.
+     */
+    @FunctionalInterface
+    interface PluginClasses {
+        PluginLoader load(List<Path> jars) throws InvalidPluginException;
+    }
+
+    private VirtualComputer(ComputerConfig computerConfig, RunMode runMode) {
         this.computerConfig = Objects.requireNonNull(computerConfig);
+        this.runMode = Objects.requireNonNull(runMode);
     }
 
     /**
@@ -78,12 +89,17 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
      *
      * @param computerConfig computer configuration
      * @param apiFactory     creates services for each plugin
-     * @param saveSettings   whether changes of plugin settings are saved to the configuration
+     * @param runMode        run mode; in automation, changes of plugin settings are not saved
      * @return computer with constructed plugins, not initialized yet
      * @throws InvalidPluginException if a plugin cannot be loaded or constructed. Plugins constructed so far are destroyed.
      */
     public static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory,
-                                         boolean saveSettings) throws InvalidPluginException {
+                                         RunMode runMode) throws InvalidPluginException {
+        return create(computerConfig, apiFactory, runMode, PluginLoader::load);
+    }
+
+    static VirtualComputer create(ComputerConfig computerConfig, ApplicationApiFactory apiFactory, RunMode runMode,
+                                  PluginClasses pluginClasses) throws InvalidPluginException {
         List<PluginConfig> pluginConfigs = Stream.of(
                 computerConfig.getCompiler().stream(),
                 computerConfig.getCPU().stream(),
@@ -91,9 +107,9 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
                 computerConfig.getDevices().stream()
         ).flatMap(s -> s).collect(Collectors.toList());
 
-        VirtualComputer computer = new VirtualComputer(computerConfig);
+        VirtualComputer computer = new VirtualComputer(computerConfig, runMode);
         try {
-            computer.constructPlugins(pluginConfigs, apiFactory, saveSettings);
+            computer.constructPlugins(pluginConfigs, apiFactory, pluginClasses);
         } catch (InvalidPluginException | RuntimeException e) {
             computer.destroyPlugins();
             throw e;
@@ -102,11 +118,11 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
     }
 
     private void constructPlugins(List<PluginConfig> pluginConfigs, ApplicationApiFactory apiFactory,
-                                  boolean saveSettings) throws InvalidPluginException {
+                                  PluginClasses pluginClasses) throws InvalidPluginException {
         pluginConfigs.forEach(config -> configIds.add(config.getPluginId()));
         List<Path> jars = pluginConfigs.stream().map(PluginConfig::getPluginPath).collect(Collectors.toList());
         LOGGER.debug("Loading plugin files: {}", jars);
-        loader = PluginLoader.load(jars);
+        loader = pluginClasses.load(jars);
 
         List<PluginLoader.LoadedPlugin> loaded = loader.getPlugins();
         for (int i = 0; i < loaded.size(); i++) {
@@ -122,7 +138,7 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
 
             long pluginId = i;
             PluginSettingsImpl settings;
-            if (saveSettings) {
+            if (!runMode.isAutomation()) {
                 settings = new PluginSettingsImpl(
                         descriptor, pluginConfig.getPluginSettings(), computerConfig, () -> saveSettingsOf(descriptor)
                 );
@@ -166,22 +182,56 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             return constructor.newInstance(pluginId, api, settings);
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause();
-            throw new InvalidPluginException("Plugin " + name + " could not be created: " + cause.getMessage(), cause);
+            throw new InvalidPluginException("Plugin " + name + " could not be created: " + reason(cause), cause);
         } catch (ReflectiveOperationException | LinkageError e) {
             throw new InvalidPluginException("Plugin " + name + " could not be created: " + e, e);
         }
     }
 
+    private static String reason(Throwable e) {
+        return (e.getMessage() != null) ? e.getMessage() : e.toString();
+    }
+
     /**
-     * Initializes plugins in the order compiler, memory, CPU, devices.
+     * Initializes plugins in the order compiler, memory, CPU, devices. In automation, it first checks that all plugins
+     * support it.
      *
-     * @throws PluginInitializationException if a plugin cannot work; the computer must be closed then
+     * @throws PluginInitializationException if automation is not supported by some plugins, which the message lists, or
+     *                                       if a plugin cannot work. All plugins are destroyed then.
      */
     public void initialize() throws PluginInitializationException {
-        for (PluginDescriptor.Type type : INITIALIZATION_ORDER) {
-            for (ComputerPlugin plugin : getPlugins(type)) {
-                plugin.getInstance().initialize();
+        try {
+            if (runMode.isAutomation()) {
+                requireAutomationSupport();
             }
+            for (PluginDescriptor.Type type : INITIALIZATION_ORDER) {
+                for (ComputerPlugin plugin : getPlugins(type)) {
+                    initialize(plugin);
+                }
+            }
+        } catch (PluginInitializationException | RuntimeException e) {
+            destroyPlugins();
+            throw e;
+        }
+    }
+
+    private void requireAutomationSupport() throws PluginInitializationException {
+        List<String> refusing = plugins.stream()
+                .filter(plugin -> !plugin.getInstance().isAutomationSupported())
+                .map(plugin -> plugin.getDescriptor().getTitle())
+                .collect(Collectors.toList());
+        if (!refusing.isEmpty()) {
+            throw new PluginInitializationException("Automation is not supported by: " + String.join(", ", refusing));
+        }
+    }
+
+    private static void initialize(ComputerPlugin plugin) throws PluginInitializationException {
+        try {
+            plugin.getInstance().initialize();
+        } catch (PluginInitializationException | RuntimeException | LinkageError e) {
+            throw new PluginInitializationException(
+                    "Plugin " + plugin.getDescriptor().getTitle() + " could not be initialized: " + reason(e), e
+            );
         }
     }
 

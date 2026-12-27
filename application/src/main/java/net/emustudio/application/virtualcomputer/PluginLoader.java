@@ -102,6 +102,16 @@ public class PluginLoader implements Closeable {
     }
 
     /**
+     * Creates a loader of plugins whose classes are loaded already.
+     *
+     * @param plugins plugins
+     * @return loader which closes nothing
+     */
+    static PluginLoader of(List<LoadedPlugin> plugins) {
+        return new PluginLoader(new URLClassLoader(new URL[0]), plugins);
+    }
+
+    /**
      * Reads the descriptor of a plugin JAR, without loading any class.
      *
      * @param jar plugin JAR

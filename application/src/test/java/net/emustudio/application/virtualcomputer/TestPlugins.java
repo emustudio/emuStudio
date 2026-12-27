@@ -122,6 +122,6 @@ public final class TestPlugins {
     public static VirtualComputer.ApplicationApiFactory apiFactory(MachineControl machineControl) {
         Dialogs dialogs = Mockito.mock(Dialogs.class);
         return (pluginId, descriptor, contextPool) ->
-                new ApplicationApiImpl(pluginId, RunMode.GUI, contextPool, machineControl, dialogs);
+                new ApplicationApiImpl(pluginId, RunMode.GUI, contextPool, machineControl, dialogs, null);
     }
 }
