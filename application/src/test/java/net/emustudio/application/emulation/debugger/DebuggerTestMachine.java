@@ -164,7 +164,8 @@ public final class DebuggerTestMachine {
         if (instruction != null)
             when(net.emustudio.application.TestCpu.context(cpu).getInstructionLocation()).thenReturn(instruction.address());
         if (installed.beforeStep()) throw new AssertionError("Unexpected pre-execution stop");
-        installed.afterStep(completed, Optional.ofNullable(instruction), nextAddress, Optional.empty());
+        installed.afterStep(new Debugging.Step(
+                completed, Optional.ofNullable(instruction), nextAddress, Optional.empty()));
     }
 
     boolean beforeStep(int address) {

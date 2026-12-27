@@ -8,6 +8,7 @@ import net.emustudio.emulib.application.annotations.MemoryAnnotations;
 import net.emustudio.emulib.application.ui.debugger.DebuggerColumn;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.debugger.Debugging;
 import org.junit.Test;
 
 import javax.swing.*;
@@ -337,8 +338,8 @@ public class InstructionFlowColumnTest {
         }
 
         void executed(int address, int next) {
-            session.afterStep(true, Optional.of(DecodedInstruction.of(address, 1, "NOP", "00")),
-                    OptionalInt.of(next), Optional.empty());
+            session.afterStep(new Debugging.Step(true, Optional.of(DecodedInstruction.of(address, 1, "NOP", "00")),
+                    OptionalInt.of(next), Optional.empty()));
         }
 
         int flowViewColumn() {

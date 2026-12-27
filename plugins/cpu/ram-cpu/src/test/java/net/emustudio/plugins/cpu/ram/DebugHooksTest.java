@@ -13,7 +13,6 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
@@ -45,10 +44,8 @@ public class DebugHooksTest extends AbstractEngineTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed,
-                                     Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                events.add(capture.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                events.add(step.capture().orElseThrow());
                 return false;
             }
         }, Debugging.Capture.FULL);
@@ -88,15 +85,13 @@ public class DebugHooksTest extends AbstractEngineTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed,
-                                     Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertEquals(0, instruction.orElseThrow().address());
-                assertEquals(1, instruction.orElseThrow().length());
-                assertTrue(instruction.orElseThrow().mnemonic().contains("halt"));
-                assertTrue(capture.isEmpty());
-                nextAddresses.add(nextAddress.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                assertTrue(step.completed());
+                assertEquals(0, step.instruction().orElseThrow().address());
+                assertEquals(1, step.instruction().orElseThrow().length());
+                assertTrue(step.instruction().orElseThrow().mnemonic().contains("halt"));
+                assertTrue(step.capture().isEmpty());
+                nextAddresses.add(step.nextAddress().orElseThrow());
                 return false;
             }
         }, Debugging.Capture.INSTRUCTION);
@@ -118,8 +113,8 @@ public class DebugHooksTest extends AbstractEngineTest {
         List<StepView> events = new ArrayList<>();
         engine.debugger.observe(new Debugging.Observer() {
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
-                StepView event = capture.orElseThrow();
+            public boolean afterStep(Debugging.Step step) {
+                StepView event = step.capture().orElseThrow();
                 events.add(event);
                 return false;
             }
@@ -150,7 +145,7 @@ public class DebugHooksTest extends AbstractEngineTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
+            public boolean afterStep(Debugging.Step step) {
                 return false;
             }
         }, Debugging.Capture.FULL);
@@ -165,8 +160,8 @@ public class DebugHooksTest extends AbstractEngineTest {
         replay(input, storage, output);
         engine.debugger.observe(new Debugging.Observer() {
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
-                StepView event = capture.orElseThrow();
+            public boolean afterStep(Debugging.Step step) {
+                StepView event = step.capture().orElseThrow();
                 return true;
             }
 
@@ -186,8 +181,8 @@ public class DebugHooksTest extends AbstractEngineTest {
         replay(input, storage, output);
         engine.debugger.observe(new Debugging.Observer() {
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, java.util.Optional<StepView> capture) {
-                StepView event = capture.orElseThrow();
+            public boolean afterStep(Debugging.Step step) {
+                StepView event = step.capture().orElseThrow();
                 return true;
             }
 
@@ -221,8 +216,8 @@ public class DebugHooksTest extends AbstractEngineTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, java.util.Optional<net.emustudio.emulib.plugin.cpu.DecodedInstruction> instruction, java.util.OptionalInt nextAddress, Optional<StepView> capture) {
-                events.add(capture.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                events.add(step.capture().orElseThrow());
                 return false;
             }
         }, Debugging.Capture.FULL);

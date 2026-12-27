@@ -4,14 +4,11 @@ package net.emustudio.plugins.cpu.intel8086;
 
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -48,9 +45,8 @@ public class MachineDebuggingTest {
                 }
 
                 @Override
-                public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                         OptionalInt nextAddress, Optional<StepView> capture) {
-                    traced.add(instruction.orElseThrow());
+                public boolean afterStep(Debugging.Step step) {
+                    traced.add(step.instruction().orElseThrow());
                     return false;
                 }
             }, Debugging.Capture.INSTRUCTION)) {

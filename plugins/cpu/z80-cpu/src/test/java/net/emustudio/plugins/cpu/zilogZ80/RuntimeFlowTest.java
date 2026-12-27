@@ -7,7 +7,6 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import org.junit.Test;
 
@@ -45,12 +44,11 @@ public class RuntimeFlowTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertTrue(capture.isEmpty());
-                instructions.add(instruction.orElseThrow());
-                destinations.add(nextAddress.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                assertTrue(step.completed());
+                assertTrue(step.capture().isEmpty());
+                instructions.add(step.instruction().orElseThrow());
+                destinations.add(step.nextAddress().orElseThrow());
                 return false;
             }
         }, Debugging.Capture.INSTRUCTION);
@@ -70,12 +68,11 @@ public class RuntimeFlowTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertTrue(capture.isEmpty());
-                addresses.add(instruction.orElseThrow().address());
-                destinations.add(nextAddress.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                assertTrue(step.completed());
+                assertTrue(step.capture().isEmpty());
+                addresses.add(step.instruction().orElseThrow().address());
+                destinations.add(step.nextAddress().orElseThrow());
                 return addresses.size() == 1;
             }
         }, Debugging.Capture.INSTRUCTION);
@@ -113,12 +110,11 @@ public class RuntimeFlowTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertTrue(capture.isEmpty());
-                addresses.add(instruction.orElseThrow().address());
-                destinations.add(nextAddress.orElseThrow());
+            public boolean afterStep(Debugging.Step step) {
+                assertTrue(step.completed());
+                assertTrue(step.capture().isEmpty());
+                addresses.add(step.instruction().orElseThrow().address());
+                destinations.add(step.nextAddress().orElseThrow());
                 return false;
             }
         }, Debugging.Capture.INSTRUCTION);
@@ -178,12 +174,11 @@ public class RuntimeFlowTest {
             }
 
             @Override
-            public boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                     OptionalInt nextAddress, Optional<StepView> capture) {
-                assertTrue(completed);
-                assertTrue(capture.isEmpty());
-                instructions.add(instruction);
-                destinations.add(nextAddress);
+            public boolean afterStep(Debugging.Step step) {
+                assertTrue(step.completed());
+                assertTrue(step.capture().isEmpty());
+                instructions.add(step.instruction());
+                destinations.add(step.nextAddress());
                 return false;
             }
         }, Debugging.Capture.INSTRUCTION);

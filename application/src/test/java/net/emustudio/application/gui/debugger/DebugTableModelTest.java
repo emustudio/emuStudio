@@ -54,8 +54,8 @@ public class DebugTableModelTest {
     }
 
     private void executed(DebuggerSession session, int at, int length, int next) {
-        session.afterStep(true, Optional.of(DecodedInstruction.of(at, length, "EXEC", "00")),
-                OptionalInt.of(next), Optional.empty());
+        session.afterStep(new Debugging.Step(true, Optional.of(DecodedInstruction.of(at, length, "EXEC", "00")),
+                OptionalInt.of(next), Optional.empty()));
     }
 
     @Test
@@ -161,8 +161,8 @@ public class DebugTableModelTest {
     public void incompleteInstructionsAreNotAddedAndResetClearsSharedHistory() throws Exception {
         DebuggerSession session = session(16, 4);
         executed(session, 0, 2, 2);
-        session.afterStep(false, Optional.of(DecodedInstruction.of(2, 2, "FAILED", "00")),
-                OptionalInt.of(4), Optional.empty());
+        session.afterStep(new Debugging.Step(false, Optional.of(DecodedInstruction.of(2, 2, "FAILED", "00")),
+                OptionalInt.of(4), Optional.empty()));
         DebugTableModel model = model(session, 5);
         assertEquals(-1, model.getLocationAt(0));
         assertEquals(0, model.getLocationAt(1));

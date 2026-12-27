@@ -10,10 +10,8 @@ import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
-import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
@@ -376,10 +374,9 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     @Override
-    public synchronized boolean afterStep(boolean completed, Optional<DecodedInstruction> instruction,
-                                          OptionalInt nextAddress, Optional<StepView> captured) {
-        if (completed) instruction.ifPresent(executed -> flow.executed(executed, nextAddress));
-        recording.capture(completed, captured);
+    public synchronized boolean afterStep(Debugging.Step step) {
+        if (step.completed()) step.instruction().ifPresent(executed -> flow.executed(executed, step.nextAddress()));
+        recording.capture(step.completed(), step.capture());
         if (observationDirty || (captureAttached == Debugging.Capture.FULL) != recording.requiresFullCapture())
             attachObservation();
         return false;

@@ -51,7 +51,7 @@ public class LiveDebuggingTest {
             session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1000, null)));
 
             for (int i = 0; i < 1001; i++)
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.of(view));
+                session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.of(view)));
 
             List<InstructionRecording.Event> retained = recordedEvents(session);
             assertEquals(1000, retained.size());
@@ -91,7 +91,7 @@ public class LiveDebuggingTest {
             when(machine.cpu.step()).thenAnswer(call -> {
                 session.beforeStep();
                 memory[0] = 42;
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+                session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.empty()));
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
 
@@ -112,7 +112,7 @@ public class LiveDebuggingTest {
             when(machine.cpu.step()).thenAnswer(call -> {
                 session.beforeStep();
                 machine.values.put("A", 7L);
-                session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+                session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.empty()));
                 return CPU.RunState.STATE_STOPPED_BREAK;
             });
 
@@ -225,11 +225,11 @@ public class LiveDebuggingTest {
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.editWatches(expressions -> expressions.add("unknown")));
-            session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+            session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.empty()));
             assertTrue(session.watchErrors().containsKey("unknown"));
 
             session.update(() -> session.config.setWatches(List.of("A + 1")));
-            session.afterStep(true, Optional.empty(), OptionalInt.empty(), Optional.empty());
+            session.afterStep(new Debugging.Step(true, Optional.empty(), OptionalInt.empty(), Optional.empty()));
 
             assertTrue(session.watchErrors().isEmpty());
             assertEquals("1", session.watchValues().get("A + 1").text);
