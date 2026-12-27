@@ -9,8 +9,7 @@ import net.emustudio.application.emulation.debugger.InstructionRecording.Recordi
 import net.emustudio.application.gui.debugger.DebuggerWidgets.Operation;
 import net.emustudio.application.gui.dialogs.RecordingDialog;
 import net.emustudio.application.gui.framework.EmuStudioGui;
-import net.emustudio.emulib.plugin.debugger.NavLink;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -221,15 +220,15 @@ final class RecordingPanel extends JPanel {
                 && !first.view.foldKey.isBlank() && first.view.foldKey.equals(second.view.foldKey);
     }
 
-    private static boolean navigational(ViewRow row) {
-        return !row.tags.isEmpty() || !row.links.isEmpty();
+    private static boolean navigational(StepView.Row row) {
+        return row.tag != null;
     }
 
-    private static List<ViewRow> combinedRows(List<InstructionRecording.Event> events) {
-        List<ViewRow> rows = new ArrayList<>();
+    private static List<StepView.Row> combinedRows(List<InstructionRecording.Event> events) {
+        List<StepView.Row> rows = new ArrayList<>();
         Map<List<String>, Integer> stateRows = new LinkedHashMap<>();
         for (InstructionRecording.Event event : events) {
-            for (ViewRow row : event.view.rows) {
+            for (StepView.Row row : event.view.rows) {
                 if (navigational(row)) {
                     rows.add(row);
                     continue;
@@ -240,9 +239,9 @@ final class RecordingPanel extends JPanel {
                     stateRows.put(key, rows.size());
                     rows.add(row);
                 } else {
-                    ViewRow previous = rows.get(previousIndex);
-                    rows.set(previousIndex, new ViewRow(row.group, row.label,
-                            previous.before, row.after, previous.changed || row.changed, List.of(), List.of()));
+                    StepView.Row previous = rows.get(previousIndex);
+                    rows.set(previousIndex, new StepView.Row(row.group, row.label,
+                            previous.before, row.after, previous.changed || row.changed, null, false));
                 }
             }
         }
@@ -444,7 +443,7 @@ final class RecordingPanel extends JPanel {
         hideWriteFeedback();
         Link selected = (Link) navigation.getSelectedItem();
         if (selected == null) throw new IllegalArgumentException("Select a recorded navigation link first");
-        OptionalLong target = InstructionRecording.resolveEvent(displayed, selected.sequence, selected.link);
+        OptionalLong target = InstructionRecording.resolveEvent(displayed, selected.sequence, selected.tag);
         if (target.isPresent()) {
             showWrite(page.start, target.getAsLong());
         } else if (page.previous >= 0) {
@@ -465,7 +464,7 @@ final class RecordingPanel extends JPanel {
                 long start = original.previous;
                 while (start >= 0 && !isCancelled()) {
                     Page earlier = session.recording.page(source, start);
-                    sequence = InstructionRecording.resolveEvent(earlier.events, link.sequence, link.link);
+                    sequence = InstructionRecording.resolveEvent(earlier.events, link.sequence, link.tag);
                     if (sequence.isPresent()) return earlier.start;
                     start = earlier.previous;
                 }
@@ -654,7 +653,7 @@ final class RecordingPanel extends JPanel {
         List<int[]> headings = new ArrayList<>();
         FontMetrics metrics = state.getFontMetrics(state.getFont());
         int labelWidth = 0;
-        for (ViewRow row : step.rows()) {
+        for (StepView.Row row : step.rows()) {
             if (folded && navigational(row)) continue;
             if (!row.changed && !navigational(row) && !showUnchangedValues.isSelected()) continue;
             section = appendSection(text, section, row.group, headings);
@@ -666,7 +665,7 @@ final class RecordingPanel extends JPanel {
         }
         // Keep every row's links tied to its own original ordinal, including within folded groups.
         for (InstructionRecording.Event instruction : step.events()) {
-            for (ViewRow row : instruction.view.rows) {
+            for (StepView.Row row : instruction.view.rows) {
                 if (folded && navigational(row)) {
                     section = appendSection(text, section, row.group, headings);
                     String label = "#" + instruction.sequence + " · " + row.label;
@@ -675,8 +674,8 @@ final class RecordingPanel extends JPanel {
                     if (!row.before.isEmpty() && !row.before.equals(row.after)) text.append(row.before).append(" → ");
                     text.append(row.after).append("\n");
                 }
-                for (NavLink link : row.links)
-                    navigation.addItem(new Link(instruction.sequence, link, (folded ? "#" + instruction.sequence + " · " : "")
+                if (navigational(row) && !row.write)
+                    navigation.addItem(new Link(instruction.sequence, row.tag, (folded ? "#" + instruction.sequence + " · " : "")
                             + navigationLabel(row.label)));
             }
         }
@@ -704,12 +703,12 @@ final class RecordingPanel extends JPanel {
      */
     private static final class Link {
         final long sequence;
-        final NavLink link;
+        final String tag;
         final String label;
 
-        Link(long sequence, NavLink link, String label) {
+        Link(long sequence, String tag, String label) {
             this.sequence = sequence;
-            this.link = link;
+            this.tag = tag;
             this.label = label;
         }
 
@@ -724,7 +723,7 @@ final class RecordingPanel extends JPanel {
      */
     private final class Step {
         final int from, to;
-        private List<ViewRow> rows;
+        private List<StepView.Row> rows;
 
         Step(int from, int to) {
             this.from = from;
@@ -767,7 +766,7 @@ final class RecordingPanel extends JPanel {
         /**
          * Rows of all events; state rows merge first-before with last-after, navigation rows are kept.
          */
-        List<ViewRow> rows() {
+        List<StepView.Row> rows() {
             if (rows == null) rows = folded() ? combinedRows(events()) : first().view.rows;
             return rows;
         }
@@ -801,7 +800,7 @@ final class RecordingPanel extends JPanel {
                     return step.summary() + (step.folded() ? " × " + step.size() : "");
                 default: {
                     List<String> values = new ArrayList<>();
-                    for (ViewRow value : step.rows())
+                    for (StepView.Row value : step.rows())
                         if (value.changed) values.add(value.label + "=" + value.before + "→" + value.after);
                     return String.join(" ", values);
                 }

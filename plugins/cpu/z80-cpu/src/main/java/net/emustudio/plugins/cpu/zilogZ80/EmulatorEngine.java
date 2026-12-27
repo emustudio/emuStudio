@@ -7,7 +7,8 @@ import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
-import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
 import org.slf4j.Logger;
@@ -43,7 +44,7 @@ public class EmulatorEngine {
     private final static int[] CONDITION_VALUES = new int[]{
             0, FLAG_Z, 0, FLAG_C, 0, FLAG_PV, 0, FLAG_S
     };
-    public final MachineDebugging debugger;
+    public final DebuggingSupport debugger;
     public final int[] regs = new int[8];
     public final int[] regs2 = new int[8];
     public final boolean[] IFF = new boolean[2]; // interrupt enable flip-flops
@@ -76,9 +77,18 @@ public class EmulatorEngine {
     private boolean dispatching = false;
 
     public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
-        this.debugger = new MachineDebugging("Z80", memory, recordingDecoder(memory));
+        this.debugger = new DebuggingSupport("Z80", StepView.AccessFormat.BYTE,
+                new DecoderImpl(DebuggingSupport.readOnly(memory, at -> at & 0xFFFF)));
+        debugger.setDescription(String.join("\n",
+                "Z80",
+                "",
+                "Registers: A, B, C, D, E, H, L, F, BC, DE, HL, PC, SP,",
+                "IX, IY, I, R, IFF1, IFF2, IM, MEMPTR.",
+                "Alternate registers: A2, B2, C2, D2, E2, H2, L2, F2.",
+                "Example: mem16[SP]"));
+        debugger.addMemoryFunctions(memory);
         this.memory = memory;
-        MemoryContext<Byte> tracedMemory = debugger.instrumentedMemory();
+        MemoryContext<Byte> tracedMemory = debugger.instrument(memory);
         debugger.onActivityChanged(
                 active -> {
                     this.memory = active ? tracedMemory : memory;
@@ -98,12 +108,12 @@ public class EmulatorEngine {
         debugger.register("IFF1", 1, () -> IFF[0] ? 1 : 0);
         debugger.register("IFF2", 1, () -> IFF[1] ? 1 : 0);
         debugger.register("IM", 1, () -> interruptMode);
-        debugger.register("MEMPTR", () -> memptr);
-        debugger.register("IX", () -> IX);
-        debugger.register("IY", () -> IY);
-        debugger.register("I", () -> I);
-        debugger.register("R", () -> R);
-        debugger.register("F2", () -> flags2);
+        debugger.register("MEMPTR", 8, () -> memptr);
+        debugger.register("IX", 8, () -> IX);
+        debugger.register("IY", 8, () -> IY);
+        debugger.register("I", 8, () -> I);
+        debugger.register("R", 8, () -> R);
+        debugger.register("F2", 8, () -> flags2);
         for (int i = 0; i < names.length; i++) {
             if (i == 6) continue;
             final int index = i;
@@ -116,10 +126,6 @@ public class EmulatorEngine {
                         ? (CPUContext.PassedCyclesListener) memory
                         : null;
         LOGGER.info("Sleep precision: {} nanoseconds.", SleepUtils.SLEEP_PRECISION);
-    }
-
-    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
-        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
     }
 
     @SuppressWarnings("unused")
@@ -316,14 +322,14 @@ public class EmulatorEngine {
                 // Level-triggered interrupt mode (e.g., ZX Spectrum ULA holds INT for N T-states)
                 if (IFF[0] && levelInterrupt != null) {
                     if (doInterrupt()) return;
-                    if (debugger.isActive()) debugger.captureInstruction(PC, "INT acknowledge; ");
+                    if (debugger.isActive()) debugger.decodeAt(PC, "INT acknowledge; ");
                 }
                 // Don't discard when IFF[0]=false - signal persists until countdown expires
             } else {
                 // Edge-triggered interrupt mode (original behavior)
                 if (IFF[0] && !pendingInterrupts.isEmpty()) {
                     if (doInterrupt()) return;
-                    if (debugger.isActive()) debugger.captureInstruction(PC, "INT acknowledge; ");
+                    if (debugger.isActive()) debugger.decodeAt(PC, "INT acknowledge; ");
                 } else if (!pendingInterrupts.isEmpty()) {
                     pendingInterrupts.poll(); // if interrupts are disabled, ignore it; otherwise stack overflow
                 }
@@ -451,7 +457,7 @@ public class EmulatorEngine {
                     }
                     boolean completed = currentRunState != RunState.STATE_STOPPED_BAD_INSTR
                             && currentRunState != RunState.STATE_STOPPED_ADDR_FALLOUT;
-                    if (!debugger.nextInstruction(completed, PC)) {
+                    if (debugger.end(completed, PC) || !debugger.begin(PC)) {
                         currentRunState = RunState.STATE_STOPPED_BREAK;
                         return true;
                     }

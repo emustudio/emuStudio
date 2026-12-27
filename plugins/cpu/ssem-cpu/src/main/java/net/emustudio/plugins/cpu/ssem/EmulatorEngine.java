@@ -6,13 +6,18 @@ import net.emustudio.emulib.Numbers;
 import net.emustudio.emulib.Numbers.Strategy;
 import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.Debugging;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -41,22 +46,74 @@ public class EmulatorEngine {
 
     public final AtomicInteger Acc = new AtomicInteger();
     public final AtomicInteger CI = new AtomicInteger();
-    public final MachineDebugging debugger;
+    public final DebuggingSupport debugger;
     private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
     private MemoryContext<Byte> memory;
 
     EmulatorEngine(MemoryContext<Byte> memory) {
         this.memory = Objects.requireNonNull(memory);
-        debugger = new MachineDebugging("SSEM", memory, recordingDecoder(memory));
+        debugger = new DebuggingSupport("SSEM", StepView.AccessFormat.BYTE,
+                new DecoderImpl(DebuggingSupport.readOnly(memory, at -> at)));
         debugger.register("PC", 4, () -> Integer.toUnsignedLong(CI.get() + 4));
         debugger.register("CI", 4, () -> Integer.toUnsignedLong(CI.get()));
         debugger.register("ACC", 4, () -> Integer.toUnsignedLong(Acc.get()));
-        MemoryContext<Byte> instrumented = debugger.instrumentedMemory();
+        debugger.setDescription(String.join("\n",
+                "Manchester Baby (SSEM)",
+                "",
+                "Values: PC (byte address of next instruction),",
+                "CI (control instruction), ACC (accumulator).",
+                "Example: line[operand[PC / 4]]",
+                "CRT order displays bit 0 first, like the SSEM CRT."));
+        debugger.addFunction("line",
+                "line[number]           Read a signed 32-bit SSEM word by line number (0–31).",
+                args -> Integer.reverse(readWord(memory, lineAddress(memory, args))));
+        debugger.addFunction("operand",
+                "operand[number]        Read the operand line encoded in instruction line number.",
+                args -> operandLine(memory.peek(lineAddress(memory, args))));
+        debugger.addMemoryFunctions(memory);
+        debugger.setValueFormatter(EmulatorEngine::formatWord);
+        MemoryContext<Byte> instrumented = debugger.instrument(memory);
         debugger.onActivityChanged(active -> this.memory = active ? instrumented : memory);
     }
 
-    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
-        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
+    private static int lineAddress(MemoryContext<Byte> memory, List<Object> args) {
+        int line = DebuggingSupport.location(args);
+        if (line >= memory.getSize() / Integer.BYTES) {
+            throw new IllegalArgumentException("Line number outside SSEM memory");
+        }
+        return line * Integer.BYTES;
+    }
+
+    private static int readWord(MemoryContext<Byte> memory, int address) {
+        int word = 0;
+        for (int i = 0; i < Integer.BYTES; i++) {
+            word = (word << 8) | (memory.peek(address + i) & 0xFF);
+        }
+        return word;
+    }
+
+    private static Debugging.Value formatWord(Debugging.Value value) {
+        if (value.formats.isEmpty()) return value;
+        long number = Long.parseLong(value.text);
+        if (number < Integer.MIN_VALUE || number > 0xFFFF_FFFFL) return value;
+
+        int word = (int) number;
+        List<Debugging.Value.Format> formats = new ArrayList<>();
+        for (Debugging.Value.Format format : value.formats) {
+            switch (format.label) {
+                case "Hexadecimal":
+                    formats.add(new Debugging.Value.Format(format.label, String.format(Locale.ROOT, "0x%08X", word)));
+                    break;
+                case "Binary":
+                    formats.add(new Debugging.Value.Format(format.label, Numbers.formatBinary(word, Integer.SIZE, 4)));
+                    break;
+                default:
+                    formats.add(format);
+            }
+        }
+        formats.add(new Debugging.Value.Format("Octal", "0o" + Integer.toOctalString(word)));
+        formats.add(new Debugging.Value.Format("CRT order", Numbers.formatBinary(Integer.reverse(word), Integer.SIZE, 4)));
+        return new Debugging.Value(value.text, formats, value.changed);
     }
 
     static int operandLine(byte firstByte) {

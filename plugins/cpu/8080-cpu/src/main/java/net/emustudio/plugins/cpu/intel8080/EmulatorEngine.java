@@ -4,7 +4,8 @@ package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.emulib.plugin.cpu.AccurateFrequencyRunner;
 import net.emustudio.emulib.plugin.cpu.CPU;
-import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
+import net.emustudio.emulib.plugin.debugger.StepView;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080.Sample;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080.Signal;
@@ -39,7 +40,7 @@ public class EmulatorEngine {
             0xF7, 0x30,
             0xFF, 0x38
     );
-    public final MachineDebugging debugger;
+    public final DebuggingSupport debugger;
     private final Context8080Impl context;
     private final AccurateFrequencyRunner preciseRunner = new AccurateFrequencyRunner();
     public volatile boolean INTE = false; // enabling / disabling of interrupts
@@ -60,9 +61,16 @@ public class EmulatorEngine {
     private volatile long bus;
 
     public EmulatorEngine(MemoryContext<Byte> memory, Context8080Impl context) {
-        this.debugger = new MachineDebugging("8080", memory, recordingDecoder(memory));
+        this.debugger = new DebuggingSupport("8080", StepView.AccessFormat.BYTE,
+                new DecoderImpl(DebuggingSupport.readOnly(memory, at -> at & 0xFFFF)));
+        debugger.setDescription(String.join("\n",
+                "Intel 8080",
+                "",
+                "Registers: A, B, C, D, E, H, L, F, BC, DE, HL, PC, SP, INTE.",
+                "Example: mem[HL]"));
+        debugger.addMemoryFunctions(memory);
         this.memory = memory;
-        MemoryContext<Byte> tracedMemory = debugger.instrumentedMemory();
+        MemoryContext<Byte> tracedMemory = debugger.instrument(memory);
         debugger.onActivityChanged(
                 active -> {
                     this.memory = active ? tracedMemory : memory;
@@ -81,10 +89,6 @@ public class EmulatorEngine {
         debugger.registerPair("DE", "D", "E");
         debugger.registerPair("HL", "H", "L");
         this.context = context;
-    }
-
-    private static Decoder recordingDecoder(MemoryContext<Byte> executionMemory) {
-        return new DecoderImpl(MachineDebugging.inspectionMemory(executionMemory));
     }
 
     public void reset(int startPos) {

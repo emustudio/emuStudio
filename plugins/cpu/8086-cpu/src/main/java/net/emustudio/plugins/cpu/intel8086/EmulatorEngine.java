@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.cpu.intel8086;
 
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8086.api.Context8086;
 
@@ -38,7 +39,7 @@ final class EmulatorEngine {
     private final Runnable beforeImmediate = this::prepareImmediateOperand;
     int ip, flags;
     boolean halted;
-    MachineDebugging debugger;
+    DebuggingSupport debugger;
     private int cycles, executionClocks, addressingClocks, extraClocks, shadow, effectiveOffset, effectiveSegment;
     private int repeatExit;
     private int waitExit;

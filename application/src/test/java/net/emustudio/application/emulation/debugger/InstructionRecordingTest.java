@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.emulation.debugger;
 
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.*;
 import org.junit.Rule;
 import org.junit.Test;
@@ -19,7 +20,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 
@@ -28,7 +28,25 @@ public class InstructionRecordingTest {
     public final TemporaryFolder temporary = new TemporaryFolder();
 
     private static StepView oversizedSummary() {
-        return new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of());
+        return new TestSteps("test", StepView.AccessFormat.BYTE).build("x".repeat(65537), "", OptionalInt.empty());
+    }
+
+    /** Records the steps the body runs, as a CPU plugin does. */
+    private static List<StepView> record(DebuggingSupport support, Runnable body) throws Exception {
+        List<StepView> views = new ArrayList<>();
+        Debugging.Observer observer = new Debugging.Observer() {
+            @Override public boolean beforeStep() { return false; }
+
+            @Override
+            public boolean afterStep(Debugging.Step step) {
+                step.capture().ifPresent(views::add);
+                return false;
+            }
+        };
+        try (AutoCloseable ignored = support.observe(observer, Debugging.Capture.FULL)) {
+            body.run();
+        }
+        return views;
     }
 
     private static List<InstructionRecording.Event> read(RecordingFile file) throws IOException {
@@ -43,29 +61,35 @@ public class InstructionRecordingTest {
 
     private static InstructionRecording.Event instruction(long sequence, int address) {
         return new InstructionRecording.Event(sequence, true,
-                new StepView("NOP", "00/NOP", OptionalInt.of(address), List.of()));
+                new TestSteps("test", StepView.AccessFormat.BYTE).build("NOP", "00", OptionalInt.of(address)));
     }
 
     @Test
     public void packedFramesRoundTripWithDerivedRegistersAndOrderedAccesses() throws Exception {
-        PackedCapture capture = new PackedCapture("8080", PackedStep.AccessFormat.BYTE);
+        DebuggingSupport support = new DebuggingSupport("8080", StepView.AccessFormat.BYTE, null);
         AtomicInteger b = new AtomicInteger(1);
-        capture.register("B", 1, b::get);
-        capture.register("C", 1, () -> 2);
-        capture.registerPair("BC", "B", "C");
-        capture.register("SP", 2, () -> 0xFFFF);
-        capture.before();
-        b.set(2);
-        capture.access(0x1234, 0xFF, true);
-        capture.access(0x1234, 0xFF, false);
-        StepView view = capture.after(0x100, true, "INR B", "04");
-        capture.clearAccesses();
-        capture.access(0, 0, false);
-        b.set(0);
-        for (int i = 0; i < 2000; i++) {
-            capture.before();
-            capture.after(0x100, true, "INR B", "04");
-        }
+        support.register("B", 1, b::get);
+        support.register("C", 1, () -> 2);
+        support.registerPair("BC", "B", "C");
+        support.register("SP", 2, () -> 0xFFFF);
+        List<StepView> views = record(support, () -> {
+            support.begin(0x100);
+            b.set(2);
+            support.access(0x1234, 0xFF, true);
+            support.access(0x1234, 0xFF, false);
+            support.describe(DecodedInstruction.of(0x100, 1, "INR B", "04"));
+            support.end(true, 0x101);
+            b.set(0);
+            // Later steps reuse the capture buffer; they must not change the first view.
+            for (int i = 0; i < 2000; i++) {
+                support.begin(0x100);
+                support.access(0, 0, false);
+                support.describe(DecodedInstruction.of(0x100, 1, "INR B", "04"));
+                support.end(true, 0x101);
+            }
+        });
+        StepView view = views.get(0);
+        assertEquals(2001, views.size());
         assertEquals("258", view.rows.get(3).before);
         InstructionRecording.Event first = new InstructionRecording.Event(1, true, view);
         InstructionRecording.Event second = new InstructionRecording.Event(2, false, view);
@@ -75,41 +99,37 @@ public class InstructionRecordingTest {
         List<InstructionRecording.Event> events = read(opened);
         assertTrue(opened.complete());
         StepView restored = events.get(0).view;
-        assertNotNull(restored.packed());
         assertEquals("INR B", restored.summary);
+        assertEquals("8080:INR B:04", restored.foldKey);
         assertEquals(view.foldKey, restored.foldKey);
         assertEquals(OptionalInt.of(0x100), restored.programLocation);
+        assertEquals("04", restored.rows.get(0).after);
+        assertEquals("BC", restored.rows.get(3).label);
         assertEquals("258", restored.rows.get(3).before);
         assertEquals("514", restored.rows.get(3).after);
         assertEquals("65535", restored.rows.get(4).after);
         assertEquals("Write @1234", restored.rows.get(5).label);
         assertEquals("255", restored.rows.get(5).after);
         assertEquals("Read @1234", restored.rows.get(6).label);
-        assertEquals(1L, InstructionRecording.resolveEvent(events, 2, restored.rows.get(6).links.get(0)).orElseThrow());
+        assertEquals("8080/write/4660", restored.rows.get(6).tag);
+        assertEquals(1L, InstructionRecording.resolveEvent(events, 2, restored.rows.get(6).tag).orElseThrow());
         assertFalse(events.get(1).completed);
     }
 
     @Test
     public void packedFramesPreserveWideAddressesSignedWordsAndTapeValues() throws Exception {
-        PackedCapture bytes = new PackedCapture("BrainDuck", PackedStep.AccessFormat.WIDE_BYTE);
-        bytes.before();
-        bytes.access(0x10002, 255, true);
-        StepView wide = bytes.after(null, 0x10000);
-
-        PackedCapture words = new PackedCapture("RASP", PackedStep.AccessFormat.WORD);
-        words.before();
-        words.access(-4, Integer.MIN_VALUE, true);
-        StepView word = words.after(null, 0);
-
-        PackedCapture tapes = new PackedCapture("RAM", List.of("input", "storage"));
-        AtomicReference<Object> symbol = new AtomicReference<>(25);
-        tapes.inspect("R0", symbol::get);
-        tapes.before();
-        symbol.set("25");
+        StepView wide = new TestSteps("BrainDuck", StepView.AccessFormat.WIDE_BYTE)
+                .access(0x10002, 255, true)
+                .build(".", "", OptionalInt.of(0x10000));
+        StepView word = new TestSteps("RASP", StepView.AccessFormat.WORD)
+                .access(-4, Integer.MIN_VALUE, true)
+                .build("STORE", "", OptionalInt.of(0));
         String text = "λ".repeat(9_000);
-        tapes.tapeAccess("storage", 2, -12, text, true, true);
-        tapes.tapeAccess("input", 2, text, text, false, false);
-        StepView tape = tapes.after(null, 1);
+        StepView tape = new TestSteps("RAM", List.of("input", "storage"))
+                .symbol("R0", 25, "25")
+                .tape("storage", 2, -12, text, true)
+                .tape("input", 2, text, text, false)
+                .build("READ", "", OptionalInt.of(1));
 
         Path path = temporary.getRoot().toPath().resolve("packed-values.emutrace");
         RecordingFile.write(path, "test",
@@ -120,25 +140,26 @@ public class InstructionRecordingTest {
         assertTrue(opened.complete());
         assertEquals("Write @10002", events.get(0).view.rows.get(1).label);
         assertEquals("255", events.get(0).view.rows.get(1).after);
+        assertEquals("BrainDuck/write/65538", events.get(0).view.rows.get(1).tag);
         assertEquals("Write @-004", events.get(1).view.rows.get(1).label);
         assertEquals(Integer.toString(Integer.MIN_VALUE), events.get(1).view.rows.get(1).after);
-        assertEquals(1L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "BrainDuck/write/65538")).orElseThrow());
-        assertEquals(2L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "RASP/write/-4")).orElseThrow());
-        List<ViewRow> rows = events.get(2).view.rows;
+        assertEquals("RASP/write/-4", events.get(1).view.rows.get(1).tag);
+        assertEquals(1L, InstructionRecording.resolveEvent(events, 4, "BrainDuck/write/65538").orElseThrow());
+        assertEquals(2L, InstructionRecording.resolveEvent(events, 4, "RASP/write/-4").orElseThrow());
+        List<StepView.Row> rows = events.get(2).view.rows;
         assertEquals("25", rows.get(1).before);
         assertEquals("25", rows.get(1).after);
         assertTrue(rows.get(1).changed);
         assertEquals("Write storage[2]", rows.get(2).label);
         assertEquals("-12", rows.get(2).before);
         assertEquals(text, rows.get(2).after);
+        assertTrue(rows.get(2).changed);
         assertEquals("Read input[2]", rows.get(3).label);
         assertEquals(text, rows.get(3).before);
         assertFalse(rows.get(3).changed);
-        assertEquals(3L, InstructionRecording.resolveEvent(events, 4,
-                new NavLink("Earlier", "RAM/storage/write/2")).orElseThrow());
-        assertTrue(InstructionRecording.resolveEvent(events, 4, rows.get(3).links.get(0)).isEmpty());
+        assertEquals(3L, InstructionRecording.resolveEvent(events, 4, "RAM/storage/write/2").orElseThrow());
+        assertEquals("RAM/input/write/2", rows.get(3).tag);
+        assertTrue(InstructionRecording.resolveEvent(events, 4, rows.get(3).tag).isEmpty());
     }
 
     @Test
@@ -287,11 +308,11 @@ public class InstructionRecordingTest {
     @Test
     public void savedStepRetainsSymbolicValuesGroupsChangesNavigationAndFailureState() throws Exception {
         Path recording = temporary.getRoot().toPath().resolve("failed-write.emutrace");
-        InstructionRecording.Event failed = new InstructionRecording.Event(7, false,
-                new StepView("STORE input", "store/input", OptionalInt.of(0x1234), List.of(
-                        new ViewRow("Tape", "Current cell", "hello", "world", true,
-                                List.of("ram/write/cell"), List.of(new NavLink("Find earlier write", "ram/write/cell"))),
-                        new ViewRow("Machine", "Mode", "symbolic", "symbolic", false, List.of(), List.of()))));
+        StepView view = new TestSteps("Abstract RAM", List.of("input"))
+                .symbol("Mode", "symbolic", "symbolic")
+                .tape("input", 3, "hello", "world", true)
+                .build("STORE input", "store/input", OptionalInt.of(0x1234));
+        InstructionRecording.Event failed = new InstructionRecording.Event(7, false, view);
 
         RecordingFile.write(recording, "Abstract RAM", List.of(failed));
 
@@ -303,28 +324,36 @@ public class InstructionRecordingTest {
         assertEquals(7, restored.sequence);
         assertFalse(restored.completed);
         assertEquals("STORE input", restored.view.summary);
-        assertEquals("store/input", restored.view.foldKey);
+        assertEquals("Abstract RAM:STORE input:store/input", restored.view.foldKey);
         assertEquals(0x1234, restored.view.programLocation.getAsInt());
-        assertEquals(2, restored.view.rows.size());
-        ViewRow cell = restored.view.rows.get(0);
+        assertEquals(3, restored.view.rows.size());
+        StepView.Row encoding = restored.view.rows.get(0);
+        assertEquals("Instruction", encoding.group);
+        assertEquals("store/input", encoding.after);
+        StepView.Row mode = restored.view.rows.get(1);
+        assertEquals("State", mode.group);
+        assertEquals("symbolic", mode.after);
+        assertFalse(mode.changed);
+        assertNull(mode.tag);
+        StepView.Row cell = restored.view.rows.get(2);
         assertEquals("Tape", cell.group);
-        assertEquals("Current cell", cell.label);
+        assertEquals("Write input[3]", cell.label);
         assertEquals("hello", cell.before);
         assertEquals("world", cell.after);
         assertTrue(cell.changed);
-        assertEquals(List.of("ram/write/cell"), cell.tags);
-        assertEquals("Find earlier write", cell.links.get(0).label);
-        assertEquals("ram/write/cell", cell.links.get(0).tag);
-        assertFalse(restored.view.rows.get(1).changed);
+        assertTrue(cell.write);
+        assertEquals("Abstract RAM/input/write/3", cell.tag);
+        assertTrue(restored.view.hasWrite(cell.tag));
     }
 
     @Test
     public void measuredSizesMatchFileFramesForAsciiUnicodeAndMalformedSurrogates() throws Exception {
         for (String text : List.of("", "ASCII\0", "é", "€", "\uD83D\uDE42", "\uD800", "\uDC00", "A\uD800B")) {
-            ViewRow row = new ViewRow(text, text, text, text, true,
-                    List.of(text), List.of(new NavLink(text, text)));
-            InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                    new StepView(text, text, OptionalInt.of(0), List.of(row)));
+            StepView view = new TestSteps("8080", List.of("tape"))
+                    .symbol("Value", "", text)
+                    .tape("tape", 0, text, text, true)
+                    .build(text, text, OptionalInt.of(0));
+            InstructionRecording.Event event = new InstructionRecording.Event(1, true, view);
             int size = RecordingFile.sizeOf(event);
             Path file = temporary.newFolder().toPath().resolve("utf8.emutrace");
 
@@ -335,7 +364,11 @@ public class InstructionRecordingTest {
             RecordingFile opened = new RecordingFile(file);
             InstructionRecording.Event restored = read(opened).get(0);
             assertEquals(size, RecordingFile.sizeOf(new InstructionRecording.Event(1, true, restored.view)));
-            assertEquals(new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8), restored.view.summary);
+            String decoded = new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+            assertEquals(decoded, restored.view.summary);
+            assertEquals(decoded, restored.view.rows.get(0).after);
+            assertEquals(decoded, restored.view.rows.get(1).after);
+            assertEquals(decoded, restored.view.rows.get(2).after);
             assertTrue(opened.complete());
         }
     }
@@ -513,27 +546,28 @@ public class InstructionRecordingTest {
     @Test
     public void offlineNavigationUsesTheOwningOrdinalAndOpaqueTags() throws Exception {
         Path recording = temporary.getRoot().toPath().resolve("navigation.emutrace");
-        ViewRow write = new ViewRow("Tape", "Write", "one", "two", true,
-                List.of("symbol/write/current"), List.of(new NavLink("Earlier", "symbol/write/current")));
+        StepView store = new TestSteps("symbol", List.of("current"))
+                .tape("current", 0, "one", "two", true)
+                .build("STORE", "same", OptionalInt.empty());
         RecordingFile.write(recording, "Uninstalled symbolic machine", List.of(
-                new InstructionRecording.Event(10, true, new StepView("STORE", "same", OptionalInt.empty(), List.of(write))),
-                new InstructionRecording.Event(11, true, new StepView("STORE", "same", OptionalInt.empty(), List.of(write)))));
+                new InstructionRecording.Event(10, true, store),
+                new InstructionRecording.Event(11, true, store)));
 
         RecordingFile opened = new RecordingFile(recording);
         List<InstructionRecording.Event> events = read(opened);
-        NavLink secondLink = events.get(1).view.rows.get(0).links.get(0);
-        assertEquals(10, InstructionRecording.resolveEvent(events, 11, secondLink).getAsLong());
-        assertTrue(InstructionRecording.resolveEvent(events, 10, secondLink).isEmpty());
-        assertTrue(InstructionRecording.resolveEvent(events, 11, new NavLink("Missing", "other/tag")).isEmpty());
+        String tag = events.get(1).view.rows.get(1).tag;
+        assertEquals("symbol/current/write/0", tag);
+        assertEquals(10, InstructionRecording.resolveEvent(events, 11, tag).getAsLong());
+        assertTrue(InstructionRecording.resolveEvent(events, 10, tag).isEmpty());
+        assertTrue(InstructionRecording.resolveEvent(events, 11, "other/tag").isEmpty());
+        assertTrue(InstructionRecording.resolveEvent(events, 11, "other/current/write/0").isEmpty());
     }
 
     @Test
     public void oversizedEventFailsBeforeWritingAnUnboundedRecord() throws Exception {
         Path recording = temporary.getRoot().toPath().resolve("oversized.emutrace");
-        ViewRow large = new ViewRow("Details", "Large value", "a".repeat(65536),
-                "b".repeat(65536), true, List.of(), List.of());
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Large", "", OptionalInt.empty(), java.util.Collections.nCopies(100, large)));
+        // The packed step fits its own limit; the summary pushes the whole event over the file's limit.
+        InstructionRecording.Event event = new InstructionRecording.Event(1, true, largeStep("€".repeat(65536), 42));
         try (RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM")) {
             IOException failure = assertThrows(IOException.class, () -> writer.append(event));
             assertTrue(failure.getMessage().contains("byte limit"));
@@ -542,6 +576,14 @@ public class InstructionRecordingTest {
         RecordingFile opened = new RecordingFile(recording);
         assertTrue(read(opened).isEmpty());
         assertFalse(opened.complete());
+    }
+
+    /** A step that reads a large value from tape cells; each copy of the value takes 192 KiB. */
+    private static StepView largeStep(String summary, int reads) {
+        String value = "€".repeat(65536);
+        TestSteps steps = new TestSteps("test", List.of("tape"));
+        for (int i = 0; i < reads; i++) steps.tape("tape", i, value, value, false);
+        return steps.build(summary, "", OptionalInt.empty());
     }
 
     @Test
@@ -560,52 +602,29 @@ public class InstructionRecordingTest {
     }
 
     @Test
-    public void codecRejectsTooManyRowsOnWriteAndRead() throws Exception {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true, List.of(), List.of());
-        InstructionRecording.Event oversized = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), java.util.Collections.nCopies(4097, row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(oversized))
-                .getMessage().contains("presentation rows"));
-
-        Path recording = temporary.getRoot().toPath().resolve("bad-row-count.emutrace");
+    public void unpackedEventMarkerIsRejected() throws Exception {
+        Path recording = temporary.getRoot().toPath().resolve("unpacked-event.emutrace");
         RecordingFile.write(recording, "RAM", List.of(instruction(1, 0)));
         try (RandomAccessFile file = new RandomAccessFile(recording.toFile(), "rw")) {
-            file.seek(file.length() - 17 - 4);
-            file.writeInt(4097);
+            file.seek(8);
+            file.skipBytes(4 + 3); // Length-prefixed processor text.
+            file.writeByte(1); // Marker of the former unpacked row events.
         }
-        assertTrue(assertThrows(IOException.class, () -> new RecordingFile(recording))
-                .getMessage().contains("presentation rows"));
+
+        IOException failure = assertThrows(IOException.class, () -> new RecordingFile(recording));
+        assertEquals("Invalid or unsupported recording event marker", failure.getMessage());
     }
 
     @Test
-    public void codecRejectsTooManyTags() {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true,
-                java.util.Collections.nCopies(257, "tag"), List.of());
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), List.of(row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(event))
-                .getMessage().contains("search tags"));
-    }
-
-    @Test
-    public void codecRejectsTooManyLinks() {
-        ViewRow row = new ViewRow("State", "Value", "a", "b", true, List.of(),
-                java.util.Collections.nCopies(257, new NavLink("Earlier", "tag")));
-        InstructionRecording.Event event = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.empty(), List.of(row)));
-
-        assertTrue(assertThrows(IOException.class, () -> RecordingFile.sizeOf(event))
-                .getMessage().contains("navigation links"));
-    }
-
-    @Test
-    public void codecRejectsOversizedTextAndInvalidLocationsFromLiveCapture() {
-        InstructionRecording.Event text = new InstructionRecording.Event(1, true,
-                new StepView("x".repeat(65537), "", OptionalInt.empty(), List.of()));
-        InstructionRecording.Event location = new InstructionRecording.Event(1, true,
-                new StepView("Step", "", OptionalInt.of(-1), List.of()));
+    public void codecRejectsOversizedTextAndInvalidLocationsFromLiveCapture() throws Exception {
+        InstructionRecording.Event text = new InstructionRecording.Event(1, true, oversizedSummary());
+        DebuggingSupport support = new DebuggingSupport("test", StepView.AccessFormat.BYTE, null);
+        StepView negative = record(support, () -> {
+            support.begin(-1);
+            support.end(false, 0);
+        }).get(0);
+        assertEquals(OptionalInt.of(-1), negative.programLocation);
+        InstructionRecording.Event location = new InstructionRecording.Event(1, true, negative);
 
         assertThrows(IOException.class, () -> RecordingFile.sizeOf(text));
         assertThrows(IOException.class, () -> RecordingFile.sizeOf(location));
@@ -614,9 +633,8 @@ public class InstructionRecordingTest {
     @Test
     public void pageByteLimitAppliesEvenWhenTheRequestedCountIsLarge() throws Exception {
         Path recording = temporary.getRoot().toPath().resolve("large-pages.emutrace");
-        ViewRow large = new ViewRow("Details", "Value", "a".repeat(65536),
-                "b".repeat(65536), true, List.of(), List.of());
-        StepView view = new StepView("Large step", "", OptionalInt.empty(), java.util.Collections.nCopies(49, large));
+        // About 6 MiB per step: two steps fit in a 16 MiB page, three do not.
+        StepView view = largeStep("Large step", 32);
         try (RecordingFile.Writer writer = new RecordingFile.Writer(recording, "RAM")) {
             for (int i = 1; i <= 6; i++) writer.append(new InstructionRecording.Event(i, true, view));
         }

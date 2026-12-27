@@ -5,8 +5,6 @@ package net.emustudio.application.emulation.debugger;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.debugger.Debugging;
 import net.emustudio.emulib.plugin.debugger.StepView;
-import net.emustudio.emulib.plugin.debugger.ValueView;
-import net.emustudio.emulib.plugin.debugger.ViewRow;
 import org.junit.Test;
 
 import java.util.List;
@@ -43,9 +41,11 @@ public class LiveDebuggingTest {
     @Test
     public void recordedHistoryHasNoHiddenByteLimit() throws Exception {
         DebuggerTestMachine machine = new DebuggerTestMachine(new byte[][]{{0}}, 1);
-        String text = "x".repeat(65537);
-        StepView view = new StepView(text, "wide", OptionalInt.of(0), List.of(
-                new ViewRow("State", "Value", text, text, false, List.of(), List.of())));
+        // The summary exceeds the recording file's text limit; memory recording keeps it anyway.
+        String text = "x".repeat(65536);
+        StepView view = new TestSteps("test", StepView.AccessFormat.BYTE)
+                .symbol("Value", text, text)
+                .build(text + "x", "wide", OptionalInt.of(0));
         try (DebuggerSession session = machine.session(null);
              net.emustudio.application.emulation.EmulationController machineExecution = machine.execution) {
             session.update(() -> session.startRecording(new InstructionRecording.Options(InstructionRecording.Mode.FIRST, 1000, null)));
@@ -207,7 +207,7 @@ public class LiveDebuggingTest {
                 machine.values.put("A", 7L);
                 session.editWatches(expressions -> expressions.add("A"));
             });
-            AtomicReference<ValueView> displayed = new AtomicReference<>();
+            AtomicReference<Debugging.Value> displayed = new AtomicReference<>();
             session.update(() -> displayed.set(machine.debug.compile("A").display()));
 
             assertEquals(Thread.currentThread().getName(), thread.get());

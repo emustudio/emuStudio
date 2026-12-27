@@ -3,6 +3,7 @@
 package net.emustudio.plugins.cpu.ram;
 
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.debugger.DebuggingSupport;
 import net.emustudio.plugins.cpu.ram.gui.RamDecoder;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
@@ -11,6 +12,7 @@ import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
 import net.emustudio.plugins.memory.ram.api.RamValue;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,7 +20,7 @@ import java.util.function.BiFunction;
 
 public class EmulatorEngine {
     public final AtomicInteger IP = new AtomicInteger();
-    public final MachineDebugging debugger;
+    public final DebuggingSupport debugger;
     private final AbstractTapeContext inputTape;
     private final AbstractTapeContext outputTape;
     private final AbstractTapeContext storageTape;
@@ -31,25 +33,50 @@ public class EmulatorEngine {
         this.outputTape = Objects.requireNonNull(outputTape);
         this.storageTape = Objects.requireNonNull(storageTape);
         this.memory = Objects.requireNonNull(memory);
-        debugger = new MachineDebugging("RAM", new RamDecoder(memory));
+        debugger = new DebuggingSupport("RAM", List.of("input", "output", "storage"), new RamDecoder(memory));
         debugger.register("IP", 4, () -> Integer.toUnsignedLong(IP.get()));
         debugger.inspect("R0", () -> inspect(storageTape, 0));
         debugger.inspect("INPUT", () -> inspect(inputTape, inputTape.getHeadPosition()));
         debugger.inspect("OUTPUT", () -> inspect(outputTape, Math.max(0, outputTape.getHeadPosition() - 1)));
         debugger.inspect("INPUT_POSITION", inputTape::getHeadPosition);
         debugger.inspect("OUTPUT_POSITION", outputTape::getHeadPosition);
-        debugger.functions(java.util.Set.of("storage", "input", "output", "read_storage", "write_storage", "read_input", "write_output"), (name, args) -> {
-            if (name.startsWith("read_") || name.startsWith("write_")) {
-                return debugger.accessed(name.substring(name.indexOf('_') + 1), MachineDebugging.location(args), name.startsWith("write_"));
-            }
-            AbstractTapeContext tape = name.equals("storage") ? storageTape : name.equals("input") ? inputTape : outputTape;
-            return inspect(tape, MachineDebugging.location(args));
-        });
+        debugger.setDescription(String.join("\n",
+                "Random Access Machine (RAM)",
+                "",
+                "Values: IP (instruction pointer), R0 (storage cell 0),",
+                "INPUT (current input symbol), OUTPUT (last output symbol),",
+                "INPUT_POSITION, OUTPUT_POSITION.",
+                "Example: storage[0] == 42"));
+        debugger.addFunction("storage", "storage[index]         Inspect a storage cell.",
+                args -> inspect(storageTape, DebuggingSupport.location(args)));
+        debugger.addFunction("input", "input[index]           Inspect an input symbol.",
+                args -> inspect(inputTape, DebuggingSupport.location(args)));
+        debugger.addFunction("output", "output[index]          Inspect an output symbol.",
+                args -> inspect(outputTape, DebuggingSupport.location(args)));
+        accessFunction("read_storage", "storage", false,
+                "read_storage[index]    Was this storage cell read by the tracked instruction?");
+        accessFunction("write_storage", "storage", true,
+                "write_storage[index]   Was it written by the tracked instruction?");
+        accessFunction("read_input", "input", false,
+                "read_input[index]      Was this input symbol read by the tracked instruction?");
+        accessFunction("write_output", "output", true,
+                "write_output[index]    Was this output symbol written by the tracked instruction?");
+    }
+
+    private void accessFunction(String name, String tape, boolean write, String help) {
+        debugger.addFunction(name, help, args -> debugger.accessed(tape, DebuggingSupport.location(args), write));
     }
 
     private static Object inspect(AbstractTapeContext tape, int at) {
-        TapeSymbol value = tape.readData(at).orElse(TapeSymbol.EMPTY);
-        return value.type == TapeSymbol.Type.NUMBER ? value.number : value.string;
+        return value(tape.readData(at).orElse(TapeSymbol.EMPTY));
+    }
+
+    private static Object value(TapeSymbol symbol) {
+        return symbol.type == TapeSymbol.Type.NUMBER ? symbol.number : symbol.string;
+    }
+
+    private void tapeAccess(String tape, int at, TapeSymbol before, TapeSymbol after, boolean write) {
+        if (debugger.requiresAccesses()) debugger.tapeAccess(tape, at, value(before), value(after), write);
     }
 
     public boolean setInstructionLocation(int location) {
@@ -92,21 +119,21 @@ public class EmulatorEngine {
 
     private Optional<TapeSymbol> readStorage(int at) {
         Optional<TapeSymbol> value = storageTape.readData(at);
-        value.ifPresent(symbol -> debugger.tapeAccess("storage", at, symbol, symbol, false));
+        value.ifPresent(symbol -> tapeAccess("storage", at, symbol, symbol, false));
         return value;
     }
 
     private void writeStorage(int at, TapeSymbol value) {
         TapeSymbol before = debugger.isCapturing() ? storageTape.readData(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
         storageTape.writeData(at, value);
-        debugger.tapeAccess("storage", at, before, value, true);
+        tapeAccess("storage", at, before, value, true);
     }
 
     private void writeOutput(TapeSymbol value) {
         int at = outputTape.getHeadPosition();
         TapeSymbol before = debugger.isCapturing() ? outputTape.readData(at).orElse(TapeSymbol.EMPTY) : TapeSymbol.EMPTY;
         outputTape.writeHead(value);
-        debugger.tapeAccess("output", at, before, value, true);
+        tapeAccess("output", at, before, value, true);
     }
 
     private CPU.RunState stepInstruction() {
@@ -118,7 +145,7 @@ public class EmulatorEngine {
         switch (instruction.getOpcode()) {
             case READ:
                 TapeSymbol input = inputTape.readHead();
-                debugger.tapeAccess("input", inputTape.getHeadPosition(), input, input, false);
+                tapeAccess("input", inputTape.getHeadPosition(), input, input, false);
                 inputTape.moveRight();
                 getRegisterNumber(instruction).ifPresent(r -> writeStorage(r, input));
                 break;

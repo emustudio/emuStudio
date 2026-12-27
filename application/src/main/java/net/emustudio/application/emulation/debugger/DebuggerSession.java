@@ -11,8 +11,6 @@ import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
-import net.emustudio.emulib.plugin.debugger.ValueView;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -260,7 +258,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
         }
     }
 
-    public Map<String, ValueView> watchValues() {
+    public Map<String, Debugging.Value> watchValues() {
         return watches.values();
     }
 
@@ -354,7 +352,7 @@ public final class DebuggerSession implements AutoCloseable, Debugging.Observer 
     }
 
     @Override
-    public synchronized void afterBlock(ExecutedBlock block) {
+    public synchronized void afterBlock(Debugging.Block block) {
         // The block was authorized before its effects; changed settings apply at this boundary.
         flow.executed(Objects.requireNonNull(block));
         if (observationDirty) attachObservation();

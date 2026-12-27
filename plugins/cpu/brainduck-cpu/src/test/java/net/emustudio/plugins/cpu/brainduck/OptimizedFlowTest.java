@@ -5,7 +5,6 @@ package net.emustudio.plugins.cpu.brainduck;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
 import net.emustudio.emulib.plugin.debugger.Debugging;
-import net.emustudio.emulib.plugin.debugger.ExecutedBlock;
 import org.junit.Test;
 
 import java.util.*;
@@ -73,7 +72,7 @@ public class OptimizedFlowTest {
         run.engine.step(true);
         run.observation.close();
         Trace replacement = new Trace(true);
-        run.observation = run.engine.debugger.observe(replacement, Debugging.Capture.INSTRUCTION);
+        run.observation = run.engine.observe(replacement, Debugging.Capture.INSTRUCTION);
 
         run.engine.step(true);
 
@@ -105,7 +104,7 @@ public class OptimizedFlowTest {
         run.engine.step(true);
         run.observation.close();
         Trace replacement = new Trace(true);
-        run.observation = run.engine.debugger.observe(replacement, Debugging.Capture.INSTRUCTION);
+        run.observation = run.engine.observe(replacement, Debugging.Capture.INSTRUCTION);
         run.engine.IP = 0;
 
         run.engine.step(true);
@@ -120,14 +119,14 @@ public class OptimizedFlowTest {
         Run run = new Run("+[-]", true, Debugging.Capture.INSTRUCTION);
         run.engine.step(true);
         run.observation.close();
-        run.observation = run.engine.debugger.observe(run.trace, Debugging.Capture.FULL);
+        run.observation = run.engine.observe(run.trace, Debugging.Capture.FULL);
         run.memory.write(0, (byte) 4);
         run.engine.IP = 0;
         run.engine.step(true);
         assertTrue(run.trace.instructions.get(0).endsWith(":04"));
         assertEquals(1, run.trace.captures);
         run.observation.close();
-        run.observation = run.engine.debugger.observe(run.trace, Debugging.Capture.INSTRUCTION);
+        run.observation = run.engine.observe(run.trace, Debugging.Capture.INSTRUCTION);
         run.memory.write(0, (byte) 3);
         run.engine.IP = 0;
 
@@ -266,7 +265,7 @@ public class OptimizedFlowTest {
             engine = new EmulatorEngine(memory, context, new Profiler(memory));
             engine.reset(0);
             trace = new Trace(batching);
-            observation = engine.debugger.observe(trace, capture);
+            observation = engine.observe(trace, capture);
         }
 
         CPU.RunState finish(boolean optimized) {
@@ -314,7 +313,7 @@ public class OptimizedFlowTest {
         }
 
         @Override
-        public void afterBlock(ExecutedBlock block) {
+        public void afterBlock(Debugging.Block block) {
             blocks++;
             block.instructions().forEach(this::add);
             block.transitions().forEach(edge -> edges.add(edge.from() + ":" + edge.to()));
