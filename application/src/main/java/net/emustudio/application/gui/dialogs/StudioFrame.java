@@ -207,6 +207,7 @@ public class StudioFrame extends JFrame {
 
     private void formWindowClosing() {
         editorPanel.dispose();
+        emulatorPanel.dispose();
         dispose();
     }
 

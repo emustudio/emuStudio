@@ -21,8 +21,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * CPU with four instructions: {@code 00} halts it, {@code 01 nn} loads the register A, {@code 02 pp} reads a port to A
- * and {@code 03 pp} writes A to a port.
+ * CPU with six instructions: {@code 00} halts it, {@code 01 nn} loads the register A, {@code 02 pp} reads a port to A,
+ * {@code 03 pp} writes A to a port, {@code 04 nn} writes A to the memory at {@code nn} and {@code 05 nn} jumps to
+ * {@code nn}.
  */
 public class TestCpu extends AbstractCPU {
     private final Map<Integer, DeviceContext<Byte>> devices = new ConcurrentHashMap<>();
@@ -74,6 +75,13 @@ public class TestCpu extends AbstractCPU {
                 }
                 reportOutput("port", operand, a);
                 break;
+            case 4:
+                memory.write(operand, (byte) a);
+                break;
+            case 5:
+                pc = operand;
+                addCycles(7);
+                return RunState.STATE_RUNNING;
             default:
                 return RunState.STATE_STOPPED_BAD_INSTR;
         }
@@ -117,12 +125,12 @@ public class TestCpu extends AbstractCPU {
         if (opcode == 0) {
             return new DecodedInstruction(address, 1, "halt", new byte[]{opcode});
         }
-        if (opcode < 0 || opcode > 3) {
+        if (opcode < 0 || opcode > 5) {
             throw new InvalidInstructionException("Unknown opcode " + Numbers.formatHex(opcode, 8));
         }
         byte operand = memory.peek((address + 1) & 0xFFFF);
-        String[] names = {"load a, ", "in a, ", "out a, "};
-        String text = names[opcode - 1] + Numbers.formatHex(operand, 8);
+        String[] formats = {"load a, %s", "in a, %s", "out a, %s", "store a, [%s]", "jump %s"};
+        String text = String.format(formats[opcode - 1], Numbers.formatHex(operand, 8));
         return new DecodedInstruction(address, 2, text, new byte[]{opcode, operand});
     }
 

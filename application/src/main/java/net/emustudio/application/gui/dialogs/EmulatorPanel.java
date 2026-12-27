@@ -31,6 +31,8 @@ import net.emustudio.application.gui.debugtable.DebugTableModelImpl;
 import net.emustudio.application.gui.debugtable.PagesPanel;
 import net.emustudio.application.gui.debugging.StatusPanel;
 import net.emustudio.application.gui.debugging.WatchesPanel;
+import net.emustudio.application.gui.recording.RecordingPanel;
+import net.emustudio.application.recording.Recordings;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -51,6 +53,7 @@ import java.util.stream.Collectors;
 
 public class EmulatorPanel extends JPanel {
     private final static int MIN_PERIPHERAL_PANEL_HEIGHT = 100;
+    private final static int TABS_HEADER_HEIGHT = 30;
 
     private final JToolBar toolDebug = new JToolBar();
     private final JPanel panelPages;
@@ -63,6 +66,11 @@ public class EmulatorPanel extends JPanel {
     private final JTable debugTable;
     private final StatusPanel statusPanel;
     private final WatchesPanel watchesPanel;
+    private final Recordings recordings;
+    private final RecordingPanel recordingPanel;
+    private final JTabbedPane debuggerTabs;
+    private int lastHeight;
+    private int instructionsDividerLocation = -1;
 
     private final StepBackAction stepBackAction;
     private final ResetAction resetAction;
@@ -152,6 +160,24 @@ public class EmulatorPanel extends JPanel {
 
         panelPages = PagesPanel.create(debugTableModel, dialogs);
 
+        this.recordings = cpuContext.map(context -> new Recordings(
+                computer.getComputerConfig().getName(), cpu.get(), context, memoryContext, debugging.getPluginSymbols()
+        )).orElse(null);
+        this.recordingPanel = recordings == null ? null : new RecordingPanel(recordings, dialogs);
+        JPanel instructionsPanel = new JPanel(new BorderLayout(0, 5));
+        instructionsPanel.add(paneDebug, BorderLayout.CENTER);
+        instructionsPanel.add(panelPages, BorderLayout.SOUTH);
+        JComponent debuggerViews = instructionsPanel;
+        if (recordingPanel != null) {
+            debuggerTabs = new JTabbedPane();
+            debuggerTabs.addTab("Instructions", instructionsPanel);
+            debuggerTabs.addTab("Recording", recordingPanel);
+            debuggerTabs.addChangeListener(e -> debuggerTabChanged());
+            debuggerViews = debuggerTabs;
+        } else {
+            debuggerTabs = null;
+        }
+
         JPanel debuggerPanel = new JPanel();
         debuggerPanel.setBorder(BorderFactory.createTitledBorder("Debugger"));
         GroupLayout debuggerPanelLayout = new GroupLayout(debuggerPanel);
@@ -163,13 +189,11 @@ public class EmulatorPanel extends JPanel {
         debuggerPanelLayout.setHorizontalGroup(
                 debuggerPanelLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
                         .addComponent(toolDebug)
-                        .addComponent(paneDebug)
-                        .addComponent(panelPages));
+                        .addComponent(debuggerViews));
         debuggerPanelLayout.setVerticalGroup(
                 debuggerPanelLayout.createSequentialGroup()
                         .addComponent(toolDebug, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE)
-                        .addComponent(paneDebug, 0, GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                        .addComponent(panelPages, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE));
+                        .addComponent(debuggerViews, 0, GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE));
 
         this.showDeviceGuiAction = new ShowDeviceGuiAction(computer, dialogs, lstDevices::getSelectedIndex);
 
@@ -271,16 +295,41 @@ public class EmulatorPanel extends JPanel {
     }
 
     public void resizeComponents(int height) {
+        lastHeight = height;
+        if (height <= 0) {
+            return;
+        }
         double rowHeight = debugTable.getRowHeight();
-        double additionalHeight = toolDebug.getHeight() + panelPages.getHeight() + 140;
+        double additionalHeight = toolDebug.getHeight() + panelPages.getHeight() + 140
+                + (debuggerTabs != null ? TABS_HEADER_HEIGHT : 0);
         double heightTogether = additionalHeight + rowHeight * debugTableModel.getRowCount();
 
-        if (heightTogether + MIN_PERIPHERAL_PANEL_HEIGHT > height) {
+        boolean recordingShown = debuggerTabs != null && debuggerTabs.getSelectedComponent() == recordingPanel;
+        if (recordingShown || heightTogether + MIN_PERIPHERAL_PANEL_HEIGHT > height) {
             heightTogether = Math.max(0, height - MIN_PERIPHERAL_PANEL_HEIGHT);
         }
 
         double dividerLocation = Math.min(1.0, heightTogether / (double) height);
         splitPerDebug.setDividerLocation(dividerLocation);
+    }
+
+    private void debuggerTabChanged() {
+        if (debuggerTabs.getSelectedComponent() == recordingPanel) {
+            instructionsDividerLocation = splitPerDebug.getDividerLocation();
+            resizeComponents(lastHeight);
+        } else if (instructionsDividerLocation >= 0) {
+            splitPerDebug.setDividerLocation(instructionsDividerLocation);
+        }
+    }
+
+    /**
+     * Stops and closes the recordings.
+     */
+    public void dispose() {
+        if (recordingPanel != null) {
+            recordingPanel.dispose();
+            recordings.close();
+        }
     }
 
     private void updateRunState(CPU.RunState state) {
@@ -333,6 +382,13 @@ public class EmulatorPanel extends JPanel {
         panelPages.setVisible(true);
         statusPanel.setRunning(false);
         watchesPanel.emulationStopped();
+        if (recordingPanel != null) {
+            if (timedRunning) {
+                recordingPanel.emulationStarted();
+            } else {
+                recordingPanel.emulationStopped();
+            }
+        }
 
         if (state == CPU.RunState.STATE_STOPPED_BREAK && !timedRunning) {
             stopAction.setEnabled(true);
@@ -376,6 +432,9 @@ public class EmulatorPanel extends JPanel {
         panelPages.setVisible(false);
         statusPanel.setRunning(true);
         watchesPanel.emulationStarted();
+        if (recordingPanel != null) {
+            recordingPanel.emulationStarted();
+        }
 
         if (memoryContext != null && listensToMemory) {
             memoryContext.removeMemoryListener(memoryListener);

@@ -182,6 +182,13 @@ public class DebuggingImpl implements Debugging {
         return List.copyOf(result);
     }
 
+    /**
+     * @return symbols registered by plugins, in order
+     */
+    public synchronized List<Symbol<?>> getPluginSymbols() {
+        return List.copyOf(symbols.values());
+    }
+
     @GuardedBy("this")
     private void checkNotInitialized() {
         if (initialized) {
