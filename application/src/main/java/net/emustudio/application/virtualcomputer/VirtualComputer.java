@@ -121,8 +121,17 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             }
 
             long pluginId = i;
-            Config settingsConfig = saveSettings ? pluginConfig.getPluginSettings() : Config.copy(pluginConfig.getPluginSettings());
-            PluginSettings settings = new PluginSettingsImpl(descriptor, settingsConfig);
+            PluginSettingsImpl settings;
+            if (saveSettings) {
+                settings = new PluginSettingsImpl(
+                        descriptor, pluginConfig.getPluginSettings(), computerConfig, () -> saveSettingsOf(descriptor)
+                );
+            } else {
+                settings = new PluginSettingsImpl(descriptor, Config.copy(pluginConfig.getPluginSettings()));
+            }
+            settings.getUndeclaredNames().forEach(name -> LOGGER.warn(
+                    "Plugin {} does not declare setting '{}'; it is left in the configuration", descriptor.getTitle(), name
+            ));
             ContextPool pluginContextPool = contextPool.forPlugin(pluginId, descriptor);
             ApplicationApi api = apiFactory.create(pluginId, descriptor, pluginContextPool);
             try {
@@ -131,6 +140,14 @@ public class VirtualComputer implements PluginConnections, AutoCloseable {
             } finally {
                 contextPool.closeRegistration(pluginId);
             }
+        }
+    }
+
+    private void saveSettingsOf(PluginDescriptor descriptor) {
+        try {
+            computerConfig.save();
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not save settings of plugin {}", descriptor.getTitle(), e);
         }
     }
 

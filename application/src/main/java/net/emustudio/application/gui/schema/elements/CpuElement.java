@@ -30,10 +30,10 @@ import java.util.function.Function;
 public class CpuElement extends Element {
     private final static Color BACK_COLOR = new Color(0xffeeee);
 
-    public CpuElement(P schemaPoint, String pluginName, String pluginFileName) {
+    public CpuElement(P schemaPoint, String pluginName, String pluginFileName, Config pluginSettings) {
         super(
                 BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PluginDescriptor.Type.CPU, pluginName, pluginFileName,
-                Config.inMemory()
+                pluginSettings
         );
     }
 

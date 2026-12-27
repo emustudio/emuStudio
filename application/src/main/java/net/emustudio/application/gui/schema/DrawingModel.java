@@ -21,6 +21,7 @@ package net.emustudio.application.gui.schema;
 import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.awt.*;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public class DrawingModel {
     public boolean elementDragged = false;
 
     public String pluginFileName;
-    public String pluginTitle;
+    public PluginDescriptor pluginDescriptor;
 
     /**
      * Future connection line direction. Holds true, if the drawing line should be bidirectional, false otherwise.
@@ -97,7 +98,7 @@ public class DrawingModel {
         selectedPoint = null;
         selectedLine = null;
         pluginFileName = null;
-        pluginTitle = null;
+        pluginDescriptor = null;
         drawTool = DrawingPanel.Tool.TOOL_NOTHING;
     }
 }

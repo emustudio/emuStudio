@@ -21,6 +21,7 @@ package net.emustudio.application.gui.dialogs;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.actions.AboutAction;
 import net.emustudio.application.gui.actions.ExitAction;
+import net.emustudio.application.gui.actions.SettingsAction;
 import net.emustudio.application.gui.actions.ViewComputerAction;
 import net.emustudio.application.gui.actions.editor.FindNextAction;
 import net.emustudio.application.gui.actions.editor.FindPreviousAction;
@@ -52,6 +53,7 @@ public class StudioFrame extends JFrame {
     private final ExitAction exitAction;
 
     private final ViewComputerAction viewComputerAction;
+    private final SettingsAction settingsAction;
     private final AboutAction aboutAction;
 
     private final JTabbedPane tabbedPane = new JTabbedPane();
@@ -76,6 +78,7 @@ public class StudioFrame extends JFrame {
         this.exitAction = new ExitAction(editorPanel::confirmSave, emulationController, computer, this::formWindowClosing);
 
         this.viewComputerAction = new ViewComputerAction(this, computer, dialogs, appSettings);
+        this.settingsAction = new SettingsAction(this, computer, dialogs);
         this.aboutAction = new AboutAction(this);
 
         initComponents();
@@ -148,6 +151,7 @@ public class StudioFrame extends JFrame {
         JMenu mnuFile = new JMenu();
         JMenu mnuEdit = new JMenu();
         JMenu mnuProject = new JMenu();
+        JMenu mnuEmulation = new JMenu();
         JMenu mnuHelp = new JMenu();
 
         mnuFile.setText("File");
@@ -178,6 +182,10 @@ public class StudioFrame extends JFrame {
         mnuProject.add(createMenuItem(editorPanel.getCompileAction()));
         mnuProject.add(createMenuItem(viewComputerAction));
         mainMenuBar.add(mnuProject);
+
+        mnuEmulation.setText("Emulation");
+        mnuEmulation.add(createMenuItem(settingsAction));
+        mainMenuBar.add(mnuEmulation);
 
         mnuHelp.setText("Help");
         mnuHelp.add(createMenuItem(aboutAction));

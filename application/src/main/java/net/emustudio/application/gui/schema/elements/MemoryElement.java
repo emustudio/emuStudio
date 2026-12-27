@@ -30,10 +30,10 @@ import java.util.function.Function;
 public class MemoryElement extends Element {
     private final static Color BACK_COLOR = new Color(0xeeeeee);
 
-    public MemoryElement(P schemaPoint, String pluginName, String pluginFileName) {
+    public MemoryElement(P schemaPoint, String pluginName, String pluginFileName, Config pluginSettings) {
         super(
                 BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PluginDescriptor.Type.MEMORY, pluginName, pluginFileName,
-                Config.inMemory()
+                pluginSettings
         );
     }
 

@@ -22,7 +22,10 @@ import net.emustudio.application.gui.ToolbarToggleButton;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.DrawingPanel.Tool;
 import net.emustudio.application.gui.schema.Schema;
+import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.application.gui.ExtendedDialogs;
@@ -42,6 +45,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 
 public class SchemaEditorDialog extends JDialog implements KeyListener {
@@ -99,6 +103,39 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
             groupDraw.clearSelection();
             buttonSelected = false;
         });
+        panel.addElementOpenListener(this::openPluginSettings);
+    }
+
+    private void btnPluginSettingsActionPerformed(ActionEvent evt) {
+        List<Element> selected = schema.getAllElements().stream().filter(Element::isSelected).collect(Collectors.toList());
+        if (selected.size() != 1) {
+            dialogs.showInfo("Select one plugin first. You can also double-click a plugin.", "Plugin settings");
+        } else {
+            openPluginSettings(selected.get(0));
+        }
+    }
+
+    private void openPluginSettings(Element element) {
+        PluginDescriptor descriptor;
+        try {
+            descriptor = PluginDescriptor.fromJar(
+                    ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType())
+            );
+        } catch (IllegalArgumentException e) {
+            LOGGER.error("Could not read plugin {}", element.getPluginFileName(), e);
+            dialogs.showError("Could not read plugin " + element.getPluginName() + ": " + e.getMessage(), "Plugin settings");
+            return;
+        }
+        if (descriptor.getSettings().isEmpty()) {
+            dialogs.showInfo("Plugin " + element.getPluginName() + " has no settings.", "Plugin settings");
+            return;
+        }
+        SettingsDialog.Plugin plugin = new SettingsDialog.Plugin(
+                element.getPluginName(), descriptor,
+                new PluginSettingsImpl(descriptor, element.getPluginSettings())
+        );
+        new SettingsDialog(this, List.of(plugin), () -> {
+        }, dialogs).setVisible(true);
     }
 
     @Override
@@ -176,6 +213,11 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
                 "Delete component or connection"
         );
         JToolBar.Separator separator4 = new JToolBar.Separator();
+        JButton btnPluginSettings = new JButton("Plugin settings...");
+        btnPluginSettings.setFocusable(false);
+        btnPluginSettings.setToolTipText("Settings of the selected plugin");
+        btnPluginSettings.addActionListener(this::btnPluginSettingsActionPerformed);
+        JToolBar.Separator separator6 = new JToolBar.Separator();
         cmbPlugin = new JComboBox<>();
         JToolBar.Separator separator5 = new JToolBar.Separator();
         btnUseGrid = new ToolbarToggleButton(
@@ -206,6 +248,8 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         toolDraw.add(btnBidirection);
         toolDraw.add(separator3);
         toolDraw.add(btnDelete);
+        toolDraw.add(separator6);
+        toolDraw.add(btnPluginSettings);
         toolDraw.add(separator4);
 
         groupDraw.add(btnCompiler);
@@ -310,15 +354,15 @@ public class SchemaEditorDialog extends JDialog implements KeyListener {
         Optional<PluginCatalog.Entry> plugin = ((PluginComboModel) cmbPlugin.getModel()).getSelectedEntry();
         plugin.ifPresentOrElse(entry -> {
             String fileName = entry.getFileName();
-            String title = entry.getTitle();
+            PluginDescriptor descriptor = entry.getDescriptor().orElseThrow();
             if (btnCompiler.isSelected()) {
-                panel.setTool(Tool.TOOL_COMPILER, fileName, title);
+                panel.setTool(Tool.TOOL_COMPILER, fileName, descriptor);
             } else if (btnCPU.isSelected()) {
-                panel.setTool(Tool.TOOL_CPU, fileName, title);
+                panel.setTool(Tool.TOOL_CPU, fileName, descriptor);
             } else if (btnRAM.isSelected()) {
-                panel.setTool(Tool.TOOL_MEMORY, fileName, title);
+                panel.setTool(Tool.TOOL_MEMORY, fileName, descriptor);
             } else if (btnDevice.isSelected()) {
-                panel.setTool(Tool.TOOL_DEVICE, fileName, title);
+                panel.setTool(Tool.TOOL_DEVICE, fileName, descriptor);
             }
         }, () -> panel.cancelDrawing());
     }

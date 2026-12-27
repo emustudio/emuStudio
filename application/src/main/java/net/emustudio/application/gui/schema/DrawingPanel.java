@@ -40,6 +40,7 @@ import net.emustudio.application.gui.P;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.gui.schema.mode.ModeSelector;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import javax.swing.*;
 import java.awt.*;
@@ -49,6 +50,7 @@ import java.awt.event.MouseMotionListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public class DrawingPanel extends JPanel implements MouseListener, MouseMotionListener {
     private final static float[] DASH = {10.0f};
@@ -69,6 +71,7 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
             0.0f);
     private final Color gridColor = new Color(0xDDDDDD);
     private final List<ToolListener> toolListeners = new ArrayList<>();
+    private final List<Consumer<Element>> elementOpenListeners = new ArrayList<>();
     private final ModeSelector mode;
     private final DrawingModel drawingModel = new DrawingModel();
     private final Schema schema;
@@ -85,6 +88,15 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
 
     public void addToolListener(ToolListener listener) {
         toolListeners.add(listener);
+    }
+
+    /**
+     * Adds a listener which is called when the user double-clicks an element.
+     *
+     * @param listener listener
+     */
+    public void addElementOpenListener(Consumer<Element> listener) {
+        elementOpenListeners.add(listener);
     }
 
     public void fireToolWasUsed() {
@@ -135,16 +147,16 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     }
 
     /**
-     * @param tool     drawing tool
-     * @param fileName file name of the plugin to place, or null
-     * @param title    title of the plugin to place, or null
+     * @param tool       drawing tool
+     * @param fileName   file name of the plugin to place, or null
+     * @param descriptor descriptor of the plugin to place, or null
      */
-    public void setTool(Tool tool, String fileName, String title) {
+    public void setTool(Tool tool, String fileName, PluginDescriptor descriptor) {
         drawingModel.clear();
 
         drawingModel.drawTool = tool;
         drawingModel.pluginFileName = fileName;
-        drawingModel.pluginTitle = title;
+        drawingModel.pluginDescriptor = descriptor;
 
         if ((tool == null) || (tool == Tool.TOOL_NOTHING)) {
             mode.select(ModeSelector.SelectMode.MOVING);
@@ -161,6 +173,12 @@ public class DrawingPanel extends JPanel implements MouseListener, MouseMotionLi
     @Override
     public void mouseClicked(MouseEvent e) {
         mode.select(mode.get().mouseClicked(e));
+        if (e.getButton() == MouseEvent.BUTTON1 && e.getClickCount() == 2 && drawingModel.drawTool == Tool.TOOL_NOTHING) {
+            Element element = schema.getCrossingElement(e.getPoint());
+            if (element != null) {
+                elementOpenListeners.forEach(listener -> listener.accept(element));
+            }
+        }
     }
 
     @Override

@@ -58,6 +58,17 @@ public class ComputerConfig implements Closeable {
         return new ComputerConfig(config);
     }
 
+    /**
+     * Writes the configuration to the file. Plugin settings are saved this way, because changes inside plugin tables
+     * are not saved automatically.
+     * <p>
+     * Holds the lock of this object, which guards settings of all plugins (see
+     * {@link PluginSettingsImpl#PluginSettingsImpl(PluginDescriptor, Config, Object, Runnable)}).
+     */
+    public synchronized void save() {
+        config.save();
+    }
+
     public FileConfig getConfig() {
         return config;
     }

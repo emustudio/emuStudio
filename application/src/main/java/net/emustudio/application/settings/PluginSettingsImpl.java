@@ -36,7 +36,8 @@ import java.util.stream.Collectors;
  * Settings of one plugin, stored in the {@code settings} table of the plugin in the computer configuration.
  * <p>
  * Only settings declared in the plugin descriptor are accessible. A stored value which does not match the declaration
- * is ignored with a warning, so the plugin sees no value.
+ * is ignored with a warning, so the plugin sees no value. Stored settings which the plugin does not declare are left
+ * untouched.
  */
 @ThreadSafe
 public class PluginSettingsImpl implements PluginSettings {
@@ -44,18 +45,65 @@ public class PluginSettingsImpl implements PluginSettings {
 
     private final PluginDescriptor descriptor;
     private final Config config;
+    private final Object lock;
+    private final Runnable save;
 
     /**
+     * Creates settings which are not saved.
+     *
      * @param descriptor descriptor of the plugin
-     * @param config     settings of the plugin. Changes are saved if the configuration saves itself.
+     * @param config     settings of the plugin, used by nobody else
      */
     public PluginSettingsImpl(PluginDescriptor descriptor, Config config) {
+        this(descriptor, config, new Object(), () -> {
+        });
+    }
+
+    /**
+     * Creates settings which are a part of a bigger configuration.
+     *
+     * @param descriptor descriptor of the plugin
+     * @param config     settings of the plugin
+     * @param lock       guards the whole configuration. Saving reads settings of all plugins, so all settings in the
+     *                   configuration must share the lock, and the save must hold it too.
+     * @param save       called after each change while holding the lock, to save the configuration
+     */
+    public PluginSettingsImpl(PluginDescriptor descriptor, Config config, Object lock, Runnable save) {
         this.descriptor = Objects.requireNonNull(descriptor);
         this.config = Objects.requireNonNull(config);
+        this.lock = Objects.requireNonNull(lock);
+        this.save = Objects.requireNonNull(save);
+    }
+
+    /**
+     * Creates settings with the declared default values.
+     *
+     * @param descriptor descriptor of the plugin
+     * @return new configuration with a value for each setting which has a default
+     */
+    public static Config defaults(PluginDescriptor descriptor) {
+        Config config = Config.inMemory();
+        for (PluginSetting setting : descriptor.getSettings()) {
+            setting.getDefault().ifPresent(value -> config.set(List.of(setting.getName()), toConfigValue(value)));
+        }
+        return config;
+    }
+
+    /**
+     * Returns names of stored settings which the plugin does not declare.
+     *
+     * @return names in the order of the configuration
+     */
+    public List<String> getUndeclaredNames() {
+        synchronized (lock) {
+            return config.valueMap().keySet().stream()
+                    .filter(name -> descriptor.getSetting(name).isEmpty())
+                    .collect(Collectors.toList());
+        }
     }
 
     @Override
-    public synchronized <T> Optional<T> get(String name, Class<T> type) {
+    public <T> Optional<T> get(String name, Class<T> type) {
         PluginSetting setting = declared(name);
         if (setting.getType() == PluginSetting.Type.LIST || setting.getType().getJavaType() != type) {
             throw new IllegalArgumentException(
@@ -67,7 +115,7 @@ public class PluginSettingsImpl implements PluginSettings {
 
     @Override
     @SuppressWarnings("unchecked")
-    public synchronized <T> Optional<List<T>> getList(String name, Class<T> itemType) {
+    public <T> Optional<List<T>> getList(String name, Class<T> itemType) {
         PluginSetting setting = declared(name);
         if (setting.getType() != PluginSetting.Type.LIST || setting.getItemType().getJavaType() != itemType) {
             throw new IllegalArgumentException(
@@ -78,15 +126,21 @@ public class PluginSettingsImpl implements PluginSettings {
     }
 
     @Override
-    public synchronized void set(String name, Object value) {
-        Object converted = declared(name).convert(value);
-        config.set(List.of(name), toConfigValue(converted));
+    public void set(String name, Object value) {
+        Object converted = toConfigValue(declared(name).convert(value));
+        synchronized (lock) {
+            config.set(List.of(name), converted);
+            save.run();
+        }
     }
 
     @Override
-    public synchronized void remove(String name) {
+    public void remove(String name) {
         declared(name);
-        config.remove(List.of(name));
+        synchronized (lock) {
+            config.remove(List.of(name));
+            save.run();
+        }
     }
 
     private PluginSetting declared(String name) {
@@ -96,7 +150,10 @@ public class PluginSettingsImpl implements PluginSettings {
     }
 
     private Optional<Object> read(PluginSetting setting) {
-        Object stored = config.get(List.of(setting.getName()));
+        Object stored;
+        synchronized (lock) {
+            stored = config.get(List.of(setting.getName()));
+        }
         if (stored == null) {
             return Optional.empty();
         }

@@ -24,6 +24,8 @@ import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 
 import java.awt.*;
 import java.util.List;
@@ -79,32 +81,32 @@ public class Schema {
         appSettings.setSchemaGridGap(gridGap);
     }
 
-    public void setCompilerElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        CompilerElement element = createCompilerElement(clickPoint, pluginFile, pluginTitle);
+    public void setCompilerElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        CompilerElement element = createCompilerElement(clickPoint, pluginFile, descriptor);
         if (this.compilerElement != null) {
             updateIncidentLines(this.compilerElement, element);
         }
         compilerElement = element;
     }
 
-    public void setCpuElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        CpuElement element = createCpuElement(clickPoint, pluginFile, pluginTitle);
+    public void setCpuElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        CpuElement element = createCpuElement(clickPoint, pluginFile, descriptor);
         if (this.cpuElement != null) {
             updateIncidentLines(this.cpuElement, element);
         }
         this.cpuElement = element;
     }
 
-    public void setMemoryElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        MemoryElement element = createMemoryElement(clickPoint, pluginFile, pluginTitle);
+    public void setMemoryElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        MemoryElement element = createMemoryElement(clickPoint, pluginFile, descriptor);
         if (this.memoryElement != null) {
             updateIncidentLines(this.memoryElement, element);
         }
         this.memoryElement = element;
     }
 
-    public void addDeviceElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        DeviceElement element = createDeviceElement(clickPoint, pluginFile, pluginTitle);
+    public void addDeviceElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        DeviceElement element = createDeviceElement(clickPoint, pluginFile, descriptor);
         deviceElements.add(element);
     }
 
@@ -501,19 +503,27 @@ public class Schema {
         return P.of(dX * gridGap, dY * gridGap);
     }
 
-    private CompilerElement createCompilerElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        return new CompilerElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
+    private CompilerElement createCompilerElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        return new CompilerElement(
+                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
+        );
     }
 
-    private CpuElement createCpuElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        return new CpuElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
+    private CpuElement createCpuElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        return new CpuElement(
+                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
+        );
     }
 
-    private MemoryElement createMemoryElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        return new MemoryElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
+    private MemoryElement createMemoryElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        return new MemoryElement(
+                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
+        );
     }
 
-    private DeviceElement createDeviceElement(Point clickPoint, String pluginFile, String pluginTitle) {
-        return new DeviceElement(searchGridPoint(P.of(clickPoint)), pluginTitle, pluginFile);
+    private DeviceElement createDeviceElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        return new DeviceElement(
+                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
+        );
     }
 }

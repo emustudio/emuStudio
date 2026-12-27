@@ -20,7 +20,10 @@ package net.emustudio.application.virtualcomputer;
 
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.application.plugins.ContextNotFoundException;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.DeviceContext;
@@ -31,7 +34,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.virtualcomputer.TestPlugins.*;
@@ -99,11 +105,42 @@ public class VirtualComputerTest {
     }
 
     @Test
+    public void testPluginWritesAreSavedOutsideAutomation() throws Exception {
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), true)) {
+            settingsOf(computer.getDevices().get(0)).set("port", 17L);
+        }
+        config.close();
+
+        config = ComputerConfig.load(config.getPath());
+        assertEquals(17, config.getDevices().get(0).getPluginSettings().<Number>get("port").intValue());
+    }
+
+    @Test
+    public void testPluginWritesAreNotSavedInAutomation() throws Exception {
+        String saved = Files.readString(config.getPath());
+
+        try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
+            PluginSettings settings = settingsOf(computer.getDevices().get(0));
+            settings.set("port", 17L);
+            assertEquals(Optional.of(17L), settings.get("port", Long.class));
+        }
+
+        assertFalse(config.getDevices().get(0).getPluginSettings().contains("port"));
+        assertEquals(saved, Files.readString(config.getPath()));
+    }
+
+    @Test
     public void testMissingConnectionFailsInitialization() throws Exception {
         config.setConnections(List.of(connection("terminal", "cpu")));
 
         try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), false)) {
             assertThrows(ContextNotFoundException.class, computer::initialize);
         }
+    }
+
+    private static PluginSettings settingsOf(Plugin plugin) throws ReflectiveOperationException {
+        Field field = AbstractPlugin.class.getDeclaredField("settings");
+        field.setAccessible(true);
+        return (PluginSettings) field.get(plugin);
     }
 }

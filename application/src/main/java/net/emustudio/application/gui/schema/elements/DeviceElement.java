@@ -30,10 +30,10 @@ import java.util.function.Function;
 public class DeviceElement extends Element {
     private final static Color BACK_COLOR = new Color(0xe0e0e0);
 
-    public DeviceElement(P schemaPoint, String pluginName, String pluginFileName) {
+    public DeviceElement(P schemaPoint, String pluginName, String pluginFileName, Config pluginSettings) {
         super(
                 BACK_COLOR, schemaPoint, UUID.randomUUID().toString(), PluginDescriptor.Type.DEVICE, pluginName, pluginFileName,
-                Config.inMemory()
+                pluginSettings
         );
     }
 

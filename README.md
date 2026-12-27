@@ -109,6 +109,10 @@ Use only the options you need. Including emuLib from source requires Gradle to r
 Each plugin JAR describes itself in `META-INF/emustudio/plugin.yaml`. emuStudio reads this file to list the plugin
 and to load its main class. A JAR with a missing or invalid descriptor is listed as broken, with the reason.
 
+Settings declared in the descriptor get a page in the Settings dialog (Emulation → Settings, or double-click a plugin
+in the computer editor). The values are stored in the `settings` table of the plugin in the computer configuration;
+lists are TOML arrays. Settings which the plugin does not declare are logged as warnings and left in the file.
+
 The plugins are left out of the build while they move to the new emuLib
 ([#734](https://github.com/emustudio/emuStudio/issues/734)). Until they are back, the application tests use the
 small plugins in `test-plugins/`.

@@ -81,7 +81,7 @@ public abstract class Element {
         this.schemaPoint = Objects.requireNonNull(schemaPoint);
         this.pluginName = Objects.requireNonNull(pluginName);
         this.pluginFileName = Objects.requireNonNull(pluginFileName);
-        this.pluginSettings = Objects.requireNonNull(pluginSettings);
+        this.pluginSettings = Config.copy(Objects.requireNonNull(pluginSettings));
 
         int x = schemaPoint.ix();
         int y = schemaPoint.iy();
@@ -305,6 +305,27 @@ public abstract class Element {
 
     public Rectangle getRectangle() {
         return new Rectangle(getX() - getWidth() / 2, getY() - getHeight() / 2, getWidth(), getHeight());
+    }
+
+    public PluginDescriptor.Type getPluginType() {
+        return pluginType;
+    }
+
+    public String getPluginName() {
+        return pluginName;
+    }
+
+    public String getPluginFileName() {
+        return pluginFileName;
+    }
+
+    /**
+     * Settings of the plugin. They are a copy, so changes are written only when the schema is saved.
+     *
+     * @return plugin settings
+     */
+    public Config getPluginSettings() {
+        return pluginSettings;
     }
 
     public String getPluginId() {
