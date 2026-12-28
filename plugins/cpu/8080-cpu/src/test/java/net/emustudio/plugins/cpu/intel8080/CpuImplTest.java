@@ -128,8 +128,7 @@ public class CpuImplTest {
         fixture.breakpoints.add(0x38);
         cpu.reset(0);
 
-        Future<RunState> run = executor.submit(cpu::run);
-        waitUntilRunning();
+        Future<RunState> run = runForCycles(24); // LXI SP, EI, JMP
         fixture.context.signalInterrupt(new byte[]{(byte) RST_7});
 
         assertEquals(RunState.STATE_STOPPED_BREAK, run.get(5, TimeUnit.SECONDS));
@@ -269,6 +268,20 @@ public class CpuImplTest {
         assertEquals(new ArrayList<>(Debugging.DEFAULT_DEBUG_COLUMNS), fixture.debugging.columns);
         assertTrue(fixture.debugging.statusEntries.contains("Registers/HL=hl"));
         assertTrue(fixture.debugging.statusEntries.contains("CPU/State=state"));
+    }
+
+    /**
+     * Runs the CPU and waits until it executes at least given number of cycles. An interrupt signalled right after the CPU
+     * starts running could come before the program is ready for it.
+     */
+    private Future<RunState> runForCycles(long count) throws InterruptedException {
+        AtomicLong cycles = new AtomicLong();
+        fixture.context.addPassedCyclesListener(cycles::addAndGet);
+        Future<RunState> run = executor.submit(cpu::run);
+        while (cycles.get() < count) {
+            Thread.sleep(1);
+        }
+        return run;
     }
 
     private void waitUntilRunning() throws InterruptedException {
