@@ -117,6 +117,17 @@ public final class PixelScreenWidget extends AbstractWidget<PixelScreen> impleme
         return listener != null && Callbacks.get(getWindow(), () -> listener.keyChanged(event), false);
     }
 
+    /**
+     * Tells the plugin that the screen lost the focus or closed, so releases of held keys will not come. Called on the UI
+     * thread.
+     */
+    public void userFocusLost() {
+        KeyListener listener = onKey;
+        if (listener != null) {
+            Callbacks.run(getWindow(), listener::focusLost);
+        }
+    }
+
     @GuardedBy("this")
     private void allocate(int width, int height) {
         if (width < 1 || height < 1) {

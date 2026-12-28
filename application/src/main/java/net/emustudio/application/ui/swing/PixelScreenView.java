@@ -22,6 +22,8 @@ import net.emustudio.application.ui.PixelScreenWidget;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -48,6 +50,14 @@ final class PixelScreenView extends SwingView<PixelScreenWidget> {
                 screen.requestFocusInWindow();
             }
         });
+        screen.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                if (!isDisposed()) {
+                    widget.userFocusLost();
+                }
+            }
+        });
     }
 
     @Override
@@ -69,6 +79,12 @@ final class PixelScreenView extends SwingView<PixelScreenWidget> {
             frame = newFrame;
             screen.repaint();
         }
+    }
+
+    @Override
+    void dispose() {
+        super.dispose();
+        widget.userFocusLost();
     }
 
     private int[] pixels(int width, int height) {

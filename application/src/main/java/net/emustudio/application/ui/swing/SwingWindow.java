@@ -38,6 +38,7 @@ final class SwingWindow {
     private final Window window;
     private final JRootPane rootPane;
     private final ContainerView content;
+    private boolean closed;
 
     SwingWindow(WindowWidget widget, Window owner, FrameScheduler scheduler) {
         this.widget = widget;
@@ -68,6 +69,14 @@ final class SwingWindow {
             @Override
             public void windowClosing(WindowEvent e) {
                 widget.close();
+            }
+        });
+        window.addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowLostFocus(WindowEvent e) {
+                if (!closed) {
+                    widget.userFocusLost();
+                }
             }
         });
         rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
@@ -127,8 +136,10 @@ final class SwingWindow {
      */
     Rectangle close() {
         Rectangle bounds = window.getBounds();
+        closed = true;
         window.dispose();
         content.dispose();
+        widget.userFocusLost();
         return bounds;
     }
 }

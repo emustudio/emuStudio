@@ -79,6 +79,9 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             @Override
             public void focusLost(FocusEvent e) {
                 repaintCursor();
+                if (!isDisposed()) {
+                    widget.userFocusLost();
+                }
             }
         });
     }
@@ -132,6 +135,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     void dispose() {
         super.dispose();
         blink.stop();
+        widget.userFocusLost();
     }
 
     private void loadFont(URL url) {

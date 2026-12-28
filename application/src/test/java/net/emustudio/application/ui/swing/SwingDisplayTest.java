@@ -20,6 +20,8 @@ package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.emulib.ui.KeyListener;
 import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
@@ -28,8 +30,13 @@ import org.junit.Test;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.awt.event.KeyEvent.*;
@@ -147,6 +154,52 @@ public class SwingDisplayTest {
         });
 
         assertEquals(List.of("screen Tab", "screen F1", "window F1"), got);
+    }
+
+    @Test
+    public void testLostFocusReachesScreenAndWindow() throws Exception {
+        List<String> got = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Focus").onKey(focusRecorder("window", got));
+        window.pixelScreen(10, 10).onKey(focusRecorder("pixels", got));
+        window.textScreen(10, 2).onKey(focusRecorder("text", got));
+        window.show();
+        java.awt.Window shown = await("Focus");
+
+        OnSwing.run(() -> {
+            got.clear(); // the real focus could move while the window opened
+            for (Component target : OnSwing.find(shown, Component.class)) {
+                if (target instanceof SwingDisplay.KeyTarget) {
+                    for (FocusListener listener : target.getFocusListeners()) {
+                        listener.focusLost(new FocusEvent(target, FocusEvent.FOCUS_LOST));
+                    }
+                }
+            }
+            assertEquals(List.of("pixels", "text"), List.copyOf(got));
+            got.clear();
+            for (WindowFocusListener listener : shown.getWindowFocusListeners()) {
+                listener.windowLostFocus(new WindowEvent(shown, WindowEvent.WINDOW_LOST_FOCUS));
+            }
+            assertEquals(List.of("window"), List.copyOf(got));
+            got.clear();
+        });
+        window.close();
+
+        OnSwing.await("lost focus of closed window", () -> got.contains("window"));
+        assertTrue(got.containsAll(List.of("pixels", "text")));
+    }
+
+    private static KeyListener focusRecorder(String name, List<String> events) {
+        return new KeyListener() {
+            @Override
+            public boolean keyChanged(KeyEvent event) {
+                return false;
+            }
+
+            @Override
+            public void focusLost() {
+                events.add(name);
+            }
+        };
     }
 
     private static java.awt.event.KeyEvent press(Component source, int keyCode, char keyChar) {
