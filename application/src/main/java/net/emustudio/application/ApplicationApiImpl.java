@@ -27,15 +27,12 @@ import net.emustudio.emulib.application.debugging.Debugging;
 import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
-import net.emustudio.emulib.ui.Window;
 import net.jcip.annotations.Immutable;
 
 import java.util.Objects;
 
 /**
  * Services of emuStudio for one plugin.
- * <p>
- * Plugin windows are not implemented yet.
  */
 @Immutable
 public class ApplicationApiImpl implements ApplicationApi {
@@ -45,21 +42,25 @@ public class ApplicationApiImpl implements ApplicationApi {
     private final Annotations annotations;
     private final Debugging debugging;
     private final Dialogs dialogs;
+    private final GUI gui;
     private final Console console;
 
     /**
      * @param annotations annotations as the plugin sees them
      * @param debugging   debugging of the computer, shared by all plugins
+     * @param gui         windows of the plugins, shared by all plugins
      * @param console     console of the plugin; required in automation, ignored otherwise
      */
     public ApplicationApiImpl(RunMode runMode, ContextPool contextPool, MachineControl machineControl,
-                              Annotations annotations, Debugging debugging, Dialogs dialogs, Console console) {
+                              Annotations annotations, Debugging debugging, Dialogs dialogs, GUI gui,
+                              Console console) {
         this.runMode = Objects.requireNonNull(runMode);
         this.contextPool = Objects.requireNonNull(contextPool);
         this.machineControl = Objects.requireNonNull(machineControl);
         this.annotations = Objects.requireNonNull(annotations);
         this.debugging = Objects.requireNonNull(debugging);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.gui = Objects.requireNonNull(gui);
         this.console = runMode.isAutomation() ? Objects.requireNonNull(console) : null;
     }
 
@@ -98,20 +99,11 @@ public class ApplicationApiImpl implements ApplicationApi {
 
     @Override
     public GUI getGUI() {
-        return NoGUI.INSTANCE;
+        return gui;
     }
 
     @Override
     public Dialogs getDialogs() {
         return dialogs;
-    }
-
-    private static final class NoGUI implements GUI {
-        static final NoGUI INSTANCE = new NoGUI();
-
-        @Override
-        public Window window(String title) {
-            throw new UnsupportedOperationException("Plugin windows are not supported yet");
-        }
     }
 }

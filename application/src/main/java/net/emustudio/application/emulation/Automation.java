@@ -36,7 +36,9 @@ import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.swing.*;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -144,9 +146,11 @@ public class Automation implements Runnable {
     // A window which cannot be shown does not stop the automation
     private static void showGui(Plugin plugin, Runnable show) {
         try {
-            show.run();
-        } catch (RuntimeException e) {
-            LOGGER.error("Cannot show the window of " + plugin.getDescriptor().getTitle(), e);
+            SwingUtilities.invokeAndWait(show);
+        } catch (InvocationTargetException e) {
+            LOGGER.error("Cannot show the window of " + plugin.getDescriptor().getTitle(), e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

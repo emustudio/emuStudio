@@ -63,6 +63,7 @@ public class VirtualComputer implements AutoCloseable {
     private final Wiring<Long> wiring;
     private final ContextPoolImpl contextPool;
     private final List<ComputerPlugin> plugins = new ArrayList<>();
+    private final List<Runnable> beforeDestroy = new ArrayList<>();
     private PluginLoader loader;
 
     /**
@@ -357,6 +358,15 @@ public class VirtualComputer implements AutoCloseable {
     }
 
     /**
+     * Adds an action which runs before plugins are destroyed, e.g. closing their windows.
+     *
+     * @param action action; a failure is logged
+     */
+    public void beforeDestroy(Runnable action) {
+        beforeDestroy.add(Objects.requireNonNull(action));
+    }
+
+    /**
      * Destroys all plugins, devices first, and closes the configuration.
      */
     @Override
@@ -366,6 +376,15 @@ public class VirtualComputer implements AutoCloseable {
     }
 
     private void destroyPlugins() {
+        if (!plugins.isEmpty()) {
+            for (Runnable action : beforeDestroy) {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    LOGGER.error("Could not prepare destroying of plugins", e);
+                }
+            }
+        }
         List<ComputerPlugin> reversed = new ArrayList<>(plugins);
         reversed.sort(Comparator.comparing(p -> INITIALIZATION_ORDER.indexOf(p.getDescriptor().getType())));
         Collections.reverse(reversed);

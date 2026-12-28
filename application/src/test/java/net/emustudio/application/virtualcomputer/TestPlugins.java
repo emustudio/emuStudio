@@ -26,6 +26,8 @@ import net.emustudio.application.gui.P;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.application.settings.PluginConnection;
+import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -134,8 +136,10 @@ public final class TestPlugins {
                                                                    AnnotationStore annotations,
                                                                    DebuggingImpl debugging) {
         Dialogs dialogs = Mockito.mock(Dialogs.class);
+        PluginWindows windows = new PluginWindows(Display.NONE);
         return (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                RunMode.GUI, contextPool, machineControl, annotations.forPlugin(pluginId), debugging, dialogs, null
+                RunMode.GUI, contextPool, machineControl, annotations.forPlugin(pluginId), debugging, dialogs, windows,
+                null
         );
     }
 }

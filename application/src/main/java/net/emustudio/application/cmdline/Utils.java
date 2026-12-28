@@ -28,17 +28,21 @@ import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.ExtendedDialogs;
+import net.emustudio.application.gui.NoGuiDialogsImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.gui.dialogs.OpenComputerDialog;
 import net.emustudio.application.gui.dialogs.StudioFrame;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.swing.SwingDisplay;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,11 +90,12 @@ public class Utils {
 
     /**
      * Loads and initializes a computer. The controller then controls its CPU, and the computer is reset.
-     * In automation, plugins share the standard input and output.
+     * In automation, plugins share the standard input and output, and their dialogs are only logged.
      *
      * @param annotations    annotations of the computer; empty
      * @param debugging      debugging of the computer; new
      * @param programLoaders program loaders of the computer; new
+     * @param windows        windows of the plugins; new. They are closed before the plugins are destroyed.
      *
      * @return initialized computer
      * @throws InvalidPluginException        if a plugin cannot be loaded or created
@@ -103,18 +108,21 @@ public class Utils {
             EmulationController controller,
             AnnotationStore annotations,
             DebuggingImpl debugging,
-            ProgramLoaders programLoaders
+            ProgramLoaders programLoaders,
+            PluginWindows windows
     ) throws InvalidPluginException, PluginInitializationException {
         RunMode runMode = appSettings.getRunMode();
         SharedConsole console = runMode.isAutomation() ? SharedConsole.standard() : null;
+        Dialogs pluginDialogs = runMode.isAutomation() ? new NoGuiDialogsImpl() : dialogs;
         VirtualComputer computer = VirtualComputer.create(
                 computerConfig,
                 (pluginId, descriptor, contextPool) -> new ApplicationApiImpl(
-                        runMode, contextPool, controller, annotations.forPlugin(pluginId), debugging, dialogs,
-                        (console != null) ? console.forPlugin() : null
+                        runMode, contextPool, controller, annotations.forPlugin(pluginId), debugging, pluginDialogs,
+                        windows, (console != null) ? console.forPlugin() : null
                 ),
                 runMode
         );
+        computer.beforeDestroy(windows::closeAll);
         try {
             Optional<CPU> cpu = computer.getCPU();
             cpu.ifPresent(c -> computer.findContext(c, CPUContext.class)
@@ -153,11 +161,13 @@ public class Utils {
     public static void showMainWindow(VirtualComputer computer, EmulationController controller,
                                       AnnotationStore annotations, DebuggingImpl debugging,
                                       ProgramLoaders programLoaders, AppSettings appSettings,
-                                      ExtendedDialogs dialogs, Optional<Path> inputFile) {
+                                      ExtendedDialogs dialogs, Optional<Path> inputFile,
+                                      SwingDisplay pluginDisplay) {
         StudioFrame mainWindow = new StudioFrame(
                 computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, inputFile
         );
         dialogs.setParent(mainWindow);
+        pluginDisplay.setOwner(mainWindow);
         mainWindow.setVisible(true);
     }
 }

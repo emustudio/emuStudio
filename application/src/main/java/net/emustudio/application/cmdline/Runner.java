@@ -29,6 +29,8 @@ import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.swing.SwingDisplay;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
@@ -126,10 +128,12 @@ public class Runner implements Runnable {
             AnnotationStore annotations = new AnnotationStore();
             DebuggingImpl debugging = new DebuggingImpl(annotations);
             ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
+            SwingDisplay pluginDisplay = new SwingDisplay();
             VirtualComputer computer;
             try {
                 computer = loadComputer(
-                        appConfig, computerConfig, dialogs, controller, annotations, debugging, programLoaders
+                        appConfig, computerConfig, dialogs, controller, annotations, debugging, programLoaders,
+                        new PluginWindows(pluginDisplay)
                 );
             } finally {
                 splash.dispose();
@@ -137,7 +141,7 @@ public class Runner implements Runnable {
 
             showMainWindow(
                     computer, controller, annotations, debugging, programLoaders, appConfig, dialogs,
-                    Optional.ofNullable(inputFile)
+                    Optional.ofNullable(inputFile), pluginDisplay
             );
         } catch (InvalidPluginException | PluginInitializationException e) {
             LOGGER.error("Could not open the computer", e);

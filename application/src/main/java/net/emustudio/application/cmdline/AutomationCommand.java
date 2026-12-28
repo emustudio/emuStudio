@@ -30,6 +30,9 @@ import net.emustudio.application.gui.NoGuiDialogsImpl;
 import net.emustudio.application.gui.dialogs.LoadingDialog;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.swing.SwingDisplay;
 import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
@@ -90,11 +93,12 @@ public class AutomationCommand implements Runnable {
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
+            PluginWindows windows = new PluginWindows(runMode.isGui() ? new SwingDisplay() : Display.NONE);
             VirtualComputer computer;
             try {
                 computer = loadComputer(
                         appConfig, computerConfig, dialogs, controller, annotations, new DebuggingImpl(annotations),
-                        programLoaders
+                        programLoaders, windows
                 );
             } catch (Exception e) {
                 controller.close();
@@ -108,14 +112,13 @@ public class AutomationCommand implements Runnable {
                         programLocation
                 );
                 automation.run();
+                // The user closes plugin windows after looking at the result
+                windows.awaitClosed();
             } finally {
                 controller.close();
                 computer.close();
             }
-            if (!runMode.isGui()) {
-                // Let GUI live!
-                System.exit(0);
-            }
+            System.exit(0);
         } catch (InvalidPluginException | PluginInitializationException | AutomationException e) {
             LOGGER.error(e.getMessage());
             LOGGER.debug("Automation failed", e);
