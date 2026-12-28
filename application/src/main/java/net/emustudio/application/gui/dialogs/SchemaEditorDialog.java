@@ -111,6 +111,7 @@ public class SchemaEditorDialog extends JDialog {
 
         cmbPlugin.setToolTipText("Select plug-in");
         cmbPlugin.setRenderer(PluginComboModel.renderer());
+        cmbPlugin.setPreferredSize(new Dimension(200, cmbPlugin.getPreferredSize().height));
         cmbPlugin.addActionListener(e -> ((PluginComboModel) cmbPlugin.getModel()).getSelectedEntry().ifPresentOrElse(
                 entry -> panel.setTool(pluginTool, entry.getFileName(), entry.getDescriptor().orElseThrow()),
                 panel::cancelDrawing

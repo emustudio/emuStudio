@@ -16,7 +16,7 @@ import java.util.List;
  */
 public final class SymbolsWindow {
     private static final String[] COLUMNS = {"Symbol", "Type", "Description"};
-    private static final int[] LENGTHS = {20, 10, 0};
+    private static final int[] LENGTHS = {20, 10, 60};
     private static final String SYNTAX = "Numbers: 42, 0x2A, 2Ah, 0b101010, '*'. Texts: \"abc\".\n"
             + "Operators as in C: * / % + - << >> < <= > >= == != & ^ | && || ?: ~ !\n"
             + "Numbers are unsigned with 64 bits; + joins texts.\n"

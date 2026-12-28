@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.application.Constants;
 import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -21,7 +22,6 @@ import java.util.Objects;
  */
 public final class SettingsDialog extends JDialog {
     private static final Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
-    private static final Color ERROR_COLOR = new Color(0xb00020);
     private static final int MAX_HEIGHT = 640;
 
     private final List<SettingsPage> pages = new ArrayList<>();
@@ -93,7 +93,7 @@ public final class SettingsDialog extends JDialog {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
                 if (pages.get(index).hasErrors()) {
-                    setForeground(isSelected ? getForeground() : ERROR_COLOR);
+                    setForeground(isSelected ? getForeground() : Constants.ERROR_COLOR);
                     setToolTipText("Some values are invalid");
                 } else {
                     setToolTipText(null);

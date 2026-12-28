@@ -3,46 +3,27 @@
 package net.emustudio.application.gui.dialogs;
 
 import javax.swing.*;
+import java.awt.*;
 
 public class LoadingDialog extends JDialog {
 
     public LoadingDialog() {
-        super();
-        initComponents();
-        setLocationRelativeTo(null);
-    }
-
-    private void initComponents() {
-
-        JLabel lblLoading = new JLabel();
-        JLabel lblWarning = new JLabel();
-
+        setTitle("emuStudio");
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setResizable(false);
-        setTitle("emuStudio");
 
-        lblLoading.setFont(lblLoading.getFont().deriveFont(lblLoading.getFont().getStyle() | java.awt.Font.BOLD));
-        lblLoading.setIcon(new ImageIcon(getClass()
-                .getResource("/net/emustudio/application/gui/dialogs/loading.gif")));
-        lblLoading.setText("Loading computer, please wait...");
+        JLabel lblLoading = new JLabel(
+                "Loading computer, please wait...", new ImageIcon(getClass().getResource("loading.gif")),
+                SwingConstants.LEADING
+        );
+        lblLoading.setFont(lblLoading.getFont().deriveFont(Font.BOLD));
 
-        lblWarning.setText("If you see some errors, please see the log file.");
-
-        GroupLayout layout = new GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-                layout.createSequentialGroup().addContainerGap()
-                        .addGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                                .addComponent(lblWarning, GroupLayout.PREFERRED_SIZE, 338,
-                                        GroupLayout.PREFERRED_SIZE).addComponent(lblLoading))
-                        .addContainerGap());
-        layout.setVerticalGroup(
-                layout.createSequentialGroup().addContainerGap()
-                        .addComponent(lblLoading).addPreferredGap(LayoutStyle
-                                .ComponentPlacement.UNRELATED).addComponent(lblWarning)
-                        .addContainerGap(lblWarning.getPreferredSize().height,
-                                lblWarning.getPreferredSize().height).addContainerGap());
-
+        JPanel content = new JPanel(new BorderLayout(0, 12));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 24, 12));
+        content.add(lblLoading, BorderLayout.NORTH);
+        content.add(new JLabel("If you see some errors, please see the log file."), BorderLayout.CENTER);
+        setContentPane(content);
         pack();
+        setLocationRelativeTo(null);
     }
 }

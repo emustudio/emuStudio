@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.application.Constants;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginSetting;
@@ -22,7 +23,6 @@ import java.util.Optional;
  * settings, so the defaults are stored too. An empty control removes the value.
  */
 final class SettingsPage extends JPanel implements Scrollable {
-    private static final Color ERROR_COLOR = new Color(0xb00020);
 
     private final PluginSettings settings;
     private final Map<String, PluginSetting> declared = new LinkedHashMap<>();
@@ -49,7 +49,7 @@ final class SettingsPage extends JPanel implements Scrollable {
             JLabel label = new JLabel(setting.getLabel() + ":");
             label.setLabelFor(field.getComponent());
             JLabel error = new JLabel(" ");
-            error.setForeground(ERROR_COLOR);
+            error.setForeground(Constants.ERROR_COLOR);
             error.setFont(error.getFont().deriveFont(error.getFont().getSize2D() - 1));
 
             boolean list = setting.getType() == PluginSetting.Type.LIST;

@@ -5,7 +5,7 @@ package net.emustudio.application.gui.dialogs;
 import net.emustudio.emulib.application.MachineControl;
 
 import javax.swing.*;
-import java.awt.event.ActionEvent;
+import java.awt.*;
 import java.util.Objects;
 
 /**
@@ -13,54 +13,34 @@ import java.util.Objects;
  * is running.
  */
 public class AutoDialog extends JDialog {
-    private final MachineControl machineControl;
-
-    private final JLabel lblAction = new JLabel();
+    private final JLabel lblAction = new JLabel("Initializing...");
     private final JButton btnStop = new JButton("Stop");
 
     public AutoDialog(MachineControl machineControl) {
-        this.machineControl = Objects.requireNonNull(machineControl);
-
-        initComponents();
-        setLocationRelativeTo(null);
-    }
-
-    private void initComponents() {
-        JLabel lblPerforming = new JLabel();
+        Objects.requireNonNull(machineControl);
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         setResizable(false);
 
-        lblPerforming.setFont(lblPerforming.getFont().deriveFont(lblPerforming.getFont().getStyle() | java.awt.Font.BOLD));
-        lblPerforming.setIcon(new ImageIcon(getClass().getResource("/net/emustudio/application/gui/dialogs/motherboard-icon.gif")));
-        lblPerforming.setText("Running automatic emulation, please wait...");
+        JLabel lblPerforming = new JLabel(
+                "Running automatic emulation, please wait...",
+                new ImageIcon(getClass().getResource("motherboard-icon.gif")), SwingConstants.LEADING
+        );
+        lblPerforming.setFont(lblPerforming.getFont().deriveFont(Font.BOLD));
+        lblAction.setPreferredSize(new Dimension(338, lblAction.getPreferredSize().height));
 
-        lblAction.setText("Initializing...");
-
-        btnStop.addActionListener(this::btnStopActionPerformed);
+        btnStop.addActionListener(e -> machineControl.stop());
         btnStop.setEnabled(false);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        buttons.add(btnStop);
 
-        GroupLayout layout = new GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-                layout.createSequentialGroup()
-                        .addContainerGap()
-                        .addGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                                .addComponent(lblAction, GroupLayout.PREFERRED_SIZE, 338, GroupLayout.PREFERRED_SIZE)
-                                .addComponent(lblPerforming)
-                                .addGroup(GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                                        .addComponent(btnStop))
-                        ).addContainerGap());
-        layout.setVerticalGroup(
-                layout.createSequentialGroup()
-                        .addContainerGap()
-                        .addComponent(lblPerforming)
-                        .addPreferredGap(LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(lblAction)
-                        .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnStop)
-                        .addContainerGap());
-
+        JPanel content = new JPanel(new BorderLayout(0, 12));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(lblPerforming, BorderLayout.NORTH);
+        content.add(lblAction, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        setContentPane(content);
         pack();
+        setLocationRelativeTo(null);
     }
 
     /**
@@ -72,11 +52,6 @@ public class AutoDialog extends JDialog {
      */
     public void setAction(String action, boolean enableStopButton) {
         lblAction.setText(action);
-        lblAction.repaint();
         btnStop.setEnabled(enableStopButton);
-    }
-
-    private void btnStopActionPerformed(ActionEvent e) {
-        machineControl.stop();
     }
 }

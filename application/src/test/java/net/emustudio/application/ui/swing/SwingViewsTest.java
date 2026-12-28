@@ -76,6 +76,16 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testEmbeddedContentFollowsItsWidgets() throws Exception {
+        Label label = window.label("old");
+        JComponent embedded = OnSwing.call(() -> SwingDisplay.embed(window));
+
+        label.text("new");
+
+        OnSwing.await("new text", () -> OnSwing.find(embedded, JLabel.class).get(0).getText().contains("new"));
+    }
+
+    @Test
     public void testAddedWidgetKeepsComponentsOfOthers() throws Exception {
         window.textField("Name");
         JPanel panel = draw();
