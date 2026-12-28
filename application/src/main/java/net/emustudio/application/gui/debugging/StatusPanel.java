@@ -121,9 +121,7 @@ public class StatusPanel extends JPanel {
         if (running) {
             refreshLive();
         }
-        if (cmbFrequency != null && !cmbFrequency.getEditor().getEditorComponent().hasFocus()) {
-            showTarget(cpuContext.getTargetFrequencyKHz(), cmbFrequency);
-        }
+        refreshTarget();
     }
 
     /**
@@ -153,6 +151,14 @@ public class StatusPanel extends JPanel {
             if (row.entry.getExpression().isLive()) {
                 row.show(row.entry.getExpression().evaluateCurrent());
             }
+        }
+        refreshTarget(); // a plugin could change it
+    }
+
+    private void refreshTarget() {
+        if (cmbFrequency != null && !cmbFrequency.isPopupVisible()
+                && !cmbFrequency.getEditor().getEditorComponent().hasFocus()) {
+            showTarget(cpuContext.getTargetFrequencyKHz(), cmbFrequency);
         }
     }
 
