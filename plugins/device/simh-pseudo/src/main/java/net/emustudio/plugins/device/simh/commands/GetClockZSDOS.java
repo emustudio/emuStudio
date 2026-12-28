@@ -22,7 +22,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
-import static net.emustudio.emulib.runtime.helpers.NumberUtils.bin2bcd;
+import static net.emustudio.emulib.number.Numbers.bin2bcd;
 
 public class GetClockZSDOS implements Command {
     public final static GetClockZSDOS INS = new GetClockZSDOS();

@@ -18,7 +18,11 @@
  */
 package net.emustudio.plugins.device.simh.commands;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class SetTimerDelta implements Command {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SetTimerDelta.class);
     public final static SetTimerDelta INS = new SetTimerDelta();
 
     private final static int DEFAULT_TIMER_DELTA = 100; // default value for timer delta in ms
@@ -41,7 +45,7 @@ public class SetTimerDelta implements Command {
             control.clearCommand();
             if (timerDelta == 0) {
                 timerDelta = DEFAULT_TIMER_DELTA;
-                System.out.println("SIMH: Timer delta set to 0 ms ignored. Using " + DEFAULT_TIMER_DELTA + " ms instead.");
+                LOGGER.warn("SIMH: Timer delta set to 0 ms ignored. Using {} ms instead", DEFAULT_TIMER_DELTA);
             }
         }
     }

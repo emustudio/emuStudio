@@ -18,12 +18,16 @@
  */
 package net.emustudio.plugins.device.simh.commands;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class SetZ80CPU implements Command {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SetZ80CPU.class);
     public final static SetZ80CPU INS = new SetZ80CPU();
 
     @Override
     public void start(Control control) {
-        System.out.println("SIMH: Set Z80 CPU command not supported!");
+        LOGGER.warn("SIMH: Set Z80 CPU command is not supported");
         control.clearCommand();
     }
 }

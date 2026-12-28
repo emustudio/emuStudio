@@ -18,7 +18,11 @@
  */
 package net.emustudio.plugins.device.simh.commands;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class SetCPUClockFrequency implements Command {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SetCPUClockFrequency.class);
     public final static SetCPUClockFrequency INS = new SetCPUClockFrequency();
 
     private int newClockFrequency;
@@ -35,7 +39,7 @@ public class SetCPUClockFrequency implements Command {
             newClockFrequency = data & 0xFF;
             setClockFrequencyPos = 1;
         } else {
-            control.getCpu().setCPUFrequency(((data << 8) & 0xFF00) | newClockFrequency);
+            LOGGER.warn("SIMH: Setting the CPU frequency to {} kHz is not supported", ((data << 8) & 0xFF00) | newClockFrequency);
             setClockFrequencyPos = 0;
             control.clearCommand();
         }

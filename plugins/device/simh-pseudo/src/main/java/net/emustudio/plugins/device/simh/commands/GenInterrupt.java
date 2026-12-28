@@ -18,7 +18,12 @@
  */
 package net.emustudio.plugins.device.simh.commands;
 
+import net.emustudio.emulib.number.Numbers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class GenInterrupt implements Command {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GenInterrupt.class);
     public final static GenInterrupt INS = new GenInterrupt();
 
     private int genInterruptPos = 0; // determines state for receiving interrupt vector and data
@@ -29,14 +34,14 @@ public class GenInterrupt implements Command {
         if (genInterruptPos == 0) {
             genInterruptVec = data; // interrupt vector is not used.
             genInterruptPos = 1;
-            System.out.println("genInterruptVec=" + genInterruptVec + " genInterruptPos=" + genInterruptPos);
         } else {
-            control.getCpu().signalInterrupt(new byte[]{data});
             genInterruptPos = 0;
             control.clearCommand();
-            System.out.printf(
-                    "genInterruptVec=%d vectorInterrupt=%X dataBus=%02X genInterruptPos=%d\n",
-                    genInterruptVec, 1 << genInterruptVec, data, genInterruptPos);
+            try {
+                control.getCpu().signalInterrupt(new byte[]{data});
+            } catch (IllegalArgumentException e) {
+                LOGGER.warn("SIMH: Interrupt with the data bus value {} is not supported", Numbers.formatHex(data & 0xFF, 8));
+            }
         }
     }
 

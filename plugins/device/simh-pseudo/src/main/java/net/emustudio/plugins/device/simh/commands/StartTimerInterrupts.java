@@ -18,57 +18,70 @@
  */
 package net.emustudio.plugins.device.simh.commands;
 
-import net.emustudio.emulib.plugins.cpu.TimedEventsProcessor;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Starts timer interrupts. Every {@link SetTimerDelta#timerDelta} milliseconds of emulated time, the CPU gets the
+ * instruction CALL {@link SetTimerInterruptAdr#timerInterruptHandler}.
+ */
 public class StartTimerInterrupts implements Command {
     public final static StartTimerInterrupts INS = new StartTimerInterrupts();
-    private static final int TRY_AFTER_CYCLES = 50000;
-    public final AtomicReference<TimerInterruptCallback> callback = new AtomicReference<>();
-    private Optional<TimedEventsProcessor> tep;
+    private static final Logger LOGGER = LoggerFactory.getLogger(StartTimerInterrupts.class);
+
+    private final AtomicReference<TimerInterrupts> running = new AtomicReference<>();
+
+    /**
+     * @return true if timer interrupts are on
+     */
+    public boolean isRunning() {
+        return running.get() != null;
+    }
 
     @Override
     public void reset(Control control) {
-        this.tep = control.getCpu().getTimedEventsProcessor();
-        TimerInterruptCallback old = callback.getAndSet(null);
+        TimerInterrupts old = running.getAndSet(null);
         if (old != null) {
-            tep.ifPresent(t -> t.remove(TRY_AFTER_CYCLES, old));
+            old.cpu.removePassedCyclesListener(old);
         }
     }
 
     @Override
     public void start(Control control) {
         reset(control);
-        TimerInterruptCallback cb = new TimerInterruptCallback(control.getCpu());
-        callback.set(cb);
-        tep.ifPresent(t -> t.schedule(TRY_AFTER_CYCLES, cb));
+        Context8080 cpu = control.getCpu();
+        if (cpu.isPassedCyclesSupported()) {
+            TimerInterrupts timer = new TimerInterrupts(cpu);
+            running.set(timer);
+            cpu.addPassedCyclesListener(timer);
+        } else {
+            LOGGER.warn("SIMH: Timer interrupts need a CPU which reports passed cycles");
+        }
         control.clearCommand();
     }
 
-    private static class TimerInterruptCallback implements Runnable {
+    // Called on the emulation thread
+    private static final class TimerInterrupts implements PassedCyclesListener {
         private final Context8080 cpu;
-        private volatile long startTime = System.nanoTime();
+        private long cycles;
 
-        private TimerInterruptCallback(Context8080 cpu) {
+        private TimerInterrupts(Context8080 cpu) {
             this.cpu = Objects.requireNonNull(cpu);
         }
 
         @Override
-        public void run() {
-            long endTime = System.nanoTime();
-            long elapsed = endTime - startTime;
-
-            if (elapsed >= (SetTimerDelta.INS.timerDelta * 1000000L)) {
-                startTime = endTime;
-                // will work only in interrupt mode 0
-                int addr = SetTimerInterruptAdr.INS.timerInterruptHandler;
-                byte b1 = (byte) (addr & 0xFF);
-                byte b2 = (byte) (addr >>> 8);
-                cpu.signalInterrupt(new byte[]{(byte) 0xCD, b1, b2});
+        public void passedCycles(long passed) {
+            cycles += passed;
+            double period = SetTimerDelta.INS.timerDelta * cpu.getTargetFrequencyKHz();
+            if (cycles >= period) {
+                cycles = 0;
+                int address = SetTimerInterruptAdr.INS.timerInterruptHandler;
+                cpu.signalInterrupt(new byte[]{(byte) 0xCD, (byte) (address & 0xFF), (byte) (address >>> 8)});
             }
         }
     }

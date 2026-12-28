@@ -34,7 +34,7 @@ public class GetCPUClockFrequency implements Command {
     public byte read(Control control) {
         byte result;
         if (getClockFrequencyPos == 0) {
-            cpuFreq.set(control.getCpu().getCPUFrequency());
+            cpuFreq.set((int) Math.round(control.getCpu().getTargetFrequencyKHz()));
             result = (byte) (cpuFreq.get() & 0xff);
             getClockFrequencyPos = 1;
         } else {

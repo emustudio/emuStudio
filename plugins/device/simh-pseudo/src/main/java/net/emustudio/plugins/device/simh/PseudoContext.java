@@ -18,10 +18,12 @@
  */
 package net.emustudio.plugins.device.simh;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static net.emustudio.plugins.device.simh.Commands.COMMANDS_MAP;
 import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
@@ -61,6 +63,8 @@ import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
  * 4)  Commands requiring parameters and returning results do not exist currently.
  */
 class PseudoContext implements DeviceContext<Byte>, Command.Control {
+    private static final Logger LOGGER = LoggerFactory.getLogger(PseudoContext.class);
+
     private ByteMemoryContext memory;
     private Context8080 cpu;
 
@@ -114,10 +118,21 @@ class PseudoContext implements DeviceContext<Byte>, Command.Control {
 
 
     @Override
-    public Byte readData() {
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    // The port is the only address of the device, so the address is not checked
+    @Override
+    public Byte read(int address) {
         int lastCommandOrdinal = lastReadCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
-            System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", lastCommandOrdinal);
+            LOGGER.debug("SIMH: Unknown command ({}) to SIMH pseudo device ignored", lastCommandOrdinal);
             clearCommand();
         } else {
             return COMMANDS_MAP.get(lastReadCommand.ordinal()).read(this);
@@ -126,13 +141,13 @@ class PseudoContext implements DeviceContext<Byte>, Command.Control {
     }
 
     @Override
-    public void writeData(Byte data) {
+    public void write(int address, Byte data) {
         int lastCommandOrdinal = lastWriteCommand.ordinal();
         if (!COMMANDS_MAP.containsKey(lastCommandOrdinal)) {
             if (!COMMANDS_MAP.containsKey(data & 0xFF)) {
-                System.out.printf("SIMH: Unknown command (%d) to SIMH pseudo device ignored.\n", data);
+                LOGGER.debug("SIMH: Unknown command ({}) to SIMH pseudo device ignored", data & 0xFF);
             } else {
-                lastReadCommand = Commands.fromInt(data);
+                lastReadCommand = Commands.fromInt(data & 0xFF);
                 lastWriteCommand = lastReadCommand;
                 COMMANDS_MAP.get(lastWriteCommand.ordinal()).start(this);
             }
