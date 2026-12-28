@@ -1,0 +1,30 @@
+type: device
+pluginClass: net.emustudio.plugins.device.vt100.DeviceImpl
+title: VT100 terminal
+version: "@project.version@"
+description: Text terminal which understands a subset of VT100 control sequences. It reads keys and prints characters.
+documentationUrl: https://www.emustudio.net/documentation/user/brainduck/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides:
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+
+settings:
+  - name: input_file
+    label: Input file (- means the console in automation, otherwise the keyboard)
+    type: file
+    default: "-"
+  - name: output_file
+    label: Output file (- means the console in automation, otherwise only the screen)
+    type: file
+    default: "-"
+  - name: columns
+    label: Columns
+    type: integer
+    default: 80
+  - name: rows
+    label: Rows
+    type: integer
+    default: 24

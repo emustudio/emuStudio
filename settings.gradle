@@ -82,6 +82,7 @@ include ':plugins:compiler:ramc-ram'
 include ':plugins:compiler:raspc-rasp'
 include ':plugins:compiler:brainc-brainduck'
 include ':plugins:cpu:brainduck-cpu'
+include ':plugins:device:vt100-terminal'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'

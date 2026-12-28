@@ -18,84 +18,118 @@
  */
 package net.emustudio.plugins.device.vt100;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.device.AbstractDevice;
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.ContextNotFoundException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.interaction.GuiUtils;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import net.emustudio.plugins.cpu.brainduck.BrainCPUContext;
-import net.emustudio.plugins.device.vt100.api.ContextVt100;
-import net.emustudio.plugins.device.vt100.api.Keyboard;
-import net.emustudio.plugins.device.vt100.gui.SettingsDialog;
-import net.emustudio.plugins.device.vt100.gui.TerminalWindow;
-import net.emustudio.plugins.device.vt100.interaction.Cursor;
-import net.emustudio.plugins.device.vt100.interaction.DisplayImpl;
-import net.emustudio.plugins.device.vt100.interaction.KeyboardFromFile;
-import net.emustudio.plugins.device.vt100.interaction.KeyboardGui;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunStateListener;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.Lamp;
+import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Window;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "VT100 Terminal")
-@SuppressWarnings("unused")
-public class DeviceImpl extends AbstractDevice {
+/**
+ * VT100 terminal.
+ * <p>
+ * The CPU writes characters to the address {@value #DATA_ADDRESS}, and reads keys from it; 0 means that there is no key.
+ * Reading the address {@value #STATUS_ADDRESS} returns the status of the input: {@value Input#STATUS_READY} if a key is
+ * ready, {@value Input#STATUS_ENDED} if the input ended, or 0 if the input waits for the user.
+ * <p>
+ * Keys come from the keyboard, and the printed characters go to the screen. The input can be read from a file, and the
+ * output copied to a file. If the file setting is {@value #CONSOLE}, the console is used in automation instead; otherwise
+ * there is no file.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final TerminalSettings terminalSettings;
-    private final ContextVt100 context;
-    private final Keyboard keyboard;
-    private final DisplayImpl display;
+    static final int DATA_ADDRESS = 0;
+    static final int STATUS_ADDRESS = 1;
+    static final String CONSOLE = "-";
 
-    private boolean guiIOset = false;
-    private TerminalWindow terminalGUI;
+    static final String INPUT_FILE = "input_file";
+    static final String OUTPUT_FILE = "output_file";
+    static final String COLUMNS = "columns";
+    static final String ROWS = "rows";
+    private static final int DEFAULT_COLUMNS = 80;
+    private static final int DEFAULT_ROWS = 24;
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        this.terminalSettings = new TerminalSettings(settings, applicationApi.getDialogs());
+    private final AtomicBoolean waiting = new AtomicBoolean();
+    private final RunStateListener flushWhenStopped = this::flushWhenStopped;
+    private volatile Display display;
+    private volatile Input input;
+    private volatile Output output; // null if only the screen shows the output
+    private volatile InputStream console;
+    private volatile Thread consoleReader;
+    private volatile Lamp waitingLamp;
+    private Window window; // UI thread only
 
-        Cursor cursor = new Cursor(terminalSettings.getColumns(), terminalSettings.getRows());
-        this.display = new DisplayImpl(cursor, terminalSettings);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(DeviceContext.class, new Port());
+    }
 
-        if (terminalSettings.isGuiSupported()) {
-            LOGGER.debug("Creating GUI-based keyboard");
-            this.keyboard = new KeyboardGui();
+    @Override
+    public void initialize() throws PluginInitializationException {
+        int columns = settings.getInt(COLUMNS).orElse(DEFAULT_COLUMNS);
+        int rows = settings.getInt(ROWS).orElse(DEFAULT_ROWS);
+        if (columns < 1 || rows < 1) {
+            throw new PluginInitializationException("The terminal needs at least 1 column and 1 row, not " + columns + "x" + rows);
+        }
+        display = new Display(columns, rows);
+
+        boolean automation = applicationApi.getRunMode().isAutomation();
+        String inputSetting = fileSetting(INPUT_FILE);
+        boolean inputFromConsole = automation && inputSetting.equals(CONSOLE);
+        input = new Input(toFile(inputSetting), inputFromConsole, () -> setWaiting(false));
+
+        String outputSetting = fileSetting(OUTPUT_FILE);
+        if (automation && outputSetting.equals(CONSOLE)) {
+            output = new Output(applicationApi.getConsole().out());
         } else {
-            LOGGER.debug("Creating file-based keyboard ({})", terminalSettings.getInputPath());
-            this.keyboard = new KeyboardFromFile(terminalSettings);
+            Path outputFile = toFile(outputSetting);
+            output = (outputFile == null) ? null : new Output(outputFile);
         }
-        this.context = new ContextVt100(keyboard);
 
-        try {
-            applicationApi.getContextPool().register(pluginID, context, DeviceContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            LOGGER.error("Could not register BrainTerminal context", e);
-            applicationApi.getDialogs().showError("Could not register VT100-terminal. Please see log file for more details.", getTitle());
+        resetInputOutput();
+        if (inputFromConsole) {
+            startConsoleReader();
         }
+        applicationApi.getMachineControl().addRunStateListener(flushWhenStopped);
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
+    public void reset() {
+        resetInputOutput();
+        display.clear();
     }
 
     @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "VT100-terminal device";
+    public void destroy() {
+        applicationApi.getMachineControl().removeRunStateListener(flushWhenStopped);
+        Thread reader = consoleReader;
+        if (reader != null) {
+            reader.interrupt();
+            try {
+                console.close();
+            } catch (IOException e) {
+                LOGGER.warn("Cannot close the console", e);
+            }
+        }
+        Output current = output;
+        if (current != null) {
+            current.close();
+        }
     }
 
     @Override
@@ -103,76 +137,129 @@ public class DeviceImpl extends AbstractDevice {
         return true;
     }
 
-    @SuppressWarnings("unchecked")
-    @Override
-    public void initialize() throws PluginInitializationException {
-        try {
-            BrainCPUContext cpu = applicationApi.getContextPool().getCPUContext(pluginID, BrainCPUContext.class);
-            cpu.attachDevice(context);
-        } catch (ContextNotFoundException e) {
-            DeviceContext<Byte> device = applicationApi.getContextPool().getDeviceContext(pluginID, DeviceContext.class);
-            if (device.getDataType() != Byte.class) {
-                throw new PluginInitializationException(
-                        "Unexpected device data type. Expected Byte but was: " + device.getDataType()
-                );
-            }
-            context.setExternalDevice(device);
-        }
-        context.setDisplay(display);
-        terminalSettings.addSizeChangedObserver(display::setSize);
-        keyboard.process();
-    }
-
-    @Override
-    public void reset() {
-        context.reset();
-    }
-
-    @Override
-    public void destroy() {
-        terminalSettings.destroy();
-        keyboard.close();
-        if (terminalGUI != null) {
-            terminalGUI.destroy();
-        }
-        display.close();
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (isShowSettingsSupported()) {
-            new SettingsDialog(parent, terminalSettings, applicationApi.getDialogs()).setVisible(true);
-        }
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return terminalSettings.isGuiSupported();
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiIOset) {
-            terminalGUI.setVisible(true);
-        } else if (terminalSettings.isGuiSupported()) {
-            terminalGUI = new TerminalWindow(parent, display, applicationApi.getDialogs(), (KeyboardGui) keyboard);
-            GuiUtils.addKeyListener(terminalGUI, (KeyboardGui) keyboard);
-            terminalGUI.startPainting();
-            guiIOset = true;
-            terminalGUI.setVisible(true);
-        }
-    }
-
     @Override
     public boolean isGuiSupported() {
-        return terminalSettings.isGuiSupported();
+        return true;
     }
 
-    private Optional<ResourceBundle> getResourceBundle() {
+    @Override
+    public void showGUI() {
+        if (window == null) {
+            Display current = display;
+            Input keys = input;
+            window = applicationApi.getGUI().window(getDescriptor().getTitle());
+            window.toolbar()
+                    .button("Clear screen", current::clear)
+                    .tooltip("Clears the screen; the input and the output do not change");
+            TextScreen screen = window.textScreen(current.getColumns(), current.getRows()).grow();
+            screen.onKey(keys::keyChanged);
+            window.onKey(keys::keyChanged);
+            Lamp lamp = window.row().lamp("Waiting for input")
+                    .tooltip("The program waits for a key. Ctrl+D ends the input until reset.");
+            lamp.on(waiting.get());
+            waitingLamp = lamp;
+            current.attach(screen);
+        }
+        window.show();
+    }
+
+    private String fileSetting(String name) {
+        return settings.getPath(name).map(Path::toString).orElse(CONSOLE).trim();
+    }
+
+    private static Path toFile(String setting) {
+        return (setting.isEmpty() || setting.equals(CONSOLE)) ? null : Path.of(setting);
+    }
+
+    private void resetInputOutput() {
+        setWaiting(false);
         try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.device.vt100.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+            input.reset();
+        } catch (IOException e) {
+            LOGGER.error("Cannot read the input file; the input is empty", e);
+        }
+        Output current = output;
+        if (current != null) {
+            current.reset();
+        }
+    }
+
+    private void startConsoleReader() {
+        InputStream stream = applicationApi.getConsole().in();
+        Input current = input;
+        console = stream;
+        Thread reader = new Thread(() -> {
+            try {
+                current.readConsole(stream);
+            } catch (IOException e) {
+                LOGGER.error("Cannot read the console", e);
+            }
+        }, "vt100-terminal-input");
+        reader.setDaemon(true);
+        consoleReader = reader;
+        reader.start();
+    }
+
+    private void flushWhenStopped(CPU.RunState state) {
+        Output current = output;
+        if (state != CPU.RunState.STATE_RUNNING && current != null) {
+            current.flush();
+        }
+    }
+
+    private void setWaiting(boolean nowWaiting) {
+        if (waiting.compareAndSet(!nowWaiting, nowWaiting)) {
+            Lamp lamp = waitingLamp;
+            if (lamp != null) {
+                lamp.on(nowWaiting);
+            }
+            Output current = output;
+            if (nowWaiting && current != null) {
+                current.flush();
+            }
+        }
+    }
+
+    private final class Port implements DeviceContext<Byte> {
+
+        @Override
+        public Class<Byte> getDataType() {
+            return Byte.class;
+        }
+
+        @Override
+        public boolean canRead() {
+            return true;
+        }
+
+        @Override
+        public boolean canWrite() {
+            return true;
+        }
+
+        @Override
+        public Byte read(int address) {
+            switch (address) {
+                case DATA_ADDRESS:
+                    return input.read();
+                case STATUS_ADDRESS:
+                    int status = input.getStatus();
+                    setWaiting(status == 0);
+                    return (byte) status;
+                default:
+                    throw new IllegalArgumentException("The terminal has no address " + address);
+            }
+        }
+
+        @Override
+        public void write(int address, Byte value) {
+            if (address == DATA_ADDRESS) {
+                display.write(value);
+                Output current = output;
+                if (current != null) {
+                    current.write(value);
+                }
+            }
         }
     }
 }
