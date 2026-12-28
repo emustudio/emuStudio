@@ -20,18 +20,18 @@ package net.emustudio.plugins.compiler.asZ80.e2e;
 
 import org.junit.Test;
 
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertFalse;
 
 public class AssemblerZ80Test extends AbstractCompilerTest {
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", compiler.getVersion());
+    public void testVersionIsFromTheBuild() {
+        assertFalse(compiler.getDescriptor().getVersion().contains("@"));
     }
 
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", compiler.getCopyright());
+    public void testCopyrightIsFromTheBuild() {
+        assertFalse(compiler.getDescriptor().getCopyright().orElseThrow().contains("@"));
     }
 
     @Test

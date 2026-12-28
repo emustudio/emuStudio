@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.asZ80.CompileError;
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
 import net.emustudio.plugins.compiler.asZ80.ast.NameSpace;
@@ -29,7 +30,6 @@ import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
-import net.emustudio.plugins.compiler.asZ80.exceptions.FatalError;
 
 import java.util.List;
 
@@ -40,8 +40,14 @@ public class NodeVisitor {
         env.error(error);
     }
 
+    /**
+     * Stops the compilation.
+     *
+     * @param error error after which the compiler cannot go on
+     * @throws CompileException always
+     */
     protected void fatalError(CompileError error) {
-        FatalError.now(error);
+        throw new CompileException("Fatal error (cannot continue): " + error.msg, error.getPosition().orElse(null));
     }
 
     public void visit(Node node) {

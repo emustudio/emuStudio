@@ -18,73 +18,71 @@
  */
 package net.emustudio.plugins.compiler.asZ80;
 
-import net.emustudio.emulib.plugins.compiler.CompilerListener;
-import net.emustudio.emulib.plugins.compiler.CompilerMessage;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 
+import java.nio.file.Path;
+
+/**
+ * Command-line compiler.
+ */
 public class Runner {
 
     public static void main(String... args) {
-        String inputFile;
-        String outputFile = null;
+        System.exit(run(args));
+    }
+
+    /**
+     * Runs the compiler.
+     *
+     * @param args command-line arguments
+     * @return exit code; 0 if the compilation succeeded or nothing was compiled
+     */
+    static int run(String... args) {
+        Path output = null;
 
         int i;
         for (i = 0; i < args.length; i++) {
             String arg = args[i].toLowerCase();
             if ((arg.equals("--output") || arg.equals("-o")) && ((i + 1) < args.length)) {
-                outputFile = args[++i];
+                output = Path.of(args[++i]);
             } else if (arg.equals("--help") || arg.equals("-h")) {
                 printHelp();
-                return;
+                return 0;
             } else if (arg.equals("--version") || arg.equals("-v")) {
-                System.out.println(new AssemblerZ80(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE).getVersion());
-                return;
+                System.out.println(createCompiler().getDescriptor().getVersion());
+                return 0;
             } else {
                 break;
             }
         }
         if (i >= args.length) {
             System.err.println("Error: expected input file name");
-            return;
+            return 1;
         }
-        inputFile = args[i];
-        if (outputFile == null) {
-            int index = inputFile.lastIndexOf('.');
-            if (index != -1) {
-                outputFile = inputFile.substring(0, index);
-            } else {
-                outputFile = inputFile;
-            }
-            outputFile += ".hex";
+        AssemblerZ80 compiler = createCompiler();
+        Path source = Path.of(args[i]);
+        if (output == null) {
+            output = FileType.replaceExtension(source, compiler.getSourceFileTypes(), "hex");
         }
 
-        AssemblerZ80 compiler = new AssemblerZ80(0L, ApplicationApi.UNAVAILABLE, PluginSettings.UNAVAILABLE);
         compiler.addCompilerListener(new CompilerListener() {
             @Override
-            public void onStart() {
-            }
-
-            @Override
             public void onMessage(CompilerMessage message) {
-                System.err.println(message.toString());
-            }
-
-            @Override
-            public void onFinish() {
-                System.err.println("Compilation finished");
+                System.err.println(message);
             }
         });
-        try {
-            compiler.compile(inputFile, outputFile);
-        } catch (Exception e) {
-            System.err.println(e.getMessage());
-        }
+        return compiler.compile(source, output) ? 0 : 1;
+    }
+
+    private static AssemblerZ80 createCompiler() {
+        return new AssemblerZ80(0L, new CommandLineApplication(), CommandLineApplication.NO_SETTINGS);
     }
 
     private static void printHelp() {
-        System.out.println("Syntax: java -jar as-z80.jar [-o outputFile] inputFile\nOptions:");
-        System.out.println("\t--output, -o\tfile: name of the output file");
+        System.out.println("Syntax: as-z80 [-o outputFile] inputFile\nOptions:");
+        System.out.println("\t--output, -o\tfile: name of the output file (default: inputFile with .hex extension)");
         System.out.println("\t--version, -v\t: print version");
         System.out.println("\t--help, -h\t: this help");
     }

@@ -18,6 +18,8 @@
  */
 package net.emustudio.plugins.compiler.asZ80;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.visitors.CreateProgramVisitor;
@@ -30,6 +32,7 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +103,9 @@ public class Utils {
         CommonTokenStream stream = new CommonTokenStream(lexer);
         AsZ80Parser parser = new AsZ80Parser(stream);
         parser.removeErrorListeners();
-        parser.addErrorListener(new ParserErrorListener());
+        parser.addErrorListener(new SyntaxErrorListener(Path.of("test.asm"), message -> {
+            throw new CompileException(message.getText(), message.getPosition().orElse(null));
+        }));
         stream.fill();
         return parser.rStart();
     }

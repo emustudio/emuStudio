@@ -146,7 +146,7 @@ PREP_EQU: E Q U;
 PREP_VAR: V A R;
 PREP_IF: I F;
 PREP_ENDIF: E N D I F;
-PREP_INCLUDE: I N C L U D E;
+PREP_INCLUDE: I N C L U D E -> pushMode(INCLUDE);
 PREP_MACRO: M A C R O;
 PREP_ENDM: E N D M;
 PREP_DB: D B;
@@ -226,3 +226,10 @@ OP_XOR: '^';
 
 WS : [ \t\f]+ -> channel(HIDDEN);
 EOL: '\r'? '\n';
+
+// the file name after "include" is a token of its own, so that editors can find the file
+mode INCLUDE;
+INCLUDE_WS: [ \t\f]+ -> type(WS), channel(HIDDEN);
+INCLUDE_PATH: ('\'' ~['\r\n]* '\'' | '"' ~["\r\n]* '"') -> popMode;
+INCLUDE_EOL: '\r'? '\n' -> type(EOL), popMode;
+INCLUDE_ERROR: . -> type(ERROR), popMode;

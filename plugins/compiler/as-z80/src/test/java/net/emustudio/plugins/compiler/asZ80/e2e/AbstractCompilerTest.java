@@ -18,93 +18,123 @@
  */
 package net.emustudio.plugins.compiler.asZ80.e2e;
 
-import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.cpu.testsuite.memory.MemoryStub;
-import net.emustudio.emulib.plugins.compiler.CompilerListener;
-import net.emustudio.emulib.plugins.compiler.CompilerMessage;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.plugins.compiler.asZ80.AssemblerZ80;
+import org.easymock.Capture;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public abstract class AbstractCompilerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+    protected final List<CompilerMessage> messages = new ArrayList<>();
     protected AssemblerZ80 compiler;
-    protected MemoryStub<Byte> memoryStub;
+    protected CompilerContext<ByteCode> context;
+    protected Annotations annotations;
+    protected Path source;
+    protected Path output;
 
     @SuppressWarnings("unchecked")
     @Before
     public void setUp() throws Exception {
-        memoryStub = new ByteMemoryStub(NumberUtils.Strategy.LITTLE_ENDIAN);
+        Capture<CompilerContext<ByteCode>> capturedContext = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(CompilerContext.class), capture(capturedContext));
+        expectLastCall().once();
+        replay(pool);
 
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getMemoryContext(0, MemoryContext.class)).andReturn(memoryStub).anyTimes();
-        replay(contextPool);
-
+        annotations = createNiceMock(Annotations.class);
+        replay(annotations);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool);
+        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andAnswer(() -> annotations).anyTimes();
         replay(applicationApi);
 
-        compiler = new AssemblerZ80(0L, applicationApi, PluginSettings.UNAVAILABLE);
+        compiler = new AssemblerZ80(0L, applicationApi, createNiceMock(PluginSettings.class));
         compiler.addCompilerListener(new CompilerListener() {
             @Override
-            public void onStart() {
-            }
-
-            @Override
             public void onMessage(CompilerMessage message) {
-                if (message.getMessageType() != CompilerMessage.MessageType.TYPE_INFO) {
+                messages.add(message);
+                if (message.getType() != CompilerMessage.Type.INFO) {
                     System.out.println(message);
                 }
             }
-
-            @Override
-            public void onFinish() {
-            }
         });
         compiler.initialize();
+        verify(pool);
+        context = capturedContext.getValue();
+
+        source = folder.getRoot().toPath().resolve("program.asm");
+        output = folder.getRoot().toPath().resolve("program.hex");
     }
 
     protected void compile(String content) {
         try {
-            File sourceFile = folder.newFile();
-            Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
-
-            File outputFile = folder.newFile();
-            if (!compiler.compile(sourceFile.getAbsolutePath(), outputFile.getAbsolutePath())) {
-                throw new RuntimeException("Compilation failed");
-            }
+            Files.writeString(source, content, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
+        if (!compiler.compile(source, output)) {
+            throw new RuntimeException("Compilation failed");
+        }
+    }
+
+    protected CompilerMessage firstError() {
+        return messages.stream()
+                .filter(message -> message.getType() == CompilerMessage.Type.ERROR)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    protected byte[] memory() {
+        byte[] memory = new byte[0x10000];
+        ByteCode byteCode = context.getCompiledProgram().orElseThrow().getPayload();
+        for (ByteCode.Block block : byteCode.getBlocks()) {
+            System.arraycopy(block.getData(), 0, memory, block.getAddress(), block.getData().length);
+        }
+        return memory;
+    }
+
+    protected boolean isInProgram(int address) {
+        ByteCode byteCode = context.getCompiledProgram().orElseThrow().getPayload();
+        for (ByteCode.Block block : byteCode.getBlocks()) {
+            if (address >= block.getAddress() && address < block.getAddress() + block.getData().length) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected void assertProgram(int... bytes) {
+        byte[] memory = memory();
         for (int i = 0; i < bytes.length; i++) {
             assertEquals(
-                    String.format("[addr=%x] expected=%x, but was=%x", i, bytes[i], memoryStub.read(i)),
-                    (byte) bytes[i], memoryStub.read(i).byteValue()
+                    String.format("[addr=%x] expected=%x, but was=%x", i, bytes[i], memory[i]),
+                    (byte) bytes[i], memory[i]
             );
         }
-        for (int i = bytes.length; i < memoryStub.getSize(); i++) {
-            assertEquals(
-                    String.format("[addr=%x] expected=%x, but was=%x", i, 0, memoryStub.read(i)),
-                    0, memoryStub.read(i).byteValue()
-            );
+        for (int i = bytes.length; i < memory.length; i++) {
+            assertEquals(String.format("[addr=%x] expected=%x, but was=%x", i, 0, memory[i]), 0, memory[i]);
         }
+        assertTrue(Files.exists(output));
     }
 }

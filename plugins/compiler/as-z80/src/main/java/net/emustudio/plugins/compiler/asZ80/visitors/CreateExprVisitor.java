@@ -29,27 +29,27 @@ public class CreateExprVisitor extends AsZ80ParserBaseVisitor<Node> {
 
     @Override
     public Node visitExprOct(ExprOctContext ctx) {
-        return new ExprNumber(ctx.num, ParsingUtils::parseLitOct);
+        return new ExprNumber(ctx.num, ParsingUtils::parseLitNumber);
     }
 
     @Override
     public Node visitExprHex1(ExprHex1Context ctx) {
-        return new ExprNumber(ctx.num, ParsingUtils::parseLitHex1);
+        return new ExprNumber(ctx.num, ParsingUtils::parseLitNumber);
     }
 
     @Override
     public Node visitExprHex2(ExprHex2Context ctx) {
-        return new ExprNumber(ctx.num, ParsingUtils::parseLitHex2);
+        return new ExprNumber(ctx.num, ParsingUtils::parseLitNumber);
     }
 
     @Override
     public Node visitExprDec(ExprDecContext ctx) {
-        return new ExprNumber(ctx.num, ParsingUtils::parseLitDec);
+        return new ExprNumber(ctx.num, ParsingUtils::parseLitNumber);
     }
 
     @Override
     public Node visitExprBin(ExprBinContext ctx) {
-        return new ExprNumber(ctx.num, ParsingUtils::parseLitBin);
+        return new ExprNumber(ctx.num, ParsingUtils::parseLitNumber);
     }
 
     @Override

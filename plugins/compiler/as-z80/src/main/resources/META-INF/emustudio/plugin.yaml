@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.asZ80.AssemblerZ80
+title: Zilog Z80 Assembler
+version: "@project.version@"
+description: Assembler targetting Z80 microprocessor
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/as-z80
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.compiler.asZ80.parser;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.Program;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprId;
@@ -25,7 +26,6 @@ import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprInfix;
 import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprNumber;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.Instr;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
-import net.emustudio.plugins.compiler.asZ80.exceptions.SyntaxErrorException;
 import org.junit.Test;
 
 import java.util.List;
@@ -103,7 +103,7 @@ public class ParsePseudoTest {
         }
     }
 
-    @Test(expected = SyntaxErrorException.class)
+    @Test(expected = CompileException.class)
     public void testIfEndifMustBeOnNewLine() {
         parseProgram("if 1\nrrca\nrrca endif");
     }
@@ -170,7 +170,7 @@ public class ParsePseudoTest {
         }
     }
 
-    @Test(expected = SyntaxErrorException.class)
+    @Test(expected = CompileException.class)
     public void testMacroDefEndmMustBeOnNewLine() {
         parseProgram("shrt macro\nrrca\nrrca endm");
     }

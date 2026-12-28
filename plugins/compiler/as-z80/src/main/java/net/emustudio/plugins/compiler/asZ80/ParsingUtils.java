@@ -18,9 +18,11 @@
  */
 package net.emustudio.plugins.compiler.asZ80;
 
+import net.emustudio.emulib.number.Numbers;
 import org.antlr.v4.runtime.Token;
 
 import java.util.Locale;
+import java.util.Optional;
 
 public class ParsingUtils {
 
@@ -31,37 +33,39 @@ public class ParsingUtils {
         return text.substring(1, text.length() - 1);
     }
 
-    public static int parseLitHex1(Token token) {
-        // LIT_HEXNUMBER_1: [\-]? '0' X [0-9a-fA-F]+;
-        return Integer.decode(token.getText());
+    /**
+     * Parses a number literal: LIT_NUMBER, LIT_HEXNUMBER_1, LIT_HEXNUMBER_2, LIT_OCTNUMBER or LIT_BINNUMBER.
+     *
+     * @param token number token
+     * @return value of the number
+     * @throws NumberFormatException if the number does not fit in 32 bits
+     */
+    public static int parseLitNumber(Token token) {
+        return Numbers.parseInt(token.getText());
     }
 
-    public static int parseLitHex2(Token token) {
-        // LIT_HEXNUMBER_2: [\-]? [0-9a-fA-F]+ H;
-        String rawText = token.getText();
-        return Integer.parseInt(rawText.substring(0, rawText.length() - 1), 16);
-    }
-
-    public static int parseLitOct(Token token) {
-        // LIT_OCTNUMBER: [\-]? [0-7]+ [oOqQ];
-        String rawText = token.getText();
-        return Integer.parseInt(rawText.substring(0, rawText.length() - 1), 8);
-    }
-
-    public static int parseLitDec(Token token) {
-        // LIT_NUMBER: [\-]? [0-9]+ D?
-        String rawText = token.getText();
-        if (rawText.endsWith("d") || rawText.endsWith("D")) {
-            return Integer.parseInt(rawText.substring(0, rawText.length() - 1), 10);
-        } else {
-            return Integer.parseInt(rawText, 10);
+    /**
+     * Parses a comment at the end of a line.
+     *
+     * @param ctx comment of the line, or null
+     * @return comment text without the comment marks; empty if there is no comment, or it is blank
+     */
+    public static Optional<String> parseComment(AsZ80Parser.CommentContext ctx) {
+        if (ctx == null) {
+            return Optional.empty();
         }
-    }
-
-    public static int parseLitBin(Token token) {
-        // LIT_BINNUMBER: [01]+ B;
-        String rawText = token.getText();
-        return Integer.parseInt(rawText.substring(0, rawText.length() - 1), 2);
+        String text;
+        if (ctx.COMMENT() != null) {
+            text = ctx.COMMENT().getText();
+            text = text.substring((text.startsWith("//") || text.startsWith("--")) ? 2 : 1);
+        } else if (ctx.COMMENT2() != null) {
+            text = ctx.COMMENT2().getText();
+            text = text.substring(2, text.length() - 2);
+        } else {
+            return Optional.empty();
+        }
+        text = text.strip().replaceAll("\\s+", " ");
+        return text.isEmpty() ? Optional.empty() : Optional.of(text);
     }
 
     public static String parseLabel(Token token) {

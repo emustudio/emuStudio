@@ -21,8 +21,11 @@ package net.emustudio.plugins.compiler.asZ80.visitors;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.RLineContext;
 import net.emustudio.plugins.compiler.asZ80.AsZ80Parser.RStatementContext;
 import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
+import net.emustudio.plugins.compiler.asZ80.ParsingUtils;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoLabel;
+
+import java.util.Optional;
 
 public class CreateLineVisitor extends AsZ80ParserBaseVisitor<Node> {
 
@@ -35,6 +38,14 @@ public class CreateLineVisitor extends AsZ80ParserBaseVisitor<Node> {
         Node statement = null;
         if (ctx.statement != null) {
             statement = visit(ctx.statement);
+        }
+        Optional<String> comment = ParsingUtils.parseComment(ctx.comment());
+        if (comment.isPresent()) {
+            if (statement != null) {
+                statement.setComment(comment.get());
+            } else if (label != null) {
+                label.setComment(comment.get());
+            }
         }
         if (label != null) {
             if (statement != null) {
