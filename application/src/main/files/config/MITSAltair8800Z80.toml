@@ -32,16 +32,12 @@ type = "COMPILER"
 [CPU]
 schemaPoint = "220,220"
 path = "z80-cpu.jar"
-settings = { }
 name = "z80-cpu"
 id = "b86d4bc2-632c-46e3-bba1-c088c9177983"
 type = "CPU"
 
-# Uncomment the following for specific settings (and remove settings = {} above)
-#[CPU.settings]
-#printCode = true
-#printCodeUseCache = true
-#printCodeFileName = "filename"   # (optional)
+[CPU.settings]
+frequency_khz = 4000.0
 
 [[DEVICE]]
 schemaPoint = "340,140"

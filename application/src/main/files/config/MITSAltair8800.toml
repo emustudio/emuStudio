@@ -32,16 +32,12 @@ type = "COMPILER"
 [CPU]
 schemaPoint = "220,180"
 path = "8080-cpu.jar"
-settings = { }
 name = "8080-cpu"
 id = "0c7bc110-554b-433d-b6e2-29885379fac6"
 type = "CPU"
 
-# Uncomment the following for specific settings (and remove settings = {} above)
-#[CPU.settings]
-#printCode = true
-#printCodeUseCache = true
-#printCodeFileName = "filename"   # (optional)
+[CPU.settings]
+frequency_khz = 2000.0
 
 
 [[DEVICE]]
