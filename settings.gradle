@@ -79,6 +79,7 @@ include ':plugins:memory:rasp-mem'
 include ':plugins:cpu:ram-cpu'
 include ':plugins:cpu:rasp-cpu'
 include ':plugins:compiler:ramc-ram'
+include ':plugins:compiler:raspc-rasp'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'

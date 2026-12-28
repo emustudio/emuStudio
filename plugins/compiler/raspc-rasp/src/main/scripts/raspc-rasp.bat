@@ -71,7 +71,7 @@ set CMD_LINE_ARGS=%*
 set CLASSPATH="%APP_HOME%\compiler\raspc-rasp.jar;%APP_HOME%\memory\rasp-mem.jar;%APP_HOME%\lib\*"
 
 @rem Execute raspc-rasp
-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %RASPC_RASP_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.raspc.Runner %CMD_LINE_ARGS%
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %RASPC_RASP_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.rasp.Runner %CMD_LINE_ARGS%
 
 :end
 @rem End local scope for the variables with windows NT shell

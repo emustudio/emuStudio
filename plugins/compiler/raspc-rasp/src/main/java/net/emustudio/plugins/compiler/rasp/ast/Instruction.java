@@ -18,63 +18,97 @@
  */
 package net.emustudio.plugins.compiler.rasp.ast;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.memory.rasp.api.RaspInstruction;
+import net.emustudio.plugins.memory.rasp.api.RaspLabel;
+import net.jcip.annotations.Immutable;
+
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
-public class Instruction {
-    public final int line;
-    public final int column;
+/**
+ * A parsed instruction at its address. A jump knows only the name of its label until all labels are known.
+ */
+@Immutable
+public final class Instruction {
+    private final RaspInstruction instruction;
+    private final int address;
+    private final int operand;
+    private final String target;
+    private final SourceCodePosition position;
+    private final SourceCodePosition targetPosition;
 
-    public final int address;
-    public final int opcode;
-    public final Optional<Integer> operand;
-    public final Optional<String> id;
-
-    public Instruction(int line, int column, int opcode, int address, Optional<Integer> operand) {
-        this.opcode = opcode;
+    private Instruction(RaspInstruction instruction, int address, int operand, String target,
+                        SourceCodePosition position, SourceCodePosition targetPosition) {
+        this.instruction = Objects.requireNonNull(instruction);
         this.address = address;
-        this.operand = Objects.requireNonNull(operand);
-        this.id = Optional.empty();
-        this.line = line;
-        this.column = column;
+        this.operand = operand;
+        this.target = target;
+        this.position = Objects.requireNonNull(position);
+        this.targetPosition = targetPosition;
     }
 
-    public Instruction(int line, int column, int opcode, int address, String id) {
-        this.opcode = opcode;
-        this.address = address;
-        this.operand = Optional.empty();
-        this.id = Optional.of(id);
-        this.line = line;
-        this.column = column;
+    /**
+     * Creates an instruction which is not a jump.
+     *
+     * @param instruction the instruction
+     * @param address     address of the instruction
+     * @param operand     the operand; it is ignored by HALT
+     * @param position    position of the instruction in the source code
+     * @return the parsed instruction
+     */
+    public static Instruction of(RaspInstruction instruction, int address, int operand, SourceCodePosition position) {
+        if (instruction.getKind() == RaspInstruction.Kind.ADDRESS) {
+            throw new IllegalArgumentException(instruction + " needs a label");
+        }
+        return new Instruction(instruction, address, operand, null, position, null);
     }
 
-    public Instruction(int opcode, int address, Optional<Integer> operand) {
-        this(0, 0, opcode, address, operand);
+    /**
+     * Creates a jump.
+     *
+     * @param instruction    JMP, JZ or JGTZ
+     * @param address        address of the instruction
+     * @param target         name of the label
+     * @param position       position of the instruction in the source code
+     * @param targetPosition position of the label name in the source code
+     * @return the parsed instruction
+     */
+    public static Instruction jump(RaspInstruction instruction, int address, String target,
+                                   SourceCodePosition position, SourceCodePosition targetPosition) {
+        if (instruction.getKind() != RaspInstruction.Kind.ADDRESS) {
+            throw new IllegalArgumentException(instruction + " is not a jump");
+        }
+        return new Instruction(instruction, address, 0, Objects.requireNonNull(target), position, targetPosition);
     }
 
-    public Instruction(int opcode, int address, String id) {
-        this(0, 0, opcode, address, id);
+    public RaspInstruction getInstruction() {
+        return instruction;
     }
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Instruction that = (Instruction) o;
-        return address == that.address && opcode == that.opcode && operand.equals(that.operand);
+    public int getAddress() {
+        return address;
     }
 
-    @Override
-    public int hashCode() {
-        return Objects.hash(address, opcode, operand);
+    public SourceCodePosition getPosition() {
+        return position;
     }
 
-    @Override
-    public String toString() {
-        return "Instruction{" +
-                "address=" + address +
-                ", opcode=" + opcode +
-                ", operand=" + operand +
-                '}';
+    /**
+     * Finds the operand. The operand of a jump is the address of its label.
+     *
+     * @param labels finds a label by its name; empty if it is not defined
+     * @return the operand
+     * @throws CompileException if the label of a jump is not defined
+     */
+    public int resolveOperand(Function<String, Optional<RaspLabel>> labels) {
+        if (target == null) {
+            return operand;
+        }
+        return labels.apply(target)
+                .orElseThrow(() -> new CompileException("Undefined label: " + target, targetPosition))
+                .getAddress();
     }
 }

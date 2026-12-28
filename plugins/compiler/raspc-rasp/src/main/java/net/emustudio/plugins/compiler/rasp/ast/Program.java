@@ -18,88 +18,143 @@
  */
 package net.emustudio.plugins.compiler.rasp.ast;
 
-import net.emustudio.plugins.compiler.rasp.ParsingUtils;
-import net.emustudio.plugins.compiler.rasp.exceptions.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.plugins.memory.rasp.api.RaspInstruction;
+import net.emustudio.plugins.memory.rasp.api.RaspLabel;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
+import net.emustudio.plugins.memory.rasp.api.RaspProgram;
 
-import java.io.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
-import static net.emustudio.plugins.memory.rasp.gui.Disassembler.READ;
-
+/**
+ * A parsed RASP program. Instructions go to consecutive addresses from the origin, which is 20 unless the program sets
+ * it with {@code org}; the registers are below it. Labels are case-insensitive.
+ */
 public class Program {
-    private final static Set<Integer> nonNegative = Set.of(READ, 3, 5, 6, 8, 10, 12, 14);
+    public static final int DEFAULT_ORIGIN = 20;
+
     private final List<Instruction> instructions = new ArrayList<>();
-    private final Map<String, Label> labels = new HashMap<>();
+    private final Map<String, RaspLabel> labels = new LinkedHashMap<>();
+    private final Map<RaspLabel, SourceCodePosition> labelPositions = new LinkedHashMap<>();
     private final List<Integer> inputs = new ArrayList<>();
+    private final BitSet used = new BitSet();
+    private int address = DEFAULT_ORIGIN;
 
+    /**
+     * Sets the address of the next instruction.
+     *
+     * @param origin   the address
+     * @param position position of the {@code org} in the source code
+     * @throws CompileException if the address is out of the memory
+     */
+    public void setOrigin(int origin, SourceCodePosition position) {
+        if (origin < 0 || origin >= RaspMemoryContext.SIZE) {
+            throw new CompileException("Address is out of the memory (0 - " + (RaspMemoryContext.SIZE - 1) + "): "
+                    + origin, position);
+        }
+        address = origin;
+    }
+
+    public int getAddress() {
+        return address;
+    }
+
+    /**
+     * Adds an instruction at the next address.
+     *
+     * @param instruction the instruction; it must have the address of {@link #getAddress()}
+     * @throws CompileException if the instruction does not fit into the memory, or another one is at its address
+     */
     public void add(Instruction instruction) {
-        this.instructions.add(instruction);
-    }
-
-    public void add(Label label) {
-        String labelNorm = ParsingUtils.normalizeId(label.getLabel());
-        if (labels.containsKey(labelNorm)) {
-            throw new CompileException(label.line, label.column, "Label is already defined!");
+        int length = instruction.getInstruction().getLength();
+        if (address + length > RaspMemoryContext.SIZE) {
+            throw new CompileException("The program does not fit into the memory (" + RaspMemoryContext.SIZE
+                    + " cells)", instruction.getPosition());
         }
-        this.labels.put(labelNorm, label);
+        int clash = used.nextSetBit(address);
+        if (clash >= 0 && clash < address + length) {
+            throw new CompileException("Address " + clash + " is used by another instruction", instruction.getPosition());
+        }
+        used.set(address, address + length);
+        instructions.add(instruction);
+        address += length;
     }
 
-    public void add(int input) {
-        this.inputs.add(input);
+    /**
+     * Defines a label at the next address.
+     *
+     * @param name     name of the label
+     * @param position position of the label in the source code
+     * @throws CompileException if the label is already defined
+     */
+    public void addLabel(String name, SourceCodePosition position) {
+        String key = normalize(name);
+        if (labels.containsKey(key)) {
+            throw new CompileException("Label is already defined: " + name, position);
+        }
+        RaspLabel label = new RaspLabel(address, name);
+        labels.put(key, label);
+        labelPositions.put(label, position);
     }
 
-    public Map<Integer, Integer> compile() {
-        Map<Integer, Integer> compiled = new HashMap<>();
+    public void addInput(int input) {
+        inputs.add(input);
+    }
 
+    public List<Instruction> getInstructions() {
+        return Collections.unmodifiableList(instructions);
+    }
+
+    /**
+     * Returns the labels with their positions in the source code, in the order of their definition.
+     *
+     * @return the labels
+     */
+    public Map<RaspLabel, SourceCodePosition> getLabels() {
+        return Collections.unmodifiableMap(labelPositions);
+    }
+
+    /**
+     * Returns where the program starts.
+     *
+     * @return address of the first instruction in the source code; the origin if there is none
+     */
+    public int getEntryPoint() {
+        return instructions.isEmpty() ? address : instructions.get(0).getAddress();
+    }
+
+    /**
+     * Creates the program for the memory.
+     *
+     * @return the program
+     * @throws CompileException if a jump goes to an undefined label
+     */
+    public RaspProgram build() {
+        Map<Integer, Integer> cells = new HashMap<>();
         for (Instruction instruction : instructions) {
-            check(instruction);
-            compiled.put(instruction.address, instruction.opcode);
-            instruction.operand.ifPresent(o -> {
-                compiled.put(instruction.address + 1, o);
-            });
-            instruction.id.ifPresent(id -> {
-                Optional<Label> label = getLabel(id);
-                if (label.isEmpty()) {
-                    throw new CompileException(instruction.line, instruction.column, "Label is not defined");
-                }
-                compiled.put(instruction.address + 1, label.get().getAddress());
-            });
-        }
-        return compiled;
-    }
-
-    public void loadIntoMemory(RaspMemoryContext memory, Map<Integer, Integer> compiled) {
-        memory.setLabels(new ArrayList<>(labels.values()));
-        memory.setInputs(new ArrayList<>(inputs));
-        for (Map.Entry<Integer, Integer> cell : compiled.entrySet()) {
-            memory.write(cell.getKey(), cell.getValue());
-        }
-    }
-
-    public void saveToFile(String filename, Map<Integer, Integer> compiled) throws IOException {
-        RaspMemoryContext.serialize(filename, getProgramLocation(compiled), new RaspMemoryContext.RaspMemory(
-                this.labels.values(), compiled, inputs
-        ));
-    }
-
-    public int getProgramLocation(Map<Integer, Integer> compiled) {
-        return compiled.keySet().stream().min(Comparator.naturalOrder()).orElse(0);
-    }
-
-    private Optional<Label> getLabel(String name) {
-        String labelNorm = ParsingUtils.normalizeId(name);
-        return Optional.ofNullable(labels.get(labelNorm));
-    }
-
-    private void check(Instruction instruction) {
-        if (nonNegative.contains(instruction.opcode)) {
-            Optional<Integer> error = instruction
-                    .operand
-                    .filter(op -> op < 0);
-            if (error.isPresent()) {
-                throw new CompileException(instruction.line, instruction.column, "Register number cannot be negative");
+            RaspInstruction raspInstruction = instruction.getInstruction();
+            cells.put(instruction.getAddress(), raspInstruction.getCode());
+            if (raspInstruction.getLength() > 1) {
+                cells.put(instruction.getAddress() + 1, instruction.resolveOperand(this::findLabel));
             }
         }
+        return new RaspProgram(cells, new ArrayList<>(labels.values()), inputs, getEntryPoint());
+    }
+
+    private Optional<RaspLabel> findLabel(String name) {
+        return Optional.ofNullable(labels.get(normalize(name)));
+    }
+
+    private static String normalize(String name) {
+        return name.toLowerCase(Locale.ENGLISH);
     }
 }
