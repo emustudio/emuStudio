@@ -43,6 +43,14 @@ public class IncludePathTest {
     }
 
     @Test
+    public void testBackslashSeparatesDirectoriesOnEverySystem() {
+        Path edited = folder.getRoot().toPath().resolve("programs/games/main.asm");
+
+        assertEquals(Optional.of(folder.getRoot().toPath().resolve("programs/include/io.inc")),
+                IncludePath.resolve(edited, "\"..\\include\\io.inc\""));
+    }
+
+    @Test
     public void testParentDirectoryIsResolved() {
         Path edited = folder.getRoot().toPath().resolve("programs/games/main.asm");
 

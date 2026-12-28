@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.gui.editor;
 
+import java.io.File;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -32,13 +33,17 @@ public final class IncludePath {
 
     /**
      * Resolves an include path against the directory of the edited file.
+     * <p>
+     * Both {@code /} and {@code \} separate directories on every system, as in the bundled assemblers.
      *
      * @param editedFile edited file, or null if it is not saved yet
      * @param text       text of the include path token, optionally in quotes ({@code "x"}, {@code 'x'} or {@code <x>})
      * @return the file; empty if the path is invalid, or if it is relative and the edited file is not saved
      */
     public static Optional<Path> resolve(Path editedFile, String text) {
-        String name = unquote(text.trim());
+        String name = unquote(text.trim())
+                .replace("/", File.separator)
+                .replace("\\", File.separator);
         if (name.isEmpty()) {
             return Optional.empty();
         }
