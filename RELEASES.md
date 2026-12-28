@@ -18,8 +18,16 @@
 - ZX Spectrum 16K, 48K (Issue 2, Issue 3, NTSC, and one with an AY sound chip), +, 128K, +2, +2A, +2B and +3
 - Pentagon 128K, Timex TC2048 and Didaktik Gama '89
 
-These computers need ROMs, which emuStudio does not include. The
+IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not include. The
 [media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
+
+## Bundled media
+
+- CP/M 2.2 boot disk for Altair 8800, in drive A of both configurations
+- ROMs of ZX Spectrum models, with the permission of Amstrad
+- OpenSE BASIC, a free ROM; Timex TC2048 and Didaktik Gama '89 use it instead of their original ROMs
+- tests of CPU and hardware: z80test, ZEXDOC and ZEXALL, ZX Diagnostics
+- Brainfuck examples `sierpinski.b`, `life.b` and `tictactoe.b` by Daniel B. Cristofani
 
 ## Application
 
@@ -106,6 +114,7 @@ These computers need ROMs, which emuStudio does not include. The
 - 88-dcdd, 88-hdsk: upload, download and delete files of CP/M disk images, and create new images
 - 88-dcdd: drives can be write-protected, and a compiled program can be saved to a CP/M disk image
 - 88-dcdd: CP/M disk formats are in `config/88-dcdd/cpm-formats.yaml`; fix sector skew of the DeRamp formats
+- 88-dcdd: format `cpm2-simh` is for 254-track disks; the format for 77-track disks is now `cpm2-simh-77`
 - 88-sio: can decode the control register of 88-2SIO, which CP/M needs for interrupts
 - simh-pseudo: attach, detach and reset PTP and PTR devices; set the CPU frequency; fix clock addresses
 

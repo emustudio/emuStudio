@@ -132,6 +132,17 @@ public class RunnerTest {
     }
 
     @Test
+    public void testDefaultFormatReadsBundledCpmDisk() throws Exception {
+        Path media = Path.of("../../../application/src/main/files/media/altair8800");
+        Files.copy(media.resolve("cpm22/cpm22.dsk"), image);
+
+        Path copied = folder.getRoot().toPath().resolve("zexall.com");
+        assertCpmfs("cp", "cpm://ZEXALL.COM", copied.toString());
+
+        assertArrayEquals(Files.readAllBytes(media.resolve("zexall/zexall.com")), Files.readAllBytes(copied));
+    }
+
+    @Test
     public void testRemovingMissingFileFails() throws Exception {
         assertCpmfs("format");
         assertNotEquals(0, cpmfs("rm", "MISSING.COM"));

@@ -21,7 +21,7 @@ emuStudio suits courses of assembly language and computer history. The
 - Text user interface for terminals, and automation for scripts
 - Compiler, CPU, memory and device plugins of the computers below
 - Command-line compilers and disk image tools in `bin/`
-- Example programs in `examples/`, and boot loaders and tapes in `media/`
+- Example programs in `examples/`, and ROMs, a CP/M 2.2 disk and tapes in `media/`
 
 ### Virtual computers
 
@@ -35,8 +35,9 @@ emuStudio suits courses of assembly language and computer history. The
 - IBM PC/XT (5160) with 8088, optional 8087, CGA or MDA display, floppy and fixed disks, serial and printer ports
 - [Space Invaders](https://www.emustudio.net/documentation/user/spaceinvaders/) arcade game
 
-emuStudio does not include ROMs of the ZX Spectrum computers, IBM PC/XT and Space Invaders. The
-[media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
+ROMs of the ZX Spectrum models are included. Amstrad have kindly given their permission for the redistribution of their
+copyrighted material but retain that copyright. Pentagon 128K, IBM PC/XT and Space Invaders need ROMs which emuStudio does
+not include. The [media guide](application/src/main/files/media/README.md) lists the files and where to copy them.
 
 ## Getting started
 

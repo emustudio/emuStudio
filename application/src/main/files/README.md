@@ -25,7 +25,8 @@ since 2007.
 
 * [BrainDuck (brainfuck interpreter)](https://www.emustudio.net/documentation/user/brainduck/)
 
-* [ZX Spectrum and compatible computers](https://www.emustudio.net/documentation/user/zxspectrum48k/) (require ROMs)
+* [ZX Spectrum and compatible computers](https://www.emustudio.net/documentation/user/zxspectrum48k/) (Pentagon 128K
+  requires ROMs)
 
 * IBM PC/XT (5160) (requires a BIOS ROM)
 
@@ -36,7 +37,7 @@ since 2007.
 
 - `examples/` groups programming examples by virtual computer. Open the source in the editor for that virtual computer,
   then follow the instructions in the same folder.
-- The [bundled media guide](media/README.md) lists boot loaders, disk images and tapes by virtual computer, and
+- The [bundled media guide](media/README.md) lists ROMs, disk images and tapes by virtual computer, and
   where to copy your own ROMs.
 - `config/88-dcdd/cpm-formats.yaml` lists CP/M disk formats. Run `bin/88-dcdd --list-formats` on Linux or
   `bin\88-dcdd.bat --list-formats` on Windows to see the available formats.
