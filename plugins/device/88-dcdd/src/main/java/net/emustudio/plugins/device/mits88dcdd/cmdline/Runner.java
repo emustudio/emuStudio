@@ -18,26 +18,24 @@
  */
 package net.emustudio.plugins.device.mits88dcdd.cmdline;
 
-import com.electronwill.nightconfig.core.file.FileConfig;
-import net.emustudio.plugins.device.mits88dcdd.Resources;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFileSystem;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.CpmFormat;
-import net.emustudio.plugins.device.mits88dcdd.cpmfs.DriveIO;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.plugins.device.mits88dcdd.DeviceImpl;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IVersionProvider;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
-import java.io.File;
-import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 
-import static java.nio.file.StandardOpenOption.READ;
-import static java.nio.file.StandardOpenOption.WRITE;
-
-@SuppressWarnings("unused")
+/**
+ * Command line tool for CP/M disk images, started by the script {@code bin/88-dcdd}.
+ */
 @Command(
         name = "88-dcdd",
         mixinStandardHelpOptions = true,
@@ -47,87 +45,104 @@ import static java.nio.file.StandardOpenOption.WRITE;
         subcommands = {Cpmfs.class}
 )
 public class Runner implements Runnable {
+    static final Path CATALOG = Path.of("examples", "altair8800", "cpm-formats.yaml");
 
     @CommandLine.ArgGroup(multiplicity = "1")
-    public Exclusive exclusive;
-    public CpmFileSystem cpmfs;
-    @Option(names = {"-F", "--format-file"}, description = "disk format file (TOML)", paramLabel = "FILE")
-    private Path formatFile = new File(System.getProperty("user.dir"))
-            .toPath()
-            .resolve("examples")
-            .resolve("altair8800")
-            .resolve("cpm-formats.toml");
+    Exclusive exclusive;
+
+    @Option(names = {"-F", "--format-file"}, description = "file with CP/M disk formats (YAML); default: "
+            + "examples/altair8800/cpm-formats.yaml in the working directory or in emuStudio", paramLabel = "FILE")
+    Path formatFile;
+
+    @Spec
+    CommandSpec spec;
 
     public static void main(String[] args) {
+        System.exit(createCommandLine().execute(args));
+    }
+
+    static CommandLine createCommandLine() {
         CommandLine cmdline = new CommandLine(new Runner());
         cmdline.registerConverter(Path.class, Path::of);
-        cmdline.getCommandSpec().parser().collectErrors(true);
-
-        CommandLine.ParseResult result = cmdline.parseArgs(args);
-        try {
-            cmdline.execute(args);
-        } catch (Exception e) {
-            result.errors().forEach(System.err::println);
-            System.exit(1);
-        }
+        cmdline.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
+            commandLine.getErr().println(commandLine.getColorScheme().errorText(
+                    ex.getMessage() == null ? ex.toString() : ex.getMessage()));
+            return commandLine.getCommandSpec().exitCodeOnExecutionException();
+        });
+        return cmdline;
     }
 
     @Override
     public void run() {
-        Optional
-                .ofNullable(exclusive)
-                .ifPresent(e -> {
-                    if (e.listFormats) {
-                        loadFormats().stream().map(f -> f.id).forEach(System.out::println);
-                        return;
-                    }
-                    CpmFormat cpmFormat = findFormat();
-                    try {
-                        cpmfs = new CpmFileSystem(new DriveIO(exclusive.dependent.imageFile, cpmFormat, READ, WRITE));
-                    } catch (IOException ex) {
-                        throw new RuntimeException(ex);
-                    }
-                });
-    }
-
-    public List<CpmFormat> loadFormats() {
-        try (FileConfig config = FileConfig.of(formatFile)) {
-            config.load();
-            return CpmFormat.fromConfig(config);
+        if (exclusive.listFormats) {
+            loadFormats().forEach(format -> spec.commandLine().getOut().println(format.id));
+        } else {
+            spec.commandLine().usage(spec.commandLine().getOut());
         }
     }
 
-    public CpmFormat findFormat() {
-        Optional<CpmFormat> format = loadFormats()
-                .stream()
-                .filter(f -> f.id.equals(exclusive.dependent.formatId))
-                .findAny();
-        if (format.isEmpty()) {
-            throw new IllegalArgumentException("Unknown CP/M disk format ID!");
+    List<CpmFormat> loadFormats() {
+        return CpmFormat.load(formatFile == null ? defaultFormatFile() : formatFile);
+    }
+
+    CpmFormat findFormat() {
+        String formatId = getImageOptions().formatId;
+        return loadFormats().stream()
+                .filter(format -> format.id.equals(formatId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown CP/M disk format: " + formatId));
+    }
+
+    Path getImageFile() {
+        return getImageOptions().imageFile;
+    }
+
+    private ImageOptions getImageOptions() {
+        if (exclusive.imageOptions == null) {
+            throw new CommandLine.ParameterException(spec.commandLine(), "Missing options: --format and --image");
         }
-        return format.get();
+        return exclusive.imageOptions;
+    }
+
+    private static Path defaultFormatFile() {
+        Path inWorkingDirectory = Path.of(System.getProperty("user.dir")).resolve(CATALOG);
+        if (Files.exists(inWorkingDirectory)) {
+            return inWorkingDirectory;
+        }
+        try {
+            // The JAR is in <emuStudio>/device
+            Path jar = Path.of(Runner.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path emuStudio = jar.toAbsolutePath().getParent().getParent();
+            if (emuStudio != null && Files.exists(emuStudio.resolve(CATALOG))) {
+                return emuStudio.resolve(CATALOG);
+            }
+        } catch (URISyntaxException | RuntimeException e) {
+            // the code source is not a file
+        }
+        return inWorkingDirectory;
     }
 
     public static class VersionProvider implements IVersionProvider {
 
         @Override
         public String[] getVersion() {
-            return new String[]{Resources.getVersion()};
+            return new String[]{PluginDescriptor.forClass(DeviceImpl.class).getVersion()};
         }
     }
 
     static class Exclusive {
         @CommandLine.ArgGroup(exclusive = false, multiplicity = "1")
-        public Dependent dependent;
+        ImageOptions imageOptions;
+
         @Option(names = {"-l", "--list-formats"}, description = "lists available disk format IDs")
-        private boolean listFormats;
+        boolean listFormats;
     }
 
-    static class Dependent {
+    static class ImageOptions {
         @Option(names = {"-f", "--format"}, description = "disk format ID", required = true, paramLabel = "FORMAT")
-        public String formatId;
+        String formatId;
 
-        @Option(names = {"-i", "--image"}, description = "disk image file", paramLabel = "FILE", required = true)
-        public Path imageFile;
+        @Option(names = {"-i", "--image"}, description = "disk image file", required = true, paramLabel = "FILE")
+        Path imageFile;
     }
 }

@@ -18,41 +18,22 @@
  */
 package net.emustudio.plugins.device.mits88dcdd.ports;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
-import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.mits88dcdd.drive.DiskController;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 
-import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE;
-
 /**
- * Port 1, Status port.
- * <p>
- * IN: disk flags
- * OUT: select/unselect drive
+ * Status port (port 1). Reading gives status register 1 of the current drive; writing selects or deselects a
+ * drive. The address is ignored, because the Z80 puts register A or B to the upper byte.
  */
+@ThreadSafe
 public class StatusPort implements DeviceContext<Byte> {
-    private final DriveCollection disk;
+    private final DiskController controller;
 
-    public StatusPort(DriveCollection disk) {
-        this.disk = Objects.requireNonNull(disk);
-    }
-
-    @Override
-    public Byte readData() {
-        return disk.getCurrentDrive().map(Drive::getPort1status).orElse(Drive.DEAD_DRIVE);
-    }
-
-    @Override
-    public void writeData(Byte value) {
-        if ((value & 0x80) != 0) {
-            disk.getCurrentDrive().ifPresent(Drive::deselect);
-            disk.unsetCurrentDrive();
-        } else {
-            disk.setCurrentDrive(value & 0x0F);
-            disk.getCurrentDrive().ifPresent(Drive::select);
-        }
+    public StatusPort(DiskController controller) {
+        this.controller = Objects.requireNonNull(controller);
     }
 
     @Override
@@ -61,7 +42,27 @@ public class StatusPort implements DeviceContext<Byte> {
     }
 
     @Override
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public Byte read(int address) {
+        return controller.readStatus();
+    }
+
+    @Override
+    public void write(int address, Byte value) {
+        controller.writeStatus(value & 0xFF);
+    }
+
+    @Override
     public String toString() {
-        return DIALOG_TITLE + " Status Port";
+        return "88-DCDD status port";
     }
 }

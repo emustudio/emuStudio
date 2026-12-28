@@ -17,57 +17,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import org.apache.tools.ant.filters.ReplaceTokens
-
-plugins {
-  id 'java'
-  id 'com.adarshr.test-logger' version '3.1.0'
-}
-
+// The root build.gradle configures all bundled plugins
 dependencies {
-  implementation libs.emuLib
-  implementation libs.jcipAnnotations
-  implementation libs.slf4JApi
-  implementation libs.picocli
-  annotationProcessor libs.picocliAnnotation
-  implementation libs.tomlj
+  compileOnly project(':plugins:cpu:8080-cpu')
+  compileOnly libs.picocli
 
-  cpuLib project(":plugins:cpu:8080-cpu")
-
-  testImplementation libs.junit
-  testImplementation libs.easyMock
-  testImplementation libs.slf4JSimple
+  testImplementation project(':plugins:cpu:8080-cpu')
+  testImplementation libs.picocli
 }
 
 jar {
-  archiveVersion = ''
   manifest {
-    attributes manifestAttributes('net.emustudio.plugins.device.mits88dcdd.cmdline.Runner')
+    attributes('Main-Class': 'net.emustudio.plugins.device.mits88dcdd.cmdline.Runner')
   }
-}
-
-processResources {
-  filesMatching("**/*.properties") {
-    filter ReplaceTokens, tokens: [
-            "project.version": project.version,
-            "today.year"     : new Date().format("yyyy")
-    ]
-  }
-}
-
-compileJava {
-  options.encoding = 'UTF-8'
-  options.compilerArgs += ["-Aproject=${project.group}/${project.name}"]
-}
-
-compileTestJava.options.encoding = 'UTF-8'
-javadoc.options.encoding = 'UTF-8'
-
-copy {
-  from('src/main/scripts')
-  into "$buildDir/libs/scripts"
-}
-copy {
-  from('src/main/files')
-  into "$buildDir/libs/files"
 }

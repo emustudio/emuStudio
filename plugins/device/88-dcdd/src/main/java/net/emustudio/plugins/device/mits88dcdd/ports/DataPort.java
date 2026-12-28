@@ -18,35 +18,22 @@
  */
 package net.emustudio.plugins.device.mits88dcdd.ports;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
-import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.mits88dcdd.drive.DiskController;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 
-import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE;
-
 /**
- * Port 3, Data port.
- * <p>
- * IN: read data
- * OUT: write data
+ * Data port (port 3). Reads and writes the bytes of the current sector. The address is ignored, because the Z80
+ * puts register A or B to the upper byte.
  */
+@ThreadSafe
 public class DataPort implements DeviceContext<Byte> {
-    private final DriveCollection disk;
+    private final DiskController controller;
 
-    public DataPort(DriveCollection disk) {
-        this.disk = Objects.requireNonNull(disk);
-    }
-
-    @Override
-    public Byte readData() {
-        return disk.getCurrentDrive().map(Drive::readData).orElse((byte) 0);
-    }
-
-    @Override
-    public void writeData(Byte data) {
-        disk.getCurrentDrive().ifPresent(drive -> drive.writeData(data));
+    public DataPort(DiskController controller) {
+        this.controller = Objects.requireNonNull(controller);
     }
 
     @Override
@@ -55,7 +42,27 @@ public class DataPort implements DeviceContext<Byte> {
     }
 
     @Override
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public Byte read(int address) {
+        return controller.readData();
+    }
+
+    @Override
+    public void write(int address, Byte value) {
+        controller.writeData(value & 0xFF);
+    }
+
+    @Override
     public String toString() {
-        return DIALOG_TITLE + " Data Port";
+        return "88-DCDD data port";
     }
 }

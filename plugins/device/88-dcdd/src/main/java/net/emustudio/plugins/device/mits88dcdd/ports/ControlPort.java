@@ -18,38 +18,22 @@
  */
 package net.emustudio.plugins.device.mits88dcdd.ports;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
-import net.emustudio.plugins.device.mits88dcdd.drive.DriveCollection;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.plugins.device.mits88dcdd.drive.DiskController;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 
-import static net.emustudio.plugins.device.mits88dcdd.gui.Constants.DIALOG_TITLE;
-
 /**
- * Port 2, Control port.
- * <p>
- * IN: sector pos
- * OUT: set flags
+ * Control port (port 2). Reading moves the head to the next sector and gives status register 2; writing controls
+ * the head. The address is ignored, because the Z80 puts register A or B to the upper byte.
  */
+@ThreadSafe
 public class ControlPort implements DeviceContext<Byte> {
-    private final DriveCollection disk;
+    private final DiskController controller;
 
-    public ControlPort(DriveCollection disk) {
-        this.disk = Objects.requireNonNull(disk);
-    }
-
-    @Override
-    public Byte readData() {
-        return disk.getCurrentDrive().map(drive -> {
-            drive.nextSectorIfHeadIsLoaded();
-            return drive.getPort2status();
-        }).orElse(Drive.SECTOR0);
-    }
-
-    @Override
-    public void writeData(Byte val) {
-        disk.getCurrentDrive().ifPresent(drive -> drive.writeToPort2(val));
+    public ControlPort(DiskController controller) {
+        this.controller = Objects.requireNonNull(controller);
     }
 
     @Override
@@ -58,8 +42,27 @@ public class ControlPort implements DeviceContext<Byte> {
     }
 
     @Override
-    public String toString() {
-        return DIALOG_TITLE + " Control Port";
+    public boolean canRead() {
+        return true;
     }
 
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public Byte read(int address) {
+        return controller.readControl();
+    }
+
+    @Override
+    public void write(int address, Byte value) {
+        controller.writeControl(value & 0xFF);
+    }
+
+    @Override
+    public String toString() {
+        return "88-DCDD control port";
+    }
 }

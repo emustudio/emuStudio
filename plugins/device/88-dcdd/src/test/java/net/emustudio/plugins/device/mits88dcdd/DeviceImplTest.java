@@ -18,54 +18,138 @@
  */
 package net.emustudio.plugins.device.mits88dcdd;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.interaction.Dialogs;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.ProgramLoader;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import org.junit.After;
+import org.easymock.Capture;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.*;
 
 public class DeviceImplTest {
-    private DeviceImpl device;
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+    private Context8080 cpu;
+    private Dialogs dialogs;
+    private TestSettings settings;
 
     @Before
-    public void setup() throws PluginInitializationException {
-        Context8080 cpu = mock(Context8080.class);
-        expect(cpu.attachDevice(anyObject(), anyInt())).andReturn(true).anyTimes();
-        cpu.detachDevice(anyInt());
-        expectLastCall().anyTimes();
-        replay(cpu);
+    public void setUp() {
+        cpu = createMock(Context8080.class);
+        dialogs = createMock(Dialogs.class);
+        settings = new TestSettings();
+    }
 
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getCPUContext(0, Context8080.class)).andReturn(cpu).once();
-        replay(contextPool);
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        expect(applicationApi.getDialogs()).andReturn(mock(Dialogs.class)).once();
-        replay(applicationApi);
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private DeviceImpl createDevice(CompilerContext<?> compiler) throws PluginInitializationException {
+        ContextPool pool = createMock(ContextPool.class);
+        expect(pool.getOrThrow(Context8080.class)).andReturn(cpu).anyTimes();
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.ofNullable(compiler)).anyTimes();
+        ApplicationApi api = createMock(ApplicationApi.class);
+        expect(api.getContextPool()).andReturn(pool).anyTimes();
+        expect(api.getDialogs()).andReturn(dialogs).anyTimes();
+        replay(pool, api, cpu, dialogs);
+        return new DeviceImpl(0L, api, settings);
+    }
 
-        this.device = new DeviceImpl(0, applicationApi, PluginSettings.UNAVAILABLE);
+    @Test
+    public void testPortsAreAttachedAndDetachedOnDestroy() throws PluginInitializationException {
+        settings.with(DcddSettings.STATUS_PORT, 0x18L).with(DcddSettings.CONTROL_PORT, 0x19L).with(DcddSettings.DATA_PORT, 0x1AL);
+        Capture<DeviceContext<Byte>> status = newCapture();
+        expect(cpu.attachDevice(eq(0x18), capture(status))).andReturn(true);
+        expect(cpu.attachDevice(eq(0x19), anyObject())).andReturn(true);
+        expect(cpu.attachDevice(eq(0x1A), anyObject())).andReturn(true);
+        cpu.detachDevice(0x18);
+        cpu.detachDevice(0x19);
+        cpu.detachDevice(0x1A);
+
+        DeviceImpl device = createDevice(null);
         device.initialize();
-    }
-
-    @After
-    public void tearDown() {
+        assertEquals((byte) 0xE7, (byte) status.getValue().read(0x18));
         device.destroy();
+
+        verify(cpu);
+    }
+
+    @Test(expected = PluginInitializationException.class)
+    public void testTakenPortFailsInitialization() throws PluginInitializationException {
+        expect(cpu.attachDevice(eq(0x08), anyObject())).andReturn(true);
+        expect(cpu.attachDevice(eq(0x09), anyObject())).andReturn(false);
+        createDevice(null).initialize();
+    }
+
+    @Test(expected = PluginInitializationException.class)
+    public void testSamePortsFailInitialization() throws PluginInitializationException {
+        settings.with(DcddSettings.DATA_PORT, 0x08L);
+        createDevice(null).initialize();
+    }
+
+    @Test(expected = PluginInitializationException.class)
+    public void testTooManyDrivesFailInitialization() throws PluginInitializationException {
+        settings.with(DcddSettings.SECTOR_SIZES, List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 17L));
+        createDevice(null).initialize();
+    }
+
+    @Test(expected = PluginInitializationException.class)
+    public void testTooManySectorsPerTrackFailInitialization() throws PluginInitializationException {
+        settings.with(DcddSettings.SECTORS_PER_TRACK, List.of(33L));
+        createDevice(null).initialize();
     }
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", device.getVersion());
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void testImagesFromSettingsAreMountedAndProgramLoaderIsRegistered() throws Exception {
+        Path image = folder.newFile("b.dsk").toPath();
+        Files.write(image, new byte[137 * 32]);
+        settings.with(DcddSettings.IMAGES, List.of(Path.of(""), image))
+                .with(DcddSettings.CPM_FORMAT_CATALOG, Path.of("src/main/files/examples/altair8800/cpm-formats.yaml"));
+        Capture<DeviceContext<Byte>> status = newCapture();
+        expect(cpu.attachDevice(eq(0x08), capture(status))).andReturn(true);
+        expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).times(2);
+        cpu.detachDevice(anyInt());
+        expectLastCall().times(3);
+        CompilerContext compiler = createMock(CompilerContext.class);
+        Capture<ProgramLoader> loader = newCapture();
+        compiler.addProgramLoader(eq("CP/M disk"), capture(loader));
+        compiler.removeProgramLoader(anyObject());
+        replay(compiler);
+
+        DeviceImpl device = createDevice(compiler);
+        device.initialize();
+
+        status.getValue().write(0x08, (byte) 1);
+        assertEquals((byte) 0xA5, (byte) status.getValue().read(0x08));
+        status.getValue().write(0x08, (byte) 0);
+        assertEquals((byte) 0xE7, (byte) status.getValue().read(0x08));
+        assertTrue(loader.hasCaptured());
+
+        device.destroy();
+        verify(compiler, cpu);
     }
 
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", device.getCopyright());
+    public void testMissingImageIsReported() throws Exception {
+        settings.with(DcddSettings.IMAGES, List.of(folder.getRoot().toPath().resolve("missing.dsk")));
+        expect(cpu.attachDevice(anyInt(), anyObject())).andReturn(true).times(3);
+        dialogs.showError(anyString(), anyString());
+        expectLastCall().once();
+
+        createDevice(null).initialize();
+
+        verify(dialogs);
     }
 }

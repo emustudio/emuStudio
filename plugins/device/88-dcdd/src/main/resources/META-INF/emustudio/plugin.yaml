@@ -1,0 +1,65 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88dcdd.DeviceImpl
+title: MITS 88-DCDD
+version: "@project.version@"
+description: Floppy disk controller MITS 88-DCDD with up to 16 8" drives. Disk images are mounted in its window.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-dcdd
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    label: Compiler (to save compiled programs to CP/M disks)
+    optional: true
+
+settings:
+  - name: images
+    label: Disk images mounted at start (drive A, B, ...; empty = no image)
+    type: list
+    itemType: file
+    extensions: [dsk]
+    default: []
+  - name: sector_sizes
+    label: Sector sizes in bytes (drive A, B, ...; missing = 137)
+    type: list
+    itemType: integer
+    default: []
+  - name: sectors_per_track
+    label: Sectors per track, 1 - 32 (drive A, B, ...; missing = 32)
+    type: list
+    itemType: integer
+    default: []
+  - name: cpm_formats
+    label: CP/M formats for loading programs (drive A, B, ...; empty = first format with the drive geometry)
+    type: list
+    itemType: string
+    default: []
+  - name: cpm_format_catalog
+    label: File with CP/M formats
+    type: file
+    extensions: [yaml]
+    default: examples/altair8800/cpm-formats.yaml
+  - name: status_port
+    label: CPU port of the status register (port 1)
+    type: integer
+    default: 0x08
+  - name: control_port
+    label: CPU port of the control register (port 2)
+    type: integer
+    default: 0x09
+  - name: data_port
+    label: CPU port of the data register (port 3)
+    type: integer
+    default: 0x0A
+  - name: interrupts_supported
+    label: Interrupts supported
+    type: boolean
+    default: true
+  - name: interrupt_vector
+    label: Interrupt vector (RST 0 - 7)
+    type: integer
+    choices: [0, 1, 2, 3, 4, 5, 6, 7]
+    default: 7
