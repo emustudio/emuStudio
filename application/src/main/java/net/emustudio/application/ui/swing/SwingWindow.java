@@ -31,6 +31,7 @@ final class SwingWindow {
     private DockPane active;
     private boolean undocked;
     private boolean headers;
+    private boolean headersAfterClosing;
     private boolean closing;
     private boolean closed;
 
@@ -200,6 +201,10 @@ final class SwingWindow {
      * @param visible true if there is another window in the same group
      */
     void updateHeaders(boolean visible) {
+        if (closing) {
+            headersAfterClosing = visible;
+            return;
+        }
         int before = headerHeight();
         headers = visible;
         for (DockPane pane : panes) {
@@ -273,13 +278,17 @@ final class SwingWindow {
     }
 
     private void userClose() {
-        closing = true; // the window does not shrink step by step
+        closing = true; // the layout stays, so each pane remembers its own size
+        headersAfterClosing = headers;
         try {
             getPanes().forEach(pane -> pane.getWidget().userClose());
         } finally {
             closing = false;
         }
-        body.revalidate();
+        if (!closed) {
+            updateHeaders(headersAfterClosing); // some panes cannot be closed by the user
+            body.revalidate();
+        }
     }
 
     /**
