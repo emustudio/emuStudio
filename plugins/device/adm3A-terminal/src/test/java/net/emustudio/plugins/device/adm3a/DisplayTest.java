@@ -5,6 +5,8 @@ package net.emustudio.plugins.device.adm3a;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.nio.charset.Charset;
+
 import static org.junit.Assert.assertEquals;
 
 public class DisplayTest {
@@ -136,5 +138,18 @@ public class DisplayTest {
         display.attach(other);
         assertEquals("before", other.line(0));
         assertEquals(6, other.cursorColumn);
+    }
+
+    @Test
+    public void testExtendedCharactersAreFromCodePage437() {
+        byte[] bytes = new byte[127];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) (0x80 + i);
+            display.write(bytes[i]);
+        }
+        assertEquals(
+                new String(bytes, Charset.forName("IBM437")).replace('\u03bc', '\u00b5'),
+                display.getLine(0) + display.getLine(1)
+        );
     }
 }

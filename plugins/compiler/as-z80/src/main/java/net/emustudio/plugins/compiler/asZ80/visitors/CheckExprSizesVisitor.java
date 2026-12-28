@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.asZ80.visitors;
 
 import net.emustudio.plugins.compiler.asZ80.ast.Evaluated;
+import net.emustudio.plugins.compiler.asZ80.ast.Node;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDB;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDS;
 import net.emustudio.plugins.compiler.asZ80.ast.data.DataDW;
@@ -11,6 +12,7 @@ import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.PseudoOrg;
 
 import static net.emustudio.plugins.compiler.asZ80.CompileError.expressionIsBiggerThanExpected;
+import static net.emustudio.plugins.compiler.asZ80.CompileError.jumpOutOfRange;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds;
 
 /**
@@ -18,17 +20,23 @@ import static net.emustudio.plugins.compiler.asZ80.CompileError.valueOutOfBounds
  */
 public class CheckExprSizesVisitor extends NodeVisitor {
     private int expectedBytes;
+    private Instr relativeJump; // the current instruction, if it takes a relative address
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        visitItems(node, 1);
     }
 
     @Override
     public void visit(DataDW node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        visitItems(node, 2);
+    }
+
+    private void visitItems(Node node, int itemSizeBytes) {
+        for (Node item : node.getChildren()) {
+            expectedBytes = itemSizeBytes; // an instruction as an item changes it
+            item.accept(this);
+        }
     }
 
     @Override
@@ -39,8 +47,10 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(Instr node) {
-        expectedBytes = node.hasRelativeAddress() ? 1 : 0;
+        relativeJump = node.hasRelativeAddress() ? node : null;
+        expectedBytes = relativeJump != null ? 1 : 0;
         visitChildren(node);
+        relativeJump = null;
     }
 
     @Override
@@ -80,6 +90,13 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(Evaluated node) {
+        if (relativeJump != null && node.isAddress) {
+            int distance = node.value - relativeJump.getAddress() - 2;
+            if (distance < Byte.MIN_VALUE || distance > Byte.MAX_VALUE) {
+                error(jumpOutOfRange(relativeJump, distance));
+            }
+            return;
+        }
         int value = node.value < 0 ? ((~node.value) * 2) : node.value;
         if (expectedBytes > 0) {
             int wasBits = (int) Math.floor(Math.log10(Math.abs(value)) / Math.log10(2)) + 1;

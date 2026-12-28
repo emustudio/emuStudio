@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugtable;
 
-import net.emustudio.application.Constants;
-
 import javax.swing.*;
 import javax.swing.table.TableCellEditor;
 import java.awt.*;
@@ -13,73 +11,70 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.util.EventObject;
 
-public class BooleanCellEditor extends AbstractCellEditor implements TableCellEditor, MouseListener {
-    private final BooleanComponent component;
+class BooleanCellEditor extends AbstractCellEditor implements TableCellEditor, MouseListener {
+    private final JLabel component = new JLabel("", SwingConstants.CENTER);
+    private boolean value;
     private boolean isMouseEvent;
 
-    public BooleanCellEditor() {
-        component = new BooleanComponent(false);
+    BooleanCellEditor() {
         component.addMouseListener(this);
         InputMap im = component.getInputMap(JComponent.WHEN_FOCUSED);
-        ActionMap am = component.getActionMap();
-
         im.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "click");
         im.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "click");
-
-        am.put("click", new AbstractAction() {
+        component.getActionMap().put("click", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                component.setValue(!component.getValue());
+                setValue(!value);
             }
         });
+    }
+
+    private void setValue(boolean value) {
+        this.value = value;
+        component.setIcon(value ? BooleanCellRenderer.BREAKPOINT_ICON : null);
     }
 
     @Override
     public boolean isCellEditable(EventObject e) {
         isMouseEvent = e instanceof MouseEvent;
-        return true; //(e instanceof MouseEvent);
+        return true;
     }
 
     @Override
     public Object getCellEditorValue() {
-        return component.getValue();
+        return value;
     }
 
     @Override
-    public Component getTableCellEditorComponent(JTable table,
-                                                 Object value, boolean isSelected, int row, int column) {
-        boolean state = (boolean) value;
-        if (isMouseEvent) {
-            state = !state;
-        }
-        component.setValue(state);
+    public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
+        setValue(isMouseEvent != (boolean) value);
         component.setOpaque(isSelected);
-        component.setBackground((row % 2 == 0) ? Constants.DEBUGTABLE_COLOR_ROW_ODD : Constants.DEBUGTABLE_COLOR_ROW_EVEN);
+        component.setBackground(BooleanCellRenderer.rowColor(row));
         return component;
     }
 
     @Override
     public void mouseClicked(MouseEvent e) {
-        this.fireEditingStopped();
+        fireEditingStopped();
     }
 
     @Override
     public void mousePressed(MouseEvent e) {
-        this.fireEditingStopped();
+        fireEditingStopped();
     }
 
     @Override
     public void mouseReleased(MouseEvent e) {
-        this.fireEditingStopped();
+        fireEditingStopped();
     }
 
     @Override
     public void mouseEntered(MouseEvent e) {
-        this.fireEditingStopped();
+        fireEditingStopped();
     }
 
     @Override
     public void mouseExited(MouseEvent e) {
-        this.fireEditingStopped();
+        fireEditingStopped();
     }
 }

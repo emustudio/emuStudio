@@ -42,6 +42,18 @@ public final class SwingDisplay implements Display {
         this.owner = owner;
     }
 
+    /**
+     * Shows the content of a window inside another Swing window. Call it in the event dispatch thread.
+     *
+     * @param content window which is never opened itself
+     * @return component which follows changes of the widgets
+     */
+    public static JComponent embed(WindowWidget content) {
+        ContainerView view = new ContainerView(content, new FrameScheduler());
+        view.start(null);
+        return view.component();
+    }
+
     @Override
     public boolean canShowWindows() {
         return true;

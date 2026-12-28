@@ -3,6 +3,7 @@
 package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
+import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDS;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDW;
@@ -22,14 +23,19 @@ public class CheckExprSizesVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        expectedBytes = 1;
-        visitChildren(node);
+        visitItems(node, 1);
     }
 
     @Override
     public void visit(DataDW node) {
-        expectedBytes = 2;
-        visitChildren(node);
+        visitItems(node, 2);
+    }
+
+    private void visitItems(Node node, int itemSizeBytes) {
+        for (Node item : node.getChildren()) {
+            expectedBytes = itemSizeBytes; // an instruction as an item changes it
+            item.accept(this);
+        }
     }
 
     @Override

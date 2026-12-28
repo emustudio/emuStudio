@@ -26,6 +26,7 @@ public class CompileError {
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
     public static final int ERROR_SYNTAX = 12;
     public static final int ERROR_INVALID_NUMBER = 13;
+    public static final int ERROR_DIVISION_BY_ZERO = 14;
 
     public final Path file;
     public final int line;
@@ -128,6 +129,10 @@ public class CompileError {
         return new CompileError(
                 node, ERROR_VALUE_OUT_OF_BOUNDS, "Value is out of bounds (min=" + min + ", max=" + max + ")"
         );
+    }
+
+    public static CompileError divisionByZero(Node node) {
+        return new CompileError(node, ERROR_DIVISION_BY_ZERO, "Division by zero");
     }
 
     @Override

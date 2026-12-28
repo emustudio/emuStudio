@@ -11,7 +11,7 @@ import static net.emustudio.emulib.number.Numbers.bcd2bin;
 
 public class SetClockZSDOS implements Command {
     public final static SetClockZSDOS INS = new SetClockZSDOS();
-    public int ClockZSDOSDelta = 0; // delta between real clock and Altair clock
+    public long ClockZSDOSDelta = 0; // delta between real clock and Altair clock
     private int setClockZSDOSPos = 0; // determines state for receiving address of parameter block
     private int setClockZSDOSAdr = 0; // address in M of 6 byte parameter block for setting time
 
@@ -24,10 +24,10 @@ public class SetClockZSDOS implements Command {
     @Override
     public void write(byte data, Control control) {
         if (setClockZSDOSPos == 0) {
-            setClockZSDOSAdr = data;
+            setClockZSDOSAdr = data & 0xFF;
             setClockZSDOSPos = 1;
         } else {
-            setClockZSDOSAdr |= (data << 8);
+            setClockZSDOSAdr |= (data & 0xFF) << 8;
             setClockZSDOS(control.getMemory());
             setClockZSDOSPos = 0;
             control.clearCommand();
@@ -51,6 +51,6 @@ public class SetClockZSDOS implements Command {
         int tm_sec = bcd2bin(mem.read(setClockZSDOSAdr + 5));
 
         LocalDateTime newTime = LocalDateTime.of(tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_sec);
-        ClockZSDOSDelta = (int) (newTime.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC));
+        ClockZSDOSDelta = newTime.toEpochSecond(ZoneOffset.UTC) - LocalDateTime.now().toEpochSecond(ZoneOffset.UTC);
     }
 }

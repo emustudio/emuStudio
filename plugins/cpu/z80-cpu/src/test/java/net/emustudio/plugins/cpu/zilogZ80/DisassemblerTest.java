@@ -815,6 +815,18 @@ public class DisassemblerTest {
     }
 
     @Test
+    public void testLoadRegisterFromIndexedMemory() throws InvalidInstructionException {
+        memoryStub.setMemory(new short[]{
+                0xDD, 0x46, 0x05,
+                0xFD, 0x5E, 0x06,
+                0xDD, 0x70, 0x05,
+        });
+        assertEquals("ld b, (ix+5h)", decoder.decode(0).getText());
+        assertEquals("ld e, (iy+6h)", decoder.decode(3).getText());
+        assertEquals("ld (ix+5h), b", decoder.decode(6).getText());
+    }
+
+    @Test
     public void testDecoder() throws InvalidInstructionException {
         memoryStub.setMemory(new short[]{
                 0xED, 0xB0

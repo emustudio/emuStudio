@@ -194,4 +194,44 @@ public class DeviceImplTest {
 
         verify(cpu);
     }
+
+    @Test
+    public void testSetClockZSDOSReadsWholeAddress() throws Exception {
+        expectMemory(0x80F0, 0x30, 0x12, 0x25, 0x10, 0x20, 0x30);
+        initialize();
+        command(8, 0xF0, 0x80);
+        verify(memory);
+        command(7);
+        assertEquals(0x30, read());
+        assertEquals(0x12, read());
+        assertEquals(0x25, read());
+    }
+
+    @Test
+    public void testSetClockCPM3ReadsWholeAddressAndDays() throws Exception {
+        expectMemory(0x80F0, 0xF0, 0xF0, 0x10, 0x20, 0x30);
+        initialize();
+        command(10, 0xF0, 0x80);
+        verify(memory);
+        command(9);
+        assertEquals(0xF0, read());
+        assertEquals(0xF0, read());
+    }
+
+    @Test
+    public void testUnfinishedInterruptCommandIsForgottenOnReset() throws Exception {
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xCF}));
+        expectLastCall().once();
+        initialize();
+        command(33, 1);
+        device.reset();
+        command(33, 1, 0xCF);
+        verify(cpu);
+    }
+
+    private void expectMemory(int address, int... data) {
+        for (int i = 0; i < data.length; i++) {
+            expect(memory.read(address + i)).andReturn((byte) data[i]).atLeastOnce();
+        }
+    }
 }

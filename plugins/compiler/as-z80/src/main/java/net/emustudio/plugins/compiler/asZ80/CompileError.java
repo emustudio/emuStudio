@@ -29,6 +29,8 @@ public class CompileError {
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
     public static final int ERROR_SYNTAX = 12;
     public static final int ERROR_INVALID_NUMBER = 13;
+    public static final int ERROR_DIVISION_BY_ZERO = 14;
+    public static final int ERROR_JUMP_OUT_OF_RANGE = 15;
 
     public final Path file;
     public final int line;
@@ -146,6 +148,17 @@ public class CompileError {
         );
     }
 
+
+    public static CompileError divisionByZero(Node node) {
+        return new CompileError(node, ERROR_DIVISION_BY_ZERO, "Division by zero");
+    }
+
+    public static CompileError jumpOutOfRange(Node node, int distance) {
+        return new CompileError(
+                node, ERROR_JUMP_OUT_OF_RANGE,
+                "Relative jump is out of range (distance=" + distance + ", min=" + Byte.MIN_VALUE + ", max=" + Byte.MAX_VALUE + ")"
+        );
+    }
 
     @Override
     public String toString() {

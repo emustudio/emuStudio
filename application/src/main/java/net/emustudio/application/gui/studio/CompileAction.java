@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-package net.emustudio.application.gui.actions;
+package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.ui.ExtendedDialogs;
@@ -27,7 +27,7 @@ import java.util.Optional;
  * Saves the edited file and compiles it to a file next to it, with the first output type of the compiler. After a
  * successful compilation, the output offers loading the program with each loader which can take it.
  */
-public class CompileAction extends AbstractAction {
+final class CompileAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompileAction.class);
 
     private final VirtualComputer computer;
@@ -37,7 +37,7 @@ public class CompileAction extends AbstractAction {
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
 
-    public CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, ExtendedDialogs dialogs,
+    CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, ExtendedDialogs dialogs,
                          Editor editor, CompilerOutputPanel compilerOutput, Runnable updateTitle) {
         super("Compile",
                 new ImageIcon(Objects.requireNonNull(
@@ -121,7 +121,7 @@ public class CompileAction extends AbstractAction {
     /**
      * @return true if both paths name the same file
      */
-    public static boolean isSameFile(Path file, Path other) {
+    static boolean isSameFile(Path file, Path other) {
         return file.toAbsolutePath().normalize().equals(other.toAbsolutePath().normalize());
     }
 }

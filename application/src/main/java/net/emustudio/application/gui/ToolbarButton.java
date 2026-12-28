@@ -3,9 +3,6 @@
 package net.emustudio.application.gui;
 
 import javax.swing.*;
-import java.awt.event.ActionEvent;
-import java.util.Objects;
-import java.util.function.Consumer;
 
 import static javax.swing.Action.SHORT_DESCRIPTION;
 
@@ -18,18 +15,19 @@ public class ToolbarButton extends JButton {
         setFocusable(false);
     }
 
-    public ToolbarButton(Action action, String iconResource, String tooltipText) {
+    /**
+     * @param icon image resource, relative to the package of this class
+     */
+    public ToolbarButton(Action action, String icon, String tooltip) {
         this(action);
-        setIcon(new ImageIcon(Objects.requireNonNull(getClass().getResource(iconResource))));
-        setToolTipText(tooltipText);
+        setIcon(GuiAction.loadIcon(icon));
+        setToolTipText(tooltip);
     }
 
-    public ToolbarButton(Consumer<ActionEvent> action, String iconResource, String tooltipText) {
-        this(new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                action.accept(event);
-            }
-        }, iconResource, tooltipText);
+    /**
+     * @param icon image resource, relative to the package of this class
+     */
+    public ToolbarButton(Runnable action, String icon, String tooltip) {
+        this(new GuiAction("", action), icon, tooltip);
     }
 }

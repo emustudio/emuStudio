@@ -226,7 +226,7 @@ public class EmulatorEngine {
     }
 
     int DD_DISPATCH() throws Throwable {
-        return DISPATCH(DISPATCH_TABLE_DD);
+        return PREFIX_DISPATCH(DISPATCH_TABLE_DD);
     }
 
     int DD_CB_DISPATCH() throws Throwable {
@@ -238,7 +238,7 @@ public class EmulatorEngine {
     }
 
     int FD_DISPATCH() throws Throwable {
-        return DISPATCH(DISPATCH_TABLE_FD);
+        return PREFIX_DISPATCH(DISPATCH_TABLE_FD);
     }
 
     int FD_CB_DISPATCH() throws Throwable {
@@ -255,6 +255,32 @@ public class EmulatorEngine {
             return (int) instr.invokeExact(this);
         }
         return 4;
+    }
+
+    /**
+     * Dispatches an instruction after DD or FD prefix. In a sequence of prefixes only the last one is effective, the
+     * others take 4 cycles each.
+     *
+     * @param table dispatch table of the prefix
+     * @return number of cycles
+     */
+    private int PREFIX_DISPATCH(MethodHandle[] table) throws Throwable {
+        int cycles = 0;
+        // the whole memory can be filled with prefixes; the CPU must be still possible to stop
+        for (int i = 0; i < 0x10000; i++) {
+            int opcode = memory.read(PC) & 0xFF;
+            if (opcode == 0xDD) {
+                table = DISPATCH_TABLE_DD;
+            } else if (opcode == 0xFD) {
+                table = DISPATCH_TABLE_FD;
+            } else {
+                return cycles + DISPATCH(table);
+            }
+            PC = (PC + 1) & 0xFFFF;
+            incrementR();
+            cycles += 4;
+        }
+        return cycles;
     }
 
     int SPECIAL_CB_DISPATCH(MethodHandle[] table) throws Throwable {
@@ -1539,7 +1565,7 @@ public class EmulatorEngine {
     int I_LD_A_REF_BC() {
         int bc = regs[REG_B] << 8 | regs[REG_C];
         regs[REG_A] = memory.read(bc) & 0xFF;
-        memptr = bc;
+        memptr = (bc + 1) & 0xFFFF;
         return 7;
     }
 
@@ -1722,9 +1748,7 @@ public class EmulatorEngine {
         // https://www.smspower.org/forums/2511-LDILDIRLDDLDDRCRCInZEXALL
         // interrupts are not allowed until after the *next* instruction after EI.
         // This is used to prevent interrupts from occurring between an EI/RETI pair used at the end of interrupt handlers.
-        if (!IFF[0]) {
-            interruptSkip = true;
-        }
+        interruptSkip = true;
         IFF[0] = IFF[1] = true;
         return 4;
     }
@@ -2208,6 +2232,7 @@ public class EmulatorEngine {
             return 16;
         }
         PC = (PC - 2) & 0xFFFF;
+        memptr = (PC + 1) & 0xFFFF;
         flags = ((flags & ~FLAG_XY) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
 
         int flagP = flags & FLAG_PV;
@@ -2247,7 +2272,7 @@ public class EmulatorEngine {
                 | TABLE_XY[decB]
                 | PARITY_TABLE[(tmp & 7) ^ decB];
         Q = flags;
-        memptr = (bc + 1) & 0xFFFF;
+        memptr = (bc - 1) & 0xFFFF;
         return 16;
     }
 
@@ -2270,12 +2295,13 @@ public class EmulatorEngine {
                 | TABLE_XY[decB]
                 | PARITY_TABLE[(tmp & 7) ^ decB];
         Q = flags;
-        memptr = (bc + 1) & 0xFFFF;
+        memptr = (bc - 1) & 0xFFFF;
 
         if (decB == 0) {
             return 16;
         }
         PC = (PC - 2) & 0xFFFF;
+        memptr = (PC + 1) & 0xFFFF;
         flags = ((flags & ~FLAG_XY) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
 
         int flagP = flags & FLAG_PV;
@@ -2349,6 +2375,7 @@ public class EmulatorEngine {
             return 16;
         }
         PC = (PC - 2) & 0xFFFF;
+        memptr = (PC + 1) & 0xFFFF;
         flags = (flags & ~FLAG_XY) | ((PC >>> 8) & FLAG_XY);
 
         int flagP = flags & FLAG_PV;
@@ -2417,6 +2444,7 @@ public class EmulatorEngine {
             return 16;
         }
         PC = (PC - 2) & 0xFFFF;
+        memptr = (PC + 1) & 0xFFFF;
 
         flags = ((flags & (~FLAG_XY)) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
 

@@ -3,24 +3,29 @@
 package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
-import net.emustudio.application.gui.actions.CompileAction;
-import net.emustudio.application.gui.actions.editor.*;
+import net.emustudio.application.gui.GuiAction;
+import net.emustudio.application.gui.ToolbarButton;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Dialogs;
-import net.emustudio.application.gui.ToolbarButton;
 import org.fife.rsta.ui.search.FindDialog;
 import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
+import java.awt.*;
+import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
+
+import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
+import static java.awt.event.InputEvent.SHIFT_DOWN_MASK;
 
 public class EditorPanel extends JPanel {
     private final static int MIN_COMPILER_OUTPUT_HEIGHT = 200;
@@ -31,21 +36,31 @@ public class EditorPanel extends JPanel {
     private final Runnable updateTitle;
     private final CompilerOutputPanel compilerOutput;
 
-    private final FindAction findAction;
-    private final ReplaceAction replaceAction;
-    private final SaveFileAction saveFileAction;
-    private final NewFileAction newFileAction;
-    private final OpenFileAction openFileAction;
-    private final CompileAction compileAction;
+    final Action newFile = new GuiAction("New", "dialogs/document-new.png", this::newFile)
+            .tooltip("New file").accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
+    final Action openFile = new GuiAction("Open...", "dialogs/document-open.png", this::openFile)
+            .tooltip("Open file...").accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
+    final Action saveFile = new GuiAction("Save", "dialogs/document-save.png", this::saveFile)
+            .tooltip("Save file").accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
+    final Action saveFileAs = new GuiAction("Save As...", this::saveFileAs).mnemonic(KeyEvent.VK_A);
+    final Action find = new GuiAction("Find...", "dialogs/edit-find.png", this::find)
+            .tooltip("Find text...").accelerator(KeyEvent.VK_F, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_F);
+    final Action replace = new GuiAction("Replace...", "dialogs/edit-find-replace.png", this::replace)
+            .tooltip("Find/replace text...").accelerator(KeyEvent.VK_R, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_R);
+    final Action findNext = new GuiAction("Find next", this::findNext)
+            .accelerator(KeyEvent.VK_F3, 0).mnemonic(KeyEvent.VK_N);
+    final Action findPrevious = new GuiAction("Find previous", this::findPrevious)
+            .accelerator(KeyEvent.VK_F3, SHIFT_DOWN_MASK).mnemonic(KeyEvent.VK_S);
+    final Action compile;
 
     private final ReplaceDialog replaceDialog;
     private final FindDialog findDialog;
 
-    private final JSplitPane splitSource = new JSplitPane();
+    private final JSplitPane splitSource;
 
     public EditorPanel(JFrame parent, ExtendedDialogs dialogs, Editor editor, VirtualComputer computer,
                        ProgramLoaders programLoaders, Runnable updateTitle) {
-
+        super(new BorderLayout());
         this.editor = Objects.requireNonNull(editor);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.updateTitle = Objects.requireNonNull(updateTitle);
@@ -55,45 +70,14 @@ public class EditorPanel extends JPanel {
 
         this.compilerOutput = new CompilerOutputPanel(this::showSource);
         editor.setIncludeOpener(this::openInclude);
+        this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput, updateTitle);
 
-        this.saveFileAction = new SaveFileAction(editor, updateTitle);
-        this.findAction = new FindAction(findDialog, replaceDialog);
-        this.replaceAction = new ReplaceAction(findDialog, replaceDialog);
-        this.newFileAction = new NewFileAction(this::confirmSave, editor, updateTitle);
-        this.openFileAction = new OpenFileAction(this::confirmSave, editor, updateTitle);
-        this.compileAction = new CompileAction(
-                computer, programLoaders, dialogs, editor, compilerOutput, updateTitle
-        );
-
-        splitSource.setBorder(null);
-        splitSource.setOrientation(JSplitPane.VERTICAL_SPLIT);
+        splitSource = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(), compilerOutput);
+        splitSource.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         splitSource.setOneTouchExpandable(true);
-        splitSource.setLeftComponent(editor.getView());
-        splitSource.setRightComponent(compilerOutput);
 
-        JToolBar mainToolBar = setupMainToolbar();
-        mainToolBar.setRollover(true);
-
-        GroupLayout panelSourceLayout = new GroupLayout(this);
-        setLayout(panelSourceLayout);
-        panelSourceLayout.setHorizontalGroup(
-                panelSourceLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addComponent(mainToolBar)
-                        .addGroup(
-                                panelSourceLayout
-                                        .createSequentialGroup()
-                                        .addContainerGap()
-                                        .addComponent(splitSource)
-                                        .addContainerGap()
-                        )
-        );
-        panelSourceLayout.setVerticalGroup(
-                panelSourceLayout
-                        .createSequentialGroup()
-                        .addComponent(mainToolBar, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE)
-                        .addComponent(splitSource, 10, GroupLayout.PREFERRED_SIZE, Short.MAX_VALUE)
-                        .addContainerGap()
-        );
+        add(createToolbar(), BorderLayout.NORTH);
+        add(splitSource, BorderLayout.CENTER);
     }
 
     public void resizeComponents(int height) {
@@ -106,34 +90,64 @@ public class EditorPanel extends JPanel {
         }
     }
 
-    public Action getFindAction() {
-        return findAction;
-    }
-
-    public ReplaceAction getReplaceAction() {
-        return replaceAction;
-    }
-
-    public SaveFileAction getSaveFileAction() {
-        return saveFileAction;
-    }
-
-    public NewFileAction getNewFileAction() {
-        return newFileAction;
-    }
-
-    public OpenFileAction getOpenFileAction() {
-        return openFileAction;
-    }
-
-    public CompileAction getCompileAction() {
-        return compileAction;
-    }
-
     public void dispose() {
         findDialog.dispose();
         replaceDialog.dispose();
         compilerOutput.dispose();
+    }
+
+    private void newFile() {
+        if (confirmSave()) {
+            editor.newFile();
+            updateTitle.run();
+        }
+    }
+
+    private void openFile() {
+        if (confirmSave() && editor.openFile()) {
+            updateTitle.run();
+        }
+    }
+
+    private void saveFile() {
+        if (editor.saveFile()) {
+            updateTitle.run();
+        }
+    }
+
+    private void saveFileAs() {
+        if (editor.saveFileAs()) {
+            updateTitle.run();
+        }
+    }
+
+    private void find() {
+        replaceDialog.setVisible(false);
+        findDialog.setVisible(true);
+    }
+
+    private void replace() {
+        findDialog.setVisible(false);
+        replaceDialog.setVisible(true);
+    }
+
+    private void findNext() {
+        showFound(editor.findNext(), "Find next");
+    }
+
+    private void findPrevious() {
+        showFound(editor.findPrevious(), "Find previous");
+    }
+
+    /**
+     * @param found empty if there was nothing to search for yet
+     */
+    private void showFound(Optional<Boolean> found, String title) {
+        if (found.isEmpty()) {
+            find();
+        } else if (!found.get()) {
+            dialogs.showInfo("Text was not found", title);
+        }
     }
 
     private void showSource(SourceCodePosition position) {
@@ -177,48 +191,31 @@ public class EditorPanel extends JPanel {
         return true;
     }
 
-    private JToolBar setupMainToolbar() {
-        JToolBar mainToolBar = new JToolBar();
+    private JToolBar createToolbar() {
+        JToolBar toolbar = new JToolBar();
+        toolbar.setFloatable(false);
+        toolbar.setBorderPainted(false);
+        toolbar.setRollover(true);
 
-        mainToolBar.setFloatable(false);
-        mainToolBar.setBorderPainted(false);
-        mainToolBar.setRollover(true);
+        toolbar.add(new ToolbarButton(newFile));
+        toolbar.add(new ToolbarButton(openFile));
+        toolbar.add(new ToolbarButton(saveFile));
+        toolbar.addSeparator();
+        toolbar.add(textButton(RTextArea.UNDO_ACTION, "edit-undo.png", "Undo"));
+        toolbar.add(textButton(RTextArea.REDO_ACTION, "edit-redo.png", "Redo"));
+        toolbar.addSeparator();
+        toolbar.add(textButton(RTextArea.CUT_ACTION, "edit-cut.png", "Cut selection"));
+        toolbar.add(textButton(RTextArea.COPY_ACTION, "edit-copy.png", "Copy selection"));
+        toolbar.add(textButton(RTextArea.PASTE_ACTION, "edit-paste.png", "Paste from clipboard"));
+        toolbar.addSeparator();
+        toolbar.add(new ToolbarButton(find));
+        toolbar.add(new ToolbarButton(replace));
+        toolbar.addSeparator();
+        toolbar.add(new ToolbarButton(compile));
+        return toolbar;
+    }
 
-        mainToolBar.add(new ToolbarButton(newFileAction));
-        mainToolBar.add(new ToolbarButton(openFileAction));
-        mainToolBar.add(new ToolbarButton(saveFileAction));
-        mainToolBar.addSeparator();
-        mainToolBar.add(new ToolbarButton(
-                RTextArea.getAction(RTextArea.UNDO_ACTION),
-                "/net/emustudio/application/gui/dialogs/edit-undo.png",
-                "Undo"
-        ));
-        mainToolBar.add(new ToolbarButton(RTextArea.getAction(RTextArea.REDO_ACTION),
-                "/net/emustudio/application/gui/dialogs/edit-redo.png",
-                "Redo"
-        ));
-        mainToolBar.addSeparator();
-        mainToolBar.add(new ToolbarButton(
-                RTextArea.getAction(RTextArea.CUT_ACTION),
-                "/net/emustudio/application/gui/dialogs/edit-cut.png",
-                "Cut selection"
-        ));
-        mainToolBar.add(new ToolbarButton(
-                RTextArea.getAction(RTextArea.COPY_ACTION),
-                "/net/emustudio/application/gui/dialogs/edit-copy.png",
-                "Copy selection"
-        ));
-        mainToolBar.add(new ToolbarButton(
-                RTextArea.getAction(RTextArea.PASTE_ACTION),
-                "/net/emustudio/application/gui/dialogs/edit-paste.png",
-                "Paste from clipboard"
-        ));
-        mainToolBar.addSeparator();
-        mainToolBar.add(new ToolbarButton(findAction));
-        mainToolBar.add(new ToolbarButton(replaceAction));
-        mainToolBar.addSeparator();
-        mainToolBar.add(new ToolbarButton(compileAction));
-
-        return mainToolBar;
+    private static JButton textButton(int action, String icon, String tooltip) {
+        return new ToolbarButton(RTextArea.getAction(action), "dialogs/" + icon, tooltip);
     }
 }

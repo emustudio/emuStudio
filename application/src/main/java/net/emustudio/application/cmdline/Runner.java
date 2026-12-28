@@ -43,8 +43,6 @@ import static net.emustudio.application.settings.ConfigFiles.listConfigurationNa
 )
 public class Runner implements Runnable {
     private static final Logger LOGGER = LoggerFactory.getLogger(Runner.class);
-    // if a command is being run, default behavior is: do nothing
-    private static boolean runsSomeCommand;
     @CommandLine.ArgGroup(heading = "Virtual computer%n")
     public Exclusive exclusive;
     @CommandLine.Option(names = {"-i", "--input-file"}, description = "input file name (source code)", paramLabel = "FILE")
@@ -58,19 +56,15 @@ public class Runner implements Runnable {
     public boolean noGui;
 
     public static void main(String[] args) {
-        CommandLine cmdline = new CommandLine(new Runner());
-        cmdline.registerConverter(Path.class, Path::of);
-        cmdline.getCommandSpec().parser().collectErrors(true);
-
-        CommandLine.ParseResult result = cmdline.parseArgs(args);
-        runsSomeCommand = result.hasSubcommand();
-
-        try {
-            cmdline.execute(args);
-        } catch (Exception e) {
-            result.errors().forEach(System.err::println);
-            System.exit(1);
+        int exitCode = createCommandLine().execute(args);
+        if (exitCode != 0) {
+            // with 0, the main window may be still open
+            System.exit(exitCode);
         }
+    }
+
+    static CommandLine createCommandLine() {
+        return new CommandLine(new Runner()).registerConverter(Path.class, Path::of);
     }
 
     @Override
@@ -87,9 +81,6 @@ public class Runner implements Runnable {
             System.exit(0);
         }
 
-        if (runsSomeCommand) {
-            return;
-        }
         if (noGui) {
             Optional<ComputerConfig> computerConfig = Optional.empty();
             try {
@@ -178,7 +169,7 @@ public class Runner implements Runnable {
                 if (optConfig.isPresent()) {
                     return optConfig;
                 }
-                System.err.println("Non-existing virtual computer: " + configFile);
+                System.err.println("Non-existing virtual computer: " + configName);
                 System.exit(1);
             }
             if (configFile != null) {

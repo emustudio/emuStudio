@@ -2,248 +2,203 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.actions.opencomputer.*;
+import net.emustudio.application.gui.GuiAction;
+import net.emustudio.application.gui.ToolbarButton;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.ui.ExtendedDialogs;
-import net.emustudio.application.gui.ToolbarButton;
+import net.emustudio.emulib.emulation.Unchecked;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import javax.swing.event.ListSelectionEvent;
-import java.awt.event.ActionEvent;
+import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
-
 public class OpenComputerDialog extends JDialog {
     private final static Logger LOGGER = LoggerFactory.getLogger(OpenComputerDialog.class);
 
-    private final ConfigurationsListModel configurationsModel;
-    private final SchemaPreviewPanel preview;
     private final AppSettings appSettings;
     private final ExtendedDialogs dialogs;
-
-    private final AddNewComputerAction addNewComputerAction;
-    private final DeleteComputerAction deleteComputerAction;
-    private final EditComputerAction editComputerAction;
-    private final OpenComputerAction openComputerAction;
-    private final RenameComputerAction renameComputerAction;
-    private final SaveSchemaAction saveSchemaAction;
-
+    private final Consumer<ComputerConfig> selectComputer;
+    private final SchemaPreviewPanel preview;
     private final JList<ComputerConfig> lstConfig = new JList<>();
 
     public OpenComputerDialog(AppSettings appSettings, ExtendedDialogs dialogs,
                               Consumer<ComputerConfig> selectComputer) {
-        this.configurationsModel = new ConfigurationsListModel();
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.selectComputer = Objects.requireNonNull(selectComputer);
         this.preview = new SchemaPreviewPanel(null, dialogs);
 
-        addNewComputerAction = new AddNewComputerAction(dialogs, appSettings, this::update, this);
-        deleteComputerAction = new DeleteComputerAction(dialogs, this::update, lstConfig);
-        editComputerAction = new EditComputerAction(dialogs, appSettings, this::update, this, lstConfig);
-        openComputerAction = new OpenComputerAction(dialogs, this, lstConfig, selectComputer);
-        renameComputerAction = new RenameComputerAction(dialogs, this::update, lstConfig);
-        saveSchemaAction = new SaveSchemaAction(preview);
-
+        setTitle("emuStudio - Open virtual computer");
         setModal(true);
+        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         initComponents();
+        update();
+        pack();
         setLocationRelativeTo(null);
-
-        lstConfig.setModel(configurationsModel);
-    }
-
-    void update() {
-        configurationsModel.update();
-        lstConfig.clearSelection();
-        lstConfigValueChanged(null);
     }
 
     private void initComponents() {
-        JSplitPane splitConfig = new JSplitPane();
-        JPanel panelConfig = new JPanel();
-        JScrollPane configScrollPane = new JScrollPane();
-        JToolBar toolConfig = new JToolBar();
-        ToolbarButton btnAdd = new ToolbarButton(addNewComputerAction);
-        ToolbarButton btnDelete = new ToolbarButton(deleteComputerAction);
-        ToolbarButton btnEdit = new ToolbarButton(editComputerAction);
-        ToolbarButton btnRename = new ToolbarButton(renameComputerAction);
-        ToolbarButton btnSaveSchemaImage = new ToolbarButton(saveSchemaAction);
-        JPanel panelPreview = new JPanel();
-        JScrollPane scrollPreview = new JScrollPane();
-        JLabel jLabel1 = new JLabel();
-        JButton btnOpen = new JButton();
-        JButton btnClose = new JButton();
-
-        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        getRootPane().registerKeyboardAction(e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-
-        setTitle("emuStudio - Open virtual computer");
-
-        splitConfig.setDividerLocation(300);
-        splitConfig.setMinimumSize(new java.awt.Dimension(50, 102));
-        splitConfig.setPreferredSize(new java.awt.Dimension(400, 300));
-
-        panelConfig.setPreferredSize(new java.awt.Dimension(200, 300));
+        getRootPane().registerKeyboardAction(
+                e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
+        );
 
         lstConfig.addMouseListener(new MouseAdapter() {
-            public void mouseClicked(MouseEvent evt) {
-                lstConfigMouseClicked(evt);
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    openComputer();
+                }
             }
         });
-        lstConfig.addListSelectionListener(this::lstConfigValueChanged);
-        lstConfig.registerKeyboardAction(openComputerAction, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-
-        configScrollPane.setViewportView(lstConfig);
-
-        toolConfig.setFloatable(false);
-        toolConfig.setRollover(true);
-
-        toolConfig.add(btnAdd);
-        toolConfig.add(btnDelete);
-        toolConfig.add(btnEdit);
-        toolConfig.add(btnRename);
-        toolConfig.add(btnSaveSchemaImage);
-
-        GroupLayout panelConfigLayout = new GroupLayout(panelConfig);
-        panelConfig.setLayout(panelConfigLayout);
-        panelConfigLayout.setHorizontalGroup(
-                panelConfigLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addComponent(toolConfig, GroupLayout.DEFAULT_SIZE, 199, Short.MAX_VALUE)
-                        .addComponent(configScrollPane, GroupLayout.DEFAULT_SIZE, 199, Short.MAX_VALUE)
-        );
-        panelConfigLayout.setVerticalGroup(
-                panelConfigLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addGroup(panelConfigLayout.createSequentialGroup()
-                                .addComponent(toolConfig, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE, GroupLayout.PREFERRED_SIZE)
-                                .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(configScrollPane, GroupLayout.DEFAULT_SIZE, 200, Short.MAX_VALUE))
+        lstConfig.addListSelectionListener(e -> showPreview());
+        lstConfig.registerKeyboardAction(
+                e -> openComputer(), KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
         );
 
-        splitConfig.setLeftComponent(panelConfig);
+        JToolBar toolbar = new JToolBar();
+        toolbar.setFloatable(false);
+        toolbar.setRollover(true);
+        toolbar.add(createButton("Create new computer...", "list-add.png", this::createComputer));
+        toolbar.add(createButton("Delete computer", "list-remove.png", this::deleteComputer));
+        toolbar.add(createButton("Edit computer...", "computer.png", this::editComputer));
+        toolbar.add(createButton("Rename computer...", "rename-computer.png", this::renameComputer));
+        toolbar.add(createButton("Save schema image...", "document-save.png", preview::saveSchemaImage));
 
-        scrollPreview.setViewportView(preview);
+        JPanel computers = new JPanel(new BorderLayout(0, 6));
+        computers.add(toolbar, BorderLayout.NORTH);
+        computers.add(new JScrollPane(lstConfig), BorderLayout.CENTER);
 
-        GroupLayout panelPreviewLayout = new GroupLayout(panelPreview);
-        panelPreview.setLayout(panelPreviewLayout);
-        panelPreviewLayout.setHorizontalGroup(
-                panelPreviewLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addComponent(scrollPreview, GroupLayout.DEFAULT_SIZE, 586, Short.MAX_VALUE)
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, computers, new JScrollPane(preview));
+        split.setDividerLocation(300);
+        split.setPreferredSize(new Dimension(800, 340));
+
+        JButton btnOpen = new JButton(new GuiAction("Open computer", this::openComputer));
+        btnOpen.setFont(btnOpen.getFont().deriveFont(Font.BOLD));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        buttons.add(new JButton(new GuiAction("Exit", this::dispose)));
+        buttons.add(Box.createHorizontalStrut(6));
+        buttons.add(btnOpen);
+
+        JPanel content = new JPanel(new BorderLayout(0, 6));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(
+                new JLabel("Please select a virtual configuration that will be emulated:"), BorderLayout.NORTH
         );
-        panelPreviewLayout.setVerticalGroup(
-                panelPreviewLayout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addGroup(panelPreviewLayout.createSequentialGroup()
-                                .addComponent(scrollPreview, GroupLayout.DEFAULT_SIZE, 308, Short.MAX_VALUE))
-        );
-
-        splitConfig.setRightComponent(panelPreview);
-
-        jLabel1.setText("Please select a virtual configuration that will be emulated:");
-
-        btnOpen.setFont(btnOpen.getFont().deriveFont(btnOpen.getFont().getStyle() | java.awt.Font.BOLD));
-        btnOpen.setText("Open computer");
-        btnOpen.addActionListener(openComputerAction);
-
-        btnClose.setText("Exit");
-        btnClose.addActionListener(this::btnCloseActionPerformed);
-
-        GroupLayout layout = new GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-                layout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addGroup(layout.createSequentialGroup()
-                                .addContainerGap()
-                                .addGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                                        .addComponent(splitConfig, GroupLayout.DEFAULT_SIZE, 797, Short.MAX_VALUE)
-                                        .addGroup(layout.createSequentialGroup()
-                                                .addComponent(jLabel1)
-                                                .addGap(0, 0, Short.MAX_VALUE))
-                                        .addGroup(GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
-                                                .addGap(0, 0, Short.MAX_VALUE)
-                                                .addComponent(btnClose)
-                                                .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
-                                                .addComponent(btnOpen)))
-                                .addContainerGap())
-        );
-        layout.setVerticalGroup(
-                layout.createParallelGroup(GroupLayout.Alignment.LEADING)
-                        .addGroup(layout.createSequentialGroup()
-                                .addContainerGap()
-                                .addComponent(jLabel1)
-                                .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
-                                .addComponent(splitConfig, GroupLayout.DEFAULT_SIZE, 341, Short.MAX_VALUE)
-                                .addPreferredGap(LayoutStyle.ComponentPlacement.RELATED)
-                                .addGroup(layout.createParallelGroup(GroupLayout.Alignment.BASELINE)
-                                        .addComponent(btnOpen)
-                                        .addComponent(btnClose))
-                                .addContainerGap())
-        );
-
-        pack();
+        content.add(split, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        setContentPane(content);
     }
 
-    private void lstConfigMouseClicked(MouseEvent evt) {
-        if (evt.getClickCount() == 2) {
-            openComputerAction.actionPerformed(new ActionEvent(evt.getSource(), 0, ""));
+    private static JButton createButton(String name, String icon, Runnable action) {
+        return new ToolbarButton(action, "dialogs/" + icon, name);
+    }
+
+    private void update() {
+        try {
+            lstConfig.setListData(ConfigFiles.loadConfigurations().toArray(new ComputerConfig[0]));
+        } catch (IOException e) {
+            LOGGER.error("Could not load computer configurations", e);
+            dialogs.showError("Could not load computer configurations. Please consult log file for details.");
         }
+        lstConfig.clearSelection();
+        showPreview();
     }
 
-    private void lstConfigValueChanged(ListSelectionEvent evt) {
-        Optional
-                .ofNullable(lstConfig.getSelectedValue())
-                .ifPresentOrElse(computer -> {
-                    Schema schema = new Schema(computer, appSettings);
-                    preview.setSchema(schema);
-                }, () -> preview.setSchema(null));
+    private void showPreview() {
+        ComputerConfig computer = lstConfig.getSelectedValue();
+        preview.setSchema((computer == null) ? null : new Schema(computer, appSettings));
         preview.repaint();
     }
 
-    private void btnCloseActionPerformed(ActionEvent evt) {
-        dispose();
+    private void withSelected(String title, Consumer<ComputerConfig> action) {
+        ComputerConfig computer = lstConfig.getSelectedValue();
+        if (computer == null) {
+            dialogs.showError("A computer has to be selected!", title);
+        } else {
+            action.accept(computer);
+        }
     }
 
+    private Optional<String> readName(String message, String title) {
+        Optional<String> name = dialogs.readString(message, title);
+        if (name.filter(String::isBlank).isPresent()) {
+            dialogs.showError("Computer name must be non-empty", title);
+            return Optional.empty();
+        }
+        return name;
+    }
 
-    private class ConfigurationsListModel extends AbstractListModel<ComputerConfig> {
-        private List<ComputerConfig> computerConfigs = Collections.emptyList();
+    private void openComputer() {
+        withSelected("Open computer", computer -> {
+            selectComputer.accept(computer);
+            dispose();
+        });
+    }
 
-        ConfigurationsListModel() {
+    private void createComputer() {
+        readName("Enter computer name:", "Create new computer").ifPresent(name -> {
             try {
-                computerConfigs = loadConfigurations();
+                if (ConfigFiles.loadConfiguration(name).isPresent()) {
+                    dialogs.showError("Computer '" + name + "' already exists, choose another name.");
+                } else {
+                    editSchema(Unchecked.call(() -> ConfigFiles.createConfiguration(name)));
+                }
             } catch (IOException e) {
-                LOGGER.error("Could not load computer configurations", e);
-                dialogs.showError("Could not load computer configurations. Please consult log file for details.");
+                LOGGER.error("Could not load computer with name '{}'", name, e);
+                dialogs.showError("Could not load computer with name '" + name + "'. Please see log file for details.");
             }
-        }
+        });
+    }
 
-        @Override
-        public ComputerConfig getElementAt(int index) {
-            return computerConfigs.get(index);
-        }
+    private void editComputer() {
+        withSelected("Edit computer", this::editSchema);
+    }
 
-        @Override
-        public int getSize() {
-            return computerConfigs.size();
-        }
+    private void editSchema(ComputerConfig computer) {
+        new SchemaEditorDialog(this, new Schema(computer, appSettings), dialogs).setVisible(true);
+        update();
+    }
 
-        void update() {
-            try {
-                computerConfigs = loadConfigurations();
-                this.fireContentsChanged(this, -1, -1);
-            } catch (IOException e) {
-                LOGGER.error("Could not load computer configurations", e);
+    private void deleteComputer() {
+        withSelected("Delete computer", computer -> {
+            Dialogs.Answer answer = dialogs.ask(
+                    "Do you really want to delete selected computer?", "Delete computer"
+            );
+            if (answer == Dialogs.Answer.YES) {
+                try {
+                    ConfigFiles.removeConfiguration(computer.getName());
+                    update();
+                } catch (IOException e) {
+                    LOGGER.error("Could not remove computer configuration", e);
+                    dialogs.showError("Computer could not be deleted. Please consult log for details.");
+                }
             }
-        }
+        });
+    }
+
+    private void renameComputer() {
+        withSelected("Rename computer", computer ->
+                readName("Enter new computer name:", "Rename computer").ifPresent(name -> {
+                    try {
+                        ConfigFiles.renameConfiguration(computer, name);
+                        update();
+                    } catch (IOException e) {
+                        LOGGER.error("Could not rename computer", e);
+                        dialogs.showError("Computer could not be renamed. Please see log file for details.");
+                    }
+                }));
     }
 }

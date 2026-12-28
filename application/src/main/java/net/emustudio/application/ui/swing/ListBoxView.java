@@ -13,6 +13,7 @@ import java.util.List;
 
 final class ListBoxView extends SwingView<ListBoxWidget<?>> {
     private static final String OPEN = "emustudio.open";
+    private static final int MAX_VISIBLE_ROWS = 8;
 
     private final JList<Object> list = new JList<>();
     private final JScrollPane scroll = new JScrollPane(list);
@@ -24,7 +25,8 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
         super(widget, scheduler);
         ListBoxWidget<Object> listBox = (ListBoxWidget<Object>) widget;
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setVisibleRowCount(8);
+        int count = widget.getItems().size();
+        list.setVisibleRowCount((count == 0) ? MAX_VISIBLE_ROWS : Math.max(2, Math.min(count, MAX_VISIBLE_ROWS)));
         // The renderer of the look and feel knows its padding; it only gets the formatted text
         ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) list.getCellRenderer();
         list.setCellRenderer((l, value, index, selected, focused) -> renderer.getListCellRendererComponent(

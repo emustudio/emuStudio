@@ -11,6 +11,7 @@ import org.junit.After;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -83,6 +84,45 @@ public class CpuImplTest {
 
         cpu.step();
         assertEquals(0x39, engine.PC);
+    }
+
+    @Test
+    public void testRepeatedEiPostponesInterrupt() {
+        fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, EI, EI, NOP, NOP);
+        resetAndStep(2);
+        fixture.context.signalInterrupt(new byte[]{(byte) RST_38});
+
+        cpu.step();
+        assertEquals(5, engine.PC);
+        cpu.step();
+        assertEquals(6, engine.PC);
+        cpu.step();
+        assertEquals(0x38, engine.PC);
+    }
+
+    @Test
+    public void testOnlyLastPrefixOfLongSequenceIsEffective() throws Exception {
+        int prefixes = 20000;
+        for (int i = 0; i < prefixes; i++) {
+            fixture.setProgram(i, i % 2 == 0 ? 0xDD : 0xFD);
+        }
+        fixture.setProgram(prefixes, 0x21, 0x34, 0x12); // LD IY, 1234h
+        cpu.reset(0);
+
+        assertEquals((prefixes - 1) * 4 + 14, engine.step());
+        assertEquals(0, engine.IX);
+        assertEquals(0x1234, engine.IY);
+        assertEquals(prefixes + 3, engine.PC);
+    }
+
+    @Test
+    public void testMemoryFullOfPrefixesDoesNotBlockTheCpu() throws Exception {
+        int[] prefixes = new int[0x10000];
+        Arrays.fill(prefixes, 0xDD);
+        fixture.setProgram(0, prefixes);
+        cpu.reset(0);
+
+        assertTrue(engine.step() > 0);
     }
 
     @Test

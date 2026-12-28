@@ -95,16 +95,40 @@ format:
   # CPM22AT11-24K.DSK        https://deramp.com/downloads/altair/software/8_inch_floppy/CPM/CPM%202.2/CPM%202.2AT%20(Altair%20and%20Tarbell%20FDCs%20together)/CPM22AT11-24K.DSK
   - id: cpm3-altair8-deramp
     sectorSize: 137
-    sectorSkew: 17
-    sectorOps: altair-floppy-mits
+    # Zero-based BIOS translation table. Sector ops apply the additional skew on tracks 6-76.
+    sectorSkewTable: [0, 8, 16, 24, 2, 10, 18, 26, 4, 12, 20, 28, 6, 14, 22, 30,
+                      1, 9, 17, 25, 3, 11, 19, 27, 5, 13, 21, 29, 7, 15, 23, 31]
+    sectorOps: altair-floppy-deramp
     bcInterpretsAsUnused: false
     dateFormat: NOT_USED
     dpb:
       driveSpt: 32
       spt: 32
       bsh: 4          # or blm: 15
+      exm: 0          # 16K per directory entry, using eight 2K blocks
       dsm: 149        # max block number (150 blocks of 2K bytes)
       drm: 63         # max directory entry number (64 entries)
       al0: 0xC0
       al1: 0
       ofs: 2
+
+  # Altair 5.25" minidisk for DeRamp CP/M 2.2
+  #
+  # The minidisk has 35 tracks, 16 sectors per track. Tracks 0-3 are system tracks.
+  #
+  # CPM56K-1.DSK    https://deramp.com/downloads/altair/software/minidisk/CPM%202.2/
+  - id: cpm2-altair-minidisk-deramp
+    sectorSize: 137
+    sectorSkew: 2
+    sectorOps: altair-minidisk-deramp
+    bcInterpretsAsUnused: false
+    dateFormat: NOT_USED
+    dpb:
+      driveSpt: 16
+      spt: 16
+      bsh: 3          # or blm: 7
+      dsm: 61         # max block number (62 blocks of 1K bytes)
+      drm: 31         # max directory entry number (32 entries)
+      al0: 0x80
+      al1: 0
+      ofs: 4

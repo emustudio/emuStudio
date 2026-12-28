@@ -12,6 +12,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 import static org.junit.Assert.*;
 
@@ -39,11 +40,15 @@ public class RunnerTest {
     }
 
     private int cpmfs(String... args) {
+        return cpmfsOf("cpm2-simh", args);
+    }
+
+    private int cpmfsOf(String format, String... args) {
         String[] all = new String[args.length + 7];
         all[0] = "-F";
         all[1] = CATALOG;
         all[2] = "-f";
-        all[3] = "cpm2-simh";
+        all[3] = format;
         all[4] = "-i";
         all[5] = image.toString();
         all[6] = "cpmfs";
@@ -98,6 +103,32 @@ public class RunnerTest {
         assertFalse(out.toString().contains("HELLO.TXT"));
         assertCpmfs("info");
         assertTrue(out.toString().contains("Number of files: 1"));
+    }
+
+    @Test
+    public void testDerampFormatsPlaceRecordsAsTheirBios() throws Exception {
+        assertSecondRecordAt("cpm3-altair8-deramp", (3 * 32 + 8) * 137 + 3);
+        Files.delete(image);
+        assertSecondRecordAt("cpm2-altair-minidisk-deramp", (4 * 16 + 3) * 137 + 7);
+    }
+
+    private void assertSecondRecordAt(String format, int offset) throws Exception {
+        byte[] content = new byte[20 * 1024]; // needs two directory entries
+        for (int i = 0; i < content.length; i++) {
+            content[i] = (byte) (i / 128 + i);
+        }
+        Path file = Files.write(folder.getRoot().toPath().resolve("prog.com"), content);
+
+        assertEquals(0, cpmfsOf(format, "format"));
+        assertEquals(0, cpmfsOf(format, "cp", file.toString(), "."));
+        Path copied = folder.getRoot().toPath().resolve(format);
+        assertEquals(0, cpmfsOf(format, "cp", "cpm://PROG.COM", copied.toString()));
+
+        assertArrayEquals(content, Files.readAllBytes(copied));
+        assertArrayEquals(
+                Arrays.copyOfRange(content, 128, 256),
+                Arrays.copyOfRange(Files.readAllBytes(image), offset, offset + 128)
+        );
     }
 
     @Test

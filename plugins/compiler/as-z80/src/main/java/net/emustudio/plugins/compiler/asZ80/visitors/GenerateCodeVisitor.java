@@ -51,18 +51,19 @@ public class GenerateCodeVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        statement(node, () -> {
-            expectedBytes = 1;
-            visitChildren(node);
-        });
+        statement(node, () -> visitItems(node, 1));
     }
 
     @Override
     public void visit(DataDW node) {
-        statement(node, () -> {
-            expectedBytes = 2;
-            visitChildren(node);
-        });
+        statement(node, () -> visitItems(node, 2));
+    }
+
+    private void visitItems(Node node, int itemSizeBytes) {
+        for (Node item : node.getChildren()) {
+            expectedBytes = itemSizeBytes; // an instruction as an item changes it
+            item.accept(this);
+        }
     }
 
     @Override

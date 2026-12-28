@@ -6,30 +6,27 @@ import net.emustudio.application.Constants;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 
-import static net.emustudio.application.gui.debugtable.BooleanComponent.BOOLEAN_ICON;
+class BooleanCellRenderer extends DefaultTableCellRenderer {
+    static final Icon BREAKPOINT_ICON = new ImageIcon(
+            BooleanCellRenderer.class.getResource("/net/emustudio/application/gui/dialogs/breakpoint.png")
+    );
 
-class BooleanCellRenderer extends DefaultTableCellRenderer implements TableCellRenderer {
-
-    public BooleanCellRenderer() {
-        setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+    BooleanCellRenderer() {
+        setHorizontalAlignment(SwingConstants.CENTER);
     }
 
     @Override
     public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                    boolean hasFocus, int row, int column) {
-
-        setBackground((row % 2 == 0) ? Constants.DEBUGTABLE_COLOR_ROW_ODD : Constants.DEBUGTABLE_COLOR_ROW_EVEN);
+        setBackground(rowColor(row));
         super.getTableCellRendererComponent(table, null, isSelected, hasFocus, row, column);
-
-        boolean isBreakpointSet = (value == null) ? false : (Boolean) value;
-        if (isBreakpointSet) {
-            setIcon(BOOLEAN_ICON);
-        } else {
-            setIcon(null);
-        }
+        setIcon(Boolean.TRUE.equals(value) ? BREAKPOINT_ICON : null);
         return this;
+    }
+
+    static Color rowColor(int row) {
+        return (row % 2 == 0) ? Constants.DEBUGTABLE_COLOR_ROW_ODD : Constants.DEBUGTABLE_COLOR_ROW_EVEN;
     }
 }

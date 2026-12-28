@@ -3,7 +3,6 @@
 package net.emustudio.application.ui;
 
 import net.emustudio.emulib.ui.GUI;
-import net.emustudio.emulib.ui.Window;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
@@ -34,7 +33,7 @@ public class PluginWindows implements GUI {
     }
 
     @Override
-    public Window window(String title) {
+    public WindowWidget window(String title) {
         return new WindowWidget(this, title);
     }
 

@@ -66,4 +66,10 @@ public class IfNodeTest extends AbstractCompilerTest {
                         + "endif"
         );
     }
+
+    @Test
+    public void testIfBlockStaysOnItsPlace() throws Exception {
+        compile("db 1\nif later\nhere: db 2\nendif\ndb 3\ndb here\nlater equ 1");
+        assertProgram(1, 2, 3, 1);
+    }
 }

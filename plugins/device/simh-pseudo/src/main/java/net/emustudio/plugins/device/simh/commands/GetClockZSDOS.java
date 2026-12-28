@@ -70,7 +70,7 @@ public class GetClockZSDOS implements Command {
 
     @Override
     public void start(Control control) {
-        int delta = SetClockZSDOS.INS.ClockZSDOSDelta;
+        long delta = SetClockZSDOS.INS.ClockZSDOSDelta;
         currentTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(Instant.now().getEpochSecond() + delta), ZoneOffset.UTC);
         currentTimeValid = true;
         getClockZSDOSPos = 0;

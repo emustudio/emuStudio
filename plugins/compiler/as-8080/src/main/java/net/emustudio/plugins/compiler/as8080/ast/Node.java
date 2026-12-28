@@ -81,8 +81,20 @@ public abstract class Node {
     }
 
     public void removeChild(Node node) {
-        node.parent = null;
-        children.remove(node);
+        replaceChild(node, List.of());
+    }
+
+    private void replaceChild(Node node, List<Node> replacements) {
+        // nodes on different places can be equal
+        for (int i = 0; i < children.size(); i++) {
+            if (children.get(i) == node) {
+                node.parent = null;
+                children.remove(i);
+                replacements.forEach(this::adopt);
+                children.addAll(i, replacements);
+                return;
+            }
+        }
     }
 
     public Optional<Node> remove() {
@@ -93,13 +105,16 @@ public abstract class Node {
 
     public void exclude() {
         Optional<Node> parent = getParent();
-        parent.ifPresent(p -> {
-            int index = p.getChildren().indexOf(this);
-            p.removeChild(this);
-            for (Node child : getChildren()) {
-                p.addChildAt(index++, child);
-            }
-        });
+        parent.ifPresent(p -> p.replaceChild(this, getChildren()));
+    }
+
+    /**
+     * Puts other nodes to the place of this node in its parent.
+     *
+     * @param replacements nodes which replace this node
+     */
+    public void replaceWith(List<Node> replacements) {
+        getParent().ifPresent(p -> p.replaceChild(this, replacements));
     }
 
     /**

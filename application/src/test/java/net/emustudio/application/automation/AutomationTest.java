@@ -26,6 +26,8 @@ import java.util.OptionalInt;
 import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -59,8 +61,10 @@ public class AutomationTest {
     public void testCompiledProgramIsLoadedToMemoryAndRun() throws Exception {
         ProgramLoaders loaders = initialize(true);
 
-        automation(loaders, source(STORE_PROGRAM), OptionalInt.empty()).run();
+        Automation automation = automation(loaders, source(STORE_PROGRAM), OptionalInt.empty());
+        automation.run();
 
+        assertTrue(automation.isSuccessful());
         verify(dialogs, never()).showError(anyString(), anyString());
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, controller.getRunState());
         assertEquals(0x2A, (byte) memory().read(0x10));
@@ -82,10 +86,23 @@ public class AutomationTest {
     public void testAutomationStopsIfTheMemoryCannotLoadTheProgram() throws Exception {
         ProgramLoaders loaders = initialize(false);
 
-        automation(loaders, source(STORE_PROGRAM), OptionalInt.empty()).run();
+        Automation automation = automation(loaders, source(STORE_PROGRAM), OptionalInt.empty());
+        automation.run();
 
+        assertFalse(automation.isSuccessful());
         verify(dialogs).showError("The memory cannot load the program", "Emulation automation");
         assertEquals(0, (byte) memory().read(0x10));
+    }
+
+    @Test
+    public void testAutomationFailsIfTheCpuStopsAtUnknownInstruction() throws Exception {
+        ProgramLoaders loaders = initialize(true);
+
+        Automation automation = automation(loaders, source(List.of("FF")), OptionalInt.empty());
+        automation.run();
+
+        assertEquals(CPU.RunState.STATE_STOPPED_BAD_INSTR, controller.getRunState());
+        assertFalse(automation.isSuccessful());
     }
 
     /**

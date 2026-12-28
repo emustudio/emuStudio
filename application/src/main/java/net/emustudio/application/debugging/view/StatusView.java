@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-package net.emustudio.application.terminal;
+package net.emustudio.application.debugging.view;
 
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
@@ -8,45 +8,43 @@ import net.emustudio.emulib.ui.Container;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TableModel;
-import net.jcip.annotations.ThreadSafe;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Status of the CPU: the status entries of plugins, by groups.
  * <p>
- * Values are evaluated in the worker thread of the screen. While the CPU runs, only entries which use just
- * {@code state} and {@code freq} are refreshed, about twice a second; other entries are blank.
+ * All methods must be called in one thread, which evaluates the values. The table shows a snapshot, so another thread
+ * can draw it. While the CPU runs, only entries which use just {@code state} and {@code freq} are shown.
  */
-@ThreadSafe
-final class StatusView {
-    private static final long LIVE_REFRESH_MILLIS = 500;
+public final class StatusView {
+    /**
+     * How often {@link #refreshLive()} should be called.
+     */
+    public static final int LIVE_REFRESH_MILLIS = 500;
+
     private static final String INDENT = " ";
 
-    private final ScheduledExecutorService worker;
     private final boolean hasCpu;
     private final List<String> names = new ArrayList<>();
     private final List<DebuggingImpl.StatusEntry> rows = new ArrayList<>(); // null for the title of a group
     private final int nameLength;
 
     private volatile Evaluation[] values;
-    // only in the worker
     private boolean running;
-    private ScheduledFuture<?> liveRefresh;
     private Table table;
 
-    StatusView(boolean hasCpu, List<DebuggingImpl.StatusEntry> entries, ScheduledExecutorService worker) {
+    /**
+     * @param hasCpu  whether the computer has a CPU
+     * @param entries status entries of plugins, in order
+     */
+    public StatusView(boolean hasCpu, List<DebuggingImpl.StatusEntry> entries) {
         this.hasCpu = hasCpu;
-        this.worker = Objects.requireNonNull(worker);
         Map<String, List<DebuggingImpl.StatusEntry>> groups = new LinkedHashMap<>();
         entries.forEach(e -> groups.computeIfAbsent(e.getGroup(), g -> new ArrayList<>()).add(e));
         for (Map.Entry<String, List<DebuggingImpl.StatusEntry>> group : groups.entrySet()) {
@@ -63,7 +61,7 @@ final class StatusView {
         this.values = blank;
     }
 
-    void build(Container<?> container) {
+    public void build(Container<?> container) {
         if (rows.isEmpty()) {
             container.label(hasCpu ? "The CPU shows no values." : "The computer has no CPU.").style(Style.MUTED);
         } else {
@@ -72,29 +70,19 @@ final class StatusView {
     }
 
     /**
-     * Switches between refreshing only live entries while the CPU runs, and showing all of them. Worker thread only.
+     * Switches between showing only live entries while the CPU runs, and showing all of them.
      */
-    void setRunning(boolean running) {
-        if (this.running == running) {
-            return;
+    public void setRunning(boolean running) {
+        if (this.running != running) {
+            this.running = running;
+            refresh();
         }
-        this.running = running;
-        if (liveRefresh != null) {
-            liveRefresh.cancel(false);
-            liveRefresh = null;
-        }
-        if (running && !rows.isEmpty()) {
-            liveRefresh = worker.scheduleWithFixedDelay(
-                    this::refreshLive, LIVE_REFRESH_MILLIS, LIVE_REFRESH_MILLIS, TimeUnit.MILLISECONDS
-            );
-        }
-        refresh();
     }
 
     /**
-     * Shows current values. Worker thread only.
+     * Shows current values.
      */
-    void refresh() {
+    public void refresh() {
         if (rows.isEmpty()) {
             return;
         }
@@ -108,7 +96,10 @@ final class StatusView {
         table.update();
     }
 
-    private void refreshLive() {
+    /**
+     * Shows current values of live entries if the CPU runs.
+     */
+    public void refreshLive() {
         if (running) {
             refresh();
         }

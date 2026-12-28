@@ -31,7 +31,15 @@ class CallFlow {
         }
     }
 
-    void updateCache(int currentLocation) {
+    private int skipInstruction(int location) {
+        try {
+            return nextInstructionPosition(location);
+        } catch (IndexOutOfBoundsException e) {
+            return location + 1;
+        }
+    }
+
+    synchronized void updateCache(int currentLocation) {
         try {
             int nextPosition = nextInstructionPosition(currentLocation);
             if (nextPosition - currentLocation > longestInstructionSize) {
@@ -52,6 +60,8 @@ class CallFlow {
                 }
             }
             flowGraph.put(currentLocation, nextPosition);
+        } catch (IndexOutOfBoundsException ignored) {
+            // the location is not in the memory, or the instruction does not fit there
         } catch (RuntimeException ex) {
             LOGGER.warn("Could not update call-flow cache", ex);
         }
@@ -67,7 +77,7 @@ class CallFlow {
      * @param consumer  action which will be taken for each found instruction, including start location.
      * @return the greatest instruction location (lastKnownFrom) satisfying lastKnownFrom < to
      */
-    int traverseUpTo(int knownFrom, int to, Consumer<Integer> consumer) {
+    synchronized int traverseUpTo(int knownFrom, int to, Consumer<Integer> consumer) {
         if (knownFrom > to) {
             throw new IllegalArgumentException("from > to!");
         }
@@ -90,7 +100,7 @@ class CallFlow {
         return (knownFrom == to) ? knownFrom : lastKnownFrom;
     }
 
-    void traverseForInstructionCount(int knownFrom, int count, Consumer<Integer> consumer) {
+    synchronized void traverseForInstructionCount(int knownFrom, int count, Consumer<Integer> consumer) {
         for (int i = 0; i < count; i++) {
             int lastKnownFrom = knownFrom;
 
@@ -110,24 +120,24 @@ class CallFlow {
         }
     }
 
-    void traverseBackForInstructionCount(int knownFrom, int count, Consumer<Integer> consumer) {
+    synchronized void traverseBackForInstructionCount(int knownFrom, int count, Consumer<Integer> consumer) {
         for (int i = 0; i < count; i++) {
             Integer previousLocation = flowGraph.lowerKey(knownFrom);
             if (previousLocation == null) {
                 break;
             }
 
-            int lastKnownFrom = knownFrom;
+            int nextLocation;
             try {
-                knownFrom = nextInstructionPosition(previousLocation);
+                nextLocation = nextInstructionPosition(previousLocation);
             } catch (IndexOutOfBoundsException e) {
                 break;
             }
-            if (knownFrom - lastKnownFrom > longestInstructionSize) {
-                longestInstructionSize = knownFrom - lastKnownFrom;
+            if (nextLocation - previousLocation > longestInstructionSize) {
+                longestInstructionSize = nextLocation - previousLocation;
             }
 
-            consumer.accept(knownFrom);
+            consumer.accept(previousLocation);
             knownFrom = previousLocation;
         }
     }
@@ -143,7 +153,7 @@ class CallFlow {
         return knownLocations.isEmpty() ? unknownLocation : knownLocations.firstKey();
     }
 
-    List<Integer> getLocations(int from, int to) {
+    synchronized List<Integer> getLocations(int from, int to) {
         if (from > to) {
             throw new IllegalArgumentException("From (" + from + ") > to (" + to + ") !");
         }
@@ -163,7 +173,7 @@ class CallFlow {
             if (!knownInterval.isEmpty() && from < knownInterval.firstKey()) {
                 lastLocation = traverseUpTo(from, knownInterval.firstKey(), locations::add);
                 if (lastLocation != knownInterval.firstKey()) {
-                    lastLocation = nextInstructionPosition(lastLocation);
+                    lastLocation = skipInstruction(lastLocation);
                 }
             }
         }
@@ -188,7 +198,7 @@ class CallFlow {
                     invalidLocations.add(currentDecodedLocation);
                     // move ahead because we will try to traverse to the end from the lastLocation
                     // after the loop
-                    lastLocation = nextInstructionPosition(lastLocation);
+                    lastLocation = skipInstruction(lastLocation);
                     break;
                 } else if (lastLocation == to) {
                     // we fit
@@ -219,11 +229,11 @@ class CallFlow {
         return locations;
     }
 
-    void flushCache(int fromLocationInclusive, int toLocationExclusive) {
+    synchronized void flushCache(int fromLocationInclusive, int toLocationExclusive) {
         flowGraph.subMap(fromLocationInclusive, toLocationExclusive).clear();
     }
 
-    int getLongestInstructionSize() {
+    synchronized int getLongestInstructionSize() {
         return longestInstructionSize;
     }
 }

@@ -190,7 +190,8 @@ public class Utils {
                                       ExtendedDialogs dialogs, Optional<Path> inputFile,
                                       SwingDisplay pluginDisplay) {
         StudioFrame mainWindow = new StudioFrame(
-                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, inputFile
+                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs,
+                new PluginWindows(pluginDisplay), inputFile
         );
         dialogs.setParent(mainWindow);
         pluginDisplay.setOwner(mainWindow);

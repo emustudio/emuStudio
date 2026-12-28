@@ -32,7 +32,7 @@ class TextCellRenderer extends JLabel implements TableCellRenderer {
             setBackground(Constants.DEBUGTABLE_COLOR_CURRENT_INSTRUCTION);
             setForeground(Color.WHITE);
         } else {
-            setBackground((row % 2 == 0) ? Constants.DEBUGTABLE_COLOR_ROW_ODD : Constants.DEBUGTABLE_COLOR_ROW_EVEN);
+            setBackground(BooleanCellRenderer.rowColor(row));
             setForeground(error ? Constants.ERROR_COLOR : Color.BLACK);
         }
         setFont(error ? FONT_ERROR : FONT_MONOSPACED);

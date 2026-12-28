@@ -90,19 +90,21 @@ public class AutomationCommand implements Runnable {
             } finally {
                 splash.ifPresent(Window::dispose);
             }
+            boolean successful;
             try {
                 Automation automation = new Automation(
                         computer, controller, programLoaders, runner.inputFile, runMode, dialogs, waitForFinishMillis,
                         programLocation
                 );
                 automation.run();
+                successful = automation.isSuccessful();
                 // The user closes plugin windows after looking at the result
                 windows.awaitClosed();
             } finally {
                 controller.close();
                 computer.close();
             }
-            System.exit(0);
+            System.exit(successful ? 0 : 1);
         } catch (InvalidPluginException | PluginInitializationException | AutomationException e) {
             LOGGER.error(e.getMessage());
             LOGGER.debug("Automation failed", e);

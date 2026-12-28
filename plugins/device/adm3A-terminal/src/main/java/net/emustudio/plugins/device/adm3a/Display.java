@@ -22,7 +22,7 @@ import java.util.Arrays;
  *     <li>SUB (0x1A) clears the screen, RS (0x1E) moves the cursor home</li>
  *     <li>ESC = row col (row and col plus 0x20) moves the cursor</li>
  * </ul>
- * Other control codes and DEL are ignored. A character in the last column moves the cursor to the next line.
+ * Other control codes and DEL are ignored. Bytes from 0x80 are characters of the code page 437. A character in the last column moves the cursor to the next line.
  */
 @ThreadSafe
 public class Display {
@@ -42,6 +42,12 @@ public class Display {
     private static final int RS = 0x1E;
     private static final int DEL = 0x7F;
     private static final int COORDINATE_OFFSET = 0x20;
+
+    // The charset IBM437 does not have to be in the Java runtime
+    private static final String EXTENDED_CHARACTERS = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ"
+            + "áíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐"
+            + "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀"
+            + "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
 
     private enum Escape {
         NONE, EQUALS, ROW, COLUMN
@@ -184,7 +190,7 @@ public class Display {
                 break;
             default:
                 if (value >= ' ' && value != DEL) {
-                    print((char) value);
+                    print(value < 0x80 ? (char) value : EXTENDED_CHARACTERS.charAt(value - 0x80));
                 }
                 break;
         }

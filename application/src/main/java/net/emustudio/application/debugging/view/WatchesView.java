@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
    SPDX-License-Identifier: GPL-3.0-or-later */
-package net.emustudio.application.terminal;
+package net.emustudio.application.debugging.view;
 
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
@@ -26,10 +26,10 @@ import java.util.concurrent.Executor;
  * Expressions entered by the user, with their values. Values are not updated while the CPU runs. A value which differs
  * from its value at the previous stop of the emulation is bold. Watches are not saved.
  * <p>
- * Watches are changed and evaluated in the worker thread of the screen; the table shows a snapshot.
+ * Watches are changed and evaluated in one worker thread; the table shows a snapshot, so another thread can draw it.
  */
 @ThreadSafe
-final class WatchesView {
+public final class WatchesView {
     private static final int EXPRESSION = 0;
     private static final int VALUE = 1;
     private static final int EXPRESSION_LENGTH = 12;
@@ -44,23 +44,32 @@ final class WatchesView {
     private Table table;
     private Button remove;
 
-    WatchesView(DebuggingImpl debugging, Executor worker) {
+    /**
+     * @param debugging compiles expressions
+     * @param worker    runs changes made by the user in the worker thread
+     */
+    public WatchesView(DebuggingImpl debugging, Executor worker) {
         this.debugging = Objects.requireNonNull(debugging);
         this.worker = Objects.requireNonNull(worker);
     }
 
-    void build(Container<?> container) {
+    /**
+     * @param container container for the watches
+     * @return row above the table; more buttons can be added to it
+     */
+    public Panel build(Container<?> container) {
         Panel row = container.row();
         field = row.textField("").grow().tooltip("Expression, e.g. hex(pc) or a + 1; Enter adds it");
         field.onEnter(this::add);
         remove = row.button("Remove", this::removeSelected).tooltip("Removes the selected watch").enabled(false);
         table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it");
+        return row;
     }
 
     /**
      * While the CPU runs, values are shown as they were before. Worker thread only.
      */
-    void emulationStarted() {
+    public void emulationStarted() {
         running = true;
         publish();
     }
@@ -68,7 +77,7 @@ final class WatchesView {
     /**
      * Called each time the emulation stops, also after a step or a reset. Worker thread only.
      */
-    void emulationStopped() {
+    public void emulationStopped() {
         running = false;
         watches.forEach(Watch::stop);
         publish();
@@ -77,7 +86,7 @@ final class WatchesView {
     /**
      * Evaluates the watches again, unless the CPU runs. Worker thread only.
      */
-    void refresh() {
+    public void refresh() {
         if (!running) {
             watches.forEach(Watch::evaluate);
             publish();

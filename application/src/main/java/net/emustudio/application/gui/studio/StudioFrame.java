@@ -6,52 +6,56 @@ import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
-import net.emustudio.application.naming.AnnotationOwners;
-import net.emustudio.application.gui.actions.AboutAction;
-import net.emustudio.application.gui.actions.ExitAction;
-import net.emustudio.application.gui.actions.SettingsAction;
-import net.emustudio.application.gui.actions.ViewComputerAction;
-import net.emustudio.application.gui.actions.editor.FindNextAction;
-import net.emustudio.application.gui.actions.editor.FindPreviousAction;
-import net.emustudio.application.gui.actions.editor.SaveFileAsAction;
+import net.emustudio.application.gui.GuiAction;
+import net.emustudio.application.gui.dialogs.AboutDialog;
+import net.emustudio.application.gui.dialogs.ViewComputerDialog;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.gui.editor.REditor;
+import net.emustudio.application.gui.settings.SettingsDialog;
+import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.settings.AppSettings;
-import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
+import java.awt.*;
 import java.awt.event.*;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 public class StudioFrame extends JFrame {
     private final static String SOURCE_CODE_EDITOR = "Source code editor";
 
-    private final Editor editor;
+    private final VirtualComputer computer;
+    private final EmulationController emulationController;
+    private final AppSettings appSettings;
+    private final ExtendedDialogs dialogs;
 
+    private final Editor editor;
     private final EditorPanel editorPanel;
     private final EmulatorPanel emulatorPanel;
 
-    private final SaveFileAsAction saveFileAsAction;
-    private final FindNextAction findNextAction;
-    private final FindPreviousAction findPreviousAction;
-    private final ExitAction exitAction;
-
-    private final ViewComputerAction viewComputerAction;
-    private final SettingsAction settingsAction;
-    private final AboutAction aboutAction;
-
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
-
+    /**
+     * @param windows windows of the application, e.g. the list of breakpoints
+     */
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
                        DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
-                       ExtendedDialogs dialogs, Optional<Path> fileName) {
-        Objects.requireNonNull(computer);
+                       ExtendedDialogs dialogs, PluginWindows windows, Optional<Path> fileName) {
+        super("emuStudio [" + computer.getComputerConfig().getName() + "]");
+        this.computer = computer;
+        this.emulationController = Objects.requireNonNull(emulationController);
+        this.appSettings = Objects.requireNonNull(appSettings);
+        this.dialogs = Objects.requireNonNull(dialogs);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
         REditor editor = computer.getCompiler()
@@ -63,24 +67,13 @@ public class StudioFrame extends JFrame {
         this.editor = editor;
 
         this.emulatorPanel = new EmulatorPanel(
-                computer, dialogs, emulationController, annotations, debugging, owners
+                computer, dialogs, windows, emulationController, annotations, debugging, owners
         );
         this.editorPanel = new EditorPanel(
                 this, dialogs, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
         );
 
-        this.saveFileAsAction = new SaveFileAsAction(editor, this::updateTitleOfSourceCodePanel);
-        this.findNextAction = new FindNextAction(editor, dialogs, editorPanel.getFindAction());
-        this.findPreviousAction = new FindPreviousAction(editor, dialogs, editorPanel.getFindAction());
-        this.exitAction = new ExitAction(editorPanel::confirmSave, emulationController, computer, this::formWindowClosing);
-
-        this.viewComputerAction = new ViewComputerAction(this, computer, dialogs, appSettings);
-        this.settingsAction = new SettingsAction(this, computer, dialogs);
-        this.aboutAction = new AboutAction(this);
-
         initComponents();
-
-        this.setTitle("emuStudio [" + computer.getComputerConfig().getName() + "]");
 
         pack();
         setLocationRelativeTo(null);
@@ -97,15 +90,8 @@ public class StudioFrame extends JFrame {
         editor.grabFocus();
     }
 
-    private static JMenuItem createMenuItem(Action action) {
-        JMenuItem item = new JMenuItem(action);
-        item.setToolTipText(null); // Swing annoyingly adds tool tip text to the menu item
-        return item;
-    }
-
     private void resizeComponents() {
-        int height = getHeight();
-        editorPanel.resizeComponents(height);
+        editorPanel.resizeComponents(getHeight());
     }
 
     private void initComponents() {
@@ -121,7 +107,7 @@ public class StudioFrame extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent evt) {
-                exitAction.actionPerformed(new ActionEvent(evt.getSource(), evt.getID(), evt.paramString()));
+                exit();
             }
         });
 
@@ -129,70 +115,102 @@ public class StudioFrame extends JFrame {
         tabbedPane.addTab(SOURCE_CODE_EDITOR, editorPanel);
         tabbedPane.addTab("Emulator", emulatorPanel);
 
-        JMenuBar mainMenu = setupMainMenu();
-        setJMenuBar(mainMenu);
-
-        GroupLayout layout = new GroupLayout(getContentPane());
-        getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(
-                layout.createParallelGroup(GroupLayout.Alignment.LEADING).addComponent(tabbedPane, GroupLayout.DEFAULT_SIZE,
-                        GroupLayout.PREFERRED_SIZE, Short.MAX_VALUE));
-        layout.setVerticalGroup(
-                layout.createParallelGroup(GroupLayout.Alignment.LEADING).addComponent(tabbedPane, GroupLayout.DEFAULT_SIZE,
-                        GroupLayout.PREFERRED_SIZE, Short.MAX_VALUE));
+        setJMenuBar(createMenuBar());
+        add(tabbedPane, BorderLayout.CENTER);
     }
 
-    private JMenuBar setupMainMenu() {
-        JMenuBar mainMenuBar = new JMenuBar();
-        JMenu mnuFile = new JMenu();
-        JMenu mnuEdit = new JMenu();
-        JMenu mnuProject = new JMenu();
-        JMenu mnuEmulation = new JMenu();
-        JMenu mnuHelp = new JMenu();
-
-        mnuFile.setText("File");
-        mnuFile.add(createMenuItem(editorPanel.getNewFileAction()));
-        mnuFile.add(createMenuItem(editorPanel.getOpenFileAction()));
-        mnuFile.addSeparator();
-        mnuFile.add(createMenuItem(editorPanel.getSaveFileAction()));
-        mnuFile.add(saveFileAsAction);
-        mnuFile.addSeparator();
-        mnuFile.add(createMenuItem(exitAction));
-        mainMenuBar.add(mnuFile);
-
-        mnuEdit.setText("Edit");
-        mnuEdit.add(createMenuItem(RTextArea.getAction(RTextArea.UNDO_ACTION)));
-        mnuEdit.add(createMenuItem(RTextArea.getAction(RTextArea.REDO_ACTION)));
-        mnuEdit.addSeparator();
-        mnuEdit.add(createMenuItem(RTextArea.getAction(RTextArea.CUT_ACTION)));
-        mnuEdit.add(createMenuItem(RTextArea.getAction(RTextArea.COPY_ACTION)));
-        mnuEdit.add(createMenuItem(RTextArea.getAction(RTextArea.PASTE_ACTION)));
-        mnuEdit.addSeparator();
-        mnuEdit.add(createMenuItem(editorPanel.getFindAction()));
-        mnuEdit.add(createMenuItem(editorPanel.getReplaceAction()));
-        mnuEdit.add(createMenuItem(findNextAction));
-        mnuEdit.add(createMenuItem(findPreviousAction));
-        mainMenuBar.add(mnuEdit);
-
-        mnuProject.setText("Project");
-        mnuProject.add(createMenuItem(editorPanel.getCompileAction()));
-        mnuProject.add(createMenuItem(viewComputerAction));
-        mainMenuBar.add(mnuProject);
-
-        mnuEmulation.setText("Emulation");
-        mnuEmulation.add(createMenuItem(settingsAction));
-        mainMenuBar.add(mnuEmulation);
-
-        mnuHelp.setText("Help");
-        mnuHelp.add(createMenuItem(aboutAction));
-        mainMenuBar.add(mnuHelp);
-        return mainMenuBar;
+    private JMenuBar createMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+        menuBar.add(createMenu("File",
+                editorPanel.newFile, editorPanel.openFile, null,
+                editorPanel.saveFile, editorPanel.saveFileAs, null,
+                new GuiAction("Exit", this::exit)
+                        .accelerator(KeyEvent.VK_X, InputEvent.CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_E)
+        ));
+        menuBar.add(createMenu("Edit",
+                RTextArea.getAction(RTextArea.UNDO_ACTION), RTextArea.getAction(RTextArea.REDO_ACTION), null,
+                RTextArea.getAction(RTextArea.CUT_ACTION), RTextArea.getAction(RTextArea.COPY_ACTION),
+                RTextArea.getAction(RTextArea.PASTE_ACTION), null,
+                editorPanel.find, editorPanel.replace, editorPanel.findNext, editorPanel.findPrevious
+        ));
+        menuBar.add(createMenu("Project",
+                editorPanel.compile, new GuiAction("View computer...", this::viewComputer).mnemonic(KeyEvent.VK_V)
+        ));
+        menuBar.add(createMenu("Emulation",
+                new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
+        ));
+        menuBar.add(createMenu("Help",
+                new GuiAction("About...", "favicon16.png", () -> new AboutDialog(this).setVisible(true))
+                        .mnemonic(KeyEvent.VK_A)
+        ));
+        return menuBar;
     }
 
-    private void formWindowClosing() {
-        editorPanel.dispose();
-        emulatorPanel.dispose();
-        dispose();
+    /**
+     * @param actions actions of menu items; null is a separator
+     */
+    private static JMenu createMenu(String title, Action... actions) {
+        JMenu menu = new JMenu(title);
+        for (Action action : actions) {
+            if (action == null) {
+                menu.addSeparator();
+            } else {
+                menu.add(action).setToolTipText(null); // Swing annoyingly adds tool tip text to the menu item
+            }
+        }
+        return menu;
+    }
+
+    private void exit() {
+        if (editorPanel.confirmSave()) {
+            emulationController.close();
+            computer.close();
+            editorPanel.dispose();
+            emulatorPanel.dispose();
+            dispose();
+            System.exit(0);
+        }
+    }
+
+    private void viewComputer() {
+        new ViewComputerDialog(this, computer, appSettings, dialogs).setVisible(true);
+    }
+
+    /**
+     * Opens settings of all plugins of the computer which declare some.
+     */
+    private void showSettings() {
+        List<SettingsDialog.Plugin> plugins = new ArrayList<>();
+        for (VirtualComputer.ComputerPlugin plugin : computer.getPlugins()) {
+            PluginDescriptor descriptor = plugin.getDescriptor();
+            if (!descriptor.getSettings().isEmpty()) {
+                plugins.add(new SettingsDialog.Plugin(
+                        typeName(descriptor.getType()) + ": " + plugin.getConfig().getPluginName(),
+                        descriptor,
+                        new PluginSettingsImpl(
+                                descriptor, plugin.getConfig().getPluginSettings(), computer.getComputerConfig(), () -> {
+                        })
+                ));
+            }
+        }
+        if (plugins.isEmpty()) {
+            dialogs.showInfo("No plugin of this computer has settings.", "Settings");
+        } else {
+            new SettingsDialog(this, plugins, computer.getComputerConfig()::save, dialogs).setVisible(true);
+        }
+    }
+
+    private static String typeName(PluginDescriptor.Type type) {
+        switch (type) {
+            case COMPILER:
+                return "Compiler";
+            case CPU:
+                return "CPU";
+            case MEMORY:
+                return "Memory";
+            default:
+                return "Device";
+        }
     }
 
     private void updateTitleOfSourceCodePanel() {

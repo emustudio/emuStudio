@@ -188,4 +188,16 @@ public class DataTest extends AbstractCompilerTest {
         compile("ld hl, hello\norg 0x5\nreti\nhello: db \"Hello\", 10, 13, 0");
         assertProgram(0x21, 7, 0, 0, 0, 0xED, 0x4D, 'H', 'e', 'l', 'l', 'o', 10, 13, 0);
     }
+
+    @Test
+    public void testForwardReferenceKeepsOrderOfItems() {
+        compile("db 'ab', five, 'c'\ndw five, 1\nfive equ 5");
+        assertProgram('a', 'b', 5, 'c', 5, 0, 1, 0);
+    }
+
+    @Test
+    public void testItemAfterInstructionHasSizeOfData() {
+        compile("db rst 0, 5\nhere: db here");
+        assertProgram(0xC7, 5, 2);
+    }
 }

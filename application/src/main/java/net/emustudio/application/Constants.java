@@ -27,7 +27,6 @@ public class Constants {
 
     public static final Color DEBUGTABLE_COLOR_ROW_EVEN = new Color(241, 245, 250);
     public static final Color DEBUGTABLE_COLOR_ROW_ODD = Color.WHITE;
-    public static final Color DEBUGTABLE_COLOR_TABLE_GRID = new Color(0xd9d9d9);
     public static final Color DEBUGTABLE_COLOR_CURRENT_INSTRUCTION = Color.RED;
 
     public static final Color TOKEN_COMMENT = new Color(0, 128, 0);

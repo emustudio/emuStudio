@@ -105,21 +105,21 @@ public class RecordingPanel extends JPanel {
         this.recordings = recordings;
         this.dialogs = dialogs;
 
-        btnRecord = new ToolbarButton(e -> record(), ICONS + "record.png", "Record executed instructions...");
-        btnPause = new ToolbarToggleButton(e -> pause(), DIALOG_ICONS + "go-pause.png", "Pause the recording");
-        btnStop = new ToolbarButton(e -> stop(), DIALOG_ICONS + "go-stop.png", "Stop the recording");
-        btnOpen = new ToolbarButton(e -> open(), ICONS + "open-recording.png", "Open a recording...");
-        btnSave = new ToolbarButton(e -> save(), ICONS + "save-recording.png", "Save the recording...");
-        btnRename = new ToolbarButton(e -> rename(), ICONS + "edit-recording.png", "Rename the recording...");
-        btnRemove = new ToolbarButton(e -> remove(), ICONS + "delete-recording.png", "Remove the recording");
-        btnFold = new ToolbarToggleButton(e -> refold(), ICONS + "fold.png", "Fold repeated instructions");
+        btnRecord = new ToolbarButton(this::record, ICONS + "record.png", "Record executed instructions...");
+        btnPause = new ToolbarToggleButton(this::pause, DIALOG_ICONS + "go-pause.png", "Pause the recording");
+        btnStop = new ToolbarButton(this::stop, DIALOG_ICONS + "go-stop.png", "Stop the recording");
+        btnOpen = new ToolbarButton(this::open, ICONS + "open-recording.png", "Open a recording...");
+        btnSave = new ToolbarButton(this::save, ICONS + "save-recording.png", "Save the recording...");
+        btnRename = new ToolbarButton(this::rename, ICONS + "edit-recording.png", "Rename the recording...");
+        btnRemove = new ToolbarButton(this::remove, ICONS + "delete-recording.png", "Remove the recording");
+        btnFold = new ToolbarToggleButton(this::refold, ICONS + "fold.png", "Fold repeated instructions");
         btnShowUnchanged = new ToolbarToggleButton(
-                e -> showState(), ICONS + "show.png", "Show also registers which did not change"
+                this::showState, ICONS + "show.png", "Show also registers which did not change"
         );
-        btnFirst = new ToolbarButton(e -> showPage(0), DIALOG_ICONS + "page-first.png", "First page");
-        btnPrevious = new ToolbarButton(e -> showPage(pageNumber - 1), DIALOG_ICONS + "page-back.png", "Previous page");
-        btnNext = new ToolbarButton(e -> showPage(pageNumber + 1), DIALOG_ICONS + "page-forward.png", "Next page");
-        btnLast = new ToolbarButton(e -> showPage(LAST_PAGE), DIALOG_ICONS + "page-last.png", "Last page");
+        btnFirst = new ToolbarButton(() -> showPage(0), DIALOG_ICONS + "page-first.png", "First page");
+        btnPrevious = new ToolbarButton(() -> showPage(pageNumber - 1), DIALOG_ICONS + "page-back.png", "Previous page");
+        btnNext = new ToolbarButton(() -> showPage(pageNumber + 1), DIALOG_ICONS + "page-forward.png", "Next page");
+        btnLast = new ToolbarButton(() -> showPage(LAST_PAGE), DIALOG_ICONS + "page-last.png", "Last page");
         btnFold.setSelected(true);
         btnFindWrite.setToolTipText("Find the latest earlier instruction which wrote to the memory at an address");
         btnFindWrite.addActionListener(e -> findPreviousWrite());

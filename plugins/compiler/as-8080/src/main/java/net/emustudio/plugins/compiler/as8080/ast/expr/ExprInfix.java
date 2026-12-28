@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.ast.expr;
 
+import net.emustudio.plugins.compiler.as8080.CompileError;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.NameSpace;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
@@ -12,17 +13,19 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 import static net.emustudio.plugins.compiler.as8080.As8080Parser.*;
 
 public class ExprInfix extends Node {
+    private final static Set<Integer> DIVISIONS = Set.of(OP_DIVIDE, OP_MOD, OP_MOD_2);
     private final static Map<Integer, BiFunction<Integer, Integer, Integer>> infixOps = new HashMap<>();
 
     static {
         infixOps.put(OP_ADD, Integer::sum);
         infixOps.put(OP_SUBTRACT, (x, y) -> x - y);
-        infixOps.put(OP_DIVIDE, (x, y) -> x / y);  // can throw!
+        infixOps.put(OP_DIVIDE, (x, y) -> x / y);
         infixOps.put(OP_MULTIPLY, (x, y) -> x * y);
         infixOps.put(OP_MOD, (x, y) -> x % y);
         infixOps.put(OP_MOD_2, (x, y) -> x % y);
@@ -45,6 +48,7 @@ public class ExprInfix extends Node {
 
     public final int operationCode;
     private final BiFunction<Integer, Integer, Integer> operation;
+    private boolean divisionByZeroReported;
 
     public ExprInfix(int line, int column, int op) {
         super(line, column);
@@ -73,6 +77,13 @@ public class ExprInfix extends Node {
         if (left.isPresent() && right.isPresent()) {
             int l = left.get().value;
             int r = right.get().value;
+            if (r == 0 && DIVISIONS.contains(operationCode)) {
+                if (!divisionByZeroReported) { // the parent can evaluate this node more times
+                    divisionByZeroReported = true;
+                    env.error(CompileError.divisionByZero(this));
+                }
+                return Optional.of(new Evaluated(line, column, 0));
+            }
             return Optional.of(new Evaluated(line, column, operation.apply(l, r)));
         }
 

@@ -35,10 +35,24 @@ public class PaginatingDisassembler {
         return instructionsPerPage;
     }
 
-    void setInstructionsPerPage(int value) {
+    synchronized void setInstructionsPerPage(int value) {
+        if (value == instructionsPerPage) {
+            return;
+        }
         instructionsPerPage = value;
         currentInstrRow = instructionsPerPage / 2;
         instrPerHalfPage = instructionsPerPage / 2;
+        forgetLocations();
+    }
+
+    private void forgetLocations() {
+        // delete all pages except the current one
+        bytesPerPageCache.tailMap(currentPage.index, false).clear();
+        bytesPerPageCache.headMap(currentPage.index, false).clear();
+
+        currentPage.setMiddleLocation(-1);
+        currentPage.setMin(-1);
+        currentPage.setMax(-1);
     }
 
     int getCurrentInstructionRow() {
@@ -53,53 +67,39 @@ public class PaginatingDisassembler {
         return pageIndex;
     }
 
-    void pagePrevious() {
+    synchronized void pagePrevious() {
         int previousPageIndex = pageIndex - 1;
         Page tmpPage = bytesPerPageCache.get(previousPageIndex);
 
         if (tmpPage == null) {
             tmpPage = currentPage;
-            if (tmpPage.index != previousPageIndex + 1) {
-                // do not support concurrent page changes
-                return;
-            }
-
             if (tmpPage.minLocation > 0) {
                 tmpPage = new Page(previousPageIndex, -1, tmpPage.minLocation);
             } else {
                 return;
             }
-            bytesPerPageCache.putIfAbsent(previousPageIndex, tmpPage);
+            bytesPerPageCache.put(previousPageIndex, tmpPage);
         }
-        synchronized (this) {
-            pageIndex = previousPageIndex;
-            currentPage = tmpPage;
-        }
+        pageIndex = previousPageIndex;
+        currentPage = tmpPage;
     }
 
-    void pageNext() {
+    synchronized void pageNext() {
         int nextPageIndex = pageIndex + 1;
         Page tmpPage = bytesPerPageCache.get(nextPageIndex);
         int maxMemoryIndex = getMemorySize.get() - 1;
 
         if (tmpPage == null) {
             tmpPage = currentPage;
-            if (tmpPage.index != nextPageIndex - 1) {
-                // do not support concurrent page changes
-                return;
-            }
-
             if (!tmpPage.lastPage && tmpPage.maxLocation >= 0 && tmpPage.maxLocation + 1 < maxMemoryIndex) {
                 tmpPage = new Page(nextPageIndex, tmpPage.maxLocation, -1);
             } else {
                 return;
             }
-            bytesPerPageCache.putIfAbsent(nextPageIndex, tmpPage);
+            bytesPerPageCache.put(nextPageIndex, tmpPage);
         }
-        synchronized (this) {
-            pageIndex = nextPageIndex;
-            currentPage = tmpPage;
-        }
+        pageIndex = nextPageIndex;
+        currentPage = tmpPage;
     }
 
     synchronized void pageCurrent() {
@@ -112,53 +112,43 @@ public class PaginatingDisassembler {
         currentPage = bytesPerPageCache.get(0);
     }
 
-    void pageFirst() {
+    synchronized void pageFirst() {
         Map.Entry<Integer, Page> firstPage = bytesPerPageCache.firstEntry();
 
-        synchronized (this) {
-            pageIndex = firstPage.getKey();
-            currentPage = firstPage.getValue();
+        pageIndex = firstPage.getKey();
+        currentPage = firstPage.getValue();
 
-            int tmpPageIndex;
-            do {
-                tmpPageIndex = pageIndex;
-                pagePrevious();
-            } while (tmpPageIndex != pageIndex);
-        }
+        int tmpPageIndex;
+        do {
+            tmpPageIndex = pageIndex;
+            pagePrevious();
+        } while (tmpPageIndex != pageIndex);
     }
 
-    void pageLast() {
+    synchronized void pageLast() {
         Map.Entry<Integer, Page> lastPage = bytesPerPageCache.lastEntry();
 
-        synchronized (this) {
-            pageIndex = lastPage.getKey();
-            currentPage = lastPage.getValue();
+        pageIndex = lastPage.getKey();
+        currentPage = lastPage.getValue();
 
-            int tmpPageIndex;
-            do {
-                tmpPageIndex = pageIndex;
-                pageNext();
-                rowToLocation(lastKnownCurrentLocation, INSTR_PER_PAGE - 1);
-            } while (tmpPageIndex != pageIndex);
-        }
+        int tmpPageIndex;
+        do {
+            tmpPageIndex = pageIndex;
+            pageNext();
+            rowToLocation(lastKnownCurrentLocation, instructionsPerPage - 1);
+        } while (tmpPageIndex != pageIndex);
     }
 
     boolean isRowAtCurrentInstruction(int row) {
         return (pageIndex == 0) && (currentInstrRow == row);
     }
 
-    int rowToLocation(int currentLocation, int row) {
+    synchronized int rowToLocation(int currentLocation, int row) {
         int tmpLastKnownCurrentLocation = lastKnownCurrentLocation;
         Page tmpCurrentPage = currentPage;
 
         if (currentLocation != tmpLastKnownCurrentLocation) {
-            // delete all pages except the current one
-            bytesPerPageCache.tailMap(tmpCurrentPage.index, false).clear();
-            bytesPerPageCache.headMap(tmpCurrentPage.index, false).clear();
-
-            tmpCurrentPage.setMiddleLocation(-1);
-            tmpCurrentPage.setMin(-1);
-            tmpCurrentPage.setMax(-1);
+            forgetLocations();
         }
 
         lastKnownCurrentLocation = currentLocation;
@@ -219,9 +209,13 @@ public class PaginatingDisassembler {
             }
         }
         int from = currentLocation;
+        int pages = currentPageIndex;
         if (tmpPage.middleLocation >= 0) {
             from = tmpPage.middleLocation;
+            pages -= tmpPage.index;
         }
+        // the last instruction of a page is also the first one of the next page
+        int instructionIndex = pages * (instructionsPerPage - 1);
 
         List<Integer> instructions = new ArrayList<>();
 
@@ -235,7 +229,7 @@ public class PaginatingDisassembler {
         }
 
         int instrCount = instructions.size();
-        if (instrCount < INSTR_PER_PAGE) {
+        if (instrCount <= instructionIndex) {
             // there is not enough instructions to reach currentRow. How to deal with it? Well, we can (in order):
             // 1. return the last instruction (if exists)
             // 2. If it doesn't, then return the middleLocation of tmpPage (if exists)
@@ -254,7 +248,7 @@ public class PaginatingDisassembler {
             return currentLocation; // if instrSize > 0, it still belongs to the "skip" group
         }
 
-        return instructions.listIterator(INSTR_PER_PAGE - 1).next();
+        return instructions.get(instructionIndex);
     }
 
     private int findDecreasing(int currentLocation, Page tmpPage, int currentPageIndex) {
@@ -270,9 +264,12 @@ public class PaginatingDisassembler {
             }
         }
         int to = currentLocation;
+        int pages = -currentPageIndex;
         if (tmpPage.middleLocation >= 0) {
             to = tmpPage.middleLocation;
+            pages += tmpPage.index;
         }
+        int instructionIndex = pages * (instructionsPerPage - 1);
 
         List<Integer> instructions = new ArrayList<>();
         int maxBytesPP = maxBytesPerPage();
@@ -285,10 +282,10 @@ public class PaginatingDisassembler {
         }
 
         int instrCount = instructions.size();
-        if (instrCount < INSTR_PER_PAGE) {
+        if (instrCount <= instructionIndex) {
             return 0;
         }
-        return instructions.listIterator(instrCount - INSTR_PER_PAGE).next();
+        return instructions.get(instrCount - 1 - instructionIndex);
     }
 
 
@@ -320,13 +317,13 @@ public class PaginatingDisassembler {
 
         int lastInstructionIndex = instrPerHalfPage + loadedHalfSize;
 
-        tmpCurrentPage.setLastPage(lastInstructionIndex < INSTR_PER_PAGE - 1);
+        tmpCurrentPage.setLastPage(lastInstructionIndex < instructionsPerPage - 1);
         if (row > lastInstructionIndex) {
             return -1;
         }
 
         int rowLocation = halfPage.get(row - instrPerHalfPage - 1);
-        if (row == Math.min(INSTR_PER_PAGE - 1, lastInstructionIndex)) {
+        if (row == Math.min(instructionsPerPage - 1, lastInstructionIndex)) {
             tmpCurrentPage.setMax(rowLocation);
         }
 
@@ -339,12 +336,12 @@ public class PaginatingDisassembler {
         List<Integer> halfPage = callFlow.getLocations(realFrom, currentLocation);
 
         int loadedHalfSize = halfPage.size();
-        if (realFrom > 0 && loadedHalfSize < INSTR_PER_PAGE) {
+        if (realFrom > 0 && loadedHalfSize <= instrPerHalfPage) {
             // we do not have enough instructions. This might be caused by the "half" which is not big enough,
             // or by the fact that we just don't know how much instructions back is known.
             callFlow.traverseBackForInstructionCount(
                     realFrom,
-                    INSTR_PER_PAGE - loadedHalfSize + 1,
+                    instrPerHalfPage - loadedHalfSize + 1,
                     loc -> halfPage.add(0, loc)
             );
             loadedHalfSize = halfPage.size();
@@ -354,10 +351,8 @@ public class PaginatingDisassembler {
             halfPage.remove(loadedHalfSize - 1);
         }
 
-        int i = 0;
-        while (halfPage.size() > instrPerHalfPage && i < instrPerHalfPage) {
-            halfPage.remove(0);
-            i++;
+        if (halfPage.size() > instrPerHalfPage) {
+            halfPage.subList(0, halfPage.size() - instrPerHalfPage).clear();
         }
 
         int firstInstructionIndex = instrPerHalfPage - halfPage.size();

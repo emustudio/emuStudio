@@ -54,6 +54,7 @@ public class Automation implements Runnable {
     private final int waitForFinishMillis;
     private final OptionalInt programLocation;
     private AutoDialog progressGUI;
+    private volatile boolean successful;
 
     public Automation(VirtualComputer computer, EmulationController controller, ProgramLoaders programLoaders,
                       Path inputFile, RunMode runMode, Dialogs dialogs, int waitForFinishMillis,
@@ -77,10 +78,19 @@ public class Automation implements Runnable {
     }
 
     /**
+     * @return true if the last run did not fail and the CPU did not stop because of an error. A program stopped after
+     * the time limit is successful.
+     */
+    public boolean isSuccessful() {
+        return successful;
+    }
+
+    /**
      * Executes automatic emulation. The computer must be initialized.
      */
     @Override
     public void run() {
+        successful = false;
         if (progressGUI != null) {
             progressGUI.setVisible(true);
         }
@@ -112,7 +122,9 @@ public class Automation implements Runnable {
                 }
                 setProgress("Resetting computer", false);
                 controller.reset().get();
-                autoEmulate(cpu.get());
+                successful = autoEmulate(cpu.get());
+            } else {
+                successful = true;
             }
         } catch (AutomationException e) {
             LOGGER.error(e.getMessage());
@@ -204,8 +216,11 @@ public class Automation implements Runnable {
         }
     }
 
-    private void autoEmulate(CPU cpu) throws Exception {
-        setProgress("Running emulation...", true);
+    /**
+     * @return false if the CPU stopped because of an error
+     */
+    private boolean autoEmulate(CPU cpu) throws Exception {
+        setProgress("Running emulation...", false);
 
         CompletableFuture<CPU.RunState> result = new CompletableFuture<>();
         RunStateListener listener = state -> {
@@ -217,6 +232,9 @@ public class Automation implements Runnable {
         CPU.RunState resultState;
         try {
             controller.start().get();
+            if (progressGUI != null) {
+                progressGUI.setAction("Running emulation...", true); // a stop before the start would be lost
+            }
             resultState = (waitForFinishMillis == DONT_WAIT)
                     ? result.get()
                     : result.get(waitForFinishMillis, TimeUnit.MILLISECONDS);
@@ -250,5 +268,6 @@ public class Automation implements Runnable {
         ));
 
         setProgress("Emulation completed", false);
+        return resultState == CPU.RunState.STATE_STOPPED_NORMAL || resultState == CPU.RunState.STATE_STOPPED_BREAK;
     }
 }

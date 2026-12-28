@@ -6,6 +6,7 @@ import net.emustudio.plugins.compiler.asZ80.AsZ80ParserBaseVisitor;
 import net.emustudio.plugins.compiler.asZ80.CompilerTables;
 import net.emustudio.plugins.compiler.asZ80.Pair;
 import net.emustudio.plugins.compiler.asZ80.ast.Node;
+import net.emustudio.plugins.compiler.asZ80.ast.expr.ExprUnary;
 import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 
 import java.util.HashMap;
@@ -14,6 +15,14 @@ import java.util.Map;
 import static net.emustudio.plugins.compiler.asZ80.AsZ80Parser.*;
 
 public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
+
+    private static Node displacement(RDisplacementContext ctx) {
+        Node expr = CreateVisitors.expr.visit(ctx.n);
+        if (ctx.op.getType() == OP_SUBTRACT) {
+            expr = new ExprUnary(ctx.op).addChild(expr);
+        }
+        return expr.setSizeBytes(1);
+    }
 
     @Override
     public Node visitInstrXDCB_R(InstrXDCB_RContext ctx) {
@@ -29,7 +38,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int y = CompilerTables.rot.get(ctx.opcode.getType());
         int z = CompilerTables.registers.get(ctx.r.start.getType());
         Node instr = new InstrXDCB(ctx.opcode, prefix, y, z).setSizeBytes(4);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -46,7 +55,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         int y = CompilerTables.rot.get(ctx.opcode.getType());
         Node instr = new InstrXDCB(ctx.opcode, prefix, y, 6).setSizeBytes(4);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -58,7 +67,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         Node instr = new InstrXDCB(ctx.opcode, prefix, 0, 6).setSizeBytes(4);
         instr.addChild(CreateVisitors.expr.visit(ctx.n).setMaxValue(7));
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -70,7 +79,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int z = CompilerTables.registers.get(ctx.r.start.getType());
         Node instr = new InstrXDCB(ctx.opcode, prefix, 0, z).setSizeBytes(4);
         instr.addChild(CreateVisitors.expr.visit(ctx.n).setMaxValue(7));
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -261,7 +270,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         //  | opcode=OPCODE_LD d=rDisplacement SEP_COMMA n=rExpression                    # instrXD_Ref_II_N_N
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         Node instr = new InstrXD(ctx.opcode, prefix, 0, 6, 6).setSizeBytes(4);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         instr.addChild(CreateVisitors.expr.visit(ctx.n).setSizeBytes(1));
         return instr;
     }
@@ -290,7 +299,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         int z = CompilerTables.registers.get(ctx.r.start.getType());
         Node instr = new InstrXD(ctx.opcode, prefix, 1, 6, z).setSizeBytes(3);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -300,7 +309,7 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         int y = CompilerTables.registers.get(ctx.r.start.getType());
         Node instr = new InstrXD(ctx.opcode, prefix, 1, y, 6).setSizeBytes(3);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 
@@ -319,17 +328,17 @@ public class CreateInstrVisitor extends AsZ80ParserBaseVisitor<Node> {
         int prefix = CompilerTables.prefix.get(ctx.d.ii.start.getType());
         if (ctx.opcode.getType() == OPCODE_INC) {
             Node instr = new InstrXD(ctx.opcode, prefix, 0, 6, 4).setSizeBytes(3);
-            instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+            instr.addChild(displacement(ctx.d));
             return instr;
         } else if (ctx.opcode.getType() == OPCODE_DEC) {
             Node instr = new InstrXD(ctx.opcode, prefix, 0, 6, 5).setSizeBytes(3);
-            instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+            instr.addChild(displacement(ctx.d));
             return instr;
         }
 
         int y = CompilerTables.alu.get(ctx.opcode.getType());
         Node instr = new InstrXD(ctx.opcode, prefix, 2, y, 6).setSizeBytes(3);
-        instr.addChild(CreateVisitors.expr.visit(ctx.d.n).setSizeBytes(1));
+        instr.addChild(displacement(ctx.d));
         return instr;
     }
 

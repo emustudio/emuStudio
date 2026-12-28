@@ -280,7 +280,7 @@ cCondition:
 rII: REG_IX | REG_IY;
 rII_HL: REG_IXH | REG_IYH | REG_IXL | REG_IYL;
 
-rDisplacement: SEP_LPAR ii=rII '+' n=rExpression SEP_RPAR;
+rDisplacement: SEP_LPAR ii=rII op=(OP_ADD|OP_SUBTRACT) n=rExpression SEP_RPAR;
 
 rPseudoCode:
   PREP_ORG expr=rExpression                                                                # pseudoOrg

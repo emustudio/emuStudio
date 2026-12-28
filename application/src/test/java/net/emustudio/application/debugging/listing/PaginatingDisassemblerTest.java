@@ -361,4 +361,60 @@ public class PaginatingDisassemblerTest {
 
         assertEquals(0, asm.getPageIndex());
     }
+
+    @Test
+    public void testPagesFollowEachOtherWithAnyRowCount() {
+        for (int rows : new int[]{10, 11, 31}) {
+            PaginatingDisassembler asm = makePagesWithRows(rows);
+
+            int lastRow = asm.rowToLocation(1000, rows - 1);
+            asm.pageNext();
+            assertEquals(rows + " rows", lastRow, asm.rowToLocation(1000, 0));
+
+            lastRow = asm.rowToLocation(1000, rows - 1);
+            asm.pageNext();
+            assertEquals(rows + " rows", lastRow, asm.rowToLocation(1000, 0));
+        }
+    }
+
+    @Test
+    public void testResizeKeepsShownPage() {
+        PaginatingDisassembler asm = makePagesWithRows(21);
+        asm.rowToLocation(1000, 20);
+        asm.pageNext();
+        asm.rowToLocation(1000, 20);
+        asm.pageNext();
+
+        asm.setInstructionsPerPage(11);
+
+        assertEquals(2, asm.getPageIndex());
+        assertEquals(1000 + 2 * 10, asm.rowToLocation(1000, 5));
+        asm.pageCurrent();
+        assertEquals(1005, asm.rowToLocation(1000, 10));
+    }
+
+    @Test
+    public void testResizeKeepsShownPreviousPage() {
+        PaginatingDisassembler asm = makePagesWithRows(21);
+        for (int i = 0; i < 1100; i++) {
+            asm.rowToLocation(i, 10);
+        }
+        asm.rowToLocation(1000, 0);
+        asm.pagePrevious();
+        asm.rowToLocation(1000, 0);
+        asm.pagePrevious();
+
+        asm.setInstructionsPerPage(11);
+
+        assertEquals(-2, asm.getPageIndex());
+        assertEquals(1000 - 2 * 10, asm.rowToLocation(1000, 5));
+    }
+
+    private static PaginatingDisassembler makePagesWithRows(int rows) {
+        PaginatingDisassembler asm = new PaginatingDisassembler(
+                new CallFlow(makeDisassembler(MEMORY_SIZE, 1)), () -> MEMORY_SIZE
+        );
+        asm.setInstructionsPerPage(rows);
+        return asm;
+    }
 }

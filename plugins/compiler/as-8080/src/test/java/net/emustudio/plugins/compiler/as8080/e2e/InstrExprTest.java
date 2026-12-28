@@ -2,7 +2,10 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.compiler.as8080.e2e;
 
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import org.junit.Test;
+
+import static org.junit.Assert.*;
 
 public class InstrExprTest extends AbstractCompilerTest {
 
@@ -32,5 +35,17 @@ public class InstrExprTest extends AbstractCompilerTest {
                 "label: db 'hello'\n" +
                 "sample: hlt");
         assertProgram(0xCD, 0x08, 0x00, 'h', 'e', 'l', 'l', 'o', 0x76);
+    }
+
+    @Test
+    public void testDivisionByZeroIsAnError() {
+        for (String operator : new String[]{"/", "mod", "%"}) {
+            messages.clear();
+            assertThrows(Exception.class, () -> compile("nop\nmvi a, 1 " + operator + " zero\nzero equ 0"));
+
+            assertEquals(1, messages.stream().filter(m -> m.getType() == CompilerMessage.Type.ERROR).count());
+            assertTrue(firstError().getText().contains("Division by zero"));
+            assertEquals(2, firstError().getPosition().orElseThrow().getLine());
+        }
     }
 }

@@ -13,7 +13,6 @@ import net.emustudio.plugins.compiler.asZ80.ast.instr.*;
 import net.emustudio.plugins.compiler.asZ80.ast.pseudo.*;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static net.emustudio.plugins.compiler.asZ80.CompileError.ambiguousExpression;
 import static net.emustudio.plugins.compiler.asZ80.CompileError.expressionIsBiggerThanExpected;
@@ -41,7 +40,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private int sizeBytes = 0;
     private boolean doNotEvaluateCurrentAddress = false;
     private Optional<Evaluated> latestEval;
-    private Set<Node> needMorePassThings = new HashSet<>();
+    // by identity: nodes on different places can be equal
+    private Set<Node> needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
     private String currentMacroId;
     private final List<PseudoLabel> labels = new ArrayList<>();
 
@@ -66,7 +66,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         Set<Node> oldNeedMorePass;
         while (!needMorePassThings.isEmpty()) {
             oldNeedMorePass = needMorePassThings;
-            needMorePassThings = new HashSet<>();
+            needMorePassThings = Collections.newSetFromMap(new IdentityHashMap<>());
 
             currentAddress = 0;
             doNotEvaluateCurrentAddress = false;
@@ -96,16 +96,20 @@ public class EvaluateExprVisitor extends NodeVisitor {
 
     @Override
     public void visit(DataDB node) {
-        node.setAddress(currentAddress);
-        sizeBytes = 1;
-        visitChildren(node);
+        evaluateData(node, 1);
     }
 
     @Override
     public void visit(DataDW node) {
+        evaluateData(node, 2);
+    }
+
+    private void evaluateData(Node node, int itemSizeBytes) {
         node.setAddress(currentAddress);
-        sizeBytes = 2;
-        visitChildren(node);
+        for (Node item : node.getChildren()) {
+            sizeBytes = itemSizeBytes; // an instruction as an item changes it
+            item.accept(this);
+        }
     }
 
     @Override
@@ -189,9 +193,9 @@ public class EvaluateExprVisitor extends NodeVisitor {
         boolean excludeBlock = expr.filter(p -> p.value == 0).isPresent();
 
         if (includeBlock) {
-            List<Node> codeChildren = node.getChildren().stream().skip(1).collect(Collectors.toList());
-            node.remove().ifPresent(p -> p.addChildren(codeChildren));
-            visitChildren(node, 1);
+            node.removeChild(node.getChild(0)); // the expression
+            node.exclude();
+            visitChildren(node);
         } else if (excludeBlock) {
             node.remove();
         } else {
@@ -320,7 +324,7 @@ public class EvaluateExprVisitor extends NodeVisitor {
         // hopefully this covers all cases.
 
         int strLen = node.string.length();
-        Optional<Node> parent = node.getParent();
+        List<Node> values = new ArrayList<>();
         if (sizeBytes == 2) {
             if (strLen > sizeBytes) {
                 error(expressionIsBiggerThanExpected(node, sizeBytes, strLen));
@@ -329,20 +333,19 @@ public class EvaluateExprVisitor extends NodeVisitor {
             if (strLen > 1) {
                 result |= (node.string.charAt(1) << 8);
             }
-            Node evaluated = new Evaluated(node.line, node.column, result).setSizeBytes(2);
-            parent.ifPresent(p -> p.addChild(evaluated));
+            values.add(new Evaluated(node.line, node.column, result).setSizeBytes(2));
             currentAddress += sizeBytes;
         } else {
             int maxValue = node.getMaxValue().map(v -> Math.min(v, 0xFF)).orElse(0xFF);
             for (int i = 0; i < strLen; i++) {
-                Node evaluated = new Evaluated(node.line, node.column, node.string.charAt(i)).setMaxValue(maxValue);
-                parent.ifPresent(p -> p.addChild(evaluated));
+                values.add(new Evaluated(node.line, node.column, node.string.charAt(i)).setMaxValue(maxValue));
             }
             if (sizeBytes != 0) {
                 currentAddress += strLen;
             }
         }
-        node.remove();
+        latestEval = values.size() == 1 ? Optional.of((Evaluated) values.get(0)) : Optional.empty();
+        node.replaceWith(values);
     }
 
     private Optional<Integer> getCurrentAddress() {
@@ -350,10 +353,11 @@ public class EvaluateExprVisitor extends NodeVisitor {
     }
 
     private void evalExpr(Node node) {
-        latestEval = node.eval(getCurrentAddress(), env);
+        // The name space gives the same object for each reference to an identifier
+        latestEval = node.eval(getCurrentAddress(), env).map(e -> (Evaluated) e.copy());
         latestEval.ifPresent(e -> node.getMaxValue().ifPresent(e::setMaxValue));
         latestEval.ifPresentOrElse(
-                e -> node.remove().ifPresent(p -> p.addChild(e)),
+                e -> node.replaceWith(List.of(e)),
                 () -> needMorePassThings.add(node)
         );
         currentAddress += sizeBytes;

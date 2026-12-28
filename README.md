@@ -96,6 +96,9 @@ input, and the log goes to standard error. For example:
 > printf 'abc' | ./emuStudio -cn "MITS Altair8800" -i program.asm automation --no-gui > output.txt
 ```
 
+The exit code is 0 if the program ended normally or was stopped after the time limit, 1 if the compilation or emulation
+failed, and 2 if the command line is wrong.
+
 For more information, please read [user documentation](https://www.emustudio.net/documentation/user/introduction/).
 
 ## Contributing

@@ -8,8 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.awt.*;
-import java.awt.event.KeyListener;
 
 public class GuiUtils {
     private static final Logger LOGGER = LoggerFactory.getLogger(GuiUtils.class);
@@ -102,14 +100,5 @@ public class GuiUtils {
         UIManager.put("ToolTip.font", Constants.FONT_COMMON);
         UIManager.put("Tree.font", Constants.FONT_COMMON);
         UIManager.put("Viewport.font", Constants.FONT_COMMON);
-    }
-
-    public static void addKeyListener(Component component, KeyListener listener) {
-        component.addKeyListener(listener);
-        if (component instanceof Container) {
-            for (Component child : ((Container) component).getComponents()) {
-                addKeyListener(child, listener);
-            }
-        }
     }
 }

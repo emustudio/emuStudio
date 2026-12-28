@@ -265,4 +265,14 @@ public class CallFlowTest {
 
         callFlow.getLocations(10, 5);
     }
+
+    @Test
+    public void testTraverseBackReturnsPrecedingInstructions() {
+        CallFlow callFlow = makeCallFlow(0, 1, 2, 3, 4, 5);
+        List<Integer> locations = new ArrayList<>();
+
+        callFlow.traverseBackForInstructionCount(5, 2, locations::add);
+
+        assertEquals(Arrays.asList(4, 3), locations);
+    }
 }

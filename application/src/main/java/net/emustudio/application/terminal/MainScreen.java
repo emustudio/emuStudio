@@ -6,6 +6,8 @@ import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.application.debugging.view.StatusView;
+import net.emustudio.application.debugging.view.WatchesView;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.ui.ExtendedDialogs;
@@ -169,7 +171,7 @@ public final class MainScreen {
                 .map(ctx -> new DebugListing(cpu.get(), ctx, columns, annotations, new AnnotationOwners(computer)))
                 .orElseGet(() -> new DebugListing(columns));
         this.listing = new ListingView(debugListing, annotations, dialogs, tasks);
-        this.status = new StatusView(hasCpu, debugging.getStatusEntries(), worker);
+        this.status = new StatusView(hasCpu, debugging.getStatusEntries());
         this.watches = new WatchesView(debugging, tasks);
         this.program = new ProgramView(computer, programLoaders, dialogs, inputFile);
         this.memoryListener = (from, to) -> {
@@ -225,6 +227,10 @@ public final class MainScreen {
         }
         annotations.addListener(annotationListener);
         post(() -> updateRunState(controller.getRunState()));
+        worker.scheduleWithFixedDelay(
+                status::refreshLive, StatusView.LIVE_REFRESH_MILLIS, StatusView.LIVE_REFRESH_MILLIS,
+                TimeUnit.MILLISECONDS
+        );
     }
 
     /**

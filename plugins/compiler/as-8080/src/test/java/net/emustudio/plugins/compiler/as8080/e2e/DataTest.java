@@ -182,4 +182,16 @@ public class DataTest extends AbstractCompilerTest {
                 186, 'H', 'e', 'l', 'l', 'o', 186, 10, 13
         );
     }
+
+    @Test
+    public void testForwardReferenceKeepsOrderOfItems() throws Exception {
+        compile("db 'ab', five, 'c'\ndw five, 1\nfive equ 5");
+        assertProgram('a', 'b', 5, 'c', 5, 0, 1, 0);
+    }
+
+    @Test
+    public void testItemAfterInstructionHasSizeOfData() throws Exception {
+        compile("db rst 0, 5\nhere: db here");
+        assertProgram(0xC7, 5, 2);
+    }
 }
