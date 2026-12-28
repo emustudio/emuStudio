@@ -18,149 +18,111 @@
  */
 package net.emustudio.plugins.memory.ssem.gui;
 
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.plugins.memory.ssem.gui.table.MemoryTableModel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.plugins.memory.ssem.MemoryContextImpl;
 import org.junit.Test;
 
-import static org.easymock.EasyMock.*;
+import static net.emustudio.plugins.memory.ssem.gui.MemoryTableModel.*;
 import static org.junit.Assert.*;
 
 public class MemoryTableModelTest {
+    private final MemoryContextImpl memory = new MemoryContextImpl();
+    private final MemoryTableModel model = new MemoryTableModel(memory);
 
     @Test(expected = NullPointerException.class)
-    public void testCreateInstanceWithNullModelThrows() {
+    public void testCreateInstanceWithNullMemoryThrows() {
         new MemoryTableModel(null);
     }
 
     @Test
     public void testEditableAreOnlyValueColumns() {
-        MemoryTableModel model = new MemoryTableModel(createMock(MemoryContext.class));
-
-        assertTrue(model.isCellEditable(0, MemoryTableModel.COLUMN_HEX_VALUE));
-        assertTrue(model.isCellEditable(0, MemoryTableModel.COLUMN_DEC_VALUE));
-        assertTrue(model.isCellEditable(0, MemoryTableModel.COLUMN_RAW_VALUE));
-        assertFalse(model.isCellEditable(0, 35));
-
+        assertTrue(model.isEditable(0, COLUMN_HEX));
+        assertTrue(model.isEditable(0, COLUMN_DEC));
+        assertTrue(model.isEditable(0, COLUMN_CHAR));
+        assertFalse(model.isEditable(0, COLUMN_LINE));
         for (int i = 0; i < 32; i++) {
-            assertTrue(model.isCellEditable(0, i));
+            assertFalse(model.isEditable(0, COLUMN_FIRST_BIT + i));
         }
     }
 
     @Test
-    public void testSetBinaryValueCellsMemoryWrite() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testBitsAreShownFromTheFirstBitOfTheLine() {
+        memory.write(4, new Byte[]{0x68, 0x06, 0, 0}); // STO 22
 
-        Byte[] row = new Byte[]{1, 2, 3, 4};
-        Byte[] modified = new Byte[]{1, 2, (byte) 0x83, 4}; // 16th bit set to 1, but original 3 wasnt'modified
-
-        expect(memoryContext.read(10 * 4, 4)).andReturn(row);
-        memoryContext.write(eq(10 * 4), aryEq(modified));
-        expectLastCall().once();
-        replay(memoryContext);
-
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
-        model.setValueAt("1", 10, 16);
-
-        verify(memoryContext);
+        StringBuilder bits = new StringBuilder();
+        for (int i = 0; i < 32; i++) {
+            bits.append(model.getText(1, COLUMN_FIRST_BIT + i).equals(BIT_SET) ? '1' : '0');
+        }
+        assertEquals("01101000000001100000000000000000", bits.toString());
+        assertEquals("01", model.getText(1, COLUMN_LINE));
+        assertTrue(model.getStyle(1, COLUMN_FIRST_BIT + 1).contains(Style.HIGHLIGHT));
+        assertTrue(model.getStyle(1, COLUMN_FIRST_BIT).contains(Style.MUTED));
     }
 
     @Test
-    public void testSetHexValueCellsMemoryWrite() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testValuesOfTheWord() {
+        memory.writeWord(2, -3);
 
-        Byte[] row = new Byte[]{1, 2, 3, 4};
-        Byte[] modified = new Byte[]{(byte) 0xFF, 0, 0, 0};
-
-        expect(memoryContext.read(10 * 4, 4)).andReturn(row);
-        memoryContext.write(eq(10 * 4), aryEq(modified));
-        expectLastCall().once();
-        replay(memoryContext);
-
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
-        model.setValueAt("0xFF", 10, MemoryTableModel.COLUMN_HEX_VALUE);
-
-        verify(memoryContext);
+        assertEquals("0xFFFFFFFD", model.getText(2, COLUMN_HEX));
+        assertEquals("-3", model.getText(2, COLUMN_DEC));
     }
 
     @Test
-    public void testSetDecValueCellsMemoryWrite() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testCharactersOfTheWord() {
+        memory.writeWord(2, 0x41420043);
 
-        Byte[] row = new Byte[]{1, 2, 3, 4};
-        Byte[] modified = new Byte[]{(byte) 0xFF, 0, 0, 0};
-
-        expect(memoryContext.read(10 * 4, 4)).andReturn(row);
-        memoryContext.write(eq(10 * 4), aryEq(modified));
-        expectLastCall().once();
-        replay(memoryContext);
-
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
-        model.setValueAt("0xFF", 10, MemoryTableModel.COLUMN_DEC_VALUE);
-
-        verify(memoryContext);
+        assertEquals("AB.C", model.getText(2, COLUMN_CHAR));
     }
 
     @Test
-    public void testSetCharValueCellsMemoryWrite() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testToggleBitWritesTheBit() {
+        model.toggleBit(10, COLUMN_FIRST_BIT + 16);
+        assertArrayEquals(new Byte[]{0, 0, (byte) 0x80, 0}, memory.read(40, 4));
 
-        Byte[] row = new Byte[]{1, 2, 3, 4};
-        Byte[] modified = new Byte[]{0x56, (byte) 0xf6, 0x16, (byte) 0x86};
-
-        expect(memoryContext.read(10 * 4, 4)).andReturn(row);
-        memoryContext.write(eq(10 * 4), aryEq(modified));
-        expectLastCall().once();
-        replay(memoryContext);
-
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
-        model.setValueAt("ahoj", 10, MemoryTableModel.COLUMN_RAW_VALUE);
-
-        verify(memoryContext);
-    }
-
-
-    @Test
-    public void testSetValueAtInvalidIndexDoesNotThrow() {
-        MemoryTableModel model = new MemoryTableModel(createMock(MemoryContext.class));
-
-        model.setValueAt("10", -1, MemoryTableModel.COLUMN_RAW_VALUE);
+        model.toggleBit(10, COLUMN_FIRST_BIT + 16);
+        assertEquals(0, memory.peekWord(10));
     }
 
     @Test
-    public void testSetNullValueDoesNotThrow() {
-        MemoryTableModel model = new MemoryTableModel(createMock(MemoryContext.class));
-
-        model.setValueAt(null, 0, MemoryTableModel.COLUMN_RAW_VALUE);
+    public void testToggleOutsideOfBitsDoesNothing() {
+        model.toggleBit(10, COLUMN_LINE);
+        model.toggleBit(10, COLUMN_HEX);
+        assertEquals(0, memory.peekWord(10));
     }
 
     @Test
-    public void testGetValueCallsMemoryRead() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testSetHexValue() {
+        model.setText(10, COLUMN_HEX, "0xFF");
+        assertArrayEquals(new Byte[]{(byte) 0xFF, 0, 0, 0}, memory.read(40, 4));
 
-        Byte[] row = new Byte[4];
-        NumberUtils.writeInt(0x61686F6A, row, NumberUtils.Strategy.REVERSE_BITS);
-
-        expect(memoryContext.read(10 * 4, 4)).andReturn(row).anyTimes();
-        replay(memoryContext);
-
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
-
-        int value = NumberUtils.readInt(row, NumberUtils.Strategy.REVERSE_BITS);
-        assertEquals(Integer.toHexString(value).toUpperCase(), model.getValueAt(10, MemoryTableModel.COLUMN_HEX_VALUE));
-        assertEquals("ahoj", model.getValueAt(10, MemoryTableModel.COLUMN_RAW_VALUE));
+        model.setText(10, COLUMN_HEX, "0xFFFFFFFF");
+        assertEquals(-1, memory.peekWord(10));
     }
 
     @Test
-    public void testGetValueAtInvalidIndexDoesNotThrow() {
-        MemoryContext<Byte> memoryContext = createMock(MemoryContext.class);
+    public void testSetDecValue() {
+        model.setText(10, COLUMN_DEC, "-2");
+        assertEquals(-2, memory.peekWord(10));
+    }
 
-        expect(memoryContext.read(-4, 4)).andThrow(new IndexOutOfBoundsException()).times(2);
-        replay(memoryContext);
+    @Test(expected = NumberFormatException.class)
+    public void testSetTooBigValueThrows() {
+        model.setText(10, COLUMN_HEX, "0x100000000");
+    }
 
-        MemoryTableModel model = new MemoryTableModel(memoryContext);
+    @Test(expected = NumberFormatException.class)
+    public void testSetInvalidNumberThrows() {
+        model.setText(10, COLUMN_DEC, "abc");
+    }
 
-        model.getValueAt(-1, MemoryTableModel.COLUMN_HEX_VALUE);
-        model.getValueAt(-1, MemoryTableModel.COLUMN_RAW_VALUE);
+    @Test
+    public void testSetCharValue() {
+        model.setText(10, COLUMN_CHAR, "AB");
+        assertEquals(0x41420000, memory.peekWord(10));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testSetTooManyCharsThrows() {
+        model.setText(10, COLUMN_CHAR, "ABCDE");
     }
 }

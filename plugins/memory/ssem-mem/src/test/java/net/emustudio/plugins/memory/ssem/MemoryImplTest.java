@@ -18,69 +18,105 @@
  */
 package net.emustudio.plugins.memory.ssem;
 
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import org.junit.Before;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.ProgramLoader;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import org.easymock.Capture;
 import org.junit.Test;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class MemoryImplTest {
-    private MemoryImpl memory;
 
-    @Before
-    public void setup() {
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        replay(contextPool);
-
+    @SuppressWarnings("unchecked")
+    private MemoryImpl createMemory(ContextPool pool) {
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
+        expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
         replay(applicationApi);
-
-        memory = new MemoryImpl(0L, applicationApi, PluginSettings.UNAVAILABLE);
+        return new MemoryImpl(0L, applicationApi, createNiceMock(PluginSettings.class));
     }
 
     @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", memory.getVersion());
+    public void testVersionIsFromTheBuild() {
+        MemoryImpl memory = createMemory(createNiceMock(ContextPool.class));
+        assertFalse(memory.getDescriptor().getVersion().contains("@"));
     }
 
+    @SuppressWarnings("unchecked")
     @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", memory.getCopyright());
-    }
-
-    @Test
-    public void testMemoryContextIsRegisteredInContextPool() throws Exception {
-        ContextPool contextPool = createMock(ContextPool.class);
-        contextPool.register(eq(0L), anyObject(), same(MemoryContext.class));
+    public void testMemoryContextIsRegistered() {
+        Capture<MemoryContext<Byte>> context = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(same(MemoryContext.class), capture(context));
         expectLastCall().once();
-        replay(contextPool);
+        replay(pool);
 
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
+        createMemory(pool);
 
-        new MemoryImpl(0L, applicationApi, PluginSettings.UNAVAILABLE);
+        verify(pool);
+        assertEquals(Byte.class, context.getValue().getCellType());
+    }
 
-        verify(contextPool);
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testLoaderOfCompiledProgramsIsRegisteredAndLoads() throws Exception {
+        Capture<MemoryContext<Byte>> context = newCapture();
+        Capture<ProgramLoader<ByteCode>> loader = newCapture();
+        CompilerContext<ByteCode> compiler = createMock(CompilerContext.class);
+        compiler.addProgramLoader(eq("memory"), capture(loader));
+        expectLastCall().once();
+        replay(compiler);
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(same(MemoryContext.class), capture(context));
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.of(compiler));
+        replay(pool);
+
+        createMemory(pool).initialize();
+        verify(compiler);
+
+        CompiledProgram<ByteCode> program = new CompiledProgram<>(
+                new ByteCode(List.of(new ByteCode.Block(4, new byte[]{0x68, 0x06, 0, 0}))),
+                Path.of("program.bssem"), OptionalInt.of(4));
+        assertTrue(loader.getValue().canLoad(program));
+        loader.getValue().load(program);
+        assertArrayEquals(new Byte[]{0x68, 0x06, 0, 0}, context.getValue().read(4, 4));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testLoaderRejectsProgramOutOfMemory() throws Exception {
+        Capture<ProgramLoader<ByteCode>> loader = newCapture();
+        CompilerContext<ByteCode> compiler = createNiceMock(CompilerContext.class);
+        compiler.addProgramLoader(eq("memory"), capture(loader));
+        replay(compiler);
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.of(compiler));
+        replay(pool);
+
+        createMemory(pool).initialize();
+
+        CompiledProgram<ByteCode> program = new CompiledProgram<>(
+                new ByteCode(List.of(new ByteCode.Block(0, new byte[129]))), Path.of("big.bssem"), OptionalInt.empty());
+        assertFalse(loader.getValue().canLoad(program));
     }
 
     @Test
-    public void testGetSizeReturnsNumberOfCells() {
-        assertEquals(MemoryContextImpl.NUMBER_OF_CELLS, memory.getSize());
-    }
+    public void testInitializeWithoutCompilerWorks() throws Exception {
+        ContextPool pool = createNiceMock(ContextPool.class);
+        expect(pool.get(CompilerContext.class)).andReturn(Optional.empty());
+        replay(pool);
 
-    @Test
-    public void testIsShowSettingsSupportedReturnsTrueByDefault() {
-        assertTrue(memory.isShowSettingsSupported());
-    }
-
-    @Test
-    public void testGetVersionDoesNotReturnNull() {
-        assertNotNull(memory.getVersion());
+        createMemory(pool).initialize();
     }
 }

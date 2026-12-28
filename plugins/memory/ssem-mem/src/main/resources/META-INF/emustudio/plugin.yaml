@@ -1,0 +1,14 @@
+type: memory
+pluginClass: net.emustudio.plugins.memory.ssem.MemoryImpl
+title: SSEM memory (Williams–Kilburn tube)
+version: "@project.version@"
+description: Main store for SSEM machine, 32 lines of 32 bits
+documentationUrl: https://www.emustudio.net/documentation/user/ssem/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+requires:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    optional: true
