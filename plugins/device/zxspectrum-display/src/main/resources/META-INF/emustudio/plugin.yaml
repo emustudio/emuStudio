@@ -1,0 +1,26 @@
+type: device
+pluginClass: net.emustudio.plugins.device.zxspectrum.display.DeviceImpl
+title: ZX Spectrum 48K display
+version: "@project.version@"
+description: >-
+  Screen and keyboard of the ZX Spectrum 48K, as made by its ULA. It shows the screen memory 4000h - 5AFFh with the
+  border, reads the keyboard and sets the border colour on port FEh of the Z80, and interrupts the CPU 50 times per
+  emulated second. The CPU should run at 3500 kHz.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80
+    label: Z80 CPU (port FEh and interrupts)
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory with the screen at 4000h - 5AFFh
+
+settings:
+  - name: border_size
+    label: Border width (pixels)
+    type: integer
+    choices: [0, 16, 32, 48]
+    default: 32

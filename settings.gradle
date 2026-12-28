@@ -85,6 +85,7 @@ include ':plugins:cpu:brainduck-cpu'
 include ':plugins:device:vt100-terminal'
 include ':plugins:cpu:8080-cpu'
 include ':plugins:cpu:z80-cpu'
+include ':plugins:device:zxspectrum-display'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'

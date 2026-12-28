@@ -18,122 +18,155 @@
  */
 package net.emustudio.plugins.device.zxspectrum.display;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.device.AbstractDevice;
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.ContextNotFoundException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import net.emustudio.plugins.device.zxspectrum.display.io.Keyboard;
-import net.emustudio.plugins.device.zxspectrum.display.io.OutputProvider;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPUListener;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.plugin.memory.MemoryListener;
+import net.emustudio.emulib.ui.PixelScreen;
+import net.emustudio.emulib.ui.Window;
+import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
+import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.io.IOException;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@PluginRoot(type = PLUGIN_TYPE.DEVICE, title = "ZX Spectrum Display")
-public class DeviceImpl extends AbstractDevice {
+/**
+ * Screen and keyboard of the ZX Spectrum 48K: the part of the ULA which draws the picture, reads the keyboard and
+ * interrupts the CPU after each frame.
+ * <p>
+ * Frames follow the cycles of the CPU. If the CPU does not count cycles, they follow the real time while the CPU runs.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final boolean guiSupported;
-    private final ZxSpectrumDisplayContext terminal = new ZxSpectrumDisplayContext();
+    public static final String BORDER_SIZE = "border_size";
+    public static final int DEFAULT_BORDER_SIZE = 32;
+    public static final int MAX_BORDER_SIZE = 128;
+    static final long FRAME_MILLIS = 20;
+    static final long REDRAW_DELAY_MILLIS = 10;
+    private static final long MIN_DRAW_NANOS = 15_000_000;
+    private static final byte[] EMPTY_BUS = new byte[0];
+    private static final String KEYS_HELP = "Shift = CAPS SHIFT, Ctrl or Alt = SYMBOL SHIFT, Backspace = DELETE, " +
+            "arrows = CAPS SHIFT + 5 - 8";
+
     private final Keyboard keyboard = new Keyboard();
-    private boolean guiIOset = false;
-
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI, false);
-        try {
-            applicationApi.getContextPool().register(pluginID, terminal, DeviceContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            LOGGER.error("Could not register ZX Spectrum display context", e);
-            applicationApi.getDialogs().showError("Could not register BrainDuck terminal. Please see log file for more details.", getTitle());
+    private final FrameClock clock = new FrameClock(this::frame);
+    private final AtomicBoolean redrawPending = new AtomicBoolean();
+    private final MemoryListener memoryListener = this::memoryChanged;
+    private final CPUListener cpuListener = new CPUListener() {
+        @Override
+        public void runStateChanged(CPU.RunState state) {
+            if (state != CPU.RunState.STATE_RUNNING) {
+                requestRedraw();
+            }
         }
+
+        @Override
+        public void internalStateChanged() {
+            requestRedraw();
+        }
+    };
+
+    private volatile ContextZ80 cpu;
+    private volatile MemoryContext<Byte> memory;
+    private volatile Screen screen;
+    private volatile ScheduledExecutorService scheduler;
+    private volatile boolean portAttached;
+    private long lastDrawNanos; // thread which calls frame() only
+
+    private Window window; // UI thread only
+    private PixelScreen pixelScreen; // UI thread only
+
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
-        // try to connect to a serial I/O board
-        try {
-            DeviceContext<Byte> device = applicationApi.getContextPool().getDeviceContext(pluginID, DeviceContext.class);
-            if (device.getDataType() != Byte.class) {
-                throw new PluginInitializationException(
-                        "Unexpected device data type. Expected Byte but was: " + device.getDataType()
-                );
-            }
-            keyboard.connect(device);
-        } catch (ContextNotFoundException e) {
-            LOGGER.warn("The terminal is not connected to any I/O device.");
+        int borderSize = settings.getInt(BORDER_SIZE).orElse(DEFAULT_BORDER_SIZE);
+        if (borderSize < 0 || borderSize > MAX_BORDER_SIZE) {
+            throw new PluginInitializationException(
+                    BORDER_SIZE + " must be 0 - " + MAX_BORDER_SIZE + ", but is " + borderSize);
+        }
+        ContextPool pool = applicationApi.getContextPool();
+        ContextZ80 newCpu = pool.getOrThrow(ContextZ80.class);
+        MemoryContext<Byte> newMemory = pool.getOrThrow(MemoryContext.class);
+        if (newMemory.getCellType() != Byte.class) {
+            throw new PluginInitializationException("The memory must have cells of type Byte");
+        }
+
+        Screen newScreen = new Screen(newMemory, borderSize);
+        if (!newCpu.attachDevice(Port.NUMBER, new Port(keyboard, newScreen))) {
+            throw new PluginInitializationException(
+                    "Port " + Numbers.formatHex(Port.NUMBER, 8) + " of the CPU is used by another device");
+        }
+        cpu = newCpu;
+        memory = newMemory;
+        screen = newScreen;
+        portAttached = true;
+        scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "zxspectrum-display");
+            thread.setDaemon(true);
+            return thread;
+        });
+
+        newCpu.addCPUListener(cpuListener);
+        newMemory.addMemoryListener(memoryListener);
+        if (newCpu.isPassedCyclesSupported()) {
+            newCpu.addPassedCyclesListener(clock);
+        } else {
+            LOGGER.warn("The CPU does not count cycles, so frames follow the real time while the CPU runs");
+            scheduler.scheduleAtFixedRate(this::frameIfRunning, FRAME_MILLIS, FRAME_MILLIS, TimeUnit.MILLISECONDS);
         }
     }
 
     @Override
     public void reset() {
-        terminal.reset();
+        clock.reset();
+        Screen current = screen;
+        if (current != null) {
+            current.reset();
+            requestRedraw();
+        }
     }
 
     @Override
     public void destroy() {
-        try {
-            terminal.close();
-        } catch (IOException e) {
-            LOGGER.error("Could not close io provider", e);
-        }
-    }
-
-    @Override
-    public void showSettings(JFrame jFrame) {
-        // we don't have settings GUI
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return false;
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (!guiIOset) {
-                LOGGER.debug("Creating GUI-based keyboard");
-
-                OutputProvider outputProvider = ZxSpectrumDisplayGui.create(parent, keyboard, applicationApi.getDialogs());
-                terminal.setOutputProvider(outputProvider);
-                guiIOset = true;
+        ContextZ80 currentCpu = cpu;
+        if (currentCpu != null) {
+            if (portAttached) {
+                portAttached = false;
+                currentCpu.detachDevice(Port.NUMBER);
             }
-
-            terminal.showGUI();
+            currentCpu.removeCPUListener(cpuListener);
+            currentCpu.removePassedCyclesListener(clock);
         }
-    }
-
-    @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
-    }
-
-
-    @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "ZX Spectrum display draft";
+        MemoryContext<Byte> currentMemory = memory;
+        if (currentMemory != null) {
+            currentMemory.removeMemoryListener(memoryListener);
+        }
+        ScheduledExecutorService currentScheduler = scheduler;
+        if (currentScheduler != null) {
+            currentScheduler.shutdownNow();
+        }
+        Screen currentScreen = screen;
+        if (currentScreen != null) {
+            currentScreen.attach(null);
+        }
     }
 
     @Override
@@ -141,12 +174,86 @@ public class DeviceImpl extends AbstractDevice {
         return true;
     }
 
+    @Override
+    public boolean isGuiSupported() {
+        return applicationApi.getRunMode().isGui();
+    }
 
-    private Optional<ResourceBundle> getResourceBundle() {
+    @Override
+    public void showGUI() {
+        Screen current = screen;
+        if (current == null || !isGuiSupported()) {
+            return;
+        }
+        if (window == null) {
+            window = applicationApi.getGUI().window(getDescriptor().getTitle());
+            pixelScreen = window.pixelScreen(current.getWidth(), current.getHeight())
+                    .grow()
+                    .tooltip(KEYS_HELP)
+                    .onKey(keyboard::keyChanged);
+            window.onKey(keyboard::keyChanged).onClose(() -> {
+                current.attach(null);
+                keyboard.releaseAll();
+            });
+        }
+        current.attach(pixelScreen);
+        window.show();
+        pixelScreen.focus();
+        current.redraw();
+    }
+
+    Keyboard getKeyboard() {
+        return keyboard;
+    }
+
+    Screen getScreen() {
+        return screen;
+    }
+
+    private void frameIfRunning() {
+        ContextZ80 current = cpu;
+        if (current != null && current.getRunState() == CPU.RunState.STATE_RUNNING) {
+            frame();
+        }
+    }
+
+    private void frame() {
+        Screen current = screen;
+        cpu.signalInterrupt(EMPTY_BUS);
+        current.nextFrame();
+        if (current.isAttached()) {
+            long now = System.nanoTime();
+            if (now - lastDrawNanos >= MIN_DRAW_NANOS) {
+                lastDrawNanos = now;
+                current.redraw();
+            } else {
+                requestRedraw();
+            }
+        }
+    }
+
+    private void memoryChanged(int from, int to) {
+        Screen current = screen;
+        if (current != null && current.isAttached() && to >= Screen.BITMAP_START && from <= Screen.END
+                && cpu.getRunState() != CPU.RunState.STATE_RUNNING) {
+            requestRedraw();
+        }
+    }
+
+    private void requestRedraw() {
+        Screen current = screen;
+        ScheduledExecutorService currentScheduler = scheduler;
+        if (current == null || currentScheduler == null || !current.isAttached()
+                || !redrawPending.compareAndSet(false, true)) {
+            return;
+        }
         try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.device.zxspectrum.display.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+            currentScheduler.schedule(() -> {
+                redrawPending.set(false);
+                current.redraw();
+            }, REDRAW_DELAY_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            redrawPending.set(false);
         }
     }
 }
