@@ -2,9 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
-import net.emustudio.application.ui.AbstractWidget;
-import net.emustudio.application.ui.ComponentWidget;
-import net.emustudio.application.ui.PanelWidget;
 import net.emustudio.application.ui.WindowWidget;
 
 import javax.swing.*;
@@ -13,57 +10,55 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * Swing window of a window widget. A new one is created each time the window is shown.
+ * Swing window with the content of a window widget, or of more widgets which are docked next to each other.
+ * <p>
+ * Docked widgets share one window, instead of having windows which follow each other, because some window managers do not
+ * let an application move its windows.
  */
 final class SwingWindow {
     private static final String CLOSE = "emustudio.close";
-    private static final int BORDER = 10;
 
-    private final WindowWidget widget;
+    private final boolean modal;
     private final Window window;
     private final JRootPane rootPane;
-    private final ContainerView content;
+    private final List<DockPane> panes = new ArrayList<>();
+    private final Body body = new Body();
+    private DockPane active;
+    private boolean undocked;
+    private boolean headers;
+    private boolean closing;
     private boolean closed;
 
-    SwingWindow(WindowWidget widget, Window owner, FrameScheduler scheduler) {
-        this.widget = widget;
-        if (owner == null && !widget.isModal()) {
+    SwingWindow(DockPane pane, Window owner) {
+        this.modal = pane.getWidget().isModal();
+        if (owner == null && !modal) {
             JFrame frame = new JFrame();
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             this.window = frame;
             this.rootPane = frame.getRootPane();
         } else {
-            JDialog dialog = new JDialog(owner, widget.isModal()
+            JDialog dialog = new JDialog(owner, modal
                     ? Dialog.ModalityType.APPLICATION_MODAL : Dialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             this.window = dialog;
             this.rootPane = dialog.getRootPane();
         }
-        this.content = new ContainerView(widget, scheduler) {
-            @Override
-            void update() {
-                super.update();
-                String title = SwingWindow.this.widget.getTitle();
-                if (window instanceof Dialog && !title.equals(((Dialog) window).getTitle())) {
-                    ((Dialog) window).setTitle(title);
-                } else if (window instanceof Frame && !title.equals(((Frame) window).getTitle())) {
-                    ((Frame) window).setTitle(title);
-                }
-            }
-        };
         window.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                widget.userClose();
+                userClose();
             }
         });
         window.addWindowFocusListener(new WindowAdapter() {
             @Override
             public void windowLostFocus(WindowEvent e) {
                 if (!closed) {
-                    widget.userFocusLost();
+                    active.getWidget().userFocusLost();
                 }
             }
         });
@@ -72,13 +67,14 @@ final class SwingWindow {
         rootPane.getActionMap().put(CLOSE, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                widget.userClose();
+                active.getWidget().userClose();
             }
         });
+        insert(pane, 1);
     }
 
-    WindowWidget getWidget() {
-        return widget;
+    boolean isModal() {
+        return modal;
     }
 
     Window getWindow() {
@@ -86,33 +82,42 @@ final class SwingWindow {
     }
 
     /**
-     * @return true if the only content is a Swing component or a panel with its own colors, which have their own margins
+     * @return panes from left to right
      */
-    private boolean isFilledByContent() {
-        if (widget.getChildren().size() != 1) {
-            return false;
-        }
-        AbstractWidget<?> child = widget.getChildren().get(0);
-        return child instanceof ComponentWidget
-                || (child instanceof PanelWidget && ((PanelWidget) child).getColors() != null);
+    List<DockPane> getPanes() {
+        return List.copyOf(panes);
+    }
+
+    /**
+     * @return pane which gets the keys
+     */
+    DockPane getActive() {
+        return active;
+    }
+
+    /**
+     * Tells whether the user undocked the content from another window, so new windows do not dock here.
+     *
+     * @return true if the user wants it alone
+     */
+    boolean isUndocked() {
+        return undocked;
+    }
+
+    void setUndocked(boolean undocked) {
+        this.undocked = undocked;
     }
 
     /**
      * Shows the window. If it is modal, it returns after the window is closed.
      *
-     * @param bounds place and size from the last time; null for the first time
+     * @param bounds place and size from the last time, without headers; null for the first time
      */
     void open(Rectangle bounds) {
-        content.start(null);
-        JComponent pane = content.component();
-        if (!isFilledByContent()) {
-            pane.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
-        }
-        pane.setOpaque(true);
-        rootPane.setContentPane(widget.isModal() ? new GrowingPane(pane) : pane);
+        rootPane.setContentPane(modal ? new GrowingPane(body) : body);
         window.pack();
         if (bounds != null) {
-            window.setBounds(bounds);
+            window.setBounds(bounds.x, bounds.y, bounds.width, bounds.height + headerHeight());
         } else {
             window.setLocationRelativeTo(window.getOwner());
         }
@@ -120,29 +125,288 @@ final class SwingWindow {
     }
 
     /**
-     * Brings the open window to the front.
+     * Adds a pane to the end of the open window, which grows by its width.
+     *
+     * @param pane   new pane
+     * @param bounds place and size of the window which the pane had, see {@link #getBounds(DockPane)}; can be null
      */
-    void toFront() {
+    void dock(DockPane pane, Rectangle bounds) {
+        keepWidths();
+        Insets insets = window.getInsets();
+        int width = (bounds == null)
+                ? pane.getPreferredSize().width : Math.max(1, bounds.width - insets.left - insets.right);
+        pane.updateHeader(headers, true);
+        insert(pane, width);
+        resize(width + Body.GAP, Math.max(0, pane.getPreferredSize().height - body.getHeight()));
+    }
+
+    /**
+     * Removes a pane. The window shrinks by its width; the last pane closes the window.
+     */
+    void remove(DockPane pane) {
+        keepWidths();
+        int index = panes.indexOf(pane);
+        int width = pane.getWidth();
+        panes.remove(pane);
+        if (panes.isEmpty()) {
+            closed = true;
+            window.dispose();
+        }
+        body.remove(pane);
+        pane.setHost(null);
+        if (panes.isEmpty()) {
+            return;
+        }
+        if (active == pane) {
+            active = panes.get(Math.min(index, panes.size() - 1));
+            updateDefaultButton();
+            active.focusContent();
+        }
+        updateTitle();
+        if (!closing) {
+            resize(-width - Body.GAP, 0);
+        }
+    }
+
+    private void insert(DockPane pane, int width) {
+        panes.add(pane);
+        body.setShare(pane, width);
+        body.add(pane);
+        pane.setHost(this);
+        if (active == null) {
+            active = pane;
+            updateDefaultButton();
+        }
+        updateTitle();
+    }
+
+    /**
+     * Returns the place and size which the window would have if it had only the given pane, without a header.
+     *
+     * @param pane pane in this window
+     * @return bounds on the screen
+     */
+    Rectangle getBounds(DockPane pane) {
+        Rectangle bounds = window.getBounds();
+        bounds.x += pane.getX();
+        bounds.width -= body.getWidth() - pane.getWidth();
+        bounds.height -= headerHeight();
+        return bounds;
+    }
+
+    /**
+     * Shows or hides headers of all panes. The window grows or shrinks, so the size of the content stays.
+     *
+     * @param visible true if there is another window in the same group
+     */
+    void updateHeaders(boolean visible) {
+        int before = headerHeight();
+        headers = visible;
+        for (DockPane pane : panes) {
+            pane.updateHeader(visible, panes.size() > 1);
+        }
+        int after = headerHeight();
+        if (before != after) {
+            resize(0, after - before);
+        }
+    }
+
+    private int headerHeight() {
+        return headers ? active.getHeaderHeight() : 0;
+    }
+
+    /**
+     * The focus moved to a component of this window.
+     */
+    void focusMoved(Component component) {
+        DockPane pane = DockPane.of(component);
+        if (pane != null && pane.getHost() == this) {
+            pane.setLastFocus(component);
+            activate(pane);
+        }
+    }
+
+    /**
+     * Gives keys of the window to the pane.
+     */
+    void activate(DockPane pane) {
+        if (active != pane) {
+            DockPane old = active;
+            active = pane;
+            updateDefaultButton();
+            body.repaint();
+            old.getWidget().userFocusLost();
+        }
+    }
+
+    void updateDefaultButton() {
+        if (rootPane.getDefaultButton() != active.getDefaultButton()) {
+            rootPane.setDefaultButton(active.getDefaultButton());
+        }
+    }
+
+    void updateTitle() {
+        String title = panes.stream().map(pane -> pane.getWidget().getTitle()).collect(Collectors.joining(", "));
+        if (window instanceof Dialog && !title.equals(((Dialog) window).getTitle())) {
+            ((Dialog) window).setTitle(title);
+        } else if (window instanceof Frame && !title.equals(((Frame) window).getTitle())) {
+            ((Frame) window).setTitle(title);
+        }
+    }
+
+    /**
+     * Brings the open window to the front.
+     *
+     * @param pane pane which gets the focus
+     */
+    void toFront(DockPane pane) {
         if (window instanceof Frame) {
             Frame frame = (Frame) window;
             frame.setExtendedState(frame.getExtendedState() & ~Frame.ICONIFIED);
         }
         window.toFront();
         window.requestFocus();
+        if (panes.size() > 1) {
+            activate(pane);
+            pane.focusContent();
+        }
+    }
+
+    private void userClose() {
+        closing = true; // the window does not shrink step by step
+        try {
+            getPanes().forEach(pane -> pane.getWidget().userClose());
+        } finally {
+            closing = false;
+        }
+        body.revalidate();
     }
 
     /**
-     * Hides the window and disconnects its views.
-     *
-     * @return place and size of the window
+     * Remembers the current widths, so a new or removed pane does not change the others.
      */
-    Rectangle close() {
+    private void keepWidths() {
+        for (DockPane pane : panes) {
+            if (pane.getWidth() > 0) {
+                body.setShare(pane, pane.getWidth());
+            }
+        }
+    }
+
+    /**
+     * Changes the size of the open window. It stays on the screen if it was there.
+     */
+    private void resize(int width, int height) {
+        body.revalidate();
+        body.repaint();
+        boolean maximized = window instanceof Frame
+                && (((Frame) window).getExtendedState() & Frame.MAXIMIZED_BOTH) != 0;
+        if (!window.isShowing() || maximized) {
+            return;
+        }
+        GraphicsConfiguration configuration = window.getGraphicsConfiguration();
+        Rectangle screen = configuration.getBounds();
+        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
+        int right = screen.x + screen.width - insets.right;
+        int bottom = screen.y + screen.height - insets.bottom;
+
         Rectangle bounds = window.getBounds();
-        closed = true;
-        window.dispose();
-        content.dispose();
-        widget.userFocusLost();
-        return bounds;
+        if (width != 0) {
+            int most = right - screen.x - insets.left;
+            bounds.width = Math.min(bounds.width + width, Math.max(bounds.width, most));
+            if (width > 0 && bounds.x + bounds.width > right) {
+                bounds.x = Math.max(screen.x + insets.left, right - bounds.width);
+            }
+        }
+        if (height != 0) {
+            int most = bottom - screen.y - insets.top;
+            bounds.height = Math.min(bounds.height + height, Math.max(bounds.height, most));
+            if (height > 0 && bounds.y + bounds.height > bottom) {
+                bounds.y = Math.max(screen.y + insets.top, bottom - bounds.height);
+            }
+        }
+        if (bounds.getLocation().equals(window.getLocation())) {
+            window.setSize(bounds.getSize()); // with setBounds, some window managers move it by the height of its title bar
+        } else {
+            window.setBounds(bounds);
+        }
+        window.validate();
+    }
+
+    /**
+     * Panes next to each other. Each of them has a share of the width, so all of them follow the size of the window.
+     */
+    private static final class Body extends JPanel {
+        private static final int GAP = 1;
+        private static final String SHARE = "emustudio.share";
+
+        private Body() {
+            super(null);
+            setLayout(new Columns());
+        }
+
+        private void setShare(DockPane pane, int width) {
+            pane.putClientProperty(SHARE, width);
+        }
+
+        private static int share(Component pane) {
+            return (Integer) ((JComponent) pane).getClientProperty(SHARE);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            g.setColor(UIManager.getColor("Component.borderColor")); // seen in gaps only
+            g.fillRect(0, 0, getWidth(), getHeight());
+        }
+
+        private static final class Columns implements LayoutManager {
+
+            @Override
+            public void layoutContainer(Container parent) {
+                long total = 0;
+                for (Component pane : parent.getComponents()) {
+                    total += share(pane);
+                }
+                int count = parent.getComponentCount();
+                int width = Math.max(0, parent.getWidth() - (count - 1) * GAP);
+                long before = 0;
+                for (int i = 0; i < count; i++) {
+                    Component pane = parent.getComponent(i);
+                    int start = (int) (width * before / total);
+                    before += share(pane);
+                    int end = (int) (width * before / total);
+                    pane.setBounds(start + i * GAP, 0, end - start, parent.getHeight());
+                }
+            }
+
+            @Override
+            public Dimension preferredLayoutSize(Container parent) {
+                return size(parent, true);
+            }
+
+            @Override
+            public Dimension minimumLayoutSize(Container parent) {
+                return size(parent, false);
+            }
+
+            private static Dimension size(Container parent, boolean preferred) {
+                Dimension size = new Dimension((parent.getComponentCount() - 1) * GAP, 0);
+                for (Component pane : parent.getComponents()) {
+                    Dimension child = preferred ? pane.getPreferredSize() : pane.getMinimumSize();
+                    size.width += child.width;
+                    size.height = Math.max(size.height, child.height);
+                }
+                return size;
+            }
+
+            @Override
+            public void addLayoutComponent(String name, Component component) {
+            }
+
+            @Override
+            public void removeLayoutComponent(Component component) {
+            }
+        }
     }
 
     /**

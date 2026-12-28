@@ -24,6 +24,8 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     private String title;
     @GuardedBy("this")
     private boolean closable = true;
+    @GuardedBy("this")
+    private String dockGroup;
 
     WindowWidget(PluginWindows windows, String title, boolean modal) {
         super(null);
@@ -73,6 +75,15 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     }
 
     @Override
+    public Window dock(String group) {
+        Objects.requireNonNull(group);
+        synchronized (this) {
+            this.dockGroup = group;
+        }
+        return this;
+    }
+
+    @Override
     public Window onClose(Runnable action) {
         this.onClose = action;
         return this;
@@ -91,6 +102,21 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
      */
     public boolean isModal() {
         return modal;
+    }
+
+    /**
+     * Tells whether this window docks to the other one.
+     *
+     * @param other other window
+     * @return true if both of them are in the same group
+     */
+    public boolean docksTo(WindowWidget other) {
+        String group = getDockGroup();
+        return group != null && !modal && !other.modal && windows == other.windows && group.equals(other.getDockGroup());
+    }
+
+    private synchronized String getDockGroup() {
+        return dockGroup;
     }
 
     /**

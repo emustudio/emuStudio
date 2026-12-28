@@ -56,8 +56,14 @@ final class ButtonView extends SwingView<ButtonWidget> {
     }
 
     private void makeDefault() {
+        if (!widget.isPrimary()) {
+            return;
+        }
+        DockPane pane = DockPane.of(button);
         JRootPane root = button.getRootPane();
-        if (root != null && widget.isPrimary() && root.getDefaultButton() != button) {
+        if (pane != null) {
+            pane.setDefaultButton(button);
+        } else if (root != null && root.getDefaultButton() != button) {
             root.setDefaultButton(button);
         }
     }

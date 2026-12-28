@@ -238,6 +238,7 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 ## abstract-tape:
 
 - renamed from abstractTape-ram
+- windows of tapes dock next to each other and move together; a clip in the header undocks a tape, or docks it back
 - fix: vertical resize of abstract tape won't extend the symbols list
 - fix: In schema editor, abstractTape-ram is shown as "abstractTape" only
 - fix: Input tape (copy.ram) does not show all inputs properly (row 04 is missing)

@@ -21,11 +21,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Window with the cells of the tape. If the tape is editable, the user can change the symbols.
+ * Window with the cells of the tape. If the tape is editable, the user can change the symbols. Windows of all tapes dock
+ * next to each other.
  */
 @ThreadSafe
 public class TapeWindow {
     private static final String SYMBOL_HELP = "A number, or a string. Write a string which looks like a number in quotes: '5'";
+    private static final String DOCK_GROUP = "abstract-tape";
     private static final String TITLE_OPEN = "Load tape";
     private static final String TITLE_SAVE = "Save tape";
 
@@ -46,7 +48,7 @@ public class TapeWindow {
         this.tape = Objects.requireNonNull(tape);
         this.dialogs = applicationApi.getDialogs();
         this.title = tape.getTitle();
-        this.window = applicationApi.getGUI().window(title);
+        this.window = applicationApi.getGUI().window(title).dock(DOCK_GROUP);
 
         Toolbar toolbar = window.toolbar();
         Button add = toolbar.button("Add", this::addSymbol)
