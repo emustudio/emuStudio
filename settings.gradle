@@ -76,6 +76,7 @@ include ':plugins:compiler:as-z80'
 include ':plugins:device:abstract-tape'
 include ':plugins:memory:ram-mem'
 include ':plugins:memory:rasp-mem'
+include ':plugins:cpu:ram-cpu'
 
 // Small plugins of each type, used by the application tests until the real plugins are back
 include ':test-plugins:compiler'

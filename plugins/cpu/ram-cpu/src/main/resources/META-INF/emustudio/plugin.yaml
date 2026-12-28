@@ -1,0 +1,25 @@
+type: cpu
+pluginClass: net.emustudio.plugins.cpu.ram.CpuImpl
+title: RAM CPU
+version: "@project.version@"
+description: Emulator of the abstract RAM (random access machine)
+documentationUrl: https://www.emustudio.net/documentation/user/ram/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.plugins.memory.ram.api.RamMemoryContext
+    cellType: net.emustudio.plugins.memory.ram.api.RamInstruction
+  - context: net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext
+    id: storage
+    cellType: net.emustudio.plugins.device.abstracttape.api.TapeSymbol
+    label: Registers
+  - context: net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext
+    id: input
+    cellType: net.emustudio.plugins.device.abstracttape.api.TapeSymbol
+    label: Input tape
+  - context: net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext
+    id: output
+    cellType: net.emustudio.plugins.device.abstracttape.api.TapeSymbol
+    label: Output tape

@@ -18,168 +18,288 @@
  */
 package net.emustudio.plugins.cpu.ram;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.cpu.AbstractCPU;
-import net.emustudio.emulib.plugins.cpu.CPUContext;
-import net.emustudio.emulib.plugins.cpu.Disassembler;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.interaction.debugger.BreakpointColumn;
-import net.emustudio.emulib.runtime.interaction.debugger.DebuggerTable;
-import net.emustudio.emulib.runtime.interaction.debugger.MnemoColumn;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import net.emustudio.plugins.cpu.ram.gui.LabelDebugColumn;
-import net.emustudio.plugins.cpu.ram.gui.RamDisassembler;
-import net.emustudio.plugins.cpu.ram.gui.RamStatusPanel;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.debugging.ValueType;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
 import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.memory.ram.api.RamInstruction;
+import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.plugins.memory.ram.api.RamValue;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.swing.*;
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.util.List;
+import java.util.Map;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Random Access Machine (RAM)"
-)
-@SuppressWarnings("unused")
+/**
+ * CPU of the RAM (random access machine).
+ * <p>
+ * The program is in the memory, one instruction per cell. The registers are the cells of the tape with the ID
+ * {@value #STORAGE}; R0 is the accumulator. READ reads the tape {@value #INPUT}, WRITE writes the tape {@value #OUTPUT}.
+ * A register holds a number or a text; an empty register counts as 0.
+ */
+@ThreadSafe
 public class CpuImpl extends AbstractCPU {
-    private static final Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);
+    static final String STORAGE = "storage";
+    static final String INPUT = "input";
+    static final String OUTPUT = "output";
 
-    private final RamCpuContextImpl context;
+    // Written only by the emulation thread, or while the CPU is not running
+    private volatile int ip;
 
-    private EmulatorEngine engine;
     private RamMemoryContext memory;
-    private RamDisassembler disassembler;
-    private boolean debugTableInitialized = false;
+    private AbstractTapeContext storage;
+    private AbstractTapeContext input;
+    private AbstractTapeContext output;
+    private volatile Decoder decoder;
 
-    public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-
-        context = new RamCpuContextImpl(applicationApi.getContextPool());
-        try {
-            applicationApi.getContextPool().register(pluginID, context, CPUContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            LOGGER.error("Could not register RAM CPU context", e);
-            applicationApi.getDialogs().showError(
-                    "Could not register RAM CPU Context. Please see log file for details.", super.getTitle()
-            );
-        }
-    }
-
-    @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "Emulator of abstract RAM machine";
+    public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(CPUContext.class, new Context());
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        memory = applicationApi.getContextPool().getMemoryContext(pluginID, RamMemoryContext.class);
-        disassembler = new RamDisassembler(memory);
-        context.init(pluginID);
-        engine = new EmulatorEngine(context.getInputTape(), context.getOutputTape(), context.getStorageTape(), memory);
-    }
+        ContextPool pool = applicationApi.getContextPool();
+        memory = pool.getOrThrow(RamMemoryContext.class);
+        storage = pool.getOrThrow(AbstractTapeContext.class, STORAGE);
+        input = pool.getOrThrow(AbstractTapeContext.class, INPUT);
+        output = pool.getOrThrow(AbstractTapeContext.class, OUTPUT);
+        if (storage == input || storage == output || input == output) {
+            throw new PluginInitializationException("The RAM CPU needs three different tapes");
+        }
+        configureTape(storage, "Registers", true, false, true);
+        configureTape(input, "Input tape", false, true, true);
+        configureTape(output, "Output tape", true, true, false);
+        decoder = new DecoderImpl(memory);
 
-    @Override
-    public JPanel getStatusPanel() {
-        if (!debugTableInitialized) {
-            DebuggerTable debugTable = applicationApi.getDebuggerTable();
-            if (debugTable != null) {
-                debugTable.setDebuggerColumns(Arrays.asList(
-                        new BreakpointColumn(this), new LabelDebugColumn(memory), new MnemoColumn(disassembler)
-                ));
+        Debugging debugging = applicationApi.getDebugging();
+        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.TEXT, () -> peekRegister(0)));
+        debugging.register(Symbol.function("r", "Register", ValueType.TEXT, List.of(ValueType.number(31)),
+                arguments -> peekRegister((int) arguments.number(0))));
+
+        debugging.clearDebugColumns();
+        for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
+            if (column.getKey().equals("Address")) {
+                debugging.addDebugColumn(column.getKey(), "dec(addr)");
+            } else if (!column.getKey().equals("Opcode")) {
+                debugging.addDebugColumn(column.getKey(), column.getValue());
             }
-            debugTableInitialized = true;
         }
-        return new RamStatusPanel(this, context.getInputTape(), context.getOutputTape());
+
+        debugging.addStatusEntry("Registers", "R0", "acc");
+        debugging.addStatusEntry("Registers", "IP", "dec(pc)");
+        debugging.addStatusEntry("CPU", "State", "state");
+        debugging.addStatusEntry("CPU", "Next", "instr(pc)");
+    }
+
+    private static void configureTape(AbstractTapeContext tape, String title, boolean clearAtReset,
+                                      boolean highlightHead, boolean editable) {
+        tape.setTitle(title);
+        tape.setAcceptTypes(TapeSymbol.Type.NUMBER, TapeSymbol.Type.STRING);
+        tape.setLeftBounded(true);
+        tape.setClearAtReset(clearAtReset);
+        tape.setHighlightHeadPosition(highlightHead);
+        tape.setEditable(editable);
     }
 
     @Override
-    public boolean setInstructionLocation(int location) {
-        return engine.setInstructionLocation(location);
-    }
-
-    @Override
-    public int getInstructionLocation() {
-        return engine.IP.get();
-    }
-
-    public TapeSymbol getR0() {
-        AbstractTapeContext storage = context.getStorageTape();
-        if (storage == null) {
-            return TapeSymbol.EMPTY;
+    protected RunState stepInternal() {
+        int current = ip;
+        RamInstruction instruction = memory.read(current);
+        if (instruction == null) {
+            return RunState.STATE_STOPPED_BAD_INSTR;
         }
-        return storage.getSymbolAt(0).orElse(TapeSymbol.EMPTY);
-    }
+        addCycles(1);
 
-    @Override
-    protected void destroyInternal() {
-        context.destroy();
-    }
-
-    @Override
-    public void resetInternal(int location) {
-        engine.reset(location);
-    }
-
-    @Override
-    public RunState call() {
-        while (!Thread.currentThread().isInterrupted()) {
-            try {
-                if (isBreakpointSet(engine.IP.get())) {
-                    throw new Breakpoint();
+        int next = current + 1;
+        RunState state = RunState.STATE_RUNNING;
+        switch (instruction.getOpcode()) {
+            case READ:
+                read(instruction);
+                break;
+            case WRITE:
+                write(instruction);
+                break;
+            case LOAD:
+                writeRegister(0, operand(instruction));
+                break;
+            case STORE:
+                writeRegister(register(instruction), readRegister(0));
+                break;
+            case ADD:
+                writeRegister(0, TapeSymbol.fromInt(accumulator() + number(operand(instruction))));
+                break;
+            case SUB:
+                writeRegister(0, TapeSymbol.fromInt(accumulator() - number(operand(instruction))));
+                break;
+            case MUL:
+                writeRegister(0, TapeSymbol.fromInt(accumulator() * number(operand(instruction))));
+                break;
+            case DIV:
+                writeRegister(0, TapeSymbol.fromInt(accumulator() / number(operand(instruction))));
+                break;
+            case JMP:
+                next = target(instruction);
+                break;
+            case JZ:
+                if (accumulator() == 0) {
+                    next = target(instruction);
                 }
-                RunState tmpRunState = stepInternal();
-                if (tmpRunState != RunState.STATE_STOPPED_BREAK) {
-                    return tmpRunState;
+                break;
+            case JGTZ:
+                if (accumulator() > 0) {
+                    next = target(instruction);
                 }
-            } catch (IndexOutOfBoundsException ex) {
-                LOGGER.debug("Unexpected error", ex);
-                return RunState.STATE_STOPPED_ADDR_FALLOUT;
-            } catch (Breakpoint breakpoint) {
-                return RunState.STATE_STOPPED_BREAK;
-            } catch (Exception ex) {
-                LOGGER.debug("Unexpected error", ex);
+                break;
+            case HALT:
+                state = RunState.STATE_STOPPED_NORMAL;
+                break;
+            default:
                 return RunState.STATE_STOPPED_BAD_INSTR;
+        }
+        ip = next;
+        return state;
+    }
+
+    private void read(RamInstruction instruction) {
+        int position = input.getHeadPosition();
+        TapeSymbol symbol = input.read(position);
+        reportInput(INPUT, position, toReported(symbol));
+        input.moveRight();
+        writeRegister(register(instruction), symbol);
+    }
+
+    private void write(RamInstruction instruction) {
+        TapeSymbol symbol = operand(instruction);
+        int position = output.getHeadPosition();
+        output.write(position, symbol);
+        reportOutput(OUTPUT, position, toReported(symbol));
+        output.moveRight();
+    }
+
+    private TapeSymbol operand(RamInstruction instruction) {
+        RamValue value = instruction.getOperand().orElseThrow();
+        switch (instruction.getDirection()) {
+            case CONSTANT:
+                return value.getType() == RamValue.Type.NUMBER
+                        ? TapeSymbol.fromInt(value.getNumber()) : TapeSymbol.fromString(value.getString());
+            case DIRECT:
+                return readRegister(value.getNumber());
+            default:
+                return readRegister(number(readRegister(value.getNumber())));
+        }
+    }
+
+    private int register(RamInstruction instruction) {
+        int register = instruction.getOperand().orElseThrow().getNumber();
+        if (instruction.getDirection() == RamInstruction.Direction.INDIRECT) {
+            return number(readRegister(register));
+        }
+        return register;
+    }
+
+    private int target(RamInstruction instruction) {
+        RamLabel label = instruction.getLabel().orElseThrow();
+        return label.getAddress();
+    }
+
+    private int accumulator() {
+        return number(readRegister(0));
+    }
+
+    private TapeSymbol readRegister(int register) {
+        TapeSymbol symbol = storage.getSymbolAt(register).orElse(TapeSymbol.EMPTY);
+        reportInput(STORAGE, register, toReported(symbol));
+        return symbol;
+    }
+
+    private void writeRegister(int register, TapeSymbol symbol) {
+        storage.setSymbolAt(register, symbol);
+        reportOutput(STORAGE, register, toReported(symbol));
+    }
+
+    private String peekRegister(int register) {
+        return storage.getSymbolAt(register).orElse(TapeSymbol.EMPTY).toText();
+    }
+
+    private static int number(TapeSymbol symbol) {
+        if (symbol.type == TapeSymbol.Type.NUMBER) {
+            return symbol.number;
+        }
+        if (symbol.isEmpty()) {
+            return 0;
+        }
+        throw new IllegalArgumentException("Expected a number, but a register holds the text: " + symbol.toText());
+    }
+
+    private static Object toReported(TapeSymbol symbol) {
+        return symbol.type == TapeSymbol.Type.NUMBER ? Integer.valueOf(symbol.number) : symbol.toText();
+    }
+
+    @Override
+    protected void resetInternal(int address) {
+        ip = address;
+        List<RamValue> inputs = memory.getInputs();
+        if (inputs.isEmpty()) {
+            input.rewind();
+        } else {
+            input.clear();
+            for (int i = 0; i < inputs.size(); i++) {
+                RamValue value = inputs.get(i);
+                input.setSymbolAt(i, value.getType() == RamValue.Type.NUMBER
+                        ? TapeSymbol.fromInt(value.getNumber()) : TapeSymbol.fromString(value.getString()));
             }
         }
-        return RunState.STATE_STOPPED_NORMAL;
+        storage.clear();
+        output.clear();
     }
 
     @Override
-    public RunState stepInternal() throws IOException {
-        return engine.step();
+    protected int getInstructionLocation() {
+        return ip;
     }
 
     @Override
-    public Disassembler getDisassembler() {
-        return disassembler;
+    protected void setInstructionLocationInternal(int address) {
+        ip = address;
     }
 
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.cpu.ram.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+    @Override
+    public int getAddressSpaceSize() {
+        return RamMemoryContext.SIZE;
+    }
+
+    @Override
+    public boolean isAutomationSupported() {
+        return true;
+    }
+
+    @Override
+    public void destroy() {
+    }
+
+    private final class Context extends AbstractCPUContext {
+        Context() {
+            super(CpuImpl.this);
+        }
+
+        @Override
+        public Decoder getDecoder() {
+            Decoder current = decoder;
+            if (current == null) {
+                throw new IllegalStateException("The CPU is not initialized");
+            }
+            return current;
         }
     }
 }
