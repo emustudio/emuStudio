@@ -18,30 +18,26 @@
  */
 package net.emustudio.plugins.compiler.brainduck.ast;
 
-import net.emustudio.emulib.runtime.io.IntelHEX;
-
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
+/**
+ * Instructions of the program in the order of the source file.
+ */
 public class Program {
     private final List<Instruction> instructions = new ArrayList<>();
 
     public void add(Instruction instruction) {
-        if (instruction != null) {
-            instructions.add(instruction);
-        }
+        instructions.add(instruction);
     }
 
-    public void generateCode(IntelHEX hex) {
-        for (Instruction instruction : instructions) {
-            instruction.generateCode(hex);
-        }
+    public List<Instruction> getInstructions() {
+        return Collections.unmodifiableList(instructions);
     }
 
     @Override
     public String toString() {
-        return "Program{" +
-                "instructions=" + instructions +
-                '}';
+        return "Program{instructions=" + instructions + "}";
     }
 }

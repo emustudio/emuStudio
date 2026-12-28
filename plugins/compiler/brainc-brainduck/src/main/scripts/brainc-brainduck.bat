@@ -1,7 +1,3 @@
-set CMD_LINE_ARGS=%*
-
-java -cp "compiler\brainc-brainduck.jar:lib\*" net.emustudio.plugins.compiler.brainc.Runner %CMD_LINE_ARGS%
-
 @if "%DEBUG%" == "" @echo off
 @rem ##########################################################################
 @rem
@@ -72,10 +68,10 @@ set CMD_LINE_ARGS=%*
 
 set CMD_LINE_ARGS=%*
 
-set CLASSPATH="%APP_HOME%\compiler\brainc-brainduck.jar;%APP_HOME%\lib\*"
+set CLASSPATH="%APP_HOME%\compiler\brainc-brainduck.jar;%APP_HOME%\lib\*;%APP_HOME%"
 
 @rem Execute brainc-brainduck
-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %BRAINC_BRAINDUCK_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.brainc.Runner %CMD_LINE_ARGS%
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %BRAINC_BRAINDUCK_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.brainduck.Runner %CMD_LINE_ARGS%
 
 :end
 @rem End local scope for the variables with windows NT shell

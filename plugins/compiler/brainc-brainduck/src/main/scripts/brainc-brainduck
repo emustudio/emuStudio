@@ -64,7 +64,7 @@ case "`uname`" in
     ;;
 esac
 
-CLASSPATH="$APP_HOME/compiler/brainc-brainduck.jar:$APP_HOME/lib/*"
+CLASSPATH="$APP_HOME/compiler/brainc-brainduck.jar:$APP_HOME/lib/*:$APP_HOME"
 
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then
@@ -162,6 +162,6 @@ save () {
 APP_ARGS=`save "$@"`
 
 # Collect all arguments for the java command, following the shell quoting and substitution rules
-eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $BRAINC_BRAINDUCK_OPTS -classpath "\"$CLASSPATH\"" net.emustudio.plugins.compiler.brainc.Runner "$APP_ARGS"
+eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $BRAINC_BRAINDUCK_OPTS -classpath "\"$CLASSPATH\"" net.emustudio.plugins.compiler.brainduck.Runner "$APP_ARGS"
 
 exec "$JAVACMD" "$@"

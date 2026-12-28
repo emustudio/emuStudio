@@ -31,8 +31,7 @@ public class ProgramParser extends BraincParserBaseVisitor<Program> {
     @Override
     public Program visitStatement(BraincParser.StatementContext ctx) {
         if (ctx.instr != null) {
-            Instruction instruction = new Instruction(ctx.instr.getType());
-            program.add(instruction);
+            program.add(new Instruction(ctx.instr.getType(), ctx.instr.getLine(), ctx.instr.getCharPositionInLine()));
         }
         return program;
     }
