@@ -69,6 +69,8 @@ public class SioWindow {
         Section connection = window.section("Connection");
         connection.textField("Status ports").editable(false).text(SioSettings.formatPorts(settings.getStatusPorts()));
         connection.textField("Data ports").editable(false).text(SioSettings.formatPorts(settings.getDataPorts()));
+        connection.textField("Control register").editable(false)
+                .text(settings.uses2SioControlRegister() ? "88-2SIO (6850 ACIA)" : "bit 0 input, bit 1 output interrupts");
         connection.lamp("Terminal attached").on(uart.isTerminalAttached());
 
         Section options = window.section("Options");
