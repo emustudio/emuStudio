@@ -3,6 +3,7 @@
 package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.settings.PluginConfig;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 
@@ -24,8 +25,8 @@ public class Element {
     private final static int PADDING = 12;
     private final static int CORNER_DIAMETER = 14;
     private final static Stroke BORDER = new BasicStroke(1);
-    private final static Font TITLE_FONT = new Font("Liberation Sans", Font.BOLD, 16); // or the default one
-    private final static Font FILE_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 12);
+    private final static Font TITLE_FONT = new Font("Liberation Sans", Font.BOLD, 16);
+    private final static Font FILE_FONT = GuiUtils.monospaced(Font.PLAIN, 12);
     private final static String JAR = ".jar";
 
     private final String pluginId;

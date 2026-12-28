@@ -87,7 +87,7 @@ public class REditorTest extends AbstractSwingTest {
         runOnEdt(() -> {
             RTextScrollPane view = (RTextScrollPane) editor.getView();
             wheel(view, InputEvent.CTRL_DOWN_MASK, -1);
-            assertEquals(108, editor.getZoom());
+            assertEquals(107, editor.getZoom());
             wheel(view, InputEvent.CTRL_DOWN_MASK, 1);
             assertEquals(100, editor.getZoom());
             wheel(view, 0, 1);

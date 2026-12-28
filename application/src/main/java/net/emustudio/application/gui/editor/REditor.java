@@ -43,7 +43,7 @@ public class REditor implements Editor {
 
     private static final String COMPILER_STYLE = "text/emustudio";
     private static final Font FONT_CODE = loadFontResource(
-            "/net/emustudio/application/gui/FiraCode-Regular.ttf", 13);
+            "/net/emustudio/application/gui/JetBrainsMonoNL-Regular.ttf", 14);
 
     // Syntax of the light theme
     private static final Color TOKEN_COMMENT = new Color(0, 128, 0);

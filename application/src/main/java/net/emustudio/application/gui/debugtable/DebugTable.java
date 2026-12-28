@@ -6,6 +6,7 @@ import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.Palette;
 import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.debugging.flow.ExecutedJumps;
+import net.emustudio.application.gui.GuiUtils;
 
 import javax.swing.*;
 import javax.swing.table.TableColumn;
@@ -51,7 +52,7 @@ public class DebugTable extends JTable {
         setIntercellSpacing(new Dimension(0, 1));
         setFillsViewportHeight(true);
         setAutoResizeMode(AUTO_RESIZE_OFF);
-        int textHeight = getFontMetrics(new Font(Font.MONOSPACED, Font.PLAIN, getFont().getSize())).getHeight();
+        int textHeight = getFontMetrics(GuiUtils.monospaced(Font.PLAIN, getFont().getSize())).getHeight();
         setRowHeight(Math.max(UIScale.scale(22), textHeight) + UIScale.scale(4));
         ((JLabel) getTableHeader().getDefaultRenderer()).setHorizontalAlignment(SwingConstants.CENTER);
 

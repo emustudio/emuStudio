@@ -37,6 +37,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
 - emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
   `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
+- bundled fonts Liberation Sans and Liberation Mono on Linux, so emuStudio looks the same in all distributions
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
 
 ### Terminal and automation
@@ -55,6 +56,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - toggle comment, go to line, soft wrap, and custom colors of tokens
 - Ctrl+click on an included file opens it
 - click on a compiler message to go to its position, also in included files
+- bundled font JetBrains Mono
 
 ### Schema editor
 

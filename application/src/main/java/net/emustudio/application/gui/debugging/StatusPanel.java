@@ -7,6 +7,7 @@ import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.Palette;
 import net.emustudio.application.debugging.DebuggingImpl.StatusEntry;
 import net.emustudio.application.debugging.Evaluation;
+import net.emustudio.application.gui.GuiUtils;
 
 import javax.swing.*;
 import javax.swing.border.AbstractBorder;
@@ -203,7 +204,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
 
     private static JTextField createField() {
         JTextField field = new JTextField(FIELD_LENGTH);
-        field.setFont(new Font(Font.MONOSPACED, Font.PLAIN, field.getFont().getSize()));
+        field.setFont(GuiUtils.monospaced(Font.PLAIN, field.getFont().getSize()));
         field.setEditable(false);
         field.setBorder(new FieldBorder());
         return field;
@@ -238,7 +239,7 @@ public final class StatusPanel extends JPanel implements Scrollable {
                     return Palette.current().runState;
                 }
             };
-            state.setFont(new Font(Font.MONOSPACED, Font.BOLD, Math.round(state.getFont().getSize() * 1.5f)));
+            state.setFont(GuiUtils.monospaced(Font.BOLD, Math.round(state.getFont().getSize() * 1.5f)));
             addText(entry, state, " ");
             addWide(panel, state);
             addWide(panel, new JSeparator());
