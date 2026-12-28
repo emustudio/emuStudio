@@ -18,212 +18,154 @@
  */
 package net.emustudio.plugins.cpu.intel8080;
 
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.helpers.SleepUtils;
-import net.emustudio.plugins.cpu.intel8080.api.CpuEngine;
-import net.emustudio.plugins.cpu.intel8080.api.DispatchListener;
-import net.emustudio.plugins.cpu.intel8080.api.FrequencyChangedListener;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.plugin.cpu.CPU.RunState;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.jcip.annotations.NotThreadSafe;
 
-import java.io.IOException;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import static net.emustudio.plugins.cpu.intel8080.DispatchTables.DISPATCH_TABLE;
 
-public class EmulatorEngine implements CpuEngine {
+/**
+ * Registers and instructions of the 8080. Only the emulation thread uses it, except {@link #requestInterrupt(byte[])}.
+ * Other threads read the registers only while the CPU is stopped.
+ */
+@NotThreadSafe
+public class EmulatorEngine {
     public static final int REG_A = 7, REG_B = 0, REG_C = 1, REG_D = 2, REG_E = 3, REG_H = 4, REG_L = 5;
     public static final int FLAG_S = 0x80, FLAG_Z = 0x40, FLAG_AC = 0x10, FLAG_P = 0x4, FLAG_C = 0x1;
-    private static final Logger LOGGER = LoggerFactory.getLogger(EmulatorEngine.class);
+
+    static final int OPCODE_CALL = 0xCD;
+    private static final int OPCODE_RST_MASK = 0xC7;
+    private static final int INTERRUPT_PENDING = 1 << 24;
+
+    private static final VarHandle INTERRUPT_REQUEST;
+
+    static {
+        try {
+            INTERRUPT_REQUEST = MethodHandles.lookup().findVarHandle(EmulatorEngine.class, "interruptRequest", int.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     private final static int[] CONDITION = new int[]{
             FLAG_Z, FLAG_Z, FLAG_C, FLAG_C, FLAG_P, FLAG_P, FLAG_S, FLAG_S
     };
     private final static int[] CONDITION_VALUES = new int[]{
             0, FLAG_Z, 0, FLAG_C, 0, FLAG_P, 0, FLAG_S
     };
-    private final static Map<Integer, Integer> RST_MAP = Map.of(
-            0xC7, 0,
-            0xCF, 0x8,
-            0xD7, 0x10,
-            0xDF, 0x18,
-            0xE7, 0x20,
-            0xEF, 0x28,
-            0xF7, 0x30,
-            0xFF, 0x38
-    );
-    private final MemoryContext<Byte> memory;
-    private final Context8080Impl context;
-    private final List<FrequencyChangedListener> frequencyChangedListeners = new CopyOnWriteArrayList<>();
+
+    private final CpuImpl cpu;
+    private MemoryContext<Byte> memory;
+
+    // The instruction of the interrupting device (up to 3 bytes) and INTERRUPT_PENDING, or 0
+    // (a field with a VarHandle, because step() reads it before every instruction)
+    private volatile int interruptRequest;
+
     public boolean INTE = false; // enabling / disabling of interrupts
     public int PC = 0; // program counter
     public int SP = 0; // stack pointer
     public int[] regs = new int[8];
     public short flags = 2; // registers
-    public volatile CPU.RunState currentRunState = CPU.RunState.STATE_STOPPED_NORMAL;
-    private boolean isINT = false;
-    private short b1 = 0; // the raw interrupt instruction
-    private short b2 = 0;
-    private short b3 = 0;
+
+    RunState runState = RunState.STATE_STOPPED_BREAK;
+    private boolean interruptDelayed; // EI enables interrupts after the next instruction
     private int lastOpcode;
-    private long executedCycles = 0;
 
-    private volatile DispatchListener dispatchListener;
+    EmulatorEngine(CpuImpl cpu) {
+        this.cpu = cpu;
+    }
 
-    public EmulatorEngine(MemoryContext<Byte> memory, Context8080Impl context) {
+    void setMemory(MemoryContext<Byte> memory) {
         this.memory = memory;
-        this.context = context;
     }
 
-    @Override
-    public void setDispatchListener(DispatchListener dispatchListener) {
-        this.dispatchListener = dispatchListener;
-    }
-
-    @Override
-    public long getAndResetExecutedCycles() {
-        long tmpExecutedCycles = executedCycles;
-        executedCycles = 0;
-        return tmpExecutedCycles;
-    }
-
-    public void addFrequencyChangedListener(FrequencyChangedListener listener) {
-        frequencyChangedListeners.add(listener);
-    }
-
-    @Override
-    public void fireFrequencyChanged(float newFrequency) {
-        for (FrequencyChangedListener listener : frequencyChangedListeners) {
-            listener.frequencyChanged(newFrequency);
+    /**
+     * Checks the instruction of an interrupting device and packs it for {@link #requestInterrupt(int)}.
+     *
+     * @param data RST n, or CALL nn
+     * @return packed instruction
+     * @throws IllegalArgumentException if the instruction is not supported
+     */
+    static int packInterrupt(byte[] data) {
+        if (data == null || data.length == 0) {
+            throw new IllegalArgumentException("An interrupt needs an instruction");
         }
+        int opcode = data[0] & 0xFF;
+        if ((opcode & OPCODE_RST_MASK) == OPCODE_RST_MASK) {
+            return INTERRUPT_PENDING | opcode;
+        } else if (opcode == OPCODE_CALL && data.length >= 3) {
+            return INTERRUPT_PENDING | opcode | (data[1] & 0xFF) << 8 | (data[2] & 0xFF) << 16;
+        }
+        throw new IllegalArgumentException("An interrupt supports only instructions RST n and CALL nn");
     }
 
-    public void reset(int startPos) {
+    void requestInterrupt(byte[] data) {
+        interruptRequest = packInterrupt(data);
+    }
+
+    void reset(int address) {
         Arrays.fill(regs, 0);
         SP = 0;
         flags = 2; //0000 0010b
-        PC = startPos;
+        PC = address;
         INTE = false;
-        currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
+        interruptDelayed = false;
+        interruptRequest = 0;
+        runState = RunState.STATE_STOPPED_BREAK;
     }
 
-    public CPU.RunState step() throws Exception {
-        currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
+    /**
+     * Executes one instruction, or accepts an interrupt.
+     * <p>
+     * Set {@link #runState} to {@link RunState#STATE_RUNNING} first; it changes only if the CPU must stop.
+     *
+     * @return number of cycles
+     * @throws Exception if the instruction failed
+     */
+    int step() throws Exception {
+        if (interruptDelayed) {
+            interruptDelayed = false;
+        } else if (interruptRequest != 0) {
+            int request = (int) INTERRUPT_REQUEST.getAndSet(this, 0);
+            if (request != 0 && INTE) {
+                return acceptInterrupt(request);
+            }
+        }
+
+        lastOpcode = readByte(PC);
+        MethodHandle instruction = DISPATCH_TABLE[lastOpcode];
+        if (instruction == null) {
+            runState = RunState.STATE_STOPPED_BAD_INSTR;
+            return 0;
+        }
+        PC = (PC + 1) & 0xFFFF;
         try {
-            dispatch();
-        } catch (Exception e) {
+            return (int) instruction.invokeExact(this);
+        } catch (Exception | Error e) {
             throw e;
         } catch (Throwable e) {
             throw new Exception(e);
         }
-        return currentRunState;
     }
 
-    public CPU.RunState run(CPU cpu) {
-        long startTime, endTime;
-        int cycles_executed;
-        int checkTimeSlice = 100;
-        int cycles_to_execute = checkTimeSlice * context.getCPUFrequency();
-        int cycles;
-        long slice = checkTimeSlice * 1000000;
-
-        currentRunState = CPU.RunState.STATE_RUNNING;
-        while (!Thread.currentThread().isInterrupted() && (currentRunState == CPU.RunState.STATE_RUNNING)) {
-            startTime = System.nanoTime();
-            cycles_executed = 0;
-            while ((cycles_executed < cycles_to_execute) && !Thread.currentThread().isInterrupted() && (currentRunState == CPU.RunState.STATE_RUNNING)) {
-                try {
-                    cycles = dispatch();
-                    cycles_executed += cycles;
-                    executedCycles += cycles;
-                    if (cpu.isBreakpointSet(PC)) {
-                        throw new Breakpoint();
-                    }
-                } catch (Breakpoint e) {
-                    return CPU.RunState.STATE_STOPPED_BREAK;
-                } catch (IndexOutOfBoundsException e) {
-                    LOGGER.debug("Unexpected error", e);
-                    return CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-                } catch (IOException e) {
-                    LOGGER.error("Unexpected error", e);
-                    return CPU.RunState.STATE_STOPPED_BAD_INSTR;
-                } catch (Throwable e) {
-                    LOGGER.debug("Unexpected error", e);
-                    return CPU.RunState.STATE_STOPPED_BAD_INSTR;
-                }
-            }
-            endTime = System.nanoTime() - startTime;
-            if (endTime < slice) {
-                // time correction
-                SleepUtils.preciseSleepNanos(slice - endTime);
-            }
+    private int acceptInterrupt(int request) {
+        INTE = false;
+        int opcode = request & 0xFF;
+        SP = (SP - 2) & 0xFFFF;
+        writeWord(SP, PC);
+        if (opcode == OPCODE_CALL) {
+            PC = (request >>> 8) & 0xFFFF;
+            cpu.interruptAccepted(opcode, PC);
+            return 17;
         }
-        return currentRunState;
-    }
-
-    private int dispatch() throws Throwable {
-        DispatchListener tmpListener = dispatchListener;
-        if (tmpListener != null) {
-            tmpListener.beforeDispatch();
-        }
-
-        /* if the interrupt is waiting, the instruction is represented by bytes (b1,b2,b3) which represents either
-         * rst or a call instruction from an external peripheral device
-         */
-        if (isINT) {
-            isINT = false;
-            if (INTE) {
-                Integer maybeAddress = RST_MAP.get(b1 & 0xFF);
-                if (maybeAddress != null) { // RST
-                    SP = (SP - 2) & 0xFFFF;
-                    writeWord(SP, PC);
-                    PC = maybeAddress;
-                    return 11;
-                } else if (b1 == 0xCD) {  // CALL
-                    SP = (SP - 2) & 0xFFFF;
-                    writeWord(SP, (PC + 2) & 0xFFFF);
-                    PC = ((b3 & 0xFF) << 8) | (b2 & 0xFF);
-                    return 17;
-                }
-            }
-        }
-
-        try {
-            lastOpcode = readByte(PC);
-        } catch (NullPointerException e) {
-            LOGGER.error("NPE; PC=" + Integer.toHexString(PC), e);
-            currentRunState = CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-            return 0;
-        }
-        PC = (PC + 1) & 0xFFFF;
-
-        try {
-            MethodHandle instr = DISPATCH_TABLE[lastOpcode];
-            if (instr != null) {
-                return (int) instr.invokeExact(this);
-            }
-            currentRunState = CPU.RunState.STATE_STOPPED_BAD_INSTR;
-            return 0;
-        } finally {
-            if (tmpListener != null) {
-                tmpListener.afterDispatch();
-            }
-        }
-    }
-
-
-    public void interrupt(short b1, short b2, short b3) {
-        if (!INTE) {
-            return;
-        }
-        isINT = true;
-        this.b1 = b1;
-        this.b2 = b2;
-        this.b3 = b3;
+        PC = opcode & 0x38;
+        cpu.interruptAccepted(opcode, PC);
+        return 11;
     }
 
     /* Get an 8080 register and return it */
@@ -326,12 +268,12 @@ public class EmulatorEngine implements CpuEngine {
     }
 
     private int readWord(int address) {
-        Byte[] read = memory.read(address, 2);
-        return ((read[1] << 8) | (read[0] & 0xFF)) & 0xFFFF;
+        return readByte(address) | (readByte((address + 1) & 0xFFFF) << 8);
     }
 
     private void writeWord(int address, int value) {
-        memory.write(address, new Byte[]{(byte) (value & 0xFF), (byte) ((value >>> 8) & 0xFF)}, 2);
+        memory.write(address, (byte) value);
+        memory.write((address + 1) & 0xFFFF, (byte) (value >>> 8));
     }
 
     public int I_NOP() {
@@ -383,7 +325,7 @@ public class EmulatorEngine implements CpuEngine {
     public int I_SHLD() {
         int DAR = readWord(PC);
         PC = (PC + 2) & 0xFFFF;
-        memory.write(DAR, new Byte[]{(byte) regs[REG_L], (byte) regs[REG_H]}, 2);
+        writeWord(DAR, (regs[REG_H] << 8) | regs[REG_L]);
         return 16;
     }
 
@@ -419,7 +361,7 @@ public class EmulatorEngine implements CpuEngine {
         int DAR = readWord(PC);
         PC = (PC + 2) & 0xFFFF;
         regs[REG_L] = readByte(DAR);
-        regs[REG_H] = readByte(DAR + 1);
+        regs[REG_H] = readByte((DAR + 1) & 0xFFFF);
         return 16;
     }
 
@@ -458,7 +400,7 @@ public class EmulatorEngine implements CpuEngine {
     }
 
     public int I_HLT() {
-        currentRunState = CPU.RunState.STATE_STOPPED_NORMAL;
+        runState = RunState.STATE_STOPPED_NORMAL;
         return 7;
     }
 
@@ -512,7 +454,7 @@ public class EmulatorEngine implements CpuEngine {
     public int I_OUT() {
         int DAR = readByte(PC);
         PC = (PC + 1) & 0xFFFF;
-        context.fireIO(DAR, false, (byte) regs[REG_A]);
+        cpu.writePort(DAR, (byte) regs[REG_A]);
         return 10;
     }
 
@@ -532,7 +474,7 @@ public class EmulatorEngine implements CpuEngine {
     public int I_IN() {
         int DAR = readByte(PC);
         PC = (PC + 1) & 0xFFFF;
-        regs[REG_A] = context.fireIO(DAR, true, (byte) 0) & 0xFF;
+        regs[REG_A] = cpu.readPort(DAR);
         return 10;
     }
 
@@ -608,6 +550,7 @@ public class EmulatorEngine implements CpuEngine {
 
     public int I_EI() {
         INTE = true;
+        interruptDelayed = true;
         return 4;
     }
 

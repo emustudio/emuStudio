@@ -19,19 +19,10 @@
 package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.cpu.testsuite.Generator;
-import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
 import net.emustudio.plugins.cpu.intel8080.suite.CpuRunnerImpl;
 import net.emustudio.plugins.cpu.intel8080.suite.CpuVerifierImpl;
 import org.junit.After;
 import org.junit.Before;
-
-import static org.easymock.EasyMock.*;
 
 public class InstructionsTest {
     public static final int REG_PAIR_BC = 0;
@@ -39,31 +30,17 @@ public class InstructionsTest {
     public static final int REG_SP = 3;
     static final int REG_PAIR_DE = 1;
     static final int REG_PSW = 3;
-    private static final long PLUGIN_ID = 0L;
     protected CpuRunnerImpl cpuRunnerImpl;
     protected CpuVerifierImpl cpuVerifierImpl;
     private CpuImpl cpu;
 
-    @SuppressWarnings("unchecked")
     @Before
-    public void setUp() throws PluginInitializationException {
-        ByteMemoryStub memoryStub = new ByteMemoryStub(NumberUtils.Strategy.LITTLE_ENDIAN);
+    public void setUp() throws Exception {
+        CpuFixture fixture = new CpuFixture();
+        cpu = fixture.cpu;
 
-        ContextPool contextPool = createNiceMock(ContextPool.class);
-        expect(contextPool.getMemoryContext(0, MemoryContext.class))
-                .andReturn(memoryStub)
-                .anyTimes();
-        replay(contextPool);
-
-        ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
-        expect(applicationApi.getContextPool()).andReturn(contextPool).anyTimes();
-        replay(applicationApi);
-
-        cpu = new CpuImpl(PLUGIN_ID, applicationApi, PluginSettings.UNAVAILABLE);
-        cpu.initialize();
-
-        cpuRunnerImpl = new CpuRunnerImpl(cpu, memoryStub);
-        cpuVerifierImpl = new CpuVerifierImpl(cpu, memoryStub);
+        cpuRunnerImpl = new CpuRunnerImpl(cpu, fixture.memory);
+        cpuVerifierImpl = new CpuVerifierImpl(cpu, fixture.memory);
 
         Generator.setRandomTestsCount(10);
     }

@@ -18,108 +18,94 @@
  */
 package net.emustudio.plugins.cpu.intel8080;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 @ThreadSafe
-public class Context8080Impl implements Context8080 {
-    public final static int DEFAULT_FREQUENCY_KHZ = 2000;
-    private final static Logger LOGGER = LoggerFactory.getLogger(Context8080Impl.class);
+final class Context8080Impl extends AbstractCPUContext implements Context8080 {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Context8080Impl.class);
+    private static final int PORTS = 256;
 
-    private final ConcurrentMap<Integer, DeviceContext<Byte>> devices = new ConcurrentHashMap<>();
+    private final CpuImpl cpu;
+    private final AtomicReferenceArray<Port> ports = new AtomicReferenceArray<>(PORTS);
 
-    private volatile EmulatorEngine cpu;
-    private volatile int clockFrequency = DEFAULT_FREQUENCY_KHZ;
-
-    public void setCpu(EmulatorEngine cpu) {
+    Context8080Impl(CpuImpl cpu) {
+        super(cpu);
         this.cpu = cpu;
     }
 
-    // device mapping = only one device can be attached to one port
     @Override
-    public boolean attachDevice(DeviceContext<Byte> device, int port) {
-        if (devices.containsKey(port)) {
-            LOGGER.debug("[port={}, device={}] Could not attach device to given port. The port is already taken by: {}", port, device, devices.get(port));
-            return false;
+    public Decoder getDecoder() {
+        return cpu.getDecoder();
+    }
+
+    @Override
+    public boolean attachDevice(int port, DeviceContext<Byte> device) {
+        checkPort(port);
+        Port attached = new Port(Objects.requireNonNull(device));
+        if (ports.compareAndSet(port, null, attached)) {
+            LOGGER.debug("Device {} is attached to port {}", device, port);
+            return true;
         }
-        if (devices.putIfAbsent(port, device) == null) {
-            LOGGER.debug("[port={},device={}] Device was attached to CPU", port, device);
-        }
-        return true;
+        LOGGER.debug("Device {} cannot be attached to port {}, it is taken by {}", device, port, ports.get(port).device);
+        return false;
     }
 
     @Override
     public void detachDevice(int port) {
-        if (devices.remove(port) != null) {
-            LOGGER.debug("[port={}] Device was detached from CPU", port);
+        checkPort(port);
+        if (ports.getAndSet(port, null) != null) {
+            LOGGER.debug("Device is detached from port {}", port);
         }
     }
 
-    public void clearDevices() {
-        LOGGER.info("Detaching all devices from CPU");
-        devices.clear();
-    }
-
-    /**
-     * Performs I/O operation.
-     *
-     * @param port I/O port
-     * @param read whether method should read or write to the port
-     * @param data data to be written to the port. if parameter read is set to true, then data are ignored.
-     * @return value from the port if read is true, otherwise 0
-     */
-    public byte fireIO(int port, boolean read, byte data) {
-        DeviceContext<Byte> device = devices.get(port);
-        if (device != null) {
-            if (read) {
-                return device.readData();
-            } else {
-                device.writeData(data);
-            }
-        }
-        return read ? (byte) 0xFF : 0; // ha! from survey.mac in cpm2.dsk: "inactive port could return 0xFF or echo port#"
-    }
-
-    @Override
-    public boolean isInterruptSupported() {
-        return true;
-    }
-
-    /**
-     * Signals raw interrupt to the CPU.
-     * <p>
-     * The interrupting device can insert any instruction on the data bus for
-     * execution by the CPU. The first byte of a multi-byte instruction is read
-     * during the interrupt acknowledge cycle. Subsequent bytes are read in by a
-     * normal memory read sequence.
-     *
-     * @param data instruction signaled by this interrupt
-     */
     @Override
     public void signalInterrupt(byte[] data) {
-        short b1 = (data.length >= 1) ? data[0] : 0;
-        short b2 = (data.length >= 2) ? data[1] : 0;
-        short b3 = (data.length >= 3) ? data[2] : 0;
-        cpu.interrupt(b1, b2, b3);
+        cpu.signalInterrupt(data);
     }
 
-    @Override
-    public int getCPUFrequency() {
-        return clockFrequency;
-    }
-
-    @Override
-    public void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
+    void detachAll() {
+        for (int port = 0; port < PORTS; port++) {
+            ports.set(port, null);
         }
-        this.clockFrequency = frequency;
     }
 
+    byte read(int port) {
+        Port attached = ports.get(port);
+        // An inactive port could return 0xFF or echo the port number (survey.mac from cpm2.dsk)
+        return (attached == null || !attached.readable) ? (byte) 0xFF : attached.device.read(port);
+    }
+
+    void write(int port, byte value) {
+        Port attached = ports.get(port);
+        if (attached != null && attached.writable) {
+            attached.device.write(port, value);
+        }
+    }
+
+    private static void checkPort(int port) {
+        if (port < 0 || port >= PORTS) {
+            throw new IllegalArgumentException("Port must be 0 - 255: " + port);
+        }
+    }
+
+    private static final class Port {
+        final DeviceContext<Byte> device;
+        final boolean readable;
+        final boolean writable;
+
+        Port(DeviceContext<Byte> device) {
+            this.device = device;
+            this.readable = device.canRead();
+            this.writable = device.canWrite();
+        }
+    }
 }

@@ -19,7 +19,7 @@
 package net.emustudio.plugins.cpu.intel8080;
 
 import net.emustudio.cpu.testsuite.Generator;
-import net.emustudio.emulib.plugins.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.plugins.cpu.intel8080.suite.IntegerTestBuilder;
 import org.junit.Test;
 
@@ -144,7 +144,7 @@ public class ControlTest extends InstructionsTest {
                 .firstIsPair(REG_SP)
                 .verifyPair(REG_SP, context -> context.first - 2)
                 .verifyWord(context -> context.SP - 2, context -> 1)
-                .clearOtherVerifiersAfterRun()
+                .keepCurrentVerifiersAfterRun()
                 .keepCurrentInjectorsAfterRun();
 
         Generator.forSome16bitUnary(3,
