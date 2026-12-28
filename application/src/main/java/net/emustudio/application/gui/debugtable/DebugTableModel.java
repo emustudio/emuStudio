@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.debugtable;
 
+import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;

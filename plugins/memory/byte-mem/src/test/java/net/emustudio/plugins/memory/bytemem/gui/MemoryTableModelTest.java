@@ -2,18 +2,46 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui;
 
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.emustudio.plugins.memory.bytemem.api.AddressRange;
 import org.junit.Test;
 
+import java.util.List;
+import java.util.OptionalInt;
 import java.util.Set;
 
+import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class MemoryTableModelTest {
     private final MemoryContextImpl memory = new MemoryContextImpl(2, 0x8000);
-    private final MemoryTableModel model = new MemoryTableModel(memory);
+    private final MemoryTableModel model = new MemoryTableModel(memory, createNiceMock(Annotations.class));
+
+    @Test
+    public void testLabelsAndCommentsMarkTheirCells() {
+        Annotation label = Annotation.ofPlugin(1, 0x21, 0x22, Annotations.Kind.LABEL, "loop", null);
+        Annotation source = Annotation.ofPlugin(1, 0x21, 0x22, Annotations.Kind.SOURCE, "loop: nop", null);
+        Annotation comment = Annotation.ofUser(0x20, 0x30, Annotations.Kind.COMMENT, "first\n second");
+        Annotations annotations = createNiceMock(Annotations.class);
+        for (Annotations.Kind kind : Annotations.Kind.values()) {
+            expect(annotations.contains(0x21, kind)).andReturn(true).anyTimes();
+        }
+        expect(annotations.get(0x21)).andReturn(List.of(comment, label, source)).anyTimes();
+        expect(annotations.getColor(label)).andReturn(OptionalInt.of(1)).anyTimes();
+        expect(annotations.getColor(comment)).andReturn(OptionalInt.of(2)).anyTimes();
+        replay(annotations);
+        MemoryTableModel model = new MemoryTableModel(memory, annotations);
+
+        assertEquals(List.of(1, 2), model.getMarks(2, 2));
+        assertEquals("loop; first second", model.getTooltip(2, 2));
+        assertEquals("loop", model.getLabels(0x21));
+        assertEquals(List.of(), model.getMarks(2, MemoryTableModel.COLUMN_ADDRESS));
+        assertEquals(List.of(), model.getMarks(3, 2));
+        assertEquals("", model.getTooltip(3, 2));
+    }
 
     @Test
     public void testRowsHaveAddressAnd16Cells() {

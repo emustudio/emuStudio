@@ -2,20 +2,26 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.memory.bytemem.gui;
 
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.ui.Style;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.plugins.memory.bytemem.MemoryContextImpl;
 import net.jcip.annotations.ThreadSafe;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Cells of one bank, as the CPU would see them if the bank was selected: 16 cells in a row, after the address of the
  * row. Cells show hexadecimal values or characters. ROM cells are muted and cannot be edited; found cells are
- * highlighted.
+ * highlighted. Labels and comments color the background of their cells, in all banks.
  */
 @ThreadSafe
 public class MemoryTableModel implements TableModel {
@@ -23,18 +29,21 @@ public class MemoryTableModel implements TableModel {
     public static final int COLUMN_ADDRESS = 0;
 
     private static final Pattern HEX_DIGITS = Pattern.compile("[0-9a-fA-F]{1,2}");
+    private static final Pattern LINE_BREAK = Pattern.compile("\\s*\\R\\s*");
     private static final Set<Style> ADDRESS_STYLE = Set.of(Style.MUTED);
     private static final Set<Style> CELL_STYLE = Set.of(Style.MONOSPACE);
     private static final Set<Style> ROM_STYLE = Set.of(Style.MONOSPACE, Style.MUTED);
     private static final Set<Style> FOUND_STYLE = Set.of(Style.MONOSPACE, Style.HIGHLIGHT);
 
     private final MemoryContextImpl memory;
+    private final Annotations annotations;
     private volatile int bank;
     private volatile boolean ascii;
     private volatile long found = -1; // address << 32 | length
 
-    public MemoryTableModel(MemoryContextImpl memory) {
+    public MemoryTableModel(MemoryContextImpl memory, Annotations annotations) {
         this.memory = Objects.requireNonNull(memory);
+        this.annotations = Objects.requireNonNull(annotations);
     }
 
     /**
@@ -154,6 +163,14 @@ public class MemoryTableModel implements TableModel {
         return memory.peekBank(bank, address);
     }
 
+    /**
+     * @param address address
+     * @return names of the labels of the address, separated by commas; empty if it has none
+     */
+    public String getLabels(int address) {
+        return find(address, Annotations.Kind.LABEL).map(Annotation::getText).distinct().collect(Collectors.joining(", "));
+    }
+
     @Override
     public int getRowCount() {
         return memory.getSize() / CELLS_IN_ROW;
@@ -197,6 +214,29 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
+    public List<Integer> getMarks(int row, int column) {
+        if (column == COLUMN_ADDRESS) {
+            return List.of();
+        }
+        List<Integer> colors = new ArrayList<>();
+        findNotes(address(row, column)).forEach(note -> annotations.getColor(note).ifPresent(colors::add));
+        return colors;
+    }
+
+    @Override
+    public String getTooltip(int row, int column) {
+        if (column == COLUMN_ADDRESS) {
+            return "";
+        }
+        return findNotes(address(row, column))
+                .map(Annotation::getText)
+                .filter(text -> !text.isBlank())
+                .map(text -> LINE_BREAK.matcher(text.trim()).replaceAll(" "))
+                .distinct()
+                .collect(Collectors.joining("; "));
+    }
+
+    @Override
     public boolean isEditable(int row, int column) {
         return column != COLUMN_ADDRESS && !memory.isReadOnly(address(row, column));
     }
@@ -207,5 +247,16 @@ public class MemoryTableModel implements TableModel {
             throw new IllegalArgumentException("The cell is read-only");
         }
         memory.writeBank(bank, address(row, column), parseValue(text, ascii));
+    }
+
+    private Stream<Annotation> findNotes(int address) {
+        return Stream.concat(find(address, Annotations.Kind.LABEL), find(address, Annotations.Kind.COMMENT));
+    }
+
+    private Stream<Annotation> find(int address, Annotations.Kind kind) {
+        if (!annotations.contains(address, kind)) {
+            return Stream.empty();
+        }
+        return annotations.get(address).stream().filter(annotation -> annotation.getKind() == kind);
     }
 }

@@ -3,6 +3,7 @@
 package net.emustudio.application.ui.swing;
 
 import net.emustudio.application.Palette;
+import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.ui.TableWidget;
 import net.emustudio.emulib.ui.Style;
 
@@ -20,7 +21,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
@@ -297,6 +300,10 @@ final class TableView extends SwingView<TableWidget> {
         return widget.isNumeric(column) ? SwingConstants.TRAILING : SwingConstants.LEADING;
     }
 
+    private List<Color> marks(int row, int column) {
+        return widget.getMarks(row, column).stream().map(Color::new).collect(Collectors.toList());
+    }
+
     private final class StyledRenderer extends DefaultTableCellRenderer {
 
         @Override
@@ -315,7 +322,8 @@ final class TableView extends SwingView<TableWidget> {
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));
-                setBackground(highlight ? Palette.current().highlightBackground : table.getBackground());
+                setBackground(highlight ? Palette.current().highlightBackground
+                        : AnnotationColors.tint(table.getBackground(), marks(row, column)));
             }
             return this;
         }

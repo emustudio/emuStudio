@@ -8,6 +8,7 @@ import net.emustudio.emulib.ui.TableModel;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -161,6 +162,10 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
 
     public Set<Style> getStyle(int row, int column) {
         return Callbacks.get(getWindow(), () -> model.getStyle(row, column), Set.of());
+    }
+
+    public List<Integer> getMarks(int row, int column) {
+        return Callbacks.get(getWindow(), () -> model.getMarks(row, column), List.of());
     }
 
     public boolean isEditable(int row, int column) {

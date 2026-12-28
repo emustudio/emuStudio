@@ -10,6 +10,7 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
@@ -61,6 +62,11 @@ final class PluginAnnotations implements Annotations {
     @Override
     public List<Annotation> get(int start, int end) {
         return store.get(start, end);
+    }
+
+    @Override
+    public OptionalInt getColor(Annotation annotation) {
+        return OptionalInt.of(AnnotationColors.of(annotation, store).getRGB() & 0xFFFFFF);
     }
 
     @Override

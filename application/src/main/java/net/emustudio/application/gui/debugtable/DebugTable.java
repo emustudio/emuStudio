@@ -4,6 +4,7 @@ package net.emustudio.application.gui.debugtable;
 
 import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.Palette;
+import net.emustudio.application.annotations.AnnotationColors;
 import net.emustudio.application.debugging.flow.ExecutedJumps;
 
 import javax.swing.*;

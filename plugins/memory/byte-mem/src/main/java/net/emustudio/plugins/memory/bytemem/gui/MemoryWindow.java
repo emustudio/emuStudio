@@ -3,6 +3,9 @@
 package net.emustudio.plugins.memory.bytemem.gui;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.annotations.Annotation;
+import net.emustudio.emulib.application.annotations.AnnotationListener;
+import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.emulib.ui.Choice;
@@ -30,6 +33,7 @@ import java.util.stream.Collectors;
 /**
  * Window with the cells of the memory: one bank at a time, in hexadecimal or as characters. Cells can be edited, found
  * and loaded from images; the memory can be dumped and erased. ROM ranges can be changed until emuStudio is closed.
+ * Labels and comments color their cells.
  */
 public class MemoryWindow {
     private static final String TITLE_LOAD = "Load memory image";
@@ -42,6 +46,18 @@ public class MemoryWindow {
     private final MemoryImage image;
     private final MemoryTableModel model;
     private final MemoryListener listener = this::memoryChanged;
+    private final Annotations annotations;
+    private final AnnotationListener annotationListener = new AnnotationListener() {
+        @Override
+        public void added(Annotation annotation) {
+            annotationChanged(annotation);
+        }
+
+        @Override
+        public void removed(Annotation annotation) {
+            annotationChanged(annotation);
+        }
+    };
 
     private final Window window;
     private final Table table;
@@ -54,6 +70,7 @@ public class MemoryWindow {
     private final TextField selectedOct;
     private final TextField selectedBin;
     private final TextField selectedChar;
+    private final TextField selectedLabel;
     private final Label banks;
     private final Label rom;
 
@@ -67,7 +84,8 @@ public class MemoryWindow {
         this.addressDialog = new AddressDialog(applicationApi.getGUI(), memory);
         this.memory = Objects.requireNonNull(memory);
         this.image = Objects.requireNonNull(image);
-        this.model = new MemoryTableModel(memory);
+        this.annotations = applicationApi.getAnnotations();
+        this.model = new MemoryTableModel(memory, annotations);
         this.window = applicationApi.getGUI().window(title);
 
         Toolbar toolbar = window.toolbar();
@@ -135,6 +153,8 @@ public class MemoryWindow {
         selectedOct = cell.textField("Oct").length(4).editable(false);
         selectedBin = cell.textField("Bin").length(9).editable(false);
         selectedChar = cell.textField("Char").length(2).editable(false);
+        selectedLabel = cell.textField("Label").length(16).editable(false)
+                .tooltip("Labels of the address in the compiled program");
 
         Panel status = window.row();
         rom = status.label("").grow();
@@ -152,6 +172,7 @@ public class MemoryWindow {
     public void show() {
         if (!listening) {
             memory.addMemoryListener(listener);
+            annotations.addListener(annotationListener);
             listening = true;
         }
         showStatus();
@@ -162,6 +183,7 @@ public class MemoryWindow {
 
     private void stopListening() {
         memory.removeMemoryListener(listener);
+        annotations.removeListener(annotationListener);
         listening = false;
     }
 
@@ -173,6 +195,14 @@ public class MemoryWindow {
         }
         if (memory.getSelectedBank() != shownCpuBank) {
             showBanks();
+        }
+    }
+
+    private void annotationChanged(Annotation annotation) {
+        table.update();
+        int address = selected;
+        if (address >= annotation.getStart() && address < annotation.getEnd()) {
+            showSelected();
         }
     }
 
@@ -190,6 +220,7 @@ public class MemoryWindow {
             selectedOct.text("");
             selectedBin.text("");
             selectedChar.text("");
+            selectedLabel.text("");
             return;
         }
         int value = model.getValue(address) & 0xFF;
@@ -199,6 +230,7 @@ public class MemoryWindow {
         selectedOct.text(Integer.toOctalString(value));
         selectedBin.text(Numbers.formatBinary(value, 8));
         selectedChar.text(Numbers.formatChar(value));
+        selectedLabel.text(model.getLabels(address));
     }
 
     private void showStatus() {
