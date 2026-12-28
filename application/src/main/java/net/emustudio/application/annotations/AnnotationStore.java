@@ -43,7 +43,8 @@ public class AnnotationStore {
     private static final Logger LOGGER = LoggerFactory.getLogger(AnnotationStore.class);
 
     private final Object lock = new Object();
-    private final Map<Annotations.Kind, AddressBitmap> bitmaps = new EnumMap<>(Annotations.Kind.class);
+    // indexed by the ordinal of the kind; contains() is called before every instruction, and a map is slower
+    private final AddressBitmap[] bitmaps = new AddressBitmap[Annotations.Kind.values().length];
     private final List<AnnotationListener> listeners = new CopyOnWriteArrayList<>();
 
     @GuardedBy("lock")
@@ -53,8 +54,8 @@ public class AnnotationStore {
     private final NavigableMap<Integer, Integer> lengths = new TreeMap<>();
 
     public AnnotationStore() {
-        for (Annotations.Kind kind : Annotations.Kind.values()) {
-            bitmaps.put(kind, new AddressBitmap());
+        for (int i = 0; i < bitmaps.length; i++) {
+            bitmaps[i] = new AddressBitmap();
         }
     }
 
@@ -192,8 +193,7 @@ public class AnnotationStore {
      * @return true if there is at least one such annotation; false for an invalid address
      */
     public boolean contains(int address, Annotations.Kind kind) {
-        AddressBitmap bitmap = (kind == null) ? null : bitmaps.get(kind);
-        return bitmap != null && bitmap.get(address);
+        return kind != null && bitmaps[kind.ordinal()].get(address);
     }
 
     /**
@@ -245,7 +245,7 @@ public class AnnotationStore {
     private void insert(Annotation annotation) {
         byStart.computeIfAbsent(annotation.getStart(), start -> new ArrayList<>(1)).add(annotation);
         lengths.merge(length(annotation), 1, Integer::sum);
-        bitmaps.get(annotation.getKind()).set(annotation.getStart(), annotation.getEnd());
+        bitmaps[annotation.getKind().ordinal()].set(annotation.getStart(), annotation.getEnd());
     }
 
     @GuardedBy("lock")
@@ -276,7 +276,7 @@ public class AnnotationStore {
                 covered.set(Math.max(other.getStart(), start) - start, Math.min(other.getEnd(), end) - start);
             }
         }
-        bitmaps.get(removed.getKind()).replace(start, end, covered);
+        bitmaps[removed.getKind().ordinal()].replace(start, end, covered);
     }
 
     @GuardedBy("lock")
