@@ -18,89 +18,98 @@
  */
 package net.emustudio.plugins.compiler.ram.ast;
 
-import net.emustudio.plugins.compiler.ram.ParsingUtils;
-import net.emustudio.plugins.compiler.ram.exceptions.CompileException;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
+import net.emustudio.plugins.memory.ram.api.RamLabel;
 import net.emustudio.plugins.memory.ram.api.RamMemoryContext;
+import net.emustudio.plugins.memory.ram.api.RamProgram;
 import net.emustudio.plugins.memory.ram.api.RamValue;
 
-import java.io.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
+/**
+ * A parsed RAM program. The instruction at index i has the address i. Labels are case-insensitive.
+ */
 public class Program {
-    private final static Set<RamInstruction.Opcode> nonNegative = Set.of(
-            RamInstruction.Opcode.READ, RamInstruction.Opcode.WRITE,
-            RamInstruction.Opcode.STORE, RamInstruction.Opcode.LOAD, RamInstruction.Opcode.ADD,
-            RamInstruction.Opcode.SUB, RamInstruction.Opcode.MUL, RamInstruction.Opcode.DIV);
-    private final static Set<RamInstruction.Direction> directions = Set.of(
-            RamInstruction.Direction.DIRECT, RamInstruction.Direction.INDIRECT);
-
-
     private final List<Instruction> instructions = new ArrayList<>();
-    private final Map<String, Label> labels = new HashMap<>();
-    private final List<Value> inputs = new ArrayList<>();
+    private final Map<String, RamLabel> labels = new LinkedHashMap<>();
+    private final Map<RamLabel, SourceCodePosition> labelPositions = new LinkedHashMap<>();
+    private final List<RamValue> inputs = new ArrayList<>();
 
+    /**
+     * Adds an instruction at the next address.
+     *
+     * @param instruction the instruction
+     * @throws CompileException if the memory is full
+     */
     public void add(Instruction instruction) {
-        this.instructions.add(instruction);
-    }
-
-    public void add(Label label) {
-        String labelNorm = ParsingUtils.normalizeId(label.getLabel());
-        if (labels.containsKey(labelNorm)) {
-            throw new CompileException(label.line, label.column, "Label is already defined!");
+        if (instructions.size() >= RamMemoryContext.SIZE) {
+            throw new CompileException("The program does not fit into the memory (" + RamMemoryContext.SIZE
+                    + " instructions)", instruction.getPosition());
         }
-        this.labels.put(labelNorm, label);
+        instructions.add(instruction);
     }
 
-    public void add(Value input) {
-        this.inputs.add(input);
+    /**
+     * Defines a label at the next address.
+     *
+     * @param name     name of the label
+     * @param position position of the label in the source code
+     * @throws CompileException if the label is already defined
+     */
+    public void addLabel(String name, SourceCodePosition position) {
+        String key = normalize(name);
+        if (labels.containsKey(key)) {
+            throw new CompileException("Label is already defined: " + name, position);
+        }
+        RamLabel label = new RamLabel(instructions.size(), name);
+        labels.put(key, label);
+        labelPositions.put(label, position);
     }
 
-    public void assignLabels() {
+    public void addInput(RamValue input) {
+        inputs.add(input);
+    }
+
+    public List<Instruction> getInstructions() {
+        return Collections.unmodifiableList(instructions);
+    }
+
+    /**
+     * Returns the labels with their positions in the source code, in the order of their definition.
+     *
+     * @return the labels
+     */
+    public Map<RamLabel, SourceCodePosition> getLabels() {
+        return Collections.unmodifiableMap(labelPositions);
+    }
+
+    /**
+     * Creates the program for the memory.
+     *
+     * @return the program
+     * @throws CompileException if a jump goes to an undefined label
+     */
+    public RamProgram build() {
+        List<RamInstruction> result = new ArrayList<>();
         for (Instruction instruction : instructions) {
-            instruction
-                    .getOperand()
-                    .filter(v -> v.getType() == RamValue.Type.ID)
-                    .map(RamValue::getStringValue)
-                    .flatMap(this::getLabel)
-                    .ifPresent(instruction::setLabel);
+            result.add(instruction.resolve(this::findLabel));
         }
+        return new RamProgram(result, new ArrayList<>(labels.values()), inputs);
     }
 
-    public void check() {
-        for (Instruction instruction : instructions) {
-            if (nonNegative.contains(instruction.getOpcode()) && directions.contains(instruction.getDirection())) {
-                Optional<RamValue> error = instruction
-                        .getOperand()
-                        .filter(op -> op.getType() == RamValue.Type.NUMBER)
-                        .filter(op -> op.getNumberValue() < 0);
-                if (error.isPresent()) {
-                    throw new CompileException(instruction.line, instruction.column, "Register number cannot be negative");
-                }
-            }
-        }
+    private Optional<RamLabel> findLabel(String name) {
+        return Optional.ofNullable(labels.get(normalize(name)));
     }
 
-    public void loadIntoMemory(RamMemoryContext memory) {
-        memory.setLabels(new ArrayList<>(labels.values()));
-        memory.setInputs(new ArrayList<>(inputs));
-        for (RamInstruction instruction : instructions) {
-            memory.write(instruction.getAddress(), instruction);
-        }
-    }
-
-    public void saveToFile(String filename) throws IOException {
-        Map<Integer, RamInstruction> programMemory = new HashMap<>();
-        for (RamInstruction instruction : instructions) {
-            programMemory.put(instruction.getAddress(), instruction);
-        }
-        RamMemoryContext.serialize(filename, new RamMemoryContext.RamMemory(
-                this.labels.values(), programMemory, inputs
-        ));
-    }
-
-    private Optional<Label> getLabel(String name) {
-        String labelNorm = ParsingUtils.normalizeId(name);
-        return Optional.ofNullable(labels.get(labelNorm));
+    private static String normalize(String name) {
+        return name.toLowerCase(Locale.ENGLISH);
     }
 }

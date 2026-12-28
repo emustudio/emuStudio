@@ -18,106 +18,79 @@
  */
 package net.emustudio.plugins.compiler.ram.ast;
 
-import net.emustudio.plugins.compiler.ram.SerializableOptional;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.memory.ram.api.RamInstruction;
 import net.emustudio.plugins.memory.ram.api.RamLabel;
-import net.emustudio.plugins.memory.ram.api.RamValue;
+import net.jcip.annotations.Immutable;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
-public class Instruction implements RamInstruction {
-    public final int line;
-    public final int column;
+/**
+ * A parsed instruction. A jump knows only the name of its label until all labels are known.
+ */
+@Immutable
+public final class Instruction {
+    private final RamInstruction instruction;
+    private final RamInstruction.Opcode jump;
+    private final String target;
+    private final SourceCodePosition position;
+    private final SourceCodePosition targetPosition;
 
-    private final int address;
-    private final Opcode opcode;
-    private final Direction direction;
-    private final SerializableOptional<RamValue> operand;
-    private SerializableOptional<RamLabel> label;
-
-    public Instruction(int line, int column, Opcode opcode, Direction direction,
-                       int address, Optional<RamValue> operand) {
-        this(line, column, opcode, direction, address, operand, null);
+    private Instruction(RamInstruction instruction, RamInstruction.Opcode jump, String target,
+                        SourceCodePosition position, SourceCodePosition targetPosition) {
+        this.instruction = instruction;
+        this.jump = jump;
+        this.target = target;
+        this.position = Objects.requireNonNull(position);
+        this.targetPosition = targetPosition;
     }
 
-    public Instruction(int line, int column, Opcode opcode, Direction direction,
-                       int address, Optional<RamValue> operand, RamLabel label) {
-        this.opcode = opcode;
-        this.direction = direction;
-        this.address = address;
-        this.operand = SerializableOptional.fromOpt(Objects.requireNonNull(operand));
-        this.line = line;
-        this.column = column;
-        this.label = SerializableOptional.ofNullable(label);
+    /**
+     * Creates an instruction which is not a jump.
+     *
+     * @param instruction the instruction
+     * @param position    position of the instruction in the source code
+     * @return the parsed instruction
+     */
+    public static Instruction of(RamInstruction instruction, SourceCodePosition position) {
+        return new Instruction(Objects.requireNonNull(instruction), null, null, position, null);
     }
 
-    public Instruction(Opcode opcode, Direction direction,
-                       int address, Optional<RamValue> operand, RamLabel label) {
-        this(0, 0, opcode, direction, address, operand, label);
+    /**
+     * Creates a jump.
+     *
+     * @param opcode         JMP, JZ or JGTZ
+     * @param target         name of the label
+     * @param position       position of the instruction in the source code
+     * @param targetPosition position of the label name in the source code
+     * @return the parsed instruction
+     */
+    public static Instruction jump(RamInstruction.Opcode opcode, String target, SourceCodePosition position,
+                                   SourceCodePosition targetPosition) {
+        return new Instruction(null, Objects.requireNonNull(opcode), Objects.requireNonNull(target), position,
+                targetPosition);
     }
 
-    @Override
-    public Opcode getOpcode() {
-        return opcode;
+    public SourceCodePosition getPosition() {
+        return position;
     }
 
-    @Override
-    public Direction getDirection() {
-        return direction;
-    }
-
-    @Override
-    public Optional<RamValue> getOperand() {
-        return operand.opt();
-    }
-
-    @Override
-    public int getAddress() {
-        return address;
-    }
-
-    @Override
-    public Optional<RamLabel> getLabel() {
-        return label.opt();
-    }
-
-    public void setLabel(RamLabel label) {
-        this.label = SerializableOptional.ofNullable(label);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-
-        Instruction that = (Instruction) o;
-
-        if (address != that.address) return false;
-        if (opcode != that.opcode) return false;
-        if (direction != that.direction) return false;
-        if (!operand.equals(that.operand)) return false;
-        return label.equals(that.label);
-    }
-
-    @Override
-    public int hashCode() {
-        int result = address;
-        result = 31 * result + opcode.hashCode();
-        result = 31 * result + direction.hashCode();
-        result = 31 * result + operand.hashCode();
-        result = 31 * result + label.hashCode();
-        return result;
-    }
-
-    @Override
-    public String toString() {
-        return "Instruction{" +
-                "address=" + address +
-                ", opcode=" + opcode +
-                ", direction=" + direction +
-                ", operand=" + operand +
-                ", label=" + label +
-                '}';
+    /**
+     * Creates the instruction of the memory.
+     *
+     * @param labels finds a label by its name; empty if it is not defined
+     * @return the instruction
+     * @throws CompileException if the label of a jump is not defined
+     */
+    public RamInstruction resolve(Function<String, Optional<RamLabel>> labels) {
+        if (instruction != null) {
+            return instruction;
+        }
+        RamLabel label = labels.apply(target)
+                .orElseThrow(() -> new CompileException("Undefined label: " + target, targetPosition));
+        return RamInstruction.jump(jump, label);
     }
 }

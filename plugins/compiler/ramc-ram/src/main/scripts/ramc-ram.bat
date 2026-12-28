@@ -68,10 +68,10 @@ set CMD_LINE_ARGS=%*
 
 set CMD_LINE_ARGS=%*
 
-set CLASSPATH="%APP_HOME%\compiler\ramc-ram.jar;%APP_HOME\memory\ram-mem.jar;%APP_HOME%\lib\*"
+set CLASSPATH="%APP_HOME%\compiler\ramc-ram.jar;%APP_HOME%\memory\ram-mem.jar;%APP_HOME%\lib\*"
 
 @rem Execute ramc-ram
-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %RAMC_RAM_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.ramc.Runner %CMD_LINE_ARGS%
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %RAMC_RAM_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.ram.Runner %CMD_LINE_ARGS%
 
 :end
 @rem End local scope for the variables with windows NT shell
