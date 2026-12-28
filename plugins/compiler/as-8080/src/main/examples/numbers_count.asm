@@ -37,11 +37,11 @@ call putchar
 call newline
 hlt
 
-include 'include\getchar.inc'
-include 'include\getline.inc'
-include 'include\putstr.inc'
-include 'include\putchar.inc'
-include 'include\newline.inc'
+include 'include/getchar.inc'
+include 'include/getline.inc'
+include 'include/putstr.inc'
+include 'include/putchar.inc'
+include 'include/newline.inc'
 
 text1: db 'Count of numbers on input ...',10,13,'Enter text: ',0
 text2: db 10,13,'Count: ',0

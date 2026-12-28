@@ -17,7 +17,7 @@ halt
 
 i1: db 'Hello from timer',10,13,0
 
-include 'examples/as-z80/include/putstr.inc'
+include 'include/putstr.inc'
 
 ; timer interrupt handler
 org 0xFC00
