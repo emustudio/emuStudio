@@ -152,12 +152,12 @@ public class CpuImpl extends AbstractCPU {
                 next = target(instruction);
                 break;
             case JZ:
-                if (accumulator() == 0) {
+                if (isZero(readRegister(0))) {
                     next = target(instruction);
                 }
                 break;
             case JGTZ:
-                if (accumulator() > 0) {
+                if (isPositive(readRegister(0))) {
                     next = target(instruction);
                 }
                 break;
@@ -230,6 +230,15 @@ public class CpuImpl extends AbstractCPU {
 
     private String peekRegister(int register) {
         return storage.getSymbolAt(register).orElse(TapeSymbol.EMPTY).toText();
+    }
+
+    // A text is zero when it is empty, and it is never positive
+    private static boolean isZero(TapeSymbol symbol) {
+        return symbol.type == TapeSymbol.Type.NUMBER ? symbol.number == 0 : symbol.isEmpty();
+    }
+
+    private static boolean isPositive(TapeSymbol symbol) {
+        return symbol.type == TapeSymbol.Type.NUMBER && symbol.number > 0;
     }
 
     private static int number(TapeSymbol symbol) {

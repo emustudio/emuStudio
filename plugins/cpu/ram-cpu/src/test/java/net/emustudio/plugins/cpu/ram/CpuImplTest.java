@@ -214,6 +214,23 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testJumpsTestTextForEmptiness() throws Exception {
+        fixture.load(List.of(),
+                direct(Opcode.LOAD, 1),         // 0: text
+                jump(Opcode.JZ, 6),             // 1: not taken
+                jump(Opcode.JGTZ, 6),           // 2: not taken
+                direct(Opcode.LOAD, 2),         // 3: empty
+                jump(Opcode.JZ, 7),             // 4: taken
+                halt(),                         // 5
+                halt(),                         // 6
+                halt());                        // 7
+        fixture.setRegister(1, TapeSymbol.fromString("5.5"));
+
+        assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, fixture.cpu.run());
+        assertEquals(8, fixture.ip());
+    }
+
+    @Test
     public void testEmptyCellIsBadInstruction() throws Exception {
         fixture.load(List.of(), jump(Opcode.JMP, 5));
 
