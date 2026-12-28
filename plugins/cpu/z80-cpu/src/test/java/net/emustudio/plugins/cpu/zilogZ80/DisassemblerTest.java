@@ -19,13 +19,10 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.emulib.plugins.cpu.DecodedInstruction;
-import net.emustudio.emulib.plugins.cpu.Decoder;
-import net.emustudio.emulib.plugins.cpu.Disassembler;
-import net.emustudio.emulib.plugins.cpu.InvalidInstructionException;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl;
-import net.emustudio.plugins.cpu.zilogZ80.gui.DisassemblerImpl;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.DecodedInstruction;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.cpu.InvalidInstructionException;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -35,15 +32,12 @@ public class DisassemblerTest {
 
     ByteMemoryStub memoryStub;
     Decoder decoder;
-    Disassembler disassembler;
 
     @Before
     public void setUp() {
-        memoryStub = new ByteMemoryStub(NumberUtils.Strategy.LITTLE_ENDIAN);
+        memoryStub = new ByteMemoryStub(Numbers.Strategy.LITTLE_ENDIAN);
         decoder = new DecoderImpl(memoryStub);
-        disassembler = new DisassemblerImpl(memoryStub, decoder);
     }
-
 
     @Test
     public void testDisassemble() throws InvalidInstructionException {
@@ -438,8 +432,10 @@ public class DisassemblerTest {
         });
 
         StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < memoryStub.getSize(); i = disassembler.getNextInstructionPosition(i)) {
-            builder.append(disassembler.disassemble(i).getMnemo());
+        for (int i = 0; i < memoryStub.getSize(); ) {
+            DecodedInstruction instruction = decoder.decode(i);
+            builder.append(instruction.getText());
+            i += instruction.getLength();
         }
         String result = builder.toString();
         assertEquals(

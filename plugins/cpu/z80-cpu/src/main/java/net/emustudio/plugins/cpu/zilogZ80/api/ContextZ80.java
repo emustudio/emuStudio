@@ -19,15 +19,29 @@
 package net.emustudio.plugins.cpu.zilogZ80.api;
 
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.jcip.annotations.ThreadSafe;
 
-@SuppressWarnings("unused")
+/**
+ * Context of the Zilog Z80 CPU for devices.
+ * <p>
+ * Devices which work with the Intel 8080 can look up {@link Context8080}; the Z80 provides both contexts. Interrupts
+ * signalled by {@link #signalInterrupt(byte[])} depend on the interrupt mode which the program sets:
+ * <ul>
+ *   <li>IM 0: the data is the instruction {@code RST n}, or {@code CALL nn} (0xCD, the low and the high byte of the
+ *       address), as on the 8080. Other instructions are not supported and the interrupt is lost.</li>
+ *   <li>IM 1: the data is ignored, the CPU calls 0038h.</li>
+ *   <li>IM 2: the first byte is the low byte of the address in the table of interrupt routines; register I is the high
+ *       byte.</li>
+ * </ul>
+ * Empty data means that nothing is on the data bus, so the CPU reads 0xFF.
+ */
+@ThreadSafe
 public interface ContextZ80 extends Context8080 {
 
     /**
-     * Signals a non-maskable interrupt.
+     * Signals a non-maskable interrupt. Any thread can call it.
      * <p>
-     * On the interrupt execution, CPU ignores the next instruction and instead performs a restart
-     * at address 0066h. Routines should exit with RETN instruction.
+     * Before the next instruction, the CPU calls 0066h and disables maskable interrupts until RETN.
      */
     void signalNonMaskableInterrupt();
 }

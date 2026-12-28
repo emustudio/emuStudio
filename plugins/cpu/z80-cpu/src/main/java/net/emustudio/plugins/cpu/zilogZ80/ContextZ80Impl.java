@@ -18,105 +18,98 @@
  */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugins.cpu.TimedEventsProcessor;
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 @ThreadSafe
-public final class ContextZ80Impl implements ContextZ80 {
-    public final static int DEFAULT_FREQUENCY_KHZ = 4000;
-    private final static byte NO_DATA = (byte) 0xFF;
-    private final static Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
-    private final ConcurrentMap<Integer, DeviceContext<Byte>> devices = new ConcurrentHashMap<>();
-    private final TimedEventsProcessor tep = new TimedEventsProcessor();
-    private volatile EmulatorEngine engine;
-    private volatile int clockFrequency = DEFAULT_FREQUENCY_KHZ;
+final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ContextZ80Impl.class);
+    private static final int PORTS = 256;
 
-    public void setEngine(EmulatorEngine engine) {
-        this.engine = engine;
+    private final CpuImpl cpu;
+    private final AtomicReferenceArray<Port> ports = new AtomicReferenceArray<>(PORTS);
+
+    ContextZ80Impl(CpuImpl cpu) {
+        super(cpu);
+        this.cpu = cpu;
     }
 
-    // device mapping = only one device can be attached to one port
     @Override
-    public boolean attachDevice(DeviceContext<Byte> device, int port) {
-        if (devices.containsKey(port)) {
-            LOGGER.debug("[port={}, device={}] Could not attach device to given port. The port is already taken by: {}", port, device, devices.get(port));
-            return false;
+    public Decoder getDecoder() {
+        return cpu.getDecoder();
+    }
+
+    @Override
+    public boolean attachDevice(int port, DeviceContext<Byte> device) {
+        checkPort(port);
+        Port attached = new Port(Objects.requireNonNull(device));
+        if (ports.compareAndSet(port, null, attached)) {
+            LOGGER.debug("Device {} is attached to port {}", device, port);
+            return true;
         }
-        if (devices.putIfAbsent(port, device) == null) {
-            LOGGER.debug("[port={}] Attached device: {}", port, device);
-        }
-        return true;
+        LOGGER.debug("Device {} cannot be attached to port {}, it is taken by {}", device, port, ports.get(port).device);
+        return false;
     }
 
     @Override
     public void detachDevice(int port) {
-        if (devices.remove(port) != null) {
-            LOGGER.debug("Detached device from port " + port);
+        checkPort(port);
+        if (ports.getAndSet(port, null) != null) {
+            LOGGER.debug("Device is detached from port {}", port);
         }
-    }
-
-    void clearDevices() {
-        devices.clear();
-    }
-
-    void writeIO(int port, byte val) {
-        DeviceContext<Byte> device = devices.get(port & 0xFF);
-        if (device != null) {
-            device.writeData(val);
-        }
-    }
-
-    byte readIO(int port) {
-        DeviceContext<Byte> device = devices.get(port & 0xFF);
-        if (device != null) {
-            return device.readData();
-        }
-        return NO_DATA;
-    }
-
-    @Override
-    public boolean isInterruptSupported() {
-        return true;
     }
 
     @Override
     public void signalInterrupt(byte[] data) {
-        engine.requestMaskableInterrupt(data);
-    }
-
-    @Override
-    public int getCPUFrequency() {
-        return clockFrequency;
-    }
-
-    @Override
-    public void setCPUFrequency(int frequency) {
-        if (frequency <= 0) {
-            throw new IllegalArgumentException("Invalid CPU frequency (expected > 0): " + frequency);
-        }
-        clockFrequency = frequency;
+        cpu.signalInterrupt(data);
     }
 
     @Override
     public void signalNonMaskableInterrupt() {
-        engine.requestNonMaskableInterrupt();
+        cpu.signalNonMaskableInterrupt();
     }
 
-    @Override
-    public Optional<TimedEventsProcessor> getTimedEventsProcessor() {
-        return Optional.of(tep);
+    void detachAll() {
+        for (int port = 0; port < PORTS; port++) {
+            ports.set(port, null);
+        }
     }
 
-    public TimedEventsProcessor getTimedEventsProcessorNow() {
-        // bypassing optional
-        return tep;
+    byte read(int port) {
+        Port attached = ports.get(port);
+        return (attached == null || !attached.readable) ? (byte) 0xFF : attached.device.read(port);
+    }
+
+    void write(int port, byte value) {
+        Port attached = ports.get(port);
+        if (attached != null && attached.writable) {
+            attached.device.write(port, value);
+        }
+    }
+
+    private static void checkPort(int port) {
+        if (port < 0 || port >= PORTS) {
+            throw new IllegalArgumentException("Port must be 0 - 255: " + port);
+        }
+    }
+
+    private static final class Port {
+        final DeviceContext<Byte> device;
+        final boolean readable;
+        final boolean writable;
+
+        Port(DeviceContext<Byte> device) {
+            this.device = device;
+            this.readable = device.canRead();
+            this.writable = device.canWrite();
+        }
     }
 }

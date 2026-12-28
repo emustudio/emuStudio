@@ -342,7 +342,7 @@ public class Z80Tests extends InstructionsTest {
                     .setMemoryByteAt(instrTest.hl, (byte) instrTest.hl_mem)
                     .verify(context -> crc.set(updateCrc(crc.get(), instrTest.hl)))
                     .keepCurrentInjectorsAfterRun()
-                    .clearOtherVerifiersAfterRun(); // keeps current ones
+                    .keepCurrentVerifiersAfterRun(); // keeps current ones
 
             int y_from = instrTest.instr_y_from;
             int y_to = instrTest.instr_y_to;

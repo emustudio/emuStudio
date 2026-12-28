@@ -19,7 +19,7 @@
 package net.emustudio.plugins.cpu.zilogZ80;
 
 import net.emustudio.cpu.testsuite.Generator;
-import net.emustudio.emulib.plugins.cpu.CPU;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.plugins.cpu.zilogZ80.suite.ByteTestBuilder;
 import net.emustudio.plugins.cpu.zilogZ80.suite.IntegerTestBuilder;
 import org.junit.Test;
@@ -190,7 +190,7 @@ public class ControlTest extends InstructionsTest {
                 .verifyPair(REG_SP, context -> (context.first - 2) & 0xFFFF)
                 .verifyWord(context -> (context.first - 2) & 0xFFFF, context -> context.PC + 1)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(3,
                 test.verifyPC(context -> 0).run(0xC7),

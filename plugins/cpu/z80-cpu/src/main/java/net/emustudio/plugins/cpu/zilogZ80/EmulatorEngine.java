@@ -18,36 +18,24 @@
  */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugins.cpu.CPU;
-import net.emustudio.emulib.plugins.cpu.CPU.RunState;
-import net.emustudio.emulib.plugins.cpu.TimedEventsProcessor;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.helpers.SleepUtils;
-import net.emustudio.plugins.cpu.intel8080.api.CpuEngine;
-import net.emustudio.plugins.cpu.intel8080.api.DispatchListener;
-import net.emustudio.plugins.cpu.intel8080.api.FrequencyChangedListener;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.cpu.CPU.RunState;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.jcip.annotations.NotThreadSafe;
 
 import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static net.emustudio.plugins.cpu.zilogZ80.DispatchTables.*;
 import static net.emustudio.plugins.cpu.zilogZ80.EmulatorTables.*;
 
 /**
- * Main implementation class for CPU emulation CPU works in a separate thread
- * (parallel with other hardware)
+ * Registers and instructions of the Z80. Only the emulation thread uses it, except {@link #requestInterrupt(byte[])}
+ * and {@link #requestNonMaskableInterrupt()}. Other threads read the registers only while the CPU is stopped.
  */
-// TODO: set frequency runtime
-public class EmulatorEngine implements CpuEngine {
+@NotThreadSafe
+public class EmulatorEngine {
     public static final int REG_A = 7, REG_B = 0, REG_C = 1, REG_D = 2, REG_E = 3, REG_H = 4, REG_L = 5;
 
     public static final int FLAG_S = 0x80, FLAG_Z = 0x40, FLAG_Y = 0x20, FLAG_H = 0x10, FLAG_X = 0x8, FLAG_PV = 0x4, FLAG_N = 0x02, FLAG_C = 0x1;
@@ -55,7 +43,11 @@ public class EmulatorEngine implements CpuEngine {
     private static final int FLAG_SZC = FLAG_S | FLAG_Z | FLAG_C;
     private static final int FLAG_XY = FLAG_X | FLAG_Y;
 
-    private final static Logger LOGGER = LoggerFactory.getLogger(EmulatorEngine.class);
+    private static final int OPCODE_CALL = 0xCD;
+    private static final int OPCODE_RST_MASK = 0xC7;
+    private static final int INTERRUPT_PENDING = 1 << 24;
+    private static final int NMI_PENDING = 1 << 25;
+
     private final static int[] CONDITION = new int[]{
             FLAG_Z, FLAG_Z, FLAG_C, FLAG_C, FLAG_PV, FLAG_PV, FLAG_S, FLAG_S
     };
@@ -63,11 +55,11 @@ public class EmulatorEngine implements CpuEngine {
             0, FLAG_Z, 0, FLAG_C, 0, FLAG_PV, 0, FLAG_S
     };
 
-    private final ContextZ80Impl context;
-    private final TimedEventsProcessor tep;
-    private final MemoryContext<Byte> memory;
-    private final List<FrequencyChangedListener> frequencyChangedListeners = new CopyOnWriteArrayList<>();
-    private final AtomicLong executedCycles = new AtomicLong(0);
+    private final CpuImpl cpu;
+    private MemoryContext<Byte> memory;
+
+    // Up to 3 bytes of the maskable interrupt and INTERRUPT_PENDING, and NMI_PENDING; or 0
+    private final AtomicInteger interruptRequest = new AtomicInteger();
 
     public final int[] regs = new int[8];
     public final int[] regs2 = new int[8];
@@ -83,87 +75,47 @@ public class EmulatorEngine implements CpuEngine {
     public int Q = 0; // internal register
     public int lastQ = 0; // internal register
 
-    private final Queue<byte[]> pendingInterrupts = new ConcurrentLinkedQueue<>(); // must be thread-safe; can cause stack overflow
-    // non-maskable interrupts are always executed
-    private final AtomicBoolean pendingNonMaskableInterrupt = new AtomicBoolean();
-
     public byte interruptMode = 0;
+
+    RunState runState = RunState.STATE_STOPPED_BREAK;
     private boolean interruptSkip; // when EI enabled, skip next instruction interrupt
+    private boolean halted; // HALT waits for an interrupt; PC points to the HALT
 
     private int lastOpcode;
-    private RunState currentRunState = RunState.STATE_STOPPED_NORMAL;
 
-    private volatile DispatchListener dispatchListener;
-
-    public EmulatorEngine(MemoryContext<Byte> memory, ContextZ80Impl context) {
-        this.memory = Objects.requireNonNull(memory);
-        this.context = Objects.requireNonNull(context);
-        this.tep = context.getTimedEventsProcessorNow();
-        LOGGER.info("Sleep precision: " + SleepUtils.SLEEP_PRECISION + " nanoseconds.");
+    EmulatorEngine(CpuImpl cpu) {
+        this.cpu = cpu;
     }
 
-    @SuppressWarnings("unused")
-    public static String intToFlags(int flags) {
-        String flagsString = "";
-        if ((flags & FLAG_S) == FLAG_S) {
-            flagsString += "S";
-        }
-        if ((flags & FLAG_Z) == FLAG_Z) {
-            flagsString += "Z";
-        }
-        if ((flags & FLAG_Y) == FLAG_Y) {
-            flagsString += "Y";
-        }
-        if ((flags & FLAG_H) == FLAG_H) {
-            flagsString += "H";
-        }
-        if ((flags & FLAG_X) == FLAG_X) {
-            flagsString += "X";
-        }
-        if ((flags & FLAG_PV) == FLAG_PV) {
-            flagsString += "P";
-        }
-        if ((flags & FLAG_N) == FLAG_N) {
-            flagsString += "N";
-        }
-        if ((flags & FLAG_C) == FLAG_C) {
-            flagsString += "C";
-        }
-        return flagsString;
+    void setMemory(MemoryContext<Byte> memory) {
+        this.memory = memory;
     }
 
-    @Override
-    public void setDispatchListener(DispatchListener dispatchListener) {
-        this.dispatchListener = dispatchListener;
-    }
-
-    @Override
-    public long getAndResetExecutedCycles() {
-        return executedCycles.getAndSet(0);
-    }
-
-    public void addFrequencyChangedListener(FrequencyChangedListener listener) {
-        frequencyChangedListeners.add(listener);
-    }
-
-    @Override
-    public void fireFrequencyChanged(float newFrequency) {
-        for (FrequencyChangedListener listener : frequencyChangedListeners) {
-            listener.frequencyChanged(newFrequency);
+    void requestInterrupt(byte[] data) {
+        if (data == null) {
+            throw new IllegalArgumentException("Interrupt data must not be null");
         }
-    }
-
-    public void requestMaskableInterrupt(byte[] data) {
-        if (currentRunState == RunState.STATE_RUNNING) {
-            pendingInterrupts.add(data);
+        int request = INTERRUPT_PENDING | (data.length > 0 ? data[0] & 0xFF : 0xFF);
+        if (data.length > 1) {
+            request |= (data[1] & 0xFF) << 8;
         }
+        if (data.length > 2) {
+            request |= (data[2] & 0xFF) << 16;
+        }
+        int current;
+        do {
+            current = interruptRequest.get();
+        } while (!interruptRequest.compareAndSet(current, (current & NMI_PENDING) | request));
     }
 
-    public void requestNonMaskableInterrupt() {
-        pendingNonMaskableInterrupt.set(true);
+    void requestNonMaskableInterrupt() {
+        int current;
+        do {
+            current = interruptRequest.get();
+        } while (!interruptRequest.compareAndSet(current, current | NMI_PENDING));
     }
 
-    void reset(int startPos) {
+    void reset(int address) {
         IX = IY = 0;
         SP = 0xFFFF;
         I = R = 0;
@@ -176,94 +128,113 @@ public class EmulatorEngine implements CpuEngine {
         interruptMode = 0;
         IFF[0] = false;
         IFF[1] = false;
-        pendingNonMaskableInterrupt.set(false);
-        PC = startPos;
-        pendingInterrupts.clear();
-        currentRunState = RunState.STATE_STOPPED_BREAK;
+        interruptSkip = false;
+        halted = false;
+        PC = address;
+        interruptRequest.set(0);
+        runState = RunState.STATE_STOPPED_BREAK;
     }
 
-    CPU.RunState step() throws Exception {
-        currentRunState = CPU.RunState.STATE_STOPPED_BREAK;
+    void setPC(int address) {
+        PC = address;
+        halted = false;
+    }
+
+    /**
+     * Executes one instruction, or accepts an interrupt.
+     *
+     * @return number of cycles; {@link #runState} tells if the CPU can go on
+     * @throws Exception if the instruction failed
+     */
+    int step() throws Exception {
+        runState = RunState.STATE_RUNNING;
+        lastQ = Q;
+        Q = 0;
+        boolean skip = interruptSkip;
+        interruptSkip = false;
+        if (interruptRequest.get() != 0) {
+            int cycles = acceptInterrupt(skip);
+            if (cycles > 0) {
+                return cycles;
+            }
+        }
+        halted = false;
         try {
-            dispatch();
+            return DISPATCH(DISPATCH_TABLE);
+        } catch (Exception | Error e) {
+            throw e;
         } catch (Throwable e) {
             throw new Exception(e);
         }
-        return currentRunState;
     }
 
-    public CPU.RunState run(CPU cpu) {
-        long startTime, endTime;
-        int cycles_executed;
-        // In Z80, 1 t-state = 250 ns = 0.25 microseconds = 0.00025 milliseconds
-        // in 10 milliseconds = 10 / 0.00025 = 40000 t-states are executed uncontrollably
-        // in 1 millisecond = 1 / 0.00025 = 4000 t-states :(
+    /**
+     * Accepts a pending interrupt. A maskable interrupt is lost if interrupts are disabled.
+     *
+     * @param skip the previous instruction was EI, so maskable interrupts must wait
+     * @return number of cycles, or 0 if no interrupt was accepted
+     */
+    private int acceptInterrupt(boolean skip) {
+        int request = interruptRequest.get();
+        if ((request & NMI_PENDING) != 0) {
+            while (!interruptRequest.compareAndSet(request, request & ~NMI_PENDING)) {
+                request = interruptRequest.get();
+            }
+            IFF[0] = false;
+            pushReturnAddress();
+            PC = 0x66;
+            cpu.interruptAccepted("NMI");
+            return 11;
+        }
+        if (skip) {
+            return 0;
+        }
+        while (!interruptRequest.compareAndSet(request, request & NMI_PENDING)) {
+            request = interruptRequest.get();
+        }
+        if ((request & INTERRUPT_PENDING) == 0 || !IFF[0]) {
+            return 0;
+        }
 
-        int checkTimeSlice = (int) Math.ceil(SleepUtils.SLEEP_PRECISION / 1000000.0); // milliseconds
-        int cycles_to_execute = checkTimeSlice * context.getCPUFrequency();
-        int cycles;
-        long slice = checkTimeSlice * 1000000L; // nanoseconds
-
-        currentRunState = CPU.RunState.STATE_RUNNING;
-        while (!Thread.currentThread().isInterrupted() && (currentRunState == CPU.RunState.STATE_RUNNING)) {
-            startTime = System.nanoTime();
-            cycles_executed = 0;
-            while ((cycles_executed < cycles_to_execute) && !Thread.currentThread().isInterrupted() && (currentRunState == CPU.RunState.STATE_RUNNING)) {
-                try {
-                    cycles = dispatch();
-                    cycles_executed += cycles;
-                    executedCycles.addAndGet(cycles);
-                    tep.advanceClock(cycles);
-                    if (cpu.isBreakpointSet(PC)) {
-                        throw new Breakpoint();
-                    }
-                } catch (Breakpoint e) {
-                    return CPU.RunState.STATE_STOPPED_BREAK;
-                } catch (IndexOutOfBoundsException e) {
-                    LOGGER.error("Unexpected error", e);
-                    return CPU.RunState.STATE_STOPPED_ADDR_FALLOUT;
-                } catch (Throwable e) {
-                    LOGGER.error("Unexpected error", e);
-                    return CPU.RunState.STATE_STOPPED_BAD_INSTR;
+        int data = request & 0xFF;
+        switch (interruptMode) {
+            case 1:
+                acceptMaskableInterrupt();
+                PC = memptr = 0x38;
+                cpu.interruptAccepted("IM 1");
+                return 13;
+            case 2:
+                int vector = (I << 8) | data;
+                acceptMaskableInterrupt();
+                PC = memptr = readWord(vector);
+                cpu.interruptAccepted("IM 2 vector " + Numbers.formatHex(vector, 16));
+                return 19;
+            default:
+                if ((data & OPCODE_RST_MASK) == OPCODE_RST_MASK) {
+                    acceptMaskableInterrupt();
+                    PC = memptr = data & 0x38;
+                    cpu.interruptAccepted("RST " + Numbers.formatHex(PC, 8));
+                    return 13;
+                } else if (data == OPCODE_CALL) {
+                    acceptMaskableInterrupt();
+                    PC = memptr = (request >>> 8) & 0xFFFF;
+                    cpu.interruptAccepted("CALL " + Numbers.formatHex(PC, 16));
+                    return 19;
                 }
-            }
-            endTime = System.nanoTime() - startTime;
-            if (endTime < slice) {
-                // time correction
-                SleepUtils.preciseSleepNanos(slice - endTime);
-            }
+                return 0;
         }
-        return currentRunState;
     }
 
-    private int dispatch() throws Throwable {
-        DispatchListener tmpListener = dispatchListener;
-        if (tmpListener != null) {
-            tmpListener.beforeDispatch();
-        }
+    private void acceptMaskableInterrupt() {
+        IFF[0] = IFF[1] = false;
+        pushReturnAddress();
+    }
 
-        try {
-            lastQ = Q;
-            Q = 0;
-            if (pendingNonMaskableInterrupt.getAndSet(false)) {
-                writeWord((SP - 2) & 0xFFFF, PC);
-                SP = (SP - 2) & 0xffff;
-                PC = 0x66;
-                return 12;
-            }
-            if (interruptSkip) {
-                interruptSkip = false; // See EI
-            } else if (IFF[0] && !pendingInterrupts.isEmpty()) {
-                return doInterrupt();
-            } else if (!pendingInterrupts.isEmpty()) {
-                pendingInterrupts.poll(); // if interrupts are disabled, ignore it; otherwise stack overflow
-            }
-            return DISPATCH(DISPATCH_TABLE);
-        } finally {
-            if (tmpListener != null) {
-                tmpListener.afterDispatch();
-            }
-        }
+    private void pushReturnAddress() {
+        incrementR();
+        SP = (SP - 2) & 0xFFFF;
+        writeWord(SP, halted ? (PC + 1) & 0xFFFF : PC);
+        halted = false;
     }
 
     int CB_DISPATCH() throws Throwable {
@@ -317,56 +288,6 @@ public class EmulatorEngine implements CpuEngine {
         return 4;
     }
 
-    private int doInterrupt() throws Throwable {
-        byte[] dataBus = pendingInterrupts.poll();
-        int cycles = 0;
-
-        IFF[0] = IFF[1] = false;
-        switch (interruptMode) {
-            case 0:
-                cycles += 11;
-                RunState old_runstate = currentRunState;
-                if (dataBus != null && dataBus.length > 0) {
-                    lastOpcode = dataBus[0] & 0xFF; // TODO: if dataBus had more bytes, they're ignored (except call).
-                    if (lastOpcode == 0xCD) {  /* CALL */
-                        SP = (SP - 2) & 0xFFFF;
-                        writeWord(SP, PC);
-                        PC = ((dataBus[2] & 0xFF) << 8) | (dataBus[1] & 0xFF);
-                        memptr = PC;
-                        return cycles + 17;
-                    }
-
-                    dispatch(); // must ignore halt
-                    if (currentRunState == RunState.STATE_STOPPED_NORMAL) {
-                        currentRunState = old_runstate;
-                    }
-                }
-                break;
-            case 1:
-                cycles += 12;
-                writeWord((SP - 2) & 0xFFFF, PC);
-                SP = (SP - 2) & 0xffff;
-                PC = 0x38;
-                memptr = PC;
-                break;
-            case 2:
-                cycles += 13;
-                if (dataBus != null && dataBus.length > 0) {
-                    SP = (SP - 2) & 0xFFFF;
-                    if (memory.read(PC) == 0x76) {
-                        // jump over HALT
-                        writeWord(SP, (PC + 1) & 0xFFFF);
-                    } else {
-                        writeWord(SP, PC);
-                    }
-                    PC = readWord(((I << 8) | (dataBus[0] & 0xFF)) & 0xFFFF);
-                    memptr = PC;
-                }
-                break;
-        }
-        return cycles;
-    }
-
     private int getreg(int reg) {
         if (reg == 6) {
             return memory.read((regs[REG_H] << 8) | regs[REG_L]) & 0xFF;
@@ -418,12 +339,12 @@ public class EmulatorEngine implements CpuEngine {
     }
 
     private int readWord(int address) {
-        Byte[] read = memory.read(address, 2);
-        return ((read[1] << 8) | (read[0] & 0xFF)) & 0xFFFF;
+        return (memory.read(address) & 0xFF) | (memory.read((address + 1) & 0xFFFF) & 0xFF) << 8;
     }
 
     private void writeWord(int address, int value) {
-        memory.write(address, new Byte[]{(byte) (value & 0xFF), (byte) ((value >>> 8) & 0xFF)}, 2);
+        memory.write(address, (byte) value);
+        memory.write((address + 1) & 0xFFFF, (byte) (value >>> 8));
     }
 
     private void incrementR() {
@@ -1855,7 +1776,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_IN_R_REF_C(int reg) {
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         memptr = (bc + 1) & 0xFFFF;
-        int tmp = context.readIO(bc) & 0xFF;
+        int tmp = cpu.readPort(bc);
         regs[reg] = tmp;
         flags = TABLE_SZ[tmp] | TABLE_XY[tmp] | PARITY_TABLE[tmp] | (flags & FLAG_C);
         Q = flags;
@@ -1886,7 +1807,7 @@ public class EmulatorEngine implements CpuEngine {
     }
     int I_OUT_REF_C_R(int reg) {
         memptr = (regs[REG_B] << 8) | regs[REG_C];
-        context.writeIO(memptr, (byte) reg);
+        cpu.writePort(memptr, (byte) reg);
         memptr++;
         return 12;
     }
@@ -2018,7 +1939,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_IN_REF_C() {
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         memptr = (bc + 1) & 0xFFFF;
-        int io = context.readIO(bc) & 0xFF;
+        int io = cpu.readPort(bc);
         flags = TABLE_SZ[io] | PARITY_TABLE[io] | (flags & FLAG_C) | TABLE_XY[io];
         Q = flags;
         return 12;
@@ -2027,7 +1948,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_OUT_REF_C_0() {
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         memptr = (bc + 1) & 0xFFFF;
-        context.writeIO(bc, (byte) 0);
+        cpu.writePort(bc, (byte) 0);
         return 12;
     }
 
@@ -2258,7 +2179,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_INI() {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
-        byte io = context.readIO(bc);
+        byte io = (byte) cpu.readPort(bc);
         memory.write(hl++, io);
 
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2281,7 +2202,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_INIR() {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
-        byte io = context.readIO(bc);
+        byte io = (byte) cpu.readPort(bc);
         memory.write(hl++, io);
 
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2326,7 +2247,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_IND() {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
-        byte io = context.readIO(bc);
+        byte io = (byte) cpu.readPort(bc);
         memory.write(hl--, io);
 
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2349,7 +2270,7 @@ public class EmulatorEngine implements CpuEngine {
     int I_INDR() {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
-        byte io = context.readIO(bc);
+        byte io = (byte) cpu.readPort(bc);
         memory.write(hl--, io);
 
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2397,7 +2318,7 @@ public class EmulatorEngine implements CpuEngine {
         int B = regs[REG_B];
         int decB = (B - 1) & 0xFF;
 
-        context.writeIO((decB << 8) | regs[REG_C], value);
+        cpu.writePort((decB << 8) | regs[REG_C], value);
 
         hl++;
         regs[REG_H] = (hl >>> 8) & 0xFF;
@@ -2423,7 +2344,7 @@ public class EmulatorEngine implements CpuEngine {
         int B = regs[REG_B];
         int decB = (B - 1) & 0xFF;
 
-        context.writeIO((decB << 8) | regs[REG_C], value);
+        cpu.writePort((decB << 8) | regs[REG_C], value);
 
         hl++;
         regs[REG_H] = (hl >>> 8) & 0xFF;
@@ -2469,7 +2390,7 @@ public class EmulatorEngine implements CpuEngine {
         byte value = memory.read(hl--);
         int decB = (regs[REG_B] - 1) & 0xFF;
 
-        context.writeIO((decB << 8) | regs[REG_C], value);
+        cpu.writePort((decB << 8) | regs[REG_C], value);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2492,7 +2413,7 @@ public class EmulatorEngine implements CpuEngine {
         byte value = memory.read(hl--);
         int decB = (regs[REG_B] - 1) & 0xFF;
 
-        context.writeIO((decB << 8) | regs[REG_C], value);
+        cpu.writePort((decB << 8) | regs[REG_C], value);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2629,7 +2550,7 @@ public class EmulatorEngine implements CpuEngine {
         PC = (PC + 1) & 0xFFFF;
         memptr = (regs[REG_A] << 8) | ((port + 1) & 0xFF);
         //	Note for *BM1: MEMPTR_low = (port + 1) & #FF,  MEMPTR_hi = 0
-        context.writeIO((regs[REG_A] << 8) | port, (byte) regs[REG_A]);
+        cpu.writePort((regs[REG_A] << 8) | port, (byte) regs[REG_A]);
         return 11;
     }
 
@@ -2638,7 +2559,7 @@ public class EmulatorEngine implements CpuEngine {
         PC = (PC + 1) & 0xFFFF;
         //_memPtr = (A << 8) + _memory.ReadByte(PC) + _memory.ReadByte(PC + 1) * 256 + 1;
         int aport = (regs[REG_A] << 8) | port;
-        regs[REG_A] = context.readIO(aport) & 0xFF;
+        regs[REG_A] = cpu.readPort(aport);
         memptr = (aport + 1) & 0xFFFF;
         return 11;
     }
@@ -3372,8 +3293,9 @@ public class EmulatorEngine implements CpuEngine {
     int I_HALT() {
         if (IFF[0]) {
             PC = (PC - 1) & 0xFFFF; // endless loop if interrupts are enabled
+            halted = true;
         } else {
-            currentRunState = RunState.STATE_STOPPED_NORMAL;
+            runState = RunState.STATE_STOPPED_NORMAL;
         }
         return 4;
     }

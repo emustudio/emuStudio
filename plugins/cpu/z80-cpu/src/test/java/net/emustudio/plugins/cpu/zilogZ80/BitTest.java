@@ -36,7 +36,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_A, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_A, context -> 1).run(0xCB, 0xC7),
@@ -55,7 +55,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_B, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_B, context -> 1).run(0xCB, 0xC0),
@@ -74,7 +74,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_C, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_C, context -> 1).run(0xCB, 0xC1),
@@ -93,7 +93,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_D, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_D, context -> 1).run(0xCB, 0xC2),
@@ -112,7 +112,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_E, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_E, context -> 1).run(0xCB, 0xC3),
@@ -131,7 +131,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_H, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_H, context -> 1).run(0xCB, 0xC4),
@@ -150,7 +150,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_L, 0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_L, context -> 1).run(0xCB, 0xC5),
@@ -171,7 +171,7 @@ public class BitTest extends InstructionsTest {
                 .firstIsMemoryAddressByte(0)
                 .firstIsPair(REG_PAIR_HL)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> context.first;
         Generator.forSome16bitUnary(2,
@@ -192,7 +192,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBisIX()
                 .first8MSBplus8LSBisMemoryByte(0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> get8MSBplus8LSB(context.first);
         Generator.forSome16bitUnary(0x100,
@@ -214,7 +214,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBplus8LSBisMemoryByte(0)
                 .verifyByte(context -> get8MSBplus8LSB(context.first), context -> 1)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(0x100,
                 test.verifyRegister(REG_B, context -> 1).runWithFirst8bitOperandWithOpcodeAfter(0xC0, 0xDD, 0xCB),
@@ -233,7 +233,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBisIY()
                 .first8MSBplus8LSBisMemoryByte(0)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> get8MSBplus8LSB(context.first);
         Generator.forSome16bitUnary(0x100,
@@ -256,7 +256,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBplus8LSBisMemoryByte(0)
                 .verifyByte(context -> get8MSBplus8LSB(context.first), context -> 1)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(0x100,
                 test.verifyRegister(REG_B, context -> 1).runWithFirst8bitOperandWithOpcodeAfter(0xC0, 0xFD, 0xCB),
@@ -274,7 +274,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_A, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_A, context -> 0xFE).run(0xCB, 0x87),
@@ -293,7 +293,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_B, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_B, context -> 0xFE).run(0xCB, 0x80),
@@ -312,7 +312,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_C, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_C, context -> 0xFE).run(0xCB, 0x81),
@@ -331,7 +331,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_D, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_D, context -> 0xFE).run(0xCB, 0x82),
@@ -350,7 +350,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_E, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_E, context -> 0xFE).run(0xCB, 0x83),
@@ -369,7 +369,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_H, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_H, context -> 0xFE).run(0xCB, 0x84),
@@ -388,7 +388,7 @@ public class BitTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setRegister(REG_L, 0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forGivenOperandsAndSingleRun((byte) 0,
                 test.verifyRegister(REG_L, context -> 0xFE).run(0xCB, 0x85),
@@ -408,7 +408,7 @@ public class BitTest extends InstructionsTest {
                 .firstIsMemoryAddressByte(0xFF)
                 .firstIsPair(REG_PAIR_HL)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> context.first;
         Generator.forSome16bitUnary(2,
@@ -429,7 +429,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBisIX()
                 .first8MSBplus8LSBisMemoryByte(0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> get8MSBplus8LSB(context.first);
         Generator.forSome16bitUnary(0x100,
@@ -450,7 +450,7 @@ public class BitTest extends InstructionsTest {
                 .first8MSBisIY()
                 .first8MSBplus8LSBisMemoryByte(0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> address = context -> get8MSBplus8LSB(context.first);
         Generator.forSome16bitUnary(0x100,

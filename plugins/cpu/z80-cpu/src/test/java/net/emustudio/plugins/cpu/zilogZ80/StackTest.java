@@ -61,7 +61,7 @@ public class StackTest extends InstructionsTest {
                 .firstIsPair(REG_SP)
                 .verifyPair(REG_SP, context -> (context.first + 2) & 0xFFFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(3,
                 test.secondIsPair(REG_PAIR_BC).verifyPair(REG_PAIR_BC, context -> context.second).run(0xC1),
@@ -78,7 +78,7 @@ public class StackTest extends InstructionsTest {
                 .firstIsPair(REG_SP)
                 .verifyPair(REG_SP, context -> (context.first + 2) & 0xFFFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(3,
                 test.verifyIX(context -> context.second).run(0xDD, 0xE1),

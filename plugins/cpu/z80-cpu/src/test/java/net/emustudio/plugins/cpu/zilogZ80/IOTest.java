@@ -50,7 +50,7 @@ public class IOTest extends InstructionsTest {
                 .firstIsDeviceAndSecondIsPort()
                 .secondIsRegister(REG_C)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome8bitBinary(
                 test.verifyRegister(REG_A, operation).runWithSecondOperand(0xED, 0x78),
@@ -69,7 +69,7 @@ public class IOTest extends InstructionsTest {
                 .firstIsDeviceAndSecondIsPort()
                 .secondIsRegister(REG_C)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome8bitBinary(
                 test.runWithSecondOperand(0xED, 0x70)

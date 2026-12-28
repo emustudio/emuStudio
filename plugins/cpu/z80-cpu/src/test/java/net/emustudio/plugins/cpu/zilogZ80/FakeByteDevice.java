@@ -18,7 +18,7 @@
  */
 package net.emustudio.plugins.cpu.zilogZ80;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 
 public class FakeByteDevice implements DeviceContext<Byte> {
     private byte value;
@@ -32,12 +32,22 @@ public class FakeByteDevice implements DeviceContext<Byte> {
     }
 
     @Override
-    public Byte readData() {
-        return (byte) (value & 0xFF);
+    public boolean canRead() {
+        return true;
     }
 
     @Override
-    public void writeData(Byte value) {
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public Byte read(int address) {
+        return value;
+    }
+
+    @Override
+    public void write(int address, Byte value) {
         this.value = value;
     }
 

@@ -153,19 +153,19 @@ public class ArithmeticTest extends InstructionsTest {
     @Test
     public void testINC_R() {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> incOperation = context -> (context.first + 1) & 0xFF;
 
         Generator.forSome8bitUnary(
                 test.firstIsRegister(REG_B).verifyRegister(REG_B, incOperation).run(0x04),
-                test.firstIsRegister(REG_C).verifyRegister(REG_C).run(0x0C),
-                test.firstIsRegister(REG_D).verifyRegister(REG_D).run(0x14),
-                test.firstIsRegister(REG_E).verifyRegister(REG_E).run(0x1C),
-                test.firstIsRegister(REG_H).verifyRegister(REG_H).run(0x24),
-                test.firstIsRegister(REG_L).verifyRegister(REG_L).run(0x2C),
-                test.firstIsRegister(REG_A).verifyRegister(REG_A).run(0x3C),
-                test.firstIsMemoryByteAt(1).setPair(REG_PAIR_HL, 1).verifyByte(1).run(0x34)
+                test.firstIsRegister(REG_C).verifyRegister(REG_C, incOperation).run(0x0C),
+                test.firstIsRegister(REG_D).verifyRegister(REG_D, incOperation).run(0x14),
+                test.firstIsRegister(REG_E).verifyRegister(REG_E, incOperation).run(0x1C),
+                test.firstIsRegister(REG_H).verifyRegister(REG_H, incOperation).run(0x24),
+                test.firstIsRegister(REG_L).verifyRegister(REG_L, incOperation).run(0x2C),
+                test.firstIsRegister(REG_A).verifyRegister(REG_A, incOperation).run(0x3C),
+                test.firstIsMemoryByteAt(1).setPair(REG_PAIR_HL, 1).verifyByte(1, incOperation).run(0x34)
         );
     }
 
@@ -173,26 +173,26 @@ public class ArithmeticTest extends InstructionsTest {
     public void testDEC_R() {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> decOperation = context -> (context.first - 1) & 0xFF;
 
         Generator.forSome8bitUnary(
                 test.firstIsRegister(REG_B).verifyRegister(REG_B, decOperation).run(0x05),
-                test.firstIsRegister(REG_C).verifyRegister(REG_C).run(0x0D),
-                test.firstIsRegister(REG_D).verifyRegister(REG_D).run(0x15),
-                test.firstIsRegister(REG_E).verifyRegister(REG_E).run(0x1D),
-                test.firstIsRegister(REG_H).verifyRegister(REG_H).run(0x25),
-                test.firstIsRegister(REG_L).verifyRegister(REG_L).run(0x2D),
-                test.firstIsRegister(REG_A).verifyRegister(REG_A).run(0x3D),
-                test.firstIsMemoryByteAt(1).setPair(REG_PAIR_HL, 1).verifyByte(1).run(0x35)
+                test.firstIsRegister(REG_C).verifyRegister(REG_C, decOperation).run(0x0D),
+                test.firstIsRegister(REG_D).verifyRegister(REG_D, decOperation).run(0x15),
+                test.firstIsRegister(REG_E).verifyRegister(REG_E, decOperation).run(0x1D),
+                test.firstIsRegister(REG_H).verifyRegister(REG_H, decOperation).run(0x25),
+                test.firstIsRegister(REG_L).verifyRegister(REG_L, decOperation).run(0x2D),
+                test.firstIsRegister(REG_A).verifyRegister(REG_A, decOperation).run(0x3D),
+                test.firstIsMemoryByteAt(1).setPair(REG_PAIR_HL, 1).verifyByte(1, decOperation).run(0x35)
         );
     }
 
     @Test
     public void testINC_RP() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> verifier = context -> context.first + 1;
 
@@ -207,7 +207,7 @@ public class ArithmeticTest extends InstructionsTest {
     @Test
     public void testDEC_RP() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Integer>, Integer> verifier = context -> context.first - 1;
 
@@ -298,7 +298,7 @@ public class ArithmeticTest extends InstructionsTest {
     @Test
     public void testINC_II() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(
                 test.firstIsIX().verifyIX(context -> context.first + 1).run(0xDD, 0x23),
@@ -309,7 +309,7 @@ public class ArithmeticTest extends InstructionsTest {
     @Test
     public void testDEC_II() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(
                 test.firstIsIX().verifyIX(context -> context.first - 1).run(0xDD, 0x2B),

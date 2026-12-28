@@ -426,7 +426,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context ->
                 ((context.first << 1) & 0xFF) | (context.first >>> 7) & 1;
@@ -477,7 +477,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context ->
                 ((context.first << 1) & 0xFF) | (context.flags & FLAG_C);
@@ -512,7 +512,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context ->
                 ((context.first >>> 1) & 0x7F) | (((context.first & 1) << 7));
@@ -547,7 +547,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context ->
                 ((context.first >> 1) & 0x7F) | ((context.flags & FLAG_C) << 7);
@@ -582,7 +582,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context -> (context.first << 1) & 0xFE;
 
@@ -615,7 +615,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context -> (context.first >> 1) & 0xFF | (context.first & 0x80);
 
@@ -649,7 +649,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(FLAG_H | FLAG_N)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context -> (context.first >>> 1) & 0x7F;
 
@@ -685,7 +685,7 @@ public class LogicTest extends InstructionsTest {
         ByteTestBuilder test = new ByteTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .setFlags(0xFF)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Function<RunnerContext<Byte>, Integer> operator = context -> (context.first << 1) & 0xFF | 1;
 

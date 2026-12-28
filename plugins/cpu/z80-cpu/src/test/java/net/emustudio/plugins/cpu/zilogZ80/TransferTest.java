@@ -87,7 +87,7 @@ public class TransferTest extends InstructionsTest {
                 .firstIsAddressAndSecondIsMemoryByte()
                 .firstIsPair(REG_PAIR_HL)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(1,
                 test.verifyByte(context -> context.first, context -> (context.first >>> 8) & 0xFF).run(0x74),
@@ -260,7 +260,7 @@ public class TransferTest extends InstructionsTest {
     @Test
     public void testLD_RP_NN() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(
                 test.verifyPair(REG_PAIR_BC, context -> context.first).runWithFirstOperand(0x01),
@@ -273,7 +273,7 @@ public class TransferTest extends InstructionsTest {
     @Test
     public void testLD_II_NN() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(
                 test.verifyIX(context -> context.first).runWithFirstOperand(0xDD, 0x21),
@@ -297,7 +297,7 @@ public class TransferTest extends InstructionsTest {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .firstIsAddressAndSecondIsMemoryWord()
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(4,
                 test.verifyPair(REG_PAIR_BC, context -> context.second).runWithFirstOperand(0xED, 0x4B),
@@ -312,7 +312,7 @@ public class TransferTest extends InstructionsTest {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .firstIsAddressAndSecondIsMemoryWord()
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(4,
                 test.verifyIX(context -> context.second).runWithFirstOperand(0xDD, 0x2A),
@@ -375,7 +375,7 @@ public class TransferTest extends InstructionsTest {
     public void testLD_SP_II() {
         IntegerTestBuilder test = new IntegerTestBuilder(cpuRunnerImpl, cpuVerifierImpl)
                 .verifyPair(REG_SP, context -> context.first)
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitUnary(
                 test.firstIsIX().run(0xDD, 0xF9),
@@ -451,7 +451,7 @@ public class TransferTest extends InstructionsTest {
                 .firstIsPair(REG_SP)
                 .verifyWord(context -> context.first, context -> context.first)
                 .keepCurrentInjectorsAfterRun()
-                .clearOtherVerifiersAfterRun();
+                .keepCurrentVerifiersAfterRun();
 
         Generator.forSome16bitBinary(2,
                 test.firstIsIX().verifyIX(context -> context.second).run(0xDD, 0xE3),

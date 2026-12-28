@@ -17,53 +17,26 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import org.apache.tools.ant.filters.ReplaceTokens
-
+// The root build.gradle configures all bundled plugins
 plugins {
-  id 'java'
-  id 'net.emustudio.edigen-plugin' version '1.5.2'
-  id 'com.adarshr.test-logger' version '3.1.0'
-}
-
-repositories {
-  mavenLocal()
-  mavenCentral()
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
-  implementation libs.emuLib
-  implementation libs.slf4JApi
-  implementation libs.jcipAnnotations
+  // The Z80 offers the API of the 8080 to devices. 8080-cpu.jar is not bundled into the JAR, but loaded from the same
+  // directory (see Class-Path below), because a computer may use both plugins.
+  compileOnly project(':plugins:cpu:8080-cpu')
 
-  cpuLib project(":plugins:cpu:8080-cpu")
-
+  testImplementation project(':plugins:cpu:8080-cpu')
   testImplementation libs.cpuTestSuite
-  testImplementation libs.junit
-  testImplementation libs.easyMock
-  testImplementation libs.slf4JSimple
 }
 
 jar {
-  archiveVersion = ''
   manifest {
-    attributes manifestAttributes('')
+    attributes('Class-Path': '8080-cpu.jar')
   }
 }
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.zilogZ80.gui.DecoderImpl'
-  disassemblerName = 'net.emustudio.plugins.cpu.zilogZ80.gui.DisassemblerImpl'
+  decoderName = 'net.emustudio.plugins.cpu.zilogZ80.DecoderImpl'
 }
-
-processResources {
-  filesMatching("**/*.properties") {
-    filter ReplaceTokens, tokens: [
-            "project.version": project.version,
-            "today.year"     : new Date().format("yyyy")
-    ]
-  }
-}
-
-compileJava.options.encoding = 'UTF-8'
-compileTestJava.options.encoding = 'UTF-8'
-javadoc.options.encoding = 'UTF-8'
