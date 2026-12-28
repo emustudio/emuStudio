@@ -173,7 +173,7 @@ final class TerminalMode {
             dialogs.showError("There is no virtual computer. Create one in the GUI first.", "Open computer");
             return Optional.empty();
         }
-        Optional<String> name = dialogs.choose("Choose a virtual computer:", "Open computer", names);
+        Optional<String> name = dialogs.choose("Choose a virtual computer:", "Open computer", names, names.get(0));
         if (name.isEmpty()) {
             return Optional.empty();
         }

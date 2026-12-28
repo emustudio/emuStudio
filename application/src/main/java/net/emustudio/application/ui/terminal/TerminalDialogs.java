@@ -22,7 +22,6 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TerminalTextUtils;
 import com.googlecode.lanterna.gui2.WindowBasedTextGUI;
 import com.googlecode.lanterna.gui2.dialogs.DialogWindow;
-import com.googlecode.lanterna.gui2.dialogs.ListSelectDialogBuilder;
 import com.googlecode.lanterna.gui2.dialogs.MessageDialogBuilder;
 import com.googlecode.lanterna.gui2.dialogs.MessageDialogButton;
 import net.emustudio.application.gui.ExtendedDialogs;
@@ -87,6 +86,18 @@ public final class TerminalDialogs implements ExtendedDialogs {
     }
 
     @Override
+    public <T> Optional<T> choose(String message, String title, List<T> items, T initial,
+                                  Function<? super T, String> format) {
+        List<Choice<T>> choices = Choice.of(items, initial, format);
+        return Optional.ofNullable(display.call(() -> {
+            ChoiceDialog<Choice<T>> dialog = new ChoiceDialog<>(
+                    title, wrap(message), choices, items.indexOf(initial), dialogSize().getRows()
+            );
+            return this.<Choice<T>>show(dialog);
+        }, null)).map(Choice::getItem);
+    }
+
+    @Override
     public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
         return Optional.ofNullable(display.call(() -> {
             Path path;
@@ -122,25 +133,6 @@ public final class TerminalDialogs implements ExtendedDialogs {
         return Optional.ofNullable(display.call(
                 () -> choosePath(title, "Choose", directory, List.of(), true), null
         ));
-    }
-
-    /**
-     * Lets the user choose one of the items.
-     *
-     * @param message text above the items
-     * @param title   title
-     * @param items   items
-     * @return chosen item; empty if the user cancelled
-     */
-    public Optional<String> choose(String message, String title, List<String> items) {
-        return Optional.ofNullable(display.call(() -> {
-            ListSelectDialogBuilder<String> builder = new ListSelectDialogBuilder<String>()
-                    .setTitle(title)
-                    .setDescription(wrap(message))
-                    .setCanCancel(true);
-            items.forEach(builder::addListItem);
-            return show(builder.build());
-        }, null));
     }
 
     private <T> Optional<T> readNumber(String message, String title, String initial, Function<String, T> parse) {

@@ -92,6 +92,17 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     }
 
     @Override
+    public <T> Optional<T> choose(String message, String title, List<T> items, T initial,
+                                  Function<? super T, String> format) {
+        List<Choice<T>> choices = Choice.of(items, initial, format);
+        return onUiThread(() -> {
+            Object chosen = JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE, null,
+                    choices.toArray(), choices.get(items.indexOf(initial)));
+            return choices.stream().filter(choice -> choice == chosen).findFirst().map(Choice::getItem);
+        });
+    }
+
+    @Override
     public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
         return onUiThread(() -> {
             JFileChooser chooser = createFileChooser(title, directory, types);

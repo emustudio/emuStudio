@@ -34,6 +34,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -93,6 +95,47 @@ public class TerminalDialogsTest {
         terminal.press(KeyType.Enter);
 
         assertEquals(Optional.of(16), number.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void testInitialItemIsSelected() throws Exception {
+        CompletableFuture<Optional<Integer>> bank = async(() -> dialogs.choose(
+                "Which bank?", "Load", List.of(1, 2, 3), 2, item -> "Bank " + item
+        ));
+        terminal.awaitText("Which bank?");
+        terminal.awaitText("Bank 3");
+
+        terminal.press(KeyType.Enter);
+
+        assertEquals(Optional.of(2), bank.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void testLastItemOfLongListIsChosen() throws Exception {
+        List<Integer> items = IntStream.range(0, 100).boxed().collect(Collectors.toList());
+        CompletableFuture<Optional<Integer>> bank = async(() -> dialogs.choose("", "Load", items, 98, item -> "Bank " + item));
+        terminal.awaitText("Bank 98");
+        terminal.awaitText("Cancel");
+
+        terminal.press(KeyType.ArrowDown);
+        terminal.press(KeyType.Enter);
+
+        assertEquals(Optional.of(99), bank.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void testEscapeCancelsChoice() throws Exception {
+        CompletableFuture<Optional<String>> choice = async(() -> dialogs.choose("Which?", "Load", List.of("a", "b"), "a"));
+        terminal.awaitText("Which?");
+
+        terminal.press(KeyType.Escape);
+
+        assertEquals(Optional.empty(), choice.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testUnknownInitialItemIsRefused() {
+        dialogs.choose("Which?", "Load", List.of("a", "b"), "c");
     }
 
     @Test

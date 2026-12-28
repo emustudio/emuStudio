@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Dialogs in automation: messages are only logged and questions are answered at once, without waiting for a user.
@@ -64,6 +65,13 @@ public class NoGuiDialogsImpl implements ExtendedDialogs {
 
     @Override
     public Optional<Double> readDouble(String message, String title, double initial) {
+        return unanswered(title, message);
+    }
+
+    @Override
+    public <T> Optional<T> choose(String message, String title, List<T> items, T initial,
+                                  Function<? super T, String> format) {
+        Choice.of(items, initial, format);
         return unanswered(title, message);
     }
 
