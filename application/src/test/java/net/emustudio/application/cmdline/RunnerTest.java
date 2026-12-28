@@ -3,15 +3,20 @@
 package net.emustudio.application.cmdline;
 
 import net.emustudio.application.settings.ConfigFiles;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import picocli.CommandLine;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class RunnerTest {
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
     public void testNoGuiGivenBeforeAndAfterAutomationStaysOn() {
@@ -30,10 +35,25 @@ public class RunnerTest {
 
     @Test
     public void testDirectoryOptionPrecedesEnvironmentAndInstallation() {
-        assertEquals(Path.of("option"), Runner.resolveDirectory(Path.of("option"), "environment"));
-        assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment"));
-        assertEquals(ConfigFiles.getDefaultBasePath(), Runner.resolveDirectory(null, " "));
-        assertEquals(ConfigFiles.getDefaultBasePath(), Runner.resolveDirectory(null, null));
+        assertEquals(Path.of("option"), Runner.resolveDirectory(Path.of("option"), "environment", null));
+        assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment", null));
+        assertEquals(ConfigFiles.getDefaultBasePath(), Runner.resolveDirectory(null, " ", null));
+        assertEquals(ConfigFiles.getDefaultBasePath(), Runner.resolveDirectory(null, null, null));
+    }
+
+    @Test
+    public void testUserCopyOfConfigurationPrecedesOnlyInstallation() throws IOException {
+        Path copy = folder.newFolder("emuStudio").toPath();
+        String originalHome = System.getProperty("user.home");
+        System.setProperty("user.home", folder.getRoot().toString());
+        try {
+            assertEquals(Path.of("environment"), Runner.resolveDirectory(null, "environment", "~/emuStudio"));
+            assertEquals(copy, Runner.resolveDirectory(null, null, "~/emuStudio"));
+            assertEquals(copy, Runner.resolveDirectory(null, null, copy.toString()));
+            assertEquals(ConfigFiles.getDefaultBasePath(), Runner.resolveDirectory(null, null, "~/missing"));
+        } finally {
+            System.setProperty("user.home", originalHome);
+        }
     }
 
     @Test

@@ -41,12 +41,19 @@ not include. The [media guide](application/src/main/files/media/README.md) lists
 
 ## Getting started
 
-1. Install Java 11 or newer.
-2. [Download emuStudio](https://www.emustudio.net/download/), or [build it from source](#building).
-3. Unpack the archive and run `./emuStudio` on Linux, or `emuStudio.bat` on Windows.
-4. Choose a virtual computer, and open a program from `examples/`.
+1. [Download emuStudio](https://www.emustudio.net/download/), or [build it from source](#building).
+2. Install or unpack it:
+   - Linux: unpack the portable archive and run `emuStudio/bin/emuStudio`.
+   - Windows: run the `.exe` installer. It does not need administrator rights.
+   - macOS: open the `.pkg` for Apple Silicon or Intel. If macOS blocks it, follow
+     [Apple's instructions](https://support.apple.com/en-us/102445).
+   - Archives without Java (`emuStudio.zip`, `emuStudio.tar`): install Java 11 or newer, unpack the archive and run
+     `./emuStudio`, or `emuStudio.bat` on Windows.
+3. Choose a virtual computer, and open a program from `examples/`.
 
-emuStudio supports Linux and Windows. It might work on a Mac to some extent.
+The Windows and macOS installers copy `emuStudio.toml` and `config/` to `%APPDATA%\emuStudio` or
+`~/Library/Application Support/emuStudio`, and examples and media to `Documents/emuStudio`. Updates add new files and
+keep the files you changed.
 
 The [user documentation](https://www.emustudio.net/documentation/user/introduction/) describes the application and each
 virtual computer.
@@ -120,7 +127,7 @@ example, to keep your configurations when you upgrade:
 | `--config-dir DIR`  | `EMUSTUDIO_CONFIG_DIR`  | `emuStudio.toml` and `config/`                   |
 | `--plugins-dir DIR` | `EMUSTUDIO_PLUGINS_DIR` | `compiler/`, `cpu/`, `memory/` and `device/`     |
 
-The option takes precedence over the variable. A new configuration directory has no computer configurations; copy
+The option takes precedence over the variable, and the variable over the copy made by an installer. A new configuration directory has no computer configurations; copy
 `config/` from the installation to get the bundled ones.
 
 Relative paths of ROMs, disk images, tape images and sound samples in plugin settings always start in `media/` of the
@@ -147,6 +154,29 @@ To try the application, create an installation in `application/build/install/emu
 ```
 
 `./gradlew :application:distZip :application:distTar` creates release archives in `application/build/distributions/`.
+
+#### Packages with Java
+
+Packages for an operating system must be built on it. Gradle needs to find JDK 21; the Windows installer also needs
+WiX 3.
+
+| System  | Application image | Its test             | Package in `application/build/installers/` |
+|---------|-------------------|----------------------|--------------------------------------------|
+| Linux   | `packageLinux`    | `testLinuxPackage`   | `archiveLinuxImage`                        |
+| Windows | `packageWindows`  | `testWindowsPackage` | `packageWindowsInstaller`                  |
+| macOS   | `packageMacOS`    | `testMacOSPackage`   | `packageMacOSInstaller`                    |
+
+For example, `./gradlew :application:archiveLinuxImage`. Scripts in `packaging/` copy the files for the user.
+
+To build and run a development Flatpak:
+
+```bash
+flatpak-builder --user --install-deps-from=flathub --force-clean --install \
+  build-flatpak packaging/flatpak/net.emustudio.emuStudio.yml
+flatpak run net.emustudio.emuStudio
+```
+
+Its launcher copies the user files to `~/.var/app/net.emustudio.emuStudio/config/emustudio` and `Documents/emuStudio`.
 
 ### Building with local sibling projects
 

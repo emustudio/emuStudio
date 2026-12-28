@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -81,18 +82,33 @@ public class Runner implements Runnable {
                 .registerConverter(Path.class, Path::of)
                 .setExecutionStrategy(parsed -> {
                     ConfigFiles.setBasePaths(
-                            resolveDirectory(runner.configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR")),
-                            resolveDirectory(runner.pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"))
+                            resolveDirectory(runner.configDirectory, System.getenv("EMUSTUDIO_CONFIG_DIR"),
+                                    System.getProperty("emustudio.config")),
+                            resolveDirectory(runner.pluginsDirectory, System.getenv("EMUSTUDIO_PLUGINS_DIR"), null)
                     );
                     return new CommandLine.RunLast().execute(parsed);
                 });
     }
 
-    static Path resolveDirectory(Path option, String environment) {
+    /**
+     * Installers copy the configuration for the user and pass its directory as {@code userCopy}. A leading
+     * {@code ~/} stands for the home directory of the user. Without that copy, emuStudio uses the installation.
+     */
+    static Path resolveDirectory(Path option, String environment, String userCopy) {
         if (option != null) {
             return option;
         }
-        return (environment == null || environment.isBlank()) ? ConfigFiles.getDefaultBasePath() : Path.of(environment);
+        if (environment != null && !environment.isBlank()) {
+            return Path.of(environment);
+        }
+        if (userCopy != null) {
+            Path directory = Path.of(userCopy.startsWith("~/")
+                    ? System.getProperty("user.home") + userCopy.substring(1) : userCopy);
+            if (Files.isDirectory(directory)) {
+                return directory;
+            }
+        }
+        return ConfigFiles.getDefaultBasePath();
     }
 
     @Override

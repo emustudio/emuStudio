@@ -37,6 +37,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
 - emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
   `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins
+- installers for Windows and macOS, and a portable Linux archive; all include Java
 - fix: wrong size of windows and position of menus in tiling window managers on Linux (e.g. Sway)
 
 ### Terminal and automation

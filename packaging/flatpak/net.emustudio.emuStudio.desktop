@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=emuStudio
+Comment=Build and run virtual computers
+Exec=emuStudio
+Icon=net.emustudio.emuStudio
+Terminal=false
+Categories=System;Emulator;
+Keywords=emulator;computer;retro;programming;

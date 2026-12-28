@@ -1,4 +1,6 @@
 # emuStudio
+.flatpak-builder/
+/build-flatpak/
 *.hex
 *.jar
 
