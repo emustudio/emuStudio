@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.vt100;
 
+import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
@@ -12,6 +13,8 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -109,6 +112,26 @@ public class Input {
     }
 
     /**
+     * Adds bytes given by their codes, e.g. of characters which the keyboard does not have. Nothing is added if any code is
+     * invalid.
+     *
+     * @param codes numbers from 0 to 255 separated by spaces, e.g. {@code 27 0x5B 41h}
+     * @throws IllegalArgumentException if a code is not such a number
+     */
+    public void addCodes(String codes) {
+        List<Byte> added = new ArrayList<>();
+        for (String code : codes.trim().split("\\s+")) {
+            if (!code.isEmpty()) {
+                added.add(parseCode(code));
+            }
+        }
+        if (!added.isEmpty()) {
+            bytes.addAll(added);
+            onInput.run();
+        }
+    }
+
+    /**
      * Tells whether a byte can be read.
      *
      * @return state of the input
@@ -129,6 +152,19 @@ public class Input {
     public byte read() {
         Byte value = bytes.poll();
         return (value == null) ? 0 : value;
+    }
+
+    private static byte parseCode(String code) {
+        int value;
+        try {
+            value = Numbers.parseInt(code);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("'" + code + "' is not a number, e.g. 27 or 0x1B", e);
+        }
+        if (value < 0 || value > 0xFF) {
+            throw new IllegalArgumentException("Code " + code + " is not between 0 and 255");
+        }
+        return (byte) value;
     }
 
     private static int toByte(KeyEvent event) {

@@ -91,6 +91,7 @@
         "clear-screen.svg": "plugins/terminal/clear-screen.svg"
     },
     "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/icons": {
+        "ascii.svg": "text/ascii-table.svg",
         "clear-screen.svg": "plugins/terminal/clear-screen.svg"
     },
     "plugins/device/88-dcdd/src/main/resources/net/emustudio/plugins/device/mits88dcdd/gui/icons": {

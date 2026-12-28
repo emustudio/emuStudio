@@ -225,6 +225,7 @@ public class DeviceImplTest {
         replay(button);
         Toolbar toolbar = createMock(Toolbar.class);
         expect(toolbar.button(eq("Clear screen"), capture(clear))).andReturn(button).once();
+        expect(toolbar.button(eq("ASCII codes"), anyObject())).andReturn(button).once();
         replay(toolbar);
         Panel row = createMock(Panel.class);
         expect(row.lamp("Waiting for input")).andReturn(lamp).once();
@@ -270,9 +271,9 @@ public class DeviceImplTest {
         Button button = createNiceMock(Button.class);
         Panel row = createNiceMock(Panel.class);
         expect(window.toolbar()).andReturn(toolbar);
-        expect(toolbar.button(anyString(), anyObject())).andReturn(button);
+        expect(toolbar.button(anyString(), anyObject())).andReturn(button).anyTimes();
         expect(button.icon(anyObject())).andReturn(button).anyTimes();
-        expect(button.tooltip(anyString())).andReturn(button);
+        expect(button.tooltip(anyString())).andReturn(button).anyTimes();
         expect(window.textScreen(20, 5)).andReturn(screen);
         expect(window.row()).andReturn(row);
         expect(row.lamp(anyString())).andReturn(new LampStub());

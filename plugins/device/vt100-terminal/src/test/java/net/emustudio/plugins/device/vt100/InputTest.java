@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class InputTest {
@@ -141,6 +142,31 @@ public class InputTest {
         assertEquals(3, typed(Key.ctrl('c'), 'c'));
         assertEquals(0, typed(Key.of(Key.Code.SPACE).withCtrl(), ' '));
         assertEquals(0xE4, typed(Key.of(Key.Code.OTHER), 'ä'));
+    }
+
+    @Test
+    public void testCodesAreAddedInTheirOrder() {
+        Input input = keyboard();
+
+        input.addCodes(" 27  0x5B 255 ");
+
+        assertEquals(1, changes.get());
+        assertEquals(27, input.read());
+        assertEquals('[', input.read());
+        assertEquals((byte) 0xFF, input.read());
+        assertEquals(ReadState.WAITING, input.getReadState());
+    }
+
+    @Test
+    public void testNoCodeIsAddedIfAnyIsInvalid() {
+        Input input = keyboard();
+        for (String codes : new String[]{"65 256", "65 -1", "65 x"}) {
+            assertThrows(codes, IllegalArgumentException.class, () -> input.addCodes(codes));
+        }
+        input.addCodes("  ");
+
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(0, changes.get());
     }
 
     @Test

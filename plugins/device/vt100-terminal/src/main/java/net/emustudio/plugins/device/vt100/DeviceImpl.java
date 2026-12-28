@@ -10,8 +10,10 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
@@ -130,10 +132,13 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             Display current = display;
             Input keys = input;
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
-            window.toolbar()
-                    .button("Clear screen", current::clear)
+            Toolbar toolbar = window.toolbar();
+            toolbar.button("Clear screen", current::clear)
                     .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
                     .tooltip("Clears the screen; the input and the output do not change");
+            toolbar.button("ASCII codes", () -> addCodes(keys))
+                    .icon(DeviceImpl.class.getResource("icons/ascii.svg"))
+                    .tooltip("Input characters by their ASCII codes");
             TextScreen screen = window.textScreen(current.getColumns(), current.getRows()).grow();
             screen.onKey(keys::keyChanged);
             window.onKey(keys::keyChanged);
@@ -144,6 +149,18 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             current.attach(screen);
         }
         window.show();
+    }
+
+    private void addCodes(Input keys) {
+        String title = "Input by ASCII codes";
+        Dialogs dialogs = applicationApi.getDialogs();
+        dialogs.readString("ASCII codes separated by spaces, e.g. 27 0x5B", title).ifPresent(codes -> {
+            try {
+                keys.addCodes(codes);
+            } catch (IllegalArgumentException e) {
+                dialogs.showError(e.getMessage(), title);
+            }
+        });
     }
 
     private String fileSetting(String name) {
