@@ -67,7 +67,10 @@ public class Runner implements Runnable {
     public Path inputFile;
     @CommandLine.Option(names = {"-cl", "--computers-list"}, description = "list all existing virtual computers")
     private boolean listConfigs;
-    @CommandLine.Option(names = "--no-gui", description = "no windows: a text UI in the terminal, or console input/output with automation", scope = CommandLine.ScopeType.INHERIT)
+    // Without an explicit default, picocli negates the current value when the inherited flag is given again
+    // after the subcommand, so "--no-gui automation --no-gui" would turn the GUI back on.
+    @CommandLine.Option(names = "--no-gui", defaultValue = "false", scope = CommandLine.ScopeType.INHERIT,
+            description = "no windows: a text UI in the terminal, or console input/output with automation")
     public boolean noGui;
 
     public static void main(String[] args) {
