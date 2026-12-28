@@ -28,6 +28,10 @@ name = "abstract-tape"
 id = "d3ddf28a-b865-41af-986f-bd1b2584a1bc"
 type = "DEVICE"
 
+# Uncomment to read the input tape from a file at each reset
+#[DEVICE.settings]
+#input_file = "rasp-input.txt"
+
 [[DEVICE]]
 schemaPoint = "380,180"
 path = "abstract-tape.jar"
