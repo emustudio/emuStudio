@@ -1,0 +1,12 @@
+type: device
+pluginClass: net.emustudio.plugins.device.ssem.display.DeviceImpl
+title: SSEM CRT display
+version: "@project.version@"
+description: CRT display for SSEM computer
+documentationUrl: https://www.emustudio.net/documentation/user/ssem/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+requires:
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte

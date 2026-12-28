@@ -142,9 +142,15 @@ context, for example the input and output tapes of the RAM machine. To set them 
 connection. A plugin whose required contexts are missing or connected more than once gets a warning badge; hover over
 it to see what is wrong. The computer can still be saved.
 
-The plugins are left out of the build while they move to the new emuLib
-([#734](https://github.com/emustudio/emuStudio/issues/734)). Until they are back, the application tests use the
-small plugins in `test-plugins/`.
+The plugins return to the build one computer at a time as they move to the new emuLib
+([#734](https://github.com/emustudio/emuStudio/issues/734)). The SSEM computer is back; the others are left out until
+they move. The application tests use the small plugins in `test-plugins/`.
+
+The root `build.gradle` configures every plugin included in `settings.gradle` as `:plugins:<type>:<name>`. The
+application bundles it as `<type>/<name>.jar`. emuLib, SLF4J, jcip-annotations and the ANTLR runtime are provided by
+emuStudio, so they are only `compileOnly`. The project version and year replace `@project.version@` and
+`@today.year@` in `plugin.yaml`. The `build.gradle` of a plugin adds only what is special, for example ANTLR or the
+Edigen Gradle plugin.
 
 ### Related projects
 

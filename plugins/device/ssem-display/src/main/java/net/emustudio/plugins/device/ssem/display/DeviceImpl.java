@@ -18,94 +18,76 @@
  */
 package net.emustudio.plugins.device.ssem.display;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.device.AbstractDevice;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunMode;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.emulib.ui.Window;
+import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "SSEM CRT display"
-)
-@SuppressWarnings("unused")
-public class DeviceImpl extends AbstractDevice {
-    private final DisplayPanel displayPanel = new DisplayPanel();
-    private final boolean guiSupported;
-    private MemoryContext<Byte> memory;
-    private DisplayGui display;
+/**
+ * CRT display of the SSEM. It shows the memory.
+ * <p>
+ * In automation without a graphical interface, it writes the picture to the standard output each time the computer
+ * stops after running.
+ */
+@ThreadSafe
+public class DeviceImpl extends AbstractPlugin implements Device {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI, false);
+    private final AtomicBoolean running = new AtomicBoolean();
+    private volatile Crt crt;
+    private Window window; // UI thread only
+
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
+    @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
-        memory = applicationApi.getContextPool().getMemoryContext(pluginID, MemoryContext.class);
-        if (memory.getDataType() != Byte.class) {
-            throw new PluginInitializationException(
-                    "Unexpected memory cell type. Expected Byte but was: " + memory.getDataType()
-            );
+        MemoryContext<Byte> memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        Crt newCrt = new Crt(memory);
+        memory.addMemoryListener(newCrt::memoryChanged);
+        crt = newCrt;
+
+        if (applicationApi.getRunMode() == RunMode.CLI_AUTO) {
+            applicationApi.getMachineControl().addRunStateListener(this::printWhenStopped);
+        }
+    }
+
+    private void printWhenStopped(CPU.RunState state) {
+        if (state == CPU.RunState.STATE_RUNNING) {
+            running.set(true);
+        } else if (running.getAndSet(false)) {
+            try {
+                applicationApi.getConsole().out().write(crt.toText().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                LOGGER.error("Cannot write the picture of the CRT", e);
+            }
         }
     }
 
     @Override
     public void reset() {
-        displayPanel.reset(memory);
-    }
-
-    @Override
-    public void destroy() {
-        Optional.ofNullable(display).ifPresent(DisplayGui::dispose);
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (display == null) {
-                display = new DisplayGui(parent, memory, displayPanel);
-            }
-            display.setVisible(true);
+        Crt current = crt;
+        if (current != null) {
+            current.redraw();
         }
     }
 
     @Override
-    public boolean isGuiSupported() {
-        return guiSupported;
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        // we don't have settings GUI
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return false;
-    }
-
-    @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "CRT display for SSEM computer";
+    public void destroy() {
     }
 
     @Override
@@ -113,11 +95,17 @@ public class DeviceImpl extends AbstractDevice {
         return true;
     }
 
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.device.ssem.display.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+    @Override
+    public boolean isGuiSupported() {
+        return true;
+    }
+
+    @Override
+    public void showGUI() {
+        if (window == null) {
+            window = applicationApi.getGUI().window(getDescriptor().getTitle());
+            crt.attach(window.textScreen(Crt.COLUMNS, Crt.ROWS).grow());
         }
+        window.show();
     }
 }
