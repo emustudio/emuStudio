@@ -23,6 +23,8 @@ public final class ButtonWidget extends AbstractWidget<Button> implements Button
     private URL icon;
     @GuardedBy("this")
     private Key shortcut;
+    @GuardedBy("this")
+    private boolean primary;
 
     ButtonWidget(AbstractWidget<?> parent, String text, Runnable action) {
         super(Objects.requireNonNull(parent));
@@ -56,6 +58,19 @@ public final class ButtonWidget extends AbstractWidget<Button> implements Button
         }
         changed();
         return this;
+    }
+
+    @Override
+    public Button primary() {
+        synchronized (this) {
+            this.primary = true;
+        }
+        changed();
+        return this;
+    }
+
+    public synchronized boolean isPrimary() {
+        return primary;
     }
 
     public synchronized String getText() {

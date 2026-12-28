@@ -10,7 +10,13 @@ import java.net.URL;
 import java.util.Objects;
 
 final class ButtonView extends SwingView<ButtonWidget> {
-    private final JButton button = new JButton();
+    private final JButton button = new JButton() {
+        @Override
+        public void addNotify() {
+            super.addNotify();
+            makeDefault();
+        }
+    };
     private Key shortcut;
     private URL icon;
 
@@ -45,6 +51,14 @@ final class ButtonView extends SwingView<ButtonWidget> {
         Key newShortcut = widget.getShortcut();
         Parts.shortcut(button, shortcut, newShortcut);
         shortcut = newShortcut;
+        makeDefault();
+    }
+
+    private void makeDefault() {
+        JRootPane root = button.getRootPane();
+        if (root != null && widget.isPrimary() && root.getDefaultButton() != button) {
+            root.setDefaultButton(button);
+        }
     }
 
     @Override

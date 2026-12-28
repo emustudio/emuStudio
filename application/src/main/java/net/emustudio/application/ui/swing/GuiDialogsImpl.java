@@ -29,10 +29,18 @@ public class GuiDialogsImpl implements ExtendedDialogs {
         this.parent = parent;
     }
 
+    /**
+     * Returns the window above which a dialog is shown: the active one, because it can be a dialog which blocks others.
+     */
+    private Component parent() {
+        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        return (active != null && active.isShowing()) ? active : parent;
+    }
+
     @Override
     public void showError(String message, String title) {
         onUiThread(() -> {
-            JOptionPane.showMessageDialog(parent, message, title, JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(parent(), message, title, JOptionPane.ERROR_MESSAGE);
             return null;
         });
     }
@@ -40,7 +48,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     @Override
     public void showInfo(String message, String title) {
         onUiThread(() -> {
-            JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(parent(), message, title, JOptionPane.INFORMATION_MESSAGE);
             return null;
         });
     }
@@ -48,7 +56,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     @Override
     public Answer ask(String message, String title) {
         return onUiThread(() -> {
-            switch (JOptionPane.showConfirmDialog(parent, message, title, JOptionPane.YES_NO_CANCEL_OPTION)) {
+            switch (JOptionPane.showConfirmDialog(parent(), message, title, JOptionPane.YES_NO_CANCEL_OPTION)) {
                 case JOptionPane.YES_OPTION:
                     return Answer.YES;
                 case JOptionPane.NO_OPTION:
@@ -62,7 +70,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     @Override
     public Optional<String> readString(String message, String title, String initial) {
         return onUiThread(() -> Optional.ofNullable(
-                JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial)
+                JOptionPane.showInputDialog(parent(), message, title, JOptionPane.QUESTION_MESSAGE, null, null, initial)
         ).map(String::valueOf));
     }
 
@@ -81,7 +89,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
                                   Function<? super T, String> format) {
         List<Choice<T>> choices = Choice.of(items, initial, format);
         return onUiThread(() -> {
-            Object chosen = JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE, null,
+            Object chosen = JOptionPane.showInputDialog(parent(), message, title, JOptionPane.QUESTION_MESSAGE, null,
                     choices.toArray(), choices.get(items.indexOf(initial)));
             return choices.stream().filter(choice -> choice == chosen).findFirst().map(Choice::getItem);
         });
@@ -91,12 +99,12 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     public Optional<Path> openFile(String title, Path directory, List<FileType> types) {
         return onUiThread(() -> {
             JFileChooser chooser = createFileChooser(title, directory, types);
-            while (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
+            while (chooser.showOpenDialog(parent()) == JFileChooser.APPROVE_OPTION) {
                 Path file = chooser.getSelectedFile().toPath();
                 if (Files.isRegularFile(file)) {
                     return Optional.of(file);
                 }
-                JOptionPane.showMessageDialog(parent, "File does not exist: " + file, title, JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(parent(), "File does not exist: " + file, title, JOptionPane.ERROR_MESSAGE);
             }
             return Optional.empty();
         });
@@ -106,10 +114,10 @@ public class GuiDialogsImpl implements ExtendedDialogs {
     public Optional<Path> saveFile(String title, Path directory, List<FileType> types) {
         return onUiThread(() -> {
             JFileChooser chooser = createFileChooser(title, directory, types);
-            while (chooser.showSaveDialog(parent) == JFileChooser.APPROVE_OPTION) {
+            while (chooser.showSaveDialog(parent()) == JFileChooser.APPROVE_OPTION) {
                 Path file = appendMissingExtension(chooser.getSelectedFile(), chooser.getFileFilter());
                 if (Files.notExists(file) || JOptionPane.showConfirmDialog(
-                        parent, "File " + file + " already exists. Overwrite it?", title, JOptionPane.YES_NO_OPTION
+                        parent(), "File " + file + " already exists. Overwrite it?", title, JOptionPane.YES_NO_OPTION
                 ) == JOptionPane.YES_OPTION) {
                     return Optional.of(file);
                 }
@@ -127,7 +135,7 @@ public class GuiDialogsImpl implements ExtendedDialogs {
             if (directory != null) {
                 chooser.setCurrentDirectory(directory.toFile());
             }
-            if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) {
+            if (chooser.showOpenDialog(parent()) == JFileChooser.APPROVE_OPTION) {
                 return Optional.of(chooser.getSelectedFile().toPath());
             }
             return Optional.empty();
@@ -138,11 +146,11 @@ public class GuiDialogsImpl implements ExtendedDialogs {
         return onUiThread(() -> {
             Object text = initial;
             while ((text = JOptionPane.showInputDialog(
-                    parent, message, title, JOptionPane.QUESTION_MESSAGE, null, null, text)) != null) {
+                    parent(), message, title, JOptionPane.QUESTION_MESSAGE, null, null, text)) != null) {
                 try {
                     return Optional.of(parse.apply(String.valueOf(text).trim()));
                 } catch (NumberFormatException e) {
-                    JOptionPane.showMessageDialog(parent, "Invalid number: " + text, title, JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(parent(), "Invalid number: " + text, title, JOptionPane.ERROR_MESSAGE);
                 }
             }
             return Optional.empty();

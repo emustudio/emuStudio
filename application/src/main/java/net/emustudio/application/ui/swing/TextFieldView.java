@@ -7,12 +7,14 @@ import net.emustudio.application.ui.TextFieldWidget;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import java.awt.event.ActionListener;
 
 final class TextFieldView extends SwingView<TextFieldWidget> {
     private static final int DEFAULT_COLUMNS = 20;
 
     private final JLabel label;
     private final JTextField field = new JTextField(DEFAULT_COLUMNS);
+    private final ActionListener enter = e -> widget.userEnter();
 
     TextFieldView(TextFieldWidget widget, FrameScheduler scheduler) {
         super(widget, scheduler);
@@ -35,7 +37,6 @@ final class TextFieldView extends SwingView<TextFieldWidget> {
             public void changedUpdate(DocumentEvent e) {
             }
         });
-        field.addActionListener(e -> widget.userEnter());
     }
 
     @Override
@@ -61,6 +62,14 @@ final class TextFieldView extends SwingView<TextFieldWidget> {
         }
         if (field.isEditable() != widget.isEditable()) {
             field.setEditable(widget.isEditable());
+        }
+        // A field with a listener takes Enter, so the main button of the window would not get it
+        if (widget.hasEnterAction() != (field.getActionListeners().length > 0)) {
+            if (widget.hasEnterAction()) {
+                field.addActionListener(enter);
+            } else {
+                field.removeActionListener(enter);
+            }
         }
         int columns = (widget.getLength() == 0) ? DEFAULT_COLUMNS : widget.getLength();
         if (field.getColumns() != columns) {

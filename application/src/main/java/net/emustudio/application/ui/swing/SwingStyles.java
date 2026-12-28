@@ -15,6 +15,7 @@ import static net.emustudio.application.Constants.HINT_COLOR;
  * Look of {@link Style styles}.
  */
 final class SwingStyles {
+    static final Color WARNING_COLOR = new Color(0x9A5B00);
     static final Color HIGHLIGHT_COLOR = new Color(0x0B57D0);
     static final Color HIGHLIGHT_BACKGROUND = new Color(0xFFF2B3);
 
@@ -49,6 +50,9 @@ final class SwingStyles {
     static Color foreground(Color base, Set<Style> styles) {
         if (styles.contains(Style.ERROR)) {
             return ERROR_COLOR;
+        }
+        if (styles.contains(Style.WARNING)) {
+            return WARNING_COLOR;
         }
         if (styles.contains(Style.HIGHLIGHT)) {
             return HIGHLIGHT_COLOR;

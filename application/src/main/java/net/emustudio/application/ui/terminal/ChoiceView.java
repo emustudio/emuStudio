@@ -50,7 +50,7 @@ class ChoiceView extends TerminalView<ChoiceWidget<?>> {
         ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
         List<String> items = new ArrayList<>();
         for (Object item : choice.getItems()) {
-            items.add(choice.format(item));
+            items.add(choice.isEnabled(item) ? choice.format(item) : choice.format(item) + " (not available)");
         }
         if (!items.equals(shownItems)) {
             shownItems = List.copyOf(items);
@@ -61,6 +61,14 @@ class ChoiceView extends TerminalView<ChoiceWidget<?>> {
         if (combo.getSelectedIndex() != selected && selected < items.size()) {
             combo.setSelectedIndex(selected);
         }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    String hint() {
+        ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
+        String itemHint = choice.getSelected().map(choice::getItemTooltip).orElse("");
+        return itemHint.isEmpty() ? super.hint() : itemHint;
     }
 
     @Override

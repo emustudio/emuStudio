@@ -6,33 +6,21 @@ import net.emustudio.emulib.ui.Dialogs;
 
 import java.awt.*;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Dialogs with shortcuts used by emuStudio itself.
+ * What implementations of {@link Dialogs} have in common.
  */
 public interface ExtendedDialogs extends Dialogs {
 
+    /**
+     * Sets the window above which dialogs are shown when no other window is active.
+     *
+     * @param component main window; null for none
+     */
     default void setParent(Component component) {
 
-    }
-
-    default void showError(String message) {
-        showError(message, "Error");
-    }
-
-    default void showInfo(String message) {
-        showInfo(message, "Information");
-    }
-
-    default Answer ask(String message) {
-        return ask(message, "Confirmation");
-    }
-
-    default Optional<String> readString(String message, String title) {
-        return readString(message, title, "");
     }
 
     /**

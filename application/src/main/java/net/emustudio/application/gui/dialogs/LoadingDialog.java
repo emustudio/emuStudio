@@ -2,28 +2,31 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import javax.swing.*;
-import java.awt.*;
+import net.emustudio.application.gui.Icons;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Window;
 
-public class LoadingDialog extends JDialog {
+/**
+ * Tells that a computer is being loaded. It does not wait for the user.
+ */
+public final class LoadingDialog {
+    private final Window window;
 
-    public LoadingDialog() {
-        setTitle("emuStudio");
-        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        setResizable(false);
+    public LoadingDialog(GUI gui) {
+        window = gui.window("emuStudio");
+        Panel title = window.row();
+        title.image(Icons.icon("loading.gif"));
+        title.label("Loading computer, please wait...").style(Style.BOLD);
+        window.label("If you see some errors, please see the log file.");
+    }
 
-        JLabel lblLoading = new JLabel(
-                "Loading computer, please wait...", new ImageIcon(getClass().getResource("loading.gif")),
-                SwingConstants.LEADING
-        );
-        lblLoading.setFont(lblLoading.getFont().deriveFont(Font.BOLD));
+    public void show() {
+        window.show();
+    }
 
-        JPanel content = new JPanel(new BorderLayout(0, 12));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 24, 12));
-        content.add(lblLoading, BorderLayout.NORTH);
-        content.add(new JLabel("If you see some errors, please see the log file."), BorderLayout.CENTER);
-        setContentPane(content);
-        pack();
-        setLocationRelativeTo(null);
+    public void close() {
+        window.close();
     }
 }

@@ -25,11 +25,13 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
     static final int GAP = 6;
     private static final int LABEL_GAP = 8;
 
-    private final JPanel panel = new JPanel(new GridBagLayout());
-    private final GridBagLayout layout = (GridBagLayout) panel.getLayout();
+    private final ContentLayout layout = new ContentLayout();
+    private final JPanel panel = new ContentPanel(layout);
     private final JComponent filler = new JPanel();
     private final PanelWidget.Layout kind;
     private final int columns;
+    private final JScrollPane scroll;
+    private final JLabel label;
     private List<SwingView<?>> children = List.of();
 
     ContainerView(AbstractContainer<?> container, FrameScheduler scheduler) {
@@ -38,9 +40,16 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             PanelWidget panelWidget = (PanelWidget) container;
             this.kind = panelWidget.getLayout();
             this.columns = panelWidget.getColumns();
+            this.label = panelWidget.getLabel().isEmpty() ? null : new JLabel(Parts.text(panelWidget.getLabel()));
         } else {
             this.kind = PanelWidget.Layout.COLUMN;
             this.columns = 1;
+            this.label = null;
+        }
+        this.scroll = (kind == PanelWidget.Layout.SCROLL) ? new JScrollPane(panel) : null;
+        if (scroll != null) {
+            panel.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+            scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         }
         filler.setOpaque(false);
         filler.setPreferredSize(new Dimension(0, 0));
@@ -55,7 +64,12 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
 
     @Override
     JComponent component() {
-        return panel;
+        return (scroll != null) ? scroll : panel;
+    }
+
+    @Override
+    JLabel label() {
+        return label;
     }
 
     @Override
@@ -228,6 +242,83 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             layout.setConstraints(component, c);
         } else {
             panel.add(component, c);
+        }
+    }
+
+    /**
+     * In a scroll pane the panel is as wide as the pane, and at least as high.
+     */
+    private static final class ContentPanel extends JPanel implements Scrollable {
+        private static final int VISIBLE_LINES = 24;
+
+        ContentPanel(LayoutManager layout) {
+            super(layout);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            Dimension size = getPreferredSize();
+            return new Dimension(size.width, Math.min(size.height, VISIBLE_LINES * lineHeight()));
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return lineHeight();
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return Math.max(lineHeight(), visible.height - lineHeight());
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return getParent().getHeight() > getPreferredSize().height;
+        }
+
+        private int lineHeight() {
+            return getFontMetrics(getFont()).getHeight();
+        }
+    }
+
+    /**
+     * If there is not enough room, growing components get smaller first and the others keep their size. The original
+     * layout would shrink all components to their minimum, which is almost nothing for scrolled lists.
+     */
+    private final class ContentLayout extends GridBagLayout {
+        private boolean arranging;
+
+        @Override
+        protected void arrangeGrid(Container parent) {
+            arranging = true;
+            try {
+                super.arrangeGrid(parent);
+            } finally {
+                arranging = false;
+            }
+        }
+
+        @Override
+        protected GridBagLayoutInfo getLayoutInfo(Container parent, int sizeFlag) {
+            return super.getLayoutInfo(parent, arranging ? PREFERREDSIZE : sizeFlag);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container parent) {
+            Dimension size = super.preferredLayoutSize(parent);
+            if (kind == PanelWidget.Layout.STACK) {
+                for (SwingView<?> view : children) {
+                    Dimension child = view.component().getPreferredSize();
+                    size.width = Math.max(size.width, child.width);
+                    size.height = Math.max(size.height, child.height);
+                }
+            }
+            return size;
         }
     }
 

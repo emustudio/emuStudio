@@ -6,6 +6,8 @@ import net.emustudio.emulib.ui.*;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
+import javax.swing.JComponent;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +37,12 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
 
     @Override
     public Panel row() {
-        return add(new PanelWidget(this, PanelWidget.Layout.ROW, 1));
+        return row("");
+    }
+
+    @Override
+    public Panel row(String label) {
+        return add(new PanelWidget(this, PanelWidget.Layout.ROW, 1, label));
     }
 
     @Override
@@ -49,6 +56,16 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
             throw new IllegalArgumentException("A grid needs at least 1 column");
         }
         return add(new PanelWidget(this, PanelWidget.Layout.GRID, columns));
+    }
+
+    @Override
+    public Panel scroll() {
+        return add(new PanelWidget(this, PanelWidget.Layout.SCROLL, 1));
+    }
+
+    @Override
+    public Panel stack() {
+        return add(new PanelWidget(this, PanelWidget.Layout.STACK, 1));
     }
 
     @Override
@@ -82,6 +99,11 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
     }
 
     @Override
+    public Image image(URL image) {
+        return add(new ImageWidget(this, image));
+    }
+
+    @Override
     public Lamp lamp(String label) {
         return add(new LampWidget(this, label));
     }
@@ -104,6 +126,11 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
     @Override
     public TextField textField(String label) {
         return add(new TextFieldWidget(this, label));
+    }
+
+    @Override
+    public ComboField comboField(String label, List<String> items) {
+        return add(new ComboFieldWidget(this, label, items));
     }
 
     @Override
@@ -147,6 +174,20 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
             throw new UnsupportedOperationException("A pixel screen needs a graphical interface");
         }
         return add(new PixelScreenWidget(this, width, height));
+    }
+
+    /**
+     * Adds a Swing component. It is only for emuStudio itself; plugins cannot use it.
+     *
+     * @param component component
+     * @return new widget
+     * @throws UnsupportedOperationException if emuStudio runs without a graphical interface
+     */
+    public ComponentWidget component(JComponent component) {
+        if (!getWindow().getDisplay().canShowPixels()) {
+            throw new UnsupportedOperationException("A Swing component needs a graphical interface");
+        }
+        return add(new ComponentWidget(this, component));
     }
 
     @Override

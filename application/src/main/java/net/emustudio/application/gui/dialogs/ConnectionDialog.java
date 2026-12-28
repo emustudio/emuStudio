@@ -2,17 +2,18 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.Constants;
 import net.emustudio.application.gui.schema.WiringCheck;
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.ContextDescriptor;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.ComboField;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Window;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.KeyEvent;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,123 +26,72 @@ import java.util.stream.Collectors;
  * <p>
  * Each end offers the IDs which its plugin declares in "provides" and "requires". Any other valid ID can be typed.
  */
-public class ConnectionDialog extends JDialog {
+public final class ConnectionDialog {
     private static final String ID_RULE = "Enter up to 32 lowercase letters, digits or hyphens, starting with a letter.";
+    private static final int LINE_LENGTH = 60;
 
     private final ConnectionLine line;
     private final Runnable onChange;
-    private final JComboBox<String> cmbFrom;
-    private final JComboBox<String> cmbTo;
-    private final JLabel lblError = new JLabel(" ");
+    private final Window window;
+    private final ComboField fromId;
+    private final ComboField toId;
+    private final Label error;
 
     /**
-     * @param parent   parent window
+     * @param gui      makes the window
      * @param line     connection line
      * @param from     descriptor of the plugin at the "from" end, if known
      * @param to       descriptor of the plugin at the "to" end, if known
      * @param onChange called after the IDs are changed
      */
-    public ConnectionDialog(Window parent, ConnectionLine line, Optional<PluginDescriptor> from,
+    public ConnectionDialog(GUI gui, ConnectionLine line, Optional<PluginDescriptor> from,
                             Optional<PluginDescriptor> to, Runnable onChange) {
-        super(parent, "Connection", ModalityType.APPLICATION_MODAL);
         this.line = Objects.requireNonNull(line);
         this.onChange = Objects.requireNonNull(onChange);
 
-        Map<String, String> fromIds = declaredIds(from);
-        Map<String, String> toIds = declaredIds(to);
-        cmbFrom = createCombo(fromIds, line.getFromPort());
-        cmbTo = createCombo(toIds, line.getToPort());
-
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setContentPane(createContent());
-        getRootPane().registerKeyboardAction(
-                e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
-        pack();
-        setMinimumSize(new Dimension(Math.max(getWidth(), 420), getHeight()));
-        setLocationRelativeTo(parent);
-    }
-
-    private JPanel createContent() {
-        Element from = line.getFrom();
-        Element to = line.getTo();
+        String fromName = line.getFrom().getPluginName();
+        String toName = line.getTo().getPluginName();
         String arrow = line.isBidirectional() ? "\u2194" : "\u2192";
 
-        JLabel lblTitle = new JLabel(from.getPluginName() + "  " + arrow + "  " + to.getPluginName());
-        lblTitle.setFont(lblTitle.getFont().deriveFont(Font.BOLD));
-
-        JLabel lblHint = new JLabel(
-                "<html><body style='width: 300px'>Each end has the ID of a context. Keep <i>default</i> unless a "
-                        + "plugin needs to tell its connections apart.</body></html>"
-        );
-        lblHint.setForeground(Constants.HINT_COLOR);
-        lblError.setForeground(Constants.ERROR_COLOR);
-
-        JPanel form = new JPanel(new GridBagLayout());
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(4, 0, 4, 8);
-        c.anchor = GridBagConstraints.LINE_START;
-        c.gridx = 0;
-        c.gridy = 0;
-        c.gridwidth = 2;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        form.add(lblTitle, c);
-        c.gridy++;
-        form.add(lblHint, c);
-        addRow(form, c, "ID at " + from.getPluginName() + ":", cmbFrom);
-        addRow(form, c, "ID at " + to.getPluginName() + ":", cmbTo);
-        c.gridx = 0;
-        c.gridy++;
-        c.gridwidth = 2;
-        form.add(lblError, c);
-
-        JButton btnOk = new JButton("OK");
-        JButton btnCancel = new JButton("Cancel");
-        btnOk.addActionListener(e -> apply());
-        btnCancel.addActionListener(e -> dispose());
-        getRootPane().setDefaultButton(btnOk);
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 5, 0));
-        buttons.add(btnOk);
-        buttons.add(btnCancel);
-
-        JPanel content = new JPanel(new BorderLayout(10, 10));
-        content.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        content.add(form, BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
-        return content;
+        this.window = gui.dialog("Connection");
+        window.label(fromName + "  " + arrow + "  " + toName).style(Style.BOLD);
+        window.label("Each end has the ID of a context. Keep \"default\" unless a plugin needs to tell its connections "
+                + "apart.").wrap(LINE_LENGTH).style(Style.MUTED);
+        this.fromId = idField(fromName, declaredIds(from), line.getFromPort());
+        this.toId = idField(toName, declaredIds(to), line.getToPort());
+        this.error = window.label("").wrap(LINE_LENGTH).style(Style.ERROR);
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        buttons.button("OK", this::apply).primary();
+        buttons.button("Cancel", window::close);
     }
 
-    private static void addRow(JPanel form, GridBagConstraints c, String label, JComboBox<String> combo) {
-        c.gridy++;
-        c.gridx = 0;
-        c.gridwidth = 1;
-        c.weightx = 0;
-        c.fill = GridBagConstraints.NONE;
-        JLabel lbl = new JLabel(label);
-        lbl.setLabelFor(combo);
-        form.add(lbl, c);
-        c.gridx = 1;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        form.add(combo, c);
+    /**
+     * Shows the dialog and waits until the user closes it.
+     */
+    public void show() {
+        window.show();
+    }
+
+    private ComboField idField(String pluginName, Map<String, String> ids, String selected) {
+        return window.comboField("ID at " + pluginName + ":", List.copyOf(ids.keySet()))
+                .format(id -> {
+                    String description = ids.getOrDefault(id, "");
+                    return description.isEmpty() ? id : id + "  " + description;
+                })
+                .text(selected);
     }
 
     private void apply() {
-        String fromPort = selectedId(cmbFrom);
-        String toPort = selectedId(cmbTo);
+        String fromPort = fromId.getText().trim();
+        String toPort = toId.getText().trim();
         if (!PluginConnection.isValidId(fromPort) || !PluginConnection.isValidId(toPort)) {
-            lblError.setText(ID_RULE);
+            error.text(ID_RULE);
             return;
         }
         line.setPorts(fromPort, toPort);
         onChange.run();
-        dispose();
-    }
-
-    private static String selectedId(JComboBox<String> combo) {
-        Object item = combo.getEditor().getItem();
-        return (item == null) ? "" : item.toString().trim();
+        window.close();
     }
 
     /**
@@ -166,28 +116,5 @@ public class ConnectionDialog extends JDialog {
                         Collectors.mapping(WiringCheck::label, Collectors.joining(", "))
                 ));
         byId.forEach((id, labels) -> ids.merge(id, role + " " + labels, (a, b) -> a.isEmpty() ? b : a + "; " + b));
-    }
-
-    private static JComboBox<String> createCombo(Map<String, String> ids, String selected) {
-        JComboBox<String> combo = new JComboBox<>(ids.keySet().toArray(new String[0]));
-        combo.setEditable(true);
-        combo.setSelectedItem(selected);
-        combo.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                          boolean cellHasFocus) {
-                String id = String.valueOf(value);
-                String description = ids.getOrDefault(id, "");
-                Object text = (index < 0 || description.isEmpty())
-                        ? id
-                        : "<html>" + escape(id) + " &nbsp;<font color='gray'>" + escape(description) + "</font></html>";
-                return super.getListCellRendererComponent(list, text, index, isSelected, cellHasFocus);
-            }
-        });
-        return combo;
-    }
-
-    private static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

@@ -30,11 +30,14 @@ import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.ILoggerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.swing.*;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -168,33 +171,34 @@ public class Utils {
     }
 
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
-            AppSettings appSettings, ExtendedDialogs dialogs
-    ) {
+            GUI gui, AppSettings appSettings, Dialogs dialogs
+    ) throws InterruptedException, InvocationTargetException {
         final AtomicReference<ComputerConfig> computerConfig = new AtomicReference<>();
-        OpenComputerDialog dialog = new OpenComputerDialog(appSettings, dialogs, computerConfig::set);
-        dialogs.setParent(dialog);
-        dialog.setVisible(true);
-        dialogs.setParent(null);
+        // The dialog has a Swing schema preview
+        SwingUtilities.invokeAndWait(
+                () -> new OpenComputerDialog(gui, appSettings, dialogs, computerConfig::set).show()
+        );
         return Optional.ofNullable(computerConfig.get());
     }
 
-    public static LoadingDialog showSplashScreen() {
-        LoadingDialog splash = new LoadingDialog();
-        splash.setVisible(true);
+    public static LoadingDialog showSplashScreen(GUI gui) {
+        LoadingDialog splash = new LoadingDialog(gui);
+        splash.show();
         return splash;
     }
 
     public static void showMainWindow(VirtualComputer computer, EmulationController controller,
                                       AnnotationStore annotations, DebuggingImpl debugging,
                                       ProgramLoaders programLoaders, AppSettings appSettings,
-                                      ExtendedDialogs dialogs, Optional<Path> inputFile,
-                                      SwingDisplay pluginDisplay) {
-        StudioFrame mainWindow = new StudioFrame(
-                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs,
-                new PluginWindows(pluginDisplay), inputFile
-        );
-        dialogs.setParent(mainWindow);
-        pluginDisplay.setOwner(mainWindow);
-        mainWindow.setVisible(true);
+                                      ExtendedDialogs dialogs, GUI gui, Optional<Path> inputFile,
+                                      SwingDisplay display) throws InterruptedException, InvocationTargetException {
+        SwingUtilities.invokeAndWait(() -> {
+            StudioFrame mainWindow = new StudioFrame(
+                    computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, gui, inputFile
+            );
+            dialogs.setParent(mainWindow);
+            display.setOwner(mainWindow);
+            mainWindow.setVisible(true);
+        });
     }
 }

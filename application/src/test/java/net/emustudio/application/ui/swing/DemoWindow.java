@@ -102,10 +102,24 @@ public final class DemoWindow {
         buttons.label("Bold").style(Style.BOLD);
         buttons.label("Highlight").style(Style.HIGHLIGHT);
 
+        Panel form = tabs.tab("Form").scroll().grow();
+        form.image(DemoWindow.class.getResource("/net/emustudio/application/gui/dialogs/compile.png"));
+        form.label("A longer text which is wrapped to more lines when it does not fit").wrap(40);
+        form.comboField("Baud", List.of("9600", "19200")).text("300");
+        form.choice("Drive", List.of("A", "B")).itemEnabled(drive -> !drive.equals("B")).itemTooltip(drive -> "Drive " + drive);
+        Panel file = form.row("File");
+        file.textField("").grow();
+        file.button("Browse", () -> {
+        }).primary();
+        Panel pages = form.stack();
+        pages.label("First page");
+        pages.label("Second page").visible(false);
+
         Panel data = tabs.tab("Data");
         Split split = data.splitRow().ratio(0.6).grow();
-        split.first().table(new MemoryModel()).grow();
+        split.first().table(new MemoryModel()).wholeRows().grow();
         split.second().listBox(List.of("first.asm", "second.asm", "third.asm"))
+                .itemStyle(item -> item.startsWith("s") ? Set.of(Style.WARNING) : Set.of())
                 .onOpen(item -> log.append("Open " + item + "\n")).grow();
 
         Panel screens = tabs.tab("Screens");

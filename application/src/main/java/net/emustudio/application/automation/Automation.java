@@ -18,6 +18,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.emulib.plugin.memory.Memory;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,8 +57,11 @@ public class Automation implements Runnable {
     private AutoDialog progressGUI;
     private volatile boolean successful;
 
+    /**
+     * @param gui shows the progress in {@link RunMode#GUI_AUTO}
+     */
     public Automation(VirtualComputer computer, EmulationController controller, ProgramLoaders programLoaders,
-                      Path inputFile, RunMode runMode, Dialogs dialogs, int waitForFinishMillis,
+                      Path inputFile, RunMode runMode, GUI gui, Dialogs dialogs, int waitForFinishMillis,
                       OptionalInt programLocation) throws AutomationException {
         this.computer = Objects.requireNonNull(computer);
         this.controller = Objects.requireNonNull(controller);
@@ -73,7 +77,7 @@ public class Automation implements Runnable {
         this.inputFile = inputFile;
 
         if (runMode.isGui()) {
-            progressGUI = new AutoDialog(controller);
+            progressGUI = new AutoDialog(gui, controller);
         }
     }
 
@@ -92,7 +96,7 @@ public class Automation implements Runnable {
     public void run() {
         successful = false;
         if (progressGUI != null) {
-            progressGUI.setVisible(true);
+            progressGUI.show();
         }
 
         LOGGER.info("Starting emulation automation...");
@@ -134,7 +138,7 @@ public class Automation implements Runnable {
             dialogs.showError("Error during automation. Please consult log file for details.", "Emulation automation");
         } finally {
             if (progressGUI != null) {
-                progressGUI.dispose();
+                progressGUI.close();
                 progressGUI = null;
             }
         }

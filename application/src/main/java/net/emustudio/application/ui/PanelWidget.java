@@ -14,11 +14,26 @@ import java.util.Objects;
 public final class PanelWidget extends AbstractContainer<Panel> implements Panel {
     private final Layout layout;
     private final int columns;
+    private final String label;
 
     PanelWidget(AbstractWidget<?> parent, Layout layout, int columns) {
+        this(parent, layout, columns, "");
+    }
+
+    PanelWidget(AbstractWidget<?> parent, Layout layout, int columns, String label) {
         super(Objects.requireNonNull(parent));
         this.layout = Objects.requireNonNull(layout);
         this.columns = columns;
+        this.label = Objects.requireNonNull(label);
+    }
+
+    /**
+     * Returns the label before the panel.
+     *
+     * @return label; empty if there is none
+     */
+    public String getLabel() {
+        return label;
     }
 
     public Layout getLayout() {
@@ -49,6 +64,14 @@ public final class PanelWidget extends AbstractContainer<Panel> implements Panel
         /**
          * Rows of a given number of widgets.
          */
-        GRID
+        GRID,
+        /**
+         * Below each other like in a column; the panel scrolls if they do not fit.
+         */
+        SCROLL,
+        /**
+         * One visible widget at a time; the panel has room for the largest one, also when it is hidden.
+         */
+        STACK
     }
 }

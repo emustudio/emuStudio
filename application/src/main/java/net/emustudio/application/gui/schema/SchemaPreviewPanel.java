@@ -4,8 +4,8 @@ package net.emustudio.application.gui.schema;
 
 import net.emustudio.application.gui.schema.elements.ConnectionLine;
 import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +24,7 @@ import java.util.Optional;
 public class SchemaPreviewPanel extends JPanel {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaPreviewPanel.class);
 
-    private final ExtendedDialogs dialogs;
+    private final Dialogs dialogs;
 
     private Schema schema;
     private int schemaWidth;
@@ -44,7 +44,7 @@ public class SchemaPreviewPanel extends JPanel {
 
     private boolean panelResized = false;
 
-    public SchemaPreviewPanel(Schema schema, ExtendedDialogs dialogs) {
+    public SchemaPreviewPanel(Schema schema, Dialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.schema = schema;
 

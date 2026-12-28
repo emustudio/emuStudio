@@ -15,11 +15,11 @@ import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginSettingsImpl;
-import net.emustudio.application.ui.ExtendedDialogs;
-import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
@@ -37,7 +37,8 @@ public class StudioFrame extends JFrame {
     private final VirtualComputer computer;
     private final EmulationController emulationController;
     private final AppSettings appSettings;
-    private final ExtendedDialogs dialogs;
+    private final Dialogs dialogs;
+    private final GUI gui;
 
     private final Editor editor;
     private final EditorPanel editorPanel;
@@ -46,16 +47,17 @@ public class StudioFrame extends JFrame {
     private final JTabbedPane tabbedPane = new JTabbedPane();
 
     /**
-     * @param windows windows of the application, e.g. the list of breakpoints
+     * @param gui     windows of the application, e.g. the list of breakpoints
      */
     public StudioFrame(VirtualComputer computer, EmulationController emulationController, AnnotationStore annotations,
                        DebuggingImpl debugging, ProgramLoaders programLoaders, AppSettings appSettings,
-                       ExtendedDialogs dialogs, PluginWindows windows, Optional<Path> fileName) {
+                       Dialogs dialogs, GUI gui, Optional<Path> fileName) {
         super("emuStudio [" + computer.getComputerConfig().getName() + "]");
         this.computer = computer;
         this.emulationController = Objects.requireNonNull(emulationController);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.gui = Objects.requireNonNull(gui);
 
         AnnotationOwners owners = new AnnotationOwners(computer);
         REditor editor = computer.getCompiler()
@@ -67,10 +69,10 @@ public class StudioFrame extends JFrame {
         this.editor = editor;
 
         this.emulatorPanel = new EmulatorPanel(
-                computer, dialogs, windows, emulationController, annotations, debugging, owners
+                computer, dialogs, gui, emulationController, annotations, debugging, owners
         );
         this.editorPanel = new EditorPanel(
-                this, dialogs, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
+                this, dialogs, gui, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
         );
 
         initComponents();
@@ -140,7 +142,7 @@ public class StudioFrame extends JFrame {
                 new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
         ));
         menuBar.add(createMenu("Help",
-                new GuiAction("About...", "favicon16.png", () -> new AboutDialog(this).setVisible(true))
+                new GuiAction("About...", "favicon16.png", () -> AboutDialog.show(gui))
                         .mnemonic(KeyEvent.VK_A)
         ));
         return menuBar;
@@ -173,7 +175,7 @@ public class StudioFrame extends JFrame {
     }
 
     private void viewComputer() {
-        new ViewComputerDialog(this, computer, appSettings, dialogs).setVisible(true);
+        new ViewComputerDialog(gui, computer, appSettings, dialogs).show();
     }
 
     /**
@@ -196,7 +198,7 @@ public class StudioFrame extends JFrame {
         if (plugins.isEmpty()) {
             dialogs.showInfo("No plugin of this computer has settings.", "Settings");
         } else {
-            new SettingsDialog(this, plugins, computer.getComputerConfig()::save, dialogs).setVisible(true);
+            new SettingsDialog(gui, plugins, computer.getComputerConfig()::save, dialogs).show();
         }
     }
 

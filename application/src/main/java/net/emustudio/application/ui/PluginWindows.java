@@ -13,8 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Windows of the plugins of one computer. It knows which of them are open, so that they can be closed together with the
- * computer.
+ * Windows which are closed together, e.g. windows of the plugins of one computer, or windows of emuStudio itself.
  */
 @ThreadSafe
 public class PluginWindows implements GUI {
@@ -34,7 +33,17 @@ public class PluginWindows implements GUI {
 
     @Override
     public WindowWidget window(String title) {
-        return new WindowWidget(this, title);
+        return new WindowWidget(this, title, false);
+    }
+
+    @Override
+    public WindowWidget dialog(String title) {
+        return new WindowWidget(this, title, true);
+    }
+
+    @Override
+    public PanelWidget panel() {
+        return new PanelWidget(new WindowWidget(this, "Panel", false), PanelWidget.Layout.COLUMN, 1);
     }
 
     public Display getDisplay() {
@@ -63,6 +72,23 @@ public class PluginWindows implements GUI {
         while (!open.isEmpty()) {
             wait();
         }
+    }
+
+    /**
+     * Waits until a window is closed. If the thread is interrupted, the window is closed.
+     */
+    void awaitClosed(WindowWidget window) {
+        try {
+            synchronized (this) {
+                while (open.contains(window)) {
+                    wait();
+                }
+            }
+        } catch (InterruptedException e) {
+            window.close();
+            Thread.currentThread().interrupt();
+        }
+        display.sync();
     }
 
     synchronized boolean opening(WindowWidget window) {

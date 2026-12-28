@@ -23,6 +23,8 @@ final class Views {
             return new ToolbarView((ToolbarWidget) widget, scheduler);
         } else if (widget instanceof LabelWidget) {
             return new LabelView((LabelWidget) widget, scheduler);
+        } else if (widget instanceof ImageWidget) {
+            return new ImageView((ImageWidget) widget, scheduler);
         } else if (widget instanceof LampWidget) {
             return new LampView((LampWidget) widget, scheduler);
         } else if (widget instanceof ButtonWidget) {
@@ -33,6 +35,8 @@ final class Views {
             return new ChoiceView((ChoiceWidget<?>) widget, scheduler);
         } else if (widget instanceof TextFieldWidget) {
             return new TextFieldView((TextFieldWidget) widget, scheduler);
+        } else if (widget instanceof ComboFieldWidget) {
+            return new ComboFieldView((ComboFieldWidget) widget, scheduler);
         } else if (widget instanceof NumberFieldWidget) {
             return new NumberFieldView((NumberFieldWidget) widget, scheduler);
         } else if (widget instanceof SliderWidget) {
@@ -49,6 +53,8 @@ final class Views {
             return new TextScreenView((TextScreenWidget) widget, scheduler);
         } else if (widget instanceof PixelScreenWidget) {
             return new PixelScreenView((PixelScreenWidget) widget, scheduler);
+        } else if (widget instanceof ComponentWidget) {
+            return new ComponentView((ComponentWidget) widget, scheduler);
         }
         throw new IllegalArgumentException("Unknown widget " + widget.getClass().getName());
     }

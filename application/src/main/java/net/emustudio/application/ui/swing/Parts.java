@@ -5,6 +5,7 @@ package net.emustudio.application.ui.swing;
 import net.emustudio.emulib.ui.Key;
 
 import javax.swing.*;
+import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.net.URL;
 import java.util.Map;
@@ -51,6 +52,18 @@ final class Parts {
             }
         }
         return html.append("</html>").toString();
+    }
+
+    /**
+     * Sets a tooltip of a renderer.
+     *
+     * @param renderer component of the renderer
+     * @param tooltip  tooltip; empty for none
+     */
+    static void setTooltip(Component renderer, String tooltip) {
+        if (renderer instanceof JComponent) {
+            ((JComponent) renderer).setToolTipText(tooltip.isEmpty() ? null : text(tooltip));
+        }
     }
 
     /**

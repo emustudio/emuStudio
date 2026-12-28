@@ -2,138 +2,117 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.ToolbarButton;
-import net.emustudio.application.gui.ToolbarToggleButton;
+import net.emustudio.application.gui.Icons;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginConfig;
-import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.Plugin;
+import net.emustudio.emulib.ui.Choice;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Tabs;
+import net.emustudio.emulib.ui.Toggle;
+import net.emustudio.emulib.ui.Toolbar;
+import net.emustudio.emulib.ui.Window;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.KeyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-public class ViewComputerDialog extends JDialog {
+/**
+ * Shows plugins of the computer and its schema.
+ */
+public final class ViewComputerDialog {
+    private static final int DESCRIPTION_LENGTH = 70;
+
     private final VirtualComputer computer;
+    private final Window window;
+    private final List<Toggle> pluginToggles = new ArrayList<>();
+    private final Choice<Integer> device;
+    private final Label name;
+    private final Label fileName;
+    private final Label version;
+    private final Label copyright;
+    private final Label description;
 
-    private final ButtonGroup pluginButtons = new ButtonGroup();
-    private final JPanel panelSelectDevice = new JPanel(new BorderLayout(6, 0));
-    private final JComboBox<String> cmbDevice = new JComboBox<>();
-    private final JLabel lblName = new JLabel(" ");
-    private final JLabel lblFileName = new JLabel(" ");
-    private final JLabel lblVersion = new JLabel(" ");
-    private final JLabel lblCopyright = new JLabel(" ");
-    private final JTextArea txtDescription = new JTextArea(5, 20);
-
-    public ViewComputerDialog(JFrame parent, VirtualComputer computer, AppSettings appSettings,
-                              ExtendedDialogs dialogs) {
-        super(parent, "Computer information preview", true);
+    /**
+     * Creates the dialog. It must run in the event dispatch thread.
+     *
+     * @param gui         makes the window
+     * @param computer    computer
+     * @param appSettings application settings
+     * @param dialogs     asks where to save the schema
+     */
+    public ViewComputerDialog(GUI gui, VirtualComputer computer, AppSettings appSettings, Dialogs dialogs) {
         this.computer = Objects.requireNonNull(computer);
 
-        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        getRootPane().registerKeyboardAction(
-                e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
+        this.window = gui.dialog("Computer information preview");
+        window.label(computer.getComputerConfig().getName()).style(Style.BOLD);
+        Tabs tabs = window.tabs().grow();
 
-        JLabel lblComputerName = new JLabel(computer.getComputerConfig().getName(), SwingConstants.CENTER);
-        lblComputerName.setFont(
-                lblComputerName.getFont().deriveFont(Font.BOLD, lblComputerName.getFont().getSize2D() + 3)
+        Panel info = tabs.tab("Computer info");
+        Toolbar toolbar = info.toolbar();
+        addPluginToggle(
+                toolbar, "compile.png", "Compiler information", computer.getCompiler().isPresent(), this::showCompiler
         );
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Computer info", createInfoPanel());
-        tabs.addTab("Abstract schema", createSchemaPanel(new SchemaPreviewPanel(
+        Toggle cpu = addPluginToggle(toolbar, "cpu.gif", "CPU information", true, this::showCPU);
+        addPluginToggle(toolbar, "ram.gif", "Memory information", computer.getMemory().isPresent(), this::showMemory);
+        addPluginToggle(
+                toolbar, "device.png", "Devices information", !computer.getDevices().isEmpty(), this::showDevice
+        );
+        List<String> names = PluginNames.ofDevices(computer);
+        this.device = info.choice(
+                "Select device:", IntStream.range(0, names.size()).boxed().collect(Collectors.toList())
+        ).format(names::get).onChange(index -> showDevice());
+        this.name = info.label("").style(Style.BOLD);
+        this.fileName = info.label("");
+        this.version = info.label("");
+        this.copyright = info.label("");
+        this.description = info.scroll().grow().label("").wrap(DESCRIPTION_LENGTH);
+
+        addSchema(tabs.tab("Abstract schema"), new SchemaPreviewPanel(
                 new Schema(computer.getComputerConfig(), appSettings), dialogs
-        )));
+        ));
 
-        JPanel content = new JPanel(new BorderLayout(0, 12));
-        content.setBorder(BorderFactory.createEmptyBorder(8, 12, 12, 12));
-        content.add(lblComputerName, BorderLayout.NORTH);
-        content.add(tabs, BorderLayout.CENTER);
-        setContentPane(content);
-        pack();
-        setLocationRelativeTo(parent);
-
+        cpu.on(true);
         showCPU();
     }
 
-    private JPanel createInfoPanel() {
-        JToolBar toolbar = createToolbar();
-        toolbar.add(createPluginButton(
-                "compile.png", "Compiler information", computer.getCompiler().isPresent(), this::showCompiler
-        ));
-        JToggleButton btnCPU = createPluginButton("cpu.gif", "CPU information", true, this::showCPU);
-        btnCPU.setSelected(true);
-        toolbar.add(btnCPU);
-        toolbar.add(createPluginButton(
-                "ram.gif", "Memory information", computer.getMemory().isPresent(), this::showMemory
-        ));
-        toolbar.add(createPluginButton(
-                "device.png", "Devices information", !computer.getDevices().isEmpty(), this::showDevice
-        ));
-
-        PluginNames.ofDevices(computer).forEach(cmbDevice::addItem);
-        cmbDevice.addActionListener(e -> showDevice());
-        panelSelectDevice.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
-        panelSelectDevice.add(new JLabel("Select device:"), BorderLayout.WEST);
-        panelSelectDevice.add(cmbDevice, BorderLayout.CENTER);
-
-        lblName.setFont(lblName.getFont().deriveFont(Font.BOLD));
-        JPanel details = new JPanel(new GridLayout(0, 1, 0, 6));
-        details.add(lblName);
-        details.add(lblFileName);
-        details.add(lblVersion);
-        details.add(lblCopyright);
-
-        txtDescription.setEditable(false);
-        txtDescription.setLineWrap(true);
-        txtDescription.setWrapStyleWord(true);
-
-        JPanel header = new JPanel(new BorderLayout());
-        header.add(panelSelectDevice, BorderLayout.NORTH);
-        header.add(details, BorderLayout.CENTER);
-        JPanel plugin = new JPanel(new BorderLayout(0, 12));
-        plugin.add(header, BorderLayout.NORTH);
-        plugin.add(new JScrollPane(txtDescription), BorderLayout.CENTER);
-        return createTab(toolbar, plugin);
+    /**
+     * Shows the dialog and waits until the user closes it.
+     */
+    public void show() {
+        window.show();
     }
 
-    private static JPanel createSchemaPanel(SchemaPreviewPanel schema) {
-        JToolBar toolbar = createToolbar();
-        toolbar.add(new ToolbarButton(schema::saveSchemaImage, "dialogs/document-save.png", "Save schema image"));
-
+    private static void addSchema(Panel tab, SchemaPreviewPanel schema) {
+        tab.toolbar().button("Save schema image", schema::saveSchemaImage).icon(Icons.icon("document-save.png"));
         JScrollPane scroll = new JScrollPane(schema);
+        scroll.setPreferredSize(new Dimension(560, 300));
         scroll.getHorizontalScrollBar().setUnitIncrement(10);
         scroll.getVerticalScrollBar().setUnitIncrement(10);
-        return createTab(toolbar, scroll);
+        SwingContent.add(tab, scroll).grow();
     }
 
-    private static JToolBar createToolbar() {
-        JToolBar toolbar = new JToolBar(SwingConstants.VERTICAL);
-        toolbar.setFloatable(false);
-        toolbar.setRollover(true);
-        return toolbar;
-    }
-
-    private static JPanel createTab(JToolBar toolbar, JComponent content) {
-        JPanel tab = new JPanel(new BorderLayout(8, 0));
-        tab.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        tab.setPreferredSize(new Dimension(580, 305));
-        tab.add(toolbar, BorderLayout.WEST);
-        tab.add(content, BorderLayout.CENTER);
-        return tab;
-    }
-
-    private JToggleButton createPluginButton(String icon, String tooltip, boolean enabled, Runnable show) {
-        JToggleButton button = new ToolbarToggleButton(show, "dialogs/" + icon, tooltip);
-        button.setEnabled(enabled);
-        pluginButtons.add(button);
-        return button;
+    private Toggle addPluginToggle(Toolbar toolbar, String icon, String text, boolean enabled, Runnable show) {
+        Toggle toggle = toolbar.toggle(text).icon(Icons.icon(icon)).enabled(enabled);
+        pluginToggles.add(toggle);
+        return toggle.onChange(on -> {
+            pluginToggles.forEach(other -> other.on(other == toggle)); // one is always on
+            show.run();
+        });
     }
 
     private void showCompiler() {
@@ -149,25 +128,23 @@ public class ViewComputerDialog extends JDialog {
     }
 
     private void showDevice() {
-        int index = cmbDevice.getSelectedIndex();
-        if (index >= 0) {
+        device.getSelected().ifPresent(index -> {
             show(
                     Optional.of(computer.getDevices().get(index)),
                     Optional.of(computer.getComputerConfig().getDevices().get(index))
             );
-            panelSelectDevice.setVisible(true);
-        }
+            device.visible(true);
+        });
     }
 
     private void show(Optional<? extends Plugin> plugin, Optional<PluginConfig> config) {
-        panelSelectDevice.setVisible(false);
+        device.visible(false);
         plugin.map(Plugin::getDescriptor).ifPresent(descriptor -> {
-            lblName.setText(descriptor.getTitle());
-            lblVersion.setText(descriptor.getVersion());
-            lblFileName.setText(config.map(PluginConfig::getPluginFile).orElse(""));
-            lblCopyright.setText(descriptor.getCopyright().orElse(""));
-            txtDescription.setText(descriptor.getDescription().orElse(""));
-            txtDescription.setCaretPosition(0);
+            name.text(descriptor.getTitle());
+            version.text(descriptor.getVersion());
+            fileName.text(config.map(PluginConfig::getPluginFile).orElse(""));
+            copyright.text(descriptor.getCopyright().orElse(""));
+            description.text(descriptor.getDescription().orElse(""));
         });
     }
 }

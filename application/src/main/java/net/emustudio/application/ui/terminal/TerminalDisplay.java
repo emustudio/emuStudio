@@ -119,6 +119,9 @@ public final class TerminalDisplay implements Display {
                 terminalWindow.start();
                 gui.addWindow(terminalWindow);
                 gui.setActiveWindow(terminalWindow);
+                if (window.isModal()) {
+                    terminalWindow.waitUntilClosed(); // it draws and handles keys meanwhile
+                }
             } catch (RuntimeException e) {
                 LOGGER.error("Could not show window \"{}\"", window.getTitle(), e);
                 window.close();
@@ -155,6 +158,7 @@ public final class TerminalDisplay implements Display {
         return gui;
     }
 
+    @Override
     public boolean isUIThread() {
         return Thread.currentThread() == thread.getThread();
     }
@@ -270,7 +274,9 @@ public final class TerminalDisplay implements Display {
     }
 
     private void switchWindow() {
-        gui.cycleActiveWindow(false);
+        if (active == null || !active.getWidget().isModal()) {
+            gui.cycleActiveWindow(false);
+        }
     }
 
     private void closeAll() {

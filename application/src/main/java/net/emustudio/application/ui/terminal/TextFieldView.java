@@ -24,7 +24,6 @@ class TextFieldView extends TerminalView<TextFieldWidget> {
                 widget.userEdited(text);
             }
         });
-        field.onEnter(widget::userEnter);
     }
 
     @Override
@@ -49,6 +48,7 @@ class TextFieldView extends TerminalView<TextFieldWidget> {
 
     @Override
     void update() {
+        field.onEnter(widget.hasEnterAction() ? widget::userEnter : null);
         String text = widget.getText();
         if (!text.equals(field.getText())) {
             field.setText(text);

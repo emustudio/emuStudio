@@ -2,26 +2,29 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.Constants;
 import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
 import net.jcip.annotations.NotThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import javax.swing.border.MatteBorder;
-import java.awt.*;
-import java.awt.event.*;
+import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -31,72 +34,50 @@ import java.util.function.Consumer;
  * Output of the compiler: a status line, messages, and a button for each plugin which can load the compiled program.
  * Clicking a message with a position, or pressing Enter on it, shows the position in the source code.
  * <p>
- * Programs are loaded in the background, one at a time. Use it only in the event dispatch thread.
+ * Programs are loaded in the background, one at a time. Use it only on the UI thread.
  */
 @NotThreadSafe
-public final class CompilerOutputPanel extends JPanel {
+public final class CompilerOutputPanel {
     private static final Logger LOGGER = LoggerFactory.getLogger(CompilerOutputPanel.class);
-    private static final Color WARNING_COLOR = new Color(0x9a6700);
 
-    private final Consumer<SourceCodePosition> navigate;
-    private final DefaultListModel<Entry> entries = new DefaultListModel<>();
-    private final JList<Entry> list = new JList<>(entries);
-    private final JLabel status = new JLabel(" ");
-    private final JPanel targets = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+    private final Panel panel;
+    private final Label status;
+    private final Panel targets;
+    private final ListBox<Entry> list;
+    private final List<Entry> entries = new ArrayList<>();
     private final ExecutorService loader = Executors.newSingleThreadExecutor(DaemonThreads.named("Program loader"));
     private int compilation;
 
     /**
+     * @param gui      creates widgets
      * @param navigate shows a position in the source code
      */
-    public CompilerOutputPanel(Consumer<SourceCodePosition> navigate) {
-        super(new BorderLayout());
-        this.navigate = Objects.requireNonNull(navigate);
+    public CompilerOutputPanel(GUI gui, Consumer<SourceCodePosition> navigate) {
+        Objects.requireNonNull(navigate);
+        this.panel = gui.panel();
 
-        status.setFont(status.getFont().deriveFont(Font.BOLD));
-        setStatus("Not compiled yet", Constants.HINT_COLOR);
-        JPanel header = new JPanel(new BorderLayout(8, 0));
-        Color separator = Optional.ofNullable(UIManager.getColor("controlShadow")).orElse(Color.GRAY);
-        header.setBorder(BorderFactory.createCompoundBorder(
-                new MatteBorder(0, 0, 1, 0, separator),
-                new EmptyBorder(4, 8, 4, 4)
-        ));
-        // keeps the height when load buttons appear
-        header.add(Box.createVerticalStrut(new JButton("Load").getPreferredSize().height), BorderLayout.WEST);
-        header.add(status, BorderLayout.CENTER);
-        header.add(targets, BorderLayout.EAST);
-        targets.setOpaque(false);
+        Panel header = panel.row();
+        this.status = header.label("").grow();
+        this.targets = header.row();
+        setStatus("Not compiled yet", Style.MUTED);
 
-        list.setFont(Constants.FONT_MONOSPACED);
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.setCellRenderer(new EntryRenderer());
-        list.getAccessibleContext().setAccessibleName("Compiler messages");
-        MouseAdapter mouse = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (SwingUtilities.isLeftMouseButton(e)) {
-                    entryAt(e.getPoint()).flatMap(Entry::getPosition).ifPresent(navigate);
-                }
-            }
+        this.list = panel.listBox(entries)
+                .format(Entry::toString)
+                .itemStyle(Entry::getStyle)
+                .itemTooltip(entry -> entry.getPosition().map(position -> "Click to go to " + position).orElse(""))
+                .onOpen(entry -> entry.getPosition().ifPresent(navigate))
+                .openOnClick()
+                .style(Style.MONOSPACE)
+                .grow();
+    }
 
-            @Override
-            public void mouseMoved(MouseEvent e) {
-                boolean positioned = entryAt(e.getPoint()).flatMap(Entry::getPosition).isPresent();
-                list.setCursor(positioned ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
-            }
-        };
-        list.addMouseListener(mouse);
-        list.addMouseMotionListener(mouse);
-        list.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "goToSource");
-        list.getActionMap().put("goToSource", new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                Optional.ofNullable(list.getSelectedValue()).flatMap(Entry::getPosition).ifPresent(navigate);
-            }
-        });
-
-        add(header, BorderLayout.NORTH);
-        add(new JScrollPane(list), BorderLayout.CENTER);
+    /**
+     * Returns the panel with the output.
+     *
+     * @return panel
+     */
+    public Panel getPanel() {
+        return panel;
     }
 
     /**
@@ -107,10 +88,9 @@ public final class CompilerOutputPanel extends JPanel {
     public void begin(Path source) {
         compilation++;
         entries.clear();
-        targets.removeAll();
-        targets.revalidate();
-        targets.repaint();
-        setStatus("Compiling " + source.getFileName() + "…", null);
+        list.items(entries);
+        targets.clear();
+        setStatus("Compiling " + source.getFileName() + "…");
     }
 
     /**
@@ -119,7 +99,7 @@ public final class CompilerOutputPanel extends JPanel {
      * @return index of the message, for {@link #select(int)}
      */
     public int add(CompilerMessage message) {
-        entries.addElement(new Entry(message.getType(), message.toString(), message.getPosition().orElse(null)));
+        addEntry(new Entry(message.getType(), message.toString(), message.getPosition().orElse(null)));
         return entries.size() - 1;
     }
 
@@ -127,15 +107,19 @@ public final class CompilerOutputPanel extends JPanel {
      * Adds an error which the compiler did not report.
      */
     public void addError(String text) {
-        entries.addElement(new Entry(CompilerMessage.Type.ERROR, text, null));
+        addEntry(new Entry(CompilerMessage.Type.ERROR, text, null));
+    }
+
+    private void addEntry(Entry entry) {
+        entries.add(entry);
+        list.items(entries);
     }
 
     /**
      * Selects a message and scrolls to it.
      */
     public void select(int index) {
-        list.setSelectedIndex(index);
-        list.ensureIndexIsVisible(index);
+        list.select(entries.get(index));
     }
 
     /**
@@ -148,25 +132,20 @@ public final class CompilerOutputPanel extends JPanel {
         if (output == null) {
             long errors = countErrors();
             setStatus(errors == 0 ? "Compilation failed"
-                    : "Compilation failed: " + errors + (errors == 1 ? " error" : " errors"), Constants.ERROR_COLOR);
+                    : "Compilation failed: " + errors + (errors == 1 ? " error" : " errors"), Style.ERROR);
             return;
         }
-        setStatus("Compiled to " + output.getFileName(), null);
+        setStatus("Compiled to " + output.getFileName());
         if (targets.isEmpty()) {
-            JLabel none = new JLabel("No plugin can load the program");
-            none.setForeground(Constants.HINT_COLOR);
-            this.targets.add(none);
+            this.targets.label("No plugin can load the program").style(Style.MUTED);
         }
         for (ProgramLoaders.Target target : targets) {
-            JButton button = new JButton("Load to " + target.getLabel());
-            button.setToolTipText(target.isMemory()
-                    ? "Loads the program to the memory, without reset. The next reset starts the program."
-                    : "Loads the program, without reset");
-            button.addActionListener(e -> load(target, button));
-            this.targets.add(button);
+            Button[] button = new Button[1];
+            button[0] = this.targets.button("Load to " + target.getLabel(), () -> load(target, button[0]))
+                    .tooltip(target.isMemory()
+                            ? "Loads the program to the memory, without reset. The next reset starts the program."
+                            : "Loads the program, without reset");
         }
-        this.targets.revalidate();
-        this.targets.repaint();
     }
 
     /**
@@ -176,9 +155,9 @@ public final class CompilerOutputPanel extends JPanel {
         loader.shutdown();
     }
 
-    private void load(ProgramLoaders.Target target, JButton button) {
+    private void load(ProgramLoaders.Target target, Button button) {
         int loadedCompilation = compilation;
-        button.setEnabled(false);
+        button.enabled(false);
         try {
             loader.execute(() -> {
                 IOException failure = null;
@@ -194,18 +173,18 @@ public final class CompilerOutputPanel extends JPanel {
                 SwingUtilities.invokeLater(() -> loaded(loadedCompilation, target, button, result));
             });
         } catch (RejectedExecutionException e) {
-            button.setEnabled(true);
+            button.enabled(true);
         }
     }
 
-    private void loaded(int loadedCompilation, ProgramLoaders.Target target, JButton button, IOException failure) {
+    private void loaded(int loadedCompilation, ProgramLoaders.Target target, Button button, IOException failure) {
         if (loadedCompilation != compilation) {
             if (failure != null) {
                 LOGGER.error("Could not load the previous program to {}: {}", target.getLabel(), failure.getMessage());
             }
             return;
         }
-        button.setEnabled(true);
+        button.enabled(true);
         Entry entry;
         if (failure != null) {
             entry = new Entry(CompilerMessage.Type.ERROR,
@@ -217,31 +196,18 @@ public final class CompilerOutputPanel extends JPanel {
                     target.getLabel(), start.getAsInt())
                     : "Loaded to " + target.getLabel() + ".", null);
         }
-        entries.addElement(entry);
-        list.ensureIndexIsVisible(entries.size() - 1);
+        addEntry(entry);
+        list.select(entry);
     }
 
     private long countErrors() {
-        long errors = 0;
-        for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).type == CompilerMessage.Type.ERROR) {
-                errors++;
-            }
-        }
-        return errors;
+        return entries.stream().filter(entry -> entry.type == CompilerMessage.Type.ERROR).count();
     }
 
-    private void setStatus(String text, Color color) {
-        status.setText(text);
-        status.setForeground(color == null ? UIManager.getColor("Label.foreground") : color);
-    }
-
-    private Optional<Entry> entryAt(Point point) {
-        int index = list.locationToIndex(point);
-        if (index < 0 || !list.getCellBounds(index, index).contains(point)) {
-            return Optional.empty();
-        }
-        return Optional.of(entries.get(index));
+    private void setStatus(String text, Style... styles) {
+        List<Style> all = new ArrayList<>(List.of(styles));
+        all.add(Style.BOLD);
+        status.text(text).style(all.toArray(new Style[0]));
     }
 
     private static final class Entry {
@@ -258,28 +224,28 @@ public final class CompilerOutputPanel extends JPanel {
         private Optional<SourceCodePosition> getPosition() {
             return Optional.ofNullable(position);
         }
-    }
 
-    private static final class EntryRenderer extends DefaultListCellRenderer {
-        private static final EmptyBorder PADDING = new EmptyBorder(1, 6, 1, 6);
+        private Set<Style> getStyle() {
+            switch (type) {
+                case ERROR:
+                    return Set.of(Style.ERROR);
+                case WARNING:
+                    return Set.of(Style.WARNING);
+                default:
+                    return Set.of();
+            }
+        }
 
         @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                      boolean cellHasFocus) {
-            Entry entry = (Entry) value;
-            String prefix = entry.type == CompilerMessage.Type.ERROR ? "error: "
-                    : entry.type == CompilerMessage.Type.WARNING ? "warning: " : "";
-            super.getListCellRendererComponent(list, prefix + entry.text, index, isSelected, cellHasFocus);
-            setBorder(BorderFactory.createCompoundBorder(getBorder(), PADDING));
-            if (!isSelected) {
-                if (entry.type == CompilerMessage.Type.ERROR) {
-                    setForeground(Constants.ERROR_COLOR);
-                } else if (entry.type == CompilerMessage.Type.WARNING) {
-                    setForeground(WARNING_COLOR);
-                }
+        public String toString() {
+            switch (type) {
+                case ERROR:
+                    return "error: " + text;
+                case WARNING:
+                    return "warning: " + text;
+                default:
+                    return text;
             }
-            setToolTipText(entry.position == null ? null : "Click to go to " + entry.position);
-            return this;
         }
     }
 }

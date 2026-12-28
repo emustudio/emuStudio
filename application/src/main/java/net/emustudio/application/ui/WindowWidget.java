@@ -11,19 +11,23 @@ import net.jcip.annotations.ThreadSafe;
 import java.util.Objects;
 
 /**
- * A plugin window. Its widgets are below each other.
+ * A window or a dialog. Its widgets are below each other.
  */
 @ThreadSafe
 public final class WindowWidget extends AbstractContainer<Window> implements Window {
     private final PluginWindows windows;
+    private final boolean modal;
     private volatile Runnable onClose;
     private volatile KeyListener onKey;
 
     @GuardedBy("this")
     private String title;
+    @GuardedBy("this")
+    private boolean closable = true;
 
-    WindowWidget(PluginWindows windows, String title) {
+    WindowWidget(PluginWindows windows, String title, boolean modal) {
         super(null);
+        this.modal = modal;
         this.windows = Objects.requireNonNull(windows);
         this.title = Objects.requireNonNull(title);
     }
@@ -32,6 +36,9 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     public void show() {
         if (windows.opening(this)) {
             getDisplay().show(this);
+            if (modal && !getDisplay().isUIThread()) {
+                windows.awaitClosed(this);
+            }
         }
     }
 
@@ -58,6 +65,14 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     }
 
     @Override
+    public Window closable(boolean closable) {
+        synchronized (this) {
+            this.closable = closable;
+        }
+        return this;
+    }
+
+    @Override
     public Window onClose(Runnable action) {
         this.onClose = action;
         return this;
@@ -67,6 +82,28 @@ public final class WindowWidget extends AbstractContainer<Window> implements Win
     public Window onKey(KeyListener listener) {
         this.onKey = listener;
         return this;
+    }
+
+    /**
+     * Tells whether the window blocks other windows.
+     *
+     * @return true for a dialog
+     */
+    public boolean isModal() {
+        return modal;
+    }
+
+    /**
+     * The user wants to close the window.
+     */
+    public void userClose() {
+        boolean allowed;
+        synchronized (this) {
+            allowed = closable;
+        }
+        if (allowed) {
+            close();
+        }
     }
 
     public synchronized String getTitle() {

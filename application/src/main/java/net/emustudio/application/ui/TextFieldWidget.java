@@ -75,7 +75,17 @@ public final class TextFieldWidget extends AbstractWidget<TextField> implements 
     @Override
     public TextField onEnter(Consumer<String> action) {
         this.onEnter = action;
+        changed();
         return this;
+    }
+
+    /**
+     * Tells whether Enter does something in the field.
+     *
+     * @return true if there is a callback
+     */
+    public boolean hasEnterAction() {
+        return onEnter != null;
     }
 
     public String getLabel() {

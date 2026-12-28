@@ -6,6 +6,7 @@ import net.emustudio.application.ui.TableWidget;
 import net.emustudio.emulib.ui.Style;
 
 import javax.swing.*;
+import javax.swing.border.Border;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
@@ -23,6 +24,7 @@ import java.util.Set;
  * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
  */
 final class TableView extends SwingView<TableWidget> {
+    private static final Border PADDING = BorderFactory.createEmptyBorder(0, 4, 0, 4);
     private static final String OPEN = "emustudio.open";
     private static final int VISIBLE_ROWS = 12;
     private static final int FLEXIBLE_WIDTH = 160;
@@ -33,7 +35,15 @@ final class TableView extends SwingView<TableWidget> {
     private int[] lengths = new int[0];
 
     private final Adapter adapter = new Adapter();
-    private final JTable table = new JTable(adapter);
+    private final JTable table = new JTable(adapter) {
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            int row = rowAtPoint(e.getPoint());
+            int column = columnAtPoint(e.getPoint());
+            String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, column);
+            return tooltip.isEmpty() ? null : Parts.text(tooltip);
+        }
+    };
     private final JTableHeader header = table.getTableHeader();
     private final JScrollPane scroll = new JScrollPane(table);
     private boolean sized;
@@ -69,9 +79,16 @@ final class TableView extends SwingView<TableWidget> {
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), OPEN);
         table.getActionMap().put(OPEN, new AbstractAction() {
             @Override
+            public boolean isEnabled() {
+                int row = table.getSelectedRow();
+                // otherwise Enter presses the main button of the window
+                return widget.hasOpenAction() || (row >= 0 && table.isCellEditable(row, selectedColumn()));
+            }
+
+            @Override
             public void actionPerformed(ActionEvent e) {
                 int row = table.getSelectedRow();
-                int column = table.getSelectedColumn();
+                int column = selectedColumn();
                 if (row < 0 || column < 0) {
                     return;
                 }
@@ -115,6 +132,9 @@ final class TableView extends SwingView<TableWidget> {
 
     @Override
     void update() {
+        if (table.getColumnSelectionAllowed() == widget.isWholeRows()) {
+            table.setColumnSelectionAllowed(!widget.isWholeRows());
+        }
         long newUpdates = widget.getUpdates();
         if (newUpdates != updates) {
             updates = newUpdates;
@@ -199,8 +219,13 @@ final class TableView extends SwingView<TableWidget> {
 
     private void selected(boolean adjusting) {
         if (!isUpdating() && !adjusting) {
-            widget.userSelected(table.getSelectedRow(), table.getSelectedColumn());
+            widget.userSelected(table.getSelectedRow(), selectedColumn());
         }
+    }
+
+    private int selectedColumn() {
+        int column = table.getSelectedColumn();
+        return (column < 0 && widget.isWholeRows()) ? 0 : column;
     }
 
     private final class Adapter extends AbstractTableModel {
@@ -250,6 +275,7 @@ final class TableView extends SwingView<TableWidget> {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
                                                        int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focused, row, column);
+            setBorder(PADDING);
             Set<Style> style = widget.getStyle(row, column);
             boolean highlight = style.contains(Style.HIGHLIGHT);
             if (highlight) {
@@ -257,6 +283,7 @@ final class TableView extends SwingView<TableWidget> {
                 text.remove(Style.HIGHLIGHT);
                 style = text;
             }
+            setHorizontalAlignment(widget.isNumeric(column) ? SwingConstants.TRAILING : SwingConstants.LEADING);
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));

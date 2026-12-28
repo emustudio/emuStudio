@@ -2,13 +2,15 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
-import net.emustudio.application.Constants;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
 import net.emustudio.emulib.plugin.PluginSetting;
+import net.emustudio.emulib.ui.Container;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Style;
 
-import javax.swing.*;
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,61 +19,49 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Settings of one plugin. Each declared setting has a control; invalid input is explained under it.
+ * Settings of one plugin. Each declared setting has a widget; invalid input is explained under it.
  * <p>
  * The page shows the stored value, or the declared default if there is none. Saving writes the values of all
- * settings, so the defaults are stored too. An empty control removes the value.
+ * settings, so the defaults are stored too. An empty widget removes the value.
  */
-final class SettingsPage extends JPanel implements Scrollable {
+final class SettingsPage {
+    private static final int LINE_LENGTH = 70;
 
     private final PluginSettings settings;
     private final Map<String, PluginSetting> declared = new LinkedHashMap<>();
     private final Map<String, SettingField> fields = new LinkedHashMap<>();
-    private final Map<String, JLabel> errors = new LinkedHashMap<>();
+    private final Map<String, Label> errors = new LinkedHashMap<>();
     private final List<Runnable> validityListeners = new ArrayList<>();
 
-    SettingsPage(PluginDescriptor descriptor, PluginSettings settings) {
-        super(new GridBagLayout());
+    /**
+     * Adds widgets for all settings to a container.
+     *
+     * @param container  container; its widgets are below each other
+     * @param descriptor descriptor which declares the settings
+     * @param settings   settings to edit
+     * @param gui        makes windows for editing items of lists
+     * @param dialogs    asks for files
+     */
+    SettingsPage(Container<?> container, PluginDescriptor descriptor, PluginSettings settings, GUI gui,
+                 Dialogs dialogs) {
         this.settings = Objects.requireNonNull(settings);
-        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        int row = 0;
-        Optional<String> description = descriptor.getDescription();
-        if (description.isPresent()) {
-            JLabel label = new JLabel(description.get());
-            label.setForeground(hintColor());
-            add(label, constraints(0, row++, 2, 0, 0, 0, 10));
-        }
+        descriptor.getDescription().ifPresent(
+                description -> container.label(description).wrap(LINE_LENGTH).style(Style.MUTED)
+        );
         for (PluginSetting setting : descriptor.getSettings()) {
-            SettingField field = SettingField.create(setting);
+            SettingField field = SettingField.create(container, setting, gui, dialogs);
             field.setValue(storedOrDefault(setting));
-
-            JLabel label = new JLabel(setting.getLabel() + ":");
-            label.setLabelFor(field.getComponent());
-            JLabel error = new JLabel(" ");
-            error.setForeground(Constants.ERROR_COLOR);
-            error.setFont(error.getFont().deriveFont(error.getFont().getSize2D() - 1));
-
-            boolean list = setting.getType() == PluginSetting.Type.LIST;
-            GridBagConstraints labelConstraints = constraints(0, row, 1, 0, 0, 10, 0);
-            labelConstraints.fill = GridBagConstraints.NONE;
-            labelConstraints.anchor = list ? GridBagConstraints.FIRST_LINE_END : GridBagConstraints.LINE_END;
-            add(label, labelConstraints);
-            add(field.getComponent(), constraints(1, row++, 1, 1, list ? 1 : 0, 0, 0));
-            add(error, constraints(1, row++, 1, 1, 0, 0, 5));
 
             declared.put(setting.getName(), setting);
             fields.put(setting.getName(), field);
-            errors.put(setting.getName(), error);
+            errors.put(setting.getName(), container.label("").wrap(LINE_LENGTH).style(Style.ERROR));
             field.addChangeListener(() -> {
                 validate(setting.getName());
                 validityListeners.forEach(Runnable::run);
             });
             validate(setting.getName());
         }
-        GridBagConstraints filler = constraints(0, row, 2, 1, 1, 0, 0);
-        filler.fill = GridBagConstraints.BOTH;
-        add(Box.createGlue(), filler);
     }
 
     /**
@@ -115,7 +105,8 @@ final class SettingsPage extends JPanel implements Scrollable {
     }
 
     private void validate(String name) {
-        errors.get(name).setText(getError(name).orElse(" "));
+        Optional<String> error = getError(name);
+        errors.get(name).text(error.orElse("")).visible(error.isPresent());
     }
 
     private Object checkedValue(String name) {
@@ -136,57 +127,5 @@ final class SettingsPage extends JPanel implements Scrollable {
                 ? settings.getList(setting.getName(), setting.getItemType().getJavaType())
                 : settings.get(setting.getName(), setting.getType().getJavaType());
         return stored.map(Object.class::cast).or(setting::getDefault).orElse(null);
-    }
-
-    /**
-     * @return color of secondary text, readable in light and dark themes
-     */
-    static Color hintColor() {
-        Color text = Objects.requireNonNullElse(UIManager.getColor("Label.foreground"), Color.BLACK);
-        Color background = Objects.requireNonNullElse(UIManager.getColor("Panel.background"), Color.WHITE);
-        return new Color(
-                (text.getRed() * 3 + background.getRed() * 2) / 5,
-                (text.getGreen() * 3 + background.getGreen() * 2) / 5,
-                (text.getBlue() * 3 + background.getBlue() * 2) / 5
-        );
-    }
-
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-        return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return 16;
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return orientation == SwingConstants.VERTICAL ? visibleRect.height : visibleRect.width;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-        return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-        return getParent() instanceof JViewport && getParent().getHeight() > getPreferredSize().height;
-    }
-
-    private static GridBagConstraints constraints(int x, int y, int width, double weightX, double weightY, int right,
-                                                  int bottom) {
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridx = x;
-        constraints.gridy = y;
-        constraints.gridwidth = width;
-        constraints.weightx = weightX;
-        constraints.weighty = weightY;
-        constraints.fill = weightY > 0 ? GridBagConstraints.BOTH : GridBagConstraints.HORIZONTAL;
-        constraints.anchor = GridBagConstraints.LINE_START;
-        constraints.insets = new Insets(0, 0, bottom, right);
-        return constraints;
     }
 }

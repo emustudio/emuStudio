@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -69,6 +70,26 @@ public class TerminalDisplayTest {
         VirtualTerminal.await(() -> !window.isOpen());
         assertEquals(1, closes.get());
         VirtualTerminal.await(() -> !terminal.text().contains("Hello there"));
+    }
+
+    @Test
+    public void testModalWindowIsClosedBeforeShowReturns() throws Exception {
+        Window dialog = windows.dialog("Question");
+        dialog.button("OK", dialog::close).primary();
+        AtomicBoolean openAfterShow = new AtomicBoolean();
+        Thread thread = new Thread(() -> {
+            dialog.show();
+            openAfterShow.set(dialog.isOpen());
+        });
+        thread.start();
+        terminal.awaitText("OK");
+        assertTrue(thread.isAlive());
+
+        terminal.press(new KeyStroke(KeyType.Enter));
+
+        thread.join(5000);
+        assertFalse("show() did not return", thread.isAlive());
+        assertFalse(openAfterShow.get());
     }
 
     @Test
@@ -329,6 +350,8 @@ public class TerminalDisplayTest {
                 terminal.press(new KeyStroke(KeyType.Tab));
             }
 
+            terminal.press(new KeyStroke(KeyType.ArrowRight));
+            terminal.awaitText("First page");
             terminal.press(new KeyStroke(KeyType.ArrowRight));
             terminal.awaitText("Address");
             terminal.press(new KeyStroke(KeyType.ArrowRight));

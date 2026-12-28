@@ -5,16 +5,18 @@ package net.emustudio.application.gui.recording;
 import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.RecordingHeader;
 import net.emustudio.application.recording.Step;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.TableModel;
 
-import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Steps of one page. Instructions which repeat can be folded to one row.
  */
-final class StepsModel extends AbstractTableModel {
+final class StepsModel implements TableModel {
     static final int COLUMN_INDEX = 0;
     static final int COLUMN_ADDRESS = 1;
     static final int COLUMN_INSTRUCTION = 2;
@@ -26,19 +28,34 @@ final class StepsModel extends AbstractTableModel {
     private RecordingHeader header;
     private Page page;
     private List<Row> rows = List.of();
+    private int indexLength;
+    private int addressLength;
 
     void show(RecordingHeader header, Page page, boolean fold) {
         this.header = header;
         this.page = page;
         this.rows = rows(page.getSteps(), fold);
-        fireTableDataChanged();
+        updateLengths();
     }
 
     void clear() {
         header = null;
         page = null;
         rows = List.of();
-        fireTableDataChanged();
+        updateLengths();
+    }
+
+    private void updateLengths() {
+        indexLength = maxLength(COLUMN_INDEX);
+        addressLength = maxLength(COLUMN_ADDRESS);
+    }
+
+    private int maxLength(int column) {
+        int length = COLUMNS[column].length();
+        for (int row = 0; row < rows.size(); row++) {
+            length = Math.max(length, getText(row, column).length());
+        }
+        return length;
     }
 
     Page getPage() {
@@ -82,7 +99,7 @@ final class StepsModel extends AbstractTableModel {
     }
 
     @Override
-    public Object getValueAt(int rowIndex, int columnIndex) {
+    public String getText(int rowIndex, int columnIndex) {
         Row row = rows.get(rowIndex);
         List<Step> steps = page.getSteps();
         Step first = steps.get(row.first);
@@ -108,6 +125,49 @@ final class StepsModel extends AbstractTableModel {
             default:
                 return String.format(Locale.ROOT, "repeated %,d× more", row.repeats);
         }
+    }
+
+    @Override
+    public int getColumnLength(int column) {
+        switch (column) {
+            case COLUMN_INDEX:
+                return indexLength;
+            case COLUMN_ADDRESS:
+                return addressLength;
+            default:
+                return 0;
+        }
+    }
+
+    @Override
+    public boolean isNumeric(int column) {
+        return column == COLUMN_INDEX;
+    }
+
+    @Override
+    public Set<Style> getStyle(int rowIndex, int columnIndex) {
+        if (rows.get(rowIndex).isFold()) {
+            return Set.of(Style.MUTED);
+        }
+        return (columnIndex == COLUMN_INDEX && rowIndex > 0 && isSeparated(rowIndex))
+                ? Set.of(Style.WARNING) : Set.of();
+    }
+
+    @Override
+    public String getTooltip(int rowIndex, int columnIndex) {
+        if (rows.get(rowIndex).isFold()) {
+            return describeFold(rowIndex) + "\nTurn folding off to see each instruction.";
+        }
+        if (isSeparated(rowIndex)) {
+            return page.getSteps().get(rows.get(rowIndex).first).getGap().isEmpty()
+                    ? "It does not follow the previous recorded instruction"
+                    : "It does not follow the previous recorded instruction; registers changed in between";
+        }
+        return columnIndex == COLUMN_CHANGES ? getText(rowIndex, columnIndex) : "";
+    }
+
+    private boolean isSeparated(int rowIndex) {
+        return page.getSteps().get(rows.get(rowIndex).first).isDiscontinuous();
     }
 
     /**

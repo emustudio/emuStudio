@@ -12,7 +12,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
 /**
- * Swing window of a plugin window. A new one is created each time the window is shown.
+ * Swing window of a window widget. A new one is created each time the window is shown.
  */
 final class SwingWindow {
     private static final String CLOSE = "emustudio.close";
@@ -26,13 +26,14 @@ final class SwingWindow {
 
     SwingWindow(WindowWidget widget, Window owner, FrameScheduler scheduler) {
         this.widget = widget;
-        if (owner == null) {
+        if (owner == null && !widget.isModal()) {
             JFrame frame = new JFrame();
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             this.window = frame;
             this.rootPane = frame.getRootPane();
         } else {
-            JDialog dialog = new JDialog(owner, Dialog.ModalityType.MODELESS);
+            JDialog dialog = new JDialog(owner, widget.isModal()
+                    ? Dialog.ModalityType.APPLICATION_MODAL : Dialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             this.window = dialog;
             this.rootPane = dialog.getRootPane();
@@ -42,17 +43,17 @@ final class SwingWindow {
             void update() {
                 super.update();
                 String title = SwingWindow.this.widget.getTitle();
-                if (owner == null && !title.equals(((Frame) window).getTitle())) {
-                    ((Frame) window).setTitle(title);
-                } else if (owner != null && !title.equals(((Dialog) window).getTitle())) {
+                if (window instanceof Dialog && !title.equals(((Dialog) window).getTitle())) {
                     ((Dialog) window).setTitle(title);
+                } else if (window instanceof Frame && !title.equals(((Frame) window).getTitle())) {
+                    ((Frame) window).setTitle(title);
                 }
             }
         };
         window.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                widget.close();
+                widget.userClose();
             }
         });
         window.addWindowFocusListener(new WindowAdapter() {
@@ -68,7 +69,7 @@ final class SwingWindow {
         rootPane.getActionMap().put(CLOSE, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                widget.close();
+                widget.userClose();
             }
         });
     }
@@ -82,7 +83,7 @@ final class SwingWindow {
     }
 
     /**
-     * Shows the window.
+     * Shows the window. If it is modal, it returns after the window is closed.
      *
      * @param bounds place and size from the last time; null for the first time
      */

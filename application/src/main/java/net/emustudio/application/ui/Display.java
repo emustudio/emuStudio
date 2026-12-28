@@ -3,7 +3,7 @@
 package net.emustudio.application.ui;
 
 /**
- * Draws plugin windows, e.g. with Swing or in a terminal. It has one UI thread, which runs all callbacks of the windows.
+ * Draws windows, e.g. with Swing or in a terminal. It has one UI thread, which runs all callbacks of the windows.
  */
 public interface Display {
 
@@ -18,6 +18,11 @@ public interface Display {
 
         @Override
         public boolean canShowPixels() {
+            return false;
+        }
+
+        @Override
+        public boolean isUIThread() {
             return false;
         }
 
@@ -49,7 +54,17 @@ public interface Display {
     boolean canShowPixels();
 
     /**
-     * Opens a window, or brings it to the front. Any thread can call it; it does not wait.
+     * Tells whether the current thread is the UI thread.
+     *
+     * @return true on the UI thread
+     */
+    boolean isUIThread();
+
+    /**
+     * Opens a window, or brings it to the front. Any thread can call it.
+     * <p>
+     * It does not wait, with one exception: if the UI thread opens a {@link WindowWidget#isModal() modal} window, it
+     * handles other events here until the window is closed.
      *
      * @param window window
      */

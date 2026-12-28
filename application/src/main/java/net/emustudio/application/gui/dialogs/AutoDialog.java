@@ -2,56 +2,50 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
+import net.emustudio.application.gui.Icons;
 import net.emustudio.emulib.application.MachineControl;
-
-import javax.swing.*;
-import java.awt.*;
-import java.util.Objects;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Window;
 
 /**
- * This is the dialog form that displays when the emuStudio automatization
- * is running.
+ * Shows progress of the automatic emulation. The user can stop the emulation, but cannot close the window.
  */
-public class AutoDialog extends JDialog {
-    private final JLabel lblAction = new JLabel("Initializing...");
-    private final JButton btnStop = new JButton("Stop");
+public final class AutoDialog {
+    private final Window window;
+    private final Label action;
+    private final Button stop;
 
-    public AutoDialog(MachineControl machineControl) {
-        Objects.requireNonNull(machineControl);
-        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        setResizable(false);
+    public AutoDialog(GUI gui, MachineControl machineControl) {
+        window = gui.window("emuStudio").closable(false);
+        Panel title = window.row();
+        title.image(Icons.icon("motherboard-icon.gif"));
+        title.label("Running automatic emulation, please wait...").style(Style.BOLD);
+        action = window.label("Initializing...");
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        stop = buttons.button("Stop", machineControl::stop).enabled(false);
+    }
 
-        JLabel lblPerforming = new JLabel(
-                "Running automatic emulation, please wait...",
-                new ImageIcon(getClass().getResource("motherboard-icon.gif")), SwingConstants.LEADING
-        );
-        lblPerforming.setFont(lblPerforming.getFont().deriveFont(Font.BOLD));
-        lblAction.setPreferredSize(new Dimension(338, lblAction.getPreferredSize().height));
+    public void show() {
+        window.show();
+    }
 
-        btnStop.addActionListener(e -> machineControl.stop());
-        btnStop.setEnabled(false);
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-        buttons.add(btnStop);
-
-        JPanel content = new JPanel(new BorderLayout(0, 12));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        content.add(lblPerforming, BorderLayout.NORTH);
-        content.add(lblAction, BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
-        setContentPane(content);
-        pack();
-        setLocationRelativeTo(null);
+    public void close() {
+        window.close();
     }
 
     /**
-     * Sets abstract action. The abstract action is represented by a state
-     * string and whether to enable the "Stop" button.
+     * Sets the action which is shown.
      *
-     * @param action           action to show in the dialog
-     * @param enableStopButton whether to enable the "Stop" button
+     * @param text       text of the action
+     * @param enableStop whether the user can stop the emulation now
      */
-    public void setAction(String action, boolean enableStopButton) {
-        lblAction.setText(action);
-        btnStop.setEnabled(enableStopButton);
+    public void setAction(String text, boolean enableStop) {
+        action.text(text);
+        stop.enabled(enableStop);
     }
 }

@@ -51,6 +51,11 @@ class TableView extends TerminalView<TableWidget> {
             public Set<Style> getStyle(int row, int column) {
                 return widget.getStyle(row, column);
             }
+
+            @Override
+            public boolean isNumeric(int column) {
+                return widget.isNumeric(column);
+            }
         });
         grid.onSelect(widget::userSelected);
         grid.onOpen((row, column) -> {
@@ -59,7 +64,7 @@ class TableView extends TerminalView<TableWidget> {
             } else {
                 widget.userOpened(row, column);
             }
-        });
+        }, (row, column) -> widget.hasOpenAction() || widget.isEditable(row, column));
     }
 
     @Override
@@ -69,7 +74,14 @@ class TableView extends TerminalView<TableWidget> {
 
     @Override
     boolean usesKey(KeyStroke key) {
-        return Grid.usesKey(key);
+        return grid.usesKey(key);
+    }
+
+    @Override
+    String hint() {
+        int row = grid.getSelectedRow();
+        String cellHint = (row < 0) ? "" : widget.getTooltip(row, grid.getSelectedColumn());
+        return cellHint.isEmpty() ? super.hint() : cellHint;
     }
 
     @Override
@@ -84,6 +96,7 @@ class TableView extends TerminalView<TableWidget> {
 
     @Override
     void update() {
+        grid.setWholeRows(widget.isWholeRows());
         long newUpdates = widget.getUpdates();
         if (newUpdates != updates) {
             updates = newUpdates;

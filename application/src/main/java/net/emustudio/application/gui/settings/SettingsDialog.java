@@ -2,33 +2,38 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
-import net.emustudio.application.Constants;
-import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Settings of plugins, with one page for each plugin. The pages are made from the settings declared in plugin
  * descriptors.
  */
-public final class SettingsDialog extends JDialog {
+public final class SettingsDialog {
     private static final Logger LOGGER = LoggerFactory.getLogger(SettingsDialog.class);
-    private static final int MAX_HEIGHT = 640;
 
+    private final List<Plugin> plugins;
     private final List<SettingsPage> pages = new ArrayList<>();
+    private final List<Panel> panels = new ArrayList<>();
     private final Runnable save;
-    private final ExtendedDialogs dialogs;
-    private final JButton btnSave = new JButton("Save");
-    private final JList<Plugin> pluginList;
+    private final Dialogs dialogs;
+    private final Window window;
+    private final ListBox<Plugin> pluginList;
+    private final Button saveButton;
 
     /**
      * Settings of one plugin to show.
@@ -56,117 +61,75 @@ public final class SettingsDialog extends JDialog {
     }
 
     /**
-     * @param parent  owner window
+     * @param gui     makes the window
      * @param plugins plugins whose settings are edited; at least one
      * @param save    called after the values are written, to save them
-     * @param dialogs shows errors
+     * @param dialogs shows errors and asks for files
      */
-    public SettingsDialog(Window parent, List<Plugin> plugins, Runnable save, ExtendedDialogs dialogs) {
-        super(parent, plugins.size() == 1 ? "Settings of " + plugins.get(0).title : "Settings",
-                ModalityType.APPLICATION_MODAL);
+    public SettingsDialog(GUI gui, List<Plugin> plugins, Runnable save, Dialogs dialogs) {
         if (plugins.isEmpty()) {
             throw new IllegalArgumentException("There are no plugins to set");
         }
+        this.plugins = List.copyOf(plugins);
         this.save = Objects.requireNonNull(save);
         this.dialogs = Objects.requireNonNull(dialogs);
 
-        CardLayout cards = new CardLayout();
-        JPanel pageCards = new JPanel(cards);
-        for (int i = 0; i < plugins.size(); i++) {
-            Plugin plugin = plugins.get(i);
-            SettingsPage page = new SettingsPage(plugin.descriptor, plugin.settings);
+        this.window = gui.dialog(plugins.size() == 1 ? "Settings of " + plugins.get(0).title : "Settings");
+        Panel content = window.row().grow();
+        this.pluginList = content.listBox(this.plugins)
+                .itemStyle(plugin -> hasErrors(plugin) ? Set.of(Style.ERROR) : Set.of())
+                .itemTooltip(plugin -> hasErrors(plugin) ? "Some values are invalid" : "")
+                .onSelect(this::showPage)
+                .visible(plugins.size() > 1);
+        Panel stack = content.stack().grow();
+        for (Plugin plugin : plugins) {
+            Panel panel = stack.scroll().grow();
+            SettingsPage page = new SettingsPage(panel, plugin.descriptor, plugin.settings, gui, dialogs);
             page.addValidityListener(this::updateValidity);
             pages.add(page);
-            JScrollPane scroll = new JScrollPane(
-                    page, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-            );
-            scroll.setBorder(BorderFactory.createEmptyBorder());
-            pageCards.add(scroll, String.valueOf(i));
+            panels.add(panel);
         }
 
-        pluginList = new JList<>(plugins.toArray(new Plugin[0]));
-        pluginList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        pluginList.setCellRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                          boolean cellHasFocus) {
-                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-                if (pages.get(index).hasErrors()) {
-                    setForeground(isSelected ? getForeground() : Constants.ERROR_COLOR);
-                    setToolTipText("Some values are invalid");
-                } else {
-                    setToolTipText(null);
-                }
-                return this;
-            }
-        });
-        pluginList.addListSelectionListener(e -> {
-            if (pluginList.getSelectedIndex() >= 0) {
-                cards.show(pageCards, String.valueOf(pluginList.getSelectedIndex()));
-            }
-        });
-        pluginList.setSelectedIndex(0);
+        window.label("Changes take effect when the computer is opened next time.").style(Style.MUTED);
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        this.saveButton = buttons.button("Save", this::saveAndClose).primary();
+        buttons.button("Cancel", window::close);
 
-        JPanel content = new JPanel(new BorderLayout(10, 10));
-        content.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        if (plugins.size() > 1) {
-            content.add(new JScrollPane(pluginList), BorderLayout.WEST);
-        }
-        content.add(pageCards, BorderLayout.CENTER);
-        content.add(createButtons(), BorderLayout.SOUTH);
-        setContentPane(content);
-
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        getRootPane().setDefaultButton(btnSave);
-        getRootPane().registerKeyboardAction(
-                e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
+        pluginList.select(plugins.get(0));
+        showPage(plugins.get(0));
         updateValidity();
-        pack();
-        int width = Math.max(getWidth(), 480);
-        int height = Math.max(getHeight(), 240);
-        if (height > MAX_HEIGHT) {
-            height = MAX_HEIGHT;
-            width += UIManager.getInt("ScrollBar.width") > 0 ? UIManager.getInt("ScrollBar.width") : 16;
-        }
-        setMinimumSize(new Dimension(Math.min(width, 480), Math.min(height, 240)));
-        setSize(width, height);
-        setLocationRelativeTo(parent);
     }
 
-    private JPanel createButtons() {
-        JLabel note = new JLabel("Changes take effect when the computer is opened next time.");
-        note.setForeground(SettingsPage.hintColor());
+    /**
+     * Shows the dialog and waits until the user closes it.
+     */
+    public void show() {
+        window.show();
+    }
 
-        JButton btnCancel = new JButton("Cancel");
-        btnCancel.addActionListener(e -> dispose());
-        btnSave.addActionListener(e -> saveAndClose());
+    private boolean hasErrors(Plugin plugin) {
+        int index = plugins.indexOf(plugin);
+        return index < pages.size() && pages.get(index).hasErrors();
+    }
 
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 5, 0));
-        buttons.add(btnSave);
-        buttons.add(btnCancel);
-
-        JPanel panel = new JPanel(new BorderLayout(10, 0));
-        panel.add(note, BorderLayout.CENTER);
-        panel.add(buttons, BorderLayout.EAST);
-        return panel;
+    private void showPage(Plugin plugin) {
+        for (int i = 0; i < panels.size(); i++) {
+            panels.get(i).visible(plugins.get(i) == plugin);
+        }
     }
 
     private void updateValidity() {
         boolean valid = pages.stream().noneMatch(SettingsPage::hasErrors);
-        btnSave.setEnabled(valid);
-        btnSave.setToolTipText(valid ? null : "Correct the invalid values first");
-        if (pluginList != null) {
-            pluginList.repaint();
-        }
+        saveButton.enabled(valid).tooltip(valid ? "" : "Correct the invalid values first");
+        pluginList.items(plugins); // shows the current styles
     }
 
     private void saveAndClose() {
         try {
             pages.forEach(SettingsPage::save);
             save.run();
-            dispose();
+            window.close();
         } catch (RuntimeException e) {
             LOGGER.error("Could not save settings", e);
             dialogs.showError("Could not save settings: " + e.getMessage(), "Settings");

@@ -4,19 +4,22 @@ package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.GuiAction;
-import net.emustudio.application.gui.ToolbarButton;
+import net.emustudio.application.gui.ToolbarActions;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
-import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Toolbar;
 import org.fife.rsta.ui.search.FindDialog;
 import org.fife.rsta.ui.search.ReplaceDialog;
 import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
-import java.awt.*;
+import java.awt.BorderLayout;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
@@ -32,21 +35,21 @@ public class EditorPanel extends JPanel {
     private final static double GOLDEN_RATIO = 1.6180339887;
 
     private final Editor editor;
-    private final ExtendedDialogs dialogs;
+    private final Dialogs dialogs;
     private final Runnable updateTitle;
     private final CompilerOutputPanel compilerOutput;
 
     final Action newFile = new GuiAction("New", "dialogs/document-new.png", this::newFile)
-            .tooltip("New file").accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
+            .accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
     final Action openFile = new GuiAction("Open...", "dialogs/document-open.png", this::openFile)
-            .tooltip("Open file...").accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
+            .accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
     final Action saveFile = new GuiAction("Save", "dialogs/document-save.png", this::saveFile)
-            .tooltip("Save file").accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
+            .accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
     final Action saveFileAs = new GuiAction("Save As...", this::saveFileAs).mnemonic(KeyEvent.VK_A);
     final Action find = new GuiAction("Find...", "dialogs/edit-find.png", this::find)
-            .tooltip("Find text...").accelerator(KeyEvent.VK_F, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_F);
+            .accelerator(KeyEvent.VK_F, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_F);
     final Action replace = new GuiAction("Replace...", "dialogs/edit-find-replace.png", this::replace)
-            .tooltip("Find/replace text...").accelerator(KeyEvent.VK_R, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_R);
+            .accelerator(KeyEvent.VK_R, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_R);
     final Action findNext = new GuiAction("Find next", this::findNext)
             .accelerator(KeyEvent.VK_F3, 0).mnemonic(KeyEvent.VK_N);
     final Action findPrevious = new GuiAction("Find previous", this::findPrevious)
@@ -58,7 +61,7 @@ public class EditorPanel extends JPanel {
 
     private final JSplitPane splitSource;
 
-    public EditorPanel(JFrame parent, ExtendedDialogs dialogs, Editor editor, VirtualComputer computer,
+    public EditorPanel(JFrame parent, Dialogs dialogs, GUI gui, Editor editor, VirtualComputer computer,
                        ProgramLoaders programLoaders, Runnable updateTitle) {
         super(new BorderLayout());
         this.editor = Objects.requireNonNull(editor);
@@ -68,15 +71,16 @@ public class EditorPanel extends JPanel {
         this.replaceDialog = new ReplaceDialog(parent, editor);
         this.findDialog = new FindDialog(parent, editor);
 
-        this.compilerOutput = new CompilerOutputPanel(this::showSource);
+        this.compilerOutput = new CompilerOutputPanel(gui, this::showSource);
         editor.setIncludeOpener(this::openInclude);
         this.compile = new CompileAction(computer, programLoaders, dialogs, editor, compilerOutput, updateTitle);
 
-        splitSource = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(), compilerOutput);
+        splitSource = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editor.getView(),
+                SwingContent.component(compilerOutput.getPanel()));
         splitSource.setBorder(BorderFactory.createEmptyBorder(0, 10, 10, 10));
         splitSource.setOneTouchExpandable(true);
 
-        add(createToolbar(), BorderLayout.NORTH);
+        add(createToolbar(gui), BorderLayout.NORTH);
         add(splitSource, BorderLayout.CENTER);
     }
 
@@ -191,31 +195,24 @@ public class EditorPanel extends JPanel {
         return true;
     }
 
-    private JToolBar createToolbar() {
-        JToolBar toolbar = new JToolBar();
-        toolbar.setFloatable(false);
-        toolbar.setBorderPainted(false);
-        toolbar.setRollover(true);
-
-        toolbar.add(new ToolbarButton(newFile));
-        toolbar.add(new ToolbarButton(openFile));
-        toolbar.add(new ToolbarButton(saveFile));
-        toolbar.addSeparator();
-        toolbar.add(textButton(RTextArea.UNDO_ACTION, "edit-undo.png", "Undo"));
-        toolbar.add(textButton(RTextArea.REDO_ACTION, "edit-redo.png", "Redo"));
-        toolbar.addSeparator();
-        toolbar.add(textButton(RTextArea.CUT_ACTION, "edit-cut.png", "Cut selection"));
-        toolbar.add(textButton(RTextArea.COPY_ACTION, "edit-copy.png", "Copy selection"));
-        toolbar.add(textButton(RTextArea.PASTE_ACTION, "edit-paste.png", "Paste from clipboard"));
-        toolbar.addSeparator();
-        toolbar.add(new ToolbarButton(find));
-        toolbar.add(new ToolbarButton(replace));
-        toolbar.addSeparator();
-        toolbar.add(new ToolbarButton(compile));
-        return toolbar;
-    }
-
-    private static JButton textButton(int action, String icon, String tooltip) {
-        return new ToolbarButton(RTextArea.getAction(action), "dialogs/" + icon, tooltip);
+    private JComponent createToolbar(GUI gui) {
+        Panel panel = gui.panel();
+        Toolbar toolbar = panel.toolbar();
+        ToolbarActions.add(toolbar, newFile, "New file", "document-new.png");
+        ToolbarActions.add(toolbar, openFile, "Open file...", "document-open.png");
+        ToolbarActions.add(toolbar, saveFile, "Save file", "document-save.png");
+        toolbar.separator();
+        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.UNDO_ACTION), "Undo", "edit-undo.png");
+        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.REDO_ACTION), "Redo", "edit-redo.png");
+        toolbar.separator();
+        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.CUT_ACTION), "Cut selection", "edit-cut.png");
+        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.COPY_ACTION), "Copy selection", "edit-copy.png");
+        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.PASTE_ACTION), "Paste from clipboard", "edit-paste.png");
+        toolbar.separator();
+        ToolbarActions.add(toolbar, find, "Find text...", "edit-find.png");
+        ToolbarActions.add(toolbar, replace, "Find/replace text...", "edit-find-replace.png");
+        toolbar.separator();
+        ToolbarActions.add(toolbar, compile, "Save & Compile source file", "compile.png");
+        return SwingContent.component(panel);
     }
 }

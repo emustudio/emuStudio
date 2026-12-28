@@ -5,6 +5,7 @@ package net.emustudio.application.ui.swing;
 import net.emustudio.application.ui.ChoiceWidget;
 
 import javax.swing.*;
+import java.awt.*;
 import java.util.List;
 
 final class ChoiceView extends SwingView<ChoiceWidget<?>> {
@@ -22,9 +23,16 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
         ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
         // The renderer of the look and feel knows its padding; it only gets the formatted text
         ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) combo.getRenderer();
-        combo.setRenderer((list, value, index, selected, focused) -> renderer.getListCellRendererComponent(
-                list, (value == null) ? "" : choice.format(value), index, selected, focused
-        ));
+        combo.setRenderer((list, value, index, selected, focused) -> {
+            Component item = renderer.getListCellRendererComponent(
+                    list, (value == null) ? "" : choice.format(value), index, selected, focused
+            );
+            if (index >= 0 && value != null) {
+                Parts.setTooltip(item, choice.getItemTooltip(value));
+                item.setEnabled(choice.isEnabled(value));
+            }
+            return item;
+        });
         combo.addActionListener(e -> {
             if (!isUpdating()) {
                 widget.userSelected(combo.getSelectedIndex());

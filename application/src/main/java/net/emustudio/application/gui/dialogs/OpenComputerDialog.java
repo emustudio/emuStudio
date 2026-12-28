@@ -2,134 +2,119 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.GuiAction;
-import net.emustudio.application.gui.ToolbarButton;
+import net.emustudio.application.gui.Icons;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
-import net.emustudio.application.ui.ExtendedDialogs;
+import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.emulib.emulation.Unchecked;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Split;
+import net.emustudio.emulib.ui.Toolbar;
+import net.emustudio.emulib.ui.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-public class OpenComputerDialog extends JDialog {
+/**
+ * Shows existing computers. The user opens one of them, or creates, edits, renames and deletes them.
+ */
+public final class OpenComputerDialog {
     private final static Logger LOGGER = LoggerFactory.getLogger(OpenComputerDialog.class);
 
     private final AppSettings appSettings;
-    private final ExtendedDialogs dialogs;
+    private final GUI gui;
+    private final Dialogs dialogs;
     private final Consumer<ComputerConfig> selectComputer;
     private final SchemaPreviewPanel preview;
-    private final JList<ComputerConfig> lstConfig = new JList<>();
+    private final Window window;
+    private final ListBox<ComputerConfig> computers;
 
-    public OpenComputerDialog(AppSettings appSettings, ExtendedDialogs dialogs,
+    /**
+     * Creates the dialog. It must run in the event dispatch thread.
+     *
+     * @param gui            makes the window
+     * @param appSettings    application settings
+     * @param dialogs        asks for names and shows errors
+     * @param selectComputer called with the computer which the user opens
+     */
+    public OpenComputerDialog(GUI gui, AppSettings appSettings, Dialogs dialogs,
                               Consumer<ComputerConfig> selectComputer) {
+        this.gui = Objects.requireNonNull(gui);
         this.appSettings = Objects.requireNonNull(appSettings);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.selectComputer = Objects.requireNonNull(selectComputer);
         this.preview = new SchemaPreviewPanel(null, dialogs);
 
-        setTitle("emuStudio - Open virtual computer");
-        setModal(true);
-        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        initComponents();
+        this.window = gui.dialog("emuStudio - Open virtual computer");
+        window.label("Please select a virtual configuration that will be emulated:");
+        Split split = window.splitRow().ratio(0.375).grow();
+
+        Toolbar toolbar = split.first().toolbar();
+        addAction(toolbar, "Create new computer...", "list-add.png", this::createComputer);
+        addAction(toolbar, "Delete computer", "list-remove.png", this::deleteComputer);
+        addAction(toolbar, "Edit computer...", "computer.png", this::editComputer);
+        addAction(toolbar, "Rename computer...", "rename-computer.png", this::renameComputer);
+        addAction(toolbar, "Save schema image...", "document-save.png", preview::saveSchemaImage);
+        this.computers = split.first().listBox(List.<ComputerConfig>of()).grow()
+                .onSelect(computer -> showPreview())
+                .onOpen(computer -> openComputer());
+
+        JScrollPane previewScroll = new JScrollPane(preview);
+        previewScroll.setPreferredSize(new Dimension(500, 340));
+        SwingContent.add(split.second(), previewScroll).grow();
+
+        Panel buttons = window.row();
+        buttons.label("").grow();
+        buttons.button("Exit", window::close);
+        buttons.button("Open computer", this::openComputer).primary();
         update();
-        pack();
-        setLocationRelativeTo(null);
     }
 
-    private void initComponents() {
-        getRootPane().registerKeyboardAction(
-                e -> dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
-
-        lstConfig.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    openComputer();
-                }
-            }
-        });
-        lstConfig.addListSelectionListener(e -> showPreview());
-        lstConfig.registerKeyboardAction(
-                e -> openComputer(), KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), JComponent.WHEN_IN_FOCUSED_WINDOW
-        );
-
-        JToolBar toolbar = new JToolBar();
-        toolbar.setFloatable(false);
-        toolbar.setRollover(true);
-        toolbar.add(createButton("Create new computer...", "list-add.png", this::createComputer));
-        toolbar.add(createButton("Delete computer", "list-remove.png", this::deleteComputer));
-        toolbar.add(createButton("Edit computer...", "computer.png", this::editComputer));
-        toolbar.add(createButton("Rename computer...", "rename-computer.png", this::renameComputer));
-        toolbar.add(createButton("Save schema image...", "document-save.png", preview::saveSchemaImage));
-
-        JPanel computers = new JPanel(new BorderLayout(0, 6));
-        computers.add(toolbar, BorderLayout.NORTH);
-        computers.add(new JScrollPane(lstConfig), BorderLayout.CENTER);
-
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, computers, new JScrollPane(preview));
-        split.setDividerLocation(300);
-        split.setPreferredSize(new Dimension(800, 340));
-
-        JButton btnOpen = new JButton(new GuiAction("Open computer", this::openComputer));
-        btnOpen.setFont(btnOpen.getFont().deriveFont(Font.BOLD));
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-        buttons.add(new JButton(new GuiAction("Exit", this::dispose)));
-        buttons.add(Box.createHorizontalStrut(6));
-        buttons.add(btnOpen);
-
-        JPanel content = new JPanel(new BorderLayout(0, 6));
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        content.add(
-                new JLabel("Please select a virtual configuration that will be emulated:"), BorderLayout.NORTH
-        );
-        content.add(split, BorderLayout.CENTER);
-        content.add(buttons, BorderLayout.SOUTH);
-        setContentPane(content);
+    /**
+     * Shows the dialog and waits until the user closes it.
+     */
+    public void show() {
+        window.show();
     }
 
-    private static JButton createButton(String name, String icon, Runnable action) {
-        return new ToolbarButton(action, "dialogs/" + icon, name);
+    private static void addAction(Toolbar toolbar, String text, String icon, Runnable action) {
+        toolbar.button(text, action).icon(Icons.icon(icon));
     }
 
     private void update() {
+        computers.items(List.of()); // clears the selection
         try {
-            lstConfig.setListData(ConfigFiles.loadConfigurations().toArray(new ComputerConfig[0]));
+            computers.items(ConfigFiles.loadConfigurations());
         } catch (IOException e) {
             LOGGER.error("Could not load computer configurations", e);
             dialogs.showError("Could not load computer configurations. Please consult log file for details.");
         }
-        lstConfig.clearSelection();
         showPreview();
     }
 
     private void showPreview() {
-        ComputerConfig computer = lstConfig.getSelectedValue();
-        preview.setSchema((computer == null) ? null : new Schema(computer, appSettings));
+        preview.setSchema(computers.getSelected().map(computer -> new Schema(computer, appSettings)).orElse(null));
+        preview.revalidate();
         preview.repaint();
     }
 
     private void withSelected(String title, Consumer<ComputerConfig> action) {
-        ComputerConfig computer = lstConfig.getSelectedValue();
-        if (computer == null) {
-            dialogs.showError("A computer has to be selected!", title);
-        } else {
-            action.accept(computer);
-        }
+        computers.getSelected().ifPresentOrElse(
+                action, () -> dialogs.showError("A computer has to be selected!", title)
+        );
     }
 
     private Optional<String> readName(String message, String title) {
@@ -144,7 +129,7 @@ public class OpenComputerDialog extends JDialog {
     private void openComputer() {
         withSelected("Open computer", computer -> {
             selectComputer.accept(computer);
-            dispose();
+            window.close();
         });
     }
 
@@ -168,7 +153,7 @@ public class OpenComputerDialog extends JDialog {
     }
 
     private void editSchema(ComputerConfig computer) {
-        new SchemaEditorDialog(this, new Schema(computer, appSettings), dialogs).setVisible(true);
+        new SchemaEditorDialog(gui, new Schema(computer, appSettings), dialogs).show();
         update();
     }
 

@@ -15,6 +15,8 @@ import java.util.Objects;
 public final class LabelWidget extends AbstractWidget<Label> implements Label {
     @GuardedBy("this")
     private String text;
+    @GuardedBy("this")
+    private int longestLine;
 
     LabelWidget(AbstractWidget<?> parent, String text) {
         super(Objects.requireNonNull(parent));
@@ -31,7 +33,45 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
         return this;
     }
 
+    @Override
+    public Label wrap(int characters) {
+        if (characters < 1) {
+            throw new IllegalArgumentException("A line needs at least 1 character");
+        }
+        synchronized (this) {
+            this.longestLine = characters;
+        }
+        changed();
+        return this;
+    }
+
+    /**
+     * @return text with lines broken as the widget wants
+     */
     public synchronized String getText() {
-        return text;
+        return (longestLine == 0) ? text : wrap(text, longestLine);
+    }
+
+    private static String wrap(String text, int longestLine) {
+        StringBuilder wrapped = new StringBuilder();
+        String separator = "";
+        for (String line : text.split("\n", -1)) {
+            wrapped.append(separator);
+            separator = "\n";
+            String rest = line;
+            while (rest.length() > longestLine) {
+                int space = rest.lastIndexOf(' ', longestLine);
+                if (space <= 0) {
+                    space = rest.indexOf(' ', longestLine);
+                }
+                if (space <= 0) {
+                    break;
+                }
+                wrapped.append(rest, 0, space).append('\n');
+                rest = rest.substring(space + 1);
+            }
+            wrapped.append(rest);
+        }
+        return wrapped.toString();
     }
 }

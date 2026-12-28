@@ -7,7 +7,7 @@ import java.awt.event.ActionEvent;
 import java.util.Objects;
 
 /**
- * Action of a menu item or a button, which runs given code.
+ * Action of a menu item, which runs given code.
  */
 public final class GuiAction extends AbstractAction {
     private final Runnable action;
@@ -23,11 +23,6 @@ public final class GuiAction extends AbstractAction {
     public GuiAction(String name, String icon, Runnable action) {
         this(name, action);
         putValue(SMALL_ICON, loadIcon(icon));
-    }
-
-    public GuiAction tooltip(String tooltip) {
-        putValue(SHORT_DESCRIPTION, tooltip);
-        return this;
     }
 
     public GuiAction accelerator(int keyCode, int modifiers) {

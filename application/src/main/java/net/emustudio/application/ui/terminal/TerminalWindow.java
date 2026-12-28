@@ -12,16 +12,20 @@ import com.googlecode.lanterna.gui2.Panel;
 import com.googlecode.lanterna.gui2.Window;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
+import net.emustudio.application.ui.ButtonWidget;
 import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.Style;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * A window of the terminal. Its views are created when it opens and disposed when it closes.
@@ -62,6 +66,8 @@ final class TerminalWindow extends BasicWindow {
         setCloseWindowWithEscape(false);
         setHints(main
                 ? List.of(Window.Hint.FULL_SCREEN)
+                : widget.isModal()
+                ? List.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW, Window.Hint.MODAL)
                 : List.of(Window.Hint.CENTERED, Window.Hint.FIT_TERMINAL_WINDOW));
 
         Panel root = new Panel(new LinearLayout(Direction.VERTICAL).setSpacing(0));
@@ -190,8 +196,11 @@ final class TerminalWindow extends BasicWindow {
         if (super.handleInput(key)) {
             return true;
         }
+        if (key.getKeyType() == KeyType.Enter && pressButton(ButtonWidget::isPrimary)) {
+            return true;
+        }
         if (key.getKeyType() == KeyType.Escape && !main) {
-            widget.close();
+            widget.userClose();
             return true;
         }
         return false;
@@ -242,29 +251,45 @@ final class TerminalWindow extends BasicWindow {
      * Presses a button, or switches a toggle, which has the key as its shortcut.
      */
     private boolean shortcut(Key key) {
+        return pressButton(button -> key.equals(button.getShortcut())) || switchToggle(key);
+    }
+
+    private boolean pressButton(Predicate<ButtonWidget> condition) {
+        Optional<ButtonView> button = usableViews(ButtonView.class)
+                .filter(view -> condition.test(view.widget))
+                .findFirst();
+        button.ifPresent(view -> view.widget.userPressed());
+        return button.isPresent();
+    }
+
+    private boolean switchToggle(Key key) {
+        Optional<ToggleView> toggle = usableViews(ToggleView.class)
+                .filter(view -> key.equals(view.widget.getShortcut()))
+                .findFirst();
+        toggle.ifPresent(view -> {
+            view.widget.userChanged(!view.widget.isOn());
+            view.refresh();
+        });
+        return toggle.isPresent();
+    }
+
+    /**
+     * Finds views of a type which the user can see and use now.
+     */
+    private <V extends TerminalView<?>> Stream<V> usableViews(Class<V> type) {
+        List<V> result = new ArrayList<>();
         Deque<TerminalView<?>> views = new ArrayDeque<>(List.of(content));
         while (!views.isEmpty()) {
             TerminalView<?> view = views.pop();
             if (!view.isShownVisible() || view.component().getBasePane() != this) {
                 continue;
             }
-            if (view instanceof ButtonView && view.isShownEnabled()) {
-                ButtonView button = (ButtonView) view;
-                if (key.equals(button.widget.getShortcut())) {
-                    button.widget.userPressed();
-                    return true;
-                }
-            } else if (view instanceof ToggleView && view.isShownEnabled()) {
-                ToggleView toggle = (ToggleView) view;
-                if (key.equals(toggle.widget.getShortcut())) {
-                    toggle.widget.userChanged(!toggle.widget.isOn());
-                    toggle.refresh();
-                    return true;
-                }
+            if (type.isInstance(view) && view.isShownEnabled()) {
+                result.add(type.cast(view));
             }
             views.addAll(view.children());
         }
-        return false;
+        return result.stream();
     }
 
     /**

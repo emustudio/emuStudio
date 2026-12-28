@@ -2,82 +2,96 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.PluginSetting;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Choice;
+import net.emustudio.emulib.ui.Container;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.Toggle;
+import net.emustudio.emulib.ui.Window;
 
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.filechooser.FileNameExtensionFilter;
-import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.text.ParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Edits the value of one setting. The control depends on the setting type.
+ * Edits the value of one setting. The widget depends on the setting type.
  */
 abstract class SettingField {
     private final List<Runnable> changeListeners = new ArrayList<>();
 
     /**
-     * Creates a control for a setting.
+     * Adds a widget for a setting to a container.
      *
-     * @param setting declared setting
+     * @param container container
+     * @param setting   declared setting
+     * @param gui       makes a window for editing items of a list
+     * @param dialogs   asks for files
      * @return new field
      */
-    static SettingField create(PluginSetting setting) {
+    static SettingField create(Container<?> container, PluginSetting setting, GUI gui, Dialogs dialogs) {
         if (setting.getType() == PluginSetting.Type.LIST) {
-            return new ListField(setting);
+            return new ListField(container, setting, gui, dialogs);
         }
-        return createItem(setting, true);
+        return createItem(container, setting.getLabel(), setting, true, dialogs);
     }
 
     /**
-     * Creates a control for one value of the item type of a setting.
+     * Adds a widget for one value of the item type of a setting to a container.
      *
+     * @param container container
+     * @param label     label of the widget, without a colon
      * @param setting   declared setting
      * @param allowNone whether the user can leave the value empty
+     * @param dialogs   asks for files
      * @return new field
      */
-    static SettingField createItem(PluginSetting setting, boolean allowNone) {
+    static SettingField createItem(Container<?> container, String label, PluginSetting setting, boolean allowNone,
+                                   Dialogs dialogs) {
         if (!setting.getChoices().isEmpty()) {
-            return new ChoiceField(setting.getChoices(), allowNone);
+            return new ChoiceField(container, label, setting.getChoices(), allowNone);
         }
         switch (setting.getItemType()) {
             case BOOLEAN:
-                return new CheckBoxField();
+                return new SwitchField(container, label);
             case FILE:
             case DIRECTORY:
-                return new PathField(setting);
+                return new PathField(container, label, setting, dialogs);
             default:
-                return new TextField(setting.getItemType());
+                return new ValueField(container, label, setting.getItemType());
         }
     }
 
-    abstract JComponent getComponent();
-
     /**
-     * Reads the value from the control.
+     * Reads the value from the widget.
      *
-     * @return value of the Java type of the setting, or null if the control is empty
+     * @return value of the Java type of the setting, or null if the widget is empty
      * @throws IllegalArgumentException with a message for the user if the input is not a value of the setting type
      */
     abstract Object getValue();
 
     /**
-     * Shows a value in the control.
+     * Shows a value in the widget. Listeners are not called.
      *
      * @param value value of the Java type of the setting, or null
      */
     abstract void setValue(Object value);
 
+    /**
+     * @param listener called when the user changes the value
+     */
     void addChangeListener(Runnable listener) {
         changeListeners.add(listener);
     }
@@ -86,184 +100,123 @@ abstract class SettingField {
         changeListeners.forEach(Runnable::run);
     }
 
-    protected DocumentListener documentListener() {
-        return new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                fireChanged();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                fireChanged();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                fireChanged();
-            }
-        };
-    }
-
     /**
-     * Text field for strings and numbers, and a formatted text field for dates and times.
+     * Text field for strings, numbers, dates and times.
      */
-    static final class TextField extends SettingField {
-        private final PluginSetting.Type type;
-        private final JTextField text;
+    static final class ValueField extends SettingField {
+        private static final int SHORT_LENGTH = 16;
 
-        TextField(PluginSetting.Type type) {
+        private final PluginSetting.Type type;
+        private final TextField text;
+
+        ValueField(Container<?> container, String label, PluginSetting.Type type) {
             this.type = type;
-            if (SettingValues.isTemporal(type)) {
-                JFormattedTextField formatted = new JFormattedTextField(new Formatter(type));
-                formatted.setFocusLostBehavior(JFormattedTextField.PERSIST);
-                formatted.setToolTipText("For example " + SettingValues.example(type).orElseThrow());
-                this.text = formatted;
-            } else {
-                this.text = new JTextField();
-            }
+            this.text = container.textField(label + ":").onChange(value -> fireChanged());
             boolean number = type == PluginSetting.Type.INTEGER || type == PluginSetting.Type.FLOAT;
-            text.setColumns(number || SettingValues.isTemporal(type) ? 16 : 24);
-            text.getDocument().addDocumentListener(documentListener());
+            if (number || SettingValues.isTemporal(type)) {
+                text.length(SHORT_LENGTH);
+            }
+            if (SettingValues.isTemporal(type)) {
+                text.length(SettingValues.example(type).orElseThrow().length() + 2)
+                        .tooltip("For example " + SettingValues.example(type).orElseThrow());
+            }
         }
 
-        @Override
-        JTextField getComponent() {
+        TextField getTextField() {
             return text;
         }
 
         @Override
         Object getValue() {
             String value = text.getText();
-            if (value.isBlank()) {
-                return null;
-            }
-            return SettingValues.parse(type, value);
+            return value.isBlank() ? null : SettingValues.parse(type, value);
         }
 
         @Override
         void setValue(Object value) {
-            text.setText(SettingValues.format(value));
-        }
-    }
-
-    private static final class Formatter extends JFormattedTextField.AbstractFormatter {
-        private final PluginSetting.Type type;
-
-        Formatter(PluginSetting.Type type) {
-            this.type = type;
-        }
-
-        @Override
-        public Object stringToValue(String text) throws ParseException {
-            if (text == null || text.isBlank()) {
-                return null;
-            }
-            try {
-                return SettingValues.parse(type, text);
-            } catch (IllegalArgumentException e) {
-                throw new ParseException(e.getMessage(), 0);
-            }
-        }
-
-        @Override
-        public String valueToString(Object value) {
-            return SettingValues.format(value);
+            text.text(SettingValues.format(value));
         }
     }
 
     /**
-     * Text field with a button which opens a file chooser.
+     * Text field with a button which asks for a file or a directory.
      */
     static final class PathField extends SettingField {
         private final PluginSetting setting;
-        private final JTextField text = new JTextField(24);
-        private final JPanel panel = new JPanel(new BorderLayout(5, 0));
+        private final Dialogs dialogs;
+        private final TextField text;
 
-        PathField(PluginSetting setting) {
+        PathField(Container<?> container, String label, PluginSetting setting, Dialogs dialogs) {
             this.setting = setting;
-            JButton browse = new JButton("Browse…");
-            browse.addActionListener(e -> browse());
-            text.getDocument().addDocumentListener(documentListener());
-            panel.setOpaque(false);
-            panel.add(text, BorderLayout.CENTER);
-            panel.add(browse, BorderLayout.EAST);
+            this.dialogs = Objects.requireNonNull(dialogs);
+            Panel row = container.row(label + ":");
+            this.text = row.textField("").onChange(value -> fireChanged()).grow();
+            row.button("Browse…", this::browse);
         }
 
-        @Override
-        JComponent getComponent() {
-            return panel;
-        }
-
-        JTextField getTextField() {
+        TextField getTextField() {
             return text;
         }
 
         @Override
         Object getValue() {
             String value = text.getText();
-            if (value.isBlank()) {
-                return null;
-            }
-            return SettingValues.parse(setting.getItemType(), value);
+            return value.isBlank() ? null : SettingValues.parse(setting.getItemType(), value);
         }
 
         @Override
         void setValue(Object value) {
-            text.setText(SettingValues.format(value));
+            text.text(SettingValues.format(value));
         }
 
         private void browse() {
-            JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle(setting.getLabel());
-            currentDirectory().ifPresent(directory -> chooser.setCurrentDirectory(directory.toFile()));
+            Optional<Path> chosen;
             if (setting.getItemType() == PluginSetting.Type.DIRECTORY) {
-                chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-            } else if (!setting.getExtensions().isEmpty()) {
-                chooser.setFileFilter(new FileNameExtensionFilter(
-                        setting.getLabel() + " (*." + String.join(", *.", setting.getExtensions()) + ")",
-                        setting.getExtensions().toArray(new String[0])
+                chosen = dialogs.chooseDirectory(setting.getLabel(), currentDirectory());
+            } else {
+                List<FileType> types = setting.getExtensions().isEmpty() ? List.of() : List.of(new FileType(
+                        setting.getLabel(), setting.getExtensions().toArray(new String[0])
                 ));
+                chosen = dialogs.openFile(setting.getLabel(), currentDirectory(), types);
             }
-            if (chooser.showDialog(panel, "Select") == JFileChooser.APPROVE_OPTION) {
-                text.setText(chooser.getSelectedFile().getPath());
-            }
+            chosen.ifPresent(path -> {
+                text.text(path.toString());
+                fireChanged();
+            });
         }
 
-        private Optional<Path> currentDirectory() {
+        private Path currentDirectory() {
             try {
                 Path path = Path.of(text.getText().trim()).toAbsolutePath();
                 if (Files.isDirectory(path)) {
-                    return Optional.of(path);
+                    return path;
                 }
-                return Optional.ofNullable(path.getParent()).filter(Files::isDirectory);
+                return Optional.ofNullable(path.getParent()).filter(Files::isDirectory).orElse(null);
             } catch (InvalidPathException e) {
-                return Optional.empty();
+                return null;
             }
         }
     }
 
-    static final class CheckBoxField extends SettingField {
-        private final JCheckBox checkBox = new JCheckBox();
+    static final class SwitchField extends SettingField {
+        private final Toggle toggle;
 
-        CheckBoxField() {
-            checkBox.setOpaque(false);
-            checkBox.addItemListener(e -> fireChanged());
+        SwitchField(Container<?> container, String label) {
+            this.toggle = container.toggle(label).onChange(on -> fireChanged());
         }
 
-        @Override
-        JCheckBox getComponent() {
-            return checkBox;
+        Toggle getToggle() {
+            return toggle;
         }
 
         @Override
         Object getValue() {
-            return checkBox.isSelected();
+            return toggle.isOn();
         }
 
         @Override
         void setValue(Object value) {
-            checkBox.setSelected(Boolean.TRUE.equals(value));
+            toggle.on(Boolean.TRUE.equals(value));
         }
     }
 
@@ -271,40 +224,34 @@ abstract class SettingField {
      * Drop-down list of declared choices.
      */
     static final class ChoiceField extends SettingField {
-        private static final Object NONE = new Object();
-        private final JComboBox<Object> comboBox = new JComboBox<>();
+        private final List<Optional<Object>> items = new ArrayList<>();
+        private final Choice<Optional<Object>> choice;
 
-        ChoiceField(List<Object> choices, boolean allowNone) {
+        ChoiceField(Container<?> container, String label, List<Object> choices, boolean allowNone) {
             if (allowNone) {
-                comboBox.addItem(NONE);
+                items.add(Optional.empty());
             }
-            choices.forEach(comboBox::addItem);
-            comboBox.setRenderer(new DefaultListCellRenderer() {
-                @Override
-                public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                              boolean cellHasFocus) {
-                    super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                    setText(value == NONE ? "(none)" : SettingValues.format(value));
-                    return this;
-                }
-            });
-            comboBox.addActionListener(e -> fireChanged());
+            choices.forEach(item -> items.add(Optional.of(item)));
+            this.choice = container.choice(label + ":", items)
+                    .format(item -> item.map(SettingValues::format).orElse("(none)"))
+                    .onChange(item -> fireChanged());
         }
 
-        @Override
-        JComboBox<Object> getComponent() {
-            return comboBox;
+        Choice<Optional<Object>> getChoice() {
+            return choice;
         }
 
         @Override
         Object getValue() {
-            Object selected = comboBox.getSelectedItem();
-            return selected == NONE ? null : selected;
+            return choice.getSelected().flatMap(item -> item).orElse(null);
         }
 
         @Override
         void setValue(Object value) {
-            comboBox.setSelectedItem(value == null ? NONE : value);
+            Optional<Object> item = Optional.ofNullable(value);
+            if (items.contains(item)) {
+                choice.select(item);
+            }
         }
     }
 
@@ -313,146 +260,147 @@ abstract class SettingField {
      */
     static final class ListField extends SettingField {
         private final PluginSetting setting;
-        private final DefaultListModel<Object> items = new DefaultListModel<>();
-        private final JList<Object> list = new JList<>(items);
-        private final JButton edit = new JButton("Edit…");
-        private final JButton remove = new JButton("Remove");
-        private final JButton up = new JButton("Move up");
-        private final JButton down = new JButton("Move down");
-        private final JPanel panel = new JPanel(new BorderLayout(5, 0));
+        private final GUI gui;
+        private final Dialogs dialogs;
+        private final ListBox<Item> list;
+        private final Button edit;
+        private final Button remove;
+        private final Button up;
+        private final Button down;
+        private List<Item> items = List.of();
 
-        ListField(PluginSetting setting) {
+        ListField(Container<?> container, PluginSetting setting, GUI gui, Dialogs dialogs) {
             this.setting = setting;
-            list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-            list.setVisibleRowCount(4);
-            list.setCellRenderer(new DefaultListCellRenderer() {
-                @Override
-                public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                              boolean cellHasFocus) {
-                    super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                    setText(SettingValues.format(value));
-                    return this;
-                }
-            });
-            list.addListSelectionListener(e -> updateButtons());
-            list.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (e.getClickCount() == 2 && list.getSelectedIndex() >= 0) {
-                        editSelected();
-                    }
-                }
-            });
+            this.gui = Objects.requireNonNull(gui);
+            this.dialogs = Objects.requireNonNull(dialogs);
 
-            JButton add = new JButton("Add…");
-            add.addActionListener(e -> readItem(null).ifPresent(this::addItem));
-            edit.addActionListener(e -> editSelected());
-            remove.addActionListener(e -> removeSelected());
-            up.addActionListener(e -> moveSelected(-1));
-            down.addActionListener(e -> moveSelected(1));
-
-            JPanel buttons = new JPanel(new GridLayout(0, 1, 0, 5));
-            buttons.setOpaque(false);
-            buttons.add(add);
-            buttons.add(edit);
-            buttons.add(remove);
-            buttons.add(up);
-            buttons.add(down);
-            JPanel buttonColumn = new JPanel(new BorderLayout());
-            buttonColumn.setOpaque(false);
-            buttonColumn.add(buttons, BorderLayout.NORTH);
-
-            panel.setOpaque(false);
-            panel.add(new JScrollPane(list), BorderLayout.CENTER);
-            panel.add(buttonColumn, BorderLayout.EAST);
+            Panel content = container.row(setting.getLabel() + ":").grow().column().grow();
+            this.list = content.listBox(items).grow()
+                    .format(item -> SettingValues.format(item.value))
+                    .onSelect(item -> updateButtons())
+                    .onOpen(item -> editSelected());
+            Panel buttons = content.row();
+            buttons.button("Add…", () -> readItem(null).ifPresent(this::addItem));
+            this.edit = buttons.button("Edit…", this::editSelected);
+            this.remove = buttons.button("Remove", this::removeSelected);
+            this.up = buttons.button("Move up", () -> moveSelected(-1));
+            this.down = buttons.button("Move down", () -> moveSelected(1));
             updateButtons();
-        }
-
-        @Override
-        JComponent getComponent() {
-            return panel;
         }
 
         @Override
         Object getValue() {
-            return List.copyOf(Collections.list(items.elements()));
+            return items.stream().map(item -> item.value).collect(Collectors.toUnmodifiableList());
         }
 
         @Override
         void setValue(Object value) {
-            items.clear();
-            if (value != null) {
-                ((List<?>) value).forEach(items::addElement);
+            items = (value == null)
+                    ? List.of() : ((List<?>) value).stream().map(Item::new).collect(Collectors.toUnmodifiableList());
+            list.items(items);
+            updateButtons();
+        }
+
+        void addItem(Object value) {
+            List<Item> changed = new ArrayList<>(items);
+            changed.add(new Item(value));
+            change(changed, changed.size() - 1);
+        }
+
+        void select(int index) {
+            list.select(items.get(index));
+            updateButtons();
+        }
+
+        void removeSelected() {
+            int index = selectedIndex();
+            if (index >= 0) {
+                List<Item> changed = new ArrayList<>(items);
+                changed.remove(index);
+                change(changed, Math.min(index, changed.size() - 1));
+            }
+        }
+
+        void moveSelected(int offset) {
+            int index = selectedIndex();
+            int target = index + offset;
+            if (index >= 0 && target >= 0 && target < items.size()) {
+                List<Item> changed = new ArrayList<>(items);
+                changed.add(target, changed.remove(index));
+                change(changed, target);
+            }
+        }
+
+        private void editSelected() {
+            int index = selectedIndex();
+            if (index >= 0) {
+                readItem(items.get(index).value).ifPresent(value -> {
+                    List<Item> changed = new ArrayList<>(items);
+                    changed.set(index, new Item(value));
+                    change(changed, index);
+                });
+            }
+        }
+
+        private int selectedIndex() {
+            return list.getSelected().map(items::indexOf).orElse(-1);
+        }
+
+        private void change(List<Item> changed, int selected) {
+            items = List.copyOf(changed);
+            list.items(items);
+            if (selected >= 0) {
+                list.select(items.get(selected));
             }
             updateButtons();
             fireChanged();
         }
 
-        void addItem(Object item) {
-            items.addElement(item);
-            list.setSelectedIndex(items.size() - 1);
-            fireChanged();
-        }
-
-        void select(int index) {
-            list.setSelectedIndex(index);
-        }
-
-        void removeSelected() {
-            int index = list.getSelectedIndex();
-            if (index >= 0) {
-                items.remove(index);
-                list.setSelectedIndex(Math.min(index, items.size() - 1));
-                fireChanged();
-            }
-        }
-
-        void moveSelected(int offset) {
-            int index = list.getSelectedIndex();
-            int target = index + offset;
-            if (index >= 0 && target >= 0 && target < items.size()) {
-                items.add(target, items.remove(index));
-                list.setSelectedIndex(target);
-                fireChanged();
-            }
-        }
-
-        private void editSelected() {
-            int index = list.getSelectedIndex();
-            if (index >= 0) {
-                readItem(items.get(index)).ifPresent(item -> {
-                    items.set(index, item);
-                    fireChanged();
-                });
-            }
-        }
-
         private Optional<Object> readItem(Object initial) {
-            SettingField editor = SettingField.createItem(setting, false);
+            Window window = gui.dialog((initial == null ? "Add to " : "Edit in ") + setting.getLabel());
+            SettingField editor = SettingField.createItem(window, "Value", setting, false, dialogs);
             editor.setValue(initial);
-            String title = (initial == null ? "Add to " : "Edit in ") + setting.getLabel();
-            while (JOptionPane.showConfirmDialog(
-                    panel, editor.getComponent(), title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE
-            ) == JOptionPane.OK_OPTION) {
+            Label error = window.label("").style(Style.ERROR);
+            editor.addChangeListener(() -> error.text(""));
+
+            List<Object> result = new ArrayList<>();
+            Panel buttons = window.row();
+            buttons.label("").grow();
+            buttons.button("OK", () -> {
                 try {
-                    Object item = editor.getValue();
-                    if (item != null) {
-                        return Optional.of(item);
+                    Object value = editor.getValue();
+                    if (value == null) {
+                        error.text("Enter a value");
+                    } else {
+                        result.add(value);
+                        window.close();
                     }
-                    JOptionPane.showMessageDialog(panel, "Enter a value", title, JOptionPane.ERROR_MESSAGE);
                 } catch (IllegalArgumentException e) {
-                    JOptionPane.showMessageDialog(panel, e.getMessage(), title, JOptionPane.ERROR_MESSAGE);
+                    error.text(e.getMessage());
                 }
-            }
-            return Optional.empty();
+            }).primary();
+            buttons.button("Cancel", window::close);
+            window.show();
+            return result.stream().findFirst();
         }
 
         private void updateButtons() {
-            int index = list.getSelectedIndex();
-            edit.setEnabled(index >= 0);
-            remove.setEnabled(index >= 0);
-            up.setEnabled(index > 0);
-            down.setEnabled(index >= 0 && index < items.size() - 1);
+            int index = selectedIndex();
+            edit.enabled(index >= 0);
+            remove.enabled(index >= 0);
+            up.enabled(index > 0);
+            down.enabled(index >= 0 && index < items.size() - 1);
+        }
+
+        /**
+         * An item compared by its identity, because the list can have equal values.
+         */
+        private static final class Item {
+            private final Object value;
+
+            Item(Object value) {
+                this.value = value;
+            }
         }
     }
 }

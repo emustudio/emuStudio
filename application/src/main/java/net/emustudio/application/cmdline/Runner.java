@@ -19,6 +19,7 @@ import net.emustudio.application.virtualcomputer.InvalidPluginException;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -101,9 +102,11 @@ public class Runner implements Runnable {
         try {
             AppSettings appConfig = loadAppSettings(RunMode.GUI);
             setupLookAndFeel(appConfig);
+            SwingDisplay display = new SwingDisplay();
+            GUI gui = new PluginWindows(display); // apart from windows of plugins
             Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
                     exclusive.loadConfiguration() :
-                    loadComputerConfigFromGui(appConfig, dialogs);
+                    loadComputerConfigFromGui(gui, appConfig, dialogs);
 
             if (computerConfigOpt.isEmpty()) {
                 System.err.println("Virtual computer must be selected!");
@@ -112,25 +115,24 @@ public class Runner implements Runnable {
 
             ComputerConfig computerConfig = computerConfigOpt.get();
 
-            LoadingDialog splash = showSplashScreen();
+            LoadingDialog splash = showSplashScreen(gui);
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             DebuggingImpl debugging = new DebuggingImpl(annotations);
             ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
-            SwingDisplay pluginDisplay = new SwingDisplay();
             VirtualComputer computer;
             try {
                 computer = loadComputer(
                         appConfig, computerConfig, dialogs, controller, annotations, debugging, programLoaders,
-                        new PluginWindows(pluginDisplay)
+                        new PluginWindows(display)
                 );
             } finally {
-                splash.dispose();
+                splash.close();
             }
 
             showMainWindow(
                     computer, controller, annotations, debugging, programLoaders, appConfig, dialogs,
-                    Optional.ofNullable(inputFile), pluginDisplay
+                    gui, Optional.ofNullable(inputFile), display
             );
         } catch (InvalidPluginException | PluginInitializationException e) {
             LOGGER.error("Could not open the computer", e);

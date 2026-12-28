@@ -4,9 +4,17 @@ package net.emustudio.application.gui.settings;
 
 import com.electronwill.nightconfig.core.Config;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.ui.ChoiceWidget;
+import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.NoGuiDialogsImpl;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.TextFieldWidget;
+import net.emustudio.application.ui.ToggleWidget;
+import net.emustudio.emulib.ui.Choice;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.TextField;
 import org.junit.Test;
 
-import javax.swing.*;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,10 +33,10 @@ public class SettingsPageTest {
 
     @Test
     public void testDefaultsAreShownAndSaved() {
-        SettingsPage page = new SettingsPage(DESCRIPTOR, settings);
+        SettingsPage page = createPage();
 
         assertEquals("hello", text(page, "text").getText());
-        assertEquals(9600L, combo(page, "baud").getSelectedItem());
+        assertEquals(9600L, page.getField("baud").getValue());
         page.save();
 
         assertEquals(Optional.of("hello"), settings.get("text", String.class));
@@ -44,28 +52,29 @@ public class SettingsPageTest {
         settings.set("baud", 300L);
         settings.set("disks", List.of(Path.of("x.dsk")));
 
-        SettingsPage page = new SettingsPage(DESCRIPTOR, settings);
+        SettingsPage page = createPage();
 
         assertEquals("7", text(page, "count").getText());
-        assertEquals(300L, combo(page, "baud").getSelectedItem());
+        assertEquals(300L, page.getField("baud").getValue());
         assertEquals(List.of(Path.of("x.dsk")), page.getField("disks").getValue());
     }
 
     @Test
     public void testEveryTypeIsEditedAndSaved() {
-        SettingsPage page = new SettingsPage(DESCRIPTOR, settings);
+        SettingsPage page = createPage();
 
-        text(page, "text").setText("hi");
-        text(page, "count").setText("42");
-        text(page, "ratio").setText("2.5");
-        ((JCheckBox) page.getField("enabled").getComponent()).setSelected(true);
-        combo(page, "baud").setSelectedItem(300L);
-        ((SettingField.PathField) page.getField("image")).getTextField().setText("rom.bin");
-        ((SettingField.PathField) page.getField("folder")).getTextField().setText("disks");
-        text(page, "date").setText("1975-01-31");
-        text(page, "time").setText("23:59:59");
-        text(page, "moment").setText("1975-01-31T23:59:59");
-        text(page, "stamp").setText("1975-01-31T23:59:59+01:00");
+        type(page, "text", "hi");
+        type(page, "count", "42");
+        type(page, "ratio", "2.5");
+        ((ToggleWidget) ((SettingField.SwitchField) page.getField("enabled")).getToggle()).userChanged(true);
+        Choice<Optional<Object>> baud = ((SettingField.ChoiceField) page.getField("baud")).getChoice();
+        ((ChoiceWidget<Optional<Object>>) baud).userSelected(((ChoiceWidget<Optional<Object>>) baud).getItems().indexOf(Optional.of(300L)));
+        type(page, "image", "rom.bin");
+        type(page, "folder", "disks");
+        type(page, "date", "1975-01-31");
+        type(page, "time", "23:59:59");
+        type(page, "moment", "1975-01-31T23:59:59");
+        type(page, "stamp", "1975-01-31T23:59:59+01:00");
         SettingField.ListField disks = (SettingField.ListField) page.getField("disks");
         disks.addItem(Path.of("c.dsk"));
         disks.moveSelected(-1);
@@ -94,9 +103,9 @@ public class SettingsPageTest {
 
     @Test
     public void testInvalidInputIsExplainedAndNotSaved() {
-        SettingsPage page = new SettingsPage(DESCRIPTOR, settings);
-        text(page, "count").setText("many");
-        text(page, "date").setText("31. 1. 1975");
+        SettingsPage page = createPage();
+        type(page, "count", "many");
+        type(page, "date", "31. 1. 1975");
 
         assertTrue(page.hasErrors());
         assertEquals(Optional.of("Enter a whole number"), page.getError("count"));
@@ -104,17 +113,17 @@ public class SettingsPageTest {
         assertEquals(Optional.empty(), page.getError("text"));
         assertThrows(IllegalArgumentException.class, page::save);
 
-        text(page, "count").setText("3");
-        text(page, "date").setText("");
+        type(page, "count", "3");
+        type(page, "date", "");
         assertFalse(page.hasErrors());
     }
 
     @Test
     public void testEmptyFieldRemovesTheValue() {
         settings.set("count", 7L);
-        SettingsPage page = new SettingsPage(DESCRIPTOR, settings);
+        SettingsPage page = createPage();
 
-        text(page, "count").setText(" ");
+        type(page, "count", " ");
         page.save();
 
         assertFalse(config.contains("count"));
@@ -124,17 +133,24 @@ public class SettingsPageTest {
     public void testUndeclaredSettingsAreKept() {
         config.set("old", "value");
 
-        new SettingsPage(DESCRIPTOR, settings).save();
+        createPage().save();
 
         assertEquals("value", config.get("old"));
     }
 
-    private static JTextField text(SettingsPage page, String name) {
-        return (JTextField) page.getField(name).getComponent();
+    private SettingsPage createPage() {
+        GUI gui = new PluginWindows(Display.NONE);
+        return new SettingsPage(gui.panel(), DESCRIPTOR, settings, gui, new NoGuiDialogsImpl());
     }
 
-    @SuppressWarnings("unchecked")
-    private static JComboBox<Object> combo(SettingsPage page, String name) {
-        return (JComboBox<Object>) page.getField(name).getComponent();
+    private static TextField text(SettingsPage page, String name) {
+        SettingField field = page.getField(name);
+        return (field instanceof SettingField.PathField)
+                ? ((SettingField.PathField) field).getTextField()
+                : ((SettingField.ValueField) field).getTextField();
+    }
+
+    private static void type(SettingsPage page, String name, String text) {
+        ((TextFieldWidget) text(page, name)).userEdited(text);
     }
 }

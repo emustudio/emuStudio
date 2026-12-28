@@ -206,6 +206,11 @@ public class PluginWindowsTest {
         }
 
         @Override
+        public boolean isUIThread() {
+            return false;
+        }
+
+        @Override
         public boolean canShowPixels() {
             return true;
         }

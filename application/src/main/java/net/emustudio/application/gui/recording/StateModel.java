@@ -6,14 +6,16 @@ import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.RecordingHeader;
 import net.emustudio.application.recording.Step;
 import net.emustudio.emulib.plugin.cpu.CPU;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.TableModel;
 
-import javax.swing.table.AbstractTableModel;
 import java.util.*;
 
 /**
  * State of the computer before and after a step, or before and after folded steps.
  */
-final class StateModel extends AbstractTableModel {
+final class StateModel implements TableModel {
+    private static final int COLUMN_AFTER = 2;
     private static final String[] COLUMNS = {"Name", "Before", "After"};
 
     private List<Row> rows = List.of();
@@ -78,12 +80,10 @@ final class StateModel extends AbstractTableModel {
             rows.add(new Row("CPU", "", last.getState().toString(), true, null, -1));
         }
         this.rows = rows;
-        fireTableDataChanged();
     }
 
     void clear() {
         rows = List.of();
-        fireTableDataChanged();
     }
 
     Row getRow(int row) {
@@ -106,7 +106,7 @@ final class StateModel extends AbstractTableModel {
     }
 
     @Override
-    public Object getValueAt(int rowIndex, int columnIndex) {
+    public String getText(int rowIndex, int columnIndex) {
         Row row = rows.get(rowIndex);
         switch (columnIndex) {
             case 0:
@@ -116,6 +116,20 @@ final class StateModel extends AbstractTableModel {
             default:
                 return row.after;
         }
+    }
+
+    @Override
+    public Set<Style> getStyle(int rowIndex, int columnIndex) {
+        return (columnIndex == COLUMN_AFTER && rows.get(rowIndex).changed) ? Set.of(Style.BOLD) : Set.of();
+    }
+
+    @Override
+    public String getTooltip(int rowIndex, int columnIndex) {
+        Row row = rows.get(rowIndex);
+        if (row.toolTip != null) {
+            return row.toolTip;
+        }
+        return row.writeAddress >= 0 ? "Double-click to find the previous write to this address" : "";
     }
 
     static final class Row {

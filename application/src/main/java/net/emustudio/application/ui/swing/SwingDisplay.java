@@ -13,12 +13,13 @@ import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
 
 /**
- * Shows plugin windows in Swing.
+ * Shows windows in Swing.
  * <p>
  * Keys go first to a focused screen with a key listener, then to the focused widget if it uses the key, then to the
  * listener of the window, and at last they keep their usual meaning (Escape closes the window, shortcuts of buttons).
@@ -27,7 +28,7 @@ public final class SwingDisplay implements Display {
     private static final Logger LOGGER = LoggerFactory.getLogger(SwingDisplay.class);
 
     private final FrameScheduler scheduler = new FrameScheduler();
-    private final Map<WindowWidget, SwingWindow> windows = new HashMap<>();
+    private final Map<WindowWidget, SwingWindow> windows = new LinkedHashMap<>();
     private final Map<Window, SwingWindow> byWindow = new HashMap<>();
     private final Map<WindowWidget, Rectangle> bounds = new WeakHashMap<>();
     private final KeyEventDispatcher keys = this::dispatch;
@@ -40,18 +41,6 @@ public final class SwingDisplay implements Display {
      */
     public void setOwner(Window owner) {
         this.owner = owner;
-    }
-
-    /**
-     * Shows the content of a window inside another Swing window. Call it in the event dispatch thread.
-     *
-     * @param content window which is never opened itself
-     * @return component which follows changes of the widgets
-     */
-    public static JComponent embed(WindowWidget content) {
-        ContainerView view = new ContainerView(content, new FrameScheduler());
-        view.start(null);
-        return view.component();
     }
 
     @Override
@@ -75,7 +64,7 @@ public final class SwingDisplay implements Display {
                 open.toFront();
                 return;
             }
-            SwingWindow swingWindow = new SwingWindow(window, owner, scheduler);
+            SwingWindow swingWindow = new SwingWindow(window, window.isModal() ? dialogOwner() : owner, scheduler);
             if (windows.isEmpty()) {
                 KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keys);
             }
@@ -119,6 +108,27 @@ public final class SwingDisplay implements Display {
         } catch (InvocationTargetException e) {
             LOGGER.error("Could not wait for plugin windows", e);
         }
+    }
+
+    @Override
+    public boolean isUIThread() {
+        return SwingUtilities.isEventDispatchThread();
+    }
+
+    /**
+     * A dialog must be above the last open dialog, because that one blocks other windows.
+     */
+    private Window dialogOwner() {
+        Window result = null;
+        for (SwingWindow window : windows.values()) {
+            if (window.getWidget().isModal()) {
+                result = window.getWindow();
+            }
+        }
+        if (result == null) {
+            result = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        }
+        return (result != null && result.isShowing()) ? result : owner;
     }
 
     private static void onSwingThread(Runnable action) {

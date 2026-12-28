@@ -3,12 +3,14 @@
 package net.emustudio.application.ui;
 
 import net.emustudio.emulib.ui.ListBox;
+import net.emustudio.emulib.ui.Style;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -20,6 +22,9 @@ import java.util.function.Function;
 @ThreadSafe
 public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implements ListBox<T> {
     private volatile Function<? super T, String> format = String::valueOf;
+    private volatile Function<? super T, Set<Style>> itemStyle = item -> Set.of();
+    private volatile Function<? super T, String> itemTooltip = item -> "";
+    private volatile boolean openOnClick;
     private volatile Consumer<? super T> onSelect;
     private volatile Consumer<? super T> onOpen;
 
@@ -51,6 +56,39 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
         this.format = Objects.requireNonNull(format);
         changed();
         return this;
+    }
+
+    @Override
+    public ListBox<T> itemStyle(Function<? super T, Set<Style>> style) {
+        this.itemStyle = Objects.requireNonNull(style);
+        changed();
+        return this;
+    }
+
+    @Override
+    public ListBox<T> itemTooltip(Function<? super T, String> tooltip) {
+        this.itemTooltip = Objects.requireNonNull(tooltip);
+        changed();
+        return this;
+    }
+
+    @Override
+    public ListBox<T> openOnClick() {
+        this.openOnClick = true;
+        return this;
+    }
+
+    public boolean isOpenOnClick() {
+        return openOnClick;
+    }
+
+    /**
+     * Tells whether the user can open items.
+     *
+     * @return true if there is a callback
+     */
+    public boolean hasOpenAction() {
+        return onOpen != null;
     }
 
     @Override
@@ -113,6 +151,16 @@ public final class ListBoxWidget<T> extends AbstractWidget<ListBox<T>> implement
     public String format(T item) {
         Function<? super T, String> current = format;
         return Callbacks.get(getWindow(), () -> current.apply(item), String.valueOf(item));
+    }
+
+    public Set<Style> getItemStyle(T item) {
+        Function<? super T, Set<Style>> current = itemStyle;
+        return Callbacks.get(getWindow(), () -> current.apply(item), Set.of());
+    }
+
+    public String getItemTooltip(T item) {
+        Function<? super T, String> current = itemTooltip;
+        return Callbacks.get(getWindow(), () -> current.apply(item), "");
     }
 
     /**

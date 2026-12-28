@@ -28,6 +28,8 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
     private int selectedRow = -1;
     @GuardedBy("this")
     private int selectedColumn = -1;
+    @GuardedBy("this")
+    private boolean wholeRows;
 
     TableWidget(AbstractWidget<?> parent, TableModel model) {
         super(Objects.requireNonNull(parent));
@@ -43,6 +45,19 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
     }
 
     @Override
+    public Table wholeRows() {
+        synchronized (this) {
+            wholeRows = true;
+        }
+        changed();
+        return this;
+    }
+
+    public synchronized boolean isWholeRows() {
+        return wholeRows;
+    }
+
+    @Override
     public Table select(int row, int column) {
         if (row < 0 || row >= model.getRowCount() || column < 0 || column >= model.getColumnCount()) {
             throw new IndexOutOfBoundsException("There is no cell " + row + ", " + column);
@@ -50,6 +65,17 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         synchronized (this) {
             selectedRow = row;
             selectedColumn = column;
+            selections++;
+        }
+        changed();
+        return this;
+    }
+
+    @Override
+    public Table clearSelection() {
+        synchronized (this) {
+            selectedRow = -1;
+            selectedColumn = -1;
             selections++;
         }
         changed();
@@ -116,6 +142,23 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
         return Callbacks.get(getWindow(), () -> model.getText(row, column), "");
     }
 
+    /**
+     * Tells whether the user can open cells.
+     *
+     * @return true if there is a callback
+     */
+    public boolean hasOpenAction() {
+        return onOpen != null;
+    }
+
+    public boolean isNumeric(int column) {
+        return Callbacks.get(getWindow(), () -> model.isNumeric(column), false);
+    }
+
+    public String getTooltip(int row, int column) {
+        return Callbacks.get(getWindow(), () -> model.getTooltip(row, column), "");
+    }
+
     public Set<Style> getStyle(int row, int column) {
         return Callbacks.get(getWindow(), () -> model.getStyle(row, column), Set.of());
     }
@@ -151,7 +194,8 @@ public final class TableWidget extends AbstractWidget<Table> implements Table {
      */
     public void userSelected(int row, int column) {
         synchronized (this) {
-            if (row == selectedRow && column == selectedColumn) {
+            if (row == selectedRow && (column == selectedColumn || wholeRows)) {
+                selectedColumn = column;
                 return;
             }
             selectedRow = row;

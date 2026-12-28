@@ -336,6 +336,11 @@ public class MainScreenTest {
         }
 
         @Override
+        public boolean isUIThread() {
+            return false;
+        }
+
+        @Override
         public boolean canShowPixels() {
             return true;
         }

@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Selection of one item from a few.
@@ -21,6 +22,8 @@ import java.util.function.Function;
 public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements Choice<T> {
     private final String label;
     private volatile Function<? super T, String> format = String::valueOf;
+    private volatile Function<? super T, String> itemTooltip = item -> "";
+    private volatile Predicate<? super T> itemEnabled = item -> true;
     private volatile Consumer<? super T> onChange;
 
     @GuardedBy("this")
@@ -38,10 +41,11 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     @Override
     public Choice<T> items(List<T> items) {
         List<T> newItems = List.copyOf(items);
+        T old = getSelected().orElse(null);
+        int index = selectable(newItems, old);
         synchronized (this) {
-            int index = (selected >= 0) ? newItems.indexOf(this.items.get(selected)) : -1;
             this.items = newItems;
-            this.selected = (index >= 0 || newItems.isEmpty()) ? index : 0;
+            this.selected = index;
         }
         changed();
         return this;
@@ -55,11 +59,40 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     }
 
     @Override
+    public Choice<T> itemTooltip(Function<? super T, String> tooltip) {
+        this.itemTooltip = Objects.requireNonNull(tooltip);
+        changed();
+        return this;
+    }
+
+    @Override
+    public Choice<T> itemEnabled(Predicate<? super T> enabled) {
+        this.itemEnabled = Objects.requireNonNull(enabled);
+        return items(getItems());
+    }
+
+    /**
+     * Finds the item to select: the wanted one, or the first which can be selected.
+     */
+    private int selectable(List<T> items, T wanted) {
+        if (wanted != null && items.contains(wanted) && isEnabled(wanted)) {
+            return items.indexOf(wanted);
+        }
+        for (int i = 0; i < items.size(); i++) {
+            if (isEnabled(items.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
     public Choice<T> select(T item) {
+        boolean enabled = isEnabled(item);
         synchronized (this) {
             int index = items.indexOf(item);
-            if (index < 0) {
-                throw new IllegalArgumentException("The item is not among the items: " + item);
+            if (index < 0 || !enabled) {
+                throw new IllegalArgumentException("The item cannot be selected: " + item);
             }
             selected = index;
         }
@@ -87,7 +120,7 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
     }
 
     /**
-     * @return index of the selected item; -1 if there are no items
+     * @return index of the selected item; -1 if no item can be selected
      */
     public synchronized int getSelectedIndex() {
         return selected;
@@ -104,19 +137,39 @@ public final class ChoiceWidget<T> extends AbstractWidget<Choice<T>> implements 
         return Callbacks.get(getWindow(), () -> current.apply(item), String.valueOf(item));
     }
 
+    public String getItemTooltip(T item) {
+        Function<? super T, String> current = itemTooltip;
+        return Callbacks.get(getWindow(), () -> current.apply(item), "");
+    }
+
+    /**
+     * Tells whether the user can select an item.
+     *
+     * @param item item
+     * @return true if it can be selected
+     */
+    public boolean isEnabled(T item) {
+        Predicate<? super T> current = itemEnabled;
+        return Callbacks.get(getWindow(), () -> current.test(item), true);
+    }
+
     /**
      * The user selected an item.
      *
      * @param index index of the item
      */
     public void userSelected(int index) {
-        T item;
+        List<T> current = getItems();
+        if (index < 0 || index >= current.size() || !isEnabled(current.get(index))) {
+            changed(); // the view shows the old selection again
+            return;
+        }
+        T item = current.get(index);
         synchronized (this) {
-            if (index < 0 || index >= items.size() || index == selected) {
+            if (items != current || index == selected) {
                 return;
             }
             selected = index;
-            item = items.get(index);
         }
         Consumer<? super T> action = onChange;
         if (action != null) {

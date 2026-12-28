@@ -8,6 +8,7 @@ import com.googlecode.lanterna.gui2.Borders;
 import com.googlecode.lanterna.gui2.Component;
 import com.googlecode.lanterna.gui2.GridLayout;
 import com.googlecode.lanterna.gui2.Interactable;
+import com.googlecode.lanterna.gui2.Label;
 import com.googlecode.lanterna.gui2.LayoutData;
 import com.googlecode.lanterna.gui2.Panel;
 import net.emustudio.application.ui.AbstractContainer;
@@ -29,6 +30,8 @@ import java.util.Map;
 class ContainerView extends TerminalView<AbstractContainer<?>> {
     private final Panel panel = new Panel();
     private final Panel section;
+    private final ScrollPanel scroll;
+    private final Label label;
     private final PanelWidget.Layout kind;
     private final int columns;
     private List<TerminalView<?>> children = List.of();
@@ -42,10 +45,13 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
             PanelWidget panelWidget = (PanelWidget) container;
             this.kind = panelWidget.getLayout();
             this.columns = panelWidget.getColumns();
+            this.label = panelWidget.getLabel().isEmpty() ? null : new Label(panelWidget.getLabel());
         } else {
             this.kind = PanelWidget.Layout.COLUMN;
             this.columns = 1;
+            this.label = null;
         }
+        this.scroll = (kind == PanelWidget.Layout.SCROLL) ? new ScrollPanel(panel) : null;
         if (container instanceof SectionWidget) {
             section = new Panel(margins(new GridLayout(1)));
         } else {
@@ -55,7 +61,15 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
 
     @Override
     Component component() {
+        if (scroll != null) {
+            return scroll;
+        }
         return (section != null) ? section : panel;
+    }
+
+    @Override
+    Label label() {
+        return label;
     }
 
     @Override

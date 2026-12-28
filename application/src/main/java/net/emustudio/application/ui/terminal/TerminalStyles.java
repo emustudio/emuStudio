@@ -37,6 +37,9 @@ final class TerminalStyles {
         if (styles.contains(Style.ERROR)) {
             return TextColor.ANSI.RED;
         }
+        if (styles.contains(Style.WARNING)) {
+            return TextColor.ANSI.YELLOW;
+        }
         if (styles.contains(Style.HIGHLIGHT)) {
             return TextColor.ANSI.BLUE;
         }

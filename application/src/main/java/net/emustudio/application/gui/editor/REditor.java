@@ -6,8 +6,8 @@ import net.emustudio.application.Constants;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.plugin.compiler.Compiler;
-import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.ui.Dialogs;
 import org.fife.io.UnicodeWriter;
 import org.fife.rsta.ui.search.SearchEvent;
 import org.fife.ui.rsyntaxtextarea.*;
@@ -41,19 +41,19 @@ public class REditor implements Editor {
     private final TextEditorPane textPane = new TextEditorPane(RTextArea.INSERT_MODE, true);
     private final RTextScrollPane scrollPane = new RTextScrollPane(textPane);
 
-    private final ExtendedDialogs dialogs;
+    private final Dialogs dialogs;
     private final List<FileType> fileTypes;
     private boolean isnew = true;
     private SearchContext lastSearchedContext;
     private BreakpointGutter breakpoints;
     private Consumer<Path> includeOpener;
 
-    public REditor(ExtendedDialogs dialogs) {
+    public REditor(Dialogs dialogs) {
         this(dialogs, null);
     }
 
     @SuppressWarnings("unused")
-    public REditor(ExtendedDialogs dialogs, Compiler compiler) {
+    public REditor(Dialogs dialogs, Compiler compiler) {
         this.dialogs = Objects.requireNonNull(dialogs);
 
         UnicodeWriter.setWriteUtf8BOM(false);

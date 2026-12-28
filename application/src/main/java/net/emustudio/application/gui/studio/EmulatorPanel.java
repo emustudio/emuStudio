@@ -8,6 +8,7 @@ import net.emustudio.application.debugging.view.StatusView;
 import net.emustudio.application.debugging.view.WatchesView;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.AnnotationRefresh;
+import net.emustudio.application.gui.Icons;
 import net.emustudio.application.gui.debugging.BreakpointsWindow;
 import net.emustudio.application.gui.debugging.SymbolsWindow;
 import net.emustudio.application.gui.debugging.TargetFrequency;
@@ -18,10 +19,7 @@ import net.emustudio.application.gui.recording.RecordingPanel;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.recording.Recordings;
-import net.emustudio.application.ui.ExtendedDialogs;
-import net.emustudio.application.ui.PluginWindows;
-import net.emustudio.application.ui.WindowWidget;
-import net.emustudio.application.ui.swing.SwingDisplay;
+import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -32,12 +30,13 @@ import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Container;
+import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Toolbar;
-import net.emustudio.emulib.ui.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,16 +54,15 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
- * Debugger, devices, status of the CPU and watches. The debugger table and recordings are Swing components; the rest is
- * built with the UI API.
+ * Debugger, devices, status of the CPU and watches. The debugger table is a Swing component; the rest is built with the
+ * UI API.
  */
 public class EmulatorPanel extends JPanel {
     private static final Logger LOGGER = LoggerFactory.getLogger(EmulatorPanel.class);
-    private static final String ICONS = "/net/emustudio/application/gui/dialogs/";
 
     private final VirtualComputer computer;
-    private final ExtendedDialogs dialogs;
-    private final PluginWindows windows;
+    private final Dialogs dialogs;
+    private final GUI gui;
     private final EmulationController controller;
 
     private final DebugTableModel debugTableModel;
@@ -91,13 +89,13 @@ public class EmulatorPanel extends JPanel {
     private final MemoryListener memoryListener;
     private boolean listensToMemory;
 
-    public EmulatorPanel(VirtualComputer computer, ExtendedDialogs dialogs, PluginWindows windows,
+    public EmulatorPanel(VirtualComputer computer, Dialogs dialogs, GUI gui,
                          EmulationController controller, AnnotationStore annotations, DebuggingImpl debugging,
                          AnnotationOwners owners) {
         super(new BorderLayout());
         this.computer = computer;
         this.dialogs = dialogs;
-        this.windows = Objects.requireNonNull(windows);
+        this.gui = Objects.requireNonNull(gui);
         this.controller = Objects.requireNonNull(controller);
         this.memoryContext = computer.getMemory()
                 .flatMap(memory -> computer.findContext(memory, MemoryContext.class))
@@ -124,16 +122,16 @@ public class EmulatorPanel extends JPanel {
         this.recordings = (cpuContext == null) ? null : new Recordings(
                 computer.getComputerConfig().getName(), cpu, cpuContext, memoryContext, debugging.getPluginSymbols()
         );
-        this.recordingPanel = (recordings == null) ? null : new RecordingPanel(recordings, dialogs);
+        this.recordingPanel = (recordings == null) ? null : new RecordingPanel(recordings, gui, dialogs);
 
         BreakpointsWindow breakpoints = breakpointsSupported ? new BreakpointsWindow(
-                windows, annotations, owners, controller, dialogs, debugTableModel::formatAddress,
+                gui, annotations, owners, controller, dialogs, debugTableModel::formatAddress,
                 cpu.getAddressSpaceSize(), this::refresh
         ) : null;
         JComponent toolbar = embed(content -> buildDebugToolbar(content.toolbar(), breakpoints));
         this.pages = embed(content -> buildPagesToolbar(content.toolbar()));
         JComponent devices = embed(this::buildDevices);
-        JComponent state = embed(content -> buildState(content, new SymbolsWindow(windows, debugging)));
+        JComponent state = embed(content -> buildState(content, new SymbolsWindow(gui, debugging)));
         state.setPreferredSize(new Dimension(330, 400));
 
         splitDevices.setBorder(null);
@@ -180,10 +178,10 @@ public class EmulatorPanel extends JPanel {
         }
     }
 
-    private JComponent embed(Consumer<Window> build) {
-        WindowWidget content = windows.window("");
+    private JComponent embed(Consumer<Panel> build) {
+        Panel content = gui.panel();
         build.accept(content);
-        return SwingDisplay.embed(content);
+        return SwingContent.component(content);
     }
 
     private JComponent createDebuggerPanel(JComponent toolbar) {
@@ -205,7 +203,7 @@ public class EmulatorPanel extends JPanel {
         if (recordingPanel != null) {
             views = new JTabbedPane();
             views.add("Instructions", instructions);
-            views.add("Recording", recordingPanel);
+            views.add("Recording", SwingContent.component(recordingPanel.getPanel()));
         }
         JPanel panel = new JPanel(new BorderLayout(0, 6));
         panel.setBorder(BorderFactory.createCompoundBorder(
@@ -266,7 +264,7 @@ public class EmulatorPanel extends JPanel {
     }
 
     private static Button button(Toolbar toolbar, String text, String icon, Runnable action) {
-        return toolbar.button(text, action).icon(EmulatorPanel.class.getResource(ICONS + icon));
+        return toolbar.button(text, action).icon(Icons.icon(icon));
     }
 
     private void buildDevices(Container<?> container) {

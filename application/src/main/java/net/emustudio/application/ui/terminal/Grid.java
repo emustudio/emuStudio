@@ -46,6 +46,17 @@ final class Grid extends AbstractInteractableComponent<Grid> {
         String getText(int row, int column);
 
         Set<Style> getStyle(int row, int column);
+
+        /**
+         * @return true if texts of the column are aligned to the right
+         */
+        default boolean isNumeric(int column) {
+            return false;
+        }
+    }
+
+    interface CellCondition {
+        boolean test(int row, int column);
     }
 
     interface CellListener {
@@ -55,6 +66,8 @@ final class Grid extends AbstractInteractableComponent<Grid> {
     private final Model model;
     private CellListener onSelect;
     private CellListener onOpen;
+    private CellCondition canOpen = (row, column) -> false;
+    private boolean wholeRows;
     private int rows;
     private int columns;
     private String[] names = new String[0];
@@ -73,8 +86,27 @@ final class Grid extends AbstractInteractableComponent<Grid> {
         this.onSelect = listener;
     }
 
-    void onOpen(CellListener listener) {
+    /**
+     * Sets what Enter does.
+     *
+     * @param listener called with the selected cell
+     * @param canOpen  tells whether Enter does something in a cell; otherwise the window gets the key
+     */
+    void onOpen(CellListener listener, CellCondition canOpen) {
         this.onOpen = listener;
+        this.canOpen = canOpen;
+    }
+
+    /**
+     * Shows the selection in all cells of the row.
+     *
+     * @param wholeRows true for whole rows; false for one cell
+     */
+    void setWholeRows(boolean wholeRows) {
+        if (this.wholeRows != wholeRows) {
+            this.wholeRows = wholeRows;
+            invalidate();
+        }
     }
 
     /**
@@ -127,7 +159,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
         invalidate();
     }
 
-    static boolean usesKey(KeyStroke key) {
+    boolean usesKey(KeyStroke key) {
         if (key.isCtrlDown() || key.isAltDown()) {
             return false;
         }
@@ -140,8 +172,9 @@ final class Grid extends AbstractInteractableComponent<Grid> {
             case PageDown:
             case Home:
             case End:
-            case Enter:
                 return true;
+            case Enter:
+                return onOpen != null && selectedRow >= 0 && canOpen.test(selectedRow, selectedColumn);
             default:
                 return false;
         }
@@ -180,9 +213,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
                 row = rows - 1;
                 break;
             case Enter:
-                if (selectedRow >= 0 && onOpen != null) {
-                    onOpen.cell(selectedRow, selectedColumn);
-                }
+                onOpen.cell(selectedRow, selectedColumn);
                 return Result.HANDLED;
             default:
                 break;
@@ -359,7 +390,7 @@ final class Grid extends AbstractInteractableComponent<Grid> {
         private void drawCell(TextGUIGraphics graphics, Grid grid, ThemeDefinition theme, int row, int column,
                               int x, int y, int width) {
             Set<Style> style = model.getStyle(row, column);
-            boolean selected = row == selectedRow && column == selectedColumn;
+            boolean selected = row == selectedRow && (wholeRows || column == selectedColumn);
             if (selected && grid.isFocused()) {
                 graphics.applyThemeStyle(theme.getSelected());
             } else {
@@ -380,11 +411,9 @@ final class Grid extends AbstractInteractableComponent<Grid> {
             }
             String text = model.getText(row, column);
             String fitted = TerminalTextUtils.fitString(printable(text), width);
-            graphics.putString(x, y, fitted);
-            int filled = TerminalTextUtils.getColumnWidth(fitted);
-            for (int i = filled; i < width; i++) {
-                graphics.setCharacter(x + i, y, ' ');
-            }
+            int free = width - TerminalTextUtils.getColumnWidth(fitted);
+            String spaces = " ".repeat(Math.max(0, free));
+            graphics.putString(x, y, model.isNumeric(column) ? spaces + fitted : fitted + spaces);
             graphics.applyThemeStyle(theme.getNormal());
         }
     }

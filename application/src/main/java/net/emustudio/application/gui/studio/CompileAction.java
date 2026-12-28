@@ -3,7 +3,6 @@
 package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
-import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -11,6 +10,7 @@ import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerListener;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,12 +32,12 @@ final class CompileAction extends AbstractAction {
 
     private final VirtualComputer computer;
     private final ProgramLoaders programLoaders;
-    private final ExtendedDialogs dialogs;
+    private final Dialogs dialogs;
     private final Editor editor;
     private final CompilerOutputPanel compilerOutput;
     private final Runnable updateTitle;
 
-    CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, ExtendedDialogs dialogs,
+    CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, Dialogs dialogs,
                          Editor editor, CompilerOutputPanel compilerOutput, Runnable updateTitle) {
         super("Compile",
                 new ImageIcon(Objects.requireNonNull(

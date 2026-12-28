@@ -21,6 +21,7 @@ import java.awt.event.WindowFocusListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.awt.event.KeyEvent.*;
@@ -67,6 +68,79 @@ public class SwingDisplayTest {
         assertFalse(window.isOpen());
         assertEquals(1, closes.get());
         OnSwing.run(() -> assertFalse(shown.isDisplayable()));
+    }
+
+    @Test
+    public void testModalWindowIsClosedBeforeShowReturns() throws Exception {
+        Window dialog = windows.dialog("Modal");
+        dialog.button("OK", dialog::close).primary();
+
+        assertShowWaits(dialog, dialog::show);
+        assertShowWaits(dialog, () -> {
+            try {
+                OnSwing.run(dialog::show);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    @Test
+    public void testWindowWhichIsNotClosableStaysOpen() throws Exception {
+        Window window = windows.window("Loading").closable(false);
+        window.show();
+        java.awt.Window shown = await("Loading");
+
+        OnSwing.run(() -> shown.dispatchEvent(new WindowEvent(shown, WindowEvent.WINDOW_CLOSING)));
+        assertTrue(window.isOpen());
+
+        window.close();
+        assertFalse(window.isOpen());
+    }
+
+    /**
+     * Shows the dialog on another thread and closes it by its default button.
+     */
+    private static void assertShowWaits(Window dialog, Runnable show) throws Exception {
+        AtomicBoolean openAfterShow = new AtomicBoolean();
+        Thread thread = new Thread(() -> {
+            show.run();
+            openAfterShow.set(dialog.isOpen());
+        });
+        thread.start();
+        java.awt.Window shown = await("Modal");
+        assertTrue(((Dialog) shown).isModal());
+        assertTrue(thread.isAlive());
+
+        SwingUtilities.invokeLater(() -> ((RootPaneContainer) shown).getRootPane().getDefaultButton().doClick(0));
+        thread.join(5000);
+        assertFalse("show() did not return", thread.isAlive());
+        assertFalse(openAfterShow.get());
+    }
+
+    @Test
+    public void testEscapeOfSwingContentGoesBeforeClosingWindow() throws Exception {
+        AtomicInteger escapes = new AtomicInteger();
+        Window window = windows.window("Editor");
+        window.button("Button", () -> {
+        });
+        OnSwing.run(() -> {
+            JLabel canvas = new JLabel("Canvas");
+            canvas.registerKeyboardAction(
+                    e -> escapes.incrementAndGet(), KeyStroke.getKeyStroke(VK_ESCAPE, 0),
+                    JComponent.WHEN_IN_FOCUSED_WINDOW
+            );
+            SwingContent.add(window, canvas);
+        });
+        window.show();
+        java.awt.Window shown = await("Editor");
+
+        OnSwing.run(() -> SwingUtilities.processKeyBindings(
+                press(OnSwing.findOne(shown, JButton.class), VK_ESCAPE, (char) VK_ESCAPE)
+        ));
+
+        assertEquals(1, escapes.get());
+        assertTrue(window.isOpen());
     }
 
     @Test

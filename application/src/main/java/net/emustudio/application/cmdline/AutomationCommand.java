@@ -22,11 +22,11 @@ import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.GUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
-import java.awt.*;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -55,14 +55,17 @@ public class AutomationCommand implements Runnable {
         try {
             OptionalInt programLocation = parseProgramLocation();
             AppSettings appConfig = loadAppSettings(runMode);
+            Display display = Display.NONE;
             if (runMode.isGui()) {
                 setupLookAndFeel(appConfig);
                 dialogs = new GuiDialogsImpl();
+                display = new SwingDisplay();
             }
+            GUI gui = new PluginWindows(display); // apart from windows of plugins
 
             Optional<ComputerConfig> computerConfigOpt = (runner.exclusive != null) ?
                     runner.exclusive.loadConfiguration() :
-                    (runMode.isGui() ? loadComputerConfigFromGui(appConfig, dialogs) : Optional.empty());
+                    (runMode.isGui() ? loadComputerConfigFromGui(gui, appConfig, dialogs) : Optional.empty());
 
             if (computerConfigOpt.isEmpty()) {
                 dialogs.showError("Virtual computer must be selected!");
@@ -72,12 +75,12 @@ public class AutomationCommand implements Runnable {
 
             ComputerConfig computerConfig = computerConfigOpt.get();
 
-            Optional<LoadingDialog> splash = runMode.isGui() ? Optional.of(showSplashScreen()) : Optional.empty();
+            Optional<LoadingDialog> splash = runMode.isGui() ? Optional.of(showSplashScreen(gui)) : Optional.empty();
 
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
-            PluginWindows windows = new PluginWindows(runMode.isGui() ? new SwingDisplay() : Display.NONE);
+            PluginWindows windows = new PluginWindows(display);
             VirtualComputer computer;
             try {
                 computer = loadComputer(
@@ -88,12 +91,12 @@ public class AutomationCommand implements Runnable {
                 controller.close();
                 throw e;
             } finally {
-                splash.ifPresent(Window::dispose);
+                splash.ifPresent(LoadingDialog::close);
             }
             boolean successful;
             try {
                 Automation automation = new Automation(
-                        computer, controller, programLoaders, runner.inputFile, runMode, dialogs, waitForFinishMillis,
+                        computer, controller, programLoaders, runner.inputFile, runMode, gui, dialogs, waitForFinishMillis,
                         programLocation
                 );
                 automation.run();

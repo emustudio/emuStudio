@@ -5,6 +5,8 @@ package net.emustudio.application.automation;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.settings.ComputerConfig;
+import net.emustudio.application.ui.Display;
+import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -123,7 +125,7 @@ public class AutomationTest {
     }
 
     private Automation automation(ProgramLoaders loaders, Path source, OptionalInt programLocation) throws Exception {
-        return new Automation(computer, controller, loaders, source, RunMode.CLI_AUTO, dialogs, 5000, programLocation);
+        return new Automation(computer, controller, loaders, source, RunMode.CLI_AUTO, new PluginWindows(Display.NONE), dialogs, 5000, programLocation);
     }
 
     private Path source(List<String> lines) throws Exception {

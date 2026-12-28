@@ -13,6 +13,7 @@ import java.util.Set;
 
 class ListBoxView extends TerminalView<ListBoxWidget<?>> {
     private final Grid grid;
+    private List<Object> items = List.of();
     private List<String> shown = List.of();
     private long selections = -1;
 
@@ -46,11 +47,11 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
 
             @Override
             public Set<Style> getStyle(int row, int column) {
-                return Set.of();
+                return list().getItemStyle(items.get(row));
             }
         });
         grid.onSelect((row, column) -> widget.userSelected(row));
-        grid.onOpen((row, column) -> widget.userOpened(row));
+        grid.onOpen((row, column) -> widget.userOpened(row), (row, column) -> widget.hasOpenAction());
     }
 
     @Override
@@ -60,7 +61,7 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
 
     @Override
     boolean usesKey(KeyStroke key) {
-        return Grid.usesKey(key);
+        return grid.usesKey(key);
     }
 
     @Override
@@ -73,18 +74,31 @@ class ListBoxView extends TerminalView<ListBoxWidget<?>> {
         return true;
     }
 
-    @Override
     @SuppressWarnings("unchecked")
+    private ListBoxWidget<Object> list() {
+        return (ListBoxWidget<Object>) widget;
+    }
+
+    @Override
+    String hint() {
+        int row = grid.getSelectedRow();
+        String itemHint = (row < 0 || row >= items.size()) ? "" : list().getItemTooltip(items.get(row));
+        return itemHint.isEmpty() ? super.hint() : itemHint;
+    }
+
+    @Override
     void update() {
-        ListBoxWidget<Object> list = (ListBoxWidget<Object>) widget;
-        List<String> items = new ArrayList<>();
-        for (Object item : list.getItems()) {
-            items.add(list.format(item));
+        items = list().getItems();
+        List<String> texts = new ArrayList<>();
+        for (Object item : items) {
+            texts.add(list().format(item));
         }
-        boolean reload = !items.equals(shown);
+        boolean reload = !texts.equals(shown);
         if (reload) {
-            shown = List.copyOf(items);
+            shown = List.copyOf(texts);
             grid.reload();
+        } else {
+            grid.invalidate(); // styles could change
         }
         long newSelections = widget.getSelections();
         if (reload || newSelections != selections) {

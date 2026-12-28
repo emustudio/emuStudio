@@ -9,8 +9,11 @@ import net.emustudio.application.ui.Display;
 import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.application.ui.SplitWidget;
 import net.emustudio.application.ui.WindowWidget;
+import net.emustudio.emulib.ui.Choice;
+import net.emustudio.emulib.ui.ComboField;
 import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.NumberField;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Tabs;
@@ -76,13 +79,14 @@ public class SwingViewsTest {
     }
 
     @Test
-    public void testEmbeddedContentFollowsItsWidgets() throws Exception {
-        Label label = window.label("old");
-        JComponent embedded = OnSwing.call(() -> SwingDisplay.embed(window));
+    public void testPanelInSwingWindowFollowsItsWidgets() throws Exception {
+        Panel panel = new PluginWindows(Display.NONE).panel();
+        Label label = panel.label("old");
+        JComponent component = OnSwing.call(() -> SwingContent.component(panel));
 
         label.text("new");
 
-        OnSwing.await("new text", () -> OnSwing.find(embedded, JLabel.class).get(0).getText().contains("new"));
+        OnSwing.await("new text", () -> OnSwing.find(component, JLabel.class).get(0).getText().contains("new"));
     }
 
     @Test
@@ -263,6 +267,75 @@ public class SwingViewsTest {
     }
 
     @Test
+    public void testStackHasRoomForItsLargestHiddenWidget() throws Exception {
+        Panel stack = window.stack();
+        stack.label("Small");
+        Label large = stack.label("Large\npage\nwhich is much wider");
+        JPanel panel = draw();
+        Dimension both = OnSwing.call(panel::getPreferredSize);
+
+        large.visible(false);
+        OnSwing.await("large page hidden", () -> OnSwing.find(panel, JLabel.class).stream()
+                .anyMatch(label -> !label.isVisible()));
+
+        assertEquals(both.width, (int) OnSwing.call(() -> panel.getPreferredSize().width));
+        assertTrue(OnSwing.call(() -> panel.getPreferredSize().height) > 2 * OnSwing.call(
+                () -> label(panel, "Small").getPreferredSize().height
+        ));
+    }
+
+    @Test
+    public void testOnlyGrowingWidgetsShrinkInNarrowWindow() throws Exception {
+        Panel row = window.row().grow();
+        row.listBox(List.of("first plugin", "second plugin"));
+        row.scroll().grow().label("Text which needs much more room than the narrow window has");
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JList<?> list = OnSwing.findOne(panel, JList.class);
+            Component scroll = SwingUtilities.getAncestorOfClass(JScrollPane.class, list);
+            int width = scroll.getPreferredSize().width;
+            panel.setSize(width + 50, panel.getPreferredSize().height);
+            layout(panel);
+            assertEquals(width, scroll.getWidth());
+        });
+    }
+
+    @Test
+    public void testDisabledItemCannotBeChosen() throws Exception {
+        List<String> chosen = new ArrayList<>();
+        Choice<String> choice = window.choice("Drive", List.of("A", "B", "C")).itemEnabled(drive -> !drive.equals("B"))
+                .onChange(chosen::add);
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComboBox<?> combo = OnSwing.findOne(panel, JComboBox.class);
+            combo.setSelectedIndex(1);
+        });
+        OnSwing.await("choice returned to A", () -> OnSwing.findOne(panel, JComboBox.class).getSelectedIndex() == 0);
+        assertEquals(List.of(), chosen);
+
+        OnSwing.run(() -> OnSwing.findOne(panel, JComboBox.class).setSelectedIndex(2));
+        assertEquals(List.of("C"), chosen);
+        assertEquals("C", choice.getSelected().orElseThrow());
+    }
+
+    @Test
+    public void testTextOfComboFieldIsTypedOrOffered() throws Exception {
+        ComboField baud = window.comboField("Baud", List.of("9600", "19200"));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComboBox<?> combo = OnSwing.findOne(panel, JComboBox.class);
+            ((JTextField) combo.getEditor().getEditorComponent()).setText("300");
+        });
+        assertEquals("300", baud.getText());
+
+        OnSwing.run(() -> OnSwing.findOne(panel, JComboBox.class).setSelectedIndex(1));
+        assertEquals("19200", baud.getText());
+    }
+
+    @Test
     public void testEveryWidgetIsDrawnWithoutErrors() throws Exception {
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
                 org.slf4j.Logger.ROOT_LOGGER_NAME
@@ -278,7 +351,7 @@ public class SwingViewsTest {
                 JPanel panel = (JPanel) content.component();
                 panel.setSize(panel.getPreferredSize());
                 panel.doLayout();
-                assertEquals(3, OnSwing.findOne(panel, JTabbedPane.class).getTabCount());
+                assertEquals(4, OnSwing.findOne(panel, JTabbedPane.class).getTabCount());
                 assertEquals(1, OnSwing.find(panel, JTable.class).size());
             });
             Thread.sleep(100);
@@ -313,6 +386,15 @@ public class SwingViewsTest {
             content.start(null);
             return (JPanel) content.component();
         });
+    }
+
+    private static void layout(Container root) {
+        root.doLayout();
+        for (Component child : root.getComponents()) {
+            if (child instanceof Container) {
+                layout((Container) child);
+            }
+        }
     }
 
     private static JLabel label(Container root, String text) {

@@ -2,35 +2,36 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.recording;
 
-import net.emustudio.application.Constants;
-import net.emustudio.application.ui.ExtendedDialogs;
-import net.emustudio.application.gui.ToolbarButton;
-import net.emustudio.application.gui.ToolbarToggleButton;
+import net.emustudio.application.gui.Icons;
 import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.Recording;
 import net.emustudio.application.recording.RecordingHeader;
 import net.emustudio.application.recording.RecordingOptions;
 import net.emustudio.application.recording.Recordings;
-import net.emustudio.application.recording.Step;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.ui.GUI;
+import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Panel;
+import net.emustudio.emulib.ui.Split;
+import net.emustudio.emulib.ui.Style;
+import net.emustudio.emulib.ui.Table;
+import net.emustudio.emulib.ui.Toggle;
+import net.emustudio.emulib.ui.Toolbar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableColumn;
-import javax.swing.table.TableColumnModel;
-import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.net.URL;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.Callable;
@@ -42,54 +43,50 @@ import java.util.function.Consumer;
 /**
  * Records executed instructions and shows the recordings.
  * <p>
- * A live recording is read only while the emulation is stopped. Files are read and written in the background.
+ * A live recording is read only while the emulation is stopped. Files are read and written in the background. Everything
+ * else runs in the event dispatch thread.
  */
-public class RecordingPanel extends JPanel {
+public final class RecordingPanel {
     private static final Logger LOGGER = LoggerFactory.getLogger(RecordingPanel.class);
-    private static final String ICONS = "/net/emustudio/application/gui/recording/";
-    private static final String DIALOG_ICONS = "/net/emustudio/application/gui/dialogs/";
     private static final List<FileType> FILE_TYPES = List.of(new FileType("emuStudio recordings", Recordings.EXTENSION));
-    private static final String CARD_STEPS = "steps";
-    private static final String CARD_MESSAGE = "message";
     private static final int LAST_PAGE = -1;
     private static final int PAGE_OF_STEP = -2;
     private static final long SELECT_LAST = Long.MAX_VALUE;
-    private static final Color SEPARATOR_COLOR = new Color(0x9aa5b1);
-    private static final Color WARNING_COLOR = new Color(0x9a5b00);
 
     private final Recordings recordings;
-    private final ExtendedDialogs dialogs;
+    private final GUI gui;
+    private final Dialogs dialogs;
     private final Runnable recordingsListener = () -> SwingUtilities.invokeLater(this::recordingsChanged);
 
-    private final DefaultComboBoxModel<Recording> recordingsModel = new DefaultComboBoxModel<>();
-    private final JComboBox<Recording> cmbRecordings = new JComboBox<>(recordingsModel);
-    private final ToolbarButton btnRecord;
-    private final ToolbarToggleButton btnPause;
-    private final ToolbarButton btnStop;
-    private final ToolbarButton btnOpen;
-    private final ToolbarButton btnSave;
-    private final ToolbarButton btnRename;
-    private final ToolbarButton btnRemove;
-    private final ToolbarToggleButton btnFold;
-    private final ToolbarToggleButton btnShowUnchanged;
-    private final ToolbarButton btnFirst;
-    private final ToolbarButton btnPrevious;
-    private final ToolbarButton btnNext;
-    private final ToolbarButton btnLast;
-    private final JButton btnFindWrite = new JButton("Find previous write...");
-    private final JLabel lblStatus = new JLabel();
-    private final JLabel lblPage = new JLabel();
-    private final JLabel lblMessage = new JLabel("", SwingConstants.CENTER);
-    private final CardLayout cards = new CardLayout();
-    private final JPanel content = new JPanel(cards);
+    private final Panel panel;
+    private final Choice<Recording> recordingChoice;
+    private final Button record;
+    private final Toggle pause;
+    private final Button stop;
+    private final Button open;
+    private final Button save;
+    private final Button rename;
+    private final Button remove;
+    private final Toggle fold;
+    private final Toggle showUnchanged;
+    private final Button first;
+    private final Button previous;
+    private final Button next;
+    private final Button last;
+    private final Button findWrite;
+    private final Label status;
+    private final Label warning;
+    private final Label failure;
+    private final Label pageLabel;
+    private final Label message;
+    private final Split content;
     private final StepsModel stepsModel = new StepsModel();
-    private final JTable tblSteps = new JTable(stepsModel);
+    private final Table steps;
     private final StateModel stateModel = new StateModel();
-    private final JTable tblState = new JTable(stateModel);
+    private final Table state;
 
     private boolean running;
     private boolean disposed;
-    private boolean updatingRecordings;
     private boolean stepsShown;
     private int busy;
     private Recording shown;
@@ -100,77 +97,78 @@ public class RecordingPanel extends JPanel {
     private Path directory = Path.of(System.getProperty("user.home"));
     private String lastAddress = "";
 
-    public RecordingPanel(Recordings recordings, ExtendedDialogs dialogs) {
-        super(new BorderLayout());
-        this.recordings = recordings;
-        this.dialogs = dialogs;
+    /**
+     * @param recordings recordings
+     * @param gui        makes the panel and dialogs
+     * @param dialogs    asks for files and shows errors
+     */
+    public RecordingPanel(Recordings recordings, GUI gui, Dialogs dialogs) {
+        this.recordings = Objects.requireNonNull(recordings);
+        this.gui = Objects.requireNonNull(gui);
+        this.dialogs = Objects.requireNonNull(dialogs);
+        this.panel = gui.panel();
 
-        btnRecord = new ToolbarButton(this::record, ICONS + "record.png", "Record executed instructions...");
-        btnPause = new ToolbarToggleButton(this::pause, DIALOG_ICONS + "go-pause.png", "Pause the recording");
-        btnStop = new ToolbarButton(this::stop, DIALOG_ICONS + "go-stop.png", "Stop the recording");
-        btnOpen = new ToolbarButton(this::open, ICONS + "open-recording.png", "Open a recording...");
-        btnSave = new ToolbarButton(this::save, ICONS + "save-recording.png", "Save the recording...");
-        btnRename = new ToolbarButton(this::rename, ICONS + "edit-recording.png", "Rename the recording...");
-        btnRemove = new ToolbarButton(this::remove, ICONS + "delete-recording.png", "Remove the recording");
-        btnFold = new ToolbarToggleButton(this::refold, ICONS + "fold.png", "Fold repeated instructions");
-        btnShowUnchanged = new ToolbarToggleButton(
-                this::showState, ICONS + "show.png", "Show also registers which did not change"
-        );
-        btnFirst = new ToolbarButton(() -> showPage(0), DIALOG_ICONS + "page-first.png", "First page");
-        btnPrevious = new ToolbarButton(() -> showPage(pageNumber - 1), DIALOG_ICONS + "page-back.png", "Previous page");
-        btnNext = new ToolbarButton(() -> showPage(pageNumber + 1), DIALOG_ICONS + "page-forward.png", "Next page");
-        btnLast = new ToolbarButton(() -> showPage(LAST_PAGE), DIALOG_ICONS + "page-last.png", "Last page");
-        btnFold.setSelected(true);
-        btnFindWrite.setToolTipText("Find the latest earlier instruction which wrote to the memory at an address");
-        btnFindWrite.addActionListener(e -> findPreviousWrite());
+        Toolbar toolbar = panel.toolbar();
+        this.record = toolbar.button("Record executed instructions...", this::record).icon(icon("record.png"));
+        this.pause = toolbar.toggle("Pause the recording").icon(Icons.icon("go-pause.png"))
+                .onChange(recordings::setPaused);
+        this.stop = toolbar.button("Stop the recording", this::stop).icon(Icons.icon("go-stop.png"));
+        toolbar.separator();
+        this.recordingChoice = toolbar.choice("", List.<Recording>of())
+                .format(RecordingPanel::title)
+                .itemTooltip(Recording::getDescription)
+                .onChange(recording -> {
+                    shown = null;
+                    refresh(true);
+                });
+        this.open = toolbar.button("Open a recording...", this::open).icon(icon("open-recording.png"));
+        this.save = toolbar.button("Save the recording...", this::save).icon(icon("save-recording.png"));
+        this.rename = toolbar.button("Rename the recording...", this::rename).icon(icon("edit-recording.png"));
+        this.remove = toolbar.button("Remove the recording", this::remove).icon(icon("delete-recording.png"));
 
-        cmbRecordings.setRenderer(new RecordingRenderer());
-        cmbRecordings.getAccessibleContext().setAccessibleName("Recording");
-        Dimension comboSize = new Dimension(240, cmbRecordings.getPreferredSize().height);
-        cmbRecordings.setPreferredSize(comboSize);
-        cmbRecordings.setMaximumSize(comboSize);
-        cmbRecordings.addActionListener(e -> {
-            if (!updatingRecordings) {
-                shown = null;
-                refresh(true);
-            }
-        });
+        Panel statusRow = panel.row();
+        this.status = statusRow.label("");
+        this.warning = statusRow.label("").style(Style.WARNING);
+        this.failure = statusRow.label("").style(Style.ERROR);
+        this.message = panel.label("").style(Style.MUTED);
 
-        JToolBar toolbar = new JToolBar();
-        toolbar.setFloatable(false);
-        toolbar.setRollover(true);
-        toolbar.setBorderPainted(false);
-        toolbar.add(btnRecord);
-        toolbar.add(btnPause);
-        toolbar.add(btnStop);
-        toolbar.addSeparator();
-        toolbar.add(cmbRecordings);
-        toolbar.add(Box.createHorizontalStrut(4));
-        toolbar.add(btnOpen);
-        toolbar.add(btnSave);
-        toolbar.add(btnRename);
-        toolbar.add(btnRemove);
-        toolbar.addSeparator();
-        toolbar.add(btnFold);
+        this.content = panel.splitRow().ratio(0.6).grow();
+        this.steps = content.first().table(stepsModel).wholeRows().style(Style.MONOSPACE).grow()
+                .onSelect((row, column) -> showState());
+        Toolbar paging = content.first().toolbar();
+        this.first = paging.button("First page", () -> showPage(0)).icon(Icons.icon("page-first.png"));
+        this.previous = paging.button("Previous page", () -> showPage(pageNumber - 1))
+                .icon(Icons.icon("page-back.png"));
+        this.pageLabel = paging.label("");
+        this.next = paging.button("Next page", () -> showPage(pageNumber + 1)).icon(Icons.icon("page-forward.png"));
+        this.last = paging.button("Last page", () -> showPage(LAST_PAGE)).icon(Icons.icon("page-last.png"));
+        paging.separator();
+        this.fold = paging.toggle("Fold repeated instructions").icon(icon("fold.png"))
+                .on(true)
+                .onChange(on -> refold());
 
-        lblStatus.setBorder(BorderFactory.createEmptyBorder(2, 6, 4, 6));
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(toolbar, BorderLayout.NORTH);
-        north.add(lblStatus, BorderLayout.SOUTH);
-
-        lblMessage.setForeground(Constants.HINT_COLOR);
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, createStepsPanel(), createStatePanel());
-        split.setBorder(BorderFactory.createEmptyBorder());
-        split.setContinuousLayout(true);
-        split.setResizeWeight(0.6);
-        content.add(split, CARD_STEPS);
-        content.add(lblMessage, CARD_MESSAGE);
-
-        add(north, BorderLayout.NORTH);
-        add(content, BorderLayout.CENTER);
+        Toolbar stateToolbar = content.second().toolbar();
+        this.showUnchanged = stateToolbar.toggle("Show also registers which did not change").icon(icon("show.png"))
+                .onChange(on -> showState());
+        stateToolbar.separator();
+        this.findWrite = stateToolbar.button("Find previous write...", this::findPreviousWrite)
+                .tooltip("Find the latest earlier instruction which wrote to the memory at an address");
+        this.state = content.second().table(stateModel).wholeRows().style(Style.MONOSPACE).grow()
+                .onOpen((row, column) -> {
+                    if (row < stateModel.getRowCount() && stateModel.getRow(row).writeAddress >= 0) {
+                        findPreviousWrite();
+                    }
+                });
 
         recordings.addListener(recordingsListener);
         recordingsChanged();
+    }
+
+    /**
+     * @return panel with everything; it can be in one place only
+     */
+    public Panel getPanel() {
+        return panel;
     }
 
     /**
@@ -200,77 +198,17 @@ public class RecordingPanel extends JPanel {
         recordings.removeListener(recordingsListener);
     }
 
-    private JPanel createStepsPanel() {
-        tblSteps.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tblSteps.setFillsViewportHeight(true);
-        tblSteps.setShowGrid(false);
-        tblSteps.setIntercellSpacing(new Dimension(0, 0));
-        tblSteps.setDefaultRenderer(Object.class, new StepRenderer());
-        tblSteps.getTableHeader().setReorderingAllowed(false);
-        tblSteps.getAccessibleContext().setAccessibleName("Recorded instructions");
-        tblSteps.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                showState();
-            }
-        });
-        TableColumnModel columns = tblSteps.getColumnModel();
-        columns.getColumn(StepsModel.COLUMN_INSTRUCTION).setPreferredWidth(220);
-        columns.getColumn(StepsModel.COLUMN_CHANGES).setPreferredWidth(220);
-
-        JToolBar paging = new JToolBar();
-        paging.setFloatable(false);
-        paging.setRollover(true);
-        paging.setBorderPainted(false);
-        paging.add(btnFirst);
-        paging.add(btnPrevious);
-        paging.add(Box.createHorizontalStrut(6));
-        paging.add(lblPage);
-        paging.add(Box.createHorizontalStrut(6));
-        paging.add(btnNext);
-        paging.add(btnLast);
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(new JScrollPane(tblSteps), BorderLayout.CENTER);
-        panel.add(paging, BorderLayout.SOUTH);
-        return panel;
+    private static URL icon(String name) {
+        return Objects.requireNonNull(RecordingPanel.class.getResource(name), name);
     }
 
-    private JPanel createStatePanel() {
-        tblState.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tblState.setFillsViewportHeight(true);
-        tblState.setShowGrid(false);
-        tblState.setIntercellSpacing(new Dimension(0, 0));
-        tblState.setDefaultRenderer(Object.class, new StateRenderer());
-        tblState.getTableHeader().setReorderingAllowed(false);
-        tblState.getAccessibleContext().setAccessibleName("State before and after the instruction");
-        tblState.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                int row = tblState.rowAtPoint(e.getPoint());
-                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && row >= 0
-                        && stateModel.getRow(row).writeAddress >= 0 && btnFindWrite.isEnabled()) {
-                    findPreviousWrite();
-                }
-            }
-        });
-
-        JToolBar toolbar = new JToolBar();
-        toolbar.setFloatable(false);
-        toolbar.setRollover(true);
-        toolbar.setBorderPainted(false);
-        toolbar.add(btnShowUnchanged);
-        toolbar.addSeparator();
-        toolbar.add(btnFindWrite);
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(toolbar, BorderLayout.NORTH);
-        panel.add(new JScrollPane(tblState), BorderLayout.CENTER);
-        panel.setPreferredSize(new Dimension(300, 200));
-        return panel;
+    private static String title(Recording recording) {
+        String state = recording.isLive() ? (recording.isPaused() ? " (paused)" : " (recording)") : "";
+        return recording.getName() + state;
     }
 
     private Recording selected() {
-        return (Recording) cmbRecordings.getSelectedItem();
+        return recordingChoice.getSelected().orElse(null);
     }
 
     private void recordingsChanged() {
@@ -279,32 +217,19 @@ public class RecordingPanel extends JPanel {
         }
         List<Recording> all = recordings.getRecordings();
         Recording selected = selected();
-        List<Recording> items = new ArrayList<>();
-        for (int i = 0; i < recordingsModel.getSize(); i++) {
-            items.add(recordingsModel.getElementAt(i));
+        recordingChoice.items(all); // also when only names or states of the recordings changed
+        if ((selected == null || !all.contains(selected)) && !all.isEmpty()) {
+            recordingChoice.select(all.get(all.size() - 1));
         }
-        if (!items.equals(all)) {
-            updatingRecordings = true;
-            try {
-                recordingsModel.removeAllElements();
-                all.forEach(recordingsModel::addElement);
-                if (selected != null && all.contains(selected)) {
-                    recordingsModel.setSelectedItem(selected);
-                } else {
-                    recordingsModel.setSelectedItem(all.isEmpty() ? null : all.get(all.size() - 1));
-                }
-            } finally {
-                updatingRecordings = false;
-            }
-        }
-        cmbRecordings.repaint();
         refresh(false);
     }
 
     private void select(Recording recording) {
         recordingsChanged();
         if (selected() != recording) {
-            cmbRecordings.setSelectedItem(recording);
+            recordingChoice.select(recording);
+            shown = null;
+            refresh(true);
         }
     }
 
@@ -329,15 +254,16 @@ public class RecordingPanel extends JPanel {
         updateControls();
     }
 
-    private void showMessage(String message) {
+    private void showMessage(String text) {
         loadGeneration++;
         shown = null;
         stepsShown = false;
         pageNumber = LAST_PAGE;
         pageCount = 0;
         stepsModel.clear();
-        lblMessage.setText(message);
-        cards.show(content, CARD_MESSAGE);
+        steps.update();
+        message.text(text).visible(true);
+        content.visible(false);
         updatePaging();
     }
 
@@ -398,11 +324,12 @@ public class RecordingPanel extends JPanel {
             shown = recording;
             return;
         }
-        stepsModel.show(recording.getHeader(), loaded.page, btnFold.isSelected());
-        fitColumns();
+        stepsModel.show(recording.getHeader(), loaded.page, fold.isOn());
+        steps.update();
         selectStep(select);
         stepsShown = true;
-        cards.show(content, CARD_STEPS);
+        message.visible(false);
+        content.visible(true);
         updatePaging();
         updateStatus();
     }
@@ -413,17 +340,24 @@ public class RecordingPanel extends JPanel {
             row = 0;
         }
         if (row < 0) {
-            tblSteps.clearSelection();
-            showState();
-            return;
+            steps.clearSelection();
+        } else {
+            steps.select(row, 0);
         }
-        tblSteps.setRowSelectionInterval(row, row);
-        tblSteps.scrollRectToVisible(tblSteps.getCellRect(row, 0, true));
+        showState();
+    }
+
+    /**
+     * @return selected row of the steps, or -1
+     */
+    private int selectedRow() {
+        int row = steps.getSelectedRow();
+        return (stepsModel.getPage() != null && row < stepsModel.getRowCount()) ? row : -1;
     }
 
     private OptionalLong selectedIndex() {
-        int row = tblSteps.getSelectedRow();
-        if (row < 0 || stepsModel.getPage() == null) {
+        int row = selectedRow();
+        if (row < 0) {
             return OptionalLong.empty();
         }
         return OptionalLong.of(stepsModel.getPage().getSteps().get(stepsModel.getRow(row).first).getIndex());
@@ -433,89 +367,70 @@ public class RecordingPanel extends JPanel {
         Page page = stepsModel.getPage();
         if (page != null && shown != null) {
             long index = selectedIndex().orElse(-1);
-            stepsModel.show(shown.getHeader(), page, btnFold.isSelected());
-            fitColumns();
+            stepsModel.show(shown.getHeader(), page, fold.isOn());
+            steps.update();
             selectStep(index);
         }
     }
 
-    private void fitColumns() {
-        fitColumn(StepsModel.COLUMN_INDEX);
-        fitColumn(StepsModel.COLUMN_ADDRESS);
-    }
-
-    private void fitColumn(int columnIndex) {
-        TableColumn column = tblSteps.getColumnModel().getColumn(columnIndex);
-        FontMetrics metrics = tblSteps.getFontMetrics(Constants.FONT_MONOSPACED);
-        int width = tblSteps.getTableHeader().getFontMetrics(tblSteps.getTableHeader().getFont())
-                .stringWidth(String.valueOf(column.getHeaderValue()));
-        for (int row = 0; row < stepsModel.getRowCount(); row++) {
-            width = Math.max(width, metrics.stringWidth(String.valueOf(stepsModel.getValueAt(row, columnIndex))));
-        }
-        column.setMinWidth(width + 16);
-        column.setPreferredWidth(width + 16);
-    }
-
     private void showState() {
-        int row = tblSteps.getSelectedRow();
-        if (row < 0 || shown == null || stepsModel.getPage() == null) {
+        int row = selectedRow();
+        if (row < 0 || shown == null) {
             stateModel.clear();
         } else {
-            stateModel.show(shown.getHeader(), stepsModel.getPage(), stepsModel.getRow(row),
-                    btnShowUnchanged.isSelected());
+            stateModel.show(shown.getHeader(), stepsModel.getPage(), stepsModel.getRow(row), showUnchanged.isOn());
         }
+        state.clearSelection().update();
         updateControls();
     }
 
     private void updatePaging() {
         boolean paging = stepsShown && pageCount > 0;
-        lblPage.setText(paging ? String.format(Locale.ROOT, "Page %,d of %,d", pageNumber + 1, pageCount) : "");
-        btnFirst.setEnabled(paging && pageNumber > 0);
-        btnPrevious.setEnabled(paging && pageNumber > 0);
-        btnNext.setEnabled(paging && pageNumber < pageCount - 1);
-        btnLast.setEnabled(paging && pageNumber < pageCount - 1);
+        pageLabel.text(paging ? String.format(Locale.ROOT, "Page %,d of %,d", pageNumber + 1, pageCount) : "");
+        first.enabled(paging && pageNumber > 0);
+        previous.enabled(paging && pageNumber > 0);
+        next.enabled(paging && pageNumber < pageCount - 1);
+        last.enabled(paging && pageNumber < pageCount - 1);
     }
 
     private void updateControls() {
         Recording selected = selected();
         Optional<Recording> active = recordings.getActive();
         boolean idle = busy == 0;
-        btnRecord.setEnabled(idle && active.isEmpty());
-        btnPause.setEnabled(active.isPresent());
-        btnPause.setSelected(active.map(Recording::isPaused).orElse(false));
-        btnStop.setEnabled(idle && active.isPresent());
-        btnOpen.setEnabled(idle);
-        btnSave.setEnabled(idle && selected != null && !selected.isLive());
-        btnRename.setEnabled(selected != null);
-        btnRemove.setEnabled(idle && selected != null);
-        btnFindWrite.setEnabled(idle && stepsShown && tblSteps.getSelectedRow() >= 0);
-        cmbRecordings.setEnabled(recordingsModel.getSize() > 0);
+        record.enabled(idle && active.isEmpty());
+        pause.enabled(active.isPresent()).on(active.map(Recording::isPaused).orElse(false));
+        stop.enabled(idle && active.isPresent());
+        open.enabled(idle);
+        save.enabled(idle && selected != null && !selected.isLive());
+        rename.enabled(selected != null);
+        remove.enabled(idle && selected != null);
+        findWrite.enabled(idle && stepsShown && selectedRow() >= 0);
+        recordingChoice.enabled(selected != null);
     }
 
     private void updateStatus() {
         Recording recording = selected();
-        if (recording == null) {
-            lblStatus.setText(" ");
-            return;
+        StringBuilder text = new StringBuilder();
+        if (recording != null) {
+            text.append(recording.getDescription());
+            if (recording.isLive()) {
+                text.append(" · ").append(recording.isPaused() ? "paused" : "recording");
+            }
+            if (!running || !recording.isLive()) {
+                text.append(String.format(Locale.ROOT, " · %,d instructions", recording.getStepCount()));
+            }
         }
-        StringBuilder text = new StringBuilder("<html>").append(escape(recording.getDescription()));
-        if (recording.isLive()) {
-            text.append(" · ").append(recording.isPaused() ? "paused" : "recording");
-        }
-        if (!running || !recording.isLive()) {
-            text.append(String.format(Locale.ROOT, " · %,d instructions", recording.getStepCount()));
-        }
-        recording.getWarning().ifPresent(warning -> text
-                .append(" · <font color='").append(hex(WARNING_COLOR)).append("'>")
-                .append(escape(warning)).append("</font>"));
-        recording.getFailure().ifPresent(failure -> text
-                .append(" · <font color='").append(hex(Constants.ERROR_COLOR)).append("'>")
-                .append(escape(failure)).append("</font>"));
-        lblStatus.setText(text.append("</html>").toString());
+        status.text(text.toString());
+        showIfPresent(warning, Optional.ofNullable(recording).flatMap(Recording::getWarning));
+        showIfPresent(failure, Optional.ofNullable(recording).flatMap(Recording::getFailure));
+    }
+
+    private static void showIfPresent(Label label, Optional<String> text) {
+        label.text(text.orElse("")).visible(text.isPresent());
     }
 
     private void record() {
-        NewRecordingDialog.ask(this, recordings.getHeader(), lastOptions, directory).ifPresent(options -> {
+        NewRecordingDialog.ask(gui, dialogs, recordings.getHeader(), lastOptions, directory).ifPresent(options -> {
             lastOptions = options;
             options.getFile().map(Path::getParent).ifPresent(parent -> directory = parent);
             try {
@@ -525,10 +440,6 @@ public class RecordingPanel extends JPanel {
                 dialogs.showError("The recording cannot be started: " + describe(e), "Record");
             }
         });
-    }
-
-    private void pause() {
-        recordings.setPaused(btnPause.isSelected());
     }
 
     private void stop() {
@@ -574,7 +485,7 @@ public class RecordingPanel extends JPanel {
                 .filter(name -> !name.isEmpty())
                 .ifPresent(name -> {
                     recording.setName(name);
-                    cmbRecordings.repaint();
+                    recordingsChanged(); // shows the new name
                 });
     }
 
@@ -597,15 +508,15 @@ public class RecordingPanel extends JPanel {
     private void findPreviousWrite() {
         Recording recording = shown;
         Page page = stepsModel.getPage();
-        int row = tblSteps.getSelectedRow();
-        if (recording == null || page == null || row < 0) {
+        int row = selectedRow();
+        if (recording == null || row < 0 || busy > 0) {
             return;
         }
         RecordingHeader header = recording.getHeader();
         long before = page.getSteps().get(stepsModel.getRow(row).first).getIndex();
-        int stateRow = tblState.getSelectedRow();
+        int stateRow = state.getSelectedRow();
         int address;
-        if (stateRow >= 0 && stateModel.getRow(stateRow).writeAddress >= 0) {
+        if (stateRow >= 0 && stateRow < stateModel.getRowCount() && stateModel.getRow(stateRow).writeAddress >= 0) {
             address = stateModel.getRow(stateRow).writeAddress;
         } else {
             Optional<String> text = dialogs.readString(
@@ -685,14 +596,6 @@ public class RecordingPanel extends JPanel {
         return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
-    private static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
-    private static String hex(Color color) {
-        return String.format("#%06x", color.getRGB() & 0xFFFFFF);
-    }
-
     private static final class Loaded {
         final int count;
         final int number;
@@ -702,83 +605,6 @@ public class RecordingPanel extends JPanel {
             this.count = count;
             this.number = number;
             this.page = page;
-        }
-    }
-
-    private static final class RecordingRenderer extends DefaultListCellRenderer {
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
-                                                      boolean cellHasFocus) {
-            super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            if (value instanceof Recording) {
-                Recording recording = (Recording) value;
-                String state = recording.isLive() ? (recording.isPaused() ? " (paused)" : " (recording)") : "";
-                setText(recording.getName() + state);
-                setToolTipText(recording.getDescription());
-            } else {
-                setText("No recordings");
-            }
-            return this;
-        }
-    }
-
-    private static Color stripe(int row) {
-        return row % 2 == 0 ? Constants.DEBUGTABLE_COLOR_ROW_ODD : Constants.DEBUGTABLE_COLOR_ROW_EVEN;
-    }
-
-    private final class StepRenderer extends DefaultTableCellRenderer {
-        private final Font fold = Constants.FONT_MONOSPACED.deriveFont(Font.ITALIC);
-
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
-                                                       boolean hasFocus, int row, int column) {
-            super.getTableCellRendererComponent(table, value, isSelected, false, row, column);
-            StepsModel.Row steps = stepsModel.getRow(row);
-            Step first = stepsModel.getPage().getSteps().get(steps.first);
-            setFont(steps.isFold() ? fold : Constants.FONT_MONOSPACED);
-            setHorizontalAlignment(column == StepsModel.COLUMN_INDEX ? RIGHT : LEFT);
-            if (!isSelected) {
-                setForeground(steps.isFold() ? Constants.HINT_COLOR : table.getForeground());
-                setBackground(stripe(row));
-            }
-            boolean separated = !steps.isFold() && first.isDiscontinuous();
-            setBorder(BorderFactory.createCompoundBorder(
-                    separated && row > 0
-                            ? BorderFactory.createMatteBorder(1, 0, 0, 0, SEPARATOR_COLOR)
-                            : BorderFactory.createEmptyBorder(1, 0, 0, 0),
-                    BorderFactory.createEmptyBorder(0, 4, 0, 4)
-            ));
-            if (steps.isFold()) {
-                setToolTipText("<html>" + stepsModel.describeFold(row) + "<br>Turn folding off to see each instruction.");
-            } else if (separated) {
-                setToolTipText(first.getGap().isEmpty()
-                        ? "It does not follow the previous recorded instruction"
-                        : "It does not follow the previous recorded instruction; registers changed in between");
-            } else if (column == StepsModel.COLUMN_CHANGES && !String.valueOf(value).isEmpty()) {
-                setToolTipText(String.valueOf(value));
-            } else {
-                setToolTipText(null);
-            }
-            return this;
-        }
-    }
-
-    private final class StateRenderer extends DefaultTableCellRenderer {
-        private final Font bold = Constants.FONT_MONOSPACED.deriveFont(Font.BOLD);
-
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
-                                                       boolean hasFocus, int row, int column) {
-            super.getTableCellRendererComponent(table, value, isSelected, false, row, column);
-            StateModel.Row state = stateModel.getRow(row);
-            setFont(column == 2 && state.changed ? bold : Constants.FONT_MONOSPACED);
-            if (!isSelected) {
-                setBackground(stripe(row));
-            }
-            setBorder(BorderFactory.createEmptyBorder(1, 4, 0, 4));
-            setToolTipText(state.toolTip != null ? state.toolTip
-                    : state.writeAddress >= 0 ? "Double-click to find the previous write to this address" : null);
-            return this;
         }
     }
 }
