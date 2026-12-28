@@ -1,0 +1,33 @@
+type: device
+pluginClass: net.emustudio.plugins.device.adm3a.DeviceImpl
+title: LSI ADM-3A terminal
+version: "@project.version@"
+description: Video terminal LSI ADM-3A with 80x24 characters. It reads keys and shows characters sent by a serial board, e.g. 88-SIO.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/adm3a-terminal
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides:
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    label: Terminal
+requires: []
+
+settings:
+  - name: input_file
+    label: Input file (- means the console in automation, otherwise the keyboard)
+    type: file
+    default: "-"
+  - name: output_file
+    label: Output file (- means the console in automation, otherwise only the screen)
+    type: file
+    default: "-"
+  - name: half_duplex
+    label: Half duplex (typed keys are also shown on the screen)
+    type: boolean
+    default: false
+  - name: font
+    label: Font
+    type: string
+    choices: [original, modern]
+    default: original
