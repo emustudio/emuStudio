@@ -16,3 +16,16 @@ of [emuStudio](https://www.emustudio.net/).
 Settings:
 
 - `border_size`: width of the border in pixels (0, 16, 32 or 48).
+
+## Test computer
+
+[src/test/resources/smoke](src/test/resources/smoke) has a test computer with `byte-mem`, `z80-cpu`, `as-z80` and this
+display, and a self-made screen image `zx-test.scr`. Copy the files to the emuStudio directory and run:
+
+    ./emuStudio -cf zx-test.toml -i zx-test.asm automation -p 0
+
+The keys in the picture turn green while they are held, the border turns from magenta to yellow while CAPS SHIFT is
+held, and the cell next to `INT` changes colour every 32 interrupts. `zx-cli.asm` waits for 100 interrupts, checks that
+no key is held and stops; it tests the device without GUI:
+
+    ./emuStudio -cf zx-test.toml -i zx-cli.asm automation --no-gui -p 0 -w 10000
