@@ -18,184 +18,139 @@
  */
 package net.emustudio.plugins.compiler.ssem;
 
-
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.compiler.AbstractCompiler;
-import net.emustudio.emulib.plugins.compiler.FileExtension;
-import net.emustudio.emulib.plugins.compiler.LexicalAnalyzer;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextNotFoundException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.emulib.runtime.helpers.RadixUtils;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.plugin.compiler.AbstractCompiler;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.DefaultCompilerContext;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.TokenType;
+import net.emustudio.emulib.plugin.compiler.antlr.AntlrLexer;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import net.emustudio.plugins.compiler.ssem.ast.ProgramParser;
-import org.antlr.v4.runtime.*;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.tree.ParseTree;
 
-import java.io.FileOutputStream;
-import java.io.FileReader;
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.util.Map;
+import java.util.OptionalInt;
 
-import static net.emustudio.emulib.plugins.compiler.FileExtension.stripKnownExtension;
-
-@PluginRoot(
-        type = PLUGIN_TYPE.COMPILER,
-        title = "SSEM Assembler"
-)
-@SuppressWarnings("unused")
+/**
+ * Assembler of the SSEM (Manchester Baby).
+ * <p>
+ * The output file has 132 bytes: the start line as a 32-bit big-endian number, and 32 lines of the memory, 4 bytes each.
+ * The compiled program is the memory image; its entry point is the address of the first instruction which the CPU
+ * executes, i.e. the line after the start line.
+ */
 public class SSEMCompiler extends AbstractCompiler {
-    private static final Logger LOGGER = LoggerFactory.getLogger(SSEMCompiler.class);
-    private static final List<FileExtension> SOURCE_FILE_EXTENSIONS = List.of(
-            new FileExtension("ssem", "SSEM source file")
-    );
-    private MemoryContext<Byte> memory;
+    private static final List<FileType> SOURCE_FILE_TYPES = List.of(new FileType("SSEM source", "ssem"));
+    private static final List<FileType> OUTPUT_FILE_TYPES = List.of(new FileType("SSEM memory image", "bssem"));
+    private static final Map<Integer, TokenType> TOKEN_TYPES = createTokenTypes();
 
-    public SSEMCompiler(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    private final DefaultCompilerContext<ByteCode> context = new DefaultCompilerContext<>();
+
+    public SSEMCompiler(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(CompilerContext.class, context);
     }
 
-    @SuppressWarnings("unchecked")
+    @Override
+    protected void compileInternal(Path source, Path output) throws IOException {
+        SyntaxErrorListener errors = new SyntaxErrorListener(source, this::report);
+        SSEMLexer lexer = new SSEMLexer(CharStreams.fromPath(source, StandardCharsets.UTF_8));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
+        SSEMParser parser = new SSEMParser(new CommonTokenStream(lexer));
+        parser.removeErrorListeners();
+        parser.addErrorListener(errors);
+
+        ParseTree tree = parser.start();
+        if (hasErrors()) {
+            return;
+        }
+        ProgramParser programParser = new ProgramParser(source);
+        programParser.visit(tree);
+        Program program = programParser.getProgram();
+
+        byte[] code = new CodeGenerator().generateCode(program).array();
+        Files.write(output, code);
+
+        List<String> sourceLines = Files.readAllLines(source, StandardCharsets.UTF_8);
+        program.forEach((line, instruction) -> program.getPosition(line).ifPresent(position -> {
+            String text = sourceLines.get(position.getLine() - 1).trim();
+            annotate(line * 4, line * 4 + 4, Annotations.Kind.SOURCE, text, position);
+        }));
+
+        byte[] memory = Arrays.copyOfRange(code, 4, code.length);
+        int firstLine = (program.getStartLine() + 1) & 31;
+        ByteCode byteCode = new ByteCode(List.of(new ByteCode.Block(0, memory)));
+        publish(context, new CompiledProgram<>(byteCode, output, OptionalInt.of(firstLine * 4)));
+        info("The program starts at line " + firstLine);
+    }
+
     @Override
     public void initialize() {
-        Optional.ofNullable(applicationApi.getContextPool()).ifPresent(pool -> {
-            try {
-                memory = pool.getMemoryContext(pluginID, MemoryContext.class);
-                if (memory.getDataType() != Byte.class) {
-                    throw new InvalidContextException(
-                            "Unexpected memory cell type. Expected Byte but was: " + memory.getDataType()
-                    );
-                }
-            } catch (InvalidContextException | ContextNotFoundException e) {
-                LOGGER.warn("Memory is not available", e);
-            }
-        });
     }
 
     @Override
-    public boolean compile(String inputFileName, String outputFileName) {
-        notifyCompileStart();
-        notifyInfo(getTitle() + ", version " + getVersion());
+    public void reset() {
+    }
 
-        try (Reader reader = new FileReader(inputFileName)) {
-            Lexer lexer = createLexer(CharStreams.fromReader(reader));
-            lexer.addErrorListener(new ParserErrorListener());
-            CommonTokenStream tokens = new CommonTokenStream(lexer);
+    @Override
+    public void destroy() {
+    }
 
-            SSEMParser parser = createParser(tokens);
-            parser.addErrorListener(new ParserErrorListener());
-
-            ProgramParser programParser = new ProgramParser();
-            programParser.visit(parser.start());
-
-            Program program = programParser.getProgram();
-            CodeGenerator codeGenerator = new CodeGenerator();
-            ByteBuffer code = codeGenerator.generateCode(program);
-
-            if (code.hasRemaining()) {
-                writeToFile(code, outputFileName);
-                writeToMemory(code);
-            }
-
-            int programLocation = program.getStartLine() * 4;
-            applicationApi.setProgramLocation(programLocation);
-
-            notifyInfo(String.format(
-                    "Compile was successful.\n\tOutput: %s\n\tProgram starts at 0x%s",
-                    outputFileName, RadixUtils.formatWordHexString(programLocation)
-            ));
-        } catch (CompileException e) {
-            notifyError(e.line, e.column, e.getMessage());
-            return false;
-        } catch (IOException e) {
-            notifyError("Compilation error: " + e);
-            LOGGER.error("Compilation error", e);
-            return false;
-        } finally {
-            notifyCompileFinish();
-        }
-
+    @Override
+    public boolean isAutomationSupported() {
         return true;
     }
 
-    private void writeToFile(ByteBuffer code, String outputFileName) throws IOException {
-        code.rewind();
-        try (FileOutputStream fos = new FileOutputStream(outputFileName, false)) {
-            fos.getChannel().write(code);
-        }
-    }
-
-    private void writeToMemory(ByteBuffer code) {
-        if (memory != null) {
-            code.rewind();
-            code.position(4); // First 4 bytes is start line
-            byte[] data = new byte[code.remaining()];
-            code.get(data);
-            memory.clear();
-            memory.write(0, NumberUtils.nativeBytesToBytes(data));
-        } else {
-            notifyWarning("Memory is not available.");
-        }
+    @Override
+    public List<FileType> getSourceFileTypes() {
+        return SOURCE_FILE_TYPES;
     }
 
     @Override
-    public boolean compile(String inputFileName) {
-        String outputFileName = stripKnownExtension(inputFileName, SOURCE_FILE_EXTENSIONS) + ".bssem";
-        return compile(inputFileName, outputFileName);
+    public List<FileType> getOutputFileTypes() {
+        return OUTPUT_FILE_TYPES;
     }
 
     @Override
     public LexicalAnalyzer createLexer() {
-        return new LexicalAnalyzerImpl(createLexer(null));
+        return new AntlrLexer(new SSEMLexer(null), TOKEN_TYPES);
     }
 
-    @Override
-    public List<FileExtension> getSourceFileExtensions() {
-        return SOURCE_FILE_EXTENSIONS;
-    }
-
-    @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "Assembler of SSEM computer language";
-    }
-
-    private SSEMLexer createLexer(CharStream input) {
-        SSEMLexer lexer = new SSEMLexer(input);
-        lexer.removeErrorListeners();
-        return lexer;
-    }
-
-    private SSEMParser createParser(TokenStream tokenStream) {
-        SSEMParser parser = new SSEMParser(tokenStream);
-        parser.removeErrorListeners();
-        return parser;
-    }
-
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.compiler.ssem.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
-        }
+    private static Map<Integer, TokenType> createTokenTypes() {
+        Map<Integer, TokenType> types = new HashMap<>();
+        types.put(SSEMLexer.COMMENT, TokenType.COMMENT);
+        types.put(SSEMLexer.EOL, TokenType.WHITESPACE);
+        types.put(SSEMLexer.WS, TokenType.WHITESPACE);
+        types.put(SSEMLexer.BWS, TokenType.WHITESPACE);
+        types.put(SSEMLexer.JMP, TokenType.RESERVED);
+        types.put(SSEMLexer.JPR, TokenType.RESERVED);
+        types.put(SSEMLexer.LDN, TokenType.RESERVED);
+        types.put(SSEMLexer.STO, TokenType.RESERVED);
+        types.put(SSEMLexer.SUB, TokenType.RESERVED);
+        types.put(SSEMLexer.CMP, TokenType.RESERVED);
+        types.put(SSEMLexer.STP, TokenType.RESERVED);
+        types.put(SSEMLexer.START, TokenType.PREPROCESSOR);
+        types.put(SSEMLexer.NUM, TokenType.PREPROCESSOR);
+        types.put(SSEMLexer.BNUM, TokenType.PREPROCESSOR);
+        types.put(SSEMLexer.NUMBER, TokenType.LITERAL);
+        types.put(SSEMLexer.HEXNUMBER, TokenType.LITERAL);
+        types.put(SSEMLexer.BinaryNumber, TokenType.LITERAL);
+        return types;
     }
 }

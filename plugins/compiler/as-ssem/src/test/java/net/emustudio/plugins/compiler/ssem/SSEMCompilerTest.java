@@ -18,102 +18,216 @@
  */
 package net.emustudio.plugins.compiler.ssem;
 
-import net.emustudio.cpu.testsuite.memory.ByteMemoryStub;
-import net.emustudio.cpu.testsuite.memory.MemoryStub;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.helpers.NumberUtils;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.compiler.ByteCode;
+import net.emustudio.emulib.plugin.compiler.CompiledProgram;
+import net.emustudio.emulib.plugin.compiler.CompilerContext;
+import net.emustudio.emulib.plugin.compiler.CompilerListener;
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.LexicalAnalyzer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.plugin.compiler.Token;
+import net.emustudio.emulib.plugin.compiler.TokenType;
+import org.easymock.Capture;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.easymock.EasyMock.*;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.*;
 
 public class SSEMCompilerTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
+    private final List<CompilerMessage> messages = new ArrayList<>();
     private SSEMCompiler compiler;
-    private MemoryStub<Byte> memoryStub;
+    private CompilerContext<ByteCode> context;
+    private Annotations annotations;
+    private Path source;
+    private Path output;
 
     @SuppressWarnings("unchecked")
     @Before
-    public void setUp() throws Exception {
-        memoryStub = new ByteMemoryStub(NumberUtils.Strategy.REVERSE_BITS);
-
-        ContextPool pool = createNiceMock(ContextPool.class);
-        expect(pool.getMemoryContext(0, MemoryContext.class)).andReturn(memoryStub).anyTimes();
+    public void setUp() {
+        Capture<CompilerContext<ByteCode>> capturedContext = newCapture();
+        ContextPool pool = createMock(ContextPool.class);
+        pool.register(eq(CompilerContext.class), capture(capturedContext));
+        expectLastCall().once();
         replay(pool);
+
+        annotations = createNiceMock(Annotations.class);
         ApplicationApi applicationApi = createNiceMock(ApplicationApi.class);
         expect(applicationApi.getContextPool()).andReturn(pool).anyTimes();
+        expect(applicationApi.getAnnotations()).andReturn(annotations).anyTimes();
         replay(applicationApi);
 
-        compiler = new SSEMCompiler(0L, applicationApi, PluginSettings.UNAVAILABLE);
+        compiler = new SSEMCompiler(0L, applicationApi, CommandLineApplication.NO_SETTINGS);
+        compiler.addCompilerListener(new CompilerListener() {
+            @Override
+            public void onMessage(CompilerMessage message) {
+                messages.add(message);
+            }
+        });
         compiler.initialize();
+        verify(pool);
+        context = capturedContext.getValue();
+
+        source = folder.getRoot().toPath().resolve("program.ssem");
+        output = folder.getRoot().toPath().resolve("program.bssem");
     }
 
-    private void compile(String content) throws Exception {
-        File sourceFile = folder.newFile();
-        Files.write(sourceFile.toPath(), content.getBytes(), StandardOpenOption.WRITE);
+    private boolean compile(String content) throws Exception {
+        Files.writeString(source, content, StandardCharsets.UTF_8);
+        return compiler.compile(source, output);
+    }
 
-        File outputFile = folder.newFile();
-        if (!compiler.compile(sourceFile.getAbsolutePath(), outputFile.getAbsolutePath())) {
-            throw new Exception("Compilation failed");
+    private void assertProgram(int... bytes) throws Exception {
+        byte[] expected = new byte[bytes.length];
+        for (int i = 0; i < bytes.length; i++) {
+            expected[i] = (byte) bytes[i];
         }
+        byte[] payload = context.getCompiledProgram().orElseThrow().getPayload().getBlocks().get(0).getData();
+        assertArrayEquals(expected, Arrays.copyOf(payload, bytes.length));
+        assertArrayEquals(expected, Arrays.copyOfRange(Files.readAllBytes(output), 4, 4 + bytes.length));
     }
 
-    private void assertProgram(int... bytes) {
-        Byte[] value = memoryStub.read(0, bytes.length);
-
-        assertArrayEquals(
-                String.format(
-                        "Expected=%x, but was=%x",
-                        NumberUtils.readInt(bytes, NumberUtils.Strategy.BIG_ENDIAN),
-                        NumberUtils.readInt(value, NumberUtils.Strategy.BIG_ENDIAN)
-                ),
-                NumberUtils.nativeIntsToNativeBytes(bytes), NumberUtils.numbersToNativeBytes(value)
-        );
-    }
-
-    @Test
-    public void testVersionIsKnown() {
-        assertNotEquals("(unknown)", compiler.getVersion());
-    }
-
-    @Test
-    public void testCopyrightIsKnown() {
-        assertNotEquals("(unknown)", compiler.getCopyright());
+    private CompilerMessage firstError() {
+        return messages.stream()
+                .filter(message -> message.getType() == CompilerMessage.Type.ERROR)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
     public void testSTO() throws Exception {
-        compile("00 STO 22\n");
+        assertTrue(compile("00 STO 22\n"));
         assertProgram(0x68, 0x6, 0, 0);
     }
 
     @Test
     public void testLDN() throws Exception {
-        compile("00 LDN 29");
+        assertTrue(compile("00 LDN 29"));
         assertProgram(0xB8, 0x2, 0, 0);
     }
 
     @Test
     public void testSUB() throws Exception {
-        compile("00 SUB 30");
+        assertTrue(compile("00 SUB 30"));
         assertProgram(0x78, 0x1, 0, 0);
     }
 
     @Test
     public void testSTP() throws Exception {
-        compile("00 STP");
+        assertTrue(compile("00 STP"));
         assertProgram(0, 0x7, 0, 0);
+    }
+
+    @Test
+    public void testProgramIsTheWholeMemory() throws Exception {
+        assertTrue(compile("31 NUM -1\n"));
+
+        CompiledProgram<ByteCode> program = context.getCompiledProgram().orElseThrow();
+        assertEquals(output, program.getOutputFile());
+        List<ByteCode.Block> blocks = program.getPayload().getBlocks();
+        assertEquals(1, blocks.size());
+        assertEquals(0, blocks.get(0).getAddress());
+        assertEquals(128, blocks.get(0).getData().length);
+        assertEquals(33 * 4, Files.size(output));
+    }
+
+    @Test
+    public void testEntryPointIsTheLineAfterTheStartLine() throws Exception {
+        assertTrue(compile("05 START\n06 STP\n"));
+
+        assertEquals(6 * 4, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+        assertArrayEquals(new byte[]{0, 0, 0, 5}, Arrays.copyOf(Files.readAllBytes(output), 4));
+    }
+
+    @Test
+    public void testEntryPointWrapsAround() throws Exception {
+        assertTrue(compile("31 START\n00 STP\n"));
+
+        assertEquals(0, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+    }
+
+    @Test
+    public void testDefaultEntryPointIsLineOne() throws Exception {
+        assertTrue(compile("01 STP\n"));
+
+        assertEquals(4, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
+    }
+
+    @Test
+    public void testSyntaxErrorIsReportedWithPosition() throws Exception {
+        assertFalse(compile("01 STP\n02 LDN\n"));
+
+        SourceCodePosition position = firstError().getPosition().orElseThrow();
+        assertEquals(source, position.getFile());
+        assertEquals(2, position.getLine());
+        assertTrue(context.getCompiledProgram().isEmpty());
+    }
+
+    @Test
+    public void testSemanticErrorIsReportedWithPosition() throws Exception {
+        assertFalse(compile("01 STP\n\n40 STP\n"));
+
+        CompilerMessage error = firstError();
+        assertTrue(error.getText().contains("out of bounds"));
+        assertEquals(3, error.getPosition().orElseThrow().getLine());
+    }
+
+    @Test
+    public void testLinesAreAnnotatedWithTheirSource() throws Exception {
+        reset(annotations);
+        Capture<SourceCodePosition> position = newCapture();
+        expect(annotations.add(eq(8), eq(12), eq(Annotations.Kind.SOURCE), eq("02 LDN 29 -- load"), capture(position)))
+                .andReturn(null).once();
+        replay(annotations);
+
+        assertTrue(compile("-- comment\n  02 LDN 29 -- load\n"));
+
+        verify(annotations);
+        assertEquals(2, position.getValue().getLine());
+        assertEquals(2, position.getValue().getColumn());
+    }
+
+    @Test
+    public void testVersionIsFromTheBuild() {
+        assertFalse(compiler.getDescriptor().getVersion().contains("@"));
+    }
+
+    @Test
+    public void testLexerMapsTokenTypes() {
+        LexicalAnalyzer lexer = compiler.createLexer();
+        lexer.reset("01 LDN 0x1F ; load\n02 BNUM 101\n03 xyz");
+
+        List<TokenType> types = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        Token token;
+        do {
+            token = lexer.next();
+            types.add(token.getType());
+            texts.add(token.getText());
+        } while (token.getType() != TokenType.EOF);
+
+        assertEquals(List.of(
+                TokenType.LITERAL, TokenType.WHITESPACE, TokenType.RESERVED, TokenType.WHITESPACE, TokenType.LITERAL,
+                TokenType.WHITESPACE, TokenType.COMMENT, TokenType.WHITESPACE,
+                TokenType.LITERAL, TokenType.WHITESPACE, TokenType.PREPROCESSOR, TokenType.WHITESPACE, TokenType.LITERAL,
+                TokenType.WHITESPACE,
+                TokenType.LITERAL, TokenType.WHITESPACE, TokenType.ERROR, TokenType.ERROR, TokenType.ERROR,
+                TokenType.EOF
+        ), types);
+        assertEquals("101", texts.get(12));
     }
 }

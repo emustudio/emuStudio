@@ -18,20 +18,41 @@
  */
 package net.emustudio.plugins.compiler.ssem.ast;
 
-import net.emustudio.plugins.compiler.ssem.Position;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.SSEMParser;
 import net.emustudio.plugins.compiler.ssem.SSEMParserBaseVisitor;
 import org.antlr.v4.runtime.Token;
 
-import static net.emustudio.plugins.compiler.ssem.CompilerChecks.checkedParseNumber;
+import java.nio.file.Path;
+import java.util.Objects;
 
+import static net.emustudio.plugins.compiler.ssem.CompilerChecks.checkLineOutOfBounds;
+
+/**
+ * Builds the program from the parse tree.
+ */
 public class ProgramParser extends SSEMParserBaseVisitor<Program> {
     private final Program program = new Program();
+    private final Path source;
+
+    /**
+     * Creates the parser.
+     *
+     * @param source source file, used in positions of errors
+     */
+    public ProgramParser(Path source) {
+        this.source = Objects.requireNonNull(source);
+    }
 
     @Override
     public Program visitLine(SSEMParser.LineContext ctx) {
         if (ctx.linenumber != null) {
-            int line = parsePositiveInteger(ctx.linenumber);
+            SourceCodePosition linePosition = position(ctx.linenumber);
+            long lineNumber = parseNumber(ctx.linenumber);
+            checkLineOutOfBounds(linePosition, lineNumber);
+            int line = (int) lineNumber;
 
             if (ctx.command != null) {
                 Token tokenInstr = ctx.command.instr;
@@ -48,12 +69,12 @@ public class ProgramParser extends SSEMParserBaseVisitor<Program> {
 
                 int instrType = tokenInstr.getType();
                 if (instrType == SSEMParser.START) {
-                    program.setStartLine(line, Position.of(ctx.linenumber));
+                    program.setStartLine(line, linePosition);
                 } else {
                     program.add(
                             line,
-                            new Instruction(instrType, operand, Position.of(tokenInstr), Position.of(tokenOperand)),
-                            Position.of(ctx.linenumber)
+                            new Instruction(instrType, operand, position(tokenInstr), position(tokenOperand)),
+                            linePosition
                     );
                 }
             }
@@ -66,28 +87,25 @@ public class ProgramParser extends SSEMParserBaseVisitor<Program> {
     }
 
     private long parseBinary(Token token) {
-        return checkedParseNumber(token, t -> Long.parseLong(t.getText(), 2));
+        return parse(token, "0b" + token.getText());
     }
 
     private long parseNumber(Token token) {
-        return checkedParseNumber(token, t -> {
-            if (t.getType() == SSEMParser.HEXNUMBER) {
-                return Long.decode(t.getText());
-            } else {
-                // Do not use decode because we don't support octal numbers
-                return Long.parseLong(t.getText());
-            }
-        });
+        return parse(token, token.getText());
     }
 
-    private int parsePositiveInteger(Token token) {
-        return checkedParseNumber(token, t -> {
-            if (t.getType() == SSEMParser.HEXNUMBER) {
-                return Integer.decode(t.getText());
-            } else {
-                // Do not use decode because we don't support octal numbers
-                return Integer.parseUnsignedInt(t.getText());
-            }
-        });
+    private long parse(Token token, String text) {
+        try {
+            return Numbers.parseLong(text);
+        } catch (NumberFormatException e) {
+            throw new CompileException("Could not parse number: " + token.getText(), position(token));
+        }
+    }
+
+    private SourceCodePosition position(Token token) {
+        if (token == null) {
+            return null;
+        }
+        return new SourceCodePosition(source, token.getLine(), token.getCharPositionInLine());
     }
 }

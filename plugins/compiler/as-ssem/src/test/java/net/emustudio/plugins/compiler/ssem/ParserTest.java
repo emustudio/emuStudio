@@ -18,13 +18,18 @@
  */
 package net.emustudio.plugins.compiler.ssem;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import org.junit.Test;
+
+import java.nio.file.Path;
 
 import static net.emustudio.plugins.compiler.ssem.Utils.assertInstructions;
 import static net.emustudio.plugins.compiler.ssem.Utils.parseProgram;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class ParserTest {
 
@@ -148,6 +153,19 @@ public class ParserTest {
     @Test(expected = CompileException.class)
     public void testOperandBounds() {
         parseProgram("01 ldn 99\n");
+    }
+
+    @Test
+    public void testErrorHasPositionOfOperand() {
+        try {
+            parseProgram("01 stp\n02  ldn 99\n");
+            fail("Expected an error");
+        } catch (CompileException e) {
+            SourceCodePosition position = e.getPosition().orElseThrow();
+            assertEquals(Path.of("test.ssem"), position.getFile());
+            assertEquals(2, position.getLine());
+            assertEquals(8, position.getColumn());
+        }
     }
 
     @Test(expected = CompileException.class)

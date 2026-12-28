@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.ssem.SSEMCompiler
+title: SSEM Assembler
+version: "@project.version@"
+description: Assembler of the SSEM (Manchester Baby) language
+documentationUrl: https://www.emustudio.net/documentation/user/ssem/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

@@ -18,6 +18,8 @@
  */
 package net.emustudio.plugins.compiler.ssem;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.ssem.ast.Instruction;
 import net.emustudio.plugins.compiler.ssem.ast.Program;
 import net.emustudio.plugins.compiler.ssem.ast.ProgramParser;
@@ -26,6 +28,7 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,15 +46,20 @@ public class Utils {
     }
 
     public static Program parseProgram(String program) {
+        Path source = Path.of("test.ssem");
+        SyntaxErrorListener errors = new SyntaxErrorListener(source, message -> {
+            throw new CompileException(message.getText(), message.getPosition().orElse(null));
+        });
         SSEMLexer lexer = new SSEMLexer(CharStreams.fromString(program));
         lexer.removeErrorListeners();
+        lexer.addErrorListener(errors);
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         SSEMParser parser = new SSEMParser(tokens);
         parser.removeErrorListeners();
-        parser.addErrorListener(new ParserErrorListener());
+        parser.addErrorListener(errors);
 
         ParseTree tree = parser.start();
-        ProgramParser programParser = new ProgramParser();
+        ProgramParser programParser = new ProgramParser(source);
         programParser.visit(tree);
         return programParser.getProgram();
     }
@@ -97,7 +105,7 @@ public class Utils {
         assertEquals(instructions.length, pinstr.size());
         for (ParsedInstruction instruction : instructions) {
             assertEquals(
-                    new Instruction(instruction.opcode, instruction.operand, Position.unknown(), Position.unknown()),
+                    new Instruction(instruction.opcode, instruction.operand, null, null),
                     pinstr.get(instruction.line)
             );
         }

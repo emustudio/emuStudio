@@ -18,7 +18,7 @@
  */
 package net.emustudio.plugins.compiler.ssem.ast;
 
-import net.emustudio.plugins.compiler.ssem.Position;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.ssem.SSEMParser;
 import net.jcip.annotations.Immutable;
 
@@ -45,7 +45,7 @@ public class Instruction {
     public final int tokenType;
     public final long operand;
 
-    public Instruction(int tokenType, long operand, Position instrPosition, Position operandPosition) {
+    public Instruction(int tokenType, long operand, SourceCodePosition instrPosition, SourceCodePosition operandPosition) {
         checkUnknownInstruction(!OPCODES.containsKey(tokenType), instrPosition);
         checkOperandOutOfBounds(operandPosition, tokenType, operand);
         this.tokenType = tokenType;
