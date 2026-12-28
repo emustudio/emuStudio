@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.device.vt100;
 
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.jcip.annotations.ThreadSafe;
@@ -38,9 +39,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 @ThreadSafe
 public class Input {
-    public static final int STATUS_READY = 1;
-    public static final int STATUS_ENDED = 2;
-
     private final Queue<Byte> bytes = new ConcurrentLinkedQueue<>();
     private final Path file;
     private final boolean console;
@@ -127,16 +125,16 @@ public class Input {
     }
 
     /**
-     * Returns the status of the input.
+     * Tells whether a byte can be read.
      *
-     * @return {@link #STATUS_READY} if a byte can be read, {@link #STATUS_ENDED} if the input ended, or 0 if the input
-     * waits for more bytes
+     * @return state of the input
      */
-    public int getStatus() {
+    public ReadState getReadState() {
+        boolean noMoreBytes = ended; // must be read first; the last byte can come just before the end
         if (!bytes.isEmpty()) {
-            return STATUS_READY;
+            return ReadState.READY;
         }
-        return ended ? STATUS_ENDED : 0;
+        return noMoreBytes ? ReadState.ENDED : ReadState.WAITING;
     }
 
     /**

@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.device.vt100;
 
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import org.junit.Rule;
@@ -31,8 +32,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static net.emustudio.plugins.device.vt100.Input.STATUS_ENDED;
-import static net.emustudio.plugins.device.vt100.Input.STATUS_READY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -67,10 +66,10 @@ public class InputTest {
         input.reset();
 
         assertTrue(changes.get() > 0);
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('a', input.read());
         assertEquals('b', input.read());
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
         assertEquals(0, input.read());
     }
 
@@ -96,20 +95,20 @@ public class InputTest {
         } catch (IOException expected) {
             // reported by the device
         }
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
     }
 
     @Test
     public void testKeyboardWaitsAndDoesNotEnd() {
         Input input = keyboard();
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
 
         assertTrue(input.keyChanged(press(Key.of('x'), 'x')));
 
         assertEquals(1, changes.get());
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('x', input.read());
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
     }
 
     @Test
@@ -119,18 +118,18 @@ public class InputTest {
 
         input.reset();
 
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
     }
 
     @Test
     public void testCtrlDEndsKeyboardUntilReset() throws IOException {
         Input input = keyboard();
         assertTrue(input.keyChanged(press(Key.ctrl('d'), 'd')));
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
 
         input.reset();
 
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
     }
 
     @Test
@@ -140,10 +139,10 @@ public class InputTest {
 
         input.reset();
 
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('h', input.read());
         assertEquals('i', input.read());
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
     }
 
     @Test
@@ -167,7 +166,7 @@ public class InputTest {
         assertFalse(input.keyChanged(press(Key.of(Key.Code.F1), KeyEvent.NO_CHARACTER)));
         assertFalse(input.keyChanged(press(Key.of(Key.Code.OTHER), '€')));
         assertFalse(input.keyChanged(press(Key.ctrl('1'), '1')));
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
         assertEquals(0, changes.get());
     }
 }

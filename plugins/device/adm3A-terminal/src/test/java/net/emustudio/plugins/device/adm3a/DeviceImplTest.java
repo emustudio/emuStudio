@@ -28,6 +28,7 @@ import net.emustudio.emulib.application.plugins.ContextPool;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.GUI;
@@ -53,10 +54,6 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import static net.emustudio.plugins.device.adm3a.DeviceImpl.DATA_ADDRESS;
-import static net.emustudio.plugins.device.adm3a.DeviceImpl.STATUS_ADDRESS;
-import static net.emustudio.plugins.device.adm3a.Input.STATUS_ENDED;
-import static net.emustudio.plugins.device.adm3a.Input.STATUS_READY;
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
@@ -124,17 +121,17 @@ public class DeviceImplTest {
 
     private void print(String text) {
         for (char c : text.toCharArray()) {
-            port.getValue().write(DATA_ADDRESS, (byte) c);
+            port.getValue().write(0, (byte) c);
         }
     }
 
-    private int status() {
-        return port.getValue().read(STATUS_ADDRESS);
+    private ReadState status() {
+        return port.getValue().getReadState(0);
     }
 
-    private int waitForStatus() {
+    private ReadState waitForStatus() {
         for (int i = 0; i < Input.DEFAULT_POLLS_BEFORE_TYPING - 1; i++) {
-            assertEquals(0, status());
+            assertEquals(ReadState.WAITING, status());
         }
         return status();
     }
@@ -152,39 +149,33 @@ public class DeviceImplTest {
     public void testInputFileIsTypedWhenProgramWaits() throws Exception {
         createDevice(RunMode.GUI, null, null, file("ab").toString(), "-");
 
-        assertEquals(STATUS_READY, waitForStatus());
-        assertEquals('a', (byte) port.getValue().read(DATA_ADDRESS));
-        assertEquals(STATUS_READY, waitForStatus());
-        assertEquals('b', (byte) port.getValue().read(DATA_ADDRESS));
-        assertEquals(STATUS_ENDED, status());
-        assertEquals(0, (byte) port.getValue().read(DATA_ADDRESS));
+        assertEquals(ReadState.READY, waitForStatus());
+        assertEquals('a', (byte) port.getValue().read(0));
+        assertEquals(ReadState.READY, waitForStatus());
+        assertEquals('b', (byte) port.getValue().read(0));
+        assertEquals(ReadState.ENDED, status());
+        assertEquals(0, (byte) port.getValue().read(0));
     }
 
     @Test
     public void testPrintingDelaysInputFile() throws Exception {
         createDevice(RunMode.GUI, null, null, file("a").toString(), "-");
 
-        assertEquals(0, status());
+        assertEquals(ReadState.WAITING, status());
         print("x");
-        assertEquals(STATUS_READY, waitForStatus());
+        assertEquals(ReadState.READY, waitForStatus());
     }
 
     @Test
     public void testResetReadsInputFileAgain() throws Exception {
         DeviceImpl device = createDevice(RunMode.GUI, null, null, file("a").toString(), "-");
         waitForStatus();
-        port.getValue().read(DATA_ADDRESS);
+        port.getValue().read(0);
 
         device.reset();
 
-        assertEquals(STATUS_READY, waitForStatus());
-        assertEquals('a', (byte) port.getValue().read(DATA_ADDRESS));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testReadingUnknownAddressFails() throws Exception {
-        createDevice(RunMode.GUI, null, null, "-", "-");
-        port.getValue().read(2);
+        assertEquals(ReadState.READY, waitForStatus());
+        assertEquals('a', (byte) port.getValue().read(0));
     }
 
     @Test
@@ -211,7 +202,7 @@ public class DeviceImplTest {
         createDevice(RunMode.GUI, null, null, "-", output.toString());
 
         print("A>");
-        assertEquals(0, status());
+        assertEquals(ReadState.WAITING, status());
 
         assertEquals("A>", Files.readString(output));
     }
@@ -226,14 +217,14 @@ public class DeviceImplTest {
         DeviceImpl device = createDevice(RunMode.CLI_AUTO, console, null, "-", "-");
 
         long deadline = System.currentTimeMillis() + 5000;
-        while (status() != STATUS_READY && System.currentTimeMillis() < deadline) {
+        while (status() != ReadState.READY && System.currentTimeMillis() < deadline) {
             Thread.sleep(1);
         }
-        assertEquals('o', (byte) port.getValue().read(DATA_ADDRESS));
-        while (status() != STATUS_ENDED && System.currentTimeMillis() < deadline) {
+        assertEquals('o', (byte) port.getValue().read(0));
+        while (status() != ReadState.ENDED && System.currentTimeMillis() < deadline) {
             Thread.sleep(1);
         }
-        assertEquals(STATUS_ENDED, status());
+        assertEquals(ReadState.ENDED, status());
 
         print("a\nb");
         assertEquals("a\n", out.toString(StandardCharsets.US_ASCII));
@@ -248,7 +239,7 @@ public class DeviceImplTest {
 
         print("hello\r\n");
 
-        assertEquals(0, status());
+        assertEquals(ReadState.WAITING, status());
         device.reset();
         device.destroy();
     }
@@ -309,14 +300,14 @@ public class DeviceImplTest {
         assertEquals("after", screen.line(1));
 
         assertTrue(screen.keyListener.keyChanged(new KeyEvent(Key.of(Key.Code.ENTER), '\n', true)));
-        assertEquals(STATUS_READY, status());
-        assertEquals(0x0D, (byte) port.getValue().read(DATA_ADDRESS));
+        assertEquals(ReadState.READY, status());
+        assertEquals(0x0D, (byte) port.getValue().read(0));
         assertEquals("after", screen.line(1));
 
         halfDuplex.getValue().accept(true);
         assertTrue(screen.keyListener.keyChanged(new KeyEvent(Key.of('x'), 'x', true)));
         assertEquals("afterx", screen.line(1));
-        assertEquals('x', (byte) port.getValue().read(DATA_ADDRESS));
+        assertEquals('x', (byte) port.getValue().read(0));
 
         clear.getValue().run();
         assertEquals("", screen.line(0));

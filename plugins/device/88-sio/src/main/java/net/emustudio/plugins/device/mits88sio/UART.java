@@ -20,6 +20,7 @@ package net.emustudio.plugins.device.mits88sio;
 
 import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
@@ -30,9 +31,8 @@ import java.util.Objects;
  * Receiver and transmitter of the board.
  * <p>
  * The board pulls input from the attached terminal: it asks the terminal for a byte when the CPU reads the status or
- * the data and no received byte waits, and periodically while input interrupts are enabled. The terminal answers
- * {@value #TERMINAL_READY} on the address {@value #TERMINAL_STATUS} if a byte is ready at the address
- * {@value #TERMINAL_DATA}. A received byte waits in the board until the CPU reads it.
+ * the data and no received byte waits, and periodically while input interrupts are enabled. A received byte waits in the
+ * board until the CPU reads it.
  * <p>
  * Interrupts are signalled as {@code RST n} instructions. An input interrupt is signalled when a byte is received, an
  * output interrupt after a byte is sent.
@@ -44,8 +44,6 @@ public class UART implements PassedCyclesListener {
     public static final int DATA_AVAILABLE = 0x20;
 
     static final int TERMINAL_DATA = 0;
-    static final int TERMINAL_STATUS = 1;
-    static final int TERMINAL_READY = 1;
     static final long INTERRUPT_POLL_CYCLES = 100;
 
     private final Context8080 cpu;
@@ -247,7 +245,7 @@ public class UART implements PassedCyclesListener {
 
     @GuardedBy("this")
     private boolean receive() {
-        if (received || terminal == null || terminal.read(TERMINAL_STATUS) != TERMINAL_READY) {
+        if (received || terminal == null || terminal.getReadState(TERMINAL_DATA) != ReadState.READY) {
             return false;
         }
         receivedData = terminal.read(TERMINAL_DATA);

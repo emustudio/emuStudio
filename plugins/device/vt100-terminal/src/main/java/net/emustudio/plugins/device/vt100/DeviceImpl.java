@@ -41,9 +41,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * VT100 terminal.
  * <p>
- * The CPU writes characters to the address {@value #DATA_ADDRESS}, and reads keys from it; 0 means that there is no key.
- * Reading the address {@value #STATUS_ADDRESS} returns the status of the input: {@value Input#STATUS_READY} if a key is
- * ready, {@value Input#STATUS_ENDED} if the input ended, or 0 if the input waits for the user.
+ * The CPU writes characters to the terminal, and reads keys from it; 0 means that there is no key. The state of reading
+ * tells whether a key is ready, or the input ended, or it waits for the user. The terminal has only one address, so it
+ * ignores it.
  * <p>
  * Keys come from the keyboard, and the printed characters go to the screen. The input can be read from a file, and the
  * output copied to a file. If the file setting is {@value #CONSOLE}, the console is used in automation instead; otherwise
@@ -53,8 +53,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    static final int DATA_ADDRESS = 0;
-    static final int STATUS_ADDRESS = 1;
     static final String CONSOLE = "-";
 
     static final String INPUT_FILE = "input_file";
@@ -239,26 +237,22 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         @Override
         public Byte read(int address) {
-            switch (address) {
-                case DATA_ADDRESS:
-                    return input.read();
-                case STATUS_ADDRESS:
-                    int status = input.getStatus();
-                    setWaiting(status == 0);
-                    return (byte) status;
-                default:
-                    throw new IllegalArgumentException("The terminal has no address " + address);
-            }
+            return input.read();
+        }
+
+        @Override
+        public ReadState getReadState(int address) {
+            ReadState state = input.getReadState();
+            setWaiting(state == ReadState.WAITING);
+            return state;
         }
 
         @Override
         public void write(int address, Byte value) {
-            if (address == DATA_ADDRESS) {
-                display.write(value);
-                Output current = output;
-                if (current != null) {
-                    current.write(value);
-                }
+            display.write(value);
+            Output current = output;
+            if (current != null) {
+                current.write(value);
             }
         }
     }

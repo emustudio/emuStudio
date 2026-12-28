@@ -55,13 +55,17 @@ final class TerminalStub implements DeviceContext<Byte> {
         if (address == CpuImpl.DATA_ADDRESS) {
             Byte value = input.poll();
             return (value == null) ? 0 : value;
-        } else if (address == CpuImpl.STATUS_ADDRESS) {
-            if (!input.isEmpty()) {
-                return (byte) CpuImpl.STATUS_READY;
-            }
-            return (byte) (ended ? CpuImpl.STATUS_ENDED : 0);
         }
         throw new IllegalArgumentException("Unknown address " + address);
+    }
+
+    @Override
+    public ReadState getReadState(int address) {
+        boolean noMoreBytes = ended;
+        if (!input.isEmpty()) {
+            return ReadState.READY;
+        }
+        return noMoreBytes ? ReadState.ENDED : ReadState.WAITING;
     }
 
     @Override

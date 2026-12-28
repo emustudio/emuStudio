@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.device.adm3a;
 
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.jcip.annotations.GuardedBy;
@@ -36,15 +37,13 @@ import java.util.Queue;
  * <p>
  * Keys are ready at once. A program checks the input also while it prints or works, e.g. CP/M stops a listing or a
  * copy if a key is pressed. So a byte of the script is "typed" only when the program waits for it: after
- * {@link #pollsBeforeTyping} status reads in a row, without printing or reading a byte in between.
+ * {@link #pollsBeforeTyping} checks of the state in a row, without printing or reading a byte in between.
  * <p>
  * A file is read whole, so the script ends after its last byte. The console ends when the standard input does. The
  * keyboard does not end.
  */
 @ThreadSafe
 public class Input {
-    public static final int STATUS_READY = 1;
-    public static final int STATUS_ENDED = 2;
     public static final int DEFAULT_POLLS_BEFORE_TYPING = 1000;
 
     private static final int CR = 0x0D;
@@ -69,7 +68,7 @@ public class Input {
      *
      * @param file              file with the script, or null
      * @param console           whether the console is the script, see {@link #readConsole(InputStream)}
-     * @param pollsBeforeTyping status reads before a byte of the script is typed
+     * @param pollsBeforeTyping checks of the state before a byte of the script is typed
      * @param onInput           called after new bytes come or the script ends, on the thread which brings them
      */
     public Input(Path file, boolean console, int pollsBeforeTyping, Runnable onInput) {
@@ -143,22 +142,21 @@ public class Input {
     }
 
     /**
-     * Returns the status of the input. It counts as a poll of the program which waits for the script.
+     * Tells whether a byte can be read. It counts as a poll of the program which waits for the script.
      *
-     * @return {@link #STATUS_READY} if a byte can be read, {@link #STATUS_ENDED} if the script ended and no key is
-     * pressed, or 0 if the input waits for more bytes
+     * @return state of the input; it is ended if the script ended and no key is pressed
      */
-    public synchronized int getStatus() {
+    public synchronized ReadState getReadState() {
         if (!keys.isEmpty()) {
-            return STATUS_READY;
+            return ReadState.READY;
         }
         if (!script.isEmpty()) {
             if (!typed && ++polls >= pollsBeforeTyping) {
                 typed = true;
             }
-            return typed ? STATUS_READY : 0;
+            return typed ? ReadState.READY : ReadState.WAITING;
         }
-        return ended ? STATUS_ENDED : 0;
+        return ended ? ReadState.ENDED : ReadState.WAITING;
     }
 
     /**

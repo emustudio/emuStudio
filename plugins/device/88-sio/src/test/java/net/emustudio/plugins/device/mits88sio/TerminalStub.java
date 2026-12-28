@@ -31,7 +31,7 @@ import java.util.Queue;
 class TerminalStub implements DeviceContext<Byte> {
     final Queue<Byte> keys = new ArrayDeque<>();
     final List<Byte> printed = new ArrayList<>();
-    int statusReads;
+    int stateReads;
 
     TerminalStub type(String text) {
         for (char c : text.toCharArray()) {
@@ -57,12 +57,14 @@ class TerminalStub implements DeviceContext<Byte> {
 
     @Override
     public Byte read(int address) {
-        if (address == UART.TERMINAL_STATUS) {
-            statusReads++;
-            return (byte) (keys.isEmpty() ? 0 : UART.TERMINAL_READY);
-        }
         Byte key = keys.poll();
         return key == null ? 0 : key;
+    }
+
+    @Override
+    public ReadState getReadState(int address) {
+        stateReads++;
+        return keys.isEmpty() ? ReadState.WAITING : ReadState.READY;
     }
 
     @Override

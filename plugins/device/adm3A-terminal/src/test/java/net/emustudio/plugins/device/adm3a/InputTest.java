@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.device.adm3a;
 
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import org.junit.Rule;
@@ -30,8 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static net.emustudio.plugins.device.adm3a.Input.STATUS_ENDED;
-import static net.emustudio.plugins.device.adm3a.Input.STATUS_READY;
 import static org.junit.Assert.assertEquals;
 
 public class InputTest {
@@ -64,18 +63,18 @@ public class InputTest {
     public void testScriptIsTypedWhenProgramWaits() throws Exception {
         Input input = script("ab");
 
-        assertEquals(0, input.getStatus());
-        assertEquals(0, input.getStatus());
-        assertEquals(STATUS_READY, input.getStatus());
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.READY, input.getReadState());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('a', input.read());
 
-        assertEquals(0, input.getStatus());
-        assertEquals(0, input.getStatus());
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('b', input.read());
 
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
         assertEquals(0, input.read());
     }
 
@@ -83,12 +82,12 @@ public class InputTest {
     public void testPrintingDelaysScript() throws Exception {
         Input input = script("a");
 
-        assertEquals(0, input.getStatus());
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.WAITING, input.getReadState());
         input.printed();
-        assertEquals(0, input.getStatus());
-        assertEquals(0, input.getStatus());
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.WAITING, input.getReadState());
+        assertEquals(ReadState.READY, input.getReadState());
     }
 
     @Test
@@ -96,7 +95,7 @@ public class InputTest {
         Input input = script("a");
 
         assertEquals(0, input.read());
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
     }
 
     @Test
@@ -104,9 +103,9 @@ public class InputTest {
         Input input = script("s");
         input.addKey((byte) 'k');
 
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('k', input.read());
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
     }
 
     @Test
@@ -116,7 +115,7 @@ public class InputTest {
         input.reset();
 
         for (int i = 0; i < POLLS; i++) {
-            input.getStatus();
+            input.getReadState();
         }
         assertEquals('a', input.read());
     }
@@ -124,9 +123,9 @@ public class InputTest {
     @Test
     public void testKeyboardWithoutScriptDoesNotEnd() throws Exception {
         Input input = keyboard();
-        assertEquals(0, input.getStatus());
+        assertEquals(ReadState.WAITING, input.getReadState());
         input.addKey((byte) 'x');
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
     }
 
     @Test
@@ -137,11 +136,11 @@ public class InputTest {
         input.readConsole(new ByteArrayInputStream("ok".getBytes(StandardCharsets.US_ASCII)));
         input.reset();
 
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('o', input.read());
-        assertEquals(STATUS_READY, input.getStatus());
+        assertEquals(ReadState.READY, input.getReadState());
         assertEquals('k', input.read());
-        assertEquals(STATUS_ENDED, input.getStatus());
+        assertEquals(ReadState.ENDED, input.getReadState());
         assertEquals(3, notified.get());
     }
 

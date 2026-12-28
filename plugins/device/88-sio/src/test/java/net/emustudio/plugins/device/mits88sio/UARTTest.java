@@ -65,7 +65,7 @@ public class UARTTest {
         terminal.type("AB");
         uart.readStatus();
         uart.readStatus();
-        assertEquals(1, terminal.statusReads);
+        assertEquals(1, terminal.stateReads);
         assertEquals('A', uart.readData());
         assertEquals(UART.TRANSMITTER_EMPTY, uart.getStatus());
         assertEquals('B', uart.readData());
@@ -185,13 +185,13 @@ public class UARTTest {
         UART uart = createUart();
         terminal.type("A");
         uart.passedCycles(UART.INTERRUPT_POLL_CYCLES * 2);
-        assertEquals(0, terminal.statusReads);
+        assertEquals(0, terminal.stateReads);
 
         uart.writeControl((byte) 1);
         uart.passedCycles(UART.INTERRUPT_POLL_CYCLES - 1);
-        assertEquals(0, terminal.statusReads);
+        assertEquals(0, terminal.stateReads);
         uart.passedCycles(1);
-        assertEquals(1, terminal.statusReads);
+        assertEquals(1, terminal.stateReads);
         assertEquals('A', uart.getReceivedData());
         verify(cpu);
     }

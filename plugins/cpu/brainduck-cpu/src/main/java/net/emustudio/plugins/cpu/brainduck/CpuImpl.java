@@ -32,6 +32,7 @@ import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext.ReadState;
 import net.emustudio.emulib.plugin.memory.MemoryListener;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import net.jcip.annotations.ThreadSafe;
@@ -59,11 +60,8 @@ import java.util.concurrent.locks.LockSupport;
  *     <li>7 {@code [}: if (P) is 0, jump after the matching {@code ]}</li>
  *     <li>8 {@code ]}: if (P) is not 0, jump after the matching {@code [}</li>
  * </ul>
- * Input and output go to a {@link DeviceContext} of bytes, usually a terminal, connected to the CPU. Writing to its address
- * {@value #DATA_ADDRESS} prints a byte, and reading it returns one. Reading the address {@value #STATUS_ADDRESS} returns
- * the status of the input: the bit {@value #STATUS_READY} means that a byte is ready, the bit {@value #STATUS_ENDED} that
- * the input ended. Then {@code ,} stores 0. If neither is set, the instruction waits for the input. A device which cannot be
- * read at the status address is always ready.
+ * Input and output go to a {@link DeviceContext} of bytes, usually a terminal, connected to the CPU. The instruction
+ * {@code ,} waits while the device waits for the input. If the input ended, it stores 0.
  * <p>
  * When the CPU runs, it executes simple loops and repeated instructions at once, directly in the memory cells. When it
  * steps, or when emuStudio records instructions, it executes them one by one through the memory context.
@@ -81,9 +79,6 @@ public class CpuImpl extends AbstractCPU {
     static final byte LOOP_END = 8;
 
     static final int DATA_ADDRESS = 0;
-    static final int STATUS_ADDRESS = 1;
-    static final int STATUS_READY = 1;
-    static final int STATUS_ENDED = 2;
     static final String IO_SOURCE = "terminal";
 
     private static final int ADDRESS_SPACE_SIZE = 0x10000;
@@ -106,7 +101,6 @@ public class CpuImpl extends AbstractCPU {
     private DeviceContext<Byte> terminal;
     private boolean canRead;
     private boolean canWrite;
-    private boolean hasStatus = true;
     private volatile Decoder decoder;
 
     public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
@@ -189,11 +183,11 @@ public class CpuImpl extends AbstractCPU {
                 reportOutput(IO_SOURCE, DATA_ADDRESS, output);
                 break;
             case READ:
-                int status = waitForInput(STEP_INPUT_WAIT_NANOS);
-                if (isWaiting(status)) {
+                ReadState inputState = waitForInput(STEP_INPUT_WAIT_NANOS);
+                if (inputState == ReadState.WAITING) {
                     return RunState.STATE_RUNNING;
                 }
-                byte input = read(status);
+                byte input = read(inputState);
                 reportInput(IO_SOURCE, DATA_ADDRESS, input);
                 memory.write(pointer, input);
                 break;
@@ -289,8 +283,8 @@ public class CpuImpl extends AbstractCPU {
                         cycles += count;
                         break;
                     case READ:
-                        int status = inputStatus();
-                        if (isWaiting(status)) {
+                        ReadState inputState = inputState();
+                        if (inputState == ReadState.WAITING) {
                             addCycles(cycles);
                             cycles = 0;
                             if (changedTo >= 0) {
@@ -298,12 +292,12 @@ public class CpuImpl extends AbstractCPU {
                                 changedFrom = Integer.MAX_VALUE;
                                 changedTo = -1;
                             }
-                            status = waitForInputWhileRunning(address);
-                            if (isWaiting(status)) {
+                            inputState = waitForInputWhileRunning(address);
+                            if (inputState == ReadState.WAITING) {
                                 return state;
                             }
                         }
-                        cells[pointer] = read(status);
+                        cells[pointer] = read(inputState);
                         changedFrom = Math.min(changedFrom, pointer);
                         changedTo = Math.max(changedTo, pointer);
                         address++;
@@ -519,52 +513,38 @@ public class CpuImpl extends AbstractCPU {
         }
     }
 
-    private int inputStatus() {
-        if (!canRead) {
-            return STATUS_ENDED;
-        }
-        if (hasStatus) {
-            try {
-                return terminal.read(STATUS_ADDRESS);
-            } catch (IllegalArgumentException e) {
-                hasStatus = false;
-            }
-        }
-        return STATUS_READY;
+    private ReadState inputState() {
+        return canRead ? terminal.getReadState(DATA_ADDRESS) : ReadState.ENDED;
     }
 
-    private static boolean isWaiting(int status) {
-        return (status & (STATUS_READY | STATUS_ENDED)) == 0;
-    }
-
-    private byte read(int status) {
-        return ((status & STATUS_READY) != 0) ? terminal.read(DATA_ADDRESS) : 0;
+    private byte read(ReadState state) {
+        return (state == ReadState.READY) ? terminal.read(DATA_ADDRESS) : 0;
     }
 
     /**
      * Waits for the input during a step, but not too long, so that the CPU can be paused.
      */
-    private int waitForInput(long nanos) {
+    private ReadState waitForInput(long nanos) {
         long deadline = System.nanoTime() + nanos;
-        int status = inputStatus();
-        while (isWaiting(status) && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted()) {
+        ReadState inputState = inputState();
+        while (inputState == ReadState.WAITING && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted()) {
             LockSupport.parkNanos(INPUT_POLL_NANOS);
-            status = inputStatus();
+            inputState = inputState();
         }
-        return status;
+        return inputState;
     }
 
     /**
      * Waits for the input during a run, until the CPU is paused. A breakpoint at the instruction stops it too, because
      * {@link #canContinue(int)} cannot tell it from the pause.
      */
-    private int waitForInputWhileRunning(int address) {
-        int status = inputStatus();
-        while (isWaiting(status) && canContinue(address)) {
+    private ReadState waitForInputWhileRunning(int address) {
+        ReadState inputState = inputState();
+        while (inputState == ReadState.WAITING && canContinue(address)) {
             LockSupport.parkNanos(INPUT_POLL_NANOS);
-            status = inputStatus();
+            inputState = inputState();
         }
-        return status;
+        return inputState;
     }
 
     private final class BreakpointListener implements AnnotationListener {
