@@ -17,181 +17,254 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.emustudio.plugins.cpu.rasp;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.cpu.AbstractCPU;
-import net.emustudio.emulib.plugins.cpu.CPUContext;
-import net.emustudio.emulib.plugins.cpu.Disassembler;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.ContextPool;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.interaction.debugger.*;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import net.emustudio.plugins.cpu.rasp.gui.LabelDebugColumn;
-import net.emustudio.plugins.cpu.rasp.gui.RaspDisassembler;
-import net.emustudio.plugins.cpu.rasp.gui.RaspStatusPanel;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.debugging.ValueType;
+import net.emustudio.emulib.application.plugins.ContextPool;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.plugins.device.abstracttape.api.AbstractTapeContext;
+import net.emustudio.plugins.device.abstracttape.api.TapeSymbol;
+import net.emustudio.plugins.memory.rasp.api.RaspInstruction;
 import net.emustudio.plugins.memory.rasp.api.RaspMemoryContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.swing.*;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.MissingResourceException;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.ResourceBundle;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "Random Access Stored Program (RASP)"
-)
+/**
+ * CPU of the RASP (random access stored program) machine.
+ * <p>
+ * The program and the registers share the memory; R0, the accumulator, is the cell 0. An instruction has the operation
+ * code in one cell and the operand in the next one, except HALT. READ reads a number from the tape with the ID
+ * {@value #INPUT}, WRITE writes a number to the tape {@value #OUTPUT}. An empty cell of the input tape reads as 0.
+ */
+@ThreadSafe
 public class CpuImpl extends AbstractCPU {
-    private final static Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);
+    static final String INPUT = "input";
+    static final String OUTPUT = "output";
 
-    private final RaspCpuContextImpl context = new RaspCpuContextImpl();
-    private final ContextPool contextPool;
+    // Written only by the emulation thread, or while the CPU is not running
+    private volatile int ip;
 
-    private EmulatorEngine engine;
     private RaspMemoryContext memory;
-    private RaspDisassembler disassembler;
-    private RaspStatusPanel gui;
+    private AbstractTapeContext input;
+    private AbstractTapeContext output;
+    private volatile Decoder decoder;
 
-    private boolean debugTableInitialized = false;
-
-    public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
-
-        this.contextPool = applicationApi.getContextPool();
-        try {
-            contextPool.register(pluginID, context, CPUContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException ex) {
-            LOGGER.error("Could not register RASP CPU context", ex);
-            applicationApi.getDialogs().showError(
-                    "Could not register RASP CPU context. Please see log file for more details", getTitle()
-            );
-        }
+    public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(CPUContext.class, new Context());
     }
 
     @Override
     public void initialize() throws PluginInitializationException {
-        memory = applicationApi.getContextPool().getMemoryContext(pluginID, RaspMemoryContext.class);
-        disassembler = new RaspDisassembler(memory);
-        context.init(pluginID, contextPool);
-        engine = new EmulatorEngine(memory, context.getInputTape(), context.getOutputTape());
-    }
+        ContextPool pool = applicationApi.getContextPool();
+        memory = pool.getOrThrow(RaspMemoryContext.class);
+        input = pool.getOrThrow(AbstractTapeContext.class, INPUT);
+        output = pool.getOrThrow(AbstractTapeContext.class, OUTPUT);
+        if (input == output) {
+            throw new PluginInitializationException("The RASP CPU needs two different tapes");
+        }
+        configureTape(input, "Input tape", false, true);
+        configureTape(output, "Output tape", true, false);
+        decoder = new DecoderImpl(memory);
 
-    @Override
-    public JPanel getStatusPanel() {
-        if (!debugTableInitialized) {
-            DebuggerTable debugTable = applicationApi.getDebuggerTable();
-            if (debugTable != null) {
-                ArrayList<DebuggerColumn<?>> debugColumns = new ArrayList<>();
-                debugColumns.add(new BreakpointColumn(this));
-                debugColumns.add(new AddressColumn("%d"));
-                debugColumns.add(new LabelDebugColumn(memory));
-                debugColumns.add(new MnemoColumn(disassembler));
-                debugTable.setDebuggerColumns(debugColumns);
+        Debugging debugging = applicationApi.getDebugging();
+        debugging.register(Symbol.value("acc", "Accumulator (R0)", ValueType.number(32), () -> memory.peek(0)));
+        debugging.register(Symbol.function("mem", "Number in a memory cell", ValueType.number(32),
+                List.of(ValueType.number(16)), arguments -> memory.peek((int) arguments.number(0))));
+        debugging.register(Symbol.function("cells", "Numbers in the cells of the instruction at the address",
+                ValueType.TEXT, List.of(ValueType.number(16)), arguments -> peekCells((int) arguments.number(0))));
+
+        debugging.clearDebugColumns();
+        for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
+            if (column.getKey().equals("Address")) {
+                debugging.addDebugColumn(column.getKey(), "dec(addr)");
+            } else if (column.getKey().equals("Opcode")) {
+                debugging.addDebugColumn("Cells", "cells(addr)");
+            } else {
+                debugging.addDebugColumn(column.getKey(), column.getValue());
             }
-            debugTableInitialized = true;
         }
-        if (gui == null) {
-            gui = new RaspStatusPanel(this, context.getInputTape(), context.getOutputTape());
+
+        debugging.addStatusEntry("Registers", "R0", "sdec(acc, 32)");
+        debugging.addStatusEntry("Registers", "IP", "dec(pc)");
+        debugging.addStatusEntry("CPU", "State", "state");
+        debugging.addStatusEntry("CPU", "Next", "instr(pc)");
+    }
+
+    private static void configureTape(AbstractTapeContext tape, String title, boolean clearAtReset, boolean editable) {
+        tape.setTitle(title);
+        tape.setAcceptTypes(TapeSymbol.Type.NUMBER);
+        tape.setLeftBounded(true);
+        tape.setClearAtReset(clearAtReset);
+        tape.setHighlightHeadPosition(true);
+        tape.setEditable(editable);
+    }
+
+    @Override
+    protected RunState stepInternal() {
+        int current = ip;
+        Optional<RaspInstruction> decoded = RaspInstruction.fromCode(memory.read(current));
+        if (decoded.isEmpty()) {
+            return RunState.STATE_STOPPED_BAD_INSTR;
         }
-        return gui;
-    }
+        RaspInstruction instruction = decoded.get();
+        addCycles(1);
+        if (instruction == RaspInstruction.HALT) {
+            ip = current + 1;
+            return RunState.STATE_STOPPED_NORMAL;
+        }
 
-    @Override
-    protected void resetInternal(int location) {
-        engine.reset(location);
-    }
-
-    @Override
-    protected void destroyInternal() {
-        context.destroy();
-    }
-
-    @Override
-    public RunState call() {
-        while (!Thread.currentThread().isInterrupted()) {
-            try {
-                if (isBreakpointSet(engine.IP.get())) {
-                    throw new Breakpoint();
+        int operand = memory.read(current + 1);
+        int next = current + 2;
+        switch (instruction) {
+            case READ:
+                memory.write(operand, read());
+                break;
+            case WRITE_CONSTANT:
+                write(operand);
+                break;
+            case WRITE:
+                write(memory.read(operand));
+                break;
+            case LOAD_CONSTANT:
+                memory.write(0, operand);
+                break;
+            case LOAD:
+                memory.write(0, memory.read(operand));
+                break;
+            case STORE:
+                memory.write(operand, memory.read(0));
+                break;
+            case ADD_CONSTANT:
+                memory.write(0, memory.read(0) + operand);
+                break;
+            case ADD:
+                memory.write(0, memory.read(0) + memory.read(operand));
+                break;
+            case SUB_CONSTANT:
+                memory.write(0, memory.read(0) - operand);
+                break;
+            case SUB:
+                memory.write(0, memory.read(0) - memory.read(operand));
+                break;
+            case MUL_CONSTANT:
+                memory.write(0, memory.read(0) * operand);
+                break;
+            case MUL:
+                memory.write(0, memory.read(0) * memory.read(operand));
+                break;
+            case DIV_CONSTANT:
+                memory.write(0, memory.read(0) / operand);
+                break;
+            case DIV:
+                memory.write(0, memory.read(0) / memory.read(operand));
+                break;
+            case JMP:
+                next = operand;
+                break;
+            case JZ:
+                if (memory.read(0) == 0) {
+                    next = operand;
                 }
-                RunState tmpRunState = stepInternal();
-
-                /*if RunState.STATE_STOPPED_BREAK is returned, it means that
-                 the instruction was successful so just go on executing next instruction.
-                 If HALT was executed or something else was returned, just return it*/
-                if (tmpRunState != RunState.STATE_STOPPED_BREAK) {
-                    return tmpRunState;
+                break;
+            case JGTZ:
+                if (memory.read(0) > 0) {
+                    next = operand;
                 }
-            } catch (IndexOutOfBoundsException ex) {
-                LOGGER.debug("Unexpected error", ex);
-                return RunState.STATE_STOPPED_ADDR_FALLOUT;
-            } catch (Breakpoint breakpoint) {
-                return RunState.STATE_STOPPED_BREAK;
-            } catch (Exception ex) {
-                LOGGER.debug("Unexpected error", ex);
+                break;
+            default:
                 return RunState.STATE_STOPPED_BAD_INSTR;
+        }
+        ip = next;
+        return RunState.STATE_RUNNING;
+    }
+
+    private int read() {
+        int position = input.getHeadPosition();
+        int value = input.read(position).number;
+        reportInput(INPUT, position, value);
+        input.moveRight();
+        return value;
+    }
+
+    private void write(int value) {
+        int position = output.getHeadPosition();
+        output.write(position, TapeSymbol.fromInt(value));
+        reportOutput(OUTPUT, position, value);
+        output.moveRight();
+    }
+
+    private String peekCells(int address) {
+        int code = memory.peek(address);
+        Optional<RaspInstruction> instruction = RaspInstruction.fromCode(code);
+        if (instruction.isPresent() && instruction.get().getLength() == 2 && address + 1 < RaspMemoryContext.SIZE) {
+            return code + " " + memory.peek(address + 1);
+        }
+        return String.valueOf(code);
+    }
+
+    @Override
+    protected void resetInternal(int address) {
+        ip = address;
+        List<Integer> inputs = memory.getInputs();
+        if (inputs.isEmpty()) {
+            input.rewind();
+        } else {
+            input.clear();
+            for (int i = 0; i < inputs.size(); i++) {
+                input.setSymbolAt(i, TapeSymbol.fromInt(inputs.get(i)));
             }
         }
-        return RunState.STATE_STOPPED_NORMAL;
+        output.clear();
     }
 
     @Override
-    protected RunState stepInternal() throws IOException {
-        return engine.step();
+    protected int getInstructionLocation() {
+        return ip;
     }
 
     @Override
-    public Disassembler getDisassembler() {
-        return disassembler;
+    protected void setInstructionLocationInternal(int address) {
+        ip = address;
     }
 
     @Override
-    public int getInstructionLocation() {
-        return engine.IP.get();
+    public int getAddressSpaceSize() {
+        return RaspMemoryContext.SIZE;
     }
 
     @Override
-    public boolean setInstructionLocation(int location) {
-        return engine.setInstructionLocation(location);
+    public boolean isAutomationSupported() {
+        return true;
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
+    public void destroy() {
     }
 
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
+    private final class Context extends AbstractCPUContext {
+        Context() {
+            super(CpuImpl.this);
+        }
 
-    @Override
-    public String getDescription() {
-        return "RASP machine emulator";
-    }
-
-    /**
-     * Get current value of the accumulator (memory cell at address [0]).
-     *
-     * @return current value of the accumulator (memory cell at address [0])
-     */
-    public int getACC() {
-        return memory.read(0);
-    }
-
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.cpu.rasp.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+        @Override
+        public Decoder getDecoder() {
+            Decoder current = decoder;
+            if (current == null) {
+                throw new IllegalStateException("The CPU is not initialized");
+            }
+            return current;
         }
     }
 }
