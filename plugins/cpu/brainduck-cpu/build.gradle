@@ -17,50 +17,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import org.apache.tools.ant.filters.ReplaceTokens
-
+// The root build.gradle configures all bundled plugins
 plugins {
-  id 'java'
-  id 'net.emustudio.edigen-plugin' version '1.5.2'
-  id 'com.adarshr.test-logger' version '3.1.0'
-}
-
-repositories {
-  mavenCentral()
+  id 'net.emustudio.edigen-gradle-plugin'
 }
 
 dependencies {
-  implementation libs.emuLib
-  implementation libs.slf4JApi
-  memoryLib project(":plugins:memory:byte-mem")
-
-  testImplementation libs.cpuTestSuite
-  testImplementation libs.junit
-  testImplementation libs.easyMock
-  testImplementation libs.slf4JSimple
+  compileOnly project(':plugins:memory:byte-mem')
+  testImplementation project(':plugins:memory:byte-mem')
 }
-
-jar {
-  archiveVersion = ''
-  manifest {
-    attributes manifestAttributes('')
-  }
-}
-
-processResources {
-  filesMatching("**/*.properties") {
-    filter ReplaceTokens, tokens: [
-            "project.version": project.version,
-            "today.year"     : new Date().format("yyyy")
-    ]
-  }
-}
-
-compileJava.options.encoding = 'UTF-8'
-compileTestJava.options.encoding = 'UTF-8'
-javadoc.options.encoding = 'UTF-8'
 
 edigen {
-  decoderName = 'net.emustudio.plugins.cpu.brainduck.gui.DecoderImpl'
-  disassemblerName = 'net.emustudio.plugins.cpu.brainduck.gui.DisassemblerImpl'
+  decoderName = 'net.emustudio.plugins.cpu.brainduck.DecoderImpl'
 }
