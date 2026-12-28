@@ -26,6 +26,8 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
 import net.emustudio.plugins.device.mits88dcdd.drive.DiskController;
+import net.emustudio.plugins.device.mits88dcdd.drive.Drive;
+import org.easymock.Capture;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -38,6 +40,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Function;
 
 import static java.nio.file.StandardOpenOption.READ;
 import static org.easymock.EasyMock.*;
@@ -88,8 +91,8 @@ public class CpmProgramLoaderTest {
         CompiledProgram<ByteCode> program = program(Path.of("hello-world.hex"),
                 new ByteCode.Block(0x100, new byte[]{1, 2}),
                 new ByteCode.Block(0x104, new byte[]{5}));
-        expect(dialogs.readString(anyString(), eq(CpmProgramLoader.TITLE), eq("B:HELLO-WO.COM")))
-                .andReturn(Optional.of(" b: hello.com "));
+        expect(dialogs.readString(anyString(), eq(CpmProgramLoader.TITLE), eq("HELLO-WO.COM")))
+                .andReturn(Optional.of(" hello.com "));
         dialogs.showInfo(anyString(), eq(CpmProgramLoader.TITLE));
         replay(dialogs);
 
@@ -106,7 +109,7 @@ public class CpmProgramLoaderTest {
     @Test
     public void testExistingFileIsReplacedAfterConfirmation() throws Exception {
         controller.mount(0, image);
-        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("A:X.COM")).times(2);
+        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("X.COM")).times(2);
         expect(dialogs.ask(anyString(), anyString())).andReturn(Dialogs.Answer.YES);
         dialogs.showInfo(anyString(), anyString());
         expectLastCall().times(2);
@@ -124,7 +127,7 @@ public class CpmProgramLoaderTest {
     @Test
     public void testExistingFileIsKeptIfNotConfirmed() throws Exception {
         controller.mount(0, image);
-        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("A:X.COM")).times(2);
+        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("X.COM")).times(2);
         expect(dialogs.ask(anyString(), anyString())).andReturn(Dialogs.Answer.NO);
         dialogs.showInfo(anyString(), anyString());
         replay(dialogs);
@@ -150,24 +153,47 @@ public class CpmProgramLoaderTest {
     }
 
     @Test
-    public void testInvalidTargetIsRejected() throws Exception {
-        controller.mount(0, image);
-        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("X.COM"));
+    public void testUserChoosesDriveIfMoreAreWritable() throws Exception {
+        Path other = folder.getRoot().toPath().resolve("other.dsk");
+        DriveIO.format(other, format);
+        controller.mount(0, other);
+        controller.mount(2, image);
+        Drive first = controller.getDrive(0);
+        Drive second = controller.getDrive(2);
+        Capture<Function<Drive, String>> text = newCapture();
+        expect(dialogs.choose(anyString(), eq(CpmProgramLoader.TITLE), eq(List.of(first, second)), same(first),
+                capture(text))).andReturn(Optional.of(second));
+        expect(dialogs.readString(contains("C"), anyString(), anyString())).andReturn(Optional.of("X.COM"));
+        dialogs.showInfo(anyString(), anyString());
         replay(dialogs);
 
-        try {
-            new CpmProgramLoader(controller, settings, catalog, dialogs)
-                    .load(program(Path.of("x.hex"), new ByteCode.Block(0x100, new byte[]{1})));
-            fail("Target without a drive must be rejected");
-        } catch (IOException e) {
-            assertTrue(e.getMessage().contains("drive letter"));
-        }
+        new CpmProgramLoader(controller, settings, catalog, dialogs)
+                .load(program(Path.of("x.hex"), new ByteCode.Block(0x100, new byte[]{7})));
+
+        assertEquals("C: disk.dsk", text.getValue().apply(second));
+        controller.umount(2);
+        assertEquals(7, readFile("X.COM")[0]);
+        verify(dialogs);
+    }
+
+    @Test
+    public void testCancelledChoiceOfDriveDoesNothing() throws Exception {
+        Path other = folder.getRoot().toPath().resolve("other.dsk");
+        DriveIO.format(other, format);
+        controller.mount(0, image);
+        controller.mount(1, other);
+        expect(dialogs.choose(anyString(), anyString(), anyObject(), anyObject(), anyObject())).andReturn(Optional.empty());
+        replay(dialogs);
+
+        new CpmProgramLoader(controller, settings, catalog, dialogs)
+                .load(program(Path.of("x.hex"), new ByteCode.Block(0x100, new byte[]{1})));
+        verify(dialogs);
     }
 
     @Test(expected = IOException.class)
-    public void testUnmountedDriveIsRejected() throws Exception {
+    public void testInvalidFileNameIsRejected() throws Exception {
         controller.mount(0, image);
-        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("C:X.COM"));
+        expect(dialogs.readString(anyString(), anyString(), anyString())).andReturn(Optional.of("TOOLONGNAME.COM"));
         replay(dialogs);
 
         new CpmProgramLoader(controller, settings, catalog, dialogs)

@@ -31,11 +31,12 @@ import net.jcip.annotations.ThreadSafe;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Saves a compiled program as a CP/M command (.COM file) to a mounted disk image.
@@ -47,7 +48,6 @@ import java.util.regex.Pattern;
 public class CpmProgramLoader implements ProgramLoader<ByteCode> {
     static final int TPA_START = 0x100;
     static final String TITLE = "Load to CP/M disk";
-    private static final Pattern TARGET = Pattern.compile("\\s*([A-Pa-p])\\s*:\\s*(\\S.*?)\\s*");
     private static final Pattern INVALID_NAME_CHARS = Pattern.compile("[^A-Z0-9$#&@!%'(){}^~`_-]");
 
     private final DiskController controller;
@@ -65,7 +65,7 @@ public class CpmProgramLoader implements ProgramLoader<ByteCode> {
     @Override
     public boolean canLoad(CompiledProgram<ByteCode> program) {
         Object payload = program.getPayload();
-        return (payload instanceof ByteCode) && toComFile((ByteCode) payload).isPresent() && findWritableDrive().isPresent();
+        return (payload instanceof ByteCode) && toComFile((ByteCode) payload).isPresent() && !getWritableDrives().isEmpty();
     }
 
     @Override
@@ -73,17 +73,17 @@ public class CpmProgramLoader implements ProgramLoader<ByteCode> {
         byte[] content = toComFile(program.getPayload()).orElseThrow(() -> new IOException(
                 "A CP/M command must start at address 0100h and end before 10000h"));
 
-        Optional<String> answer = dialogs.readString("Drive and file name, for example A:PROGRAM.COM", TITLE,
-                suggestTarget(program.getOutputFile()));
+        Optional<Drive> chosenDrive = chooseDrive();
+        if (chosenDrive.isEmpty()) {
+            return;
+        }
+        Drive drive = chosenDrive.get();
+        Optional<String> answer = dialogs.readString("Name of the file on drive " + drive.getLetter() + ":", TITLE,
+                suggestFileName(program.getOutputFile()));
         if (answer.isEmpty() || answer.get().isBlank()) {
             return;
         }
-        Matcher matcher = TARGET.matcher(answer.get());
-        if (!matcher.matches()) {
-            throw new IOException("Expected a drive letter A - P, a colon and a file name, for example A:PROGRAM.COM");
-        }
-        Drive drive = controller.getDrive(Character.toUpperCase(matcher.group(1).charAt(0)) - 'A');
-        String fileName = matcher.group(2).toUpperCase(Locale.ENGLISH);
+        String fileName = answer.get().strip().toUpperCase(Locale.ENGLISH);
         try {
             CpmFile.checkFileName(fileName);
         } catch (IllegalArgumentException e) {
@@ -137,7 +137,7 @@ public class CpmProgramLoader implements ProgramLoader<ByteCode> {
         return Optional.of(content);
     }
 
-    String suggestTarget(Path outputFile) {
+    private static String suggestFileName(Path outputFile) {
         String name = "";
         if (outputFile != null && outputFile.getFileName() != null) {
             name = outputFile.getFileName().toString();
@@ -153,14 +153,25 @@ public class CpmProgramLoader implements ProgramLoader<ByteCode> {
         if (name.length() > 8) {
             name = name.substring(0, 8);
         }
-        char letter = findWritableDrive().map(Drive::getLetter).orElse('A');
-        return letter + ":" + name + ".COM";
+        return name + ".COM";
     }
 
-    private Optional<Drive> findWritableDrive() {
+    private Optional<Drive> chooseDrive() throws IOException {
+        List<Drive> drives = getWritableDrives();
+        if (drives.isEmpty()) {
+            throw new IOException("No drive has a writable disk");
+        }
+        if (drives.size() == 1) {
+            return Optional.of(drives.get(0));
+        }
+        return dialogs.choose("Drive:", TITLE, drives, drives.get(0), drive -> drive.getLetter() + ": "
+                + drive.getImage().map(image -> image.getFileName().toString()).orElse(""));
+    }
+
+    private List<Drive> getWritableDrives() {
         return controller.getDrives().stream()
                 .filter(drive -> drive.isMounted() && !drive.isReadOnly())
-                .findFirst();
+                .collect(Collectors.toList());
     }
 
     private static boolean existsInUserZero(CpmFileSystem fileSystem, String fileName) {
