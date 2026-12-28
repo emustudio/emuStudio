@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.compiler.as8080.parser;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprId;
@@ -26,7 +27,6 @@ import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
 import net.emustudio.plugins.compiler.as8080.ast.instr.InstrExpr;
 import net.emustudio.plugins.compiler.as8080.ast.instr.InstrNoArgs;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.*;
-import net.emustudio.plugins.compiler.as8080.exceptions.SyntaxErrorException;
 import org.junit.Test;
 
 import java.util.List;
@@ -104,7 +104,7 @@ public class ParsePseudoTest {
         }
     }
 
-    @Test(expected = SyntaxErrorException.class)
+    @Test(expected = CompileException.class)
     public void testIfEndifMustBeOnNewLine() {
         parseProgram("if 1\nrrc\nrrc endif");
     }
@@ -171,7 +171,7 @@ public class ParsePseudoTest {
         }
     }
 
-    @Test(expected = SyntaxErrorException.class)
+    @Test(expected = CompileException.class)
     public void testMacroDefEndmMustBeOnNewLine() {
         parseProgram("shrt macro\nrrc\nrrc endm");
     }

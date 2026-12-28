@@ -59,6 +59,16 @@ public class EvaluateExprVisitor extends NodeVisitor {
     private Optional<Evaluated> latestEval;
     private Set<Node> needMorePassThings = new HashSet<>();
     private String currentMacroId;
+    private final List<PseudoLabel> labels = new ArrayList<>();
+
+    /**
+     * Returns the evaluated labels. Their address is set and they are no longer part of the program.
+     *
+     * @return evaluated labels in the order of evaluation
+     */
+    public List<PseudoLabel> getLabels() {
+        return Collections.unmodifiableList(labels);
+    }
 
     @Override
     public void visit(Program node) {
@@ -161,6 +171,8 @@ public class EvaluateExprVisitor extends NodeVisitor {
         eval.ifPresentOrElse(
                 e -> {
                     // we don't need to re-evaluate label
+                    node.setAddress(e.value);
+                    labels.add(node);
                     node.exclude();
                 },
                 () -> needMorePassThings.add(node)

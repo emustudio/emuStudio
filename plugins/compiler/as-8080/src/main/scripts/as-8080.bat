@@ -68,7 +68,7 @@ set CMD_LINE_ARGS=%*
 
 set CMD_LINE_ARGS=%*
 
-set CLASSPATH="%APP_HOME%\compiler\as-8080.jar;%APP_HOME%\lib\*"
+set CLASSPATH="%APP_HOME%\compiler\as-8080.jar;%APP_HOME%\lib\*;%APP_HOME%"
 
 @rem Execute as-8080
 "%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %AS_8080_OPTS%  -classpath "%CLASSPATH%" net.emustudio.plugins.compiler.as8080.Runner %CMD_LINE_ARGS%

@@ -18,10 +18,15 @@
  */
 package net.emustudio.plugins.compiler.as8080;
 
+import net.emustudio.emulib.plugin.compiler.CompilerMessage;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 public class CompileError {
     public static final int ERROR_ALREADY_DECLARED = 1;
@@ -35,13 +40,17 @@ public class CompileError {
     public static final int ERROR_EXPRESSION_IS_BIGGER_THAN_EXPECTED = 9;
     public static final int ERROR_VALUE_MUST_BE_POSITIVE = 10;
     public static final int ERROR_VALUE_OUT_OF_BOUNDS = 11;
+    public static final int ERROR_SYNTAX = 12;
+    public static final int ERROR_INVALID_NUMBER = 13;
 
+    public final Path file;
     public final int line;
     public final int column;
     public final String msg;
     public final int errorCode;
 
-    private CompileError(int line, int column, int errorCode, String msg) {
+    private CompileError(Path file, int line, int column, int errorCode, String msg) {
+        this.file = file;
         this.line = line;
         this.column = column;
         this.errorCode = errorCode;
@@ -49,7 +58,34 @@ public class CompileError {
     }
 
     private CompileError(Node node, int errorCode, String msg) {
-        this(node.line, node.column, errorCode, msg);
+        this(node.getFile().orElse(null), node.line, node.column, errorCode, msg);
+    }
+
+    /**
+     * Returns the position of the error in the source code.
+     *
+     * @return position; empty if the source file is not known
+     */
+    public Optional<SourceCodePosition> getPosition() {
+        if (file == null || line < 1 || column < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new SourceCodePosition(file, line, column));
+    }
+
+    public static CompileError syntaxError(CompilerMessage message) {
+        Optional<SourceCodePosition> position = message.getPosition();
+        return new CompileError(
+                position.map(SourceCodePosition::getFile).orElse(null),
+                position.map(SourceCodePosition::getLine).orElse(0),
+                position.map(SourceCodePosition::getColumn).orElse(0),
+                ERROR_SYNTAX,
+                message.getText()
+        );
+    }
+
+    public static CompileError invalidNumber(Path file, int line, int column, NumberFormatException e) {
+        return new CompileError(file, line, column, ERROR_INVALID_NUMBER, "Invalid number (" + e.getMessage() + ")");
     }
 
 
@@ -61,9 +97,10 @@ public class CompileError {
         return new CompileError(node, ERROR_INFINITE_LOOP_DETECTED, "Infinite " + what + " loop detected");
     }
 
-    public static CompileError couldNotReadFile(Node node, String filename, IOException e) {
+    public static CompileError couldNotReadFile(Node node, Path filename, IOException e) {
         return new CompileError(
-                node, ERROR_CANNOT_READ_FILE, "Could not read file: " + filename + " (" + e.getMessage() + ")"
+                node, ERROR_CANNOT_READ_FILE, "Could not read file: " + filename + " ("
+                + ((e instanceof NoSuchFileException) ? "it does not exist" : e.getMessage()) + ")"
         );
     }
 
@@ -112,7 +149,8 @@ public class CompileError {
     @Override
     public String toString() {
         return "CompileError{" +
-                "line=" + line +
+                "file=" + file +
+                ", line=" + line +
                 ", column=" + column +
                 ", msg='" + msg + '\'' +
                 ", errorCode=" + errorCode +

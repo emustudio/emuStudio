@@ -21,11 +21,9 @@ package net.emustudio.plugins.compiler.as8080.ast;
 import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
 
 import java.util.Objects;
-import java.util.Optional;
 
 public class Program extends Node {
     private final NameSpace env;
-    private String filename;
 
     public Program(int line, int column, NameSpace env) {
         super(line, column);
@@ -40,14 +38,6 @@ public class Program extends Node {
         this(new NameSpace());
     }
 
-    public Optional<String> getFileName() {
-        return Optional.ofNullable(filename);
-    }
-
-    public void setFileName(String filename) {
-        this.filename = filename;
-    }
-
     public NameSpace env() {
         return env;
     }
@@ -59,8 +49,6 @@ public class Program extends Node {
 
     @Override
     protected Node mkCopy() {
-        Program program = new Program(line, column, env);
-        program.setFileName(filename);
-        return program;
+        return new Program(line, column, env);
     }
 }

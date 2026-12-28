@@ -18,7 +18,7 @@
  */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
-import net.emustudio.emulib.runtime.io.IntelHEX;
+import net.emustudio.emulib.io.IntelHEX;
 import net.emustudio.plugins.compiler.as8080.ast.Evaluated;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.data.DataDB;

@@ -1,0 +1,10 @@
+type: compiler
+pluginClass: net.emustudio.plugins.compiler.as8080.Assembler8080
+title: Intel 8080 Assembler
+version: "@project.version@"
+description: Modified and extended clone of the original Intel 8080 assembler
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/as-8080
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext

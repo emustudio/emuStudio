@@ -17,80 +17,28 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import org.apache.tools.ant.filters.ReplaceTokens
-
 plugins {
-  id 'java'
-  id 'idea'
   id 'antlr'
-  id 'com.adarshr.test-logger' version '3.1.0'
 }
 
+// The root build.gradle configures all bundled plugins
 dependencies {
   antlr libs.antlr
-  implementation libs.antlrRuntime
-
-  implementation libs.emuLib
-  implementation libs.slf4JApi
-  implementation libs.jcipAnnotations
-
-  testImplementation libs.cpuTestSuite
-  testImplementation libs.junit
-  testImplementation libs.easyMock
-  testImplementation libs.slf4JSimple
+  compileOnly libs.antlrRuntime
+  testImplementation libs.antlrRuntime
 }
+
+// The ANTLR plugin puts the tool on the compile classpath; emuStudio provides only the runtime
+configurations.api.setExtendsFrom([])
 
 generateGrammarSource {
   maxHeapSize = "128m"
   arguments += ['-package', 'net.emustudio.plugins.compiler.as8080', '-visitor', '-no-listener']
   outputDirectory = file("${buildDir}/generated-src/antlr/main/net/emustudio/plugins/compiler/as8080")
 }
-compileJava.dependsOn generateGrammarSource
-
-sourceSets {
-  generated {
-    java.srcDir "${buildDir}/generated-src/antlr/main"
-  }
-  main {
-    java.srcDirs = [
-            'src/main/java', "${buildDir}/generated-src/antlr/main"
-    ]
-  }
-}
-compileJava.source sourceSets.generated.java, sourceSets.main.java
-
-idea {
-  module {
-    sourceDirs += file("build/generated-src/antlr")
-  }
-}
 
 jar {
-  archiveVersion = ''
   manifest {
-    attributes manifestAttributes('net.emustudio.plugins.compiler.as8080.Runner')
+    attributes('Main-Class': 'net.emustudio.plugins.compiler.as8080.Runner')
   }
-}
-
-processResources {
-  filesMatching("**/*.properties") {
-    filter ReplaceTokens, tokens: [
-            "project.version": project.version,
-            "today.year"     : new Date().format("yyyy")
-    ]
-  }
-}
-
-compileJava.options.encoding = 'UTF-8'
-compileTestJava.options.encoding = 'UTF-8'
-javadoc.options.encoding = 'UTF-8'
-
-copy {
-  from('src/main/examples')
-  into "$buildDir/libs/examples"
-}
-
-copy {
-  from('src/main/scripts')
-  into "$buildDir/libs/scripts"
 }

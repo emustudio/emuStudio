@@ -20,6 +20,8 @@ package net.emustudio.plugins.compiler.as8080.e2e;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertTrue;
+
 public class DataTest extends AbstractCompilerTest {
 
     @Test
@@ -162,9 +164,6 @@ public class DataTest extends AbstractCompilerTest {
 
     @Test
     public void testDSbreaksPreviousMemoryContent() throws Exception {
-        memoryStub.write(0, (byte) 0x10);
-        memoryStub.write(1, (byte) 0x11);
-
         compile(
                 "ds 2\n" + "now: mov a,b\n"
         );
@@ -172,6 +171,8 @@ public class DataTest extends AbstractCompilerTest {
         assertProgram(
                 0x0, 0x0, 0x78
         );
+        assertTrue(isInProgram(0));
+        assertTrue(isInProgram(1));
     }
 
     @Test

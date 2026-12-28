@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprId;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
@@ -25,7 +26,6 @@ import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroArgument;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroCall;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroDef;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoMacroParameter;
-import net.emustudio.plugins.compiler.as8080.exceptions.FatalError;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -100,14 +100,14 @@ public class ExpandMacrosTest {
         );
     }
 
-    @Test(expected = FatalError.class)
+    @Test(expected = CompileException.class)
     public void testTheSameMacroCallInsideMacroDefinition() {
         Program program = parseProgram("x macro\nx\nendm");
         ExpandMacrosVisitor macrosVisitor = new ExpandMacrosVisitor();
         macrosVisitor.visit(program);
     }
 
-    @Test(expected = FatalError.class)
+    @Test(expected = CompileException.class)
     public void testMacroCallComplexInfiniteLoop() {
         Program program = parseProgram("x macro\ny\nendm\ny macro\nx\nendm");
         ExpandMacrosVisitor macrosVisitor = new ExpandMacrosVisitor();

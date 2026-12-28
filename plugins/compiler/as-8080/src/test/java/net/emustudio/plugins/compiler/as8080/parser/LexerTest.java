@@ -24,7 +24,7 @@ import static net.emustudio.plugins.compiler.as8080.As8080Lexer.*;
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTokenTypes;
 import static net.emustudio.plugins.compiler.as8080.Utils.assertTokenTypesIgnoreCase;
 
-public class LexicalAnalyzerImplTest {
+public class LexerTest {
 
     @Test
     public void testParseEols() {

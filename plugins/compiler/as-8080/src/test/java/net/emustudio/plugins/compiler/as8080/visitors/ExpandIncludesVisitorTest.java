@@ -18,13 +18,13 @@
  */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.CompileException;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
 import net.emustudio.plugins.compiler.as8080.ast.expr.ExprNumber;
 import net.emustudio.plugins.compiler.as8080.ast.instr.InstrNoArgs;
 import net.emustudio.plugins.compiler.as8080.ast.instr.InstrRegExpr;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoLabel;
-import net.emustudio.plugins.compiler.as8080.exceptions.FatalError;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -85,7 +85,7 @@ public class ExpandIncludesVisitorTest {
         assertTrue(program.env().hasError(ERROR_CANNOT_READ_FILE));
     }
 
-    @Test(expected = FatalError.class)
+    @Test(expected = CompileException.class)
     public void testIndefiniteLoopDetected() throws IOException {
         File fileA = folder.newFile("file-a.asm");
         File fileB = folder.newFile("file-b.asm");

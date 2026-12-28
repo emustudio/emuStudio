@@ -18,8 +18,10 @@
  */
 package net.emustudio.plugins.compiler.as8080.ast;
 
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.plugins.compiler.as8080.visitors.NodeVisitor;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +32,8 @@ public abstract class Node {
     protected final List<Node> children = new ArrayList<>();
     protected Node parent;
     private int address;
+    private Path file;
+    private String comment;
 
     public Node(int line, int column) {
         this.line = line;
@@ -37,26 +41,33 @@ public abstract class Node {
     }
 
     public void addChildFirst(Node node) {
-        node.parent = this;
+        adopt(node);
         children.add(0, node);
     }
 
     public Node addChild(Node node) {
-        node.parent = this;
+        adopt(node);
         children.add(node);
         return this;
     }
 
     public void addChildAt(int index, Node node) {
-        node.parent = this;
+        adopt(node);
         children.add(index, node);
     }
 
     public void addChildren(List<Node> nodes) {
         for (Node node : nodes) {
-            node.parent = this;
+            adopt(node);
         }
         children.addAll(nodes);
+    }
+
+    private void adopt(Node node) {
+        node.parent = this;
+        if (file != null) {
+            node.setFile(file); // e.g. evaluated expressions
+        }
     }
 
     public List<Node> getChildren() {
@@ -107,6 +118,49 @@ public abstract class Node {
         });
     }
 
+    /**
+     * Sets the source file of this node and of all its descendants which don't know their source file yet.
+     *
+     * @param file source file
+     */
+    public void setFile(Path file) {
+        if (this.file == null) {
+            this.file = file;
+        }
+        for (Node child : children) {
+            child.setFile(file);
+        }
+    }
+
+    public Optional<Path> getFile() {
+        return Optional.ofNullable(file);
+    }
+
+    /**
+     * Returns the position of this node in the source code.
+     *
+     * @return position; empty if the source file is not known
+     */
+    public Optional<SourceCodePosition> getPosition() {
+        if (file == null || line < 1 || column < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new SourceCodePosition(file, line, column));
+    }
+
+    /**
+     * Returns the comment at the end of the source line of this node.
+     *
+     * @return comment text without the comment marks
+     */
+    public Optional<String> getComment() {
+        return Optional.ofNullable(comment);
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment;
+    }
+
     public int getAddress() {
         return address;
     }
@@ -146,6 +200,8 @@ public abstract class Node {
 
     public Node copy() {
         Node copied = mkCopy();
+        copied.file = file;
+        copied.comment = comment;
         for (Node child : children) {
             copied.addChild(child.copy());
         }

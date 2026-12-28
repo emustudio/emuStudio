@@ -18,6 +18,7 @@
  */
 package net.emustudio.plugins.compiler.as8080.visitors;
 
+import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.as8080.As8080Lexer;
 import net.emustudio.plugins.compiler.as8080.As8080Parser;
 import net.emustudio.plugins.compiler.as8080.ast.Program;
@@ -28,18 +29,20 @@ import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import static net.emustudio.plugins.compiler.as8080.CompileError.couldNotReadFile;
-import static net.emustudio.plugins.compiler.as8080.CompileError.infiniteLoopDetected;
+import static net.emustudio.plugins.compiler.as8080.CompileError.*;
 
 /**
  * Integrate "include" files and remove PseudoInclude
+ * <p>
+ * Relative include paths are resolved against the directory of the including file.
  */
 public class ExpandIncludesVisitor extends NodeVisitor {
     private final Set<String> includedFiles;
-    private Optional<String> inputFileName = Optional.empty();
 
     public ExpandIncludesVisitor() {
         this.includedFiles = Collections.emptySet();
@@ -50,27 +53,35 @@ public class ExpandIncludesVisitor extends NodeVisitor {
     }
 
     @Override
-    public void visit(Program node) {
-        this.inputFileName = node.getFileName();
-        super.visit(node);
-    }
-
-    @Override
     public void visit(PseudoInclude node) {
         if (includedFiles.contains(node.filename)) {
             fatalError(infiniteLoopDetected(node, "include"));
         }
 
-        String absoluteFileName = findAbsoluteFileName(node.filename);
+        Path path = findIncludePath(node);
         try {
-            As8080Lexer lexer = new As8080Lexer(CharStreams.fromFileName(absoluteFileName));
+            AtomicBoolean syntaxErrors = new AtomicBoolean();
+            SyntaxErrorListener errorListener = new SyntaxErrorListener(path, message -> {
+                syntaxErrors.set(true);
+                error(syntaxError(message));
+            });
+
+            As8080Lexer lexer = new As8080Lexer(CharStreams.fromPath(path, StandardCharsets.UTF_8));
+            lexer.removeErrorListeners();
+            lexer.addErrorListener(errorListener);
             CommonTokenStream stream = new CommonTokenStream(lexer);
             As8080Parser parser = new As8080Parser(stream);
+            parser.removeErrorListeners();
+            parser.addErrorListener(errorListener);
             stream.fill();
             ParseTree tree = parser.rStart();
-            Program program = new Program(node.line, node.column, env);
-            program.setFileName(absoluteFileName);
+            if (syntaxErrors.get()) {
+                node.exclude();
+                return;
+            }
 
+            Program program = new Program(node.line, node.column, env);
+            program.setFile(path);
             new CreateProgramVisitor(program).visit(tree);
 
             Set<String> alreadyIncludedFiles = new HashSet<>(includedFiles);
@@ -80,27 +91,23 @@ public class ExpandIncludesVisitor extends NodeVisitor {
             node.addChildren(program.getChildren());
             node.exclude();
         } catch (IOException e) {
-            error(couldNotReadFile(node, absoluteFileName, e));
+            error(couldNotReadFile(node, path, e));
         }
     }
 
-    private String findAbsoluteFileName(String includeFileName) {
-        File includeFile = new File(includeFileName);
-        if (includeFile.isAbsolute()) {
-            return includeFileName;
-        }
-
-        String includeFileNameNormalized = includeFileName
+    private Path findIncludePath(PseudoInclude node) {
+        String fileName = node.filename
                 .replace("/", File.separator)
                 .replace("\\", File.separator);
-        return inputFileName
-                .map(f -> f.replace("/", File.separator))
-                .map(f -> f.replace("\\", File.separator))
-                .map(File::new)
-                .map(File::getParentFile)
-                .map(File::toPath)
-                .map(p -> p.resolve(includeFileNameNormalized))
-                .map(Path::toString)
-                .orElse(includeFileNameNormalized);
+        Path path = Path.of(fileName);
+        if (path.isAbsolute()) {
+            return path;
+        }
+        return node.getFile()
+                .map(Path::toAbsolutePath)
+                .map(Path::getParent)
+                .map(dir -> dir.resolve(path))
+                .orElse(path)
+                .normalize();
     }
 }

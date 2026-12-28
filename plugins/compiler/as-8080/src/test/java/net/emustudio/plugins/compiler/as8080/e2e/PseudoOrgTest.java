@@ -23,6 +23,9 @@ import org.junit.Test;
 
 import java.util.Objects;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+
 
 public class PseudoOrgTest extends AbstractCompilerTest {
     private String sampleFile;
@@ -137,16 +140,16 @@ public class PseudoOrgTest extends AbstractCompilerTest {
 
     @Test
     public void testORGdoesNotBreakPreviousMemoryContent() throws Exception {
-        memoryStub.write(0, (byte) 0x10);
-        memoryStub.write(1, (byte) 0x11);
-
         compile(
                 "org 2\n" + "now: mov a,b\n"
         );
 
         assertProgram(
-                0x10, 0x11, 0x78
+                0, 0, 0x78
         );
+        assertFalse(isInProgram(0));
+        assertFalse(isInProgram(1));
+        assertEquals(2, context.getCompiledProgram().orElseThrow().getEntryPoint().orElseThrow());
     }
 
     @Test

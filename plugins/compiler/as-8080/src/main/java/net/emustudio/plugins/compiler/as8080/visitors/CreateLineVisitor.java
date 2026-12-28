@@ -20,8 +20,11 @@ package net.emustudio.plugins.compiler.as8080.visitors;
 
 import net.emustudio.plugins.compiler.as8080.As8080Parser;
 import net.emustudio.plugins.compiler.as8080.As8080ParserBaseVisitor;
+import net.emustudio.plugins.compiler.as8080.ParsingUtils;
 import net.emustudio.plugins.compiler.as8080.ast.Node;
 import net.emustudio.plugins.compiler.as8080.ast.pseudo.PseudoLabel;
+
+import java.util.Optional;
 
 public class CreateLineVisitor extends As8080ParserBaseVisitor<Node> {
 
@@ -34,6 +37,14 @@ public class CreateLineVisitor extends As8080ParserBaseVisitor<Node> {
         Node statement = null;
         if (ctx.statement != null) {
             statement = visit(ctx.statement);
+        }
+        Optional<String> comment = ParsingUtils.parseComment(ctx.comment());
+        if (comment.isPresent()) {
+            if (statement != null) {
+                statement.setComment(comment.get());
+            } else if (label != null) {
+                label.setComment(comment.get());
+            }
         }
         if (label != null) {
             if (statement != null) {
