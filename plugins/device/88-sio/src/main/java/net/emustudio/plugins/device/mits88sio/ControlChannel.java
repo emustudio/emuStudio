@@ -18,10 +18,15 @@
  */
 package net.emustudio.plugins.device.mits88sio;
 
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.plugin.device.DeviceContext;
+import net.jcip.annotations.ThreadSafe;
 
 import java.util.Objects;
 
+/**
+ * Status port of the board. Reading returns the status, writing enables interrupts. The address is ignored.
+ */
+@ThreadSafe
 public class ControlChannel implements DeviceContext<Byte> {
     private final UART uart;
 
@@ -30,22 +35,32 @@ public class ControlChannel implements DeviceContext<Byte> {
     }
 
     @Override
-    public Byte readData() {
-        return uart.getStatus();
-    }
-
-    @Override
-    public void writeData(Byte data) {
-        uart.setStatus(data);
-    }
-
-    @Override
     public Class<Byte> getDataType() {
         return Byte.class;
     }
 
     @Override
+    public boolean canRead() {
+        return true;
+    }
+
+    @Override
+    public boolean canWrite() {
+        return true;
+    }
+
+    @Override
+    public Byte read(int address) {
+        return uart.readStatus();
+    }
+
+    @Override
+    public void write(int address, Byte value) {
+        uart.writeControl(value);
+    }
+
+    @Override
     public String toString() {
-        return "88-SIO Control Channel";
+        return "88-SIO control channel";
     }
 }

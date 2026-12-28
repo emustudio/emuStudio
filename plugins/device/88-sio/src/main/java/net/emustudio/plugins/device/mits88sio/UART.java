@@ -18,216 +18,231 @@
  */
 package net.emustudio.plugins.device.mits88sio;
 
-import net.emustudio.emulib.plugins.annotations.PluginContext;
-import net.emustudio.emulib.plugins.device.DeviceContext;
+import net.emustudio.emulib.emulation.PassedCyclesListener;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.util.*;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.Objects;
 
 /**
- * Universal Asynchronous Receiver Transmitter (UART)
- *
+ * Receiver and transmitter of the board.
  * <p>
- * Status port IN:
+ * The board pulls input from the attached terminal: it asks the terminal for a byte when the CPU reads the status or
+ * the data and no received byte waits, and periodically while input interrupts are enabled. The terminal answers
+ * {@value #TERMINAL_READY} on the address {@value #TERMINAL_STATUS} if a byte is ready at the address
+ * {@value #TERMINAL_DATA}. A received byte waits in the board until the CPU reads it.
  * <p>
- * 7 - 0 - device ready; 1 - not ready
- * 6 - N/A
- * 5 - 1 - data ready (for writing to output device - CPU); 0 - not ready
- * 4 - 1 - data overflow; 0 - OK
- * 3 - 1 - framing error; 0 - OK
- * 2 - 1 - parity error; 0 - OK
- * 1 - 1 - transmitter buffer empty (i.e. ready for receive data from CPU)
- * 0 - 1 - data from input device is ready to be read
+ * Interrupts are signalled as {@code RST n} instructions. An input interrupt is signalled when a byte is received, an
+ * output interrupt after a byte is sent.
  */
 @ThreadSafe
-public class UART {
-    private final static Logger LOGGER = LoggerFactory.getLogger(UART.class);
-    private final static int OUTPUT_DEVICE_READY = 0x80;
-    private final static int DATA_AVAILABLE = 0x20;
-    private final static int DATA_OVERFLOW = 0x10;
-    private final static int XMITTER_BUFFER_EMPTY = 0x2; // ready to receive data from device
-    private final static int INPUT_DEVICE_READY = 0x1; // ready to send data to CPU
+public class UART implements PassedCyclesListener {
+    public static final int INPUT_DEVICE_READY = 0x01;
+    public static final int TRANSMITTER_EMPTY = 0x02;
+    public static final int DATA_AVAILABLE = 0x20;
 
-    private final static Map<Integer, Byte> RST_MAP = Map.of(
-            0, (byte) 0xC7,
-            1, (byte) 0xCF,
-            2, (byte) 0xD7,
-            3, (byte) 0xDF,
-            4, (byte) 0xE7,
-            5, (byte) 0xEF,
-            6, (byte) 0xF7,
-            7, (byte) 0xFF
-    );
+    static final int TERMINAL_DATA = 0;
+    static final int TERMINAL_STATUS = 1;
+    static final int TERMINAL_READY = 1;
+    static final long INTERRUPT_POLL_CYCLES = 100;
 
-    private final Queue<Byte> bufferFromDevice = new ConcurrentLinkedQueue<>();
-    private final Lock bufferAndStatusLock = new ReentrantLock();
     private final Context8080 cpu;
-    private final List<Observer> observers = new ArrayList<>();
-    private volatile DeviceContext<Byte> device;
-    private byte statusRegister = XMITTER_BUFFER_EMPTY;
-    private volatile boolean interruptsSupported;
-    private volatile boolean inputInterruptEnabled;
-    private volatile boolean outputInterruptEnabled;
-    private volatile byte[] inputRstInterrupt;
-    private volatile byte[] outputRstInterrupt;
+    private final DeviceContext<Byte> terminal; // null if no terminal is attached
+    private final SioSettings settings;
+    private volatile Runnable changeListener = () -> {
+    };
 
-    public UART(Context8080 cpu, SioUnitSettings settings) {
+    @GuardedBy("this")
+    private boolean received;
+    @GuardedBy("this")
+    private byte receivedData;
+    @GuardedBy("this")
+    private boolean inputInterruptEnabled;
+    @GuardedBy("this")
+    private boolean outputInterruptEnabled;
+    private long cyclesToPoll = INTERRUPT_POLL_CYCLES; // emulation thread only
+
+    /**
+     * Creates the UART.
+     *
+     * @param cpu      CPU which receives interrupts
+     * @param terminal attached terminal, or null
+     * @param settings settings of the board
+     */
+    public UART(Context8080 cpu, DeviceContext<Byte> terminal, SioSettings settings) {
         this.cpu = Objects.requireNonNull(cpu);
-        this.interruptsSupported = settings.getInterruptsSupported();
-        this.inputRstInterrupt = new byte[]{RST_MAP.get(settings.getInputInterruptVector())};
-        this.outputRstInterrupt = new byte[]{RST_MAP.get(settings.getOutputInterruptVector())};
-
-        settings.addObserver(() -> {
-            this.interruptsSupported = settings.getInterruptsSupported();
-            this.inputRstInterrupt = new byte[]{RST_MAP.get(settings.getInputInterruptVector())};
-            this.outputRstInterrupt = new byte[]{RST_MAP.get(settings.getOutputInterruptVector())};
-        });
+        this.terminal = terminal;
+        this.settings = Objects.requireNonNull(settings);
     }
 
-    public void setDevice(DeviceContext<Byte> device) {
-        this.device = device;
-        if (device == null) {
-            LOGGER.info("[88-SIO] Device disconnected");
-        } else {
-            LOGGER.info("[88-SIO, device={}] Device was attached", getDeviceId());
+    /**
+     * Sets the listener which is called after the status or the received byte changed.
+     *
+     * @param listener the listener
+     */
+    public void setChangeListener(Runnable listener) {
+        changeListener = Objects.requireNonNull(listener);
+    }
+
+    public boolean isTerminalAttached() {
+        return terminal != null;
+    }
+
+    /**
+     * Clears the received byte and disables interrupts.
+     */
+    public void reset() {
+        synchronized (this) {
+            received = false;
+            inputInterruptEnabled = false;
+            outputInterruptEnabled = false;
         }
+        changeListener.run();
     }
 
-    public String getDeviceId() {
-        DeviceContext<Byte> tmpDevice = device;
-        if (tmpDevice == null) {
-            return "unknown";
+    /**
+     * Discards the received byte.
+     */
+    public void clearReceived() {
+        synchronized (this) {
+            received = false;
         }
-        PluginContext pluginContext = tmpDevice.getClass().getAnnotation(PluginContext.class);
-        return (pluginContext != null) ? pluginContext.id() : tmpDevice.toString();
+        changeListener.run();
     }
 
-    void reset(boolean guiSupported) {
-        if (guiSupported) {
-            bufferFromDevice.clear();
+    /**
+     * Reads the status register. It can receive a byte from the terminal.
+     *
+     * @return status
+     */
+    public byte readStatus() {
+        boolean changed;
+        byte status;
+        synchronized (this) {
+            changed = receive();
+            status = getStatus();
         }
-        setStatus((byte) 0); // disable interrupts
-        statusRegister = XMITTER_BUFFER_EMPTY;
-    }
-
-    public void receiveFromDevice(byte data) {
-        bufferAndStatusLock.lock();
-        int status = statusRegister;
-
-        try {
-            if (bufferFromDevice.isEmpty()) {
-                status |= DATA_OVERFLOW;
-            } else {
-                status = (byte) (status & (~DATA_OVERFLOW));
-            }
-            status = (byte) (status | DATA_AVAILABLE | INPUT_DEVICE_READY);
-            bufferFromDevice.add(data);
-            statusRegister = (byte) status;
-        } finally {
-            bufferAndStatusLock.unlock();
-
-            if (interruptsSupported && inputInterruptEnabled && cpu.isInterruptSupported()) {
-                cpu.signalInterrupt(inputRstInterrupt);
-            }
-            notifyNewData(data);
-            notifyStatusChanged(status);
+        if (changed) {
+            changeListener.run();
         }
+        return status;
     }
 
-    public void sendToDevice(byte data) {
-        DeviceContext<Byte> tmpDevice = device;
-        if (tmpDevice != null) {
-            tmpDevice.writeData(data);
-            if (interruptsSupported && outputInterruptEnabled && cpu.isInterruptSupported()) {
-                cpu.signalInterrupt(outputRstInterrupt);
-            }
-        }
+    /**
+     * Returns the status register without receiving a byte.
+     *
+     * @return status
+     */
+    public synchronized byte getStatus() {
+        return (byte) (received ? (TRANSMITTER_EMPTY | DATA_AVAILABLE | INPUT_DEVICE_READY) : TRANSMITTER_EMPTY);
     }
 
-    public byte readBuffer() {
-        Byte bufferData;
-        int status = 0;
-        bufferAndStatusLock.lock();
-        try {
-            bufferData = bufferFromDevice.poll();
-            if (bufferData == null) {
-                return 0;
-            }
-            if (bufferFromDevice.isEmpty()) {
-                statusRegister = XMITTER_BUFFER_EMPTY;
-            } else {
-                statusRegister = (byte) (XMITTER_BUFFER_EMPTY | DATA_AVAILABLE | INPUT_DEVICE_READY);
-            }
-            status = statusRegister;
-            return bufferData;
-        } finally {
-            bufferAndStatusLock.unlock();
-            notifyNoData();
-            notifyStatusChanged(status);
-        }
+    /**
+     * Returns the received byte which waits for the CPU.
+     *
+     * @return the byte, or -1 if there is none
+     */
+    public synchronized int getReceivedData() {
+        return received ? (receivedData & 0xFF) : -1;
     }
 
-    public byte getStatus() {
-        return statusRegister;
+    public synchronized boolean isInputInterruptEnabled() {
+        return inputInterruptEnabled;
     }
 
-    public void setStatus(byte status) {
-        inputInterruptEnabled = (status & 1) == 1;
-        outputInterruptEnabled = (status & 2) == 2;
+    public synchronized boolean isOutputInterruptEnabled() {
+        return outputInterruptEnabled;
     }
 
-    public void addObserver(Observer observer) {
-        observers.add(observer);
-    }
-
-    private void notifyStatusChanged(int status) {
-        observers.forEach(o -> o.statusChanged(status));
-    }
-
-    private void notifyNewData(byte data) {
-        observers.forEach(o -> o.dataAvailable(data));
-    }
-
-    private void notifyNoData() {
-        observers.forEach(Observer::noData);
-    }
-
-    public interface Observer {
-        void statusChanged(int status);
-
-        void dataAvailable(byte data);
-
-        void noData();
-    }
-
-    public static class DeviceChannel implements DeviceContext<Byte> {
-        private UART uart;
-
-        public void setUART(UART uart) {
-            this.uart = uart;
-        }
-
-        @Override
-        public Byte readData() {
-            return 0; // Attached device cannot read back what it already wrote
-        }
-
-        @Override
-        public void writeData(Byte data) {
-            if (uart != null) {
-                uart.receiveFromDevice(data);
+    /**
+     * Reads the received byte. If none waits, the terminal is asked for one.
+     *
+     * @return the byte, or 0 if there is none
+     */
+    public byte readData() {
+        byte data = 0;
+        synchronized (this) {
+            receive();
+            if (received) {
+                received = false;
+                data = receivedData;
             }
         }
+        changeListener.run();
+        return data;
+    }
 
-        @Override
-        public Class<Byte> getDataType() {
-            return Byte.class;
+    /**
+     * Sends a byte to the terminal.
+     *
+     * @param data the byte
+     */
+    public void writeData(byte data) {
+        if (terminal != null) {
+            terminal.write(TERMINAL_DATA, data);
         }
+        boolean signal;
+        synchronized (this) {
+            signal = outputInterruptEnabled;
+        }
+        if (signal && settings.isInterruptsSupported()) {
+            cpu.signalInterrupt(rst(settings.getOutputInterruptVector()));
+        }
+    }
+
+    /**
+     * Writes the control register. Bit 0 enables input interrupts, bit 1 output interrupts.
+     *
+     * @param control the value
+     */
+    public void writeControl(byte control) {
+        synchronized (this) {
+            inputInterruptEnabled = (control & 1) != 0;
+            outputInterruptEnabled = (control & 2) != 0;
+        }
+        changeListener.run();
+    }
+
+    /**
+     * Polls the terminal while input interrupts are enabled.
+     *
+     * @param cycles number of cycles since the previous call
+     */
+    @Override
+    public void passedCycles(long cycles) {
+        cyclesToPoll -= cycles;
+        if (cyclesToPoll > 0) {
+            return;
+        }
+        cyclesToPoll = INTERRUPT_POLL_CYCLES;
+        boolean changed;
+        synchronized (this) {
+            if (!inputInterruptEnabled || !settings.isInterruptsSupported()) {
+                return;
+            }
+            changed = receive();
+        }
+        if (changed) {
+            changeListener.run();
+        }
+    }
+
+    @GuardedBy("this")
+    private boolean receive() {
+        if (received || terminal == null || terminal.read(TERMINAL_STATUS) != TERMINAL_READY) {
+            return false;
+        }
+        receivedData = terminal.read(TERMINAL_DATA);
+        received = true;
+        if (inputInterruptEnabled && settings.isInterruptsSupported()) {
+            cpu.signalInterrupt(rst(settings.getInputInterruptVector()));
+        }
+        return true;
+    }
+
+    static byte[] rst(int vector) {
+        return new byte[]{(byte) (0xC7 | (vector << 3))};
     }
 }

@@ -18,71 +18,93 @@
  */
 package net.emustudio.plugins.device.mits88sio;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.device.AbstractDevice;
-import net.emustudio.emulib.plugins.device.DeviceContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.ContextAlreadyRegisteredException;
-import net.emustudio.emulib.runtime.ContextNotFoundException;
-import net.emustudio.emulib.runtime.InvalidContextException;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.AbstractPlugin;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.device.Device;
+import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
-import net.emustudio.plugins.device.mits88sio.gui.SettingsDialog;
-import net.emustudio.plugins.device.mits88sio.gui.SioGui;
+import net.emustudio.plugins.device.mits88sio.gui.SioWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.swing.*;
-import java.util.MissingResourceException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.ResourceBundle;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.DEVICE,
-        title = "MITS 88-SIO"
-)
-@SuppressWarnings("unused")
-public class DeviceImpl extends AbstractDevice {
+/**
+ * MITS 88-SIO serial board. It connects one terminal to the CPU. The status (control) channel and the data channel are
+ * attached to several CPU ports each.
+ */
+public class DeviceImpl extends AbstractPlugin implements Device {
     private static final Logger LOGGER = LoggerFactory.getLogger(DeviceImpl.class);
 
-    private final SioUnitSettings sioSettings;
-    private final UART.DeviceChannel deviceChannel;
-    private final boolean guiSupported;
-    private SioUnit sioUnit;
+    private final List<Integer> attachedPorts = new ArrayList<>();
+    private Context8080 cpu;
+    private SioSettings sioSettings;
     private UART uart;
-    private SioGui gui;
+    private SioWindow window; // UI thread only
 
-    public DeviceImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    public DeviceImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+    }
 
-        this.sioSettings = new SioUnitSettings(settings);
-        this.deviceChannel = new UART.DeviceChannel();
-        this.guiSupported = !settings.getBoolean(PluginSettings.EMUSTUDIO_NO_GUI, false);
-        try {
-            applicationApi.getContextPool().register(pluginID, deviceChannel, DeviceContext.class);
-        } catch (InvalidContextException | ContextAlreadyRegisteredException e) {
-            LOGGER.error("Could not register 88-SIO device context", e);
-            applicationApi.getDialogs().showError(
-                    "Could not register 88-SIO device channel. Please see log file for details.", super.getTitle()
-            );
+    @Override
+    @SuppressWarnings("unchecked")
+    public void initialize() throws PluginInitializationException {
+        sioSettings = new SioSettings(settings);
+        cpu = applicationApi.getContextPool().getOrThrow(Context8080.class);
+
+        DeviceContext<Byte> terminal = null;
+        Optional<DeviceContext> device = applicationApi.getContextPool().get(DeviceContext.class);
+        if (device.isPresent()) {
+            if (device.get().getDataType() != Byte.class) {
+                throw new PluginInitializationException("The device connected to 88-SIO must work with bytes, but it uses "
+                        + device.get().getDataType().getName());
+            }
+            terminal = device.get();
+        } else {
+            LOGGER.warn("No terminal is connected to 88-SIO");
+        }
+
+        uart = new UART(cpu, terminal, sioSettings);
+        attach(sioSettings.getStatusPorts(), new ControlChannel(uart));
+        attach(sioSettings.getDataPorts(), new DataChannel(uart, sioSettings));
+        if (cpu.isPassedCyclesSupported()) {
+            cpu.addPassedCyclesListener(uart);
+        } else {
+            LOGGER.warn("The CPU does not count cycles; 88-SIO receives input only when the CPU reads it");
+        }
+    }
+
+    private void attach(List<Integer> ports, DeviceContext<Byte> channel) throws PluginInitializationException {
+        for (int port : ports) {
+            if (!cpu.attachDevice(port, channel)) {
+                throw new PluginInitializationException("88-SIO cannot use the port " + Numbers.formatHex(port, 8)
+                        + ", another device uses it");
+            }
+            attachedPorts.add(port);
         }
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
+    public void reset() {
+        if (uart != null) {
+            uart.reset();
+        }
     }
 
     @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "MITS 88-SIO serial board; capable of connecting single device. Supports attaching to multiple CPU ports.";
+    public void destroy() {
+        if (cpu != null) {
+            for (int port : attachedPorts) {
+                cpu.detachDevice(port);
+            }
+            attachedPorts.clear();
+            cpu.removePassedCyclesListener(uart);
+        }
     }
 
     @Override
@@ -91,76 +113,15 @@ public class DeviceImpl extends AbstractDevice {
     }
 
     @Override
-    public void reset() {
-        sioUnit.reset(guiSupported);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public void initialize() throws PluginInitializationException {
-        Context8080 cpu = applicationApi.getContextPool().getCPUContext(pluginID, Context8080.class);
-        this.sioUnit = new SioUnit(sioSettings, cpu);
-        this.uart = sioUnit.getUART();
-        deviceChannel.setUART(uart);
-
-        // get a device attached to this board
-        try {
-            DeviceContext<Byte> device = applicationApi.getContextPool().getDeviceContext(pluginID, DeviceContext.class);
-            if (device.getDataType() != Byte.class) {
-                throw new PluginInitializationException(
-                        "Unexpected device data type. Expected Byte but was: " + device.getDataType()
-                );
-            }
-            uart.setDevice(device);
-        } catch (ContextNotFoundException e) {
-            LOGGER.warn("No device is connected into the 88-SIO.");
-        }
-        sioUnit.attach();
-        sioSettings.addObserver(() -> sioUnit.attach());
-    }
-
-    @Override
-    public void showGUI(JFrame parent) {
-        if (guiSupported) {
-            if (gui == null) {
-                gui = new SioGui(parent, uart);
-            }
-            gui.setVisible(true);
-        }
-    }
-
-    @Override
     public boolean isGuiSupported() {
-        return guiSupported;
+        return true;
     }
 
     @Override
-    public void destroy() {
-        uart.setDevice(null);
-        if (gui != null) {
-            gui.dispose();
-            gui = null;
+    public void showGUI() {
+        if (window == null) {
+            window = new SioWindow(applicationApi.getGUI(), getDescriptor().getTitle(), uart, sioSettings);
         }
-        sioSettings.clearObservers();
-    }
-
-    @Override
-    public void showSettings(JFrame parent) {
-        if (guiSupported) {
-            new SettingsDialog(parent, sioSettings, applicationApi.getDialogs()).setVisible(true);
-        }
-    }
-
-    @Override
-    public boolean isShowSettingsSupported() {
-        return guiSupported;
-    }
-
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.device.mits88sio.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
-        }
+        window.show();
     }
 }

@@ -18,101 +18,97 @@
  */
 package net.emustudio.plugins.device.mits88sio;
 
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import org.junit.Before;
 import org.junit.Test;
 
-import static org.easymock.EasyMock.*;
+import java.util.List;
+
+import static org.easymock.EasyMock.createNiceMock;
 import static org.junit.Assert.assertEquals;
 
 public class DataChannelTest {
+    private TerminalStub terminal;
+    private TestSettings pluginSettings;
 
-    @Test
-    public void testInputBit8Cleared() {
-        SioUnitSettings settings = niceMock(SioUnitSettings.class);
-        expect(settings.isClearOutputBit8()).andReturn(true).anyTimes();
-        expect(settings.getMapBackspaceChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        expect(settings.getMapDeleteChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        replay(settings);
+    @Before
+    public void setUp() {
+        terminal = new TerminalStub();
+        pluginSettings = new TestSettings();
+    }
 
-        UART uart = mock(UART.class);
-        uart.sendToDevice(eq((byte) 0x7F));
-        expectLastCall().once();
-        replay(uart);
+    private DataChannel createChannel() throws PluginInitializationException {
+        SioSettings settings = new SioSettings(pluginSettings);
+        return new DataChannel(new UART(createNiceMock(Context8080.class), terminal, settings), settings);
+    }
 
-        DataChannel channel = new DataChannel(settings, uart);
-        channel.writeData((byte) 0xFF);
+    private int readKey(String key) throws PluginInitializationException {
+        terminal.type(key);
+        return createChannel().read(0x11) & 0xFF;
+    }
 
-        verify(uart);
+    private int print(int value) throws PluginInitializationException {
+        createChannel().write(0x11, (byte) value);
+        return terminal.printed.get(0) & 0xFF;
     }
 
     @Test
-    public void testOutputBit8Cleared() {
-        SioUnitSettings settings = niceMock(SioUnitSettings.class);
-        expect(settings.isClearInputBit8()).andReturn(true).anyTimes();
-        expect(settings.getMapBackspaceChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        expect(settings.getMapDeleteChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        replay(settings);
-
-        UART uart = mock(UART.class);
-        expect(uart.readBuffer()).andReturn((byte) 0xFF).once();
-        replay(uart);
-
-        DataChannel channel = new DataChannel(settings, uart);
-
-        assertEquals(0x7F, channel.readData() & 0xFF);
-        verify(uart);
+    public void testBytesPassUnchangedByDefault() throws PluginInitializationException {
+        assertEquals(0xFF, readKey("\u00FF"));
+        assertEquals('a', readKey("a"));
+        assertEquals(0x7F, print(0x7F));
     }
 
     @Test
-    public void testInputUpperCase() {
-        SioUnitSettings settings = niceMock(SioUnitSettings.class);
-        expect(settings.isInputToUpperCase()).andReturn(true).anyTimes();
-        expect(settings.getMapBackspaceChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        expect(settings.getMapDeleteChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        replay(settings);
-
-        UART uart = mock(UART.class);
-        expect(uart.readBuffer()).andReturn((byte) 'a').once();
-        replay(uart);
-
-        DataChannel channel = new DataChannel(settings, uart);
-        assertEquals('A', channel.readData() & 0xFF);
-
-        verify(uart);
+    public void testClearInputBit8() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.CLEAR_INPUT_BIT8, true);
+        assertEquals(0x7F, readKey("\u00FF"));
     }
 
     @Test
-    public void testMapDeleteCharToBackspace() {
-        SioUnitSettings settings = niceMock(SioUnitSettings.class);
-        expect(settings.getMapBackspaceChar()).andReturn(SioUnitSettings.MAP_CHAR.DELETE).anyTimes();
-        expect(settings.getMapDeleteChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        replay(settings);
-
-        UART uart = mock(UART.class);
-        uart.sendToDevice(eq((byte) 0x7F));
-        expectLastCall().once();
-        replay(uart);
-
-        DataChannel channel = new DataChannel(settings, uart);
-        channel.writeData((byte) '\b');
-
-        verify(uart);
+    public void testClearOutputBit8() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.CLEAR_OUTPUT_BIT8, true);
+        assertEquals(0x41, print(0xC1));
     }
 
     @Test
-    public void testMapBackspaceCharToDelete() {
-        SioUnitSettings settings = niceMock(SioUnitSettings.class);
-        expect(settings.getMapBackspaceChar()).andReturn(SioUnitSettings.MAP_CHAR.UNCHANGED).anyTimes();
-        expect(settings.getMapDeleteChar()).andReturn(SioUnitSettings.MAP_CHAR.BACKSPACE).anyTimes();
-        replay(settings);
+    public void testInputToUpperCaseChangesOnlyLetters() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.INPUT_TO_UPPER_CASE, true);
+        assertEquals('A', readKey("a"));
+        assertEquals('{', readKey("{"));
+        assertEquals(0xE0, readKey("\u00E0"));
+    }
 
-        UART uart = mock(UART.class);
-        uart.sendToDevice(eq((byte) '\b'));
-        expectLastCall().once();
-        replay(uart);
+    @Test
+    public void testMapDeleteToBackspace() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.MAP_DELETE_CHAR, "backspace");
+        assertEquals(0x08, print(0x7F));
+        assertEquals(0x08, readKey("\u007F"));
+    }
 
-        DataChannel channel = new DataChannel(settings, uart);
-        channel.writeData((byte) 0x7F);
+    @Test
+    public void testMapBackspaceToUnderscore() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.MAP_BACKSPACE_CHAR, "underscore");
+        assertEquals('_', print(0x08));
+    }
 
-        verify(uart);
+    @Test
+    public void testSwappedCharactersAreMappedOnce() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.MAP_DELETE_CHAR, "backspace").with(SioSettings.MAP_BACKSPACE_CHAR, "delete");
+        DataChannel channel = createChannel();
+        channel.write(0x11, (byte) 0x7F);
+        channel.write(0x11, (byte) 0x08);
+        assertEquals(List.of((byte) 0x08, (byte) 0x7F), terminal.printed);
+    }
+
+    @Test
+    public void testOptionChangedInWindowIsUsedAtOnceAndSaved() throws PluginInitializationException {
+        SioSettings settings = new SioSettings(pluginSettings);
+        DataChannel channel = new DataChannel(new UART(createNiceMock(Context8080.class), terminal, settings), settings);
+        settings.setClearOutputBit8(true);
+        channel.write(0x11, (byte) 0xC1);
+        assertEquals((byte) 0x41, (byte) terminal.printed.get(0));
+        assertEquals(true, pluginSettings.values.get(SioSettings.CLEAR_OUTPUT_BIT8));
     }
 }
