@@ -97,7 +97,7 @@ public class DiskWindow {
 
         Section status = window.section("Current drive");
         Panel statusRow = status.row();
-        currentDrive = statusRow.textField("Drive").length(4).editable(false);
+        currentDrive = statusRow.textField("Drive").length(5).editable(false);
         status1 = statusRow.textField("Status 1").length(10).editable(false);
         status2 = statusRow.textField("Status 2").length(10).editable(false);
         Panel lampRow = status.row();
