@@ -67,6 +67,7 @@ include ':application'
 
 // Plugins return here one by one as they move to the new emuLib (#747 - #753).
 include ':plugins:compiler:as-ssem'
+include ':plugins:cpu:ssem-cpu'
 include ':plugins:memory:ssem-mem'
 
 // Small plugins of each type, used by the application tests until the real plugins are back

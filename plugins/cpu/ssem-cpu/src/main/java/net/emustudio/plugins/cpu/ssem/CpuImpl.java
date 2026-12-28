@@ -18,128 +18,159 @@
  */
 package net.emustudio.plugins.cpu.ssem;
 
-import net.emustudio.emulib.plugins.PluginInitializationException;
-import net.emustudio.emulib.plugins.annotations.PLUGIN_TYPE;
-import net.emustudio.emulib.plugins.annotations.PluginRoot;
-import net.emustudio.emulib.plugins.cpu.AbstractCPU;
-import net.emustudio.emulib.plugins.cpu.Decoder;
-import net.emustudio.emulib.plugins.cpu.Disassembler;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.emulib.runtime.ApplicationApi;
-import net.emustudio.emulib.runtime.interaction.debugger.BreakpointColumn;
-import net.emustudio.emulib.runtime.interaction.debugger.DebuggerTable;
-import net.emustudio.emulib.runtime.interaction.debugger.MnemoColumn;
-import net.emustudio.emulib.runtime.interaction.debugger.OpcodeColumn;
-import net.emustudio.emulib.runtime.settings.PluginSettings;
-import net.emustudio.plugins.cpu.ssem.gui.CpuPanel;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.debugging.Debugging;
+import net.emustudio.emulib.application.debugging.Symbol;
+import net.emustudio.emulib.application.debugging.ValueType;
+import net.emustudio.emulib.number.Numbers;
+import net.emustudio.emulib.plugin.PluginInitializationException;
+import net.emustudio.emulib.plugin.cpu.AbstractCPU;
+import net.emustudio.emulib.plugin.cpu.AbstractCPUContext;
+import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.cpu.Decoder;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.jcip.annotations.ThreadSafe;
 
-import javax.swing.*;
-import java.util.Arrays;
-import java.util.MissingResourceException;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.util.List;
+import java.util.Map;
 
-@PluginRoot(
-        type = PLUGIN_TYPE.CPU,
-        title = "SSEM CPU"
-)
-@SuppressWarnings("unused")
+/**
+ * CPU of the SSEM (Small-Scale Experimental Machine, "Baby").
+ * <p>
+ * The memory has 32 lines of 32 bits; a line has 4 memory cells, and bit 0 of a word is the bit 7 of its first cell.
+ * Before each instruction, CI (the control instruction register) moves to the next line, and the instruction is read from
+ * there to PI (the present instruction register). The bits 0-4 of an instruction are the line S of the operand, and the
+ * bits 13-15 are the function:
+ * <ul>
+ *     <li>0 JMP: CI = (S)</li>
+ *     <li>1 JRP: CI = CI + (S)</li>
+ *     <li>2 LDN: A = -(S)</li>
+ *     <li>3 STO: (S) = A</li>
+ *     <li>4 SUB: A = A - (S)</li>
+ *     <li>6 CMP: skip the next instruction if A &lt; 0</li>
+ *     <li>7 STP: stop</li>
+ * </ul>
+ * A jump to the same instruction would never end, so the CPU stops at it as at a breakpoint.
+ */
+@ThreadSafe
 public class CpuImpl extends AbstractCPU {
-    private final static Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);
+    static final int LINES = 32;
+    static final int LINE_MASK = LINES - 1;
+    static final int CYCLES_PER_INSTRUCTION = 4;
+
+    private static final int FUNCTION_JMP = 0;
+    private static final int FUNCTION_JRP = 1;
+    private static final int FUNCTION_LDN = 2;
+    private static final int FUNCTION_STO = 3;
+    private static final int FUNCTION_SUB = 4;
+    private static final int FUNCTION_CMP = 6;
+    private static final int FUNCTION_STP = 7;
+
+    // Written only by the emulation thread, or while the CPU is not running; symbols read them from any thread
+    private volatile int a;
+    private volatile int ci = LINE_MASK;
+    private volatile int pi;
 
     private MemoryContext<Byte> memory;
-    private Disassembler disassembler;
-    private EmulatorEngine engine;
+    private volatile Decoder decoder;
 
-    private AutomaticEmulation automaticEmulation;
-
-    public CpuImpl(long pluginID, ApplicationApi applicationApi, PluginSettings settings) {
-        super(pluginID, applicationApi, settings);
+    public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
+        super(pluginId, applicationApi, settings);
+        applicationApi.getContextPool().register(CPUContext.class, new Context());
     }
 
+    @Override
     @SuppressWarnings("unchecked")
-    @Override
     public void initialize() throws PluginInitializationException {
-        memory = applicationApi.getContextPool().getMemoryContext(pluginID, MemoryContext.class);
-        if (memory.getDataType() != Byte.class) {
-            throw new PluginInitializationException(
-                    "Unexpected memory cell type. Expected Byte but was: " + memory.getDataType()
-            );
-        }
-        Decoder decoder = new DecoderImpl(memory);
-        disassembler = new DisassemblerImpl(memory, decoder);
-        engine = new EmulatorEngine(memory, this::isBreakpointSet);
+        memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
+        decoder = new DecoderImpl(memory);
 
-        if (settings.getBoolean(PluginSettings.EMUSTUDIO_AUTO, false)) {
-            automaticEmulation = new AutomaticEmulation(this, engine, memory);
-        }
-    }
+        Debugging debugging = applicationApi.getDebugging();
+        debugging.register(Symbol.value("acc", "Accumulator (A)", ValueType.number(32), () -> a));
+        debugging.register(Symbol.value("ci", "Control instruction (CI), the line of the current instruction",
+                ValueType.number(5), () -> ci));
+        debugging.register(Symbol.value("pi", "Present instruction (PI)", ValueType.number(32), () -> pi));
+        debugging.register(Symbol.function("line", "Number in a line of the memory", ValueType.number(32),
+                List.of(ValueType.number(5)), arguments -> peekLine((int) arguments.number(0))));
 
-    @Override
-    protected void destroyInternal() {
-        if (automaticEmulation != null) {
-            automaticEmulation.destroy();
+        debugging.clearDebugColumns();
+        for (Map.Entry<String, String> column : Debugging.DEFAULT_DEBUG_COLUMNS) {
+            debugging.addDebugColumn(column.getKey(), column.getValue());
+            if (column.getKey().equals("Address")) {
+                debugging.addDebugColumn("Line", "dec(addr / 4)");
+            }
         }
+
+        debugging.addStatusEntry("Registers", "A", "sdec(acc, 32)");
+        debugging.addStatusEntry("Registers", "A (hex)", "hex(acc, 32)");
+        debugging.addStatusEntry("Registers", "CI", "dec(ci)");
+        debugging.addStatusEntry("Registers", "PI", "hex(pi, 32)");
+        debugging.addStatusEntry("CPU", "State", "state");
+        debugging.addStatusEntry("CPU", "Frequency", "freq");
+        debugging.addStatusEntry("CPU", "Next", "instr(pc)");
     }
 
     @Override
     protected RunState stepInternal() {
-        RunState result = engine.step();
-        if (result == RunState.STATE_RUNNING) {
-            return RunState.STATE_STOPPED_BREAK;
-        } else {
-            return result;
+        int current = (ci + 1) & LINE_MASK;
+        ci = current;
+        int instruction = readLine(current);
+        pi = instruction;
+        addCycles(CYCLES_PER_INSTRUCTION);
+
+        int line = instruction & LINE_MASK;
+        switch ((instruction >>> 13) & 7) {
+            case FUNCTION_JMP:
+                return jump(current, readLine(line));
+            case FUNCTION_JRP:
+                return jump(current, current + readLine(line));
+            case FUNCTION_LDN:
+                a = -readLine(line);
+                return RunState.STATE_RUNNING;
+            case FUNCTION_STO:
+                writeLine(line, a);
+                return RunState.STATE_RUNNING;
+            case FUNCTION_SUB:
+                a -= readLine(line);
+                return RunState.STATE_RUNNING;
+            case FUNCTION_CMP:
+                if (a < 0) {
+                    ci = (current + 1) & LINE_MASK;
+                }
+                return RunState.STATE_RUNNING;
+            case FUNCTION_STP:
+                return RunState.STATE_STOPPED_NORMAL;
+            default:
+                return RunState.STATE_STOPPED_BAD_INSTR;
         }
     }
 
-    @Override
-    public JPanel getStatusPanel() {
-        DebuggerTable debugTable = applicationApi.getDebuggerTable();
-        if (debugTable != null) {
-            debugTable.setDebuggerColumns(Arrays.asList(
-                    new BreakpointColumn(this), new LineColumn(), new MnemoColumn(disassembler),
-                    new OpcodeColumn(disassembler)
-            ));
-        }
-
-        return new CpuPanel(this, engine, memory);
+    private RunState jump(int current, int target) {
+        ci = target & LINE_MASK;
+        return ((ci + 1) & LINE_MASK) == current ? RunState.STATE_STOPPED_BREAK : RunState.STATE_RUNNING;
     }
 
     @Override
-    public int getInstructionLocation() {
-        return Math.max(0, engine.CI.get() + 4);
+    protected void resetInternal(int address) {
+        a = 0;
+        pi = 0;
+        setInstructionLocationInternal(address);
     }
 
     @Override
-    public boolean setInstructionLocation(int location) {
-        int memSize = memory.getSize();
-        if (location < 0 || location >= memSize) {
-            throw new IllegalArgumentException("Instruction position can be in <0," + memSize / 4 + ">, but was: " + location);
-        }
-        engine.CI.set(Math.max(0, location * 4 - 4));
-        return true;
+    protected int getInstructionLocation() {
+        return ((ci + 1) & LINE_MASK) * 4;
     }
 
     @Override
-    public Disassembler getDisassembler() {
-        return disassembler;
+    protected void setInstructionLocationInternal(int address) {
+        ci = (address / 4 - 1) & LINE_MASK;
     }
 
     @Override
-    public String getVersion() {
-        return getResourceBundle().map(b -> b.getString("version")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getCopyright() {
-        return getResourceBundle().map(b -> b.getString("copyright")).orElse("(unknown)");
-    }
-
-    @Override
-    public String getDescription() {
-        return "Emulator of SSEM machine";
+    public int getAddressSpaceSize() {
+        return LINES * 4;
     }
 
     @Override
@@ -148,24 +179,50 @@ public class CpuImpl extends AbstractCPU {
     }
 
     @Override
-    public RunState call() {
-        return engine.run();
+    public void destroy() {
     }
 
-    @Override
-    protected void resetInternal(int startPos) {
-        engine.reset(startPos);
+    int getAccumulator() {
+        return a;
     }
 
-    public EmulatorEngine getEngine() {
-        return engine;
+    void setAccumulator(int value) {
+        whileStopped(() -> {
+            a = value;
+            return null;
+        });
     }
 
-    private Optional<ResourceBundle> getResourceBundle() {
-        try {
-            return Optional.of(ResourceBundle.getBundle("net.emustudio.plugins.cpu.ssem.version"));
-        } catch (MissingResourceException e) {
-            return Optional.empty();
+    private int readLine(int line) {
+        return Numbers.readInt(memory.read(line * 4, 4), Numbers.Strategy.REVERSE_BITS);
+    }
+
+    private int peekLine(int line) {
+        Byte[] word = new Byte[4];
+        for (int i = 0; i < word.length; i++) {
+            word[i] = memory.peek(line * 4 + i);
+        }
+        return Numbers.readInt(word, Numbers.Strategy.REVERSE_BITS);
+    }
+
+    private void writeLine(int line, int value) {
+        Byte[] word = new Byte[4];
+        Numbers.writeInt(value, word, Numbers.Strategy.REVERSE_BITS);
+        memory.write(line * 4, word);
+    }
+
+    private final class Context extends AbstractCPUContext {
+        Context() {
+            super(CpuImpl.this);
+        }
+
+        @Override
+        public Decoder getDecoder() {
+            Decoder current = decoder;
+            if (current == null) {
+                throw new IllegalStateException("The CPU is not initialized");
+            }
+            return current;
         }
     }
 }

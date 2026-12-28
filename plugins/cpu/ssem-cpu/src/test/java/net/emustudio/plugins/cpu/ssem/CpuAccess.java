@@ -16,11 +16,25 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package net.emustudio.plugins.cpu.ssem.gui;
+package net.emustudio.plugins.cpu.ssem;
 
-import java.awt.*;
+/**
+ * Registers of the CPU for tests in other packages.
+ */
+public final class CpuAccess {
 
-public class Constants {
-    public static Font MONOSPACED_PLAIN = new Font(Font.MONOSPACED, Font.PLAIN, 12);
-    public static Font MONOSPACED_BIG_BOLD = new Font(Font.MONOSPACED, Font.BOLD, 18);
+    private CpuAccess() {
+    }
+
+    public static int getAccumulator(CpuImpl cpu) {
+        return cpu.getAccumulator();
+    }
+
+    public static void setAccumulator(CpuImpl cpu, int value) {
+        cpu.setAccumulator(value);
+    }
+
+    public static int getInstructionLocation(CpuImpl cpu) {
+        return cpu.getInstructionLocation();
+    }
 }
