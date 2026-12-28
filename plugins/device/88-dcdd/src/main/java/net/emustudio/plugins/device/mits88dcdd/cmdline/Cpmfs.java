@@ -133,6 +133,9 @@ public class Cpmfs {
     @Command(header = "Format CP/M disk image", name = "format", description = "Creates an empty CP/M disk image")
     public void format() throws IOException {
         CpmFormat cpmFormat = runner.findFormat();
+        if (Files.exists(runner.getImageFile())) {
+            throw new IOException("File already exists: " + runner.getImageFile());
+        }
         DriveIO.format(runner.getImageFile(), cpmFormat);
         output().println(cpmFormat.geometrySummary());
     }

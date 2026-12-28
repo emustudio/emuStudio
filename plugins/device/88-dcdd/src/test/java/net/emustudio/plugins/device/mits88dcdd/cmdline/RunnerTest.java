@@ -124,6 +124,13 @@ public class RunnerTest {
     }
 
     @Test
+    public void testFormatRefusesExistingImage() throws Exception {
+        assertCpmfs("format");
+        assertNotEquals(0, cpmfs("format"));
+        assertTrue(err.toString().contains("File already exists: " + image));
+    }
+
+    @Test
     public void testCopyNeedsOneSideInCpm() throws Exception {
         assertCpmfs("format");
         assertNotEquals(0, cpmfs("cp", "a", "b"));
