@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
 import static org.junit.Assert.assertEquals;
@@ -74,6 +75,7 @@ public class ConfigFilesTest {
     }
 
     private List<String> names() throws IOException {
-        return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName).toList();
+        return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName)
+                .collect(Collectors.toList());
     }
 }
