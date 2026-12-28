@@ -24,6 +24,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -195,6 +196,48 @@ public class SwingViewsTest {
 
         assertEquals(16, number.getValue());
         assertEquals(List.of(16L), changes);
+    }
+
+    @Test
+    public void testTableShowsItsTooltipOverCellsWithoutTheirOwn() throws Exception {
+        window.table(new TableModel() {
+            @Override
+            public int getRowCount() {
+                return 2;
+            }
+
+            @Override
+            public int getColumnCount() {
+                return 1;
+            }
+
+            @Override
+            public String getColumnName(int column) {
+                return "";
+            }
+
+            @Override
+            public String getText(int row, int column) {
+                return "x";
+            }
+
+            @Override
+            public String getTooltip(int row, int column) {
+                return row == 0 ? "cell help" : "";
+            }
+        }).tooltip("table help");
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JTable table = OnSwing.findOne(panel, JTable.class);
+            assertTrue(tooltipAt(table, 0).contains("cell help"));
+            assertTrue(tooltipAt(table, 1).contains("table help"));
+        });
+    }
+
+    private static String tooltipAt(JTable table, int row) {
+        Rectangle cell = table.getCellRect(row, 0, false);
+        return table.getToolTipText(new MouseEvent(table, MouseEvent.MOUSE_MOVED, 0, 0, cell.x, cell.y + 1, 0, false));
     }
 
     @Test

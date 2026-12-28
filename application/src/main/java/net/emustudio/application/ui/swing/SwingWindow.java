@@ -92,7 +92,7 @@ final class SwingWindow {
         JComponent pane = content.component();
         pane.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
         pane.setOpaque(true);
-        rootPane.setContentPane(pane);
+        rootPane.setContentPane(widget.isModal() ? new GrowingPane(pane) : pane);
         window.pack();
         if (bounds != null) {
             window.setBounds(bounds);
@@ -126,5 +126,43 @@ final class SwingWindow {
         content.dispose();
         widget.userFocusLost();
         return bounds;
+    }
+
+    /**
+     * Content of a dialog. When it starts to need more room, e.g. to show an error, the dialog grows; it never shrinks, and
+     * a size chosen by the user stays if the content is the same.
+     */
+    private final class GrowingPane extends JPanel {
+        private Dimension needed;
+
+        private GrowingPane(JComponent content) {
+            super(new BorderLayout());
+            add(content);
+        }
+
+        @Override
+        public void doLayout() {
+            super.doLayout();
+            Dimension before = needed;
+            needed = getPreferredSize();
+            if (before != null && (needed.width > before.width || needed.height > before.height)) {
+                SwingUtilities.invokeLater(this::grow);
+            }
+        }
+
+        private void grow() {
+            Dimension preferred = getPreferredSize();
+            int width = Math.max(0, preferred.width - getWidth());
+            int height = Math.max(0, preferred.height - getHeight());
+            if (closed || (width == 0 && height == 0)) {
+                return;
+            }
+            Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            window.setSize(
+                    Math.max(window.getWidth(), Math.min(window.getWidth() + width, screen.width)),
+                    Math.max(window.getHeight(), Math.min(window.getHeight() + height, screen.height))
+            );
+            window.validate();
+        }
     }
 }

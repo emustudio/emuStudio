@@ -67,6 +67,8 @@ public class DriveTableModelTest {
         model = new DriveTableModel(controller, dcddSettings, new CpmFormatCatalog(List.of()));
         assertTrue(model.getStyle(1, COLUMN_CPM_FORMAT).contains(Style.ERROR));
         assertFalse(model.getStyle(0, COLUMN_CPM_FORMAT).contains(Style.ERROR));
+        assertTrue(model.getTooltip(1, COLUMN_CPM_FORMAT).contains("not known"));
+        assertEquals("", model.getTooltip(0, COLUMN_CPM_FORMAT));
         assertEquals("", model.getText(0, COLUMN_CPM_FORMAT));
     }
 

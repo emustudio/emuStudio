@@ -10,6 +10,7 @@ import javax.swing.border.Border;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
+import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.ActionEvent;
@@ -41,7 +42,7 @@ final class TableView extends SwingView<TableWidget> {
             int row = rowAtPoint(e.getPoint());
             int column = columnAtPoint(e.getPoint());
             String tooltip = (row < 0 || column < 0) ? "" : widget.getTooltip(row, column);
-            return tooltip.isEmpty() ? null : Parts.text(tooltip);
+            return tooltip.isEmpty() ? scroll.getToolTipText() : Parts.text(tooltip);
         }
     };
     private final JTableHeader header = table.getTableHeader();
@@ -58,6 +59,7 @@ final class TableView extends SwingView<TableWidget> {
         table.setShowGrid(false);
         table.setIntercellSpacing(new Dimension(0, 0));
         header.setReorderingAllowed(false);
+        header.setDefaultRenderer(new HeaderRenderer(header.getDefaultRenderer()));
         table.setDefaultRenderer(Object.class, new StyledRenderer());
         table.setSurrendersFocusOnKeystroke(true);
         table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
@@ -269,6 +271,31 @@ final class TableView extends SwingView<TableWidget> {
         }
     }
 
+    /**
+     * Aligns titles of columns as their cells.
+     */
+    private final class HeaderRenderer implements TableCellRenderer {
+        private final TableCellRenderer original;
+
+        private HeaderRenderer(TableCellRenderer original) {
+            this.original = original;
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
+                                                       int row, int column) {
+            Component title = original.getTableCellRendererComponent(table, value, selected, focused, row, column);
+            if (title instanceof JLabel) {
+                ((JLabel) title).setHorizontalAlignment(alignment(column));
+            }
+            return title;
+        }
+    }
+
+    private int alignment(int column) {
+        return widget.isNumeric(column) ? SwingConstants.TRAILING : SwingConstants.LEADING;
+    }
+
     private final class StyledRenderer extends DefaultTableCellRenderer {
 
         @Override
@@ -283,7 +310,7 @@ final class TableView extends SwingView<TableWidget> {
                 text.remove(Style.HIGHLIGHT);
                 style = text;
             }
-            setHorizontalAlignment(widget.isNumeric(column) ? SwingConstants.TRAILING : SwingConstants.LEADING);
+            setHorizontalAlignment(alignment(column));
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));

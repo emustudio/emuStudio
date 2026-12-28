@@ -83,6 +83,11 @@ public class MemoryTableModel implements TableModel {
     }
 
     @Override
+    public boolean isNumeric(int column) {
+        return column == COLUMN_DEC;
+    }
+
+    @Override
     public String getText(int row, int column) {
         int word = memory.peekWord(row);
         switch (column) {

@@ -67,6 +67,11 @@ public class TapeTableModel implements TableModel {
     }
 
     @Override
+    public boolean isNumeric(int column) {
+        return column == COLUMN_POSITION;
+    }
+
+    @Override
     public String getText(int row, int column) {
         switch (column) {
             case COLUMN_HEAD:

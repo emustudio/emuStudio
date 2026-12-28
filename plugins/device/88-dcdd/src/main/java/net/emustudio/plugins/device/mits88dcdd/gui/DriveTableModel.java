@@ -65,6 +65,11 @@ public class DriveTableModel implements TableModel {
     }
 
     @Override
+    public boolean isNumeric(int column) {
+        return column >= COLUMN_SECTOR_SIZE && column != COLUMN_CPM_FORMAT;
+    }
+
+    @Override
     public String getText(int row, int column) {
         Drive drive = controller.getDrive(row);
         switch (column) {
@@ -90,6 +95,18 @@ public class DriveTableModel implements TableModel {
     }
 
     @Override
+    public String getTooltip(int row, int column) {
+        Drive drive = controller.getDrive(row);
+        if (column == COLUMN_IMAGE) {
+            return getText(row, column);
+        }
+        if (column == COLUMN_CPM_FORMAT && isFormatUnknown(drive)) {
+            return "This CP/M format is not known; programs cannot be loaded to the drive";
+        }
+        return "";
+    }
+
+    @Override
     public Set<Style> getStyle(int row, int column) {
         Drive drive = controller.getDrive(row);
         Set<Style> styles = EnumSet.noneOf(Style.class);
@@ -105,7 +122,7 @@ public class DriveTableModel implements TableModel {
         if (column == COLUMN_CPM_FORMAT && isFormatUnknown(drive)) {
             styles.add(Style.ERROR);
         }
-        if (column >= COLUMN_SECTOR_SIZE && column != COLUMN_CPM_FORMAT) {
+        if (isNumeric(column)) {
             styles.add(Style.MONOSPACE);
         }
         return styles;

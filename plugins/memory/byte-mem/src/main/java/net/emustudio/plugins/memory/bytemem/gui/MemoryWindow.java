@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Window with the cells of the memory: one bank at a time, in hexadecimal or as characters. Cells can be edited, found
@@ -36,9 +35,9 @@ public class MemoryWindow {
     private static final String TITLE_LOAD = "Load memory image";
     private static final String TITLE_DUMP = "Dump memory";
     private static final String TITLE_GO_TO = "Go to address";
-    private static final String TITLE_ROM = "ROM";
 
     private final Dialogs dialogs;
+    private final AddressDialog addressDialog;
     private final MemoryContextImpl memory;
     private final MemoryImage image;
     private final MemoryTableModel model;
@@ -65,6 +64,7 @@ public class MemoryWindow {
 
     public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory, MemoryImage image) {
         this.dialogs = applicationApi.getDialogs();
+        this.addressDialog = new AddressDialog(applicationApi.getGUI());
         this.memory = Objects.requireNonNull(memory);
         this.image = Objects.requireNonNull(image);
         this.model = new MemoryTableModel(memory);
@@ -136,9 +136,9 @@ public class MemoryWindow {
 
         Panel status = window.row();
         rom = status.label("").grow();
-        status.button("Add ROM", () -> changeRom(true))
+        status.button("Add ROM...", () -> changeRom(true))
                 .tooltip("Make addresses read-only until emuStudio is closed. Settings define ROM at start.");
-        status.button("Remove ROM", () -> changeRom(false))
+        status.button("Remove ROM...", () -> changeRom(false))
                 .tooltip("Make addresses writable until emuStudio is closed. Settings define ROM at start.");
 
         window.onClose(this::stopListening);
@@ -234,27 +234,7 @@ public class MemoryWindow {
     }
 
     private void goToAddress() {
-        readAddress("Address:", TITLE_GO_TO, Math.max(selected, 0)).ifPresent(this::selectCell);
-    }
-
-    private Optional<Integer> readAddress(String message, String title, int initial) {
-        String text = Numbers.formatHex(initial, 16);
-        while (true) {
-            Optional<String> answer = dialogs.readString(message, title, text);
-            if (answer.isEmpty()) {
-                return Optional.empty();
-            }
-            text = answer.get().trim();
-            try {
-                int address = Numbers.parseInt(text);
-                if (address >= 0 && address < MemoryContextImpl.SIZE) {
-                    return Optional.of(address);
-                }
-            } catch (NumberFormatException ignored) {
-                // asked again below
-            }
-            dialogs.showError("Address must be from 0x0000 to 0xFFFF", title);
-        }
+        addressDialog.askAddress(TITLE_GO_TO, "Go to", Math.max(selected, 0)).ifPresent(this::selectCell);
     }
 
     private void focusSearch() {
@@ -287,23 +267,14 @@ public class MemoryWindow {
     }
 
     private void changeRom(boolean readOnly) {
-        String what = readOnly ? "ROM" : "RAM";
-        int initial = Math.max(selected, 0);
-        Optional<Integer> from = readAddress("First address of the new " + what + ":", TITLE_ROM, initial);
-        if (from.isEmpty()) {
-            return;
-        }
-        Optional<Integer> to = readAddress("Last address of the new " + what + ":", TITLE_ROM, from.get());
-        if (to.isEmpty()) {
-            return;
-        }
-        if (from.get() > to.get()) {
-            dialogs.showError("The first address must not be after the last one", TITLE_ROM);
-            return;
-        }
-        memory.setReadOnly(new AddressRange(from.get(), to.get()), readOnly);
-        showStatus();
-        table.update();
+        String title = readOnly ? "Add ROM" : "Remove ROM";
+        String note = "The cells will be " + (readOnly ? "read-only" : "writable")
+                + " until emuStudio is closed. Settings define ROM at start.";
+        addressDialog.askRange(title, title, note, Math.max(selected, 0)).ifPresent(range -> {
+            memory.setReadOnly(range, readOnly);
+            showStatus();
+            table.update();
+        });
     }
 
     private void loadImage() {
@@ -313,25 +284,18 @@ public class MemoryWindow {
         }
         Path file = chosen.get();
         directory = file.toAbsolutePath().getParent();
-        int address = 0;
-        if (!MemoryImage.hasAddresses(file)) {
-            Optional<Integer> answer = readAddress("Address of the image:", TITLE_LOAD, 0);
+        boolean askAddress = !MemoryImage.hasAddresses(file);
+        AddressDialog.ImagePlace place = new AddressDialog.ImagePlace(model.getBank(), 0);
+        if (askAddress || memory.getBanksCount() > 1) {
+            Optional<AddressDialog.ImagePlace> answer = addressDialog.askImagePlace(TITLE_LOAD,
+                    file.getFileName().toString(), askAddress, memory.getBanksCount(), place.bank);
             if (answer.isEmpty()) {
                 return;
             }
-            address = answer.get();
-        }
-        int bank = model.getBank();
-        if (memory.getBanksCount() > 1) {
-            Optional<Integer> answer = dialogs.choose("Bank of the image:", TITLE_LOAD,
-                    IntStream.range(0, memory.getBanksCount()).boxed().collect(Collectors.toList()), bank);
-            if (answer.isEmpty()) {
-                return;
-            }
-            bank = answer.get();
+            place = answer.get();
         }
         try {
-            image.load(file, bank, address);
+            image.load(file, place.bank, place.address);
         } catch (IOException e) {
             dialogs.showError("Cannot load " + file + ": " + e.getMessage(), TITLE_LOAD);
         }

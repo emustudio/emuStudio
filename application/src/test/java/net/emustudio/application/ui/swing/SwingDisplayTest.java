@@ -6,6 +6,7 @@ import net.emustudio.application.ui.PluginWindows;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.Label;
 import net.emustudio.emulib.ui.TextScreen;
 import net.emustudio.emulib.ui.Window;
 import org.junit.After;
@@ -83,6 +84,26 @@ public class SwingDisplayTest {
                 throw new IllegalStateException(e);
             }
         });
+    }
+
+    @Test
+    public void testDialogGrowsWhenItsContentDoesNotFit() throws Exception {
+        Window dialog = windows.dialog("Growing");
+        Label error = dialog.label("");
+        dialog.button("OK", dialog::close);
+        Thread thread = new Thread(dialog::show);
+        thread.start();
+        java.awt.Window shown = await("Growing");
+        int width = OnSwing.call(shown::getWidth);
+
+        error.text("An error message which is much longer than the only button of this dialog");
+
+        OnSwing.await("grown dialog", () -> {
+            JLabel label = OnSwing.find(shown, JLabel.class).get(0);
+            return shown.getWidth() > width && label.getWidth() >= label.getPreferredSize().width;
+        });
+        dialog.close();
+        thread.join();
     }
 
     @Test

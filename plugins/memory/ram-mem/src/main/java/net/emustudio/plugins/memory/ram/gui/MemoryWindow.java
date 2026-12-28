@@ -58,7 +58,7 @@ public class MemoryWindow {
 
         inputs = window.label("").style(Style.MUTED)
                 .tooltip("Symbols which the program puts on the input tape at reset");
-        Table table = window.table(new MemoryTableModel(memory)).grow();
+        Table table = window.table(new MemoryTableModel(memory)).wholeRows().grow();
         memory.addMemoryListener((from, to) -> {
             table.update();
             updateInputs();
