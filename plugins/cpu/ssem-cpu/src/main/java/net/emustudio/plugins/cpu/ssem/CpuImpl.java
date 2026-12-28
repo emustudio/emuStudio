@@ -4,6 +4,7 @@ package net.emustudio.plugins.cpu.ssem;
 
 import net.emustudio.emulib.application.ApplicationApi;
 import net.emustudio.emulib.application.PluginSettings;
+import net.emustudio.emulib.application.RunStateListener;
 import net.emustudio.emulib.application.debugging.Debugging;
 import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.application.debugging.ValueType;
@@ -15,7 +16,12 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -36,9 +42,15 @@ import java.util.Map;
  *     <li>7 STP: stop</li>
  * </ul>
  * A jump to the same instruction would never end, so the CPU stops at it as at a breakpoint.
+ * <p>
+ * In automation, the accumulator, CI and the memory are written to a file after the program ends.
  */
 @ThreadSafe
 public class CpuImpl extends AbstractCPU {
+    private static final Logger LOGGER = LoggerFactory.getLogger(CpuImpl.class);
+    static final String OUTPUT_FILE = "output_file";
+    private static final Path DEFAULT_OUTPUT_FILE = Path.of("ssem.out");
+
     static final int LINES = 32;
     static final int LINE_MASK = LINES - 1;
     static final int CYCLES_PER_INSTRUCTION = 4;
@@ -58,6 +70,9 @@ public class CpuImpl extends AbstractCPU {
 
     private MemoryContext<Byte> memory;
     private volatile Decoder decoder;
+
+    private final RunStateListener runStateListener = this::runStateChanged;
+    private volatile boolean programRan;
 
     public CpuImpl(long pluginId, ApplicationApi applicationApi, PluginSettings settings) {
         super(pluginId, applicationApi, settings);
@@ -93,6 +108,10 @@ public class CpuImpl extends AbstractCPU {
         debugging.addStatusEntry("CPU", "State", "state");
         debugging.addStatusEntry("CPU", "Frequency", "freq");
         debugging.addStatusEntry("CPU", "Next", "instr(pc)");
+
+        if (applicationApi.getRunMode().isAutomation()) {
+            applicationApi.getMachineControl().addRunStateListener(runStateListener);
+        }
     }
 
     @Override
@@ -164,6 +183,39 @@ public class CpuImpl extends AbstractCPU {
 
     @Override
     public void destroy() {
+        if (applicationApi.getRunMode().isAutomation()) {
+            applicationApi.getMachineControl().removeRunStateListener(runStateListener);
+            Path outputFile = settings.getPath(OUTPUT_FILE).orElse(DEFAULT_OUTPUT_FILE);
+            if (programRan && !outputFile.toString().isBlank()) {
+                writeOutput(outputFile);
+            }
+        }
+    }
+
+    private void runStateChanged(RunState state) {
+        if (state == RunState.STATE_RUNNING) {
+            programRan = true;
+        }
+    }
+
+    private void writeOutput(Path file) {
+        StringBuilder text = new StringBuilder()
+                .append("ACC=0x").append(Integer.toHexString(a)).append('\n')
+                .append("CI=0x").append(Integer.toHexString(ci)).append("\n\n")
+                .append("   L L L L L 5 6 7 8 9 0 1 2 I I I 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1\n");
+        for (int line = 0; line < LINES; line++) {
+            int word = peekLine(line);
+            text.append(String.format("%02d ", line));
+            for (int bit = 0; bit < Integer.SIZE; bit++) {
+                text.append((word >>> bit & 1) == 1 ? "* " : "  ");
+            }
+            text.append('\n');
+        }
+        try {
+            Files.writeString(file, text);
+        } catch (IOException e) {
+            LOGGER.error("Cannot write the state of the computer to {}", file, e);
+        }
     }
 
     int getAccumulator() {
