@@ -84,6 +84,8 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - double click on an instruction shows its source code
 - annotations (comments) can be searched, edited and saved to a file; an annotation can cover more addresses and color
   their rows
+- watches, breakpoints and annotations of the user are saved for each virtual computer, in the directory
+  `config/debugger`; automation does not use them
 
 ## Compilers
 
@@ -114,6 +116,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - z80-cpu: an interrupt right after `LD A,I` or `LD A,R` clears flag P/V, as in NMOS Z80
 - z80-cpu: a halted CPU reads the opcode after `HALT`, not `HALT` itself
 - z80-cpu: fix disassembling of `ld r, (ix+d)`
+- ssem-cpu: the file with the result of automation is the setting `output_file`, previously `snapshotFileName`
 - ram-cpu: arithmetic with a text stops the CPU instead of being ignored
 
 ## Altair 8800 devices
@@ -167,6 +170,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 ## Memories
 
 - byte-mem: memory of 1 MB, see the setting `size_kb`
+- byte-mem: labels and annotations color their cells; the label of the selected cell is shown below the memory
 - byte-mem: load CODE files of ZX Spectrum tapes (TAP and TZX) to the addresses in their headers
 
 ## Other devices
@@ -174,6 +178,7 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - spaceinvaders-display: new device, monitor, controls, shift register and sounds of the arcade cabinet; it can record
   the picture and sound to a video
 - vt100-terminal: VT100 control sequences, including colors, text effects, tab stops and a scrolling region
+- vt100-terminal: characters can be input by their ASCII codes
 - abstract-tape: read a tape from a file and save it when the emulation stops
 - abstract-tape: windows of tapes dock next to each other and move together; the clip in the header docks or undocks a tape
 

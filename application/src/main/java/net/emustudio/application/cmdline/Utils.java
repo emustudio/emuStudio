@@ -12,6 +12,7 @@ import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.automation.SharedConsole;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.ui.ExtendedDialogs;
@@ -172,6 +173,21 @@ public class Utils {
         }
     }
 
+    /**
+     * Restores watches, breakpoints and annotations which the user made in the computer the last time. Automation must not
+     * use it, because a breakpoint would stop the program.
+     *
+     * @param computer    initialized computer
+     * @param annotations annotations of the computer
+     * @return saved state; close it before the computer
+     */
+    static DebuggerState openDebuggerState(VirtualComputer computer, AnnotationStore annotations) {
+        return DebuggerState.open(
+                ConfigFiles.getDebuggerStatePath(computer.getComputerConfig()), annotations,
+                computer.getCPU().map(CPU::getAddressSpaceSize).orElse(0)
+        );
+    }
+
     public static Optional<ComputerConfig> loadComputerConfigFromGui(
             GUI gui, AppSettings appSettings, Dialogs dialogs
     ) throws InterruptedException, InvocationTargetException {
@@ -196,7 +212,8 @@ public class Utils {
                                       SwingDisplay display) throws InterruptedException, InvocationTargetException {
         SwingUtilities.invokeAndWait(() -> {
             StudioFrame mainWindow = new StudioFrame(
-                    computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, gui, inputFile
+                    computer, controller, annotations, debugging, openDebuggerState(computer, annotations), programLoaders,
+                    appSettings, dialogs, gui, inputFile
             );
             dialogs.setParent(mainWindow);
             display.setOwner(mainWindow);

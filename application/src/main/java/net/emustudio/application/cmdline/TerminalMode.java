@@ -9,6 +9,7 @@ import com.googlecode.lanterna.terminal.Terminal;
 import com.googlecode.lanterna.terminal.ansi.UnixLikeTerminal;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.debugging.DebuggerState;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.settings.AppSettings;
@@ -39,6 +40,7 @@ import java.util.Optional;
 import static net.emustudio.application.cmdline.Utils.loadAppSettings;
 import static net.emustudio.application.cmdline.Utils.loadComputer;
 import static net.emustudio.application.cmdline.Utils.moveLogToFile;
+import static net.emustudio.application.cmdline.Utils.openDebuggerState;
 
 /**
  * Runs emuStudio in a text terminal ({@code --no-gui}). The log goes to a file, and the terminal is restored on exit.
@@ -134,8 +136,9 @@ final class TerminalMode {
         }
 
         PluginWindows appWindows = new PluginWindows(display);
+        DebuggerState debuggerState = openDebuggerState(computer, annotations);
         MainScreen mainScreen = new MainScreen(
-                computer, controller, annotations, debugging, programLoaders, appSettings, dialogs, inputFile
+                computer, controller, annotations, debugging, debuggerState, programLoaders, appSettings, dialogs, inputFile
         );
         try {
             WindowWidget window = (WindowWidget) appWindows.window("emuStudio - " + computerConfig.get().getName());
@@ -144,6 +147,7 @@ final class TerminalMode {
             appWindows.awaitClosed();
         } finally {
             mainScreen.dispose();
+            debuggerState.close();
             appWindows.closeAll();
             controller.close();
             computer.close();

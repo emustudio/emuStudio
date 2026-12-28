@@ -21,10 +21,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Expressions entered by the user, with their values. Values are not updated while the CPU runs. A value which differs
- * from its value at the previous stop of the emulation is bold. Watches are not saved.
+ * from its value at the previous stop of the emulation is bold.
  * <p>
  * Watches are changed and evaluated in one worker thread; the table shows a snapshot, so another thread can draw it.
  */
@@ -36,6 +38,8 @@ public final class WatchesView {
 
     private final DebuggingImpl debugging;
     private final Executor worker;
+    private final List<String> saved;
+    private final Consumer<List<String>> onChange;
     private final List<Watch> watches = new ArrayList<>(); // only in the worker
     private boolean running; // only in the worker
 
@@ -47,10 +51,14 @@ public final class WatchesView {
     /**
      * @param debugging compiles expressions
      * @param worker    runs changes made by the user in the worker thread
+     * @param saved     expressions which are shown at first
+     * @param onChange  accepts all expressions after the user changed any; called in the worker thread
      */
-    public WatchesView(DebuggingImpl debugging, Executor worker) {
+    public WatchesView(DebuggingImpl debugging, Executor worker, List<String> saved, Consumer<List<String>> onChange) {
         this.debugging = Objects.requireNonNull(debugging);
         this.worker = Objects.requireNonNull(worker);
+        this.saved = List.copyOf(saved);
+        this.onChange = Objects.requireNonNull(onChange);
     }
 
     /**
@@ -63,6 +71,10 @@ public final class WatchesView {
         field.onEnter(this::add);
         remove = row.button("Remove", this::removeSelected).tooltip("Removes the selected watch").enabled(false);
         table = container.table(new Model()).grow().tooltip("Edit an expression to change it; empty removes it");
+        worker.execute(() -> {
+            saved.forEach(source -> watches.add(newWatch(source)));
+            publish();
+        });
         return row;
     }
 
@@ -101,7 +113,7 @@ public final class WatchesView {
         field.text("");
         worker.execute(() -> {
             watches.add(newWatch(source));
-            publish();
+            changed();
         });
     }
 
@@ -112,7 +124,7 @@ public final class WatchesView {
             Watch watch = shown.watches.get(row);
             worker.execute(() -> {
                 watches.remove(watch);
-                publish();
+                changed();
             });
         }
     }
@@ -129,7 +141,7 @@ public final class WatchesView {
             } else if (!source.equals(old.getExpression().getSource())) {
                 watches.set(index, newWatch(source));
             }
-            publish();
+            changed();
         });
     }
 
@@ -139,6 +151,11 @@ public final class WatchesView {
             watch.stop();
         }
         return watch;
+    }
+
+    private void changed() {
+        publish();
+        onChange.accept(watches.stream().map(watch -> watch.getExpression().getSource()).collect(Collectors.toList()));
     }
 
     private void publish() {
