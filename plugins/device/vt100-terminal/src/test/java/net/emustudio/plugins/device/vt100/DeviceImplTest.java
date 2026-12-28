@@ -85,6 +85,7 @@ public class DeviceImplTest {
         expect(settings.getPath(DeviceImpl.OUTPUT_FILE)).andReturn(Optional.of(Path.of(outputFile))).anyTimes();
         expect(settings.getInt(DeviceImpl.COLUMNS)).andReturn(Optional.of(columns)).anyTimes();
         expect(settings.getInt(DeviceImpl.ROWS)).andReturn(Optional.of(rows)).anyTimes();
+        expect(settings.getString(DeviceImpl.WINDOW_TITLE)).andReturn(Optional.of("COM1")).anyTimes();
         replay(settings);
         return settings;
     }
@@ -226,6 +227,8 @@ public class DeviceImplTest {
         Toolbar toolbar = createNiceMock(Toolbar.class);
         expect(toolbar.grow()).andReturn(toolbar).anyTimes();
         expect(toolbar.button(eq("Clear screen"), capture(clear))).andReturn(button).once();
+        expect(toolbar.button(eq("ASCII codes"), anyObject())).andReturn(button).once();
+        expect(toolbar.button(eq("End input"), anyObject())).andReturn(button).once();
         replay(toolbar);
         Panel row = createMock(Panel.class);
         expect(row.lamp("Waiting for input")).andReturn(lamp).once();
@@ -239,7 +242,7 @@ public class DeviceImplTest {
         expectLastCall().times(2);
         replay(window);
         GUI gui = createMock(GUI.class);
-        expect(gui.window("VT100 terminal")).andReturn(window).once();
+        expect(gui.window("COM1")).andReturn(window).once();
         replay(gui);
         DeviceImpl device = createDevice(RunMode.GUI, null, gui, "-", "-");
         print("before");
@@ -272,9 +275,9 @@ public class DeviceImplTest {
         Panel row = createNiceMock(Panel.class);
         expect(row.toolbar()).andReturn(toolbar);
         expect(toolbar.grow()).andReturn(toolbar);
-        expect(toolbar.button(anyString(), anyObject())).andReturn(button);
+        expect(toolbar.button(anyString(), anyObject())).andReturn(button).anyTimes();
         expect(button.icon(anyObject())).andReturn(button).anyTimes();
-        expect(button.tooltip(anyString())).andReturn(button);
+        expect(button.tooltip(anyString())).andReturn(button).anyTimes();
         expect(window.textScreen(20, 5)).andReturn(screen);
         expect(window.row()).andReturn(row);
         expect(row.lamp(anyString())).andReturn(new LampStub());

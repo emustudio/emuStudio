@@ -157,6 +157,7 @@ type = "DEVICE"
 # In automation, the terminal is not connected to the console
 input_file = ""
 output_file = ""
+window_title = "COM1 terminal"
 
 [[DEVICE]]
 schemaPoint = "865,630"
@@ -168,6 +169,7 @@ type = "DEVICE"
 [DEVICE.settings]
 input_file = ""
 output_file = ""
+window_title = "COM2 terminal"
 
 [[connections]]
 bidirectional = false

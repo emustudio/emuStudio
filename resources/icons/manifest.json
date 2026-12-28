@@ -105,7 +105,9 @@
         "clear-screen.svg": "plugins/terminal/clear-screen.svg"
     },
     "plugins/device/vt100-terminal/src/main/resources/net/emustudio/plugins/device/vt100/icons": {
-        "clear-screen.svg": "plugins/terminal/clear-screen.svg"
+        "ascii.svg": "text/ascii-table.svg",
+        "clear-screen.svg": "plugins/terminal/clear-screen.svg",
+        "end-input.svg": "plugins/terminal/end-input.svg"
     },
     "plugins/device/88-floppy/src/main/resources/net/emustudio/plugins/device/mits88floppy/gui/icons": {
         "cpm-delete.svg": "text/delete.svg",
