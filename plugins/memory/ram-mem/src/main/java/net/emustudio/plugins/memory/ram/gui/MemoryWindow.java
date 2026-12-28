@@ -50,6 +50,7 @@ public class MemoryWindow {
     private final MemoryContextImpl memory;
     private final Window window;
     private final Label inputs;
+    private volatile List<?> shownInputs;
 
     public MemoryWindow(String title, ApplicationApi applicationApi, MemoryContextImpl memory) {
         this.applicationApi = Objects.requireNonNull(applicationApi);
@@ -89,6 +90,10 @@ public class MemoryWindow {
 
     private void updateInputs() {
         List<RamValue> values = memory.getInputs();
+        if (values == shownInputs) {
+            return;
+        }
+        shownInputs = values;
         inputs.text("Input: " + (values.isEmpty()
                 ? "(from the tape)"
                 : values.stream().map(RamValue::toString).collect(Collectors.joining(" "))));

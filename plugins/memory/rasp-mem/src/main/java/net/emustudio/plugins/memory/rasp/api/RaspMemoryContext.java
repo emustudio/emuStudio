@@ -17,74 +17,44 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.emustudio.plugins.memory.rasp.api;
 
-import net.emustudio.emulib.plugins.annotations.PluginContext;
-import net.emustudio.emulib.plugins.memory.MemoryContext;
-import net.emustudio.plugins.memory.rasp.gui.Disassembler;
-import net.jcip.annotations.Immutable;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.jcip.annotations.ThreadSafe;
 
-import java.io.*;
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
 
 /**
- * Context of the RASP memory.
+ * Memory of the RASP machine. It holds both the program and the registers; a cell holds an integer.
+ * <p>
+ * Besides the cells, the memory keeps the labels and the input of the loaded program.
  */
 @ThreadSafe
-@PluginContext
-@SuppressWarnings("unused")
 public interface RaspMemoryContext extends MemoryContext<Integer> {
 
-    Optional<RaspLabel> getLabel(int address);
+    /**
+     * Number of cells.
+     */
+    int SIZE = 65536;
 
-    void setLabels(List<RaspLabel> labels);
-
-    void setInputs(List<Integer> inputs);
-
-    RaspMemory getSnapshot();
-
-    default Class<Integer> getDataType() {
+    @Override
+    default Class<Integer> getCellType() {
         return Integer.class;
     }
 
-    default boolean isInstruction(int opcode) {
-        return Disassembler.isInstruction(opcode);
-    }
+    /**
+     * Returns the numbers which the loaded program wants on the input tape.
+     *
+     * @return the numbers; empty if the program does not say
+     */
+    List<Integer> getInputs();
 
-    default Optional<String> disassembleMnemo(int opcode) {
-        return Disassembler.disassembleMnemo(opcode);
-    }
-
-    static void serialize(String filename, int programLocation, RaspMemory memory) throws IOException {
-        Map<Integer, String> labels = new HashMap<>();
-        for (RaspLabel label : memory.labels) {
-            labels.put(label.getAddress(), label.getLabel());
-        }
-
-        OutputStream file = new FileOutputStream(filename);
-        OutputStream buffer = new BufferedOutputStream(file);
-        try (ObjectOutput output = new ObjectOutputStream(buffer)) {
-            output.writeObject(programLocation);
-            output.writeObject(labels);
-            output.writeObject(memory.inputs);
-            output.writeObject(memory.programMemory);
-        }
-    }
-
-    @Immutable
-    class RaspMemory {
-        public final List<RaspLabel> labels;
-        public final Map<Integer, Integer> programMemory;
-        public final List<Integer> inputs;
-
-        public RaspMemory(Collection<? extends RaspLabel> labels,
-                          Map<Integer, Integer> programMemory,
-                          List<Integer> inputs) {
-            this.labels = List.copyOf(labels);
-            this.programMemory = Map.copyOf(programMemory);
-            this.inputs = List.copyOf(inputs);
-        }
-    }
+    /**
+     * Returns the label of an address.
+     *
+     * @param address the address
+     * @return the label, or empty if the address has none
+     */
+    Optional<RaspLabel> getLabel(int address);
 }

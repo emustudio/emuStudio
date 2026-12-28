@@ -1,0 +1,14 @@
+type: memory
+pluginClass: net.emustudio.plugins.memory.rasp.MemoryImpl
+title: RASP memory
+version: "@project.version@"
+description: Memory of the abstract RASP machine. It holds both the program and the registers.
+documentationUrl: https://www.emustudio.net/documentation/user/rasp/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+
+provides:
+  - context: net.emustudio.plugins.memory.rasp.api.RaspMemoryContext
+    cellType: java.lang.Integer
+requires:
+  - context: net.emustudio.emulib.plugin.compiler.CompilerContext
+    optional: true
