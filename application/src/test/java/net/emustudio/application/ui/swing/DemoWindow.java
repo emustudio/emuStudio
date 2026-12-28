@@ -71,6 +71,17 @@ public final class DemoWindow {
      * @return window, not shown yet
      */
     public static Window build(GUI gui) {
+        return build(gui, true);
+    }
+
+    /**
+     * Describes the demo window.
+     *
+     * @param gui    GUI of emuStudio
+     * @param pixels true to add a pixel screen, which terminals cannot show
+     * @return window, not shown yet
+     */
+    public static Window build(GUI gui, boolean pixels) {
         Window window = gui.window("Widgets");
         Toolbar toolbar = window.toolbar();
         TextArea log = window.textArea();
@@ -126,8 +137,10 @@ public final class DemoWindow {
             log.append("Screen key " + event.getKey() + "\n");
             return false;
         });
-        PixelScreen pixels = screens.pixelScreen(SCREEN_WIDTH, SCREEN_HEIGHT);
-        pixels.draw(gradient());
+        if (pixels) {
+            PixelScreen pixelScreen = screens.pixelScreen(SCREEN_WIDTH, SCREEN_HEIGHT);
+            pixelScreen.draw(gradient());
+        }
 
         log.append("Plugin started\n");
         return window;

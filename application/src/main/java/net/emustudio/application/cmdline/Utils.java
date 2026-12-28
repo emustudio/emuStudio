@@ -19,8 +19,11 @@
 package net.emustudio.application.cmdline;
 
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.ConsoleAppender;
+import ch.qos.logback.core.FileAppender;
 import net.emustudio.application.ApplicationApiImpl;
 import net.emustudio.application.SharedConsole;
 import net.emustudio.application.annotations.AnnotationStore;
@@ -50,6 +53,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -86,6 +91,43 @@ public class Utils {
                 }
             });
         }
+    }
+
+    /**
+     * Moves the log from the console to a file, so that it does not break a text user interface.
+     *
+     * @param file log file; the log is appended to it
+     */
+    public static void moveLogToFile(Path file) {
+        ILoggerFactory factory = LoggerFactory.getILoggerFactory();
+        if (!(factory instanceof LoggerContext)) {
+            return;
+        }
+        LoggerContext context = (LoggerContext) factory;
+        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+        encoder.setContext(context);
+        encoder.setPattern("%date [%level][%logger{10}] %msg%n");
+        encoder.start();
+        FileAppender<ILoggingEvent> fileAppender = new FileAppender<>();
+        fileAppender.setContext(context);
+        fileAppender.setName("TERMINAL");
+        fileAppender.setFile(file.toString());
+        fileAppender.setEncoder(encoder);
+        fileAppender.start();
+
+        for (ch.qos.logback.classic.Logger logger : context.getLoggerList()) {
+            List<Appender<ILoggingEvent>> consoles = new ArrayList<>();
+            logger.iteratorForAppenders().forEachRemaining(appender -> {
+                if (appender instanceof ConsoleAppender) {
+                    consoles.add(appender);
+                }
+            });
+            consoles.forEach(appender -> {
+                logger.detachAppender(appender);
+                appender.stop();
+            });
+        }
+        context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(fileAppender);
     }
 
     /**

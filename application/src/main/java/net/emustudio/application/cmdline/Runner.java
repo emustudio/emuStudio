@@ -67,7 +67,7 @@ public class Runner implements Runnable {
     public Path inputFile;
     @CommandLine.Option(names = {"-cl", "--computers-list"}, description = "list all existing virtual computers")
     private boolean listConfigs;
-    @CommandLine.Option(names = "--no-gui", description = "run in a terminal, without windows", scope = CommandLine.ScopeType.INHERIT)
+    @CommandLine.Option(names = "--no-gui", description = "no windows: a text UI in the terminal, or console input/output with automation", scope = CommandLine.ScopeType.INHERIT)
     public boolean noGui;
 
     public static void main(String[] args) {
@@ -104,9 +104,20 @@ public class Runner implements Runnable {
             return;
         }
         if (noGui) {
-            // The terminal user interface comes with emuStudio#746
-            System.err.println("emuStudio cannot run in a terminal yet. Run it with windows, or use: automation --no-gui");
-            System.exit(1);
+            Optional<ComputerConfig> computerConfig = Optional.empty();
+            try {
+                if (exclusive != null) {
+                    computerConfig = exclusive.loadConfiguration();
+                    if (computerConfig.isEmpty()) {
+                        System.err.println("Virtual computer must be selected!");
+                        System.exit(1);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                System.err.println("Could not load the virtual computer: " + e.getMessage());
+                System.exit(1);
+            }
+            System.exit(TerminalMode.run(computerConfig, Optional.ofNullable(inputFile)));
         }
         ExtendedDialogs dialogs = new GuiDialogsImpl();
         try {

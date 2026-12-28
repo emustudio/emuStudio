@@ -46,6 +46,8 @@ ext.libs = [
         editor           : "com.fifesoft:rsyntaxtextarea:3.3.2",
         editorDialogs    : "com.fifesoft:rstaui:3.3.1",
 
+        lanterna         : "com.googlecode.lanterna:lanterna:3.1.5",
+
         junit            : "junit:junit:4.13.2",
         easyMock         : "org.easymock:easymock:5.6.0",
         mockito          : "org.mockito:mockito-core:5.23.0"

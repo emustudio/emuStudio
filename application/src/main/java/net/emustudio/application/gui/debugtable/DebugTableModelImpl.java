@@ -22,30 +22,20 @@ import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.debugging.Evaluation;
 import net.emustudio.application.gui.AnnotationOwners;
-import net.emustudio.emulib.application.annotations.Annotations;
-import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 
 import javax.swing.event.TableModelEvent;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Debugger table filled by the decoder of the CPU. Columns are expressions evaluated at the address of each row; if the
  * CPU supports breakpoints, the first column shows them and a click adds or removes a breakpoint of the user.
+ *
+ * @see DebugListing
  */
 public class DebugTableModelImpl extends DebugTableModel {
-    private final List<DebuggingImpl.Column> columns;
-    private final int firstExpressionColumn;
-    private final int commentColumn;
-    private final CPUContext cpuContext;
-    private final PaginatingDisassembler ida;
-    private final int addressBits;
-    private final AnnotationStore annotations;
-    private final AnnotationOwners owners;
+    private final DebugListing listing;
 
     /**
      * Creates an empty table for a computer without a CPU.
@@ -53,217 +43,149 @@ public class DebugTableModelImpl extends DebugTableModel {
      * @param columns columns of the debugger
      */
     public DebugTableModelImpl(List<DebuggingImpl.Column> columns) {
-        this.columns = List.copyOf(columns);
-        this.firstExpressionColumn = 0;
-        this.commentColumn = findCommentColumn(this.columns, 0);
-        this.cpuContext = null;
-        this.ida = null;
-        this.addressBits = 16;
-        this.annotations = null;
-        this.owners = null;
+        this.listing = new DebugListing(columns);
     }
 
     public DebugTableModelImpl(CPU cpu, CPUContext cpuContext, List<DebuggingImpl.Column> columns,
                                AnnotationStore annotations, AnnotationOwners owners) {
-        this.columns = List.copyOf(columns);
-        this.firstExpressionColumn = cpu.isBreakpointSupported() ? 1 : 0;
-        this.commentColumn = findCommentColumn(this.columns, firstExpressionColumn);
-        this.cpuContext = Objects.requireNonNull(cpuContext);
-        this.ida = new PaginatingDisassembler(
-                new CallFlow(Objects.requireNonNull(cpuContext.getDecoder())), cpu::getAddressSpaceSize
-        );
-        this.addressBits = Math.max(1, 32 - Integer.numberOfLeadingZeros(Math.max(1, cpu.getAddressSpaceSize() - 1)));
-        this.annotations = Objects.requireNonNull(annotations);
-        this.owners = Objects.requireNonNull(owners);
-    }
-
-    /**
-     * @return index of the first column which shows just the comments, or -1
-     */
-    private static int findCommentColumn(List<DebuggingImpl.Column> columns, int offset) {
-        for (int i = 0; i < columns.size(); i++) {
-            String source = columns.get(i).getExpression().getSource().replaceAll("\\s", "").toLowerCase(Locale.ROOT);
-            if (source.equals("comment()") || source.equals("comment")) {
-                return offset + i;
-            }
-        }
-        return -1;
-    }
-
-    private boolean isBreakpointColumn(int columnIndex) {
-        return columnIndex < firstExpressionColumn;
-    }
-
-    private DebuggingImpl.Column expressionColumn(int columnIndex) {
-        return columns.get(columnIndex - firstExpressionColumn);
+        this.listing = new DebugListing(cpu, cpuContext, columns, annotations, owners);
     }
 
     @Override
     public void setMaxRows(int maxRows) {
-        if (ida != null) {
-            ida.setInstructionsPerPage(maxRows);
+        if (listing.hasCpu()) {
+            listing.setMaxRows(maxRows);
             fireTableChanged(new TableModelEvent(this));
         }
     }
 
     @Override
     public int getRowCount() {
-        return (ida != null) ? ida.getInstructionsPerPage() : 0;
+        return listing.getRowCount();
     }
 
     @Override
     public int getColumnCount() {
-        return firstExpressionColumn + columns.size();
+        return listing.getColumnCount();
     }
 
     @Override
     public String getColumnName(int col) {
-        return isBreakpointColumn(col) ? "" : expressionColumn(col).getTitle();
+        return listing.getColumnName(col);
     }
 
     @Override
     public Class<?> getColumnClass(int columnIndex) {
-        return isBreakpointColumn(columnIndex) ? Boolean.class : Evaluation.class;
+        return listing.isBreakpointColumn(columnIndex) ? Boolean.class : Evaluation.class;
     }
 
     @Override
     public void previousPage() {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            i.pagePrevious();
+        if (listing.hasCpu()) {
+            listing.previousPage();
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void seekBackwardPage(final int value) {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            for (int counter = 0; counter < value; counter++) {
-                i.pagePrevious();
-            }
+        if (listing.hasCpu()) {
+            listing.seekBackwardPage(value);
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void firstPage() {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            i.pageFirst();
+        if (listing.hasCpu()) {
+            listing.firstPage();
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void nextPage() {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            i.pageNext();
+        if (listing.hasCpu()) {
+            listing.nextPage();
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void seekForwardPage(final int value) {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            for (int counter = 0; counter < value; counter++) {
-                i.pageNext();
-            }
+        if (listing.hasCpu()) {
+            listing.seekForwardPage(value);
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void lastPage() {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            i.pageLast();
+        if (listing.hasCpu()) {
+            listing.lastPage();
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public void currentPage() {
-        Optional.ofNullable(ida).ifPresent(i -> {
-            i.pageCurrent();
+        if (listing.hasCpu()) {
+            listing.currentPage();
             fireTableDataChanged();
-        });
+        }
     }
 
     @Override
     public int getLocationAt(int rowIndex) {
-        if (ida == null) {
-            return -1;
-        }
-        return ida.rowToLocation(cpuContext.getInstructionLocation(), rowIndex);
+        return listing.getLocationAt(rowIndex);
     }
 
     @Override
     public String formatAddress(int location) {
-        return Numbers.formatHex(location, addressBits);
+        return listing.formatAddress(location);
     }
 
     @Override
     public int getCommentColumn() {
-        return commentColumn;
+        return listing.getCommentColumn();
     }
 
     @Override
     public Object getValueAt(int rowIndex, int columnIndex) {
-        int location = getLocationAt(rowIndex);
-        if (location < 0) {
-            return null;
-        }
-        if (isBreakpointColumn(columnIndex)) {
-            return annotations.contains(location, Annotations.Kind.BREAKPOINT);
-        }
-        return expressionColumn(columnIndex).getExpression().evaluateAt(location);
+        return listing.getValueAt(rowIndex, columnIndex);
     }
 
     @Override
     public void setValueAt(Object value, int rowIndex, int columnIndex) {
-        int location = getLocationAt(rowIndex);
-        if (isBreakpointColumn(columnIndex) && location >= 0 && value instanceof Boolean) {
-            annotations.setUserBreakpoint(location, (Boolean) value);
+        if (listing.isBreakpointColumn(columnIndex) && value instanceof Boolean
+                && listing.setBreakpoint(rowIndex, (Boolean) value)) {
             fireTableCellUpdated(rowIndex, columnIndex);
         }
     }
 
     @Override
     public boolean isCellEditable(int rowIndex, int columnIndex) {
-        return isBreakpointColumn(columnIndex) && getLocationAt(rowIndex) >= 0;
+        return listing.isCellEditable(rowIndex, columnIndex);
     }
 
     @Override
     public String getToolTipAt(int rowIndex, int columnIndex) {
-        int location = getLocationAt(rowIndex);
-        if (location < 0) {
-            return null;
-        }
-        if (isBreakpointColumn(columnIndex)) {
-            return owners.describeBreakpoint(annotations.get(location, location + 1));
-        }
-        String text = expressionColumn(columnIndex).getExpression().evaluateAt(location).getText();
-        return text.isEmpty() ? null : text;
+        return listing.getToolTipAt(rowIndex, columnIndex);
     }
 
     @Override
     public boolean isRowAtCurrentInstruction(int rowIndex) {
-        return Optional.ofNullable(ida).map(i -> i.isRowAtCurrentInstruction(rowIndex)).orElse(false);
+        return listing.isRowAtCurrentInstruction(rowIndex);
     }
 
     @Override
     public void memoryChanged(int from, int to) {
-        Optional.ofNullable(ida).ifPresent(i -> i.flushCache(from, to + 1));
+        listing.memoryChanged(from, to);
         fireTableDataChanged();
     }
 
     @Override
     public int guessPreviousInstructionLocation() {
-        if (ida == null) {
-            return 0;
-        }
-        int current = cpuContext.getInstructionLocation();
-        int location = ida.rowToLocation(current, ida.getCurrentInstructionRow() - 1);
-        if (location < 0) {
-            return Math.max(0, current - 1);
-        }
-        return location;
+        return listing.guessPreviousInstructionLocation();
     }
 }

@@ -47,6 +47,7 @@ dependencies {
 
   extraLibs libs.editor
   extraLibs libs.editorDialogs
+  extraLibs libs.lanterna
   extraLibs libs.picocli
   annotationProcessor libs.picocliAnnotation
   extraLibs libs.tomlj

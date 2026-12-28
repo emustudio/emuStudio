@@ -1,0 +1,331 @@
+/*
+ * This file is part of emuStudio.
+ *
+ * Copyright (C) 2006-2023  Peter Jakubčo
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.emustudio.application.ui.terminal;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.googlecode.lanterna.input.KeyStroke;
+import com.googlecode.lanterna.input.KeyType;
+import net.emustudio.application.ui.PluginWindows;
+import net.emustudio.application.ui.WindowWidget;
+import net.emustudio.application.ui.swing.DemoWindow;
+import net.emustudio.emulib.ui.Button;
+import net.emustudio.emulib.ui.Key;
+import net.emustudio.emulib.ui.KeyEvent;
+import net.emustudio.emulib.ui.TableModel;
+import net.emustudio.emulib.ui.TextAttributes;
+import net.emustudio.emulib.ui.Toolbar;
+import net.emustudio.emulib.ui.Window;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Draws windows to an in-memory terminal.
+ */
+public class TerminalDisplayTest {
+    private VirtualTerminal terminal;
+    private TerminalDisplay display;
+    private PluginWindows windows;
+
+    @Before
+    public void setUp() throws Exception {
+        terminal = new VirtualTerminal();
+        display = terminal.display;
+        windows = new PluginWindows(display);
+    }
+
+    @After
+    public void tearDown() {
+        windows.closeAll();
+        display.stop();
+    }
+
+    @Test
+    public void testWindowIsDrawnAndEscapeClosesIt() throws Exception {
+        AtomicInteger closes = new AtomicInteger();
+        Window window = windows.window("Plugin").onClose(closes::incrementAndGet);
+        window.label("Hello there");
+        window.show();
+        terminal.awaitText("Hello there");
+        terminal.awaitText("Plugin");
+
+        terminal.press(new KeyStroke(KeyType.Escape));
+
+        VirtualTerminal.await(() -> !window.isOpen());
+        assertEquals(1, closes.get());
+        VirtualTerminal.await(() -> !terminal.text().contains("Hello there"));
+    }
+
+    @Test
+    public void testMainWindowStaysOpenOnEscape() throws Exception {
+        WindowWidget window = (WindowWidget) windows.window("Main");
+        window.label("Main screen");
+        display.showMain(window);
+        terminal.awaitText("Main screen");
+
+        terminal.press(new KeyStroke(KeyType.Escape));
+        display.sync();
+
+        assertTrue(window.isOpen());
+    }
+
+    @Test
+    public void testTypedTextReachesPlugin() throws Exception {
+        AtomicReference<String> text = new AtomicReference<>("");
+        Window window = windows.window("Typing");
+        window.textField("Name").onChange(text::set);
+        window.show();
+        terminal.awaitText("Name");
+
+        terminal.type("ab");
+
+        VirtualTerminal.await(() -> "ab".equals(text.get()));
+        terminal.awaitText("ab");
+    }
+
+    @Test
+    public void testShortcutPressesButtonWhileFieldHasFocus() throws Exception {
+        AtomicInteger presses = new AtomicInteger();
+        Window window = windows.window("Shortcuts");
+        window.textField("Name");
+        window.button("Reset", presses::incrementAndGet).shortcut(Key.of(Key.Code.R).withCtrl());
+        window.show();
+        terminal.awaitText("Reset (Ctrl+R)");
+
+        terminal.press(new KeyStroke('r', true, false));
+
+        VirtualTerminal.await(() -> presses.get() == 1);
+    }
+
+    @Test
+    public void testEnterOpensFirstItemOfFocusedList() throws Exception {
+        AtomicReference<String> opened = new AtomicReference<>();
+        Window window = windows.window("List");
+        window.listBox(List.of("first", "second")).onOpen(opened::set);
+        window.show();
+        terminal.awaitText("second");
+
+        terminal.press(KeyType.Enter);
+
+        VirtualTerminal.await(() -> "first".equals(opened.get()));
+    }
+
+    @Test
+    public void testDisabledButtonIsDimmed() throws Exception {
+        Window window = windows.window("Buttons");
+        window.button("Go", () -> {
+        });
+        Button halt = window.button("Halt", () -> {
+        }).enabled(false);
+        window.show();
+        terminal.awaitText("<Go>");
+        terminal.awaitText("<Halt>");
+
+        assertEquals(TerminalStyles.MUTED, terminal.foregroundOf("Halt"));
+        assertNotEquals(TerminalStyles.MUTED, terminal.foregroundOf("Go"));
+
+        halt.enabled(true);
+        VirtualTerminal.await(() -> !TerminalStyles.MUTED.equals(terminal.foregroundOf("Halt")));
+    }
+
+    @Test
+    public void testToolbarLeavesOutShortcutsWhichDontFit() throws Exception {
+        Window window = windows.window("Toolbar");
+        Toolbar toolbar = window.toolbar();
+        for (int i = 1; i <= 8; i++) {
+            toolbar.button("Action " + i, () -> {
+            }).shortcut(Key.of(Key.Code.valueOf("F" + i)).withCtrl().withShift());
+        }
+        window.show();
+        terminal.awaitText("<Action 8>");
+
+        assertFalse(terminal.text().contains("Action 2 ("));
+        terminal.awaitText("Action 1 (Ctrl+Shift+F1)");
+    }
+
+    @Test
+    public void testWindowGetsKeysWhichNoWidgetUsesAndTheirRelease() throws Exception {
+        List<KeyEvent> events = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Keys").onKey(events::add);
+        window.label("No focus here");
+        window.show();
+        terminal.awaitText("No focus here");
+
+        terminal.type("xx");
+
+        VirtualTerminal.await(() -> events.size() == 3);
+        Thread.sleep(TerminalWindow.RELEASE_MILLIS * 2);
+        assertEquals(List.of("X pressed", "X pressed", "X released"), describe(events));
+    }
+
+    @Test
+    public void testFocusedScreenGetsKeysBeforeWindow() throws Exception {
+        List<KeyEvent> screenEvents = new CopyOnWriteArrayList<>();
+        List<KeyEvent> windowEvents = new CopyOnWriteArrayList<>();
+        Window window = windows.window("Screen").onKey(windowEvents::add);
+        window.textScreen(20, 3).onKey(screenEvents::add).put(0, 0, "READY", TextAttributes.DEFAULT);
+        window.show();
+        terminal.awaitText("READY");
+
+        terminal.press(new KeyStroke('Q', false, false));
+        terminal.press(new KeyStroke('c', true, false));
+
+        VirtualTerminal.await(() -> screenEvents.size() == 4);
+        assertEquals(List.of("Shift+Q pressed", "Shift+Q released", "Ctrl+C pressed", "Ctrl+C released"),
+                describe(screenEvents));
+        assertEquals('c', screenEvents.get(2).getCharacter());
+        assertEquals(List.of(), windowEvents);
+    }
+
+    @Test
+    public void testF12SwitchesWindows() throws Exception {
+        Window first = windows.window("First");
+        first.label("one");
+        first.show();
+        terminal.awaitText("one");
+        Window second = windows.window("Second");
+        second.label("two");
+        second.show();
+        terminal.awaitText("two");
+        assertEquals("Second", activeTitle());
+
+        terminal.press(new KeyStroke(KeyType.F12));
+
+        VirtualTerminal.await(() -> "First".equals(activeTitle()));
+    }
+
+    @Test
+    public void testTableCellIsEditedInDialog() throws Exception {
+        String[] cells = {"00", "11", "22"};
+        Window window = windows.window("Memory");
+        window.table(new TableModel() {
+            @Override
+            public int getRowCount() {
+                return 1;
+            }
+
+            @Override
+            public int getColumnCount() {
+                return cells.length;
+            }
+
+            @Override
+            public String getColumnName(int column) {
+                return "C" + column;
+            }
+
+            @Override
+            public String getText(int row, int column) {
+                return cells[column];
+            }
+
+            @Override
+            public boolean isEditable(int row, int column) {
+                return true;
+            }
+
+            @Override
+            public void setText(int row, int column, String text) {
+                cells[column] = text;
+            }
+        });
+        window.show();
+        terminal.awaitText("C2");
+
+        terminal.press(new KeyStroke(KeyType.ArrowDown));
+        terminal.press(new KeyStroke(KeyType.ArrowRight));
+        terminal.press(new KeyStroke(KeyType.Enter));
+        terminal.awaitText("Edit C1");
+        terminal.press(new KeyStroke(KeyType.Backspace));
+        terminal.press(new KeyStroke(KeyType.Backspace));
+        terminal.type("7");
+        terminal.press(new KeyStroke(KeyType.Enter));
+
+        VirtualTerminal.await(() -> "7".equals(cells[1]));
+        terminal.awaitText("Memory");
+        assertTrue(window.isOpen());
+    }
+
+    @Test
+    public void testEveryWidgetIsDrawnWithoutErrors() throws Exception {
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(
+                org.slf4j.Logger.ROOT_LOGGER_NAME
+        );
+        ListAppender<ILoggingEvent> errors = new ListAppender<>();
+        errors.start();
+        logger.addAppender(errors);
+        try {
+            Window window = DemoWindow.build(windows, false);
+            window.show();
+            terminal.awaitText("Registers");
+            terminal.awaitText("Plugin started");
+            terminal.awaitText("Reset (Ctrl+R)");
+            for (int i = 0; i < 10 && !(focusedView() instanceof TabsView); i++) {
+                terminal.press(new KeyStroke(KeyType.Tab));
+            }
+
+            terminal.press(new KeyStroke(KeyType.ArrowRight));
+            terminal.awaitText("Address");
+            terminal.press(new KeyStroke(KeyType.ArrowRight));
+            terminal.awaitText("Text screen");
+            display.sync();
+        } finally {
+            logger.detachAppender(errors);
+        }
+        assertEquals(List.of(), errors.list.stream()
+                .filter(e -> e.getLevel().isGreaterOrEqual(Level.WARN))
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.toList()));
+    }
+
+    private TerminalView<?> focusedView() {
+        return display.call(() -> {
+            com.googlecode.lanterna.gui2.Window active = display.getTextGUI().getActiveWindow();
+            return (active instanceof TerminalWindow) ? ((TerminalWindow) active).focusedView() : null;
+        }, null);
+    }
+
+    private String activeTitle() {
+        return display.call(() -> {
+            com.googlecode.lanterna.gui2.Window active = display.getTextGUI().getActiveWindow();
+            return (active == null) ? null : active.getTitle();
+        }, null);
+    }
+
+    private static List<String> describe(List<KeyEvent> events) {
+        return events.stream()
+                .map(e -> e.getKey() + (e.isPressed() ? " pressed" : " released"))
+                .collect(Collectors.toList());
+    }
+
+}

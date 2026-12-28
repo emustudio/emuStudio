@@ -19,9 +19,8 @@
 package net.emustudio.application.gui.debugging;
 
 import net.emustudio.application.Constants;
-import net.emustudio.application.debugging.CompiledExpression;
 import net.emustudio.application.debugging.DebuggingImpl;
-import net.emustudio.application.debugging.Evaluation;
+import net.emustudio.application.debugging.Watch;
 
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
@@ -167,31 +166,6 @@ public class WatchesPanel extends JPanel {
         }
     }
 
-    private final class Watch {
-        final CompiledExpression expression;
-        Evaluation value = Evaluation.BLANK;
-        Evaluation atLastStop;
-        Evaluation atPreviousStop;
-
-        Watch(CompiledExpression expression) {
-            this.expression = expression;
-        }
-
-        void evaluate() {
-            value = expression.evaluateCurrent();
-        }
-
-        void stop() {
-            evaluate();
-            atPreviousStop = atLastStop;
-            atLastStop = value;
-        }
-
-        boolean isChanged() {
-            return atPreviousStop != null && !value.getText().equals(atPreviousStop.getText());
-        }
-    }
-
     private final class WatchesModel extends AbstractTableModel {
 
         @Override
@@ -212,7 +186,7 @@ public class WatchesPanel extends JPanel {
         @Override
         public Object getValueAt(int row, int column) {
             Watch watch = watches.get(row);
-            return (column == EXPRESSION) ? watch.expression.getSource() : watch.value;
+            return (column == EXPRESSION) ? watch.getExpression().getSource() : watch.getValue();
         }
 
         @Override
@@ -226,7 +200,7 @@ public class WatchesPanel extends JPanel {
             if (source.isEmpty()) {
                 watches.remove(row);
                 fireTableRowsDeleted(row, row);
-            } else if (!source.equals(watches.get(row).expression.getSource())) {
+            } else if (!source.equals(watches.get(row).getExpression().getSource())) {
                 Watch watch = new Watch(debugging.compileOrInvalid(source));
                 if (!running) {
                     watch.stop();
@@ -251,7 +225,7 @@ public class WatchesPanel extends JPanel {
             setFont(plain);
             Watch watch = watches.get(row);
             if (column == VALUE) {
-                if (watch.value.isError()) {
+                if (watch.getValue().isError()) {
                     setFont(italic);
                     if (!isSelected) {
                         setForeground(Constants.ERROR_COLOR);
@@ -263,7 +237,7 @@ public class WatchesPanel extends JPanel {
                     setForeground(Constants.HINT_COLOR);
                 }
             }
-            setToolTipText(watch.expression.getSource() + " = " + watch.value.getText());
+            setToolTipText(watch.getExpression().getSource() + " = " + watch.getValue().getText());
             return this;
         }
     }

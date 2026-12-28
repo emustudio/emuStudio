@@ -78,9 +78,14 @@ NOTE: Currently supported are Linux and Windows. Mac is NOT supported, but it mi
 | Command                         | Runs                                                                  |
 |---------------------------------|-----------------------------------------------------------------------|
 | `emuStudio`                     | with windows                                                          |
-| `emuStudio --no-gui`            | in a terminal (not available yet, [#746](https://github.com/emustudio/emuStudio/issues/746)) |
+| `emuStudio --no-gui`            | in a terminal, with a text user interface                             |
 | `emuStudio automation`          | automatic emulation, with windows                                     |
 | `emuStudio automation --no-gui` | automatic emulation in a terminal                                     |
+
+The text user interface needs a real terminal, so far not on Windows. Without `-cn`, `-cf` or `-ci` it asks for the
+computer first. `F3` compiles, `F5` runs, `F6` pauses, `F7` steps, `F10` quits, `F12` switches between windows and
+`Escape` closes plugin windows and dialogs; the focused control shows its key at the bottom. The log goes to
+`logs/emuStudio.log`. Plugins that need pixels (graphical displays) can't show their windows there.
 
 Automation compiles the input file (`-i FILE`), resets the computer and runs it. Choose the computer with `-cn`, `-cf`
 or `-ci` before `automation`. The CPU starts at the address given by `-p`/`--program-location`, or else at the entry

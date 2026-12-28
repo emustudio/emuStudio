@@ -1,0 +1,136 @@
+/*
+ * This file is part of emuStudio.
+ *
+ * Copyright (C) 2006-2023  Peter Jakubčo
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.emustudio.application.ui.terminal;
+
+import com.googlecode.lanterna.gui2.Component;
+import com.googlecode.lanterna.gui2.WindowBasedTextGUI;
+import com.googlecode.lanterna.input.KeyStroke;
+import net.emustudio.application.ui.TableWidget;
+import net.emustudio.emulib.ui.Style;
+
+import java.util.Set;
+
+/**
+ * Table of a plugin model. The model is read again when the plugin calls {@link TableWidget#update()}.
+ * Enter edits an editable cell in a dialog, or opens the cell.
+ */
+class TableView extends TerminalView<TableWidget> {
+    private final Grid grid;
+    private long updates = -1;
+    private long selections = -1;
+
+    TableView(TableWidget widget, TerminalScheduler scheduler) {
+        super(widget, scheduler);
+        this.grid = new Grid(new Grid.Model() {
+            @Override
+            public int getRowCount() {
+                return widget.getRowCount();
+            }
+
+            @Override
+            public int getColumnCount() {
+                return widget.getColumnCount();
+            }
+
+            @Override
+            public String getColumnName(int column) {
+                return widget.getColumnName(column);
+            }
+
+            @Override
+            public int getColumnLength(int column) {
+                return widget.getColumnLength(column);
+            }
+
+            @Override
+            public String getText(int row, int column) {
+                return widget.getText(row, column);
+            }
+
+            @Override
+            public Set<Style> getStyle(int row, int column) {
+                return widget.getStyle(row, column);
+            }
+        });
+        grid.onSelect(widget::userSelected);
+        grid.onOpen((row, column) -> {
+            if (isShownEnabled() && widget.isEditable(row, column)) {
+                scheduler.later(() -> edit(row, column));
+            } else {
+                widget.userOpened(row, column);
+            }
+        });
+    }
+
+    @Override
+    Component component() {
+        return grid;
+    }
+
+    @Override
+    boolean usesKey(KeyStroke key) {
+        return Grid.usesKey(key);
+    }
+
+    @Override
+    boolean fillsWidth() {
+        return true;
+    }
+
+    @Override
+    boolean fillsHeight() {
+        return true;
+    }
+
+    @Override
+    void update() {
+        long newUpdates = widget.getUpdates();
+        if (newUpdates != updates) {
+            updates = newUpdates;
+            grid.reload();
+            grid.select(widget.getSelectedRow(), widget.getSelectedColumn(), false);
+        }
+        long newSelections = widget.getSelections();
+        if (newSelections != selections) {
+            selections = newSelections;
+            grid.select(widget.getSelectedRow(), widget.getSelectedColumn(), true);
+        }
+    }
+
+    private void edit(int row, int column) {
+        WindowBasedTextGUI gui = (WindowBasedTextGUI) grid.getTextGUI();
+        if (gui == null || isDisposed()) {
+            return;
+        }
+        String name = widget.getColumnName(column);
+        String text = new InputDialog(
+                name.isEmpty() ? "Edit" : "Edit " + name, "", widget.getText(row, column), 30, null
+        ).showDialog(gui);
+        if (text == null || isDisposed()) {
+            return;
+        }
+        try {
+            widget.userEdited(row, column, text);
+            grid.invalidate();
+        } catch (IllegalArgumentException e) {
+            String message = (e.getMessage() == null) ? "The text is not valid." : e.getMessage();
+            InputDialog.showMessage(gui, "Invalid value", message);
+        }
+    }
+}
