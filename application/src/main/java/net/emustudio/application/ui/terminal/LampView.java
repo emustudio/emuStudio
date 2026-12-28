@@ -11,6 +11,9 @@ import com.googlecode.lanterna.gui2.ComponentRenderer;
 import com.googlecode.lanterna.gui2.TextGUIGraphics;
 import net.emustudio.application.ui.LampWidget;
 
+/**
+ * A lamp in front of its label. A lamp with its own pictures is below the label, like in the Swing window.
+ */
 class LampView extends TerminalView<LampWidget> {
     private static final TextColor ON = TextColor.ANSI.GREEN_BRIGHT;
     private static final TextColor OFF = TextColor.ANSI.BLACK_BRIGHT;
@@ -28,21 +31,28 @@ class LampView extends TerminalView<LampWidget> {
     }
 
     @Override
+    boolean isCentered() {
+        return widget.getImage() != null;
+    }
+
+    @Override
     void update() {
-        lamp.setOn(widget.isOn());
+        lamp.show(widget.isOn(), widget.getImage() != null);
     }
 
     private static final class Lamp extends AbstractComponent<Lamp> {
         private final String label;
         private boolean on;
+        private boolean labelAbove;
 
         Lamp(String label) {
             this.label = label;
         }
 
-        void setOn(boolean on) {
-            if (this.on != on) {
+        void show(boolean on, boolean labelAbove) {
+            if (this.on != on || this.labelAbove != labelAbove) {
                 this.on = on;
+                this.labelAbove = labelAbove;
                 invalidate();
             }
         }
@@ -52,16 +62,21 @@ class LampView extends TerminalView<LampWidget> {
             return new ComponentRenderer<>() {
                 @Override
                 public TerminalSize getPreferredSize(Lamp component) {
-                    int width = label.isEmpty() ? 1 : 2 + TerminalTextUtils.getColumnWidth(label);
-                    return new TerminalSize(width, 1);
+                    if (label.isEmpty()) {
+                        return new TerminalSize(1, 1);
+                    }
+                    int width = TerminalTextUtils.getColumnWidth(label);
+                    return labelAbove ? new TerminalSize(width, 2) : new TerminalSize(2 + width, 1);
                 }
 
                 @Override
                 public void drawComponent(TextGUIGraphics graphics, Lamp component) {
                     graphics.applyThemeStyle(component.getThemeDefinition().getNormal());
-                    graphics.putString(2, 0, label);
+                    boolean above = labelAbove && !label.isEmpty();
+                    graphics.putString(above ? 0 : 2, 0, label);
                     graphics.setForegroundColor(on ? ON : OFF);
-                    graphics.setCharacter(0, 0, on ? '●' : '○');
+                    int x = above ? (TerminalTextUtils.getColumnWidth(label) - 1) / 2 : 0;
+                    graphics.setCharacter(x, above ? 1 : 0, on ? '●' : '○');
                 }
             };
         }

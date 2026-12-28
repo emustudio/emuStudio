@@ -14,25 +14,29 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A panel, a section or the content of a window.
  * <p>
  * The components are laid out by {@link GridBagLayout}. Labels of controls have their own grid column, so controls
- * below each other start at the same place.
+ * below each other start at the same place. Only tiles are laid out by {@link TilesLayout}, which makes them equally large.
  */
 class ContainerView extends SwingView<AbstractContainer<?>> {
     static final int GAP = 6;
     private static final int LABEL_GAP = 8;
+    private static final int TILE_GAP = 4;
 
     private final ContentLayout layout = new ContentLayout();
-    private final JPanel panel = new ContentPanel(layout);
+    private final GridLayout tiles;
+    private final JPanel panel;
     private final JComponent filler = new JPanel();
     private final PanelWidget.Layout kind;
     private final int columns;
     private final JScrollPane scroll;
     private final JLabel label;
     private List<SwingView<?>> children = List.of();
+    private Color shownText;
 
     ContainerView(AbstractContainer<?> container, FrameScheduler scheduler) {
         super(container, scheduler);
@@ -46,6 +50,8 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             this.columns = 1;
             this.label = null;
         }
+        this.tiles = (kind == PanelWidget.Layout.TILES) ? new TilesLayout(columns, TILE_GAP) : null;
+        this.panel = new ContentPanel((tiles != null) ? tiles : layout);
         this.scroll = (kind == PanelWidget.Layout.SCROLL) ? new JScrollPane(panel) : null;
         if (scroll != null) {
             panel.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
@@ -99,10 +105,39 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
                 panel.repaint();
             }
         }
+        if (widget instanceof PanelWidget) {
+            showLook((PanelWidget) widget);
+        }
+        Color text = Parts.panelText(widget);
+        boolean textChanged = !Objects.equals(text, shownText);
+        shownText = text;
         if (reconcile()) {
             panel.revalidate();
             panel.repaint();
         }
+        if (textChanged) {
+            children.forEach(SwingView::refresh);
+        }
+    }
+
+    private void showLook(PanelWidget panelWidget) {
+        PanelWidget.Colors colors = panelWidget.getColors();
+        if (colors != null) {
+            panel.setOpaque(true);
+            panel.setBackground(new Color(colors.background));
+        }
+        int margin = panelWidget.getMargin();
+        if (margin > 0) {
+            panel.setBorder(BorderFactory.createEmptyBorder(margin, margin, margin, margin));
+        }
+        if (tiles != null) {
+            tiles.setHgap(gap(TILE_GAP));
+            tiles.setVgap(gap(TILE_GAP));
+        }
+    }
+
+    private int gap(int usual) {
+        return (widget instanceof PanelWidget) ? ((PanelWidget) widget).getGap().orElse(usual) : usual;
     }
 
     @Override
@@ -137,9 +172,13 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
             current.add(view);
         }
         for (SwingView<?> removed : old.values()) {
-            panel.remove(removed.component());
-            if (removed.label() != null) {
-                panel.remove(removed.label());
+            if (tiles != null) {
+                panel.remove(tile(removed));
+            } else {
+                panel.remove(removed.component());
+                if (removed.label() != null) {
+                    panel.remove(removed.label());
+                }
             }
             removed.dispose();
         }
@@ -151,7 +190,44 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
         return true;
     }
 
+    private void placeTiles() {
+        int index = 0;
+        for (SwingView<?> view : children) {
+            Component tile = tile(view);
+            if (!view.widget.isVisible()) {
+                panel.remove(tile);
+                continue;
+            }
+            if (index >= panel.getComponentCount() || panel.getComponent(index) != tile) {
+                panel.add(tile, index);
+            }
+            index++;
+        }
+    }
+
+    /**
+     * @return component of the view; if it has a label, a panel with both of them
+     */
+    private Component tile(SwingView<?> view) {
+        if (view.label() == null) {
+            return view.component();
+        }
+        Container parent = view.component().getParent();
+        if (parent != null) {
+            return parent;
+        }
+        JPanel tile = new JPanel(new BorderLayout(LABEL_GAP, 0));
+        tile.setOpaque(false);
+        tile.add(view.label(), BorderLayout.LINE_START);
+        tile.add(view.component());
+        return tile;
+    }
+
     private void place() {
+        if (tiles != null) {
+            placeTiles();
+            return;
+        }
         boolean grows = false;
         int row = 0;
         int column = 0;
@@ -223,15 +299,15 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
     }
 
     private int top(int y) {
-        return (kind == PanelWidget.Layout.ROW || y == 0) ? 0 : GAP;
+        return (kind == PanelWidget.Layout.ROW || y == 0) ? 0 : gap(GAP);
     }
 
     private int rightGap(int index, int x) {
         switch (kind) {
             case ROW:
-                return (index == children.size() - 1) ? 0 : GAP;
+                return (index == children.size() - 1) ? 0 : gap(GAP);
             case GRID:
-                return (x / 2 == columns - 1) ? 0 : 3 * GAP;
+                return (x / 2 == columns - 1) ? 0 : gap(3 * GAP);
             default:
                 return 0;
         }
@@ -319,6 +395,41 @@ class ContainerView extends SwingView<AbstractContainer<?>> {
                 }
             }
             return size;
+        }
+    }
+
+    /**
+     * Tiles fill the whole panel. The original layout would leave the pixels which cannot be divided equally at the
+     * edges, so tiles in panels below each other would not be aligned.
+     */
+    private static final class TilesLayout extends GridLayout {
+
+        TilesLayout(int columns, int gap) {
+            super(0, columns, gap, gap);
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            int count = parent.getComponentCount();
+            if (count == 0) {
+                return;
+            }
+            Insets insets = parent.getInsets();
+            int columns = getColumns();
+            int rows = (count + columns - 1) / columns;
+            int width = parent.getWidth() - insets.left - insets.right + getHgap();
+            int height = parent.getHeight() - insets.top - insets.bottom + getVgap();
+            for (int i = 0; i < count; i++) {
+                int column = i % columns;
+                int row = i / columns;
+                int x = column * width / columns;
+                int y = row * height / rows;
+                parent.getComponent(i).setBounds(
+                        insets.left + x, insets.top + y,
+                        Math.max(0, (column + 1) * width / columns - x - getHgap()),
+                        Math.max(0, (row + 1) * height / rows - y - getVgap())
+                );
+            }
         }
     }
 

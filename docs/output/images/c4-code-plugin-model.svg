@@ -1,0 +1,332 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<svg contentStyleType='text/css' height='771px' preserveAspectRatio='none'
+     style='width:987px;height:771px;background:#FFFFFF;' version='1.1' viewBox='0 0 987 771' width='987px'
+     xmlns='http://www.w3.org/2000/svg' zoomAndPan='magnify'>
+    <defs/>
+    <g>
+        <g id='cluster_emuLib (SDK)'>
+            <path d='M8.5,409.67 L118.5,409.67 A3.75,3.75 0 0 1 121,412.17 L128,431.9669 L742.5,431.9669 A2.5,2.5 0 0 1 745,434.4669 L745,761.84 A2.5,2.5 0 0 1 742.5,764.34 L8.5,764.34 A2.5,2.5 0 0 1 6,761.84 L6,412.17 A2.5,2.5 0 0 1 8.5,409.67 '
+                  style='stroke:#000000;stroke-width:1.5;fill:none;'/>
+            <line style='stroke:#000000;stroke-width:1.5;fill:none;' x1='6' x2='128' y1='431.9669' y2='431.9669'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-weight='bold' lengthAdjust='spacing'
+                  textLength='109' x='10' y='424.6651'>emuLib (SDK)
+            </text>
+        </g>
+        <g id='cluster_emuStudio application'>
+            <path d='M184.5,6 L365.5,6 A3.75,3.75 0 0 1 368,8.5 L375,28.2969 L977.5,28.2969 A2.5,2.5 0 0 1 980,30.7969 L980,358.17 A2.5,2.5 0 0 1 977.5,360.67 L184.5,360.67 A2.5,2.5 0 0 1 182,358.17 L182,8.5 A2.5,2.5 0 0 1 184.5,6 '
+                  style='stroke:#000000;stroke-width:1.5;fill:none;'/>
+            <line style='stroke:#000000;stroke-width:1.5;fill:none;' x1='182' x2='375' y1='28.2969' y2='28.2969'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-weight='bold' lengthAdjust='spacing'
+                  textLength='180' x='186' y='20.9951'>emuStudio application
+            </text>
+        </g>
+        <g id='elem_Plugin'>
+            <rect codeLine='5' fill='#F1F1F1' height='137.7813' id='Plugin' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='273' x='303.5' y='444.67'/>
+            <ellipse cx='414.25' cy='460.67' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M410.6719,456.4513 L410.6719,454.17 L418.0625,454.17 L418.0625,456.4513 L415.5938,456.4513 L415.5938,464.9044 L418.0625,464.9044 L418.0625,467.17 L410.6719,467.17 L410.6719,464.9044 L413.1406,464.9044 L413.1406,456.4513 L410.6719,456.4513 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='43' x='434.75' y='465.5167'>Plugin
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='304.5' x2='575.5' y1='476.67' y2='476.67'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='81'
+                  x='309.5' y='493.6651'>+initialize()
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='58'
+                  x='309.5' y='509.962'>+reset()
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='75'
+                  x='309.5' y='526.2589'>+destroy()
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='131'
+                  x='309.5' y='542.5557'>+getTitle() : String
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='154'
+                  x='309.5' y='558.8526'>+getVersion() : String
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='261'
+                  x='309.5' y='575.1495'>+isAutomationSupported() : boolean
+            </text>
+        </g>
+        <g id='elem_Compiler'>
+            <rect codeLine='13' fill='#F1F1F1' height='32' id='Compiler' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='97' x='21.5' y='687.89'/>
+            <ellipse cx='36.5' cy='703.89' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M32.9219,699.6713 L32.9219,697.39 L40.3125,697.39 L40.3125,699.6713 L37.8438,699.6713 L37.8438,708.1244 L40.3125,708.1244 L40.3125,710.39 L32.9219,710.39 L32.9219,708.1244 L35.3906,708.1244 L35.3906,699.6713 L32.9219,699.6713 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='65' x='50.5' y='708.7367'>Compiler
+            </text>
+        </g>
+        <g id='elem_CPU'>
+            <rect codeLine='14' fill='#F1F1F1' height='32' id='CPU' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='60' x='153' y='687.89'/>
+            <ellipse cx='168' cy='703.89' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M164.4219,699.6713 L164.4219,697.39 L171.8125,697.39 L171.8125,699.6713 L169.3438,699.6713 L169.3438,708.1244 L171.8125,708.1244 L171.8125,710.39 L164.4219,710.39 L164.4219,708.1244 L166.8906,708.1244 L166.8906,699.6713 L164.4219,699.6713 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='28' x='182' y='708.7367'>CPU
+            </text>
+        </g>
+        <g id='elem_Memory'>
+            <rect codeLine='15' fill='#F1F1F1' height='32' id='Memory' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='90' x='248' y='687.89'/>
+            <ellipse cx='263' cy='703.89' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M259.4219,699.6713 L259.4219,697.39 L266.8125,697.39 L266.8125,699.6713 L264.3438,699.6713 L264.3438,708.1244 L266.8125,708.1244 L266.8125,710.39 L259.4219,710.39 L259.4219,708.1244 L261.8906,708.1244 L261.8906,699.6713 L259.4219,699.6713 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='58' x='277' y='708.7367'>Memory
+            </text>
+        </g>
+        <g id='elem_Device'>
+            <rect codeLine='16' fill='#F1F1F1' height='32' id='Device' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='81' x='373.5' y='687.89'/>
+            <ellipse cx='388.5' cy='703.89' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M384.9219,699.6713 L384.9219,697.39 L392.3125,697.39 L392.3125,699.6713 L389.8438,699.6713 L389.8438,708.1244 L392.3125,708.1244 L392.3125,710.39 L384.9219,710.39 L384.9219,708.1244 L387.3906,708.1244 L387.3906,699.6713 L384.9219,699.6713 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='49' x='402.5' y='708.7367'>Device
+            </text>
+        </g>
+        <g id='elem_ApplicationApi'>
+            <rect codeLine='23' fill='#F1F1F1' height='88.8906' id='ApplicationApi' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='240' x='489' y='659.45'/>
+            <ellipse cx='553.25' cy='675.45' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M549.6719,671.2313 L549.6719,668.95 L557.0625,668.95 L557.0625,671.2313 L554.5938,671.2313 L554.5938,679.6844 L557.0625,679.6844 L557.0625,681.95 L549.6719,681.95 L549.6719,679.6844 L552.1406,679.6844 L552.1406,671.2313 L549.6719,671.2313 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='103' x='573.75' y='680.2967'>ApplicationApi
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='490' x2='728' y1='691.45' y2='691.45'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='228' x='495'
+                  y='708.4451'>+getContextPool() : ContextPool
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='164' x='495'
+                  y='724.742'>+getDialogs() : Dialogs
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='108' x='495'
+                  y='741.0389'>+getGUI() : GUI
+            </text>
+        </g>
+        <g id='elem_ContextPool'>
+            <rect codeLine='28' fill='#F1F1F1' height='72.5938' id='ContextPool' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='246' x='22' y='477.26'/>
+            <ellipse cx='98.25' cy='493.26' fill='#B4A7E5' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M94.6719,489.0413 L94.6719,486.76 L102.0625,486.76 L102.0625,489.0413 L99.5938,489.0413 L99.5938,497.4944 L102.0625,497.4944 L102.0625,499.76 L94.6719,499.76 L94.6719,497.4944 L97.1406,497.4944 L97.1406,489.0413 L94.6719,489.0413 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' font-style='italic' lengthAdjust='spacing'
+                  textLength='85' x='118.75' y='498.1067'>ContextPool
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='23' x2='267' y1='509.26' y2='509.26'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='234' x='28'
+                  y='526.2551'>+register(pluginId, context, type)
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='209' x='28'
+                  y='542.552'>+get(pluginId, type) : Context
+            </text>
+        </g>
+        <g id='elem_PluginRoot'>
+            <rect codeLine='33' fill='#F1F1F1' height='32' id='PluginRoot' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='108' x='612' y='497.56'/>
+            <ellipse cx='627' cy='513.56' fill='#E3664A' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M629.0781,513.7944 Q629.0781,512.81 628.6563,512.2475 Q628.2344,511.685 627.4844,511.685 Q626.75,511.685 626.3281,512.2475 Q625.9219,512.81 625.9219,513.7944 Q625.9219,514.7944 626.3281,515.3569 Q626.75,515.9194 627.4844,515.9194 Q628.2344,515.9194 628.6563,515.3569 Q629.0781,514.7944 629.0781,513.7944 Z M630.625,517.3881 L629,517.3881 L629,516.6694 Q628.6719,517.0288 628.25,517.2163 Q627.8281,517.3881 627.2188,517.3881 Q625.8594,517.3881 625.0313,516.3881 Q624.2031,515.3725 624.2031,513.7163 Q624.2031,512.06 625.0313,511.06 Q625.8594,510.06 627.2188,510.06 Q627.8125,510.06 628.2656,510.2788 Q628.7188,510.4819 629,510.8881 L629,510.4819 Q629,509.185 628.375,508.4663 Q627.75,507.7475 626.6094,507.7475 Q624.8906,507.7475 623.7969,509.3569 Q622.7031,510.9506 622.7031,513.5131 Q622.7031,516.2006 623.9531,517.7944 Q625.2188,519.3881 627.3281,519.3881 Q627.9844,519.3881 628.6094,519.2006 Q629.2344,519.0288 629.8125,518.6694 L630.5781,520.1069 Q629.9063,520.5756 629.1094,520.81 Q628.3125,521.06 627.4063,521.06 Q624.5,521.06 622.7656,519.0131 Q621.0469,516.9819 621.0469,513.5131 Q621.0469,510.1381 622.5938,508.1069 Q624.1563,506.06 626.7188,506.06 Q628.5156,506.06 629.5625,507.2475 Q630.625,508.4194 630.625,510.4663 L630.625,517.3881 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='76' x='641'
+                  y='518.4067'>PluginRoot
+            </text>
+        </g>
+        <g id='elem_VirtualComputer'>
+            <rect codeLine='37' fill='#F1F1F1' height='137.7813' id='VirtualComputer' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='381' x='381.5' y='41'/>
+            <ellipse cx='508.75' cy='57' fill='#ADD1B2' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M511.2188,62.875 Q510.6406,63.1875 510,63.3438 Q509.3594,63.5 508.6563,63.5 Q506.1563,63.5 504.8281,61.8281 Q503.5156,60.1563 503.5156,57 Q503.5156,53.8438 504.8281,52.1719 Q506.1563,50.5 508.6563,50.5 Q509.3594,50.5 510,50.6563 Q510.6563,50.8125 511.2188,51.125 L511.2188,53.9219 Q510.5938,53.3594 510,53.0938 Q509.4063,52.8125 508.7813,52.8125 Q507.4375,52.8125 506.75,53.875 Q506.0625,54.9375 506.0625,57 Q506.0625,59.0781 506.75,60.1406 Q507.4375,61.1875 508.7813,61.1875 Q509.4063,61.1875 510,60.9219 Q510.5938,60.6563 511.2188,60.0781 L511.2188,62.875 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='118'
+                  x='529.25' y='61.8467'>VirtualComputer
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='382.5' x2='761.5' y1='73' y2='73'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='336'
+                  x='387.5' y='89.9951'>+create(config, api, settings) : VirtualComputer
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='331'
+                  x='387.5' y='106.292'>-constructPlugins(...) : Map&lt;Long, PluginMeta&gt;
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='369'
+                  x='387.5' y='122.5889'>-createPluginInstance(id, class, api, settings) : Plugin
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='164'
+                  x='387.5' y='138.8857'>+initialize(contextPool)
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='207'
+                  x='387.5' y='155.1826'>+isConnected(a, b) : boolean
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='366'
+                  x='387.5' y='171.4795'>+getCompiler()/getCPU()/getMemory()/getDevices()
+            </text>
+        </g>
+        <g id='elem_PluginLoader'>
+            <rect codeLine='45' fill='#F1F1F1' height='72.5938' id='PluginLoader' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='253' x='471.5' y='263.93'/>
+            <ellipse cx='547.25' cy='279.93' fill='#ADD1B2' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M549.7188,285.805 Q549.1406,286.1175 548.5,286.2738 Q547.8594,286.43 547.1563,286.43 Q544.6563,286.43 543.3281,284.7581 Q542.0156,283.0863 542.0156,279.93 Q542.0156,276.7738 543.3281,275.1019 Q544.6563,273.43 547.1563,273.43 Q547.8594,273.43 548.5,273.5863 Q549.1563,273.7425 549.7188,274.055 L549.7188,276.8519 Q549.0938,276.2894 548.5,276.0238 Q547.9063,275.7425 547.2813,275.7425 Q545.9375,275.7425 545.25,276.805 Q544.5625,277.8675 544.5625,279.93 Q544.5625,282.0081 545.25,283.0706 Q545.9375,284.1175 547.2813,284.1175 Q547.9063,284.1175 548.5,283.8519 Q549.0938,283.5863 549.7188,283.0081 L549.7188,285.805 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='93'
+                  x='567.75' y='284.7767'>PluginLoader
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='472.5' x2='723.5' y1='295.93' y2='295.93'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='224'
+                  x='477.5' y='312.9251'>+loadPlugins(files) : LoadResult
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='241'
+                  x='477.5' y='329.222'>-isLoadablePlugin(class) : boolean
+            </text>
+        </g>
+        <g id='elem_ContextPoolImpl'>
+            <rect codeLine='49' fill='#F1F1F1' height='32' id='ContextPoolImpl' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='148' x='198' y='93.89'/>
+            <ellipse cx='213' cy='109.89' fill='#ADD1B2' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M215.4688,115.765 Q214.8906,116.0775 214.25,116.2337 Q213.6094,116.39 212.9063,116.39 Q210.4063,116.39 209.0781,114.7181 Q207.7656,113.0462 207.7656,109.89 Q207.7656,106.7337 209.0781,105.0619 Q210.4063,103.39 212.9063,103.39 Q213.6094,103.39 214.25,103.5462 Q214.9063,103.7025 215.4688,104.015 L215.4688,106.8119 Q214.8438,106.2494 214.25,105.9837 Q213.6563,105.7025 213.0313,105.7025 Q211.6875,105.7025 211,106.765 Q210.3125,107.8275 210.3125,109.89 Q210.3125,111.9681 211,113.0306 Q211.6875,114.0775 213.0313,114.0775 Q213.6563,114.0775 214.25,113.8119 Q214.8438,113.5462 215.4688,112.9681 L215.4688,115.765 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='116' x='227'
+                  y='114.7367'>ContextPoolImpl
+            </text>
+        </g>
+        <g id='elem_ApplicationApiImpl'>
+            <rect codeLine='50' fill='#F1F1F1' height='32' id='ApplicationApiImpl' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='166' x='798' y='93.89'/>
+            <ellipse cx='813' cy='109.89' fill='#ADD1B2' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M815.4688,115.765 Q814.8906,116.0775 814.25,116.2337 Q813.6094,116.39 812.9063,116.39 Q810.4063,116.39 809.0781,114.7181 Q807.7656,113.0462 807.7656,109.89 Q807.7656,106.7337 809.0781,105.0619 Q810.4063,103.39 812.9063,103.39 Q813.6094,103.39 814.25,103.5462 Q814.9063,103.7025 815.4688,104.015 L815.4688,106.8119 Q814.8438,106.2494 814.25,105.9837 Q813.6563,105.7025 813.0313,105.7025 Q811.6875,105.7025 811,106.765 Q810.3125,107.8275 810.3125,109.89 Q810.3125,111.9681 811,113.0306 Q811.6875,114.0775 813.0313,114.0775 Q813.6563,114.0775 814.25,113.8119 Q814.8438,113.5462 815.4688,112.9681 L815.4688,115.765 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='134' x='827'
+                  y='114.7367'>ApplicationApiImpl
+            </text>
+        </g>
+        <g id='elem_PluginMeta'>
+            <rect codeLine='51' fill='#F1F1F1' height='88.8906' id='PluginMeta' rx='2.5' ry='2.5'
+                  style='stroke:#181818;stroke-width:0.5;' width='238' x='198' y='255.78'/>
+            <ellipse cx='215.7' cy='271.78' fill='#ADD1B2' rx='11' ry='11' style='stroke:#181818;stroke-width:1.0;'/>
+            <path d='M218.1688,277.655 Q217.5906,277.9675 216.95,278.1238 Q216.3094,278.28 215.6063,278.28 Q213.1063,278.28 211.7781,276.6081 Q210.4656,274.9363 210.4656,271.78 Q210.4656,268.6238 211.7781,266.9519 Q213.1063,265.28 215.6063,265.28 Q216.3094,265.28 216.95,265.4363 Q217.6063,265.5925 218.1688,265.905 L218.1688,268.7019 Q217.5438,268.1394 216.95,267.8738 Q216.3563,267.5925 215.7313,267.5925 Q214.3875,267.5925 213.7,268.655 Q213.0125,269.7175 213.0125,271.78 Q213.0125,273.8581 213.7,274.9206 Q214.3875,275.9675 215.7313,275.9675 Q216.3563,275.9675 216.95,275.7019 Q217.5438,275.4363 218.1688,274.8581 L218.1688,277.655 Z '
+                  fill='#000000'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='200'
+                  x='230.3' y='276.6267'>VirtualComputer.PluginMeta
+            </text>
+            <line style='stroke:#181818;stroke-width:0.5;' x1='199' x2='435' y1='287.78' y2='287.78'/>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='172' x='204'
+                  y='304.7751'>+pluginInstance : Plugin
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='204' x='204'
+                  y='321.072'>+pluginConfig : PluginConfig
+            </text>
+            <text fill='#000000' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='226' x='204'
+                  y='337.3689'>+pluginSettings : PluginSettings
+            </text>
+        </g>
+        <g id='link_Plugin_Compiler'>
+            <path codeLine='18'
+                  d='M284.02,583.87 C235.85,606.61 183.1,632.89 136,659.45 C120.82,668.01 104.46,678.77 91.83,687.44 '
+                  fill='none' id='Plugin-backto-Compiler' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='none' points='280.83,577.63,301.91,575.49,286.77,590.31,280.83,577.63'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_Plugin_CPU'>
+            <path codeLine='19'
+                  d='M318.34,594.96 C289.19,615.29 258.55,637.58 231,659.45 C219.91,668.25 208.11,678.92 198.98,687.47 '
+                  fill='none' id='Plugin-backto-CPU' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='none' points='314.09,589.39,334.52,583.77,322.05,600.9,314.09,589.39'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_Plugin_Memory'>
+            <path codeLine='20' d='M373.66,599.55 C347.57,632.98 320.26,667.97 305.05,687.45 ' fill='none'
+                  id='Plugin-backto-Memory' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='none' points='367.97,595.47,385.79,584.01,379,604.08,367.97,595.47'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_Plugin_Device'>
+            <path codeLine='21' d='M427.7,603.68 C423.26,635.83 418.71,668.77 416.13,687.45 ' fill='none'
+                  id='Plugin-backto-Device' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='none' points='420.7,603.17,430.37,584.32,434.57,605.09,420.7,603.17'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_VirtualComputer_PluginLoader'>
+            <path codeLine='58' d='M581.42,179.15 C585.04,205.32 589.05,234.39 592.22,257.37 ' fill='none'
+                  id='VirtualComputer-to-PluginLoader' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='#181818'
+                     points='592.89,262.18,595.6191,252.7168,592.2049,257.2272,587.6945,253.813,592.89,262.18'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='30'
+                  x='588.33' y='221.8469'>uses
+            </text>
+        </g>
+        <g id='link_VirtualComputer_PluginMeta'>
+            <path codeLine='59' d='M479.58,179.15 C446.97,203.23 411.05,229.76 381.28,251.75 ' fill='none'
+                  id='VirtualComputer-to-PluginMeta' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='#181818'
+                     points='377.39,254.62,387.0073,252.4968,381.4138,251.6521,382.2586,246.0586,377.39,254.62'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='46'
+                  x='437.85' y='221.8469'>holds *
+            </text>
+        </g>
+        <g id='link_PluginMeta_Plugin'>
+            <path codeLine='60' d='M342.49,345.01 C358.25,372.1 378.89,407.56 397.12,438.88 ' fill='none'
+                  id='PluginMeta-to-Plugin' style='stroke:#181818;stroke-width:1.0;'/>
+            <polygon fill='#181818'
+                     points='399.5,442.97,398.4001,433.1827,396.9718,438.6563,391.4982,437.2279,399.5,442.97'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='55'
+                  x='368.48' y='389.7369'>instance
+            </text>
+        </g>
+        <g id='link_VirtualComputer_ApplicationApi'>
+            <path codeLine='61'
+                  d='M680.61,179.16 C705.35,200.44 728.35,226.2 742,255.78 C758.79,292.16 763.54,521.48 738,582.45 C726.12,610.81 703.73,635.45 680.89,654.92 '
+                  fill='none' id='VirtualComputer-to-ApplicationApi'
+                  style='stroke:#181818;stroke-width:1.0;stroke-dasharray:7.0,7.0;'/>
+            <polygon fill='#181818'
+                     points='677.18,658.03,686.6448,655.3066,681.0094,654.815,681.5009,649.1796,677.18,658.03'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='113'
+                  x='756.72' y='389.7369'>passes to plugins
+            </text>
+        </g>
+        <g id='link_ApplicationApiImpl_ApplicationApi'>
+            <path codeLine='62'
+                  d='M883.53,126.26 C890.07,169.37 905.25,294.73 879,393.67 C847.8,511.25 830.26,547.89 740,629.45 C733.07,635.72 725.51,641.67 717.63,647.27 '
+                  fill='none' id='ApplicationApiImpl-to-ApplicationApi'
+                  style='stroke:#181818;stroke-width:1.0;stroke-dasharray:7.0,7.0;'/>
+            <polygon fill='none' points='721.8,652.9,701.27,658.12,714.06,641.23,721.8,652.9'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_ContextPoolImpl_ContextPool'>
+            <path codeLine='63'
+                  d='M259.06,126.19 C238.55,151.39 198.93,204.01 180,255.78 C155.92,321.63 148.19,402.46 145.82,455.63 '
+                  fill='none' id='ContextPoolImpl-to-ContextPool'
+                  style='stroke:#181818;stroke-width:1.0;stroke-dasharray:7.0,7.0;'/>
+            <polygon fill='none' points='152.82,455.68,145.15,475.43,138.83,455.21,152.82,455.68'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+        </g>
+        <g id='link_PluginLoader_PluginRoot'>
+            <path codeLine='64'
+                  d='M590.71,336.94 C588.5,354.35 587.84,375.42 593,393.67 C603.84,432.02 630.9,470.19 648.86,492.57 '
+                  fill='none' id='PluginLoader-to-PluginRoot'
+                  style='stroke:#181818;stroke-width:1.0;stroke-dasharray:7.0,7.0;'/>
+            <polygon fill='#181818'
+                     points='651.81,496.19,649.222,486.6873,648.65,492.3151,643.0222,491.7432,651.81,496.19'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='140' x='594'
+                  y='389.7369'>requires on root class
+            </text>
+        </g>
+        <g id='link_Plugin_ApplicationApi'>
+            <path codeLine='65' d='M501.25,582.82 C522.59,606.6 546.08,632.78 565.66,654.6 ' fill='none'
+                  id='Plugin-to-ApplicationApi' style='stroke:#181818;stroke-width:1.0;stroke-dasharray:7.0,7.0;'/>
+            <polygon fill='#181818'
+                     points='568.77,658.06,565.7225,648.6945,565.4252,654.3435,559.7761,654.0462,568.77,658.06'
+                     style='stroke:#181818;stroke-width:1.0;'/>
+            <text fill='#000000' font-family='sans-serif' font-size='13' lengthAdjust='spacing' textLength='142'
+                  x='540.64' y='625.5169'>receives (constructor)
+            </text>
+        </g>
+    </g>
+</svg>

@@ -12,16 +12,19 @@ import java.util.Objects;
 final class ToggleView extends SwingView<ToggleWidget> {
     private final AbstractButton button;
     private Key shortcut;
-    private URL icon;
+    private URL offIcon;
+    private URL onIcon;
 
     ToggleView(ToggleWidget widget, FrameScheduler scheduler) {
         super(widget, scheduler);
+        button = widget.isButton() ? new JToggleButton() : new JCheckBox();
         if (widget.isInToolbar()) {
-            button = new JToggleButton();
             button.setFocusable(false);
-        } else {
-            button = new JCheckBox();
+        } else if (widget.isButton()) {
+            button.setHorizontalTextPosition(SwingConstants.CENTER);
+            button.setVerticalTextPosition(SwingConstants.BOTTOM);
         }
+        Parts.tileMargin(button, widget);
         button.addItemListener(e -> {
             if (!isUpdating()) {
                 widget.userChanged(button.isSelected());
@@ -36,14 +39,10 @@ final class ToggleView extends SwingView<ToggleWidget> {
 
     @Override
     void update() {
-        URL newIcon = widget.getIcon();
-        if (!Objects.equals(icon, newIcon)) {
-            icon = newIcon;
-            if (widget.isInToolbar()) {
-                button.setIcon(Parts.icon(newIcon));
-            }
+        if (widget.isButton()) {
+            updateIcons();
         }
-        String text = (icon != null && widget.isInToolbar()) ? "" : widget.getText();
+        String text = isIconOnly() ? "" : widget.getText();
         if (!text.equals(button.getText())) {
             button.setText(text);
         }
@@ -55,10 +54,27 @@ final class ToggleView extends SwingView<ToggleWidget> {
         shortcut = newShortcut;
     }
 
+    private void updateIcons() {
+        URL newOffIcon = widget.getIcon(false);
+        if (!Objects.equals(offIcon, newOffIcon)) {
+            offIcon = newOffIcon;
+            button.setIcon(SwingIcons.load(newOffIcon));
+        }
+        URL newOnIcon = widget.getIcon(true);
+        if (!Objects.equals(onIcon, newOnIcon)) {
+            onIcon = newOnIcon;
+            button.setSelectedIcon(SwingIcons.load(newOnIcon));
+        }
+    }
+
+    private boolean isIconOnly() {
+        return offIcon != null && widget.isInToolbar();
+    }
+
     @Override
     String tooltip(String tooltip) {
         String text = tooltip;
-        if (icon != null && widget.isInToolbar()) {
+        if (isIconOnly()) {
             text = tooltip.isEmpty() ? widget.getText() : widget.getText() + "\n" + tooltip;
         }
         return Parts.withShortcut(text, shortcut);

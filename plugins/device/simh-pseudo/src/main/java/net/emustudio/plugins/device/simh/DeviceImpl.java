@@ -9,6 +9,7 @@ import net.emustudio.emulib.plugin.AbstractPlugin;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.Device;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.device.simh.commands.StartTimerInterrupts;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 
@@ -33,6 +34,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
 
         context.setMemory(memory);
         context.setCpu(cpu);
+        context.setPaperTape(contextPool.get(PaperTapeContext.class).orElse(null));
         if (!cpu.attachDevice(PORT, context)) {
             throw new PluginInitializationException(
                     "SIMH pseudo device cannot be attached to the CPU port 0xFE, another device uses it"

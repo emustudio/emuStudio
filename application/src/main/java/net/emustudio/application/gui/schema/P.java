@@ -44,10 +44,6 @@ public class P {
         this.y = p.y;
     }
 
-    public P minus(P other) {
-        return new P(x - other.x, y - other.y);
-    }
-
     public P diff(int diffX, int diffY) {
         return new P(x + diffX, y + diffY);
     }

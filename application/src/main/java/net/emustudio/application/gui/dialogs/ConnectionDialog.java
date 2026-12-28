@@ -3,7 +3,7 @@
 package net.emustudio.application.gui.dialogs;
 
 import net.emustudio.application.gui.schema.WiringCheck;
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
+import net.emustudio.application.gui.schema.ConnectionLine;
 import net.emustudio.application.settings.PluginConnection;
 import net.emustudio.emulib.plugin.ContextDescriptor;
 import net.emustudio.emulib.plugin.PluginDescriptor;
@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * Each end offers the IDs which its plugin declares in "provides" and "requires". Any other valid ID can be typed.
  */
 public final class ConnectionDialog {
-    private static final String ID_RULE = "Enter up to 32 lowercase letters, digits or hyphens, starting with a letter.";
+    static final String ID_RULE = "Enter up to 32 lowercase letters, digits or hyphens, starting with a letter.";
     private static final int LINE_LENGTH = 60;
 
     private final ConnectionLine line;

@@ -30,6 +30,7 @@ final class ButtonView extends SwingView<ButtonWidget> {
         if (widget.isInToolbar()) {
             button.setFocusable(false);
         }
+        Parts.tileMargin(button, widget);
     }
 
     @Override
@@ -42,7 +43,7 @@ final class ButtonView extends SwingView<ButtonWidget> {
         URL newIcon = widget.getIcon();
         if (!Objects.equals(icon, newIcon)) {
             icon = newIcon;
-            button.setIcon(Parts.icon(newIcon));
+            button.setIcon(SwingIcons.load(newIcon));
         }
         String text = (icon != null && widget.isInToolbar()) ? "" : widget.getText();
         if (!text.equals(button.getText())) {

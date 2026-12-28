@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.recording;
 
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.recording.Page;
 import net.emustudio.application.recording.Recording;
 import net.emustudio.application.recording.RecordingHeader;
@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
-import java.net.URL;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -109,10 +108,10 @@ public final class RecordingPanel {
         this.panel = gui.panel();
 
         Toolbar toolbar = panel.toolbar();
-        this.record = toolbar.button("Record executed instructions...", this::record).icon(icon("record.png"));
-        this.pause = toolbar.toggle("Pause the recording").icon(Icons.icon("go-pause.png"))
+        this.record = toolbar.button("Record executed instructions...", this::record).icon(GuiUtils.icon("record.svg"));
+        this.pause = toolbar.toggle("Pause the recording").icon(GuiUtils.icon("pause.svg"))
                 .onChange(recordings::setPaused);
-        this.stop = toolbar.button("Stop the recording", this::stop).icon(Icons.icon("go-stop.png"));
+        this.stop = toolbar.button("Stop the recording", this::stop).icon(GuiUtils.icon("stop.svg"));
         toolbar.separator();
         this.recordingChoice = toolbar.choice("", List.<Recording>of())
                 .format(RecordingPanel::title)
@@ -121,10 +120,10 @@ public final class RecordingPanel {
                     shown = null;
                     refresh(true);
                 });
-        this.open = toolbar.button("Open a recording...", this::open).icon(icon("open-recording.png"));
-        this.save = toolbar.button("Save the recording...", this::save).icon(icon("save-recording.png"));
-        this.rename = toolbar.button("Rename the recording...", this::rename).icon(icon("edit-recording.png"));
-        this.remove = toolbar.button("Remove the recording", this::remove).icon(icon("delete-recording.png"));
+        this.open = toolbar.button("Open a recording...", this::open).icon(GuiUtils.icon("emulation/open-recording.svg"));
+        this.save = toolbar.button("Save the recording...", this::save).icon(GuiUtils.icon("emulation/save-recording.svg"));
+        this.rename = toolbar.button("Rename the recording...", this::rename).icon(GuiUtils.icon("emulation/edit-recording.svg"));
+        this.remove = toolbar.button("Remove the recording", this::remove).icon(GuiUtils.icon("emulation/delete-recording.svg"));
 
         Panel statusRow = panel.row();
         this.status = statusRow.label("");
@@ -136,22 +135,23 @@ public final class RecordingPanel {
         this.steps = content.first().table(stepsModel).wholeRows().style(Style.MONOSPACE).grow()
                 .onSelect((row, column) -> showState());
         Toolbar paging = content.first().toolbar();
-        this.first = paging.button("First page", () -> showPage(0)).icon(Icons.icon("page-first.png"));
+        this.first = paging.button("First page", () -> showPage(0)).icon(GuiUtils.icon("page-first.svg"));
         this.previous = paging.button("Previous page", () -> showPage(pageNumber - 1))
-                .icon(Icons.icon("page-back.png"));
+                .icon(GuiUtils.icon("page-back.svg"));
         this.pageLabel = paging.label("");
-        this.next = paging.button("Next page", () -> showPage(pageNumber + 1)).icon(Icons.icon("page-forward.png"));
-        this.last = paging.button("Last page", () -> showPage(LAST_PAGE)).icon(Icons.icon("page-last.png"));
+        this.next = paging.button("Next page", () -> showPage(pageNumber + 1)).icon(GuiUtils.icon("page-forward.svg"));
+        this.last = paging.button("Last page", () -> showPage(LAST_PAGE)).icon(GuiUtils.icon("page-last.svg"));
         paging.separator();
-        this.fold = paging.toggle("Fold repeated instructions").icon(icon("fold.png"))
+        this.fold = paging.toggle("Fold repeated instructions").icon(GuiUtils.icon("emulation/fold.svg"))
                 .on(true)
                 .onChange(on -> refold());
 
         Toolbar stateToolbar = content.second().toolbar();
-        this.showUnchanged = stateToolbar.toggle("Show also registers which did not change").icon(icon("show.png"))
+        this.showUnchanged = stateToolbar.toggle("Show also registers which did not change").icon(GuiUtils.icon("emulation/show.svg"))
                 .onChange(on -> showState());
         stateToolbar.separator();
         this.findWrite = stateToolbar.button("Find previous write...", this::findPreviousWrite)
+                .icon(GuiUtils.icon("find.svg"))
                 .tooltip("Find the latest earlier instruction which wrote to the memory at an address");
         this.state = content.second().table(stateModel).wholeRows().style(Style.MONOSPACE).grow()
                 .onOpen((row, column) -> {
@@ -196,10 +196,6 @@ public final class RecordingPanel {
         disposed = true;
         loadGeneration++;
         recordings.removeListener(recordingsListener);
-    }
-
-    private static URL icon(String name) {
-        return Objects.requireNonNull(RecordingPanel.class.getResource(name), name);
     }
 
     private static String title(Recording recording) {

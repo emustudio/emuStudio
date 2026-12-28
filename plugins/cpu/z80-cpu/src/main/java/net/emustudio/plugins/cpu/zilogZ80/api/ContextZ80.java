@@ -34,4 +34,55 @@ public interface ContextZ80 extends Context8080 {
      * Before the next instruction, the CPU calls 0066h and disables maskable interrupts until RETN.
      */
     void signalNonMaskableInterrupt();
+
+    /**
+     * Withdraws a maskable interrupt which the CPU did not accept yet. A device which holds the interrupt line only for
+     * a limited time calls it at the end. Any thread can call it.
+     */
+    void cancelInterrupt();
+
+    /**
+     * Makes the current instruction longer by wait states. Devices or memory call it when the CPU accesses them, so only
+     * the emulation thread can call it.
+     * <p>
+     * Listeners of passed cycles get the wait states at once, before the cycles of the instruction.
+     *
+     * @param cycles number of wait states
+     */
+    void addWaitStates(int cycles);
+
+    /**
+     * Sets a listener of cycles in which the CPU works internally. Together with reads and writes of the memory and
+     * ports, a device which contends with the CPU for the memory knows what is on the address bus in each cycle.
+     * <p>
+     * The CPU has only one such listener; a new one replaces it.
+     *
+     * @param listener listener, or null to remove it
+     */
+    void setInternalCyclesListener(InternalCyclesListener listener);
+
+    /**
+     * Gets cycles in which the CPU does not read or write. The emulation thread calls it at the right time between
+     * reads and writes of the instruction. The cycles are also part of the passed cycles of the instruction.
+     */
+    @FunctionalInterface
+    interface InternalCyclesListener {
+
+        /**
+         * The CPU works internally.
+         *
+         * @param address 16-bit address which stays on the address bus
+         * @param cycles  number of cycles
+         */
+        void internalCycles(int address, int cycles);
+
+        /**
+         * The CPU refreshed the dynamic memory. It does so in the last two cycles of each opcode fetch, or of the
+         * acceptance of an interrupt; these cycles are over already.
+         *
+         * @param address register I in the high byte, and register R in the low byte
+         */
+        default void refreshed(int address) {
+        }
+    }
 }

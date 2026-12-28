@@ -3,8 +3,6 @@
 package net.emustudio.application.gui.schema;
 
 import com.electronwill.nightconfig.core.Config;
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.application.settings.SchemaPoint;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
@@ -19,6 +17,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -47,7 +47,7 @@ public class SchemaTest {
     @Test
     public void testPlacedPluginGetsTheDeclaredDefaults() {
         Schema schema = new Schema(config, appSettings);
-        schema.setCpuElement(new Point(100, 100), "cpu.jar", DESCRIPTOR);
+        schema.addElement(PluginDescriptor.Type.CPU, new Point(100, 100), "cpu.jar", DESCRIPTOR);
         schema.save();
 
         PluginConfig cpu = config.getCPU().orElseThrow();
@@ -180,5 +180,55 @@ public class SchemaTest {
         assertEquals(List.of("CPU", "In", "Out"),
                 schema.getAllElements().stream().map(Element::getPluginName).sorted().collect(Collectors.toList()));
         assertTrue(schema.getProblems().keySet().stream().noneMatch(e -> e == compiler));
+    }
+
+    @Test
+    public void testMovedNodePushesTheOthersAside() {
+        Schema schema = devices(new Point(100, 100), new Point(300, 100), new Point(480, 100), new Point(300, 300));
+        List<Element> nodes = schema.getAllElements();
+
+        schema.moveElement(nodes.get(0), new Point(220, 100));
+
+        assertEquals(new Point(220, 100), location(nodes.get(0)));
+        assertTrue(nodes.get(0).getRectangle().getMaxX() < nodes.get(1).getRectangle().x);
+        assertTrue(nodes.get(1).getRectangle().getMaxX() < nodes.get(2).getRectangle().x);
+        assertEquals(0, nodes.get(1).getX() % appSettings.getSchemaGridGap());
+        assertEquals(0, nodes.get(2).getX() % appSettings.getSchemaGridGap());
+        assertEquals("a node out of the way stays", new Point(300, 300), location(nodes.get(3)));
+    }
+
+    @Test
+    public void testDiagonalMovePushesOnlyNodesOnItsPath() {
+        Schema schema = devices(new Point(100, 100), new Point(400, 300), new Point(400, 120));
+        List<Element> nodes = schema.getAllElements();
+
+        schema.moveElement(nodes.get(0), new Point(700, 500));
+
+        assertEquals(new Point(700, 500), location(nodes.get(0)));
+        assertTrue(nodes.get(0).getRectangle().getMaxX() < nodes.get(1).getRectangle().x);
+        assertEquals(300, nodes.get(1).getY());
+        assertEquals(new Point(400, 120), location(nodes.get(2)));
+    }
+
+    private Schema devices(Point... places) {
+        appSettings.setUseSchemaGrid(true);
+        appSettings.setSchemaGridGap(20);
+        List<PluginConfig> devices = new ArrayList<>();
+        for (Point place : places) {
+            String id = "device" + devices.size();
+            devices.add(PluginConfig.create(
+                    id, PluginDescriptor.Type.DEVICE, id, "tape.jar", SchemaPoint.of(place.x, place.y), Config.inMemory()
+            ));
+        }
+        config.setDevices(devices);
+        Schema schema = schema();
+        Graphics2D graphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+        schema.measure(graphics);
+        graphics.dispose();
+        return schema;
+    }
+
+    private static Point location(Element element) {
+        return new Point(element.getX(), element.getY());
     }
 }

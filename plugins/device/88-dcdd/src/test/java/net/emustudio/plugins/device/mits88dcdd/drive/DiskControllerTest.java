@@ -177,6 +177,31 @@ public class DiskControllerTest {
     }
 
     @Test
+    public void testWriteProtectionIsRememberedAndIgnoresGuestWrites() throws Exception {
+        settings.with(DcddSettings.READ_ONLY, List.of(true));
+        createController();
+        controller.mount(0, image);
+        writeFirstByte(0x55);
+        assertEquals(0x12, Files.readAllBytes(image)[0]);
+
+        controller.setWriteProtected(0, false);
+        assertEquals(List.of(), settings.values.get(DcddSettings.READ_ONLY));
+        writeFirstByte(0x55);
+        assertEquals(0x55, Files.readAllBytes(image)[0]);
+
+        controller.setWriteProtected(1, true);
+        assertEquals(List.of(false, true), settings.values.get(DcddSettings.READ_ONLY));
+    }
+
+    private void writeFirstByte(int value) {
+        controller.reset();
+        controller.writeStatus(0);
+        controller.writeControl(0x04); // head load
+        controller.writeControl(0x80); // start write
+        controller.writeData(value);
+    }
+
+    @Test
     public void testGeometryAndImagesAreReadFromSettings() throws Exception {
         settings.with(DcddSettings.SECTOR_SIZES, List.of(137L, 128L)).with(DcddSettings.SECTORS_PER_TRACK, List.of(32L, 26L));
         createController();

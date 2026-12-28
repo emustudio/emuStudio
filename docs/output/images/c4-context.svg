@@ -1,0 +1,323 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<svg xmlns:xlink='http://www.w3.org/1999/xlink' contentStyleType='text/css' height='820px'
+     preserveAspectRatio='none' style='width:721px;height:820px;background:#FFFFFF;' version='1.1' viewBox='0 0 721 820'
+     width='721px' xmlns='http://www.w3.org/2000/svg' zoomAndPan='magnify'>
+    <defs/>
+    <g>
+        <rect height='26.2969' style='stroke:#00000000;stroke-width:1.0;fill:none;' width='248' x='229.75' y='5'/>
+        <text fill='#000000' font-family='sans-serif' font-size='14' font-weight='bold' lengthAdjust='spacing'
+              textLength='238' x='234.75' y='22.9951'>System Context — emuStudio
+        </text>
+        <g id='elem_student'>
+            <rect fill='#08427B' height='168.1094' rx='2.5' ry='2.5' style='stroke:#073B6F;stroke-width:0.5;'
+                  width='218' x='7' y='53.6069'/>
+            <image height='48'
+                   xlink:href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAACNElEQVR4Xu2YoY6DQBCGT/YReIR7BWwdhgfgHoAEjVtFkD0khjTIYkgQNRgSahuqUA0JqkgqKmrvxCaX3s4uzC7HlUvuz68adubLdHaH5WW1JovyC/zpuZ4EZLjxdn8squZ0vpzOl7SsSZS/vr3DJ/FWBHKC7Hq7fwhUVI1uh3AVxtJAmumfzhcWgScS5XD5qOWANNMfKAzUZneAQYYtB4SszaOcIINxBiwBRKKczYaTZvowmshYIM302TxobfdHGFBkLJATZGweGcGAImOBiqphk8jIcGMYk2sskNTmgsIfAVggNoOk8Pv/zwK1Xc8mkRH+NMICpWXNJpHRzzf1lG1/vd1hQJGxQFM2Gr6B5ICWNTqoFY5Hy0tgnAHLAWmmL7Xd8Ofhl+WAqJF1kq0NtQrQak0sLxkoVVrWUn3zaEUgat0OSZSnZV1UTVE12/3RCTJlFOpJQHP4zwK9vr1bXkKifLM7bHaH0VuO5SX0SSfIDDfG/4/jQCTKuf3bdj1tGsONdTvU7dBwYxLloj1YVA1mog0BGW6sPC5EKqpmuFpCIOVBMaq26weu23ygKbMdo+vtLqoTB0i3QzbADCqqBqbmA4m68sfFnS0s0O+Uh6rt+nGg7f7IrptTsLtZIO6RM5/gyz8LxK6YWfDt9hvQlC8KakrLellAcPP/A33X4oBGemjKbVBN8FrCAs09Vh/FHbEs0GpNNrsDu3QGtV3Pfe3kANFmMtzY8pKZzEUZAnqiFwf0CWbsoALTscK7AAAAAElFTkSuQmCC'
+                   width='48' x='92' y='63.6069'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='160' x='36' y='126.4584'>Student / Learner
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='114'
+                  y='143.227'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='194' x='21'
+                  y='159.5239'>Writes, compiles, loads and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='198' x='17'
+                  y='175.8207'>debugs programs for virtual
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='179'
+                  x='24.5' y='192.1176'>computers; explores how
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='163'
+                  x='34.5' y='208.4145'>historic machines work
+            </text>
+        </g>
+        <g id='elem_educator'>
+            <rect fill='#08427B' height='168.1094' rx='2.5' ry='2.5' style='stroke:#073B6F;stroke-width:0.5;'
+                  width='214' x='260' y='53.6069'/>
+            <image height='48'
+                   xlink:href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAACNElEQVR4Xu2YoY6DQBCGT/YReIR7BWwdhgfgHoAEjVtFkD0khjTIYkgQNRgSahuqUA0JqkgqKmrvxCaX3s4uzC7HlUvuz68adubLdHaH5WW1JovyC/zpuZ4EZLjxdn8squZ0vpzOl7SsSZS/vr3DJ/FWBHKC7Hq7fwhUVI1uh3AVxtJAmumfzhcWgScS5XD5qOWANNMfKAzUZneAQYYtB4SszaOcIINxBiwBRKKczYaTZvowmshYIM302TxobfdHGFBkLJATZGweGcGAImOBiqphk8jIcGMYk2sskNTmgsIfAVggNoOk8Pv/zwK1Xc8mkRH+NMICpWXNJpHRzzf1lG1/vd1hQJGxQFM2Gr6B5ICWNTqoFY5Hy0tgnAHLAWmmL7Xd8Ofhl+WAqJF1kq0NtQrQak0sLxkoVVrWUn3zaEUgat0OSZSnZV1UTVE12/3RCTJlFOpJQHP4zwK9vr1bXkKifLM7bHaH0VuO5SX0SSfIDDfG/4/jQCTKuf3bdj1tGsONdTvU7dBwYxLloj1YVA1mog0BGW6sPC5EKqpmuFpCIOVBMaq26weu23ygKbMdo+vtLqoTB0i3QzbADCqqBqbmA4m68sfFnS0s0O+Uh6rt+nGg7f7IrptTsLtZIO6RM5/gyz8LxK6YWfDt9hvQlC8KakrLellAcPP/A33X4oBGemjKbVBN8FrCAs09Vh/FHbEs0GpNNrsDu3QGtV3Pfe3kANFmMtzY8pKZzEUZAnqiFwf0CWbsoALTscK7AAAAAElFTkSuQmCC'
+                   width='48' x='343' y='63.6069'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='80' x='327' y='126.4584'>Educator
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='365'
+                  y='143.227'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='147'
+                  x='293.5' y='159.5239'>Uses emuStudio as a
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='190' x='270'
+                  y='175.8207'>teaching tool for computer
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='189'
+                  x='270.5' y='192.1176'>architecture and assembly
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='98' x='318'
+                  y='208.4145'>programming
+            </text>
+        </g>
+        <g id='elem_developer'>
+            <rect fill='#08427B' height='186.7344' rx='2.5' ry='2.5' style='stroke:#073B6F;stroke-width:0.5;'
+                  width='202' x='509' y='44.2969'/>
+            <image height='48'
+                   xlink:href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAACNElEQVR4Xu2YoY6DQBCGT/YReIR7BWwdhgfgHoAEjVtFkD0khjTIYkgQNRgSahuqUA0JqkgqKmrvxCaX3s4uzC7HlUvuz68adubLdHaH5WW1JovyC/zpuZ4EZLjxdn8squZ0vpzOl7SsSZS/vr3DJ/FWBHKC7Hq7fwhUVI1uh3AVxtJAmumfzhcWgScS5XD5qOWANNMfKAzUZneAQYYtB4SszaOcIINxBiwBRKKczYaTZvowmshYIM302TxobfdHGFBkLJATZGweGcGAImOBiqphk8jIcGMYk2sskNTmgsIfAVggNoOk8Pv/zwK1Xc8mkRH+NMICpWXNJpHRzzf1lG1/vd1hQJGxQFM2Gr6B5ICWNTqoFY5Hy0tgnAHLAWmmL7Xd8Ofhl+WAqJF1kq0NtQrQak0sLxkoVVrWUn3zaEUgat0OSZSnZV1UTVE12/3RCTJlFOpJQHP4zwK9vr1bXkKifLM7bHaH0VuO5SX0SSfIDDfG/4/jQCTKuf3bdj1tGsONdTvU7dBwYxLloj1YVA1mog0BGW6sPC5EKqpmuFpCIOVBMaq26weu23ygKbMdo+vtLqoTB0i3QzbADCqqBqbmA4m68sfFnS0s0O+Uh6rt+nGg7f7IrptTsLtZIO6RM5/gyz8LxK6YWfDt9hvQlC8KakrLellAcPP/A33X4oBGemjKbVBN8FrCAs09Vh/FHbEs0GpNNrsDu3QGtV3Pfe3kANFmMtzY8pKZzEUZAnqiFwf0CWbsoALTscK7AAAAAElFTkSuQmCC'
+                   width='48' x='586' y='54.2969'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='155' x='529.5' y='117.1484'>Emulator / Plugin
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='91' x='564.5' y='135.7734'>Developer
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='608'
+                  y='152.542'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='154' x='533'
+                  y='168.8389'>Builds new compilers,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='146' x='535'
+                  y='185.1357'>CPUs, memories and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='172' x='522'
+                  y='201.4326'>devices, or whole virtual
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='182' x='519'
+                  y='217.7295'>computers, using the SDK
+            </text>
+        </g>
+        <g id='elem_emustudio'>
+            <rect fill='#1168BD' height='120.1094' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;'
+                  width='211' x='261.5' y='348.0369'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='97' x='318.5' y='372.8884'>emuStudio
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='365'
+                  y='389.657'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='183'
+                  x='275.5' y='405.9539'>Modular desktop platform
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='183'
+                  x='273.5' y='422.2507'>for emulating historic and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='142' x='294'
+                  y='438.5476'>teaching computers
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='173'
+                  x='280.5' y='454.8445'>(compile, load, emulate)
+            </text>
+        </g>
+        <g id='elem_filesystem'>
+            <rect fill='#999999' height='120.1094' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;'
+                  width='197' x='38.5' y='580.4569'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='154' x='60' y='605.3084'>Host File System
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='135'
+                  y='622.077'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='160' x='57'
+                  y='638.3739'>Source files, computer
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='164' x='53'
+                  y='654.6707'>config files, application
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='173'
+                  x='48.5' y='670.9676'>settings, output files and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='79' x='97.5'
+                  y='687.2645'>plugin JARs
+            </text>
+        </g>
+        <g id='elem_hostio'>
+            <rect fill='#999999' height='138.7344' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;'
+                  width='194' x='270' y='571.1469'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='155' x='286.5' y='595.9984'>Host I/O (Screen,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='154' x='290' y='614.6234'>Keyboard, Audio)
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='365'
+                  y='631.392'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='166' x='284'
+                  y='647.6889'>Terminal and graphical
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='160' x='285'
+                  y='663.9857'>output, user input, and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='161'
+                  x='284.5' y='680.2826'>sound output for audio
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='54' x='340'
+                  y='696.5795'>devices
+            </text>
+        </g>
+        <g id='elem_emulib'>
+            <rect fill='#999999' height='103.8125' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;'
+                  width='217' x='498.5' y='588.6069'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='108' x='553' y='613.4584'>emuLib SDK
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='605'
+                  y='630.227'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='189'
+                  x='512.5' y='646.5239'>Shared plugin API, runtime
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='164' x='523'
+                  y='662.8207'>services and UI helpers
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='106' x='554'
+                  y='679.1176'>(sibling library)
+            </text>
+        </g>
+        <g id='link_student_emustudio'>
+            <path d='M147.46,221.8369 C162.75,254.5569 183.6,290.7369 210,318.0369 C222.73,331.1969 237.83,342.9869 253.56,353.3569 '
+                  fill='none' id='student-to-emustudio' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='260.04,357.5069,254.9248,350.6633,251.6862,355.7142,260.04,357.5069'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='143' x='211' y='273.1755'>Edits, compiles, runs
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='81' x='242' y='287.1443'>and debugs
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='66' x='251.5' y='301.113'>programs
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='63' x='253' y='315.0818'>[GUI / CLI]
+            </text>
+        </g>
+        <g id='link_educator_emustudio'>
+            <path d='M367,222.1269 C367,259.4169 367,302.8469 367,338.2469 ' fill='none' id='educator-to-emustudio'
+                  style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='367,346.0269,370,338.0269,364,338.0269,367,346.0269'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='110' x='370' y='280.1755'>Demonstrates &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='118' x='368' y='294.1443'>assigns exercises
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='32' x='411' y='308.113'>[GUI]
+            </text>
+        </g>
+        <g id='link_developer_emustudio'>
+            <path d='M560.25,231.3069 C541.96,260.8369 519.63,292.4569 495,318.0369 C487.07,326.2669 478.28,334.2069 469.12,341.7269 '
+                  fill='none' id='developer-to-emustudio' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='462.89,346.7169,471.0096,344.0574,467.2588,339.3743,462.89,346.7169'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='144' x='540.01' y='280.1755'>Extends with plugins
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='136' x='546.01' y='294.1443'>&amp; virtual computers
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='84' x='572.01' y='308.113'>[emuLib SDK]
+            </text>
+        </g>
+        <g id='link_emustudio_filesystem'>
+            <path d='M261.32,457.1169 C242.44,468.7569 224.04,482.4569 209,498.1469 C189.05,518.9569 173.38,546.3769 161.82,571.5269 '
+                  fill='none' id='emustudio-to-filesystem' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='158.67,578.5769,164.6793,572.5033,159.204,570.0496,158.67,578.5769'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='104' x='230' y='510.2855'>Reads source &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='144' x='210' y='524.2543'>config, writes output
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='70' x='249' y='538.223'>&amp; settings
+            </text>
+        </g>
+        <g id='link_emustudio_hostio'>
+            <path d='M367,468.4269 C367,496.8269 367,531.1969 367,561.6669 ' fill='none' id='emustudio-to-hostio'
+                  style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='367,569.4669,370,561.4669,364,561.4669,367,569.4669'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='112' x='374' y='510.2855'>Renders output,
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='124' x='368' y='524.2543'>reads input, plays
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='38' x='413' y='538.223'>audio
+            </text>
+        </g>
+        <g id='link_emustudio_emulib'>
+            <path d='M476.12,473.8869 C486.29,481.5669 496.1,489.6869 505,498.1469 C532.87,524.6069 558.2,559.6069 576.64,588.1569 '
+                  fill='none' id='emustudio-backto-emulib' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='469.89,469.2869,474.5362,476.4571,478.1053,471.6341,469.89,469.2869'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='147' x='544.17' y='517.2855'>Provides plugin API &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='132' x='551.67' y='531.2543'>runtime services to
+            </text>
+        </g>
+        <rect height='81.1875' rx='7.5' ry='7.5' style='stroke:#00000000;stroke-width:1.0;fill:none;' width='156'
+              x='543.5' y='722.8813'/>
+        <rect height='16.2969' style='stroke:none;stroke-width:1.0;fill:none;' width='144' x='549.5' y='730.8813'/>
+        <text fill='#000000' font-family='sans-serif' font-size='14' font-weight='bold' lengthAdjust='spacing'
+              textLength='59' x='549.5' y='743.8764'>Legend
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='608.5'
+              y='743.8764'> 
+        </text>
+        <rect fill='#08427B' height='16.2969' style='stroke:none;stroke-width:1.0;' width='144' x='549.5' y='747.1781'/>
+        <text fill='#073B6F' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='8' x='553.5'
+              y='760.1732'>▯
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='561.5'
+              y='760.1732'> 
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='49' x='569.5'
+              y='760.1732'>person
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='622.5'
+              y='760.1732'> 
+        </text>
+        <rect fill='#1168BD' height='16.2969' style='stroke:none;stroke-width:1.0;' width='144' x='549.5' y='763.475'/>
+        <text fill='#3C7FC0' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='8' x='553.5'
+              y='776.4701'>▯
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='561.5'
+              y='776.4701'> 
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='50' x='569.5'
+              y='776.4701'>system
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='623.5'
+              y='776.4701'> 
+        </text>
+        <rect fill='#999999' height='16.2969' style='stroke:none;stroke-width:1.0;' width='144' x='549.5' y='779.7719'/>
+        <text fill='#8A8A8A' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='8' x='553.5'
+              y='792.767'>▯
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='561.5'
+              y='792.767'> 
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='116' x='569.5'
+              y='792.767'>external_system
+        </text>
+        <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='689.5'
+              y='792.767'> 
+        </text>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='693.5' y1='730.8813' y2='730.8813'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='693.5' y1='747.1781' y2='747.1781'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='693.5' y1='763.475' y2='763.475'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='693.5' y1='779.7719' y2='779.7719'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='693.5' y1='796.0688' y2='796.0688'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='549.5' x2='549.5' y1='730.8813' y2='796.0688'/>
+        <line style='stroke:#00000000;stroke-width:1.0;' x1='693.5' x2='693.5' y1='730.8813' y2='796.0688'/>
+    </g>
+</svg>

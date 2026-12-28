@@ -82,7 +82,9 @@ public class Drive {
     @GuardedBy("this")
     private FileChannel channel;
     @GuardedBy("this")
-    private boolean readOnly;
+    private boolean readOnly; // the image file cannot be written
+    @GuardedBy("this")
+    private boolean writeProtected;
     @GuardedBy("this")
     private boolean selected;
     @GuardedBy("this")
@@ -194,8 +196,24 @@ public class Drive {
         return Optional.ofNullable(image);
     }
 
+    /**
+     * @return true if the image cannot be changed, because its file is read-only or the drive is write-protected
+     */
     public synchronized boolean isReadOnly() {
-        return readOnly;
+        return readOnly || writeProtected;
+    }
+
+    public synchronized boolean isWriteProtected() {
+        return writeProtected;
+    }
+
+    /**
+     * Protects images in the drive from writing. The computer does not notice it; the written data are ignored.
+     *
+     * @param writeProtected true if images must not be changed
+     */
+    public synchronized void setWriteProtected(boolean writeProtected) {
+        this.writeProtected = writeProtected;
     }
 
     public synchronized boolean isSelected() {
@@ -331,7 +349,7 @@ public class Drive {
             port2status &= (byte) 0xFE; // SR0 = true
             return;
         }
-        if (!readOnly) {
+        if (!isReadOnly()) {
             byteBuffer.clear();
             byteBuffer.put((byte) data).flip();
             try {
@@ -434,7 +452,7 @@ public class Drive {
         if (image == null) {
             throw new IOException("Drive " + getLetter() + " has no image mounted");
         }
-        if (write && readOnly) {
+        if (write && isReadOnly()) {
             throw new IOException("Image in drive " + getLetter() + " is read-only");
         }
         if (write && isWriting()) {

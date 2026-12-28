@@ -20,7 +20,7 @@ import static net.emustudio.application.virtualcomputer.TestPlugins.*;
 import static org.junit.Assert.*;
 
 public class PluginLoaderTest {
-    private static final String MEMORY_CLASS = "net.emustudio.testplugins.memory.TestMemory";
+    private static final String MEMORY_CLASS = "net.emustudio.plugins.memory.bytemem.MemoryImpl";
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -46,7 +46,7 @@ public class PluginLoaderTest {
             List<PluginLoader.LoadedPlugin> plugins = loader.getPlugins();
 
             assertEquals(
-                    List.of("Test compiler", "Test CPU", "Test memory", "Test terminal"),
+                    List.of("Intel 8080 Assembler", "Intel 8080 CPU", "Byte memory", "MITS 88-SIO"),
                     plugins.stream().map(p -> p.getDescriptor().getTitle()).collect(Collectors.toList())
             );
             assertTrue(Compiler.class.isAssignableFrom(plugins.get(0).getPluginClass()));
@@ -54,7 +54,7 @@ public class PluginLoaderTest {
             assertTrue(Memory.class.isAssignableFrom(plugins.get(2).getPluginClass()));
             assertTrue(Device.class.isAssignableFrom(plugins.get(3).getPluginClass()));
 
-            // the terminal uses a context interface from the JAR of the CPU
+            // the serial board uses a context interface from the JAR of the CPU
             ClassLoader classLoader = plugins.get(3).getPluginClass().getClassLoader();
             assertSame(classLoader, plugins.get(1).getPluginClass().getClassLoader());
             assertNotSame(Plugin.class.getClassLoader(), classLoader);
@@ -119,6 +119,6 @@ public class PluginLoaderTest {
         assertSame(org.slf4j.Logger.class, shared.loadClass(org.slf4j.Logger.class.getName()));
         assertSame(String.class, shared.loadClass(String.class.getName()));
         assertThrows(ClassNotFoundException.class, () -> shared.loadClass(PluginLoader.class.getName()));
-        assertNull(shared.getResource("net/emustudio/application/gui/dialogs/compile.png"));
+        assertNull(shared.getResource("net/emustudio/application/gui/icons/compiler.svg"));
     }
 }

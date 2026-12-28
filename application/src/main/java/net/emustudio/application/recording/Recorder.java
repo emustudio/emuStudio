@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.recording;
 
+import net.emustudio.application.emulation.StepObservers;
 import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.plugin.cpu.*;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
@@ -27,7 +28,7 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(Recorder.class);
     private static final int MAX_CELLS = 16;
 
-    private final CPU cpu;
+    private final StepObservers observers;
     private final CPUContext cpuContext;
     private final MemoryContext<?> memory;
     private final List<Symbol<?>> registers;
@@ -59,9 +60,9 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
      * @param registers number value symbols, in the order of the header of the recording
      * @param onEnd     called when the recording ends itself
      */
-    Recorder(CPU cpu, CPUContext cpuContext, MemoryContext<?> memory, List<Symbol<?>> registers, Recording recording,
-             RecordingOptions options, Runnable onEnd) {
-        this.cpu = Objects.requireNonNull(cpu);
+    Recorder(StepObservers observers, CPUContext cpuContext, MemoryContext<?> memory, List<Symbol<?>> registers,
+             Recording recording, RecordingOptions options, Runnable onEnd) {
+        this.observers = Objects.requireNonNull(observers);
         this.cpuContext = Objects.requireNonNull(cpuContext);
         this.memory = memory;
         this.registers = List.copyOf(registers);
@@ -77,7 +78,7 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
         if (memory != null) {
             memory.addMemoryListener(this);
         }
-        cpu.setStepObserver(this);
+        observers.add(this);
     }
 
     /**
@@ -89,7 +90,7 @@ final class Recorder implements StepObserver, MemoryListener, CPUListener {
         if (!stopped.compareAndSet(false, true)) {
             return false;
         }
-        cpu.setStepObserver(null);
+        observers.remove(this);
         if (memory != null) {
             memory.removeMemoryListener(this);
         }

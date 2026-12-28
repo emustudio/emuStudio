@@ -12,7 +12,7 @@ import javax.swing.*;
 
 /**
  * Connects widgets with parts of emuStudio which are made directly in Swing: the main window, the source code editor, the
- * debugger table and the drawing of a schema. Everything else should use only {@link net.emustudio.emulib.ui.GUI}.
+ * debugger table and the dialogs with a schema. Everything else should use only {@link net.emustudio.emulib.ui.GUI}.
  */
 public final class SwingContent {
 

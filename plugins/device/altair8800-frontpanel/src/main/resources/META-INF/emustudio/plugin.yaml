@@ -1,0 +1,15 @@
+type: device
+pluginClass: net.emustudio.plugins.device.altair8800.frontpanel.DeviceImpl
+title: Altair front panel
+version: "@project.version@"
+description: Enter programs with the address and data switches, control the CPU, and watch the bus lamps.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: other
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU (sense switches)
+  - context: net.emustudio.plugins.cpu.intel8080.api.FrontPanelBus
+    label: Bus of the CPU (lamps, examine, deposit)

@@ -1,4 +1,4 @@
-# ![emuStudio logo](resources/logo-white.png "emuStudio logo") Welcome to emuStudio
+# <img src="resources/logo/website.svg" width="99" alt=""> Welcome to emuStudio
 
 ![emuStudio Build](https://github.com/emustudio/emuStudio/workflows/emuStudio%20Build/badge.svg)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -147,7 +147,8 @@ it to see what is wrong. The computer can still be saved.
 
 The plugins return to the build one computer at a time as they move to the new emuLib
 ([#734](https://github.com/emustudio/emuStudio/issues/734)). The SSEM computer is back; the others are left out until
-they move. The application tests use the small plugins in `test-plugins/`.
+they move. The application tests use the plugins of a small
+Altair 8800: `as-8080`, `8080-cpu`, `byte-mem` and `88-sio`.
 
 The root `build.gradle` configures every plugin included in `settings.gradle` as `:plugins:<type>:<name>`. The
 application bundles it as `<type>/<name>.jar`. emuLib, SLF4J, jcip-annotations and the ANTLR runtime are provided by

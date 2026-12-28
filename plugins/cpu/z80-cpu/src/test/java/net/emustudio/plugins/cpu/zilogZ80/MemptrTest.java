@@ -59,6 +59,16 @@ public class MemptrTest {
         }
     }
 
+    @Test
+    public void testLoadIndexRegisterFromMemory() throws Exception {
+        for (int prefix : new int[]{0xDD, 0xFD}) {
+            fixture.setProgram(0x8000, prefix, 0x2A, 0x34, 0x12);
+            fixture.cpu.reset(0x8000);
+            engine.step();
+            assertEquals(0x1235, engine.memptr);
+        }
+    }
+
     private int memptrAfter(int opcode, int b, int address) throws Exception {
         fixture.setProgram(address, 0xED, opcode);
         fixture.cpu.reset(address);

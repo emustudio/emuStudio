@@ -12,19 +12,29 @@ import net.emustudio.application.ui.WindowWidget;
 import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.ComboField;
 import net.emustudio.emulib.ui.Label;
+import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.NumberField;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.Tabs;
+import net.emustudio.emulib.ui.TextAttributes;
 import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.TextScreen;
+import net.emustudio.emulib.ui.Toggle;
 import org.junit.After;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.slf4j.LoggerFactory;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -39,6 +49,9 @@ import static org.junit.Assert.assertTrue;
  * Draws window content without a window, so it runs headless too.
  */
 public class SwingViewsTest {
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
     private final WindowWidget window = (WindowWidget) new PluginWindows(Display.NONE).window("w");
     private ContainerView content;
 
@@ -417,6 +430,120 @@ public class SwingViewsTest {
 
         OnSwing.await("picture enlarged twice", () -> OnSwing.find(panel, JComponent.class).stream()
                 .anyMatch(c -> c instanceof SwingDisplay.KeyTarget && new Dimension(640, 512).equals(c.getPreferredSize())));
+    }
+
+    @Test
+    public void testTextIsInAreaOfScaledPicture() throws Exception {
+        BufferedImage green = new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB);
+        Graphics graphics = green.getGraphics();
+        graphics.setColor(Color.GREEN);
+        graphics.fillRect(0, 0, 200, 100);
+        graphics.dispose();
+        File file = temporaryFolder.newFile("case.png");
+        ImageIO.write(green, "png", file);
+
+        TextScreen screen = window.textScreen(2, 2).background(file.toURI().toURL(), 100, 10, 80, 80);
+        screen.cursorVisible(false);
+        screen.put(0, 0, ' ', TextAttributes.DEFAULT.withBackground(0xFF0000));
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            JComponent component = OnSwing.find(panel, JComponent.class).stream()
+                    .filter(c -> c instanceof SwingDisplay.KeyTarget).findFirst().orElseThrow();
+            assertEquals(new Dimension(200, 100), component.getPreferredSize());
+
+            // Twice as large picture, with 100 free pixels above and below it
+            component.setSize(400, 400);
+            BufferedImage drawn = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
+            component.paint(drawn.getGraphics());
+
+            assertEquals("picture", Color.GREEN.getRGB(), drawn.getRGB(20, 120));
+            assertEquals("above the picture", UIManager.getColor("Panel.background").getRGB(), drawn.getRGB(20, 90));
+            assertEquals("bottom of the first row", Color.RED.getRGB(), drawn.getRGB(276, 196));
+            assertEquals("second row", Color.BLACK.getRGB(), drawn.getRGB(276, 204));
+            assertEquals("second column", Color.BLACK.getRGB(), drawn.getRGB(284, 196));
+        });
+    }
+
+    @Test
+    public void testTilesFillPanelEquallyAndHiddenOnesTakeNoPlace() throws Exception {
+        Panel tiles = window.tiles(3).gap(4);
+        for (String text : List.of("a", "hidden", "a much longer text", "c", "d")) {
+            tiles.button(text, () -> {
+            }).visible(!text.equals("hidden"));
+        }
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            List<JButton> buttons = OnSwing.find(panel, JButton.class);
+            assertEquals(List.of("a", "a much longer text", "c", "d"),
+                    buttons.stream().map(AbstractButton::getText).collect(Collectors.toList()));
+            Container parent = buttons.get(0).getParent();
+            parent.setSize(300, 64);
+            parent.doLayout();
+
+            // 292 pixels for three tiles; one of them gets the pixel which remains
+            assertEquals(0, buttons.get(0).getX());
+            assertEquals(300, buttons.get(2).getX() + buttons.get(2).getWidth());
+            for (int i = 0; i < 3; i++) {
+                assertEquals(97, buttons.get(i).getWidth(), 1);
+            }
+            assertEquals(new Rectangle(0, 34, buttons.get(0).getWidth(), 30), buttons.get(3).getBounds());
+        });
+    }
+
+    @Test
+    public void testTextsInColoredPanelHaveItsColor() throws Exception {
+        Panel colored = window.column().colors(0x102030, 0xF0E0D0);
+        colored.row().label("Inside");
+        colored.row().lamp("Lamp");
+        window.label("Outside");
+        JPanel panel = draw();
+
+        OnSwing.run(() -> {
+            assertEquals(new Color(0xF0E0D0), label(panel, "Inside").getForeground());
+            assertEquals(new Color(0xF0E0D0), label(panel, "Lamp").getForeground());
+            assertEquals(UIManager.getColor("Label.foreground"), label(panel, "Outside").getForeground());
+        });
+    }
+
+    @Test
+    public void testPicturesOfLampAndToggleButtonFollowTheirState() throws Exception {
+        URL off = picture("off.png", Color.BLACK);
+        URL on = picture("on.png", Color.RED);
+        Lamp lamp = window.lamp("Lamp").images(off, on);
+        Toggle toggle = window.toggleButton("15").icon(off, on);
+        JPanel panel = draw();
+        JLabel lampLabel = OnSwing.call(() -> label(panel, "Lamp"));
+        JToggleButton button = OnSwing.call(() -> OnSwing.findOne(panel, JToggleButton.class));
+        assertEquals(Color.BLACK.getRGB(), (int) OnSwing.call(() -> color(lampLabel.getIcon())));
+
+        lamp.on(true);
+
+        OnSwing.await("lit lamp", () -> color(lampLabel.getIcon()) == Color.RED.getRGB());
+        OnSwing.run(() -> {
+            assertEquals(Color.BLACK.getRGB(), color(button.getIcon()));
+            assertEquals(Color.RED.getRGB(), color(button.getSelectedIcon()));
+            button.doClick(0);
+        });
+        assertTrue(toggle.isOn());
+    }
+
+    private URL picture(String name, Color color) throws Exception {
+        BufferedImage image = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        Graphics graphics = image.getGraphics();
+        graphics.setColor(color);
+        graphics.fillRect(0, 0, 8, 8);
+        graphics.dispose();
+        File file = temporaryFolder.newFile(name);
+        ImageIO.write(image, "png", file);
+        return file.toURI().toURL();
+    }
+
+    private static int color(Icon icon) {
+        BufferedImage image = new BufferedImage(icon.getIconWidth(), icon.getIconHeight(), BufferedImage.TYPE_INT_RGB);
+        icon.paintIcon(new JLabel(), image.getGraphics(), 0, 0);
+        return image.getRGB(icon.getIconWidth() / 2, icon.getIconHeight() / 2);
     }
 
     private JPanel draw() throws Exception {

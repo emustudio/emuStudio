@@ -169,7 +169,7 @@ public class ExpressionTest {
     public void testStateAndFrequency() throws ExpressionException {
         assertEquals("breakpoint", eval("state"));
         assertEquals("2.00 MHz", eval("freq"));
-        assertEquals("unknown", DebuggingImpl.formatFrequency(Double.NaN));
+        assertEquals("N/A", DebuggingImpl.formatFrequency(Double.NaN));
         assertEquals("unlimited", DebuggingImpl.formatFrequency(Double.POSITIVE_INFINITY));
         assertEquals("999.50 kHz", DebuggingImpl.formatFrequency(999.5));
         assertEquals("3.50 GHz", DebuggingImpl.formatFrequency(3_500_000));

@@ -1,0 +1,21 @@
+type: device
+pluginClass: net.emustudio.plugins.device.mits88mds.DeviceImpl
+title: MITS 88-MDS
+version: "@project.version@"
+description: MITS 88-MDS minidisk controller with sixteen 5.25" hard-sectored drives. It uses the same ports as 88-DCDD.
+documentationUrl: https://www.emustudio.net/documentation/user/altair8800/88-mds
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: storage
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+    label: CPU
+
+settings:
+  - name: images
+    label: Minidisk images mounted at start (drive 0, 1, ...; empty = no image)
+    type: list
+    itemType: file
+    extensions: [dsk]
+    default: []

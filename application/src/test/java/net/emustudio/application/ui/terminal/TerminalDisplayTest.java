@@ -14,6 +14,7 @@ import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.KeyEvent;
 import net.emustudio.emulib.ui.KeyListener;
+import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.TableModel;
 import net.emustudio.emulib.ui.TextAttributes;
 import net.emustudio.emulib.ui.Toolbar;
@@ -23,6 +24,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.slf4j.LoggerFactory;
 
+import java.net.URL;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -144,6 +146,27 @@ public class TerminalDisplayTest {
         terminal.press(KeyType.Enter);
 
         VirtualTerminal.await(() -> "first".equals(opened.get()));
+    }
+
+    @Test
+    public void testLampAndToggleWithPicturesAreDrawnInTwoRows() throws Exception {
+        URL picture = getClass().getResource("/net/emustudio/application/gui/icons/compiler.svg");
+        AtomicBoolean on = new AtomicBoolean();
+        Window window = windows.window("Panel");
+        Panel tiles = window.tiles(2);
+        tiles.lamp("INTE").images(picture, picture).on(true);
+        tiles.toggleButton("15").icon(picture, picture).onChange(on::set);
+        window.show();
+        terminal.awaitText("INTE");
+        List<String> rows = terminal.text().lines().filter(row -> row.matches(".*(INTE|●).*")).collect(Collectors.toList());
+        assertEquals(2, rows.size());
+        assertTrue(rows.get(0), rows.get(0).matches(".*INTE +\\[ ].*"));
+        assertTrue(rows.get(1), rows.get(1).matches(".*● +15.*"));
+
+        terminal.type(" ");
+
+        terminal.awaitText("[x]");
+        assertTrue(on.get());
     }
 
     @Test

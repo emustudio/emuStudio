@@ -2,15 +2,11 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
-import net.emustudio.emulib.plugin.PluginDescriptor;
-
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-public class DrawingModel {
+class DrawingModel {
 
     /**
      * Temporary points used in the process of connection line drawing. If the line is drawn, these points are saved,
@@ -64,13 +60,10 @@ public class DrawingModel {
      */
     public boolean elementDragged = false;
 
-    public String pluginFileName;
-    public PluginDescriptor pluginDescriptor;
-
     /**
      * Future connection line direction. Holds true, if the drawing line should be bidirectional, false otherwise.
      */
-    public boolean bidirectional = true;
+    public boolean bidirectional = false;
 
     public void clear() {
         tmpElem1 = null;
@@ -80,8 +73,6 @@ public class DrawingModel {
         selectionEnd = null;
         selectedPoint = null;
         selectedLine = null;
-        pluginFileName = null;
-        pluginDescriptor = null;
         drawTool = DrawingPanel.Tool.TOOL_NOTHING;
     }
 }

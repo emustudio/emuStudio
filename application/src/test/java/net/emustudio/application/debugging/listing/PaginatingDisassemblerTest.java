@@ -8,6 +8,7 @@ import org.junit.Test;
 import static net.emustudio.application.debugging.listing.MockHelper.*;
 import static net.emustudio.application.debugging.listing.PaginatingDisassembler.INSTR_PER_PAGE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -408,6 +409,71 @@ public class PaginatingDisassemblerTest {
 
         assertEquals(-2, asm.getPageIndex());
         assertEquals(1000 - 2 * 10, asm.rowToLocation(1000, 5));
+    }
+
+    @Test
+    public void testPageAtShowsInstructionInTheMiddle() {
+        PaginatingDisassembler asm = makePagesWithRows(11);
+
+        for (int location : new int[]{5000, 1008, 30, 990}) {
+            asm.pageAt(1000, location);
+
+            assertEquals(location, asm.rowToLocation(1000, 5));
+            assertEquals(location + 5, asm.rowToLocation(1000, 10));
+            assertFalse(asm.isRowAtCurrentInstruction(5));
+        }
+        asm.pageAt(1000, MEMORY_SIZE);
+        assertEquals(990, asm.rowToLocation(1000, 5));
+
+        asm.pageCurrent();
+        assertEquals(1000, asm.rowToLocation(1000, 5));
+        assertTrue(asm.isRowAtCurrentInstruction(5));
+    }
+
+    @Test
+    public void testResizeKeepsPageAt() {
+        PaginatingDisassembler asm = makePagesWithRows(11);
+        asm.pageAt(1000, 5000);
+        asm.rowToLocation(1000, 10);
+
+        asm.setInstructionsPerPage(21);
+        assertEquals(5000, asm.rowToLocation(1000, 10));
+        assertEquals(5010, asm.rowToLocation(1000, 20));
+
+        asm.pageNext();
+        assertEquals(5020, asm.rowToLocation(1000, 10));
+        asm.setInstructionsPerPage(11);
+        assertEquals(5020, asm.rowToLocation(1000, 5));
+    }
+
+    @Test
+    public void testPagesContinueFromPageAt() {
+        PaginatingDisassembler asm = makePagesWithRows(11);
+        asm.pageAt(1000, 5000);
+        assertEquals(5005, asm.rowToLocation(1000, 10));
+
+        asm.pageNext();
+        assertEquals(5005, asm.rowToLocation(1000, 0));
+        assertEquals(5010, asm.rowToLocation(1000, 5));
+        asm.pagePrevious();
+        assertEquals(5000, asm.rowToLocation(1000, 5));
+    }
+
+    @Test
+    public void testPageAtMiddleOfInstruction() {
+        int[] next = new int[MEMORY_SIZE];
+        for (int i = 0; i < MEMORY_SIZE; i++) {
+            next[i] = Math.min(MEMORY_SIZE, i + 2);
+        }
+        PaginatingDisassembler asm = new PaginatingDisassembler(
+                new CallFlow(new DecoderStub(MEMORY_SIZE, next)), () -> MEMORY_SIZE
+        );
+        asm.setInstructionsPerPage(11);
+
+        asm.pageAt(1000, 2001);
+
+        assertEquals(2001, asm.rowToLocation(1000, 5));
+        assertEquals(2003, asm.rowToLocation(1000, 6));
     }
 
     private static PaginatingDisassembler makePagesWithRows(int rows) {

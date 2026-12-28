@@ -35,7 +35,9 @@ public class DiskController {
         this.settings = Objects.requireNonNull(settings);
         List<Drive> list = new ArrayList<>();
         for (int i = 0; i < DcddSettings.DRIVES_COUNT; i++) {
-            list.add(new Drive(i, settings.getSectorSize(i), settings.getSectorsPerTrack(i)));
+            Drive drive = new Drive(i, settings.getSectorSize(i), settings.getSectorsPerTrack(i));
+            drive.setWriteProtected(settings.isReadOnly(i));
+            list.add(drive);
         }
         this.drives = Collections.unmodifiableList(list);
     }
@@ -157,6 +159,18 @@ public class DiskController {
     public void setGeometry(int index, int sectorSize, int sectorsPerTrack) {
         drives.get(index).setGeometry(sectorSize, sectorsPerTrack);
         settings.setGeometry(index, sectorSize, sectorsPerTrack);
+        changeListener.run();
+    }
+
+    /**
+     * Protects images in a drive from writing, or allows it, and remembers it in the settings.
+     *
+     * @param index          drive index
+     * @param writeProtected true if images must not be changed
+     */
+    public void setWriteProtected(int index, boolean writeProtected) {
+        drives.get(index).setWriteProtected(writeProtected);
+        settings.setReadOnly(index, writeProtected);
         changeListener.run();
     }
 

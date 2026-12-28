@@ -4,10 +4,13 @@ package net.emustudio.plugins.device.simh;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.device.simh.commands.Command;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Optional;
 
 import static net.emustudio.plugins.device.simh.Commands.COMMANDS_MAP;
 import static net.emustudio.plugins.device.simh.Commands.unknownCmd;
@@ -51,6 +54,7 @@ class PseudoContext implements DeviceContext<Byte>, Command.Control {
 
     private ByteMemoryContext memory;
     private Context8080 cpu;
+    private PaperTapeContext paperTape; // null if not connected
 
     private Commands lastReadCommand = unknownCmd;
     private Commands lastWriteCommand = unknownCmd;
@@ -93,6 +97,15 @@ class PseudoContext implements DeviceContext<Byte>, Command.Control {
     @Override
     public DeviceContext<Byte> getDevice() {
         return this;
+    }
+
+    @Override
+    public Optional<PaperTapeContext> getPaperTape() {
+        return Optional.ofNullable(paperTape);
+    }
+
+    void setPaperTape(PaperTapeContext paperTape) {
+        this.paperTape = paperTape;
     }
 
     void reset() {

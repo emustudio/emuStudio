@@ -33,6 +33,8 @@ public class CpuImplTest {
     private static final int PREFIX_ED = 0xED;
     private static final int IM_1 = 0x56;
     private static final int IM_2 = 0x5E;
+    private static final int LD_A_I = 0x57;
+    private static final int LD_A_R = 0x5F;
     private static final int RST_38 = 0xFF;
     private static final int STACK = 0x1000;
 
@@ -175,6 +177,39 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testCancelledInterruptIsNotAccepted() {
+        fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, EI, NOP, NOP, NOP);
+        resetAndStep(3);
+        fixture.context.signalInterrupt(new byte[]{(byte) RST_38});
+        fixture.context.cancelInterrupt();
+        cpu.step();
+        assertEquals(6, engine.PC);
+
+        fixture.context.signalNonMaskableInterrupt();
+        fixture.context.cancelInterrupt();
+        cpu.step();
+        assertEquals("NMI cannot be cancelled", 0x66, engine.PC);
+    }
+
+    @Test
+    public void testInterruptAfterReadOfIff2ClearsParity() {
+        for (int opcode : new int[]{LD_A_I, LD_A_R}) {
+            fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, EI, PREFIX_ED, opcode, NOP);
+            resetAndStep(3);
+            assertEquals(EmulatorEngine.FLAG_PV, engine.flags & EmulatorEngine.FLAG_PV);
+            fixture.context.signalInterrupt(new byte[]{(byte) RST_38});
+            cpu.step();
+            assertEquals(0, engine.flags & EmulatorEngine.FLAG_PV);
+
+            resetAndStep(4);
+            fixture.context.signalInterrupt(new byte[]{(byte) RST_38});
+            cpu.step();
+            assertEquals("Another instruction was between", EmulatorEngine.FLAG_PV,
+                    engine.flags & EmulatorEngine.FLAG_PV);
+        }
+    }
+
+    @Test
     public void testNonMaskableInterruptIsAcceptedWhenInterruptsAreDisabled() {
         fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, EI, NOP, NOP);
         resetAndStep(2);
@@ -311,6 +346,25 @@ public class CpuImplTest {
     }
 
     @Test
+    public void testWaitStatesOfDeviceAreReportedBeforeTheInstruction() {
+        List<Long> cycles = new ArrayList<>();
+        fixture.context.addPassedCyclesListener(cycles::add);
+        assertTrue(fixture.context.attachDevice(0xFE, new FakeByteDevice() {
+            @Override
+            public Byte read(int address) {
+                fixture.context.addWaitStates(5);
+                return super.read(address);
+            }
+        }));
+        fixture.setProgram(0, 0xDB, 0xFE); // IN A,(FEh)
+        cpu.reset(0);
+
+        cpu.step();
+
+        assertEquals(List.of(5L, 11L), cycles);
+    }
+
+    @Test
     public void testAcceptedInterruptsAreRecorded() {
         // LD A,20h; LD I,A; EI
         fixture.setProgram(0, LD_SP, STACK & 0xFF, STACK >>> 8, 0x3E, 0x20, PREFIX_ED, 0x47, EI, NOP);
@@ -398,7 +452,7 @@ public class CpuImplTest {
     @Test
     public void testDebuggerHasTheDefaultColumnsAndCpuPanelHasRegisters() {
         assertEquals(new ArrayList<>(Debugging.DEFAULT_DEBUG_COLUMNS), fixture.debugging.columns);
-        assertTrue(fixture.debugging.statusEntries.contains("Registers/IX=ix"));
+        assertTrue(fixture.debugging.statusEntries.contains("Special registers/IX=ix"));
         assertTrue(fixture.debugging.statusEntries.contains("Alternate registers/HL'=hl_"));
         assertTrue(fixture.debugging.statusEntries.contains("CPU/State=state"));
     }

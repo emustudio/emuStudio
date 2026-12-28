@@ -57,8 +57,23 @@ final class ContextZ80Impl extends AbstractCPUContext implements ContextZ80 {
     }
 
     @Override
+    public void cancelInterrupt() {
+        cpu.cancelInterrupt();
+    }
+
+    @Override
     public void signalNonMaskableInterrupt() {
         cpu.signalNonMaskableInterrupt();
+    }
+
+    @Override
+    public void addWaitStates(int cycles) {
+        cpu.addWaitStates(cycles);
+    }
+
+    @Override
+    public void setInternalCyclesListener(InternalCyclesListener listener) {
+        cpu.setInternalCyclesListener(listener);
     }
 
     void detachAll() {

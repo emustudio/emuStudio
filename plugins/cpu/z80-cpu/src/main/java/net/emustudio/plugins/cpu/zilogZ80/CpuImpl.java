@@ -72,6 +72,14 @@ public class CpuImpl extends AbstractCPU {
         debugging.register(Symbol.value("bc", "Register pair BC", wordType, () -> pair(registers, REG_B, REG_C)));
         debugging.register(Symbol.value("de", "Register pair DE", wordType, () -> pair(registers, REG_D, REG_E)));
         debugging.register(Symbol.value("hl", "Register pair HL", wordType, () -> pair(registers, REG_H, REG_L)));
+        debugging.register(Symbol.value("a_", "Register A'", byteType, () -> registers2[REG_A]));
+        debugging.register(Symbol.value("f_", "Flags F'", byteType, () -> engine.flags2 & 0xFF));
+        debugging.register(Symbol.value("b_", "Register B'", byteType, () -> registers2[REG_B]));
+        debugging.register(Symbol.value("c_", "Register C'", byteType, () -> registers2[REG_C]));
+        debugging.register(Symbol.value("d_", "Register D'", byteType, () -> registers2[REG_D]));
+        debugging.register(Symbol.value("e_", "Register E'", byteType, () -> registers2[REG_E]));
+        debugging.register(Symbol.value("h_", "Register H'", byteType, () -> registers2[REG_H]));
+        debugging.register(Symbol.value("l_", "Register L'", byteType, () -> registers2[REG_L]));
         debugging.register(Symbol.value("af_", "Register pair AF'", wordType,
                 () -> registers2[REG_A] << 8 | (engine.flags2 & 0xFF)));
         debugging.register(Symbol.value("bc_", "Register pair BC'", wordType, () -> pair(registers2, REG_B, REG_C)));
@@ -94,22 +102,39 @@ public class CpuImpl extends AbstractCPU {
         debugging.register(Symbol.value("im", "Interrupt mode", ValueType.number(2), () -> engine.interruptMode));
         registerMemorySymbols(debugging, memory);
 
+        // The status panel shows three registers in a row
+        debugging.addStatusEntry("Registers", "A", "a");
+        debugging.addStatusEntry("Registers", "F", "f");
         debugging.addStatusEntry("Registers", "AF", "af");
+        debugging.addStatusEntry("Registers", "B", "b");
+        debugging.addStatusEntry("Registers", "C", "c");
         debugging.addStatusEntry("Registers", "BC", "bc");
+        debugging.addStatusEntry("Registers", "D", "d");
+        debugging.addStatusEntry("Registers", "E", "e");
         debugging.addStatusEntry("Registers", "DE", "de");
+        debugging.addStatusEntry("Registers", "H", "h");
+        debugging.addStatusEntry("Registers", "L", "l");
         debugging.addStatusEntry("Registers", "HL", "hl");
-        debugging.addStatusEntry("Registers", "IX", "ix");
-        debugging.addStatusEntry("Registers", "IY", "iy");
-        debugging.addStatusEntry("Registers", "SP", "sp");
-        debugging.addStatusEntry("Registers", "PC", "pc");
-        debugging.addStatusEntry("Registers", "I", "i");
-        debugging.addStatusEntry("Registers", "R", "r");
-        debugging.addStatusEntry("Registers", "(HL)", "mem(hl)");
-        debugging.addStatusEntry("Registers", "(SP)", "mem16(sp)");
+        debugging.addStatusEntry("Alternate registers", "A'", "a_");
+        debugging.addStatusEntry("Alternate registers", "F'", "f_");
         debugging.addStatusEntry("Alternate registers", "AF'", "af_");
+        debugging.addStatusEntry("Alternate registers", "B'", "b_");
+        debugging.addStatusEntry("Alternate registers", "C'", "c_");
         debugging.addStatusEntry("Alternate registers", "BC'", "bc_");
+        debugging.addStatusEntry("Alternate registers", "D'", "d_");
+        debugging.addStatusEntry("Alternate registers", "E'", "e_");
         debugging.addStatusEntry("Alternate registers", "DE'", "de_");
+        debugging.addStatusEntry("Alternate registers", "H'", "h_");
+        debugging.addStatusEntry("Alternate registers", "L'", "l_");
         debugging.addStatusEntry("Alternate registers", "HL'", "hl_");
+        debugging.addStatusEntry("Special registers", "PC", "pc");
+        debugging.addStatusEntry("Special registers", "IX", "ix");
+        debugging.addStatusEntry("Special registers", "I", "i");
+        debugging.addStatusEntry("Special registers", "SP", "sp");
+        debugging.addStatusEntry("Special registers", "IY", "iy");
+        debugging.addStatusEntry("Special registers", "R", "r");
+        debugging.addStatusEntry("Special registers", "(SP)", "mem16(sp)");
+        debugging.addStatusEntry("Special registers", "(HL)", "mem(hl)");
         debugging.addStatusEntry("Flags", "S", "dec(flag_s)");
         debugging.addStatusEntry("Flags", "Z", "dec(flag_z)");
         debugging.addStatusEntry("Flags", "H", "dec(flag_h)");
@@ -209,8 +234,20 @@ public class CpuImpl extends AbstractCPU {
         engine.requestInterrupt(data);
     }
 
+    void cancelInterrupt() {
+        engine.cancelInterrupt();
+    }
+
     void signalNonMaskableInterrupt() {
         engine.requestNonMaskableInterrupt();
+    }
+
+    void addWaitStates(int cycles) {
+        addCycles(cycles);
+    }
+
+    void setInternalCyclesListener(ContextZ80.InternalCyclesListener listener) {
+        engine.setInternalCyclesListener(listener);
     }
 
     int readPort(int address) {

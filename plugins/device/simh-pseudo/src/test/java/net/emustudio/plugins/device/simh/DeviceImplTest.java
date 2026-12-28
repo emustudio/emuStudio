@@ -9,19 +9,31 @@ import net.emustudio.emulib.emulation.PassedCyclesListener;
 import net.emustudio.emulib.plugin.PluginInitializationException;
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
 import org.easymock.Capture;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Optional;
+
 import static org.easymock.EasyMock.*;
 import static org.junit.Assert.*;
 
 public class DeviceImplTest {
+    private static final int RESET_PTR = 3;
+    private static final int ATTACH_PTR = 4;
+    private static final int DETACH_PTR = 5;
+    private static final int ATTACH_PTP = 16;
+    private static final int DETACH_PTP = 17;
+
     private Context8080 cpu;
     private ByteMemoryContext memory;
     private Capture<DeviceContext<Byte>> port;
+    private PaperTapeContext tape;
     private DeviceImpl device;
 
     @Before
@@ -43,6 +55,7 @@ public class DeviceImplTest {
         try {
             expect(pool.getOrThrow(Context8080.class)).andReturn(cpu).anyTimes();
             expect(pool.getOrThrow(ByteMemoryContext.class)).andReturn(memory).anyTimes();
+            expect(pool.get(PaperTapeContext.class)).andReturn(Optional.ofNullable(tape)).anyTimes();
         } catch (PluginInitializationException e) {
             throw new AssertionError(e);
         }
@@ -227,6 +240,36 @@ public class DeviceImplTest {
         device.reset();
         command(33, 1, 0xCF);
         verify(cpu);
+    }
+
+    @Test
+    public void testAttachTapeUsesCpmCommandLineAndReportsResult() throws Exception {
+        expectMemory(0x80, 5, ' ', 'A', '.', 'P', 'T');
+        tape = createMock(PaperTapeContext.class);
+        tape.attachReader(Path.of("A.PT"));
+        expectLastCall().once();
+        tape.attachPunch(Path.of("A.PT"));
+        expectLastCall().andThrow(new IOException("in the reader"));
+        tape.rewindReader();
+        tape.detachReader();
+        tape.detachPunch();
+        replay(tape);
+        initialize();
+
+        command(ATTACH_PTR);
+        assertEquals(0, read());
+        command(ATTACH_PTP);
+        assertEquals(1, read());
+        command(RESET_PTR, DETACH_PTR, DETACH_PTP);
+        verify(tape);
+    }
+
+    @Test
+    public void testAttachTapeFailsWithoutTapeDevice() throws Exception {
+        initialize();
+        command(ATTACH_PTR);
+        assertEquals(1, read());
+        command(DETACH_PTR);
     }
 
     private void expectMemory(int address, int... data) {

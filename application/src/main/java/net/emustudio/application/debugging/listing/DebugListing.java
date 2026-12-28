@@ -10,11 +10,15 @@ import net.emustudio.emulib.application.annotations.Annotations;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
+import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.jcip.annotations.NotThreadSafe;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Rows and columns of the debugger, for any UI. Rows are instructions decoded by the CPU, in pages around the current
@@ -30,9 +34,11 @@ public final class DebugListing {
     private final int commentColumn;
     private final CPUContext cpuContext;
     private final PaginatingDisassembler ida;
+    private final FoldingPager folding; // null if it is not supported
     private final int addressBits;
     private final AnnotationStore annotations;
     private final AnnotationOwners owners;
+    private Pager pager; // one of the pagers above
 
     /**
      * Creates an empty listing for a computer without a CPU.
@@ -45,12 +51,16 @@ public final class DebugListing {
         this.commentColumn = findCommentColumn(this.columns, 0);
         this.cpuContext = null;
         this.ida = null;
+        this.folding = null;
         this.addressBits = 16;
         this.annotations = null;
         this.owners = null;
     }
 
-    public DebugListing(CPU cpu, CPUContext cpuContext, List<DebuggingImpl.Column> columns,
+    /**
+     * @param memory memory with instructions, or null; without it, repeated instructions cannot be folded
+     */
+    public DebugListing(CPU cpu, CPUContext cpuContext, MemoryContext<?> memory, List<DebuggingImpl.Column> columns,
                         AnnotationStore annotations, AnnotationOwners owners) {
         this.columns = List.copyOf(columns);
         this.firstExpressionColumn = cpu.isBreakpointSupported() ? 1 : 0;
@@ -62,6 +72,11 @@ public final class DebugListing {
         this.addressBits = Math.max(1, 32 - Integer.numberOfLeadingZeros(Math.max(1, cpu.getAddressSpaceSize() - 1)));
         this.annotations = Objects.requireNonNull(annotations);
         this.owners = Objects.requireNonNull(owners);
+        this.folding = (memory == null) ? null : new FoldingPager(
+                cpuContext.getDecoder(), memory::peek, cpu::getAddressSpaceSize, cpuContext::getInstructionLocation,
+                annotations
+        );
+        this.pager = ida;
     }
 
     /**
@@ -103,10 +118,13 @@ public final class DebugListing {
         if (ida != null) {
             ida.setInstructionsPerPage(maxRows);
         }
+        if (folding != null) {
+            folding.setInstructionsPerPage(maxRows);
+        }
     }
 
     public int getRowCount() {
-        return (ida != null) ? ida.getInstructionsPerPage() : 0;
+        return (ida != null) ? pager.getInstructionsPerPage() : 0;
     }
 
     public int getColumnCount() {
@@ -135,7 +153,7 @@ public final class DebugListing {
         if (ida == null) {
             return -1;
         }
-        return ida.rowToLocation(cpuContext.getInstructionLocation(), row);
+        return pager.rowToLocation(cpuContext.getInstructionLocation(), row);
     }
 
     /**
@@ -193,46 +211,46 @@ public final class DebugListing {
     }
 
     public boolean isRowAtCurrentInstruction(int row) {
-        return ida != null && ida.isRowAtCurrentInstruction(row);
+        return ida != null && pager.isRowAtCurrentInstruction(row);
     }
 
     public void previousPage() {
         if (ida != null) {
-            ida.pagePrevious();
+            pager.pagePrevious();
         }
     }
 
     public void seekBackwardPage(int pages) {
         if (ida != null) {
             for (int counter = 0; counter < pages; counter++) {
-                ida.pagePrevious();
+                pager.pagePrevious();
             }
         }
     }
 
     public void firstPage() {
         if (ida != null) {
-            ida.pageFirst();
+            pager.pageFirst();
         }
     }
 
     public void nextPage() {
         if (ida != null) {
-            ida.pageNext();
+            pager.pageNext();
         }
     }
 
     public void seekForwardPage(int pages) {
         if (ida != null) {
             for (int counter = 0; counter < pages; counter++) {
-                ida.pageNext();
+                pager.pageNext();
             }
         }
     }
 
     public void lastPage() {
         if (ida != null) {
-            ida.pageLast();
+            pager.pageLast();
         }
     }
 
@@ -241,7 +259,18 @@ public final class DebugListing {
      */
     public void currentPage() {
         if (ida != null) {
-            ida.pageCurrent();
+            pager.pageCurrent();
+        }
+    }
+
+    /**
+     * Shows the page with an instruction in the middle, without moving the current instruction.
+     *
+     * @param location address of the instruction; nothing happens if it is not in the memory
+     */
+    public void showLocation(int location) {
+        if (ida != null) {
+            pager.pageAt(cpuContext.getInstructionLocation(), location);
         }
     }
 
@@ -255,6 +284,104 @@ public final class DebugListing {
         if (ida != null) {
             ida.flushCache(from, to + 1);
         }
+        refresh();
+    }
+
+    /**
+     * Folds repeated instructions again, because the memory or annotations could change. Any thread can call it.
+     */
+    public void refresh() {
+        if (folding != null) {
+            folding.refresh();
+        }
+    }
+
+    public boolean isFoldingSupported() {
+        return folding != null;
+    }
+
+    private boolean isFolding() {
+        return folding != null && pager == folding;
+    }
+
+    /**
+     * Shows adjacent identical instructions in one row, or each in its own row. The middle row keeps its instruction.
+     */
+    public void setFolding(boolean fold) {
+        if (!isFoldingSupported() || fold == isFolding()) {
+            return;
+        }
+        int current = cpuContext.getInstructionLocation();
+        if (fold) {
+            folding.collapseAll();
+            folding.pageAt(current, ida.rowToLocation(current, ida.getCurrentInstructionRow()));
+            ida.pageCurrent();
+            pager = folding;
+        } else {
+            int location = folding.getShownLocation();
+            if (location >= 0) {
+                ida.pageAt(current, location);
+            }
+            pager = ida;
+        }
+    }
+
+    /**
+     * @return number of identical instructions in the row; 0 if the row is empty
+     */
+    public int getRepeats(int row) {
+        if (isFolding()) {
+            return folding.getRepeats(row);
+        }
+        return getLocationAt(row) < 0 ? 0 : 1;
+    }
+
+    /**
+     * @return true if the row shows the first one of repeated instructions which the user expanded
+     */
+    public boolean isExpanded(int row) {
+        return isFolding() && folding.isExpanded(row);
+    }
+
+    /**
+     * @return true if the row shows any of repeated instructions which the user expanded
+     */
+    public boolean isInExpanded(int row) {
+        return isFolding() && folding.isInExpanded(row);
+    }
+
+    /**
+     * Expands repeated instructions in the row to more rows, or collapses them back. Nothing happens if there are none.
+     */
+    public void toggleRepeats(int row) {
+        if (isFolding()) {
+            folding.toggle(row);
+        }
+    }
+
+    /**
+     * @return true if the row shows the instruction at the address, even if it is folded there
+     */
+    public boolean isShownAt(int row, int location) {
+        return location >= 0 && (isFolding() ? folding.findRow(location) == row : getLocationAt(row) == location);
+    }
+
+    /**
+     * @return function which finds the row with the instruction at an address, or returns -1. It is valid only until the
+     * page changes.
+     */
+    public IntUnaryOperator createRowFinder() {
+        if (isFolding()) {
+            return folding::findRow;
+        }
+        Map<Integer, Integer> rows = new HashMap<>();
+        for (int row = 0; row < getRowCount(); row++) {
+            int location = getLocationAt(row);
+            if (location >= 0) {
+                rows.put(location, row);
+            }
+        }
+        return location -> rows.getOrDefault(location, -1);
     }
 
     /**

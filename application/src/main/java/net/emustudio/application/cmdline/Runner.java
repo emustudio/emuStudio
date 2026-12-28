@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static net.emustudio.application.cmdline.Utils.*;
 import static net.emustudio.application.gui.GuiUtils.setupLookAndFeel;
+import static net.emustudio.application.gui.GuiUtils.windowIcon;
 import static net.emustudio.application.settings.ConfigFiles.listConfigurationNames;
 
 @SuppressWarnings("unused")
@@ -103,6 +104,7 @@ public class Runner implements Runnable {
             AppSettings appConfig = loadAppSettings(RunMode.GUI);
             setupLookAndFeel(appConfig);
             SwingDisplay display = new SwingDisplay();
+            display.setWindowIcon(windowIcon());
             GUI gui = new PluginWindows(display); // apart from windows of plugins
             Optional<ComputerConfig> computerConfigOpt = (exclusive != null) ?
                     exclusive.loadConfiguration() :
@@ -166,21 +168,17 @@ public class Runner implements Runnable {
         public Integer configIndex;
 
         public Optional<ComputerConfig> loadConfiguration() throws IOException {
-            if (configName != null) {
-                Optional<ComputerConfig> optConfig = ConfigFiles.loadConfiguration(configName);
-                if (optConfig.isPresent()) {
-                    return optConfig;
-                }
-                System.err.println("Non-existing virtual computer: " + configName);
-                System.exit(1);
-            }
             if (configFile != null) {
                 return ConfigFiles.loadConfiguration(configFile);
             }
-            if (configIndex != null) {
-                return ConfigFiles.loadConfiguration(configIndex);
+            Optional<ComputerConfig> optConfig = (configName != null)
+                    ? ConfigFiles.loadConfiguration(configName)
+                    : ConfigFiles.loadConfiguration(configIndex);
+            if (optConfig.isEmpty()) {
+                System.err.println("Non-existing virtual computer: " + (configName != null ? configName : configIndex));
+                System.exit(1);
             }
-            return Optional.empty();
+            return optConfig;
         }
     }
 

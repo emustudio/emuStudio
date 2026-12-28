@@ -20,7 +20,7 @@ final class ImageView extends SwingView<ImageWidget> {
 
     @Override
     void update() {
-        Icon icon = Parts.icon(widget.getImage());
+        Icon icon = SwingIcons.load(widget.getImage());
         if (icon != label.getIcon()) {
             label.setIcon(icon);
         }

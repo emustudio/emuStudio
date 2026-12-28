@@ -50,23 +50,24 @@ public class TapeWindow {
 
         Toolbar toolbar = window.toolbar();
         Button add = toolbar.button("Add", this::addSymbol)
-                .icon(TapeWindow.class.getResource("go-down.png"))
+                .icon(TapeWindow.class.getResource("icons/move-down.svg"))
                 .tooltip("Add a symbol after the last one");
         Button insert = toolbar.button("Insert", this::insertSymbol)
-                .icon(TapeWindow.class.getResource("go-up.png"))
+                .icon(TapeWindow.class.getResource("icons/move-up.svg"))
                 .tooltip("Insert a symbol before the selected cell");
         Button remove = toolbar.button("Remove", this::removeSymbol)
+                .icon(TapeWindow.class.getResource("icons/remove.svg"))
                 .tooltip("Remove the selected cell; the next symbols move to the left");
         Button clear = toolbar.button("Clear", tape::clear)
-                .icon(TapeWindow.class.getResource("clear.png"))
+                .icon(TapeWindow.class.getResource("icons/clear.svg"))
                 .tooltip("Remove all symbols");
         toolbar.separator();
         Button open = toolbar.button("Load", this::load)
-                .icon(TapeWindow.class.getResource("document-open.png"))
+                .icon(TapeWindow.class.getResource("icons/open-file.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Load the tape from a text file with one symbol per line");
         toolbar.button("Save", this::save)
-                .icon(TapeWindow.class.getResource("document-save.png"))
+                .icon(TapeWindow.class.getResource("icons/save.svg"))
                 .shortcut(Key.ctrl('S'))
                 .tooltip("Save the tape to a text file with one symbol per line");
         this.editButtons = List.of(add, insert, remove, clear, open);

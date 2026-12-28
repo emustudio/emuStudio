@@ -15,12 +15,14 @@ import java.util.Arrays;
  */
 public class ScreenStub implements TextScreen {
     final char[][] characters;
+    final TextAttributes[][] attributes;
     int cursorColumn;
     int cursorRow;
     KeyListener keyListener;
 
     public ScreenStub(int columns, int rows) {
         characters = new char[rows][columns];
+        this.attributes = new TextAttributes[rows][columns];
         clear(TextAttributes.DEFAULT);
     }
 
@@ -31,33 +33,33 @@ public class ScreenStub implements TextScreen {
     @Override
     public void put(int column, int row, char character, TextAttributes attributes) {
         characters[row][column] = character;
+        this.attributes[row][column] = attributes;
     }
 
     @Override
     public void clear(TextAttributes attributes) {
-        for (char[] line : characters) {
-            Arrays.fill(line, ' ');
+        for (int r = 0; r < characters.length; r++) {
+            blank(r, attributes);
         }
     }
 
     @Override
     public void scroll(int firstRow, int lastRow, int rows, TextAttributes attributes) {
-        int columns = characters[0].length;
-        if (rows > 0) {
-            for (int r = firstRow; r <= lastRow; r++) {
-                characters[r] = (r + rows <= lastRow) ? characters[r + rows] : blank(columns);
-            }
-        } else {
-            for (int r = lastRow; r >= firstRow; r--) {
-                characters[r] = (r + rows >= firstRow) ? characters[r + rows] : blank(columns);
+        int step = (rows > 0) ? 1 : -1;
+        for (int r = (rows > 0) ? firstRow : lastRow; r >= firstRow && r <= lastRow; r += step) {
+            int source = r + rows;
+            if (source >= firstRow && source <= lastRow) {
+                characters[r] = characters[source].clone();
+                this.attributes[r] = this.attributes[source].clone();
+            } else {
+                blank(r, attributes);
             }
         }
     }
 
-    private static char[] blank(int columns) {
-        char[] line = new char[columns];
-        Arrays.fill(line, ' ');
-        return line;
+    private void blank(int row, TextAttributes attributes) {
+        Arrays.fill(characters[row], ' ');
+        Arrays.fill(this.attributes[row], attributes);
     }
 
     @Override
@@ -76,6 +78,11 @@ public class ScreenStub implements TextScreen {
 
     @Override
     public TextScreen font(URL font) {
+        return this;
+    }
+
+    @Override
+    public TextScreen background(URL image, int x, int y, int width, int height) {
         return this;
     }
 

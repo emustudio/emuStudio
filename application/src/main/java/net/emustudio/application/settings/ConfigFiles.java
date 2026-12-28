@@ -33,7 +33,10 @@ public class ConfigFiles {
     }
 
     public static Optional<ComputerConfig> loadConfiguration(int computerIndex) throws IOException {
-        return Optional.ofNullable(loadConfigurations().get(computerIndex));
+        List<ComputerConfig> configurations = loadConfigurations();
+        return (computerIndex >= 0 && computerIndex < configurations.size())
+                ? Optional.of(configurations.get(computerIndex))
+                : Optional.empty();
     }
 
     public static Optional<ComputerConfig> loadConfiguration(Path computerPath) {
@@ -81,25 +84,44 @@ public class ConfigFiles {
         return basePath.resolve(PLUGIN_SUBDIRS.get(pluginType));
     }
 
+    /**
+     * Creates a configuration of a new computer. Different computer names can result in the same file name; a number is
+     * then added to the file name.
+     *
+     * @param computerName name of the computer
+     * @return the new configuration
+     * @throws IOException if the file could not be created
+     */
     public static ComputerConfig createConfiguration(String computerName) throws IOException {
-        Path configPath = basePath.resolve(DIR_CONFIG).resolve(encodeToFileName(computerName) + ".toml");
+        return createConfiguration(basePath.resolve(DIR_CONFIG), computerName);
+    }
+
+    static ComputerConfig createConfiguration(Path configDir, String computerName) throws IOException {
+        Path configPath = configDir.resolve(toFileName(computerName, ""));
+        for (int i = 2; Files.exists(configPath); i++) {
+            configPath = configDir.resolve(toFileName(computerName, "-" + i));
+        }
         return ComputerConfig.create(computerName, configPath);
     }
 
-    public static void removeConfiguration(String computerName) throws IOException {
-        Path configPath = basePath.resolve(DIR_CONFIG).resolve(encodeToFileName(computerName) + ".toml");
-        Files.deleteIfExists(configPath);
+    public static void removeConfiguration(ComputerConfig configuration) throws IOException {
+        Files.deleteIfExists(configuration.getPath());
     }
 
     public static void renameConfiguration(ComputerConfig originalConfiguration, String newName) throws IOException {
-        try (ComputerConfig newConfig = createConfiguration(newName)) {
+        Path originalPath = originalConfiguration.getPath();
+        if (originalPath.endsWith(toFileName(newName, ""))) {
+            originalConfiguration.setName(newName);
+            return;
+        }
+        try (ComputerConfig newConfig = createConfiguration(originalPath.getParent(), newName)) {
             originalConfiguration.copyTo(newConfig);
             originalConfiguration.close();
-            removeConfiguration(originalConfiguration.getName());
+            removeConfiguration(originalConfiguration);
         }
     }
 
-    private static String encodeToFileName(String name) {
-        return name.replaceAll("\\W+", "");
+    private static String toFileName(String computerName, String suffix) {
+        return computerName.replaceAll("\\W+", "") + suffix + ".toml";
     }
 }

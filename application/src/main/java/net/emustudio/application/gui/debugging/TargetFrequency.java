@@ -21,8 +21,6 @@ import java.util.stream.Collectors;
  * Field with the target frequency of the CPU. A CPU which supports only some frequencies offers them in a list.
  */
 public final class TargetFrequency {
-    private static final String LABEL = "Target frequency:";
-
     private final CPU cpu;
     private final CPUContext cpuContext;
     private final Dialogs dialogs;
@@ -43,21 +41,24 @@ public final class TargetFrequency {
     }
 
     /**
-     * Adds the field, unless the CPU cannot change its frequency.
+     * Adds the field without a label, unless the CPU cannot change its frequency.
+     *
+     * @return true if the field was added
      */
-    public void build(Container<?> container) {
+    public boolean build(Container<?> container) {
         if (Double.isNaN(cpuContext.getTargetFrequencyKHz())) {
-            return;
+            return false;
         }
         if (supported.isEmpty()) {
-            field = container.textField(LABEL)
+            field = container.textField("")
                     .tooltip("Frequency in kHz, MHz or GHz, or unlimited. Press Enter to apply it.");
             field.onEnter(this::apply);
         } else {
-            choice = container.choice(LABEL, supported).format(TargetFrequency::format).tooltip("Frequency of the CPU");
+            choice = container.choice("", supported).format(TargetFrequency::format).tooltip("Frequency of the CPU");
             choice.onChange(this::apply);
         }
         refresh();
+        return true;
     }
 
     /**

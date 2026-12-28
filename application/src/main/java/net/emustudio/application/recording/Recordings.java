@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.recording;
 
+import net.emustudio.application.emulation.StepObservers;
 import net.emustudio.emulib.application.debugging.Symbol;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
@@ -26,7 +27,7 @@ import java.util.stream.Collectors;
 public final class Recordings implements AutoCloseable {
     public static final String EXTENSION = FilePageStore.EXTENSION;
 
-    private final CPU cpu;
+    private final StepObservers observers;
     private final CPUContext cpuContext;
     private final MemoryContext<?> memory;
     private final List<Symbol<?>> registers;
@@ -47,17 +48,18 @@ public final class Recordings implements AutoCloseable {
 
     /**
      * @param computerName name of the computer
+     * @param observers    observers of the CPU
      * @param memory       memory of the CPU, or null
      * @param symbols      symbols of plugins; number values are recorded as registers
      */
-    public Recordings(String computerName, CPU cpu, CPUContext cpuContext, MemoryContext<?> memory,
-                      List<Symbol<?>> symbols) {
-        this(computerName, cpu, cpuContext, memory, symbols, UnaryOperator.identity());
+    public Recordings(String computerName, CPU cpu, StepObservers observers, CPUContext cpuContext,
+                      MemoryContext<?> memory, List<Symbol<?>> symbols) {
+        this(computerName, cpu, observers, cpuContext, memory, symbols, UnaryOperator.identity());
     }
 
-    Recordings(String computerName, CPU cpu, CPUContext cpuContext, MemoryContext<?> memory, List<Symbol<?>> symbols,
-               UnaryOperator<OutputStream> fileWrapper) {
-        this.cpu = Objects.requireNonNull(cpu);
+    Recordings(String computerName, CPU cpu, StepObservers observers, CPUContext cpuContext, MemoryContext<?> memory,
+               List<Symbol<?>> symbols, UnaryOperator<OutputStream> fileWrapper) {
+        this.observers = Objects.requireNonNull(observers);
         this.cpuContext = Objects.requireNonNull(cpuContext);
         this.memory = memory;
         this.registers = symbols.stream()
@@ -116,7 +118,7 @@ public final class Recordings implements AutoCloseable {
                     options.getKeep() == RecordingOptions.Keep.LAST ? options.getCount() : Long.MAX_VALUE
             );
             Recording started = recording;
-            recorder = new Recorder(cpu, cpuContext, memory, registers, recording, options, () -> ended(started));
+            recorder = new Recorder(observers, cpuContext, memory, registers, recording, options, () -> ended(started));
             active = recording;
             recordings.add(recording);
             if (store instanceof FilePageStore) {

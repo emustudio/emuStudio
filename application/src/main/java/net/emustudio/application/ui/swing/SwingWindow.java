@@ -2,6 +2,9 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.ComponentWidget;
+import net.emustudio.application.ui.PanelWidget;
 import net.emustudio.application.ui.WindowWidget;
 
 import javax.swing.*;
@@ -83,6 +86,18 @@ final class SwingWindow {
     }
 
     /**
+     * @return true if the only content is a Swing component or a panel with its own colors, which have their own margins
+     */
+    private boolean isFilledByContent() {
+        if (widget.getChildren().size() != 1) {
+            return false;
+        }
+        AbstractWidget<?> child = widget.getChildren().get(0);
+        return child instanceof ComponentWidget
+                || (child instanceof PanelWidget && ((PanelWidget) child).getColors() != null);
+    }
+
+    /**
      * Shows the window. If it is modal, it returns after the window is closed.
      *
      * @param bounds place and size from the last time; null for the first time
@@ -90,7 +105,9 @@ final class SwingWindow {
     void open(Rectangle bounds) {
         content.start(null);
         JComponent pane = content.component();
-        pane.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
+        if (!isFilledByContent()) {
+            pane.setBorder(BorderFactory.createEmptyBorder(BORDER, BORDER, BORDER, BORDER));
+        }
         pane.setOpaque(true);
         rootPane.setContentPane(widget.isModal() ? new GrowingPane(pane) : pane);
         window.pack();

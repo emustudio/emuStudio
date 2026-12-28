@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.GUI;
@@ -22,7 +22,7 @@ public final class AutoDialog {
     public AutoDialog(GUI gui, MachineControl machineControl) {
         window = gui.window("emuStudio").closable(false);
         Panel title = window.row();
-        title.image(Icons.icon("motherboard-icon.gif"));
+        title.image(GuiUtils.icon("motherboard.svg"));
         title.label("Running automatic emulation, please wait...").style(Style.BOLD);
         action = window.label("Initializing...");
         Panel buttons = window.row();

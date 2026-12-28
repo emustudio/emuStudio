@@ -101,7 +101,7 @@ public class DriveTableModel implements TableModel {
             return getText(row, column);
         }
         if (column == COLUMN_CPM_FORMAT && isFormatUnknown(drive)) {
-            return "This CP/M format is not known; programs cannot be loaded to the drive";
+            return "This CP/M format is not known; its files cannot be accessed";
         }
         return "";
     }

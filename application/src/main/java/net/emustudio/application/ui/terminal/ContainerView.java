@@ -187,7 +187,8 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
                 ));
             } else {
                 layout.add(GridLayout.createLayoutData(
-                        (grow || view.fillsWidth()) ? GridLayout.Alignment.FILL : GridLayout.Alignment.BEGINNING,
+                        (grow || view.fillsWidth()) ? GridLayout.Alignment.FILL
+                                : (view.isCentered() ? GridLayout.Alignment.CENTER : GridLayout.Alignment.BEGINNING),
                         grow ? GridLayout.Alignment.FILL : GridLayout.Alignment.CENTER,
                         true, grow, span, 1
                 ));
@@ -201,6 +202,7 @@ class ContainerView extends TerminalView<AbstractContainer<?>> {
                 gridColumns = Math.max(1, cells);
                 break;
             case GRID:
+            case TILES:
                 gridColumns = 2 * columns;
                 break;
             default:

@@ -21,17 +21,19 @@ final class ChoiceView extends SwingView<ChoiceWidget<?>> {
             label.setLabelFor(combo);
         }
         ChoiceWidget<Object> choice = (ChoiceWidget<Object>) widget;
-        // The renderer of the look and feel knows its padding; it only gets the formatted text
-        ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) combo.getRenderer();
-        combo.setRenderer((list, value, index, selected, focused) -> {
-            Component item = renderer.getListCellRendererComponent(
-                    list, (value == null) ? "" : choice.format(value), index, selected, focused
-            );
-            if (index >= 0 && value != null) {
-                Parts.setTooltip(item, choice.getItemTooltip(value));
-                item.setEnabled(choice.isEnabled(value));
+        combo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+                                                          boolean focused) {
+                super.getListCellRendererComponent(
+                        list, (value == null) ? "" : choice.format(value), index, selected, focused
+                );
+                if (index >= 0 && value != null) {
+                    Parts.setTooltip(this, choice.getItemTooltip(value));
+                    setEnabled(choice.isEnabled(value));
+                }
+                return this;
             }
-            return item;
         });
         combo.addActionListener(e -> {
             if (!isUpdating()) {

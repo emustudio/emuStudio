@@ -30,7 +30,8 @@ import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 
 /**
- * JARs of the test plugins (see the project test-plugins) and computers made of them.
+ * JARs of the plugins used by tests (see application/build.gradle) and computers made of them. They are plugins of
+ * Altair 8800: the 8080 assembler, the 8080 CPU, the byte memory and the 88-SIO board.
  */
 public final class TestPlugins {
     public static final String COMPILER = "compiler";
@@ -78,7 +79,7 @@ public final class TestPlugins {
     }
 
     /**
-     * Creates a computer configuration with all four test plugins. The CPU and the memory are connected, the terminal is
+     * Creates a computer configuration with all four plugins. The CPU and the memory are connected, the serial board is
      * connected to the CPU, and the compiler to the memory.
      *
      * @param directory directory for the configuration file
@@ -89,9 +90,9 @@ public final class TestPlugins {
         config.setCompiler(plugin("compiler", PluginDescriptor.Type.COMPILER, COMPILER));
         config.setCPU(plugin("cpu", PluginDescriptor.Type.CPU, CPU));
         config.setMemory(plugin("memory", PluginDescriptor.Type.MEMORY, MEMORY));
-        config.setDevices(List.of(plugin("terminal", PluginDescriptor.Type.DEVICE, DEVICE)));
+        config.setDevices(List.of(plugin("sio", PluginDescriptor.Type.DEVICE, DEVICE)));
         config.setConnections(List.of(
-                connection("cpu", "memory"), connection("terminal", "cpu"), connection("compiler", "memory")
+                connection("cpu", "memory"), connection("sio", "cpu"), connection("compiler", "memory")
         ));
         return config;
     }

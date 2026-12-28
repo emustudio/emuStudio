@@ -114,18 +114,10 @@ final class SettingsPage {
         if (value == null) {
             return null;
         }
-        try {
-            return declared.get(name).convert(value);
-        } catch (IllegalArgumentException e) {
-            String message = e.getCause() instanceof IllegalArgumentException ? e.getCause().getMessage() : e.getMessage();
-            throw new IllegalArgumentException(Character.toUpperCase(message.charAt(0)) + message.substring(1), e);
-        }
+        return SettingValues.check(declared.get(name), value);
     }
 
     private Object storedOrDefault(PluginSetting setting) {
-        Optional<?> stored = setting.getType() == PluginSetting.Type.LIST
-                ? settings.getList(setting.getName(), setting.getItemType().getJavaType())
-                : settings.get(setting.getName(), setting.getType().getJavaType());
-        return stored.map(Object.class::cast).or(setting::getDefault).orElse(null);
+        return SettingValues.stored(settings, setting).or(setting::getDefault).orElse(null);
     }
 }

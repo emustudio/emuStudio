@@ -58,7 +58,7 @@ public class EmulatorEngine {
 
     RunState runState = RunState.STATE_STOPPED_BREAK;
     private boolean interruptDelayed; // EI enables interrupts after the next instruction
-    private int lastOpcode;
+    int lastOpcode;
 
     EmulatorEngine(CpuImpl cpu) {
         this.cpu = cpu;

@@ -2,12 +2,14 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.plugins.device.simh.commands;
 
+import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
+
 public class DetachPTP implements Command {
     public final static DetachPTP INS = new DetachPTP();
 
     @Override
     public void start(Control control) {
-        //detach_unit( & ptp_unit);
+        control.getPaperTape().ifPresent(PaperTapeContext::detachPunch);
         control.clearCommand();
     }
 }

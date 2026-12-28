@@ -17,18 +17,22 @@ import java.util.function.Consumer;
 @ThreadSafe
 public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle {
     private final String text;
+    private final boolean button;
     private volatile Consumer<Boolean> onChange;
 
     @GuardedBy("this")
     private boolean on;
     @GuardedBy("this")
-    private URL icon;
+    private URL offIcon;
+    @GuardedBy("this")
+    private URL onIcon;
     @GuardedBy("this")
     private Key shortcut;
 
-    ToggleWidget(AbstractWidget<?> parent, String text) {
+    ToggleWidget(AbstractWidget<?> parent, String text, boolean button) {
         super(Objects.requireNonNull(parent));
         this.text = Objects.requireNonNull(text);
+        this.button = button;
     }
 
     static String requireText(String text) {
@@ -53,9 +57,10 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
     }
 
     @Override
-    public Toggle icon(URL image) {
+    public Toggle icon(URL off, URL on) {
         synchronized (this) {
-            this.icon = image;
+            this.offIcon = off;
+            this.onIcon = on;
         }
         changed();
         return this;
@@ -81,10 +86,11 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
     }
 
     /**
-     * @return icon; null for none
+     * @param on state of the toggle
+     * @return icon of the state; null for none
      */
-    public synchronized URL getIcon() {
-        return icon;
+    public synchronized URL getIcon(boolean on) {
+        return on ? onIcon : offIcon;
     }
 
     /**
@@ -95,7 +101,16 @@ public final class ToggleWidget extends AbstractWidget<Toggle> implements Toggle
     }
 
     /**
-     * Tells whether the toggle is in a toolbar, where it looks like a button.
+     * Tells whether the toggle looks like a button.
+     *
+     * @return true for a button, false for a check box
+     */
+    public boolean isButton() {
+        return button;
+    }
+
+    /**
+     * Tells whether the toggle is in a toolbar.
      *
      * @return true in a toolbar
      */

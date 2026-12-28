@@ -12,6 +12,7 @@ import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.FrontPanelBus;
 import org.easymock.Capture;
 
 import java.util.List;
@@ -30,6 +31,7 @@ final class CpuFixture {
     final Set<Integer> breakpoints = ConcurrentHashMap.newKeySet();
     final CpuImpl cpu;
     final Context8080 context;
+    final FrontPanelBus frontPanel;
 
     CpuFixture() throws Exception {
         this(new RecordingDebugging());
@@ -44,6 +46,9 @@ final class CpuFixture {
         pool.register(same(CPUContext.class), capture(cpuContext));
         expectLastCall().once();
         pool.register(same(Context8080.class), capture(context8080));
+        expectLastCall().once();
+        Capture<FrontPanelBus> frontPanelBus = newCapture();
+        pool.register(same(FrontPanelBus.class), capture(frontPanelBus));
         expectLastCall().once();
         expect(pool.getOrThrow(MemoryContext.class)).andReturn(memory).anyTimes();
         replay(pool);
@@ -64,6 +69,7 @@ final class CpuFixture {
         cpu.initialize();
         verify(pool);
         context = context8080.getValue();
+        frontPanel = frontPanelBus.getValue();
         if (cpuContext.getValue() != context) {
             throw new IllegalStateException("The CPU registered two different contexts");
         }

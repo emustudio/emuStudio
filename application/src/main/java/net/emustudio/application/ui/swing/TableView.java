@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.Palette;
 import net.emustudio.application.ui.TableWidget;
 import net.emustudio.emulib.ui.Style;
 
@@ -314,7 +315,7 @@ final class TableView extends SwingView<TableWidget> {
             setFont(SwingStyles.font(table.getFont(), style));
             if (!selected) {
                 setForeground(SwingStyles.foreground(table.getForeground(), style));
-                setBackground(highlight ? SwingStyles.HIGHLIGHT_BACKGROUND : table.getBackground());
+                setBackground(highlight ? Palette.current().highlightBackground : table.getBackground());
             }
             return this;
         }

@@ -1,0 +1,36 @@
+type: device
+pluginClass: net.emustudio.plugins.device.zxspectrum.ula.DeviceImpl
+title: ZX Spectrum ULA
+version: "@project.version@"
+description: >-
+  Picture, speaker, keyboard and tape input of a ZX Spectrum, as made by its ULA. It draws the screen memory with the
+  border while the CPU runs, answers on port FEh and interrupts the CPU at the start of each frame. The model is set in
+  the ZX Spectrum bus.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-ula
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: display
+
+provides: []
+requires:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+    label: ZX Spectrum bus
+
+settings:
+  - name: border_size
+    label: Border width (pixels)
+    type: integer
+    choices: [0, 16, 32, 48]
+    default: 32
+  - name: keyboard_transparency
+    label: Transparency of the keyboard picture (%)
+    type: integer
+    choices: [0, 20, 40, 60, 80]
+    default: 20
+  - name: audio_file
+    label: Audio file (.wav) written instead of playing the sound
+    type: file
+    extensions: [wav]
+  - name: screen_file
+    label: Screen file (.scr) written when emuStudio exits
+    type: file
+    extensions: [scr]

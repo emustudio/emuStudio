@@ -2,24 +2,58 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.ui.AbstractWidget;
+import net.emustudio.application.ui.PanelWidget;
 import net.emustudio.emulib.ui.Key;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
-import java.net.URL;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Small helpers of views.
  */
 final class Parts {
     private static final String SHORTCUT = "emustudio.shortcut";
-    private static final Map<URL, ImageIcon> ICONS = new ConcurrentHashMap<>();
+
+    // Buttons in tiles are close to each other and all of them have the same size
+    private static final Insets TILE_MARGIN = new Insets(4, 4, 4, 4);
+    private static final Insets NARROW_TILE_MARGIN = new Insets(4, 2, 4, 2);
 
     private Parts() {
+    }
+
+    /**
+     * Makes margins of a button smaller if it is a tile.
+     *
+     * @param button button
+     * @param widget widget of the button
+     */
+    static void tileMargin(AbstractButton button, AbstractWidget<?> widget) {
+        AbstractWidget<?> parent = widget.getParent();
+        if (parent instanceof PanelWidget && ((PanelWidget) parent).getLayout() == PanelWidget.Layout.TILES) {
+            boolean narrow = button.getVerticalTextPosition() == SwingConstants.BOTTOM;
+            button.setMargin(narrow ? NARROW_TILE_MARGIN : TILE_MARGIN);
+        }
+    }
+
+    /**
+     * Returns the color of texts in the closest panel with its own colors.
+     *
+     * @param widget widget in the panel, or the panel itself
+     * @return color; null if there is no such panel
+     */
+    static Color panelText(AbstractWidget<?> widget) {
+        for (AbstractWidget<?> w = widget; w != null; w = w.getParent()) {
+            if (w instanceof PanelWidget) {
+                PanelWidget.Colors colors = ((PanelWidget) w).getColors();
+                if (colors != null) {
+                    return new Color(colors.text);
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -64,16 +98,6 @@ final class Parts {
         if (renderer instanceof JComponent) {
             ((JComponent) renderer).setToolTipText(tooltip.isEmpty() ? null : text(tooltip));
         }
-    }
-
-    /**
-     * Loads an icon.
-     *
-     * @param url PNG image; can be null
-     * @return icon; null if the URL is null
-     */
-    static ImageIcon icon(URL url) {
-        return (url == null) ? null : ICONS.computeIfAbsent(url, ImageIcon::new);
     }
 
     /**

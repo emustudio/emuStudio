@@ -7,6 +7,7 @@ import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.gui.GuiAction;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.dialogs.AboutDialog;
 import net.emustudio.application.gui.dialogs.ViewComputerDialog;
 import net.emustudio.application.gui.editor.Editor;
@@ -15,8 +16,10 @@ import net.emustudio.application.gui.settings.SettingsDialog;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.PluginSettingsImpl;
+import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.PluginDescriptor;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
@@ -62,14 +65,15 @@ public class StudioFrame extends JFrame {
         AnnotationOwners owners = new AnnotationOwners(computer);
         REditor editor = computer.getCompiler()
                 .map(compiler -> new REditor(dialogs, compiler))
-                .orElse(new REditor(dialogs));
+                .orElseGet(() -> new REditor(dialogs));
         if (computer.getCPU().filter(CPU::isBreakpointSupported).isPresent()) {
             editor.showBreakpoints(annotations, owners);
         }
         this.editor = editor;
 
         this.emulatorPanel = new EmulatorPanel(
-                computer, dialogs, gui, emulationController, annotations, debugging, owners
+                computer, dialogs, gui, emulationController, annotations, debugging, owners,
+                this::showSource
         );
         this.editorPanel = new EditorPanel(
                 this, dialogs, gui, editor, computer, programLoaders, this::updateTitleOfSourceCodePanel
@@ -92,12 +96,17 @@ public class StudioFrame extends JFrame {
         editor.grabFocus();
     }
 
+    private void showSource(SourceCodePosition position) {
+        tabbedPane.setSelectedComponent(editorPanel);
+        editorPanel.showSource(position);
+    }
+
     private void resizeComponents() {
         editorPanel.resizeComponents(getHeight());
     }
 
     private void initComponents() {
-        setIconImage(new ImageIcon(getClass().getResource("/net/emustudio/application/gui/favicon16.png")).getImage());
+        setIconImages(SwingIcons.loadForWindow(GuiUtils.windowIcon()));
 
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
@@ -130,22 +139,45 @@ public class StudioFrame extends JFrame {
                         .accelerator(KeyEvent.VK_X, InputEvent.CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_E)
         ));
         menuBar.add(createMenu("Edit",
-                RTextArea.getAction(RTextArea.UNDO_ACTION), RTextArea.getAction(RTextArea.REDO_ACTION), null,
-                RTextArea.getAction(RTextArea.CUT_ACTION), RTextArea.getAction(RTextArea.COPY_ACTION),
-                RTextArea.getAction(RTextArea.PASTE_ACTION), null,
+                editorAction(RTextArea.UNDO_ACTION, "undo.svg"), editorAction(RTextArea.REDO_ACTION, "redo.svg"), null,
+                editorAction(RTextArea.CUT_ACTION, "cut.svg"), editorAction(RTextArea.COPY_ACTION, "copy.svg"),
+                editorAction(RTextArea.PASTE_ACTION, "paste.svg"), null,
                 editorPanel.find, editorPanel.replace, editorPanel.findNext, editorPanel.findPrevious
         ));
+        menuBar.add(createViewMenu());
         menuBar.add(createMenu("Project",
-                editorPanel.compile, new GuiAction("View computer...", this::viewComputer).mnemonic(KeyEvent.VK_V)
+                editorPanel.compile, new GuiAction("View computer...", "computer.svg", this::viewComputer).mnemonic(KeyEvent.VK_V)
         ));
         menuBar.add(createMenu("Emulation",
                 new GuiAction("Settings...", this::showSettings).mnemonic(KeyEvent.VK_S)
         ));
         menuBar.add(createMenu("Help",
-                new GuiAction("About...", "favicon16.png", () -> AboutDialog.show(gui))
+                new GuiAction("About...", "favicon.png", () -> AboutDialog.show(gui))
                         .mnemonic(KeyEvent.VK_A)
         ));
         return menuBar;
+    }
+
+    private JMenu createViewMenu() {
+        JMenu theme = new JMenu("Theme");
+        ButtonGroup themes = new ButtonGroup();
+        for (AppSettings.Theme value : AppSettings.Theme.values()) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(
+                    (value == AppSettings.Theme.DARK) ? "Dark" : "Light", appSettings.getTheme() == value
+            );
+            item.addActionListener(e -> GuiUtils.changeTheme(appSettings, value));
+            themes.add(item);
+            theme.add(item);
+        }
+        JMenu view = new JMenu("View");
+        view.add(theme);
+        return view;
+    }
+
+    private static Action editorAction(int action, String icon) {
+        Action result = RTextArea.getAction(action);
+        result.putValue(Action.SMALL_ICON, SwingIcons.load(GuiUtils.icon(icon)));
+        return result;
     }
 
     /**

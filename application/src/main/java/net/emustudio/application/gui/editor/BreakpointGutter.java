@@ -5,6 +5,8 @@ package net.emustudio.application.gui.editor;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.application.gui.AnnotationRefresh;
+import net.emustudio.application.gui.GuiUtils;
+import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;
 import org.fife.ui.rtextarea.Gutter;
@@ -33,9 +35,8 @@ import java.util.function.Supplier;
  * changed.
  */
 final class BreakpointGutter {
-    private static final Icon ICON = new ImageIcon(
-            BreakpointGutter.class.getResource("/net/emustudio/application/gui/dialogs/breakpoint.png")
-    );
+    // the gutter for icons is 16 pixels wide
+    private static final Icon ICON = SwingIcons.load(GuiUtils.icon("breakpoint.svg"), 16);
 
     private final RTextScrollPane scrollPane;
     private final RTextArea textArea;

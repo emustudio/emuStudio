@@ -95,22 +95,22 @@ public class MainScreenTest {
 
     @Test
     public void testCompiledProgramIsLoadedToMemoryAndShownInTheListing() throws Exception {
-        build(Optional.of(source("01", "2A", "00")));
+        build(Optional.of(source("mvi a, 2ah", "hlt")));
         assertEquals("Program", tabs().getTabs().get(tabs().getSelected()).getTitle());
 
         compileAndLoad();
 
         await(() -> {
-            int row = listingRowOf("load a, ");
+            int row = listingRowOf("mvi a, ");
             return row >= 0 && row + 1 < listing().getRowCount()
-                    && "halt".equals(listing().getText(row + 1, instructionColumn()));
+                    && "hlt".equals(listing().getText(row + 1, instructionColumn()));
         });
         verifyNoInteractions(dialogs);
     }
 
     @Test
     public void testStepMovesTheCurrentInstructionAndMarksChangedWatches() throws Exception {
-        build(Optional.of(source("01", "2A", "00")));
+        build(Optional.of(source("mvi a, 2ah", "hlt")));
         compileAndLoad();
         TextFieldWidget expression = find(section("Watches"), TextFieldWidget.class).get(0);
         expression.userEdited("dec(a)");
@@ -118,18 +118,18 @@ public class MainScreenTest {
         TableWidget watches = find(section("Watches"), TableWidget.class).get(0);
         await(() -> watches.getRowCount() == 1 && "0".equals(watches.getText(0, 1)));
         assertEquals("", expression.getText());
-        await(() -> currentInstruction().startsWith("load a, "));
+        await(() -> currentInstruction().startsWith("mvi a, "));
 
         button("Step").userPressed();
 
-        await(() -> "42".equals(watches.getText(0, 1)) && currentInstruction().equals("halt"));
+        await(() -> "42".equals(watches.getText(0, 1)) && currentInstruction().equals("hlt"));
         assertTrue(watches.getStyle(0, 1).contains(Style.BOLD));
         assertTrue(button("Step").isEnabled());
     }
 
     @Test
     public void testCompileAndLoadKeysWorkOnTheDebuggerTab() throws Exception {
-        build(Optional.of(source("01", "2A", "00")));
+        build(Optional.of(source("mvi a, 2ah", "hlt")));
         ListBoxWidget<?> messages = find(tabs().getTabs().get(1).getPanel(), ListBoxWidget.class).get(0);
         tabs().userSelected(0);
         assertFalse(press(Key.of(Key.Code.F3).withShift()));
@@ -163,7 +163,7 @@ public class MainScreenTest {
 
     @Test
     public void testRunAndPauseSwitchTheMachineControl() throws Exception {
-        build(Optional.of(source("05", "00")));
+        build(Optional.of(source("jmp 0")));
         compileAndLoad();
         LabelWidget state = find(toolbar(), LabelWidget.class).get(0);
 
@@ -181,11 +181,11 @@ public class MainScreenTest {
     public void testOpeningAPluginShowsItsWindow() {
         build(Optional.empty());
         ListBoxWidget<?> plugins = find(section("Plugin windows"), ListBoxWidget.class).get(0);
-        assertEquals(List.of("Test terminal"), formatted(plugins));
+        assertEquals(List.of("Byte memory", "MITS 88-SIO"), formatted(plugins));
 
-        plugins.userOpened(0);
+        plugins.userOpened(1);
 
-        assertEquals(List.of("Test terminal"),
+        assertEquals(List.of("MITS 88-SIO"),
                 display.shown.stream().map(WindowWidget::getTitle).collect(Collectors.toList()));
     }
 
@@ -225,7 +225,7 @@ public class MainScreenTest {
     }
 
     private Path source(String... lines) throws IOException {
-        Path file = folder.getRoot().toPath().resolve("program.exs");
+        Path file = folder.getRoot().toPath().resolve("program.asm");
         Files.write(file, List.of(lines));
         return file;
     }

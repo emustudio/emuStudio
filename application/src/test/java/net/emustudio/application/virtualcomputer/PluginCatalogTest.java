@@ -33,7 +33,7 @@ public class PluginCatalogTest {
         PluginCatalog.Entry memory = entries.get(0);
         assertFalse(memory.isBroken());
         assertEquals("ram.jar", memory.getFileName());
-        assertEquals("Test memory", memory.getTitle());
+        assertEquals("Byte memory", memory.getTitle());
         assertTrue(memory.getError().isEmpty());
 
         PluginCatalog.Entry broken = entries.get(1);

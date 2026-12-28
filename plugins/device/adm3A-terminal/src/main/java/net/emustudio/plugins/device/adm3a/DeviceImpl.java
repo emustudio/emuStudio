@@ -158,14 +158,17 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
             Toolbar toolbar = window.toolbar();
             toolbar.button("Clear screen", display::clear)
-                    .icon(DeviceImpl.class.getResource("clear.png"))
+                    .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
                     .tooltip("Clears the screen; the input and the output do not change");
             toolbar.separator();
             toolbar.toggle("Half duplex")
                     .on(halfDuplex)
                     .tooltip("Typed keys are also shown on the screen")
                     .onChange(this::setHalfDuplex);
-            TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS).font(font.getUrl()).grow();
+            TextScreen screen = window.textScreen(Display.COLUMNS, Display.ROWS)
+                    .font(font.getUrl())
+                    .background(DeviceImpl.class.getResource("display.png"), 150, 170, 725, 530)
+                    .grow();
             toolbar.choice("Font", Arrays.asList(Font.values()))
                     .format(Font::getName)
                     .select(font)

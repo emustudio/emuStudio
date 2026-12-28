@@ -14,3 +14,6 @@ requires:
   - context: net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext
     cellType: java.lang.Byte
     label: Memory
+  - context: net.emustudio.plugins.device.mits88tap.api.PaperTapeContext
+    label: Paper tape
+    optional: true

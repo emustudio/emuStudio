@@ -33,22 +33,22 @@ final class ListBoxView extends SwingView<ListBoxWidget<?>> {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         int count = widget.getItems().size();
         list.setVisibleRowCount((count == 0) ? EMPTY_VISIBLE_ROWS : Math.max(2, Math.min(count, MAX_VISIBLE_ROWS)));
-        // The renderer of the look and feel knows its padding; it only gets the formatted text
-        ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) list.getCellRenderer();
-        list.setCellRenderer((l, value, index, selected, focused) -> {
-            Component item = renderer.getListCellRendererComponent(
-                    l, listBox.format(value), index, selected, focused
-            );
-            ((JComponent) item).setBorder(PADDING); // some looks move only the text of the focused item
-            Set<Style> style = listBox.getItemStyle(value);
-            if (!style.isEmpty()) {
-                item.setFont(SwingStyles.font(item.getFont(), style));
-                if (!selected) {
-                    item.setForeground(SwingStyles.foreground(item.getForeground(), style));
+        list.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> l, Object value, int index, boolean selected,
+                                                          boolean focused) {
+                super.getListCellRendererComponent(l, listBox.format(value), index, selected, focused);
+                setBorder(PADDING);
+                Set<Style> style = listBox.getItemStyle(value);
+                if (!style.isEmpty()) {
+                    setFont(SwingStyles.font(getFont(), style));
+                    if (!selected) {
+                        setForeground(SwingStyles.foreground(getForeground(), style));
+                    }
                 }
+                Parts.setTooltip(this, listBox.getItemTooltip(value));
+                return this;
             }
-            Parts.setTooltip(item, listBox.getItemTooltip(value));
-            return item;
         });
         list.addListSelectionListener(e -> {
             if (!isUpdating() && !e.getValueIsAdjusting()) {

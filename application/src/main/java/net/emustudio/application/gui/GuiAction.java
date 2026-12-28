@@ -2,6 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui;
 
+import net.emustudio.application.ui.swing.SwingIcons;
+
 import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.util.Objects;
@@ -18,11 +20,11 @@ public final class GuiAction extends AbstractAction {
     }
 
     /**
-     * @param icon image resource, relative to the package of this class
+     * @param icon file name of the picture
      */
     public GuiAction(String name, String icon, Runnable action) {
         this(name, action);
-        putValue(SMALL_ICON, loadIcon(icon));
+        putValue(SMALL_ICON, SwingIcons.load(GuiUtils.icon(icon)));
     }
 
     public GuiAction accelerator(int keyCode, int modifiers) {
@@ -42,9 +44,5 @@ public final class GuiAction extends AbstractAction {
     @Override
     public void actionPerformed(ActionEvent event) {
         run();
-    }
-
-    static Icon loadIcon(String resource) {
-        return new ImageIcon(Objects.requireNonNull(GuiAction.class.getResource(resource), resource));
     }
 }

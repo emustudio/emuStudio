@@ -14,6 +14,7 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -24,12 +25,17 @@ import java.util.Set;
 
 /**
  * Screen of characters. Only changed rows are painted again.
+ * <p>
+ * Positions of cells are in pixels of the content, which is the text with its padding, or the picture around the text. The
+ * picture is scaled to the size of the component, together with the text.
  */
 final class TextScreenView extends SwingView<TextScreenWidget> {
     private static final Logger LOGGER = LoggerFactory.getLogger(TextScreenView.class);
     private static final int BLINK_MILLIS = 530;
     private static final float FONT_SIZE = 15f;
     private static final int PAD = 4;
+    private static final char FIRST_BOX_CHARACTER = '\u2500';
+    private static final char LAST_BOX_CHARACTER = '\u259F';
 
     private final Screen screen = new Screen();
     private final Timer blink = new Timer(BLINK_MILLIS, e -> blink());
@@ -38,8 +44,13 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     private TextScreenWidget.Snapshot spare;
     private boolean fontLoaded;
     private URL fontUrl;
+    private TextScreenWidget.Background background;
+    private ImageIcon picture; // null if there is only the text
+    private int left = PAD;
+    private int top = PAD;
     private int cellWidth;
     private int cellHeight;
+    private int fontHeight;
     private int ascent;
     private boolean blinkOn = true;
     private boolean hasBlink;
@@ -85,6 +96,12 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             loadFont(newFontUrl);
             resized = true;
         }
+        TextScreenWidget.Background newBackground = widget.getBackground();
+        if (newBackground != background) {
+            background = newBackground;
+            loadPicture(newBackground);
+            resized = true;
+        }
         TextScreenWidget.Snapshot next = widget.snapshot(spare);
         TextScreenWidget.Snapshot old = shown;
         spare = old;
@@ -96,9 +113,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         if (resized || old == null || old.getColumns() != next.getColumns() || old.getRows() != next.getRows()) {
             selectionStart = -1;
             selectionEnd = -1;
-            Dimension size = new Dimension(next.getColumns() * cellWidth + 2 * PAD, next.getRows() * cellHeight + 2 * PAD);
-            screen.setPreferredSize(size);
-            screen.setMinimumSize(size);
+            placeText(next.getColumns(), next.getRows());
             screen.revalidate();
             screen.repaint();
             return;
@@ -140,8 +155,49 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
         fonts[3] = base.deriveFont(Font.BOLD | Font.ITALIC);
         FontMetrics metrics = screen.getFontMetrics(base);
         cellWidth = Math.max(1, metrics.charWidth('M'));
-        cellHeight = Math.max(1, metrics.getHeight());
+        fontHeight = Math.max(1, metrics.getHeight());
         ascent = metrics.getAscent();
+    }
+
+    private void loadPicture(TextScreenWidget.Background from) {
+        picture = SwingIcons.load(from.image);
+        if (picture.getIconWidth() < 1 || picture.getIconHeight() < 1) {
+            LOGGER.warn("Could not load picture {} of window \"{}\"", from.image, widget.getWindow().getTitle());
+            picture = null;
+        }
+    }
+
+    private void placeText(int columns, int rows) {
+        int width = columns * cellWidth;
+        if (picture == null) {
+            cellHeight = fontHeight;
+            left = PAD;
+            top = PAD;
+            Dimension size = new Dimension(width + 2 * PAD, rows * cellHeight + 2 * PAD);
+            screen.setPreferredSize(size);
+            screen.setMinimumSize(size);
+        } else {
+            cellHeight = Math.max(fontHeight, background.height / rows);
+            left = background.x + (background.width - width) / 2;
+            top = background.y + (background.height - rows * cellHeight) / 2;
+            screen.setPreferredSize(new Dimension(picture.getIconWidth(), picture.getIconHeight()));
+            screen.setMinimumSize(new Dimension(picture.getIconWidth() / 2, picture.getIconHeight() / 2));
+        }
+    }
+
+    /**
+     * @return transformation from the content to the component
+     */
+    private AffineTransform contentTransform() {
+        AffineTransform transform = new AffineTransform();
+        if (picture != null) {
+            double width = picture.getIconWidth();
+            double height = picture.getIconHeight();
+            double scale = Math.min(screen.getWidth() / width, screen.getHeight() / height);
+            transform.translate((screen.getWidth() - width * scale) / 2, (screen.getHeight() - height * scale) / 2);
+            transform.scale(scale, scale);
+        }
+        return transform;
     }
 
     private void blink() {
@@ -160,11 +216,16 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
     }
 
     private void repaintRow(int row) {
-        screen.repaint(0, PAD + row * cellHeight, screen.getWidth(), cellHeight);
+        repaintCells(0, row, shown.getColumns());
     }
 
     private void repaintCell(int column, int row) {
-        screen.repaint(PAD + column * cellWidth, PAD + row * cellHeight, cellWidth, cellHeight);
+        repaintCells(column, row, 1);
+    }
+
+    private void repaintCells(int column, int row, int count) {
+        Rectangle cells = new Rectangle(left + column * cellWidth, top + row * cellHeight, count * cellWidth, cellHeight);
+        screen.repaint(contentTransform().createTransformedShape(cells).getBounds());
     }
 
     private static boolean hasBlink(TextScreenWidget.Snapshot snapshot) {
@@ -180,8 +241,11 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
 
     private int cellAt(Point point) {
         TextScreenWidget.Snapshot s = shown;
-        int column = Math.max(0, Math.min(s.getColumns() - 1, (point.x - PAD) / cellWidth));
-        int row = Math.max(0, Math.min(s.getRows() - 1, (point.y - PAD) / cellHeight));
+        AffineTransform transform = contentTransform();
+        double x = (point.x - transform.getTranslateX()) / transform.getScaleX();
+        double y = (point.y - transform.getTranslateY()) / transform.getScaleY();
+        int column = Math.max(0, Math.min(s.getColumns() - 1, (int) ((x - left) / cellWidth)));
+        int row = Math.max(0, Math.min(s.getRows() - 1, (int) ((y - top) / cellHeight)));
         return row * s.getColumns() + column;
     }
 
@@ -230,28 +294,39 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g;
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.clipRect(0, 0, getWidth(), getHeight());
+                g2.setColor(picture == null ? Color.BLACK : UIManager.getColor("Panel.background"));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.transform(contentTransform());
+                if (picture != null) {
+                    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    // Scaled text needs it also if the desktop has no font hints
+                    g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g2.drawImage(picture.getImage(), 0, 0, null);
+                }
+                if (shown != null) {
+                    paintText(g2, shown);
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        private void paintText(Graphics2D g2, TextScreenWidget.Snapshot s) {
             Rectangle clip = g2.getClipBounds();
-            if (clip == null) {
-                clip = new Rectangle(0, 0, getWidth(), getHeight());
-            }
-            g2.setColor(Color.BLACK);
-            g2.fill(clip);
-            TextScreenWidget.Snapshot s = shown;
-            if (s == null) {
-                return;
-            }
             Object hints = Toolkit.getDefaultToolkit().getDesktopProperty("awt.font.desktophints");
             if (hints instanceof Map) {
                 g2.addRenderingHints((Map<?, ?>) hints);
             }
-            int firstRow = Math.max(0, (clip.y - PAD) / cellHeight);
-            int lastRow = Math.min(s.getRows() - 1, (clip.y + clip.height - PAD) / cellHeight);
+            int firstRow = Math.max(0, (clip.y - top) / cellHeight);
+            int lastRow = Math.min(s.getRows() - 1, (clip.y + clip.height - top) / cellHeight);
             boolean focused = isFocusOwner();
             for (int row = firstRow; row <= lastRow; row++) {
-                int y = PAD + row * cellHeight;
+                int y = top + row * cellHeight;
                 for (int column = 0; column < s.getColumns(); column++) {
-                    paintCell(g2, s, column, row, PAD + column * cellWidth, y, focused);
+                    paintCell(g2, s, column, row, left + column * cellWidth, y, focused);
                 }
             }
         }
@@ -280,6 +355,7 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
             g.fillRect(x, y, cellWidth, cellHeight);
 
             char c = s.getChar(column, row);
+            int baseline = y + (cellHeight - fontHeight) / 2 + ascent;
             boolean hidden = effects.contains(TextAttributes.Effect.BLINK) && !blinkOn;
             Color color = color(foreground);
             g.setColor(color);
@@ -288,19 +364,34 @@ final class TextScreenView extends SwingView<TextScreenWidget> {
                         | (effects.contains(TextAttributes.Effect.ITALIC) ? 2 : 0);
                 g.setFont(fonts[style]);
                 character[0] = c;
-                g.drawChars(character, 0, 1, x, y + ascent);
+                if (cellHeight > fontHeight && c >= FIRST_BOX_CHARACTER && c <= LAST_BOX_CHARACTER) {
+                    paintBoxCharacter(g, x, y);
+                } else {
+                    g.drawChars(character, 0, 1, x, baseline);
+                }
             }
             if (!hidden && effects.contains(TextAttributes.Effect.UNDERLINE)) {
-                g.drawLine(x, y + ascent + 1, x + cellWidth - 1, y + ascent + 1);
+                g.drawLine(x, baseline + 1, x + cellWidth - 1, baseline + 1);
             }
             if (!hidden && effects.contains(TextAttributes.Effect.STRIKETHROUGH)) {
-                int middle = y + ascent - ascent / 3;
+                int middle = baseline - ascent / 3;
                 g.drawLine(x, middle, x + cellWidth - 1, middle);
             }
             if (cursor && !focused) {
                 g.setColor(color(attributes.getForeground()));
                 g.drawRect(x, y, cellWidth - 1, cellHeight - 1);
             }
+        }
+
+        /**
+         * Lines and blocks fill the whole cell, so they are connected also between spread rows.
+         */
+        private void paintBoxCharacter(Graphics2D g, int x, int y) {
+            AffineTransform original = g.getTransform();
+            g.translate(x, y);
+            g.scale(1, (double) cellHeight / fontHeight);
+            g.drawChars(character, 0, 1, 0, ascent);
+            g.setTransform(original);
         }
 
         private Color color(int rgb) {

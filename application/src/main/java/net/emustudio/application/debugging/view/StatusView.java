@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Status of the CPU: the status entries of plugins, by groups.
+ * Status of the CPU in a terminal: the status entries of plugins, by groups. The graphical interface has its own panel.
  * <p>
  * All methods must be called in one thread, which evaluates the values. The table shows a snapshot, so another thread
  * can draw it. While the CPU runs, only entries which use just {@code state} and {@code freq} are shown.
@@ -89,8 +89,7 @@ public final class StatusView {
         Evaluation[] newValues = new Evaluation[rows.size()];
         for (int row = 0; row < newValues.length; row++) {
             DebuggingImpl.StatusEntry entry = rows.get(row);
-            boolean shown = entry != null && (!running || entry.getExpression().isLive());
-            newValues[row] = shown ? entry.getExpression().evaluateCurrent() : Evaluation.BLANK;
+            newValues[row] = (entry == null) ? Evaluation.BLANK : entry.evaluate(running);
         }
         values = newValues;
         table.update();

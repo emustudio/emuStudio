@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Supplier;
 
 @ThreadSafe
-public class PaginatingDisassembler {
+public class PaginatingDisassembler extends Pager {
     public final static int INSTR_PER_PAGE = 2 * 10 + 1;
 
     private final CallFlow callFlow; // call flow won't contain all locations, it grows only if row == middle
@@ -20,6 +20,7 @@ public class PaginatingDisassembler {
 
     private volatile Page currentPage = new Page(0, -1, -1);
     private volatile int lastKnownCurrentLocation;
+    private boolean shownByLocation; // index of the page is only approximate, so its location cannot be found again
 
     private volatile int instructionsPerPage = INSTR_PER_PAGE;
     private volatile int currentInstrRow = instructionsPerPage / 2;
@@ -31,10 +32,12 @@ public class PaginatingDisassembler {
         bytesPerPageCache.put(0, currentPage);
     }
 
+    @Override
     int getInstructionsPerPage() {
         return instructionsPerPage;
     }
 
+    @Override
     synchronized void setInstructionsPerPage(int value) {
         if (value == instructionsPerPage) {
             return;
@@ -42,7 +45,11 @@ public class PaginatingDisassembler {
         instructionsPerPage = value;
         currentInstrRow = instructionsPerPage / 2;
         instrPerHalfPage = instructionsPerPage / 2;
+        int middleLocation = currentPage.middleLocation;
         forgetLocations();
+        if (shownByLocation && pageIndex != 0) {
+            currentPage.setMiddleLocation(middleLocation);
+        }
     }
 
     private void forgetLocations() {
@@ -67,6 +74,7 @@ public class PaginatingDisassembler {
         return pageIndex;
     }
 
+    @Override
     synchronized void pagePrevious() {
         int previousPageIndex = pageIndex - 1;
         Page tmpPage = bytesPerPageCache.get(previousPageIndex);
@@ -84,6 +92,7 @@ public class PaginatingDisassembler {
         currentPage = tmpPage;
     }
 
+    @Override
     synchronized void pageNext() {
         int nextPageIndex = pageIndex + 1;
         Page tmpPage = bytesPerPageCache.get(nextPageIndex);
@@ -102,8 +111,10 @@ public class PaginatingDisassembler {
         currentPage = tmpPage;
     }
 
+    @Override
     synchronized void pageCurrent() {
         pageIndex = 0;
+        shownByLocation = false;
 
         if (!bytesPerPageCache.containsKey(0)) {
             bytesPerPageCache.put(0, new Page(0, -1, -1));
@@ -112,6 +123,40 @@ public class PaginatingDisassembler {
         currentPage = bytesPerPageCache.get(0);
     }
 
+    /**
+     * Shows an instruction in the middle row, without moving the current instruction. Other pages continue from there.
+     *
+     * @param currentLocation address of the current instruction
+     * @param location        address of the instruction to show; nothing happens if it is not in the memory
+     */
+    @Override
+    synchronized void pageAt(int currentLocation, int location) {
+        if (location < 0 || location >= getMemorySize.get()) {
+            return;
+        }
+        pageCurrent();
+        forgetLocations();
+        lastKnownCurrentLocation = currentLocation;
+        if (location == currentLocation) {
+            return;
+        }
+
+        int[] instructions = {0};
+        callFlow.traverseUpTo(
+                Math.min(currentLocation, location), Math.max(currentLocation, location), i -> instructions[0]++
+        );
+        int step = Math.max(1, instructionsPerPage - 1);
+        int pages = Math.max(1, (instructions[0] + step - 1) / step);
+
+        callFlow.updateCache(location);
+        shownByLocation = true;
+        pageIndex = location > currentLocation ? pages : -pages;
+        currentPage = new Page(pageIndex, -1, -1);
+        currentPage.setMiddleLocation(location);
+        bytesPerPageCache.put(pageIndex, currentPage);
+    }
+
+    @Override
     synchronized void pageFirst() {
         Map.Entry<Integer, Page> firstPage = bytesPerPageCache.firstEntry();
 
@@ -125,6 +170,7 @@ public class PaginatingDisassembler {
         } while (tmpPageIndex != pageIndex);
     }
 
+    @Override
     synchronized void pageLast() {
         Map.Entry<Integer, Page> lastPage = bytesPerPageCache.lastEntry();
 
@@ -139,10 +185,12 @@ public class PaginatingDisassembler {
         } while (tmpPageIndex != pageIndex);
     }
 
+    @Override
     boolean isRowAtCurrentInstruction(int row) {
         return (pageIndex == 0) && (currentInstrRow == row);
     }
 
+    @Override
     synchronized int rowToLocation(int currentLocation, int row) {
         int tmpLastKnownCurrentLocation = lastKnownCurrentLocation;
         Page tmpCurrentPage = currentPage;
@@ -165,6 +213,9 @@ public class PaginatingDisassembler {
             if (!updateCalled) {
                 // update cache always on current instruction
                 callFlow.updateCache(currentLocation);
+            }
+            if (newCurrentLocation != currentLocation) {
+                callFlow.updateCache(newCurrentLocation);
             }
             return newCurrentLocation;
         }

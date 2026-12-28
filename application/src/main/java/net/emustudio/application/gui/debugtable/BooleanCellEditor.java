@@ -48,8 +48,8 @@ class BooleanCellEditor extends AbstractCellEditor implements TableCellEditor, M
     @Override
     public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected, int row, int column) {
         setValue(isMouseEvent != (boolean) value);
-        component.setOpaque(isSelected);
-        component.setBackground(BooleanCellRenderer.rowColor(row));
+        component.setOpaque(true);
+        component.setBackground(((DebugTable) table).getRowBackground(row));
         return component;
     }
 

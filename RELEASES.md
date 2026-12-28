@@ -9,6 +9,16 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 ## main-module
 
 - new command line
+- new icons (SVG), also for HiDPI screens and dark theme
+- modern look and feel (FlatLaf) with light and dark theme, see View -> Theme
+- new schema editor: plugins are dragged from a searchable list, settings and connections are edited next to the schema; zoom;
+  a moved plugin pushes the others aside
+- new look of the computer information dialog
+- debugger shows where the CPU jumped; click on an arrow which leads out of the page to show its other end
+- debugger can fold adjacent identical instructions (e.g. a long run of `nop`) to one row
+- double click on an instruction in the debugger shows its source code
+- comments (annotations) can be searched, edited, saved to a file and opened below the debugger; an annotation can cover more
+  addresses, and its color (picked in the editor) marks the rows; colors of overlapping annotations are mixed
 - improved automation
 - fixed many bugs
 
@@ -28,6 +38,7 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - if port is not active, returns 0xFF on reading
 - rewritten disassembler
 - optimized performance
+- support the Altair 8800 front panel
 
 ## z80-cpu
 
@@ -36,6 +47,11 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - all instructions tested fully using z80test, zexall
 - support loading/saving frequency from/to a config file
 - by default 4kHz frequency
+- devices can add wait states and follow what is on the bus in each cycle
+- fix undocumented flags, MEMPTR, register R and timing of several instructions
+- a device can cancel its interrupt before the CPU accepts it
+- an interrupt right after `LD A,I` or `LD A,R` clears flag P/V, as in NMOS Z80
+- a halted CPU reads the opcode after `HALT`, not `HALT` itself
 
 ## adm3A-terminal
 
@@ -56,6 +72,29 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 - support interrupts
 - rewritten gui
 - fix bugs (#186, #183)
+- upload, download and delete files of CP/M disk images, create new CP/M disk images
+- drives can be write-protected
+
+## 88-hdsk
+
+- new device, hard disks of Altair 8800: SIMH hard disk, or MITS 88-HDSK controller (needs 88-pio)
+- upload, download and delete files of CP/M disk images, create new CP/M disk images
+
+## 88-mds
+
+- new device, MITS minidisk controller; it uses the same ports as 88-dcdd
+
+## 88-pio
+
+- new device, MITS parallel boards 88-PIO and 88-4PIO
+
+## 88-ptr-ptp
+
+- new device, paper tape reader and punch
+
+## altair8800-frontpanel
+
+- new device, front panel of Altair 8800 with lamps and switches; it works only with 8080-cpu
 
 ## byte-mem
 
@@ -66,7 +105,7 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 ## simh-pseudo
 
 - renamed from simhPseudo-z80
-- implemented almost all commands except attaching/detaching/resetting PTP/PTR devices
+- implemented almost all commands, including attaching/detaching/resetting PTP/PTR devices
 
 ## ssem-cpu
 
@@ -85,6 +124,18 @@ All issues for the milestone are listed [here](https://github.com/emustudio/emuS
 
 - new terminal device, used instead of brainduck-terminal
 - implemented some ASCII control codes
+- VT100 control sequences, including colors, text effects, tab stops and a scrolling region
+
+## zxspectrum-bus
+
+- new device, connects the CPU, memory and devices of ZX Spectrum computers (14 models)
+- memory and port contention, including internal cycles of instructions
+- the snow effect
+
+## zxspectrum-ula
+
+- new device, picture, sound, keyboard and joysticks of ZX Spectrum computers
+- keyboard overlay with labels of the ZX Spectrum and adjustable transparency
 
 ## brainduck-terminal
 

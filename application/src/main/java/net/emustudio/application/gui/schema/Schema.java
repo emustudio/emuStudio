@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.schema.elements.*;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
@@ -18,21 +17,27 @@ import org.slf4j.LoggerFactory;
 import java.awt.*;
 import java.util.List;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class Schema {
     private static final Logger LOGGER = LoggerFactory.getLogger(Schema.class);
     public final static int MIN_LEFT_MARGIN = 5;
     public final static int MIN_TOP_MARGIN = 5;
-    private final List<DeviceElement> deviceElements = new ArrayList<>();
+    private final static int NODE_GAP = 12;
+    /**
+     * The order in which the elements are drawn and searched.
+     */
+    private final static List<PluginDescriptor.Type> TYPE_ORDER = List.of(
+            PluginDescriptor.Type.CPU, PluginDescriptor.Type.MEMORY, PluginDescriptor.Type.COMPILER,
+            PluginDescriptor.Type.DEVICE
+    );
+    private final List<Element> elements = new ArrayList<>(); // sorted by TYPE_ORDER
     private final List<ConnectionLine> lines = new ArrayList<>();
     private final Map<Element, Descriptor> descriptors = new IdentityHashMap<>();
     private final ComputerConfig config;
     private final AppSettings appSettings;
     private final DescriptorReader descriptorReader;
-    private CompilerElement compilerElement;
-    private CpuElement cpuElement;
-    private MemoryElement memoryElement;
 
     /**
      * Reads the descriptor of a plugin.
@@ -92,62 +97,47 @@ public class Schema {
         appSettings.setSchemaGridGap(gridGap);
     }
 
-    public void setCompilerElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        CompilerElement element = createCompilerElement(clickPoint, pluginFile, descriptor);
-        if (this.compilerElement != null) {
-            updateIncidentLines(this.compilerElement, element);
+    /**
+     * Adds a plugin. A computer can have more devices, but only one plugin of each other type, so the new one replaces
+     * the old one and takes over its connections.
+     *
+     * @param type       plugin type
+     * @param clickPoint where to put the plugin
+     * @param pluginFile plugin file name
+     * @param descriptor descriptor of the plugin
+     */
+    public void addElement(PluginDescriptor.Type type, Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
+        Element element = new Element(
+                searchGridPoint(P.of(clickPoint)), type, descriptor.getTitle(), pluginFile,
+                PluginSettingsImpl.defaults(descriptor)
+        );
+        if (type != PluginDescriptor.Type.DEVICE) {
+            findElement(type).ifPresent(old -> {
+                lines.forEach(line -> line.replaceElement(old, element));
+                removeElement(old);
+            });
         }
-        compilerElement = element;
+        descriptors.put(element, new Descriptor(descriptor, null));
+        addElement(element);
     }
 
-    public void setCpuElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        CpuElement element = createCpuElement(clickPoint, pluginFile, descriptor);
-        if (this.cpuElement != null) {
-            updateIncidentLines(this.cpuElement, element);
-        }
-        this.cpuElement = element;
-    }
-
-    public void setMemoryElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        MemoryElement element = createMemoryElement(clickPoint, pluginFile, descriptor);
-        if (this.memoryElement != null) {
-            updateIncidentLines(this.memoryElement, element);
-        }
-        this.memoryElement = element;
-    }
-
-    public void addDeviceElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        DeviceElement element = createDeviceElement(clickPoint, pluginFile, descriptor);
-        deviceElements.add(element);
+    private void addElement(Element element) {
+        elements.add(element);
+        elements.sort(Comparator.comparingInt(e -> TYPE_ORDER.indexOf(e.getPluginType())));
     }
 
     public void removeElement(Element element) {
-        removeIncidentLines(element);
+        lines.removeIf(line -> line.containsElement(element));
         descriptors.remove(element);
-        if (element instanceof CompilerElement) {
-            compilerElement = null;
-        } else if (element instanceof CpuElement) {
-            cpuElement = null;
-        } else if (element instanceof MemoryElement) {
-            memoryElement = null;
-        } else if (element instanceof DeviceElement) {
-            deviceElements.remove(element);
-        }
+        elements.remove(element);
     }
 
     public List<Element> getAllElements() {
-        List<Element> elements = new ArrayList<>();
-        if (cpuElement != null) {
-            elements.add(cpuElement);
-        }
-        if (memoryElement != null) {
-            elements.add(memoryElement);
-        }
-        if (compilerElement != null) {
-            elements.add(compilerElement);
-        }
-        elements.addAll(deviceElements);
-        return elements;
+        return new ArrayList<>(elements);
+    }
+
+    private Optional<Element> findElement(PluginDescriptor.Type type) {
+        return elements.stream().filter(element -> element.getPluginType() == type).findFirst();
     }
 
     public boolean isConnected(Element e1, Element e2) {
@@ -156,6 +146,36 @@ public class Schema {
 
     public List<ConnectionLine> getConnectionLines() {
         return Collections.unmodifiableList(lines);
+    }
+
+    /**
+     * Measures all elements. It is needed before the schema is drawn.
+     */
+    void measure(Graphics2D graphics) {
+        configureText(graphics);
+        for (Element element : getAllElements()) {
+            element.setTitle(getDescriptor(element).map(PluginDescriptor::getTitle).orElse(null));
+            element.measure(graphics);
+        }
+    }
+
+    /**
+     * @param graphics graphics; it stays unchanged
+     * @param preview  whether to hide the selection
+     */
+    void draw(Graphics2D graphics, boolean preview) {
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        configureText(drawing);
+        lines.forEach(line -> line.draw(drawing, preview));
+        getAllElements().forEach(element -> element.draw(drawing, preview));
+        lines.forEach(line -> line.drawPorts(drawing, preview));
+        drawing.dispose();
+    }
+
+    private static void configureText(Graphics2D graphics) {
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
     }
 
     /**
@@ -186,7 +206,6 @@ public class Schema {
      * @return problems of each element which has some
      */
     public Map<Element, List<String>> getProblems() {
-        List<Element> elements = getAllElements();
         Map<Element, List<String>> problems = new IdentityHashMap<>();
         elements.forEach(element -> Optional.ofNullable(readDescriptor(element).error).ifPresent(
                 error -> problems.put(element, new ArrayList<>(List.of("Cannot read the plugin: " + error)))
@@ -249,13 +268,21 @@ public class Schema {
         return null;
     }
 
+    /**
+     * @param p point; can be null
+     * @return the line nearest to the point; null if there is none near
+     */
     public ConnectionLine findCrossingLine(Point p) {
-        for (ConnectionLine line : lines) {
-            if (line.findCrossingPoint(p) != -1) {
-                return line;
+        ConnectionLine closest = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (ConnectionLine line : (p == null) ? List.<ConnectionLine>of() : lines) {
+            double distance = line.distanceTo(p);
+            if (distance < nearest) {
+                nearest = distance;
+                closest = line;
             }
         }
-        return null;
+        return closest;
     }
 
     /**
@@ -306,44 +333,88 @@ public class Schema {
     }
 
     /**
-     * This method moves all selected elements to a new location. The new location is computed as: old + diff (the
-     * parameter).
+     * Moves all selected elements and lines. Elements in their way are pushed aside.
      *
      * @param diffX X difference between the new and old location
      * @param diffY Y difference between the new and old location
      */
     public void moveSelection(int diffX, int diffY) {
-        List<Element> allElements = getAllElements();
-
-        // test for movement of all elements and line points first
-        for (Element elem : allElements) {
-            P movedPoint = searchGridPoint(elem.getX() + diffX, elem.getY() + diffY);
-            if (elem.isSelected() && isElementNotMovable(elem, movedPoint)) {
-                return;
-            }
-        }
-        if (lines.stream().anyMatch(line -> (line.isSelected() && !allPointMovable(line.getPoints(), diffX, diffY)))) {
-            return;
-        }
-
-        // actual movement
-        allElements.stream()
-                .filter(Element::isSelected)
-                .forEach(element -> {
-                    P movedPoint = searchGridPoint(element.getX() + diffX, element.getY() + diffY);
-                    element.move(movedPoint);
-                });
-
+        List<Element> selected = getAllElements().stream().filter(Element::isSelected).collect(Collectors.toList());
+        moveElements(
+                selected, element -> searchGridPoint(element.getSchemaPoint().diff(diffX, diffY)), diffX, diffY
+        );
         lines.stream()
                 .filter(ConnectionLine::isSelected)
                 .forEach(line -> line.moveAllPoints(diffX, diffY, this::searchGridPoint));
     }
 
+    /**
+     * Moves an element. Elements in its way are pushed aside.
+     */
     public void moveElement(Element element, Point newLocation) {
-        P movedPoint = searchGridPoint(newLocation);
-        if (!isElementNotMovable(element, newLocation.x, newLocation.y)) {
-            element.move(movedPoint);
+        P target = searchGridPoint(newLocation);
+        moveElements(List.of(element), e -> target, target.ix() - element.getX(), target.iy() - element.getY());
+    }
+
+    private void moveElements(List<Element> moved, Function<Element, P> target, int diffX, int diffY) {
+        boolean horizontal = Math.abs(diffX) >= Math.abs(diffY);
+        int direction = (horizontal ? diffX : diffY) < 0 ? -1 : 1;
+        List<SweptArea> sweptAreas = new ArrayList<>();
+        for (Element element : moved) {
+            Rectangle start = pushBounds(element, horizontal, direction);
+            element.move(target.apply(element));
+            Rectangle end = pushBounds(element, horizontal, direction);
+            if (!start.equals(end)) {
+                sweptAreas.add(new SweptArea(start, end));
+            }
         }
+        if (!sweptAreas.isEmpty()) {
+            pushElements(moved, sweptAreas, horizontal, direction);
+        }
+    }
+
+    private void pushElements(List<Element> moved, List<SweptArea> sweptAreas, boolean horizontal, int direction) {
+        List<Element> others = getAllElements();
+        others.removeAll(moved);
+        // the nearest one goes first, because it can push the next ones
+        others.sort(Comparator.comparingInt(element -> pushBounds(element, horizontal, direction).x));
+
+        int gridGap = useSchemaGrid() ? getSchemaGridGap() : 0;
+        for (Element element : others) {
+            Rectangle bounds = pushBounds(element, horizontal, direction);
+            int newStart = bounds.x;
+            for (SweptArea area : sweptAreas) {
+                if (area.intersects(bounds)) {
+                    newStart = Math.max(newStart, area.end.x + area.end.width + NODE_GAP);
+                }
+            }
+            if (newStart == bounds.x) {
+                continue;
+            }
+
+            int center = (horizontal ? element.getX() : element.getY()) * direction + newStart - bounds.x;
+            if (gridGap > 0) {
+                center += Math.floorMod(-center, gridGap);
+            }
+            element.move(horizontal
+                    ? P.of(center * direction, element.getY())
+                    : P.of(element.getX(), center * direction));
+            sweptAreas.add(new SweptArea(bounds, pushBounds(element, horizontal, direction)));
+        }
+    }
+
+    /**
+     * @return bounds of the element, turned so the push goes along the X axis to the right
+     */
+    private static Rectangle pushBounds(Element element, boolean horizontal, int direction) {
+        Rectangle bounds = element.getRectangle();
+        if (!horizontal) {
+            bounds.setBounds(bounds.y, bounds.x, bounds.height, bounds.width);
+        }
+        if (direction < 0) {
+            bounds.x = -bounds.x - bounds.width;
+        }
+        return bounds;
     }
 
     public void moveLinePoint(ConnectionLine line, P p, Point newLocation) {
@@ -353,68 +424,16 @@ public class Schema {
         }
     }
 
-    public void addLinePoint(ConnectionLine line, int beforePoint, Point point) {
+    /**
+     * @return added point; null if it cannot be there
+     */
+    public P addLinePoint(ConnectionLine line, int beforePoint, Point point) {
+        if (isPointNotMovable(point.x, point.y)) {
+            return null;
+        }
         P addedPoint = searchGridPoint(point);
         line.addPoint(beforePoint, addedPoint);
-    }
-
-    private boolean isElementNotMovable(Element element, P newLocation) {
-        return isElementNotMovable(element, newLocation.ix(), newLocation.iy());
-    }
-
-    private boolean isElementNotMovable(Element element, int newX, int newY) {
-        int eW = element.getWidth() / 2;
-        int eH = element.getHeight() / 2;
-
-        Point elementStart = new Point(newX - eW, newY - eH);
-        Point elementEnd = new Point(newX + eW, newY + eH);
-        if (doesNotFitToMargins(elementStart.x, elementStart.y)) {
-            return true;
-        }
-        if (findCrossingLine(elementStart, elementEnd) != null) {
-            return true;
-        }
-
-        // Test all points of the line
-        for (Element elem : getAllElements()) {
-            if (elem == element) {
-                continue;
-            }
-            if (elem.isSelected()) {
-                continue;
-            }
-            int elemW = elem.getWidth() / 2;
-            int elemH = elem.getHeight() / 2;
-
-            // test left line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() - elemH),
-                    new Point(elem.getX() - elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test right line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() + elemW, elem.getY() - elemH),
-                    new Point(elem.getX() + elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test top line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() - elemH),
-                    new Point(elem.getX() + elemW, elem.getY() - elemH), elementStart, elementEnd)) {
-                return true;
-            }
-
-            // test bottom line
-            if (ConnectionLine.isAreaCrossing(new Point(elem.getX() - elemW, elem.getY() + elemH),
-                    new Point(elem.getX() + elemW, elem.getY() + elemH), elementStart, elementEnd)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean isPointNotMovable(P newLocation) {
-        return isPointNotMovable(newLocation.ix(), newLocation.iy());
+        return addedPoint;
     }
 
     private boolean isPointNotMovable(int newX, int newY) {
@@ -428,21 +447,11 @@ public class Schema {
             }
             Point elementStart = new Point(elem.getX() - elem.getWidth() / 2, elem.getY() - elem.getHeight() / 2);
             Point elementEnd = new Point(elem.getX() + elem.getWidth() / 2, elem.getY() + elem.getHeight() / 2);
-            if (ConnectionLine.isAreaCrossingPoint(elementStart, elementEnd, new Point(newX, newY))) {
+            if (P.of(newX, newY).isInRectangle(elementStart, elementEnd)) {
                 return true;
             }
         }
         return false;
-    }
-
-    private boolean allPointMovable(List<P> points, int diffX, int diffY) {
-        for (P point : points) {
-            P movedPoint = searchGridPoint(point.diff(point.ix() + diffX, point.iy() + diffY));
-            if (isPointNotMovable(movedPoint)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     public void save() {
@@ -452,89 +461,31 @@ public class Schema {
 
         config.setConnections(connections);
 
-        Optional.ofNullable(compilerElement).ifPresentOrElse(
-                c -> config.setCompiler(c.save()), () -> config.setCompiler(null)
-        );
-        Optional.ofNullable(cpuElement).ifPresentOrElse(
-                c -> config.setCPU(c.save()), () -> config.setCPU(null)
-        );
-        Optional.ofNullable(memoryElement).ifPresentOrElse(
-                c -> config.setMemory(c.save()), () -> config.setMemory(null)
-        );
+        config.setCompiler(savePlugin(PluginDescriptor.Type.COMPILER));
+        config.setCPU(savePlugin(PluginDescriptor.Type.CPU));
+        config.setMemory(savePlugin(PluginDescriptor.Type.MEMORY));
 
-        List<PluginConfig> devices = deviceElements.stream().map(Element::save).collect(Collectors.toList());
+        List<PluginConfig> devices = elements.stream()
+                .filter(element -> element.getPluginType() == PluginDescriptor.Type.DEVICE)
+                .map(Element::save)
+                .collect(Collectors.toList());
         config.setDevices(devices);
     }
 
-    /**
-     * Remove lines that is connected to specific element.
-     *
-     * @param e incident element
-     */
-    private void removeIncidentLines(Element e) {
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            if (lines.get(i).containsElement(e)) {
-                lines.remove(i);
-            }
-        }
+    private PluginConfig savePlugin(PluginDescriptor.Type type) {
+        return findElement(type).map(Element::save).orElse(null);
     }
-
-    /**
-     * Update all lines connections.
-     * <p>
-     * This method will replace an element e1 that a line is connected to in at least one point to new element e2.
-     *
-     * @param e1 old element
-     * @param e2 new element
-     */
-    private void updateIncidentLines(Element e1, Element e2) {
-        descriptors.remove(e1);
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            lines.get(i).replaceElement(e1, e2);
-        }
-    }
-
-    private ConnectionLine findCrossingLine(Point selectionStart, Point selectionEnd) {
-        for (ConnectionLine line : lines) {
-            if (line.isAreaCrossingPoint(selectionStart, selectionEnd)) {
-                return line;
-            }
-        }
-        return null;
-    }
-
 
     private void load() throws NumberFormatException, NullPointerException {
-        compilerElement = null;
-        cpuElement = null;
-        memoryElement = null;
-        deviceElements.clear();
-        lines.clear();
-
-        Map<String, Element> elements = new HashMap<>();
-
-        config.getCompiler().ifPresent(c -> {
-            compilerElement = new CompilerElement(c, this::searchGridPoint);
-            compilerElement.move(searchGridPoint(compilerElement.getSchemaPoint()));
-            elements.put(c.getPluginId(), compilerElement);
-        });
-        config.getCPU().ifPresent(c -> {
-            cpuElement = new CpuElement(c, this::searchGridPoint);
-            elements.put(c.getPluginId(), cpuElement);
-        });
-        config.getMemory().ifPresent(c -> {
-            memoryElement = new MemoryElement(c, this::searchGridPoint);
-            elements.put(c.getPluginId(), memoryElement);
-        });
-        config.getDevices().forEach(c -> {
-            DeviceElement device = new DeviceElement(c, this::searchGridPoint);
-            elements.put(c.getPluginId(), device);
-            deviceElements.add(device);
-        });
+        Map<String, Element> elementsById = new HashMap<>();
+        config.getCompiler().ifPresent(c -> load(PluginDescriptor.Type.COMPILER, c, elementsById));
+        config.getCPU().ifPresent(c -> load(PluginDescriptor.Type.CPU, c, elementsById));
+        config.getMemory().ifPresent(c -> load(PluginDescriptor.Type.MEMORY, c, elementsById));
+        config.getDevices().forEach(c -> load(PluginDescriptor.Type.DEVICE, c, elementsById));
 
         config.getConnections().forEach(c -> {
-            Element from = elements.get(c.getFromPluginId());
-            Element to = elements.get(c.getToPluginId());
+            Element from = elementsById.get(c.getFromPluginId());
+            Element to = elementsById.get(c.getToPluginId());
 
             if (from != null && to != null) {
                 List<P> points = c.getSchemaPoints().stream().map(P::of).collect(Collectors.toList());
@@ -549,6 +500,12 @@ public class Schema {
         });
     }
 
+    private void load(PluginDescriptor.Type type, PluginConfig plugin, Map<String, Element> elementsById) {
+        Element element = new Element(searchGridPoint(P.of(plugin.getSchemaPoint())), type, plugin);
+        elementsById.put(plugin.getPluginId(), element);
+        addElement(element);
+    }
+
     private static void addPortProblem(Map<Element, List<String>> problems, Element element, Element other, String problem) {
         problems.computeIfAbsent(element, e -> new ArrayList<>()).add(
                 "Connection to " + other.getPluginName() + ": " + problem + " Using '" + ContextDescriptor.DEFAULT_ID
@@ -556,12 +513,12 @@ public class Schema {
         );
     }
 
-    private P searchGridPoint(Point old) {
+    /**
+     * @param old point
+     * @return nearest point of the grid, or the same point if the grid is not used
+     */
+    public P searchGridPoint(Point old) {
         return searchGridPoint(P.of(old));
-    }
-
-    private P searchGridPoint(int oldX, int oldY) {
-        return searchGridPoint(P.of(oldX, oldY));
     }
 
     private P searchGridPoint(P old) {
@@ -575,36 +532,33 @@ public class Schema {
         return P.of(dX * gridGap, dY * gridGap);
     }
 
-    private CompilerElement createCompilerElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        CompilerElement element = new CompilerElement(
-                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
-        );
-        descriptors.put(element, new Descriptor(descriptor, null));
-        return element;
-    }
+    /**
+     * Path of a moved element.
+     */
+    private static final class SweptArea {
+        final Rectangle start;
+        final Rectangle end;
 
-    private CpuElement createCpuElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        CpuElement element = new CpuElement(
-                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
-        );
-        descriptors.put(element, new Descriptor(descriptor, null));
-        return element;
-    }
+        SweptArea(Rectangle start, Rectangle end) {
+            this.start = start;
+            this.end = end;
+        }
 
-    private MemoryElement createMemoryElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        MemoryElement element = new MemoryElement(
-                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
-        );
-        descriptors.put(element, new Descriptor(descriptor, null));
-        return element;
-    }
-
-    private DeviceElement createDeviceElement(Point clickPoint, String pluginFile, PluginDescriptor descriptor) {
-        DeviceElement element = new DeviceElement(
-                searchGridPoint(P.of(clickPoint)), descriptor.getTitle(), pluginFile, PluginSettingsImpl.defaults(descriptor)
-        );
-        descriptors.put(element, new Descriptor(descriptor, null));
-        return element;
+        boolean intersects(Rectangle bounds) {
+            int diffX = end.x - start.x;
+            int diffY = end.y - start.y;
+            if (diffX == 0 || diffY == 0) {
+                return start.union(end).intersects(bounds);
+            }
+            // a diagonal move hits only if the rectangles overlap on both axes at the same time (0 is start, 1 is end)
+            double x1 = (bounds.x - start.getMaxX()) / diffX;
+            double x2 = (bounds.getMaxX() - start.x) / diffX;
+            double y1 = (bounds.y - start.getMaxY()) / diffY;
+            double y2 = (bounds.getMaxY() - start.y) / diffY;
+            double enter = Math.max(Math.min(x1, x2), Math.min(y1, y2));
+            double exit = Math.min(Math.max(x1, x2), Math.max(y1, y2));
+            return Math.max(0, enter) < Math.min(1, exit);
+        }
     }
 
     private static final class Descriptor {

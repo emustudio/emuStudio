@@ -5,11 +5,13 @@ package net.emustudio.application.annotations;
 import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.AnnotationListener;
 import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.Color;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
@@ -36,6 +38,9 @@ public class AnnotationStore {
     // lengths of all annotations, to find the ones which reach an address
     @GuardedBy("lock")
     private final NavigableMap<Integer, Integer> lengths = new TreeMap<>();
+    // colors which the user chose; plugins know nothing about them
+    @GuardedBy("lock")
+    private final Map<Annotation, Color> colors = new IdentityHashMap<>();
 
     public AnnotationStore() {
         for (int i = 0; i < bitmaps.length; i++) {
@@ -56,8 +61,17 @@ public class AnnotationStore {
      * @return the annotation
      */
     public Annotation add(Annotation annotation) {
+        return add(annotation, null);
+    }
+
+    /**
+     * @param annotation annotation of a plugin or of the user
+     * @param color      color which the user chose, or null
+     * @return the annotation
+     */
+    public Annotation add(Annotation annotation, Color color) {
         synchronized (lock) {
-            insert(annotation);
+            insert(annotation, color);
         }
         notify(List.of(), List.of(annotation));
         return annotation;
@@ -92,22 +106,32 @@ public class AnnotationStore {
     }
 
     /**
+     * Replaces an annotation; the new one has the same color.
+     *
+     * @see #replace(Annotation, Annotation, Color)
+     */
+    public Annotation replace(Annotation old, Annotation replacement) {
+        return replace(old, replacement, getColor(old).orElse(null));
+    }
+
+    /**
      * Replaces an annotation. Listeners see that the old one was removed and the new one added. An address which both
      * annotations contain keeps its kind all the time.
      *
      * @param old         annotation in the store
      * @param replacement new annotation
+     * @param color       color which the user chose, or null
      * @return the new annotation
      * @throws IllegalArgumentException if the old annotation is not in the store
      */
-    public Annotation replace(Annotation old, Annotation replacement) {
+    public Annotation replace(Annotation old, Annotation replacement, Color color) {
         Objects.requireNonNull(replacement);
         List<Annotation> removed;
         synchronized (lock) {
             if (overlapping(old.getStart(), old.getEnd()).stream().noneMatch(a -> a == old)) {
                 throw new IllegalArgumentException("The annotation was already removed: " + old);
             }
-            insert(replacement);
+            insert(replacement, color);
             removed = delete(old.getStart(), old.getEnd(), a -> a == old);
         }
         notify(removed, List.of(replacement));
@@ -131,7 +155,7 @@ public class AnnotationStore {
                 removed = delete(address, address + 1, a -> isUser(a, Annotations.Kind.BREAKPOINT));
             } else if (overlapping(address, address + 1).stream().noneMatch(a -> isUser(a, Annotations.Kind.BREAKPOINT))) {
                 added = Annotation.ofUser(address, address + 1, Annotations.Kind.BREAKPOINT, "");
-                insert(added);
+                insert(added, null);
             }
         }
         notify(removed, (added == null) ? List.of() : List.of(added));
@@ -149,7 +173,30 @@ public class AnnotationStore {
     }
 
     /**
-     * Writes, changes or removes the comment of the user at an address.
+     * @param address address
+     * @return comments of the user which contain the address, the one with the fewest addresses first
+     */
+    public List<Annotation> getUserComments(int address) {
+        if (!contains(address, Annotations.Kind.COMMENT)) {
+            return List.of();
+        }
+        return get(address, address + 1).stream()
+                .filter(a -> isUser(a, Annotations.Kind.COMMENT))
+                .sorted(Comparator.comparingInt(AnnotationStore::length))
+                .collect(Collectors.toUnmodifiableList());
+    }
+
+    /**
+     * @return color which the user chose for the annotation
+     */
+    public Optional<Color> getColor(Annotation annotation) {
+        synchronized (lock) {
+            return Optional.ofNullable(colors.get(annotation));
+        }
+    }
+
+    /**
+     * Writes, changes or removes the comment of the user at an address. A changed comment keeps its last address and color.
      *
      * @param address address
      * @param text    text of the comment; a blank one removes the comment
@@ -161,8 +208,9 @@ public class AnnotationStore {
         synchronized (lock) {
             old = userComment(address);
             if (!text.isBlank()) {
-                added = Annotation.ofUser(address, address + 1, Annotations.Kind.COMMENT, text);
-                insert(added);
+                int end = old.map(Annotation::getEnd).orElse(address + 1);
+                added = Annotation.ofUser(address, end, Annotations.Kind.COMMENT, text);
+                insert(added, old.map(colors::get).orElse(null));
             }
             old.ifPresent(a -> delete(address, address + 1, b -> b == a));
         }
@@ -189,6 +237,18 @@ public class AnnotationStore {
         synchronized (lock) {
             return List.copyOf(overlapping(start, end));
         }
+    }
+
+    /**
+     * @param address address
+     * @return position in the source code from which the address was compiled. If more of them contain the address, it is
+     * the one with the fewest addresses.
+     */
+    public Optional<SourceCodePosition> findSource(int address) {
+        return get(address, address + 1).stream()
+                .filter(a -> a.getKind() == Annotations.Kind.SOURCE && a.getSource().isPresent())
+                .min(Comparator.comparingInt(AnnotationStore::length))
+                .flatMap(Annotation::getSource);
     }
 
     /**
@@ -226,9 +286,12 @@ public class AnnotationStore {
     }
 
     @GuardedBy("lock")
-    private void insert(Annotation annotation) {
+    private void insert(Annotation annotation, Color color) {
         byStart.computeIfAbsent(annotation.getStart(), start -> new ArrayList<>(1)).add(annotation);
         lengths.merge(length(annotation), 1, Integer::sum);
+        if (color != null) {
+            colors.put(annotation, color);
+        }
         bitmaps[annotation.getKind().ordinal()].set(annotation.getStart(), annotation.getEnd());
     }
 
@@ -243,6 +306,7 @@ public class AnnotationStore {
                     byStart.remove(annotation.getStart());
                 }
                 lengths.computeIfPresent(length(annotation), (length, count) -> (count == 1) ? null : count - 1);
+                colors.remove(annotation);
                 removed.add(annotation);
             }
         }

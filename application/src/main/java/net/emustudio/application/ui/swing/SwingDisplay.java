@@ -12,8 +12,10 @@ import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
@@ -33,6 +35,7 @@ public final class SwingDisplay implements Display {
     private final Map<WindowWidget, Rectangle> bounds = new WeakHashMap<>();
     private final KeyEventDispatcher keys = this::dispatch;
     private volatile Window owner;
+    private volatile List<Image> windowIcon = List.of();
 
     /**
      * Sets the window which owns plugin windows. They are shown above it and close with it.
@@ -41,6 +44,15 @@ public final class SwingDisplay implements Display {
      */
     public void setOwner(Window owner) {
         this.owner = owner;
+    }
+
+    /**
+     * Sets the icon of windows shown from now on.
+     *
+     * @param icon image
+     */
+    public void setWindowIcon(URL icon) {
+        this.windowIcon = SwingIcons.loadForWindow(icon);
     }
 
     @Override
@@ -65,6 +77,7 @@ public final class SwingDisplay implements Display {
                 return;
             }
             SwingWindow swingWindow = new SwingWindow(window, window.isModal() ? dialogOwner() : owner, scheduler);
+            swingWindow.getWindow().setIconImages(windowIcon);
             if (windows.isEmpty()) {
                 KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keys);
             }

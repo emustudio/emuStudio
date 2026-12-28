@@ -1,0 +1,12 @@
+/* SPDX-FileCopyrightText: 2006-2026 Peter Jakubčo
+   SPDX-License-Identifier: GPL-3.0-or-later */
+// The root build.gradle configures all bundled plugins
+dependencies {
+  compileOnly project(':plugins:cpu:z80-cpu')
+  compileOnly project(':plugins:cpu:8080-cpu')
+  compileOnly project(':plugins:memory:byte-mem')
+
+  testImplementation project(':plugins:cpu:z80-cpu')
+  testImplementation project(':plugins:cpu:8080-cpu')
+  testImplementation project(':plugins:memory:byte-mem')
+}

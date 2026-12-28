@@ -31,6 +31,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -219,6 +220,7 @@ public class DeviceImplTest {
         LampStub lamp = new LampStub();
         Capture<Runnable> clear = newCapture();
         Button button = createNiceMock(Button.class);
+        expect(button.icon(anyObject())).andReturn(button).anyTimes();
         expect(button.tooltip(anyString())).andReturn(button).anyTimes();
         replay(button);
         Toolbar toolbar = createMock(Toolbar.class);
@@ -269,6 +271,7 @@ public class DeviceImplTest {
         Panel row = createNiceMock(Panel.class);
         expect(window.toolbar()).andReturn(toolbar);
         expect(toolbar.button(anyString(), anyObject())).andReturn(button);
+        expect(button.icon(anyObject())).andReturn(button).anyTimes();
         expect(button.tooltip(anyString())).andReturn(button);
         expect(window.textScreen(20, 5)).andReturn(screen);
         expect(window.row()).andReturn(row);
@@ -304,6 +307,11 @@ public class DeviceImplTest {
         @Override
         public boolean isOn() {
             return on;
+        }
+
+        @Override
+        public Lamp images(URL off, URL on) {
+            return this;
         }
 
         @Override

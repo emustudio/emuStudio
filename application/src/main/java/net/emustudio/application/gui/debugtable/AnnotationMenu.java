@@ -4,38 +4,50 @@ package net.emustudio.application.gui.debugtable;
 
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.naming.AnnotationOwners;
+import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.Annotations;
-import net.emustudio.emulib.ui.Dialogs;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 
 import javax.swing.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
- * Lets the user change his breakpoints and comments in the debugger: by a context menu, or by a double click on the
- * comment.
+ * Lets the user change his breakpoints and annotations in the debugger, and go to the source code of an instruction: by a
+ * context menu, or by a double click on the comment or on the instruction.
  */
 public final class AnnotationMenu extends MouseAdapter {
+    private static final int MAX_NAME_LENGTH = 30;
+
     private final JTable table;
     private final DebugTableModel model;
     private final AnnotationStore annotations;
-    private final Dialogs dialogs;
+    private final AnnotationEditor editor;
     private final boolean breakpointsSupported;
+    private final Consumer<SourceCodePosition> showSource;
 
-    private AnnotationMenu(JTable table, DebugTableModel model, AnnotationStore annotations, Dialogs dialogs,
-                           boolean breakpointsSupported) {
+    private AnnotationMenu(JTable table, DebugTableModel model, AnnotationStore annotations, AnnotationEditor editor,
+                           boolean breakpointsSupported, Consumer<SourceCodePosition> showSource) {
         this.table = Objects.requireNonNull(table);
         this.model = Objects.requireNonNull(model);
         this.annotations = Objects.requireNonNull(annotations);
-        this.dialogs = Objects.requireNonNull(dialogs);
+        this.editor = Objects.requireNonNull(editor);
         this.breakpointsSupported = breakpointsSupported;
+        this.showSource = Objects.requireNonNull(showSource);
     }
 
-    public static void install(JTable table, DebugTableModel model, AnnotationStore annotations, Dialogs dialogs,
-                               boolean breakpointsSupported) {
-        table.addMouseListener(new AnnotationMenu(table, model, annotations, dialogs, breakpointsSupported));
+    /**
+     * @param showSource shows a position in the source code
+     */
+    public static void install(JTable table, DebugTableModel model, AnnotationStore annotations, AnnotationEditor editor,
+                               boolean breakpointsSupported, Consumer<SourceCodePosition> showSource) {
+        table.addMouseListener(
+                new AnnotationMenu(table, model, annotations, editor, breakpointsSupported, showSource)
+        );
     }
 
     @Override
@@ -52,12 +64,20 @@ public final class AnnotationMenu extends MouseAdapter {
     public void mouseClicked(MouseEvent e) {
         int row = table.rowAtPoint(e.getPoint());
         int column = table.columnAtPoint(e.getPoint());
-        if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && row >= 0 && column >= 0
-                && table.convertColumnIndexToModel(column) == model.getCommentColumn()) {
-            int location = model.getLocationAt(row);
-            if (location >= 0) {
-                editComment(location);
-            }
+        if (e.isConsumed() || e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e) || !table.isEnabled()
+                || row < 0 || column < 0) {
+            return;
+        }
+        int location = model.getLocationAt(row);
+        if (location < 0) {
+            return;
+        }
+        int modelColumn = table.convertColumnIndexToModel(column);
+        if (modelColumn == model.getCommentColumn()) {
+            annotations.getUserComments(location).stream().findFirst()
+                    .ifPresentOrElse(editor::edit, () -> editor.add(location));
+        } else if (model.isInstructionColumn(modelColumn)) {
+            annotations.findSource(location).ifPresent(showSource);
         }
     }
 
@@ -70,12 +90,28 @@ public final class AnnotationMenu extends MouseAdapter {
         if (location < 0) {
             return;
         }
-        table.setRowSelectionInterval(row, row);
-        createMenu(location).show(table, e.getX(), e.getY());
+        table.changeSelection(row, 0, false, false);
+        createMenu(row, location).show(table, e.getX(), e.getY());
     }
 
-    private JPopupMenu createMenu(int location) {
+    private JPopupMenu createMenu(int row, int location) {
         JPopupMenu menu = new JPopupMenu();
+        Optional<SourceCodePosition> position = annotations.findSource(location);
+        JMenuItem source = new JMenuItem("Go to source code");
+        source.setEnabled(position.isPresent());
+        source.setToolTipText(position.map(AnnotationMenu::describe)
+                .orElse("The compiler did not say from which source code the instruction is"));
+        source.addActionListener(e -> position.ifPresent(showSource));
+        menu.add(source);
+        menu.addSeparator();
+        if (model.isFolded(row) || model.isInExpanded(row)) {
+            JMenuItem repeats = new JMenuItem(
+                    model.isFolded(row) ? "Expand repeated instructions" : "Collapse repeated instructions"
+            );
+            repeats.addActionListener(e -> model.toggleRepeats(row));
+            menu.add(repeats);
+            menu.addSeparator();
+        }
         if (breakpointsSupported) {
             boolean present = annotations.contains(location, Annotations.Kind.BREAKPOINT);
             boolean mine = annotations.get(location, location + 1).stream()
@@ -89,20 +125,31 @@ public final class AnnotationMenu extends MouseAdapter {
             menu.add(breakpoint);
             menu.addSeparator();
         }
-        Optional<String> comment = annotations.getUserComment(location);
-        JMenuItem edit = new JMenuItem(comment.isPresent() ? "Edit comment..." : "Add comment...");
-        edit.addActionListener(e -> editComment(location));
-        JMenuItem remove = new JMenuItem("Remove comment");
-        remove.setEnabled(comment.isPresent());
-        remove.addActionListener(e -> annotations.setUserComment(location, ""));
-        menu.add(edit);
-        menu.add(remove);
+        JMenuItem add = new JMenuItem("Add annotation...");
+        add.addActionListener(e -> editor.add(location));
+        menu.add(add);
+        List<Annotation> comments = annotations.getUserComments(location);
+        for (Annotation comment : comments) {
+            String name = (comments.size() == 1) ? "annotation" : name(comment);
+            JMenuItem edit = new JMenuItem("Edit " + name + "...");
+            edit.addActionListener(e -> editor.edit(comment));
+            JMenuItem remove = new JMenuItem("Remove " + name);
+            remove.addActionListener(e -> annotations.remove(comment));
+            menu.add(edit);
+            menu.add(remove);
+        }
         return menu;
     }
 
-    private void editComment(int location) {
-        String initial = annotations.getUserComment(location).orElse("");
-        dialogs.readString("Your comment at " + model.formatAddress(location) + ":", "Comment", initial)
-                .ifPresent(text -> annotations.setUserComment(location, text));
+    private String name(Annotation comment) {
+        String text = comment.getText();
+        if (text.isBlank()) {
+            return model.formatAddress(comment.getStart()) + " - " + model.formatAddress(comment.getEnd() - 1);
+        }
+        return '"' + (text.length() > MAX_NAME_LENGTH ? text.substring(0, MAX_NAME_LENGTH) + "\u2026" : text) + '"';
+    }
+
+    private static String describe(SourceCodePosition position) {
+        return position.getFile() + ":" + position.getLine();
     }
 }

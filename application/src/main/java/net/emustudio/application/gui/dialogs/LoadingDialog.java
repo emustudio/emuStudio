@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -17,7 +17,7 @@ public final class LoadingDialog {
     public LoadingDialog(GUI gui) {
         window = gui.window("emuStudio");
         Panel title = window.row();
-        title.image(Icons.icon("loading.gif"));
+        title.image(GuiUtils.icon("motherboard.svg"));
         title.label("Loading computer, please wait...").style(Style.BOLD);
         window.label("If you see some errors, please see the log file.");
     }

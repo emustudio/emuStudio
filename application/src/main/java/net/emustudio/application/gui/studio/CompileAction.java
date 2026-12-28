@@ -3,8 +3,10 @@
 package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
+import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -39,11 +41,7 @@ final class CompileAction extends AbstractAction {
 
     CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, Dialogs dialogs,
                          Editor editor, CompilerOutputPanel compilerOutput, Runnable updateTitle) {
-        super("Compile",
-                new ImageIcon(Objects.requireNonNull(
-                        CompileAction.class.getResource("/net/emustudio/application/gui/dialogs/compile.png")
-                ))
-        );
+        super("Compile", SwingIcons.load(GuiUtils.icon("compiler.svg")));
 
         this.computer = Objects.requireNonNull(computer);
         this.programLoaders = Objects.requireNonNull(programLoaders);

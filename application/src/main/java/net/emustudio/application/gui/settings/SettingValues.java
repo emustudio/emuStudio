@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.settings;
 
+import net.emustudio.emulib.application.PluginSettings;
 import net.emustudio.emulib.plugin.PluginSetting;
 
 import java.nio.file.InvalidPathException;
@@ -72,6 +73,30 @@ final class SettingValues {
             default:
                 throw new IllegalArgumentException("Type " + type + " cannot be typed");
         }
+    }
+
+    /**
+     * Checks if a setting can have a value.
+     *
+     * @param setting declared setting
+     * @param value   value
+     * @return value of the Java type of the setting
+     * @throws IllegalArgumentException with a message for the user if the setting cannot have the value
+     */
+    static Object check(PluginSetting setting, Object value) {
+        try {
+            return setting.convert(value);
+        } catch (IllegalArgumentException e) {
+            String message = e.getCause() instanceof IllegalArgumentException ? e.getCause().getMessage() : e.getMessage();
+            throw new IllegalArgumentException(Character.toUpperCase(message.charAt(0)) + message.substring(1), e);
+        }
+    }
+
+    static Optional<Object> stored(PluginSettings settings, PluginSetting setting) {
+        Optional<?> value = setting.getType() == PluginSetting.Type.LIST
+                ? settings.getList(setting.getName(), setting.getItemType().getJavaType())
+                : settings.get(setting.getName(), setting.getType().getJavaType());
+        return value.map(Object.class::cast);
     }
 
     /**

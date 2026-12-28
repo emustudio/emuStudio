@@ -4,12 +4,13 @@ package net.emustudio.application.gui.studio;
 
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.GuiAction;
-import net.emustudio.application.gui.ToolbarActions;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
 import net.emustudio.application.gui.editor.Editor;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
+import net.emustudio.emulib.ui.Button;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
@@ -20,6 +21,7 @@ import org.fife.ui.rtextarea.RTextArea;
 
 import javax.swing.*;
 import java.awt.BorderLayout;
+import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
@@ -39,16 +41,16 @@ public class EditorPanel extends JPanel {
     private final Runnable updateTitle;
     private final CompilerOutputPanel compilerOutput;
 
-    final Action newFile = new GuiAction("New", "dialogs/document-new.png", this::newFile)
+    final Action newFile = new GuiAction("New", "new-file.svg", this::newFile)
             .accelerator(KeyEvent.VK_N, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_N);
-    final Action openFile = new GuiAction("Open...", "dialogs/document-open.png", this::openFile)
+    final Action openFile = new GuiAction("Open...", "open-file.svg", this::openFile)
             .accelerator(KeyEvent.VK_O, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_O);
-    final Action saveFile = new GuiAction("Save", "dialogs/document-save.png", this::saveFile)
+    final Action saveFile = new GuiAction("Save", "save.svg", this::saveFile)
             .accelerator(KeyEvent.VK_S, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_S);
     final Action saveFileAs = new GuiAction("Save As...", this::saveFileAs).mnemonic(KeyEvent.VK_A);
-    final Action find = new GuiAction("Find...", "dialogs/edit-find.png", this::find)
+    final Action find = new GuiAction("Find...", "find.svg", this::find)
             .accelerator(KeyEvent.VK_F, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_F);
-    final Action replace = new GuiAction("Replace...", "dialogs/edit-find-replace.png", this::replace)
+    final Action replace = new GuiAction("Replace...", "replace.svg", this::replace)
             .accelerator(KeyEvent.VK_R, CTRL_DOWN_MASK).mnemonic(KeyEvent.VK_R);
     final Action findNext = new GuiAction("Find next", this::findNext)
             .accelerator(KeyEvent.VK_F3, 0).mnemonic(KeyEvent.VK_N);
@@ -154,7 +156,10 @@ public class EditorPanel extends JPanel {
         }
     }
 
-    private void showSource(SourceCodePosition position) {
+    /**
+     * Opens the file, if it is not opened yet, and moves the cursor to the position.
+     */
+    void showSource(SourceCodePosition position) {
         if (switchTo(position.getFile())) {
             editor.setPosition(position.getLine(), position.getColumn());
             editor.grabFocus();
@@ -198,21 +203,31 @@ public class EditorPanel extends JPanel {
     private JComponent createToolbar(GUI gui) {
         Panel panel = gui.panel();
         Toolbar toolbar = panel.toolbar();
-        ToolbarActions.add(toolbar, newFile, "New file", "document-new.png");
-        ToolbarActions.add(toolbar, openFile, "Open file...", "document-open.png");
-        ToolbarActions.add(toolbar, saveFile, "Save file", "document-save.png");
+        addButton(toolbar, newFile, "New file", "new-file.svg");
+        addButton(toolbar, openFile, "Open file...", "open-file.svg");
+        addButton(toolbar, saveFile, "Save file", "save.svg");
         toolbar.separator();
-        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.UNDO_ACTION), "Undo", "edit-undo.png");
-        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.REDO_ACTION), "Redo", "edit-redo.png");
+        addButton(toolbar, RTextArea.getAction(RTextArea.UNDO_ACTION), "Undo", "undo.svg");
+        addButton(toolbar, RTextArea.getAction(RTextArea.REDO_ACTION), "Redo", "redo.svg");
         toolbar.separator();
-        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.CUT_ACTION), "Cut selection", "edit-cut.png");
-        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.COPY_ACTION), "Copy selection", "edit-copy.png");
-        ToolbarActions.add(toolbar, RTextArea.getAction(RTextArea.PASTE_ACTION), "Paste from clipboard", "edit-paste.png");
+        addButton(toolbar, RTextArea.getAction(RTextArea.CUT_ACTION), "Cut selection", "cut.svg");
+        addButton(toolbar, RTextArea.getAction(RTextArea.COPY_ACTION), "Copy selection", "copy.svg");
+        addButton(toolbar, RTextArea.getAction(RTextArea.PASTE_ACTION), "Paste from clipboard", "paste.svg");
         toolbar.separator();
-        ToolbarActions.add(toolbar, find, "Find text...", "edit-find.png");
-        ToolbarActions.add(toolbar, replace, "Find/replace text...", "edit-find-replace.png");
+        addButton(toolbar, find, "Find text...", "find.svg");
+        addButton(toolbar, replace, "Find/replace text...", "replace.svg");
         toolbar.separator();
-        ToolbarActions.add(toolbar, compile, "Save & Compile source file", "compile.png");
+        addButton(toolbar, compile, "Save & Compile source file", "compiler.svg");
         return SwingContent.component(panel);
+    }
+
+    /**
+     * Adds a button which is enabled together with the action, so that it can share the action with a menu item.
+     */
+    private static void addButton(Toolbar toolbar, Action action, String text, String icon) {
+        Button button = toolbar.button(text, () -> action.actionPerformed(new ActionEvent(
+                action, ActionEvent.ACTION_PERFORMED, (String) action.getValue(Action.ACTION_COMMAND_KEY)
+        ))).icon(GuiUtils.icon(icon)).enabled(action.isEnabled());
+        action.addPropertyChangeListener(e -> button.enabled(action.isEnabled()));
     }
 }

@@ -2,55 +2,62 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.Icons;
+import com.formdev.flatlaf.FlatClientProperties;
 import net.emustudio.application.gui.schema.DrawingPanel;
 import net.emustudio.application.gui.schema.DrawingPanel.Tool;
 import net.emustudio.application.gui.schema.Schema;
-import net.emustudio.application.gui.schema.elements.Element;
+import net.emustudio.application.gui.schema.ConnectionLine;
+import net.emustudio.application.gui.schema.Element;
 import net.emustudio.application.gui.settings.SettingsDialog;
-import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.settings.PluginSettingsImpl;
 import net.emustudio.application.ui.swing.SwingContent;
-import net.emustudio.application.virtualcomputer.PluginCatalog;
 import net.emustudio.emulib.plugin.PluginDescriptor;
-import net.emustudio.emulib.ui.Choice;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
-import net.emustudio.emulib.ui.Panel;
-import net.emustudio.emulib.ui.Slider;
-import net.emustudio.emulib.ui.Toggle;
-import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import javax.swing.text.JTextComponent;
 import java.awt.*;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
 /**
- * Edits the schema of a computer. The schema is drawn directly in Swing; everything around it are widgets.
+ * Edits the schema of a computer: installed plugins are on the left, the schema is in the middle and details of the
+ * selected plugin are on the right.
  */
 public final class SchemaEditorDialog {
-    private final static Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(SchemaEditorDialog.class);
+    private static final Dimension SIZE = new Dimension(1260, 770);
+    private static final Dimension MIN_SIZE = new Dimension(980, 480);
+    private static final int DETAILS_WIDTH = 350;
     private static final int MIN_GRID_GAP = 5;
-    private static final int MAX_GRID_GAP = 100;
+    private static final int MAX_GRID_GAP = 250;
+    private static final double ZOOM_STEP = 1.25;
+    // the button is not the default one, because Enter in other fields must not close the editor
+    private static final String PRIMARY_BUTTON = "background: $Button.default.background;"
+            + " foreground: $Button.default.foreground; borderColor: $Button.default.borderColor;"
+            + " hoverBackground: $Button.default.hoverBackground; hoverBorderColor: $Button.default.hoverBorderColor;"
+            + " pressedBackground: $Button.default.pressedBackground";
 
     private final GUI gui;
     private final Schema schema;
     private final Dialogs dialogs;
 
     private final Window window;
-    private final DrawingPanel panel;
-    private final List<Toggle> tools = new ArrayList<>();
-    private final Choice<PluginCatalog.Entry> plugin;
-    private final Slider gridGap;
-    private Tool pluginTool = Tool.TOOL_NOTHING;
+    private final DrawingPanel canvas;
+    private final JScrollPane workspace;
+    private final PluginLibraryPanel library = new PluginLibraryPanel(this::choosePlace);
+    private final PluginDetailsPanel details;
+    private final ButtonGroup tools = new ButtonGroup();
+    private final JButton zoomLevel = new JButton("100%");
 
     /**
      * Creates the dialog. It must run in the event dispatch thread.
@@ -63,26 +70,14 @@ public final class SchemaEditorDialog {
         this.gui = Objects.requireNonNull(gui);
         this.schema = Objects.requireNonNull(schema);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.panel = new DrawingPanel(schema);
+        this.canvas = new DrawingPanel(schema);
+        this.workspace = DialogParts.borderlessScroll(canvas, 24);
+        this.details = new PluginDetailsPanel(schema, this::openSettings, canvas::repaint);
 
-        this.window = gui.dialog("Computer editor [" + schema.getComputerConfig().getName() + "]");
-        addToolbar();
-        Panel options = window.row();
-        this.plugin = options.choice("Plugin:", List.<PluginCatalog.Entry>of()).grow()
-                .tooltip("Select plug-in")
-                .format(PluginChoices::text)
-                .itemTooltip(PluginChoices::tooltip)
-                .itemEnabled(entry -> !entry.isBroken())
-                .onChange(this::usePlugin)
-                .enabled(false);
-        this.gridGap = options.slider("Grid size:", MIN_GRID_GAP, MAX_GRID_GAP)
-                .value(Math.max(MIN_GRID_GAP, Math.min(MAX_GRID_GAP, schema.getSchemaGridGap())))
-                .enabled(schema.useSchemaGrid())
-                .onChange(gap -> {
-                    panel.setGridGap(gap);
-                    schema.setSchemaGridGap(gap);
-                });
-        SwingContent.add(window, createCanvas()).grow();
+        this.window = gui.dialog("Schema Editor \u00b7 " + schema.getComputerConfig().getName());
+        setupCanvas();
+        SwingContent.add(window, createContent()).grow();
+        library.load();
     }
 
     /**
@@ -92,31 +87,159 @@ public final class SchemaEditorDialog {
         window.show();
     }
 
-    private JComponent createCanvas() {
-        panel.addMouseListener(panel);
-        panel.addMouseMotionListener(panel);
-        panel.addToolListener(this::unsetTool);
-        panel.addElementOpenListener(this::openPluginSettings);
-        panel.addLineOpenListener(line -> new ConnectionDialog(
-                gui, line, schema.getDescriptor(line.getFrom()), schema.getDescriptor(line.getTo()), panel::repaint
-        ).show());
+    private void setupCanvas() {
+        canvas.setFocusable(true);
+        canvas.getAccessibleContext().setAccessibleName("Computer schema");
+        canvas.setInteractionGuard(details::stopEditing);
+        canvas.onInteraction(this::showSelected);
+        canvas.addToolListener(this::clearTool);
+        canvas.addElementOpenListener(element -> {
+            openSettings(element);
+            showSelected();
+        });
+        canvas.addLineOpenListener(this::openConnection);
+        canvas.setTransferHandler(new CanvasDrop());
+    }
 
-        JScrollPane canvas = new JScrollPane(panel);
-        canvas.getHorizontalScrollBar().setUnitIncrement(10);
-        canvas.getVerticalScrollBar().setUnitIncrement(10);
-        canvas.setPreferredSize(new Dimension(616, 341));
-        // Escape of the canvas goes before the one which closes the window; unsaved changes would be lost
-        bindKey(canvas, KeyEvent.VK_ESCAPE, () -> {
-            panel.cancelDrawing();
-            schema.select(-1, -1, 0, 0);
-            panel.repaint();
+    private JComponent createContent() {
+        JPanel content = new JPanel(new BorderLayout());
+        content.setPreferredSize(SIZE);
+        content.add(createHeader(), BorderLayout.NORTH);
+
+        Sidebar plugins = new Sidebar("plugins", DialogParts.heading("Plugins"), library);
+        JPanel center = new JPanel(new BorderLayout());
+        center.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, DialogParts.separatorColor()));
+        center.add(createCanvasTools(), BorderLayout.NORTH);
+        center.add(workspace, BorderLayout.CENTER);
+
+        JPanel columns = new JPanel(new BorderLayout());
+        columns.add(plugins, BorderLayout.WEST);
+        columns.add(createSplit(center), BorderLayout.CENTER);
+        content.add(columns, BorderLayout.CENTER);
+
+        // Escape of the editor goes before the one which closes the window; unsaved changes would be lost
+        bindKey(content, KeyEvent.VK_ESCAPE, this::clearTool);
+        bindKey(content, KeyEvent.VK_DELETE, this::deleteSelected);
+        content.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && content.isShowing()) {
+                SwingUtilities.getWindowAncestor(content).setMinimumSize(MIN_SIZE);
+                SwingUtilities.invokeLater(this::fit);
+                canvas.requestFocusInWindow();
+            }
         });
-        bindKey(canvas, KeyEvent.VK_DELETE, () -> {
-            panel.cancelDrawing();
-            schema.deleteSelected();
-            panel.repaint();
+        return content;
+    }
+
+    private JComponent createSplit(JComponent center) {
+        JScrollPane detailsScroll = DialogParts.borderlessScroll(details, 16);
+        detailsScroll.setPreferredSize(new Dimension(DETAILS_WIDTH, 0));
+        Sidebar sidebar = new Sidebar("details", details.getTitle(), detailsScroll);
+        sidebar.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, DialogParts.separatorColor()));
+
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, center, sidebar);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setResizeWeight(1);
+        split.setContinuousLayout(true);
+        sidebar.addPropertyChangeListener(Sidebar.EXPANDED, e -> {
+            if (!sidebar.isExpanded()) {
+                detailsScroll.setPreferredSize(new Dimension(detailsScroll.getWidth(), 0));
+            }
+            int location = split.getWidth() - split.getDividerSize() - sidebar.getPreferredSize().width;
+            split.setDividerLocation(Math.max(split.getMinimumDividerLocation(), location));
+            split.setEnabled(sidebar.isExpanded());
         });
-        return canvas;
+        return split;
+    }
+
+    private JComponent createHeader() {
+        zoomLevel.setToolTipText("Show in the original size");
+        zoomLevel.addActionListener(e -> zoom(1));
+        JToolBar zoom = DialogParts.toolbar(SwingConstants.HORIZONTAL);
+        zoom.add(createButton("zoom-out", "Zoom out", () -> zoom(canvas.getZoom() / ZOOM_STEP)));
+        zoom.add(zoomLevel);
+        zoom.add(createButton("zoom-in", "Zoom in", () -> zoom(canvas.getZoom() * ZOOM_STEP)));
+        zoom.add(createButton("zoom-fit", "Fit the computer schema", this::fit));
+        // it does not change its size with the number
+        zoomLevel.setText("888%");
+        zoomLevel.setPreferredSize(zoomLevel.getPreferredSize());
+        zoomLevel.setText("100%");
+
+        JButton save = new JButton("Save & Close");
+        save.setToolTipText("Save and close the schema editor");
+        save.putClientProperty(FlatClientProperties.STYLE, PRIMARY_BUTTON);
+        save.addActionListener(e -> save());
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 12, 0));
+        actions.add(zoom);
+        actions.add(save);
+
+        JPanel header = new JPanel(new BorderLayout(8, 0));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, DialogParts.separatorColor()),
+                BorderFactory.createEmptyBorder(8, 10, 8, 0)
+        ));
+        header.add(DialogParts.heading(schema.getComputerConfig().getName()), BorderLayout.CENTER);
+        header.add(actions, BorderLayout.LINE_END);
+        return header;
+    }
+
+    private JComponent createCanvasTools() {
+        JToggleButton bothDirections = DialogParts.iconToggle(
+                "bidirection", "New connections go in both directions: each plugin uses contexts of the other one"
+        );
+        bothDirections.addActionListener(e -> canvas.setFutureLineDirection(bothDirections.isSelected()));
+
+        int gap = Math.max(MIN_GRID_GAP, schema.getSchemaGridGap());
+        JSpinner spacing = new JSpinner(new SpinnerNumberModel(gap, MIN_GRID_GAP, Math.max(gap, MAX_GRID_GAP), 1));
+        spacing.setToolTipText("Grid spacing");
+        spacing.getAccessibleContext().setAccessibleName("Grid spacing");
+        spacing.setEnabled(schema.useSchemaGrid());
+        spacing.addChangeListener(e -> canvas.setGridGap((Integer) spacing.getValue()));
+        JToggleButton grid = DialogParts.iconToggle("grid", "Align plugins to a grid");
+        grid.setSelected(schema.useSchemaGrid());
+        grid.addActionListener(e -> {
+            canvas.setUsingGrid(grid.isSelected());
+            canvas.setGridGap((Integer) spacing.getValue());
+            spacing.setEnabled(grid.isSelected());
+        });
+
+        JToolBar actions = DialogParts.toolbar(SwingConstants.HORIZONTAL);
+        actions.add(createTool(
+                "connection", "Draw a connection from a plugin to the one whose context it uses", Tool.TOOL_CONNECTION
+        ));
+        actions.add(bothDirections);
+        actions.addSeparator();
+        actions.add(createTool("delete", "Delete a plugin or a connection by a click", Tool.TOOL_DELETE));
+        actions.addSeparator();
+        actions.add(grid);
+        actions.add(Box.createHorizontalStrut(4));
+        actions.add(spacing);
+
+        JLabel title = DialogParts.heading("Computer schema");
+        title.setMinimumSize(new Dimension(0, title.getPreferredSize().height));
+        JPanel panel = new JPanel(new BorderLayout(3, 0));
+        panel.setBorder(BorderFactory.createEmptyBorder(3, 10, 3, 8));
+        panel.add(title, BorderLayout.CENTER);
+        panel.add(actions, BorderLayout.LINE_END);
+        return panel;
+    }
+
+    private JToggleButton createTool(String icon, String tooltip, Tool tool) {
+        JToggleButton button = DialogParts.iconToggle(icon, tooltip);
+        button.addActionListener(e -> {
+            library.clearSelection();
+            canvas.setPlacement(null);
+            canvas.setTool(tool);
+            canvas.requestFocusInWindow();
+        });
+        tools.add(button);
+        return button;
+    }
+
+    private static JButton createButton(String icon, String tooltip, Runnable action) {
+        JButton button = DialogParts.iconButton(icon, tooltip);
+        button.addActionListener(e -> action.run());
+        return button;
     }
 
     private static void bindKey(JComponent component, int keyCode, Runnable action) {
@@ -125,119 +248,127 @@ public final class SchemaEditorDialog {
         );
     }
 
-    private void addToolbar() {
-        Toolbar toolbar = window.toolbar();
-        toolbar.button("Save & Close", this::save).icon(Icons.icon("document-save.png"));
-        toolbar.separator();
-        addPluginTool(toolbar, PluginDescriptor.Type.COMPILER, Tool.TOOL_COMPILER, "compile.png", "Set compiler");
-        addPluginTool(toolbar, PluginDescriptor.Type.CPU, Tool.TOOL_CPU, "cpu.gif", "Set CPU");
-        addPluginTool(toolbar, PluginDescriptor.Type.MEMORY, Tool.TOOL_MEMORY, "ram.gif", "Set operating memory");
-        addPluginTool(toolbar, PluginDescriptor.Type.DEVICE, Tool.TOOL_DEVICE, "device.png", "Add device");
-        toolbar.separator();
-        addTool(toolbar, "connection.png", "Add connection", () -> panel.setTool(Tool.TOOL_CONNECTION));
-        toolbar.toggle("Bidirectional connection").icon(Icons.icon("bidirection.gif"))
-                .on(true)
-                .onChange(panel::setFutureLineDirection);
-        toolbar.separator();
-        addTool(
-                toolbar, "edit-delete.png", "Delete component or connection", () -> panel.setTool(Tool.TOOL_DELETE)
-        );
-        toolbar.separator();
-        toolbar.button("Plugin settings...", this::openSelectedPluginSettings)
-                .tooltip("Settings of the selected plugin");
-        toolbar.separator();
-        toolbar.toggle("Set/unset using grid").icon(Icons.icon("grid_memory.gif"))
-                .on(schema.useSchemaGrid())
-                .onChange(this::useGrid);
-    }
-
-    private void addPluginTool(Toolbar toolbar, PluginDescriptor.Type type, Tool tool, String icon, String text) {
-        addTool(toolbar, icon, text, () -> {
-            pluginTool = tool;
-            showPlugins(type);
-        });
-    }
-
-    /**
-     * Adds a switch which starts using a tool; another click stops it.
-     */
-    private void addTool(Toolbar toolbar, String icon, String text, Runnable useTool) {
-        Toggle tool = toolbar.toggle(text).icon(Icons.icon(icon));
-        tools.add(tool);
-        tool.onChange(on -> {
-            unsetTool();
-            if (on) {
-                tool.on(true);
-                useTool.run();
-            }
-        });
-    }
-
-    private void unsetTool() {
-        panel.setTool(Tool.TOOL_NOTHING);
-        plugin.items(List.of()).enabled(false);
-        tools.forEach(tool -> tool.on(false));
-    }
-
-    private void useGrid(boolean use) {
-        panel.setUsingGrid(use);
-        gridGap.enabled(use);
-        schema.setSchemaGridGap(gridGap.getValue());
-    }
-
-    private void save() {
-        schema.save();
-        window.close();
-    }
-
-    private void showPlugins(PluginDescriptor.Type type) {
-        try {
-            List<PluginCatalog.Entry> plugins = PluginCatalog.list(ConfigFiles.getPluginDirectory(type), type);
-            if (type == PluginDescriptor.Type.DEVICE) {
-                plugins = PluginChoices.groupByCategory(plugins);
-            }
-            plugin.items(plugins).enabled(!plugins.isEmpty());
-            plugin.getSelected().ifPresent(this::usePlugin);
-        } catch (IOException e) {
-            LOGGER.error("Could not list {} plugins", type, e);
-        }
-    }
-
-    private void usePlugin(PluginCatalog.Entry entry) {
-        panel.setTool(pluginTool, entry.getFileName(), entry.getDescriptor().orElseThrow());
-    }
-
-    private void openSelectedPluginSettings() {
-        List<Element> selected = schema.getAllElements().stream()
-                .filter(Element::isSelected)
-                .collect(Collectors.toList());
-        if (selected.size() != 1) {
-            dialogs.showInfo("Select one plugin first. You can also double-click a plugin.", "Plugin settings");
+    private void choosePlace(PluginLibraryPanel.Item item) {
+        if (item == null) {
+            canvas.setPlacement(null);
         } else {
-            openPluginSettings(selected.get(0));
+            tools.clearSelection();
+            canvas.setPlacement(point -> place(item, point));
         }
     }
 
-    private void openPluginSettings(Element element) {
-        PluginDescriptor descriptor;
-        try {
-            descriptor = PluginDescriptor.fromJar(
-                    ConfigFiles.getAbsolutePluginPath(element.getPluginFileName(), element.getPluginType())
+    private void place(PluginLibraryPanel.Item item, Point point) {
+        clearTool();
+        List<Element> before = schema.getAllElements();
+        String file = item.entry.getFileName();
+        PluginDescriptor descriptor = item.entry.getDescriptor().orElseThrow();
+        schema.addElement(item.type, point, file, descriptor);
+        schema.deselectAll();
+        schema.getAllElements().stream()
+                .filter(element -> !before.contains(element))
+                .forEach(element -> element.setSelected(true));
+        showSelected();
+        canvas.repaint();
+    }
+
+    private void showSelected() {
+        details.showElement(schema.getAllElements().stream().filter(Element::isSelected).findFirst().orElse(null));
+    }
+
+    private void clearTool() {
+        tools.clearSelection();
+        library.clearSelection();
+        canvas.setPlacement(null);
+    }
+
+    private void deleteSelected() {
+        Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        boolean editing = focus instanceof JTextComponent
+                || (focus != null && SwingUtilities.isDescendingFrom(focus, details));
+        if (!editing && details.stopEditing()) {
+            clearTool();
+            schema.deleteSelected();
+            showSelected();
+            canvas.repaint();
+        }
+    }
+
+    private void openConnection(ConnectionLine line) {
+        new ConnectionDialog(
+                gui, line, schema.getDescriptor(line.getFrom()), schema.getDescriptor(line.getTo()), canvas::repaint
+        ).show();
+        showSelected();
+    }
+
+    private void openSettings(Element element) {
+        Optional<PluginDescriptor> found = schema.getDescriptor(element);
+        if (found.isEmpty()) {
+            dialogs.showError(
+                    String.join("\n", schema.getProblems().getOrDefault(element, List.of())), "Plugin settings"
             );
-        } catch (IllegalArgumentException e) {
-            LOGGER.error("Could not read plugin {}", element.getPluginFileName(), e);
-            dialogs.showError("Could not read plugin " + element.getPluginName() + ": " + e.getMessage(), "Plugin settings");
             return;
         }
+        PluginDescriptor descriptor = found.get();
         if (descriptor.getSettings().isEmpty()) {
-            dialogs.showInfo("Plugin " + element.getPluginName() + " has no settings.", "Plugin settings");
+            dialogs.showInfo("Plugin " + descriptor.getTitle() + " has no settings.", "Plugin settings");
             return;
         }
         SettingsDialog.Plugin settings = new SettingsDialog.Plugin(
-                element.getPluginName(), descriptor,
-                new PluginSettingsImpl(descriptor, element.getPluginSettings())
+                descriptor.getTitle(), descriptor, new PluginSettingsImpl(descriptor, element.getPluginSettings())
         );
         new SettingsDialog(gui, List.of(settings), () -> {
         }, dialogs).show();
+    }
+
+    private void save() {
+        if (!details.stopEditing()) {
+            return;
+        }
+        try {
+            schema.save();
+        } catch (RuntimeException e) {
+            LOGGER.error("Could not save the schema", e);
+            dialogs.showError("Could not save the schema: " + e.getMessage(), "Schema Editor");
+            return;
+        }
+        window.close();
+    }
+
+    private void fit() {
+        canvas.fit(workspace.getViewport().getExtentSize());
+        workspace.getViewport().setViewPosition(new Point());
+        showZoom();
+    }
+
+    private void zoom(double zoom) {
+        canvas.setZoom(zoom);
+        showZoom();
+    }
+
+    private void showZoom() {
+        zoomLevel.setText(Math.round(canvas.getZoom() * 100) + "%");
+    }
+
+    private final class CanvasDrop extends TransferHandler {
+
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDrop() && support.isDataFlavorSupported(PluginLibraryPanel.PLUGIN);
+        }
+
+        @Override
+        public boolean importData(TransferSupport support) {
+            if (!canImport(support) || !details.stopEditing()) {
+                return false;
+            }
+            try {
+                Object item = support.getTransferable().getTransferData(PluginLibraryPanel.PLUGIN);
+                place((PluginLibraryPanel.Item) item, canvas.schemaPoint(support.getDropLocation().getDropPoint()));
+                return true;
+            } catch (UnsupportedFlavorException | IOException e) {
+                LOGGER.error("Could not place the dragged plugin", e);
+                return false;
+            }
+        }
     }
 }

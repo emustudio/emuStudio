@@ -19,7 +19,13 @@ configurations {
 
 // Plugins included in settings.gradle as :plugins:<type>:<name>
 def bundledPlugins = rootProject.subprojects.findAll { it.parent?.parent?.path == ':plugins' }
-def testPlugins = ['compiler', 'cpu', 'memory', 'device'].collect { ":test-plugins:$it" }
+// Plugins which the tests load, by their roles
+def testPlugins = [
+        compiler: ':plugins:compiler:as-8080',
+        cpu     : ':plugins:cpu:8080-cpu',
+        memory  : ':plugins:memory:byte-mem',
+        device  : ':plugins:device:88-sio'
+]
 
 dependencies {
   extraLibs libs.emuLib
@@ -27,6 +33,10 @@ dependencies {
   implementation libs.jcipAnnotations
   implementation libs.antlrRuntime
 
+  extraLibs libs.flatLaf
+  extraLibs(libs.flatLafExtras) {
+    exclude group: 'com.formdev', module: 'flatlaf' // it is there without natives
+  }
   extraLibs libs.editor
   extraLibs libs.editorDialogs
   extraLibs libs.lanterna
@@ -63,14 +73,13 @@ compileJava {
 
 compileTestJava.options.encoding = 'UTF-8'
 
-// Tests load the test plugins as real JARs, see TestPlugins
+// Tests load plugins from their JARs, see TestPlugins
 test {
-  testPlugins.each { dependsOn "$it:jar" }
+  testPlugins.values().each { dependsOn "$it:jar" }
   inputs.dir('src/main/files/config').withPropertyName('computerConfigs').withPathSensitivity(PathSensitivity.RELATIVE)
   doFirst {
-    testPlugins.each { path ->
-      def plugin = project(path)
-      systemProperty "testPlugins.${plugin.name}", plugin.tasks.jar.archiveFile.get().asFile.absolutePath
+    testPlugins.each { role, path ->
+      systemProperty "testPlugins.$role", project(path).tasks.jar.archiveFile.get().asFile.absolutePath
     }
   }
 }

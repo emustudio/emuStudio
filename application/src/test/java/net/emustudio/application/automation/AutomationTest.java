@@ -35,8 +35,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 public class AutomationTest {
-    // load a = 2A; store a to 10; halt
-    private static final List<String> STORE_PROGRAM = List.of("01", "2A", "04", "10", "00");
+    private static final List<String> STORE_PROGRAM = List.of("mvi a, 2ah", "sta 10h", "hlt");
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -75,7 +74,7 @@ public class AutomationTest {
     @Test
     public void testProgramLocationOverridesTheEntryPoint() throws Exception {
         ProgramLoaders loaders = initialize(true);
-        List<String> program = new ArrayList<>(List.of("00"));
+        List<String> program = new ArrayList<>(List.of("hlt"));
         program.addAll(STORE_PROGRAM);
 
         automation(loaders, source(program), OptionalInt.of(1)).run();
@@ -100,7 +99,7 @@ public class AutomationTest {
     public void testAutomationFailsIfTheCpuStopsAtUnknownInstruction() throws Exception {
         ProgramLoaders loaders = initialize(true);
 
-        Automation automation = automation(loaders, source(List.of("FF")), OptionalInt.empty());
+        Automation automation = automation(loaders, source(List.of("db 08h")), OptionalInt.empty());
         automation.run();
 
         assertEquals(CPU.RunState.STATE_STOPPED_BAD_INSTR, controller.getRunState());
@@ -129,7 +128,7 @@ public class AutomationTest {
     }
 
     private Path source(List<String> lines) throws Exception {
-        return Files.write(folder.getRoot().toPath().resolve("program.exs"), lines);
+        return Files.write(folder.getRoot().toPath().resolve("program.asm"), lines);
     }
 
     @SuppressWarnings("unchecked")

@@ -2,22 +2,78 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.settings;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 import static net.emustudio.application.settings.ConfigFiles.loadConfigurations;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ConfigFilesTest {
+
+    @Rule
+    public final TemporaryFolder folder = new TemporaryFolder();
 
     @Test
     public void testInvalidConfigsAreIgnored() throws IOException, URISyntaxException {
         ClassLoader classLoader = getClass().getClassLoader();
         Path configDir = Path.of(Objects.requireNonNull(classLoader.getResource(".")).toURI());
         assertTrue(loadConfigurations(configDir).isEmpty());
+    }
+
+    @Test
+    public void testLoadConfigurationWithInvalidIndexIsEmpty() throws IOException {
+        assertTrue(ConfigFiles.loadConfiguration(Integer.MAX_VALUE).isEmpty());
+        assertTrue(ConfigFiles.loadConfiguration(-1).isEmpty());
+    }
+
+    @Test
+    public void testNamesWithSameFileNameGetDifferentFiles() throws IOException {
+        Path configDir = folder.newFolder("config").toPath();
+        ComputerConfig first = ConfigFiles.createConfiguration(configDir, "SSEM (Baby)");
+        ComputerConfig second = ConfigFiles.createConfiguration(configDir, "SSEM Baby");
+
+        assertEquals(List.of("SSEM (Baby)", "SSEM Baby"), names());
+
+        ConfigFiles.removeConfiguration(second);
+        assertTrue(Files.exists(first.getPath()));
+        assertEquals(List.of("SSEM (Baby)"), names());
+    }
+
+    @Test
+    public void testRenameToNameWithSameFileNameKeepsFile() throws IOException {
+        Path configDir = folder.newFolder("config").toPath();
+        ComputerConfig computer = ConfigFiles.createConfiguration(configDir, "SSEM (Baby)");
+
+        ConfigFiles.renameConfiguration(computer, "SSEM Baby");
+
+        assertEquals(List.of("SSEM Baby"), names());
+        assertTrue(Files.exists(computer.getPath()));
+    }
+
+    @Test
+    public void testRenameToNameWithFileOfAnotherComputerKeepsBoth() throws IOException {
+        Path configDir = folder.newFolder("config").toPath();
+        ComputerConfig other = ConfigFiles.createConfiguration(configDir, "SSEM (Baby)");
+        ComputerConfig computer = ConfigFiles.createConfiguration(configDir, "Altair");
+
+        ConfigFiles.renameConfiguration(computer, "SSEM Baby");
+
+        assertEquals(List.of("SSEM (Baby)", "SSEM Baby"), names());
+        assertTrue(Files.exists(other.getPath()));
+        assertFalse(Files.exists(computer.getPath()));
+    }
+
+    private List<String> names() throws IOException {
+        return loadConfigurations(folder.getRoot().toPath()).stream().map(ComputerConfig::getName).toList();
     }
 }

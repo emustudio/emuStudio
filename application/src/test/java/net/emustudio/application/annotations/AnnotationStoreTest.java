@@ -5,9 +5,12 @@ package net.emustudio.application.annotations;
 import net.emustudio.emulib.application.annotations.Annotation;
 import net.emustudio.emulib.application.annotations.AnnotationListener;
 import net.emustudio.emulib.application.annotations.Annotations;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import org.junit.Test;
 
+import java.awt.Color;
 import java.lang.management.ManagementFactory;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,6 +43,20 @@ public class AnnotationStoreTest {
         cpu.remove(breakpoint);
         assertEquals(List.of(USER), owners(store.get(0, 1)));
         assertTrue(compiler.contains(0, BREAKPOINT));
+    }
+
+    @Test
+    public void testSourceWithFewestAddressesIsFound() {
+        SourceCodePosition macro = new SourceCodePosition(Path.of("a.asm"), 1, 1);
+        SourceCodePosition line = new SourceCodePosition(Path.of("a.asm"), 5, 1);
+        Annotations compiler = store.forPlugin(1);
+        compiler.add(0, 10, SOURCE, "", macro);
+        compiler.add(4, 6, SOURCE, "", line);
+        compiler.add(5, 6, SOURCE, "without position");
+
+        assertEquals(Optional.of(macro), store.findSource(3));
+        assertEquals(Optional.of(line), store.findSource(5));
+        assertEquals(Optional.empty(), store.findSource(10));
     }
 
     @Test
@@ -102,6 +119,28 @@ public class AnnotationStoreTest {
         assertEquals(Optional.empty(), store.getUserComment(4));
         assertEquals(List.of(1L), owners(store.get(4, 5)));
         assertTrue(store.contains(4, COMMENT));
+    }
+
+    @Test
+    public void testChangedTextKeepsRangeAndColor() {
+        Annotation range = store.add(Annotation.ofUser(4, 10, COMMENT, "first"), Color.RED);
+
+        store.setUserComment(4, "second");
+
+        Annotation changed = store.getUserComments(9).get(0);
+        assertEquals("second", changed.getText());
+        assertEquals(Optional.of(Color.RED), store.getColor(changed));
+        assertEquals(Optional.empty(), store.getColor(range));
+    }
+
+    @Test
+    public void testShortestCommentOfUserIsFirst() {
+        Annotation wide = store.add(Annotation.ofUser(0, 100, COMMENT, "wide"));
+        Annotation narrow = store.add(Annotation.ofUser(5, 10, COMMENT, "narrow"));
+        store.forPlugin(1).add(5, 6, COMMENT, "of a plugin");
+
+        assertEquals(List.of(narrow, wide), store.getUserComments(5));
+        assertEquals(List.of(wide), store.getUserComments(10));
     }
 
     @Test

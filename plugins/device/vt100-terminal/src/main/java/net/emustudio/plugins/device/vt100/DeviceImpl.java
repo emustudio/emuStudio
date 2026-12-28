@@ -93,7 +93,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
     @Override
     public void reset() {
         resetInputOutput();
-        display.clear();
+        display.reset();
     }
 
     @Override
@@ -132,6 +132,7 @@ public class DeviceImpl extends AbstractPlugin implements Device {
             window = applicationApi.getGUI().window(getDescriptor().getTitle());
             window.toolbar()
                     .button("Clear screen", current::clear)
+                    .icon(DeviceImpl.class.getResource("icons/clear-screen.svg"))
                     .tooltip("Clears the screen; the input and the output do not change");
             TextScreen screen = window.textScreen(current.getColumns(), current.getRows()).grow();
             screen.onKey(keys::keyChanged);

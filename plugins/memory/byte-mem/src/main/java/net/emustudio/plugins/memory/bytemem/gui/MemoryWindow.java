@@ -72,29 +72,29 @@ public class MemoryWindow {
 
         Toolbar toolbar = window.toolbar();
         toolbar.button("Load image", this::loadImage)
-                .icon(MemoryWindow.class.getResource("document-open.png"))
+                .icon(MemoryWindow.class.getResource("icons/open-file.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Load a binary or Intel HEX image into the memory, including ROM");
         toolbar.button("Dump", this::dump)
-                .icon(MemoryWindow.class.getResource("document-save.png"))
+                .icon(MemoryWindow.class.getResource("icons/save.svg"))
                 .shortcut(Key.ctrl('S'))
                 .tooltip("Save the shown bank as Intel HEX (.hex), binary (.bin) or text (.txt)");
         toolbar.separator();
         toolbar.button("Go to", this::goToAddress)
-                .icon(MemoryWindow.class.getResource("format-indent-more.png"))
+                .icon(MemoryWindow.class.getResource("icons/goto-address.svg"))
                 .shortcut(Key.ctrl('G'))
                 .tooltip("Go to an address");
         toolbar.button("Find", this::focusSearch)
-                .icon(MemoryWindow.class.getResource("edit-find.png"))
+                .icon(MemoryWindow.class.getResource("icons/find.svg"))
                 .shortcut(Key.ctrl('F'))
                 .tooltip("Find bytes or text");
         toolbar.toggle("ASCII")
-                .icon(MemoryWindow.class.getResource("ascii-mode.png"))
+                .icon(MemoryWindow.class.getResource("icons/ascii.svg"))
                 .tooltip("Show cells as characters")
                 .onChange(this::setAscii);
         toolbar.separator();
         toolbar.button("Erase", this::erase)
-                .icon(MemoryWindow.class.getResource("edit-clear.png"))
+                .icon(MemoryWindow.class.getResource("icons/erase-memory.svg"))
                 .tooltip("Set all cells to 0, in all banks; ROM is kept");
         if (memory.getBanksCount() > 1) {
             List<Integer> bankNumbers = new ArrayList<>();

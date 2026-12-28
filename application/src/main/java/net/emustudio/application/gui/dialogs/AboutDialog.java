@@ -2,7 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Style;
@@ -28,7 +28,7 @@ public final class AboutDialog {
     public static void show(GUI gui) {
         Window window = gui.dialog("About emuStudio");
         Panel content = window.row().grow();
-        content.image(Icons.icon("logo.png"));
+        content.image(GuiUtils.icon("logo.png"));
         Panel info = content.column().grow();
         info.label("emuStudio").style(Style.BOLD);
         info.label(getCopyright());

@@ -85,10 +85,25 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
      */
     final void start(SwingView<?> parentView) {
         this.parentView = parentView;
-        baseFont = styled().getFont();
-        baseColor = styled().getForeground();
+        readBaseLook();
         widget.attach(this);
         refresh();
+        styled().addPropertyChangeListener("UI", e -> lookChanged());
+    }
+
+    /**
+     * Shows the style again, because the look and feel was changed.
+     */
+    private void lookChanged() {
+        if (!disposed) {
+            readBaseLook();
+            applyStyle(widget.getStyle());
+        }
+    }
+
+    private void readBaseLook() {
+        baseFont = styled().getFont();
+        baseColor = styled().getForeground();
     }
 
     @Override
@@ -208,7 +223,12 @@ abstract class SwingView<W extends AbstractWidget<?>> implements View {
      * @param style styles
      */
     void applyStyle(Set<Style> style) {
-        SwingStyles.apply(styled(), baseFont, baseColor, style);
+        Color panelText = Parts.panelText(widget);
+        boolean onPanel = panelText != null && (styled() instanceof JLabel || styled() instanceof JCheckBox);
+        SwingStyles.apply(styled(), baseFont, onPanel ? panelText : baseColor, style);
+        if (label() != null && panelText != null) {
+            label().setForeground(panelText);
+        }
     }
 
     /**

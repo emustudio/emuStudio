@@ -59,19 +59,19 @@ public class VirtualComputerTest {
             computer.initialize();
 
             assertEquals(
-                    List.of("compiler", "cpu", "memory", "terminal"),
+                    List.of("compiler", "cpu", "memory", "sio"),
                     computer.getPlugins().stream().map(p -> p.getConfig().getPluginId()).collect(Collectors.toList())
             );
             assertEquals(List.of(0L, 1L, 2L, 3L),
                     computer.getPlugins().stream().map(VirtualComputer.ComputerPlugin::getId).collect(Collectors.toList()));
-            assertEquals("Test compiler", computer.getCompiler().orElseThrow().getDescriptor().getTitle());
-            assertEquals("Test CPU", computer.getCPU().orElseThrow().getDescriptor().getTitle());
-            assertEquals("Test memory", computer.getMemory().orElseThrow().getDescriptor().getTitle());
+            assertEquals("Intel 8080 Assembler", computer.getCompiler().orElseThrow().getDescriptor().getTitle());
+            assertEquals("Intel 8080 CPU", computer.getCPU().orElseThrow().getDescriptor().getTitle());
+            assertEquals("Byte memory", computer.getMemory().orElseThrow().getDescriptor().getTitle());
             assertEquals(1, computer.getDevices().size());
 
             assertTrue(computer.findContext(computer.getCPU().orElseThrow(), CPUContext.class).isPresent());
             assertTrue(computer.findContext(computer.getMemory().orElseThrow(), MemoryContext.class).isPresent());
-            assertTrue(computer.findContext(computer.getDevices().get(0), DeviceContext.class).isPresent());
+            assertTrue(computer.findContext(computer.getDevices().get(0), DeviceContext.class).isEmpty());
             assertTrue(computer.findContext(computer.getCPU().orElseThrow(), MemoryContext.class).isEmpty());
         }
     }
@@ -99,12 +99,12 @@ public class VirtualComputerTest {
     @Test
     public void testPluginWritesAreSavedOutsideAutomation() throws Exception {
         try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
-            settingsOf(computer.getDevices().get(0)).set("port", 17L);
+            settingsOf(computer.getDevices().get(0)).set("input_interrupt_vector", 5L);
         }
         config.close();
 
         config = ComputerConfig.load(config.getPath());
-        assertEquals(17, config.getDevices().get(0).getPluginSettings().<Number>get("port").intValue());
+        assertEquals(5, config.getDevices().get(0).getPluginSettings().<Number>get("input_interrupt_vector").intValue());
     }
 
     @Test
@@ -113,28 +113,28 @@ public class VirtualComputerTest {
 
         try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.CLI_AUTO)) {
             PluginSettings settings = settingsOf(computer.getDevices().get(0));
-            settings.set("port", 17L);
-            assertEquals(Optional.of(17L), settings.get("port", Long.class));
+            settings.set("input_interrupt_vector", 5L);
+            assertEquals(Optional.of(5L), settings.get("input_interrupt_vector", Long.class));
         }
 
-        assertFalse(config.getDevices().get(0).getPluginSettings().contains("port"));
+        assertFalse(config.getDevices().get(0).getPluginSettings().contains("input_interrupt_vector"));
         assertEquals(saved, Files.readString(config.getPath()));
     }
 
     @Test
     public void testMissingConnectionFailsInitialization() throws Exception {
-        config.setConnections(List.of(connection("terminal", "cpu")));
+        config.setConnections(List.of(connection("sio", "cpu")));
 
         try (VirtualComputer computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI)) {
             PluginInitializationException e = assertThrows(PluginInitializationException.class, computer::initialize);
-            assertTrue(e.getMessage(), e.getMessage().startsWith("Plugin Test CPU could not be initialized: "));
+            assertTrue(e.getMessage(), e.getMessage().startsWith("Plugin Intel 8080 CPU could not be initialized: "));
             assertTrue(e.getCause() instanceof ContextNotFoundException);
         }
     }
 
     @Test
     public void testInvalidConnectionIdIsRejected() {
-        PluginConnection connection = connection("terminal", "cpu");
+        PluginConnection connection = connection("sio", "cpu");
         connection.getConfig().set("to_port", "Bad id");
         config.setConnections(List.of(connection));
 

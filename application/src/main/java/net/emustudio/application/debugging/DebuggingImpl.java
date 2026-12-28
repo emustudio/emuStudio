@@ -182,7 +182,7 @@ public class DebuggingImpl implements Debugging {
 
     static String formatFrequency(double kHz) {
         if (Double.isNaN(kHz)) {
-            return "unknown";
+            return "N/A";
         } else if (Double.isInfinite(kHz)) {
             return "unlimited";
         } else if (kHz >= 1_000_000) {
@@ -234,6 +234,14 @@ public class DebuggingImpl implements Debugging {
 
         public CompiledExpression getExpression() {
             return expression;
+        }
+
+        /**
+         * @param running whether the CPU runs; then only entries which use just {@code state} and {@code freq} have a value
+         * @return value at the current instruction
+         */
+        public Evaluation evaluate(boolean running) {
+            return (!running || expression.isLive()) ? expression.evaluateCurrent() : Evaluation.BLANK;
         }
     }
 

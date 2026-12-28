@@ -103,7 +103,7 @@ public final class DemoWindow {
         buttons.label("Highlight").style(Style.HIGHLIGHT);
 
         Panel form = tabs.tab("Form").scroll().grow();
-        form.image(DemoWindow.class.getResource("/net/emustudio/application/gui/dialogs/compile.png"));
+        form.image(DemoWindow.class.getResource("/net/emustudio/application/gui/icons/compiler.svg"));
         form.label("A longer text which is wrapped to more lines when it does not fit").wrap(40);
         form.comboField("Baud", List.of("9600", "19200")).text("300");
         form.choice("Drive", List.of("A", "B")).itemEnabled(drive -> !drive.equals("B")).itemTooltip(drive -> "Drive " + drive);
@@ -114,6 +114,13 @@ public final class DemoWindow {
         Panel pages = form.stack();
         pages.label("First page");
         pages.label("Second page").visible(false);
+
+        Panel front = form.column().colors(0x232424, 0xF5EFE1).margin(15).gap(6);
+        front.label("Switches").center();
+        Panel switches = front.tiles(4);
+        for (int bit = 3; bit >= 0; bit--) {
+            switches.toggleButton(Integer.toString(bit)).on(bit == 2);
+        }
 
         Panel data = tabs.tab("Data");
         Split split = data.splitRow().ratio(0.6).grow();

@@ -5,6 +5,7 @@ package net.emustudio.application.recording;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.emulation.StepObservers;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.application.RunMode;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -24,21 +25,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static org.junit.Assert.*;
 
 public class RecordingsTest {
-    private static final byte HALT = 0;
-    private static final byte LOAD = 1;
-    private static final byte STORE = 4;
-    private static final byte JUMP = 5;
+    private static final byte HALT = 0x76; // hlt
+    private static final byte LOAD = 0x3E; // mvi a, n
+    private static final byte STORE = 0x32; // sta nn
+    private static final byte JUMP = (byte) 0xC3; // jmp nn
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -63,23 +68,23 @@ public class RecordingsTest {
 
     @Test
     public void testInstructionIsRecordedAsItWasBeforeItChangedItself() throws Exception {
-        startComputer(UnaryOperator.identity(), STORE, (byte) 0, LOAD, (byte) 0x2A, JUMP, (byte) 0);
+        startComputer(UnaryOperator.identity(), LOAD, HALT, STORE, (byte) 2, (byte) 0, JUMP, (byte) 2, (byte) 0);
         Recording recording = recordings.start(RecordingOptions.last(RecordingOptions.DEFAULT_COUNT));
 
         run();
 
         List<Step> steps = recording.getPage(0).getSteps();
         assertEquals(4, steps.size());
-        assertEquals("store a, [0x00]", steps.get(0).getInstruction());
-        assertEquals(List.of(Step.Write.cell(0, Value.number(0, 8))), steps.get(0).getWrites());
-        assertEquals("load a, 0x2A", steps.get(1).getInstruction());
-        assertEquals(1, steps.get(1).getChanges().size());
-        assertEquals(0x2A, steps.get(1).getChanges().value(0));
-        assertEquals(0, steps.get(2).getNextAddress());
-        assertEquals("halt", steps.get(3).getInstruction());
+        assertEquals("mvi a, 76h", steps.get(0).getInstruction());
+        assertEquals(Set.of("a", "psw"), changes(recording, steps.get(0).getChanges()).keySet());
+        assertEquals(HALT, (long) changes(recording, steps.get(0).getChanges()).get("a"));
+        assertEquals("sta 2h", steps.get(1).getInstruction());
+        assertEquals(List.of(Step.Write.cell(2, Value.number(HALT, 8))), steps.get(1).getWrites());
+        assertEquals(2, steps.get(2).getNextAddress());
+        assertEquals("hlt", steps.get(3).getInstruction());
         assertEquals(CPU.RunState.STATE_STOPPED_NORMAL, steps.get(3).getState());
         assertFalse(steps.get(3).isDiscontinuous());
-        assertEquals(OptionalLong.of(0), recording.findPreviousWrite(0, 4));
+        assertEquals(OptionalLong.of(1), recording.findPreviousWrite(2, 4));
         assertEquals(OptionalLong.empty(), recording.findPreviousWrite(1, 4));
     }
 
@@ -100,8 +105,8 @@ public class RecordingsTest {
         }
         Page first = recording.getPage(0);
         assertEquals(701, first.getFirstIndex());
-        assertEquals(700 & 0xFF, first.getStateBefore(0)[0]);
-        assertEquals("halt", steps.get(299).getInstruction());
+        assertEquals(700 & 0xFF, first.getStateBefore(0)[registerA(recording)]);
+        assertEquals("hlt", steps.get(299).getInstruction());
     }
 
     @Test
@@ -123,7 +128,7 @@ public class RecordingsTest {
     @Test
     public void testOnlyInstructionsInRangeAreRecordedAndSkippedChangesAreGap() throws Exception {
         startComputer(UnaryOperator.identity(),
-                LOAD, (byte) 0x11, JUMP, (byte) 8, HALT, HALT, HALT, HALT, LOAD, (byte) 0x77, JUMP, (byte) 4);
+                LOAD, (byte) 0x11, JUMP, (byte) 8, (byte) 0, HALT, HALT, HALT, LOAD, (byte) 0x77, JUMP, (byte) 5, (byte) 0);
         Recording recording = recordings.start(RecordingOptions.last(100).withRange(0, 5));
 
         run();
@@ -134,11 +139,11 @@ public class RecordingsTest {
         assertEquals(0, steps.get(0).getAddress());
         assertEquals(2, steps.get(1).getAddress());
         Step halt = steps.get(2);
-        assertEquals(4, halt.getAddress());
+        assertEquals(5, halt.getAddress());
         assertTrue(halt.isDiscontinuous());
-        assertEquals(0x77, halt.getGap().value(0));
-        assertEquals(0x77, page.getStateBefore(2)[0]);
-        assertEquals(0x11, page.getStateAfter(1)[0]);
+        assertEquals(0x77, (long) changes(recording, halt.getGap()).get("a"));
+        assertEquals(0x77, page.getStateBefore(2)[registerA(recording)]);
+        assertEquals(0x11, page.getStateAfter(1)[registerA(recording)]);
     }
 
     @Test
@@ -174,8 +179,8 @@ public class RecordingsTest {
         CPU cpu = computer.getCPU().orElseThrow();
         Recording recording = Recording.live("Test", new RecordingHeader("Test computer", 16, List.of()),
                 new MemoryPageStore(), "all", Long.MAX_VALUE, Long.MAX_VALUE);
-        Recorder recorder = new Recorder(cpu, computer.findContext(cpu, CPUContext.class).orElseThrow(), memory,
-                List.of(), recording, RecordingOptions.last(100), () -> {
+        Recorder recorder = new Recorder(new StepObservers(cpu), computer.findContext(cpu, CPUContext.class).orElseThrow(),
+                memory, List.of(), recording, RecordingOptions.last(100), () -> {
         });
         recorder.start();
 
@@ -305,7 +310,8 @@ public class RecordingsTest {
         memory.write(0, cells);
         controller.attach(cpu, computer.getMemory().orElseThrow(), computer.getDevices());
         get(controller.reset());
-        recordings = new Recordings("Test computer", cpu, cpuContext, memory, debugging.getPluginSymbols(), fileWrapper);
+        recordings = new Recordings("Test computer", cpu, new StepObservers(cpu), cpuContext, memory,
+                debugging.getPluginSymbols(), fileWrapper);
     }
 
     /**
@@ -330,6 +336,24 @@ public class RecordingsTest {
             }
             Thread.sleep(1);
         }
+    }
+
+    private static List<String> registerNames(Recording recording) {
+        return recording.getHeader().getRegisters().stream()
+                .map(RecordingHeader.Register::getName).collect(Collectors.toList());
+    }
+
+    private static int registerA(Recording recording) {
+        return registerNames(recording).indexOf("a");
+    }
+
+    private static Map<String, Long> changes(Recording recording, Step.RegisterChanges changes) {
+        List<String> names = registerNames(recording);
+        Map<String, Long> values = new HashMap<>();
+        for (int i = 0; i < changes.size(); i++) {
+            values.put(names.get(changes.register(i)), changes.value(i));
+        }
+        return values;
     }
 
     private static List<Step> allSteps(Recording recording) throws IOException {

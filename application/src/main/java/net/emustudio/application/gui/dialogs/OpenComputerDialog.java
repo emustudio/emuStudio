@@ -2,14 +2,13 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.dialogs;
 
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.schema.Schema;
 import net.emustudio.application.gui.schema.SchemaPreviewPanel;
 import net.emustudio.application.settings.AppSettings;
 import net.emustudio.application.settings.ComputerConfig;
 import net.emustudio.application.settings.ConfigFiles;
 import net.emustudio.application.ui.swing.SwingContent;
-import net.emustudio.emulib.emulation.Unchecked;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.ListBox;
@@ -63,11 +62,11 @@ public final class OpenComputerDialog {
         Split split = window.splitRow().ratio(0.375).grow();
 
         Toolbar toolbar = split.first().toolbar();
-        addAction(toolbar, "Create new computer...", "list-add.png", this::createComputer);
-        addAction(toolbar, "Delete computer", "list-remove.png", this::deleteComputer);
-        addAction(toolbar, "Edit computer...", "computer.png", this::editComputer);
-        addAction(toolbar, "Rename computer...", "rename-computer.png", this::renameComputer);
-        addAction(toolbar, "Save schema image...", "document-save.png", preview::saveSchemaImage);
+        addAction(toolbar, "Create new computer...", "add.svg", this::createComputer);
+        addAction(toolbar, "Delete computer", "remove.svg", this::deleteComputer);
+        addAction(toolbar, "Edit computer...", "computer.svg", this::editComputer);
+        addAction(toolbar, "Rename computer...", "rename.svg", this::renameComputer);
+        addAction(toolbar, "Save schema image...", "save.svg", preview::saveSchemaImage);
         this.computers = split.first().listBox(List.<ComputerConfig>of()).grow()
                 .onSelect(computer -> showPreview())
                 .onOpen(computer -> openComputer());
@@ -91,7 +90,7 @@ public final class OpenComputerDialog {
     }
 
     private static void addAction(Toolbar toolbar, String text, String icon, Runnable action) {
-        toolbar.button(text, action).icon(Icons.icon(icon));
+        toolbar.button(text, action).icon(GuiUtils.icon(icon));
     }
 
     private void update() {
@@ -123,6 +122,16 @@ public final class OpenComputerDialog {
             dialogs.showError("Computer name must be non-empty", title);
             return Optional.empty();
         }
+        try {
+            if (name.isPresent() && ConfigFiles.loadConfiguration(name.get()).isPresent()) {
+                dialogs.showError("Computer '" + name.get() + "' already exists, choose another name.", title);
+                return Optional.empty();
+            }
+        } catch (IOException e) {
+            LOGGER.error("Could not load computer configurations", e);
+            dialogs.showError("Could not load computer configurations. Please consult log file for details.", title);
+            return Optional.empty();
+        }
         return name;
     }
 
@@ -136,14 +145,10 @@ public final class OpenComputerDialog {
     private void createComputer() {
         readName("Enter computer name:", "Create new computer").ifPresent(name -> {
             try {
-                if (ConfigFiles.loadConfiguration(name).isPresent()) {
-                    dialogs.showError("Computer '" + name + "' already exists, choose another name.");
-                } else {
-                    editSchema(Unchecked.call(() -> ConfigFiles.createConfiguration(name)));
-                }
+                editSchema(ConfigFiles.createConfiguration(name));
             } catch (IOException e) {
-                LOGGER.error("Could not load computer with name '{}'", name, e);
-                dialogs.showError("Could not load computer with name '" + name + "'. Please see log file for details.");
+                LOGGER.error("Could not create computer with name '{}'", name, e);
+                dialogs.showError("Computer could not be created. Please see log file for details.");
             }
         });
     }
@@ -164,7 +169,7 @@ public final class OpenComputerDialog {
             );
             if (answer == Dialogs.Answer.YES) {
                 try {
-                    ConfigFiles.removeConfiguration(computer.getName());
+                    ConfigFiles.removeConfiguration(computer);
                     update();
                 } catch (IOException e) {
                     LOGGER.error("Could not remove computer configuration", e);

@@ -17,6 +17,8 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
     private String text;
     @GuardedBy("this")
     private int longestLine;
+    @GuardedBy("this")
+    private boolean centered;
 
     LabelWidget(AbstractWidget<?> parent, String text) {
         super(Objects.requireNonNull(parent));
@@ -43,6 +45,19 @@ public final class LabelWidget extends AbstractWidget<Label> implements Label {
         }
         changed();
         return this;
+    }
+
+    @Override
+    public Label center() {
+        synchronized (this) {
+            this.centered = true;
+        }
+        layoutChanged();
+        return this;
+    }
+
+    public synchronized boolean isCentered() {
+        return centered;
     }
 
     /**

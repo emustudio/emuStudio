@@ -2,7 +2,8 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.editor;
 
-import net.emustudio.application.Constants;
+import com.formdev.flatlaf.FlatLaf;
+import net.emustudio.application.Palette;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.naming.AnnotationOwners;
 import net.emustudio.emulib.plugin.compiler.Compiler;
@@ -23,8 +24,10 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseWheelListener;
+import java.awt.font.TextAttribute;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -32,14 +35,47 @@ import java.util.*;
 import java.util.function.Consumer;
 
 import static java.awt.event.InputEvent.CTRL_DOWN_MASK;
-import static net.emustudio.application.Constants.FONT_CODE;
-import static net.emustudio.application.Constants.FONT_DEFAULT_SIZE;
 
 public class REditor implements Editor {
     private final static Logger LOGGER = LoggerFactory.getLogger(REditor.class);
 
-    private final TextEditorPane textPane = new TextEditorPane(RTextArea.INSERT_MODE, true);
-    private final RTextScrollPane scrollPane = new RTextScrollPane(textPane);
+    private static final int FONT_DEFAULT_SIZE = 12;
+    private static final Font FONT_CODE = loadFontResource(
+            "/net/emustudio/application/gui/FiraCode-Regular.ttf", 13);
+
+    // Syntax of the light theme
+    private static final Color TOKEN_COMMENT = new Color(0, 128, 0);
+    private static final Color TOKEN_RESERVED = Color.BLACK;
+    private static final Color TOKEN_IDENTIFIER = Color.BLACK;
+    private static final Color TOKEN_LITERAL = new Color(0, 0, 128);
+    private static final Color TOKEN_LABEL = new Color(0, 128, 128);
+    private static final Color TOKEN_REGISTER = new Color(128, 0, 0);
+    private static final Color TOKEN_PREPROCESSOR = new Color(80, 80, 80);
+    private static final Color TOKEN_SEPARATOR = Color.BLACK;
+    private static final Color TOKEN_OPERATOR = new Color(0, 0, 128);
+    private static final Color TOKEN_ERROR = Color.RED;
+    private static final Color TOKEN_COMMENT_DARK = new Color(0x8c9aa0);
+    private static final Color TOKEN_REGISTER_DARK = new Color(0xe59a94);
+
+    private final TextEditorPane textPane = new TextEditorPane(RTextArea.INSERT_MODE, true) {
+        @Override
+        public void updateUI() {
+            Font font = getFont();
+            super.updateUI(); // resets the font
+            if (font != null) {
+                setFont(font);
+            }
+        }
+    };
+    private final RTextScrollPane scrollPane = new RTextScrollPane(textPane) {
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (getGutter() != null) { // not during construction
+                applyTheme();
+            }
+        }
+    };
 
     private final Dialogs dialogs;
     private final List<FileType> fileTypes;
@@ -102,7 +138,7 @@ public class REditor implements Editor {
                 }
             }
         });
-        setupSyntaxTheme();
+        applyTheme();
         setupIncludeLinks();
 
         if (compiler != null) {
@@ -380,27 +416,69 @@ public class REditor implements Editor {
         }
     }
 
-    private void setupSyntaxTheme() {
+    private void applyTheme() {
+        boolean dark = FlatLaf.isLafDark();
+        String resource = dark ? "themes/dark.xml" : "themes/default.xml";
+        try (InputStream in = Theme.class.getResourceAsStream(resource)) {
+            Theme.load(in, textPane.getFont()).apply(textPane);
+        } catch (IOException e) {
+            LOGGER.error("Could not load theme of the editor: {}", resource, e);
+        }
+        scrollPane.getGutter().setLineNumberFont(FONT_CODE); // the theme cannot find a bundled font by its name
+        if (dark) {
+            setupDarkSyntax();
+        } else {
+            setupLightSyntax();
+        }
+    }
+
+    private void setupDarkSyntax() {
         SyntaxScheme scheme = textPane.getSyntaxScheme();
-        scheme.getStyle(Token.COMMENT_EOL).foreground = Constants.TOKEN_COMMENT;
-        scheme.getStyle(Token.COMMENT_MARKUP).foreground = Constants.TOKEN_COMMENT;
-        scheme.getStyle(Token.RESERVED_WORD).foreground = Constants.TOKEN_RESERVED;
-        scheme.getStyle(Token.IDENTIFIER).foreground = Constants.TOKEN_IDENTIFIER;
-        scheme.getStyle(Token.LITERAL_NUMBER_DECIMAL_INT).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_BACKQUOTE).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_BOOLEAN).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_CHAR).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_NUMBER_FLOAT).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_NUMBER_HEXADECIMAL).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.LITERAL_STRING_DOUBLE_QUOTE).foreground = Constants.TOKEN_LITERAL;
-        scheme.getStyle(Token.ANNOTATION).foreground = Constants.TOKEN_LABEL;
-        scheme.getStyle(Token.RESERVED_WORD_2).foreground = Constants.TOKEN_REGISTER;
-        scheme.getStyle(Token.PREPROCESSOR).foreground = Constants.TOKEN_PREPROCESSOR;
-        scheme.getStyle(Token.SEPARATOR).foreground = Constants.TOKEN_SEPARATOR;
-        scheme.getStyle(Token.OPERATOR).foreground = Constants.TOKEN_OPERATOR;
-        scheme.getStyle(Token.ERROR_IDENTIFIER).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_CHAR).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_NUMBER_FORMAT).foreground = Constants.TOKEN_ERROR;
-        scheme.getStyle(Token.ERROR_STRING_DOUBLE).foreground = Constants.TOKEN_ERROR;
+        scheme.getStyle(Token.COMMENT_EOL).foreground = TOKEN_COMMENT_DARK;
+        scheme.getStyle(Token.COMMENT_MULTILINE).foreground = TOKEN_COMMENT_DARK;
+        scheme.getStyle(Token.RESERVED_WORD_2).foreground = TOKEN_REGISTER_DARK;
+        for (int error : new int[]{Token.ERROR_IDENTIFIER, Token.ERROR_CHAR, Token.ERROR_NUMBER_FORMAT,
+                Token.ERROR_STRING_DOUBLE}) {
+            scheme.getStyle(error).foreground = Palette.DARK.error;
+            scheme.getStyle(error).background = null;
+        }
+    }
+
+    private void setupLightSyntax() {
+        SyntaxScheme scheme = textPane.getSyntaxScheme();
+        scheme.getStyle(Token.COMMENT_EOL).foreground = TOKEN_COMMENT;
+        scheme.getStyle(Token.COMMENT_MARKUP).foreground = TOKEN_COMMENT;
+        scheme.getStyle(Token.RESERVED_WORD).foreground = TOKEN_RESERVED;
+        scheme.getStyle(Token.IDENTIFIER).foreground = TOKEN_IDENTIFIER;
+        scheme.getStyle(Token.LITERAL_NUMBER_DECIMAL_INT).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_BACKQUOTE).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_BOOLEAN).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_CHAR).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_NUMBER_FLOAT).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_NUMBER_HEXADECIMAL).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.LITERAL_STRING_DOUBLE_QUOTE).foreground = TOKEN_LITERAL;
+        scheme.getStyle(Token.ANNOTATION).foreground = TOKEN_LABEL;
+        scheme.getStyle(Token.RESERVED_WORD_2).foreground = TOKEN_REGISTER;
+        scheme.getStyle(Token.PREPROCESSOR).foreground = TOKEN_PREPROCESSOR;
+        scheme.getStyle(Token.SEPARATOR).foreground = TOKEN_SEPARATOR;
+        scheme.getStyle(Token.OPERATOR).foreground = TOKEN_OPERATOR;
+        scheme.getStyle(Token.ERROR_IDENTIFIER).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_CHAR).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_NUMBER_FORMAT).foreground = TOKEN_ERROR;
+        scheme.getStyle(Token.ERROR_STRING_DOUBLE).foreground = TOKEN_ERROR;
+    }
+
+    private static Font loadFontResource(String path, int size) {
+        try (InputStream in = REditor.class.getResourceAsStream(path)) {
+            Font font = Font
+                    .createFont(Font.TRUETYPE_FONT, Objects.requireNonNull(in))
+                    .deriveFont(Font.PLAIN, size)
+                    .deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+            return font;
+        } catch (Exception e) {
+            LOGGER.warn("Could not load font {}", path, e);
+            return new Font(Font.MONOSPACED, Font.PLAIN, size);
+        }
     }
 }

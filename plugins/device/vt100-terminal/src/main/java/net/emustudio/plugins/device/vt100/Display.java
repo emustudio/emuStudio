@@ -8,21 +8,24 @@ import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
  * Screen of the terminal. It interprets the written bytes as characters and VT100 control sequences, and keeps the
- * characters and the cursor. An attached text screen shows the same.
+ * characters with their colors and effects, and the cursor. An attached text screen shows the same.
  * <p>
- * Supported are the control characters BS, HT, LF, VT, FF, CR, CAN, SUB, ESC, IND, NEL and RI, the escape sequences IND,
- * NEL, RI, DECSC and DECRC, and the control sequences CUU, CUD, CUF, CUB, CUP, HVP, ED, EL and ECH. Others are ignored.
+ * Supported are the control characters BS, HT, LF, VT, FF, CR, CAN, SUB, ESC, IND, NEL, HTS and RI, the escape sequences
+ * IND, NEL, HTS, RI, DECSC and DECRC, and the control sequences CUU, CUD, CUF, CUB, CUP, HVP, ED, EL, ECH, ICH, DCH, IL,
+ * DL, TBC, SGR and DECSTBM. Others are ignored.
  *
  * @see <a href="https://vt100.net/docs/vt220-rm/chapter4.html">VT220 Programmer Reference Manual, chapter 4</a>
  */
 @ThreadSafe
 public class Display {
-    private static final TextAttributes ATTRIBUTES = TextAttributes.DEFAULT;
+    private static final TextAttributes BLANK = TextAttributes.DEFAULT; // attributes of erased characters
     private static final int TAB_SIZE = 8;
 
     private final int columns;
@@ -30,6 +33,8 @@ public class Display {
 
     @GuardedBy("this")
     private final char[][] lines;
+    @GuardedBy("this")
+    private final TextAttributes[][] attributes;
     @GuardedBy("this")
     private final Vt100StateMachine vt100 = new Vt100StateMachine(new Dispatcher());
     @GuardedBy("this")
@@ -39,9 +44,19 @@ public class Display {
     @GuardedBy("this")
     private boolean wrapPending; // the last column was written; the next character goes to the next line
     @GuardedBy("this")
+    private GraphicRendition rendition = GraphicRendition.DEFAULT;
+    @GuardedBy("this")
     private int savedColumn;
     @GuardedBy("this")
     private int savedRow;
+    @GuardedBy("this")
+    private GraphicRendition savedRendition = GraphicRendition.DEFAULT;
+    @GuardedBy("this")
+    private int topMargin; // the first scrolled row
+    @GuardedBy("this")
+    private int bottomMargin; // the last scrolled row, inclusive
+    @GuardedBy("this")
+    private final BitSet tabStops = new BitSet(); // columns
     @GuardedBy("this")
     private TextScreen screen;
 
@@ -58,10 +73,14 @@ public class Display {
         }
         this.columns = columns;
         this.rows = rows;
+        this.bottomMargin = rows - 1;
         this.lines = new char[rows][columns];
-        for (char[] line : lines) {
-            Arrays.fill(line, ' ');
+        this.attributes = new TextAttributes[rows][columns];
+        for (int r = 0; r < rows; r++) {
+            Arrays.fill(lines[r], ' ');
+            Arrays.fill(attributes[r], BLANK);
         }
+        setDefaultTabStops();
     }
 
     public int getColumns() {
@@ -79,9 +98,9 @@ public class Display {
      */
     public synchronized void attach(TextScreen screen) {
         this.screen = screen;
-        screen.clear(ATTRIBUTES);
+        screen.clear(BLANK);
         for (int r = 0; r < rows; r++) {
-            screen.put(0, r, new String(lines[r]), ATTRIBUTES);
+            showRow(r, 0);
         }
         screen.cursor(column, row);
     }
@@ -98,6 +117,21 @@ public class Display {
         if (screen != null && (column != oldColumn || row != oldRow)) {
             screen.cursor(column, row);
         }
+    }
+
+    /**
+     * Returns to the initial state: clears the screen, and forgets colors, effects, margins, tab stops and the
+     * saved cursor.
+     */
+    public synchronized void reset() {
+        rendition = GraphicRendition.DEFAULT;
+        savedRendition = GraphicRendition.DEFAULT;
+        savedColumn = 0;
+        savedRow = 0;
+        topMargin = 0;
+        bottomMargin = rows - 1;
+        setDefaultTabStops();
+        clear();
     }
 
     /**
@@ -141,9 +175,10 @@ public class Display {
             column = 0;
             lineFeed();
         }
-        lines[row][column] = character;
+        lines[row][column] = rendition.isHidden() ? ' ' : character;
+        attributes[row][column] = rendition.getAttributes();
         if (screen != null) {
-            screen.put(column, row, character, ATTRIBUTES);
+            screen.put(column, row, lines[row][column], attributes[row][column]);
         }
         if (column < columns - 1) {
             column++;
@@ -161,44 +196,136 @@ public class Display {
 
     @GuardedBy("this")
     private void lineFeed() {
-        if (row < rows - 1) {
+        if (row == bottomMargin) {
+            scroll(topMargin, bottomMargin, 1);
+        } else if (row < rows - 1) {
             row++;
-        } else {
-            scroll(1);
         }
         wrapPending = false;
     }
 
     @GuardedBy("this")
     private void reverseLineFeed() {
-        if (row > 0) {
+        if (row == topMargin) {
+            scroll(topMargin, bottomMargin, -1);
+        } else if (row > 0) {
             row--;
-        } else {
-            scroll(-1);
         }
         wrapPending = false;
     }
 
     /**
-     * Scrolls the screen by one row.
+     * Scrolls rows of an area. Rows which leave the area are lost, and new rows are blank.
      *
-     * @param direction 1 moves rows up, -1 down
+     * @param firstRow first row of the area
+     * @param lastRow  last row of the area, inclusive
+     * @param count    how many rows to move; positive moves the text up, negative down
      */
     @GuardedBy("this")
-    private void scroll(int direction) {
-        char[] freed;
-        if (direction > 0) {
-            freed = lines[0];
-            System.arraycopy(lines, 1, lines, 0, rows - 1);
-            lines[rows - 1] = freed;
-        } else {
-            freed = lines[rows - 1];
-            System.arraycopy(lines, 0, lines, 1, rows - 1);
-            lines[0] = freed;
+    private void scroll(int firstRow, int lastRow, int count) {
+        int height = lastRow - firstRow + 1;
+        int moved = Math.min(height, Math.abs(count));
+        // Rows are rotated, so those which leave the area are used as the new ones
+        int distance = (count > 0) ? -moved : moved;
+        Collections.rotate(Arrays.asList(lines).subList(firstRow, lastRow + 1), distance);
+        Collections.rotate(Arrays.asList(attributes).subList(firstRow, lastRow + 1), distance);
+        int firstBlank = (count > 0) ? lastRow - moved + 1 : firstRow;
+        for (int r = firstBlank; r < firstBlank + moved; r++) {
+            Arrays.fill(lines[r], ' ');
+            Arrays.fill(attributes[r], BLANK);
         }
-        Arrays.fill(freed, ' ');
         if (screen != null) {
-            screen.scroll(0, rows - 1, direction, ATTRIBUTES);
+            screen.scroll(firstRow, lastRow, (count > 0) ? moved : -moved, BLANK);
+        }
+    }
+
+    /**
+     * Moves the rest of the row from the cursor to the right, and blanks the freed characters.
+     */
+    @GuardedBy("this")
+    private void insertCharacters(int count) {
+        int inserted = Math.min(count, columns - column);
+        int kept = columns - column - inserted;
+        System.arraycopy(lines[row], column, lines[row], column + inserted, kept);
+        System.arraycopy(attributes[row], column, attributes[row], column + inserted, kept);
+        blankCharacters(column, column + inserted);
+    }
+
+    /**
+     * Deletes characters from the cursor, and moves the rest of the row to the left.
+     */
+    @GuardedBy("this")
+    private void deleteCharacters(int count) {
+        int deleted = Math.min(count, columns - column);
+        int kept = columns - column - deleted;
+        System.arraycopy(lines[row], column + deleted, lines[row], column, kept);
+        System.arraycopy(attributes[row], column + deleted, attributes[row], column, kept);
+        blankCharacters(column + kept, columns);
+    }
+
+    @GuardedBy("this")
+    private void blankCharacters(int from, int to) {
+        Arrays.fill(lines[row], from, to, ' ');
+        Arrays.fill(attributes[row], from, to, BLANK);
+        wrapPending = false;
+        showRow(row, column);
+    }
+
+    /**
+     * Inserts or deletes rows at the cursor. Rows out of the margins do not move.
+     *
+     * @param count how many rows to delete; negative inserts rows
+     */
+    @GuardedBy("this")
+    private void deleteLines(int count) {
+        if (row >= topMargin && row <= bottomMargin) {
+            scroll(row, bottomMargin, count);
+            moveTo(0, row);
+        }
+    }
+
+    @GuardedBy("this")
+    private void setDefaultTabStops() {
+        tabStops.clear();
+        for (int c = TAB_SIZE; c < columns; c += TAB_SIZE) {
+            tabStops.set(c);
+        }
+    }
+
+    /**
+     * Moves the cursor to the next tab stop, or to the last column if there is none.
+     */
+    @GuardedBy("this")
+    private void tab() {
+        int next = tabStops.nextSetBit(column + 1);
+        moveTo((next < 0) ? columns - 1 : next, row);
+    }
+
+    @GuardedBy("this")
+    private void clearTabStops(int mode) {
+        if (mode == 0) {
+            tabStops.clear(column);
+        } else if (mode == 3) {
+            tabStops.clear();
+        }
+    }
+
+    @GuardedBy("this")
+    private void setMargins(int top, int bottom) {
+        int last = Math.min(rows - 1, bottom);
+        if (top < last) {
+            topMargin = top;
+            bottomMargin = last;
+        }
+        moveTo(0, 0);
+    }
+
+    @GuardedBy("this")
+    private void showRow(int row, int firstColumn) {
+        if (screen != null) {
+            for (int c = firstColumn; c < columns; c++) {
+                screen.put(c, row, lines[row][c], attributes[row][c]);
+            }
         }
     }
 
@@ -212,8 +339,9 @@ public class Display {
             int to = (r == lastRow) ? lastColumn : columns - 1;
             if (from <= to) {
                 Arrays.fill(lines[r], from, to + 1, ' ');
+                Arrays.fill(attributes[r], from, to + 1, BLANK);
                 if (screen != null) {
-                    screen.put(from, r, " ".repeat(to - from + 1), ATTRIBUTES);
+                    screen.put(from, r, " ".repeat(to - from + 1), BLANK);
                 }
             }
         }
@@ -232,8 +360,8 @@ public class Display {
                 case 0x08: // Backspace
                     moveTo(column - 1, row);
                     break;
-                case 0x09: // Horizontal tab: to the next tab stop, without wrapping
-                    moveTo((column / TAB_SIZE + 1) * TAB_SIZE, row);
+                case 0x09: // Horizontal tab
+                    tab();
                     break;
                 case 0x0A: // Line feed, with carriage return
                 case 0x0B: // Vertical tab
@@ -245,16 +373,14 @@ public class Display {
                 case 0x0D: // Carriage return
                     moveTo(0, row);
                     break;
-                case 0x18: // Cancel
-                case 0x1B: // Escape
-                    vt100.cancel();
-                    break;
-                case 0x1A: // Substitute: cancels a sequence and shows a reverse question mark
-                    vt100.cancel();
+                case 0x1A: // Substitute: shows a reverse question mark
                     print('¿');
                     break;
                 case 0x84: // Index
                     lineFeed();
+                    break;
+                case 0x88: // Horizontal tab set
+                    tabStops.set(column);
                     break;
                 case 0x8D: // Reverse index
                     reverseLineFeed();
@@ -271,6 +397,9 @@ public class Display {
 
         @Override
         public void escDispatch(int data, List<Integer> collected) {
+            if (!collected.isEmpty()) {
+                return; // another function, e.g. a selection of a character set
+            }
             switch (data) {
                 case 0x44: // IND
                     lineFeed();
@@ -279,15 +408,20 @@ public class Display {
                     column = 0;
                     lineFeed();
                     break;
+                case 0x48: // HTS
+                    tabStops.set(column);
+                    break;
                 case 0x4D: // RI
                     reverseLineFeed();
                     break;
                 case 0x37: // DECSC
                     savedColumn = column;
                     savedRow = row;
+                    savedRendition = rendition;
                     break;
                 case 0x38: // DECRC
                     moveTo(savedColumn, savedRow);
+                    rendition = savedRendition;
                     break;
                 default:
                     break;
@@ -296,7 +430,13 @@ public class Display {
 
         @Override
         public void csiDispatch(int data, List<Integer> collected, List<Integer> params) {
+            if (!collected.isEmpty() && data != 0x4A && data != 0x4B) {
+                return; // another function; only the private ED and EL (DECSED, DECSEL) do the same
+            }
             switch (data) {
+                case 0x40: // ICH
+                    insertCharacters(param(params, 0, 1));
+                    break;
                 case 0x41: // CUU
                     moveTo(column, row - param(params, 0, 1));
                     break;
@@ -319,8 +459,26 @@ public class Display {
                 case 0x4B: // EL
                     eraseInLine(params.isEmpty() ? 0 : params.get(0));
                     break;
+                case 0x4C: // IL
+                    deleteLines(-param(params, 0, 1));
+                    break;
+                case 0x4D: // DL
+                    deleteLines(param(params, 0, 1));
+                    break;
+                case 0x50: // DCH
+                    deleteCharacters(param(params, 0, 1));
+                    break;
                 case 0x58: // ECH
                     erase(row, column, row, Math.min(columns - 1, column + param(params, 0, 1) - 1));
+                    break;
+                case 0x67: // TBC
+                    clearTabStops(params.isEmpty() ? 0 : params.get(0));
+                    break;
+                case 0x6D: // SGR
+                    rendition = rendition.select(params);
+                    break;
+                case 0x72: // DECSTBM
+                    setMargins(param(params, 0, 1) - 1, param(params, 1, rows) - 1);
                     break;
                 default:
                     break;

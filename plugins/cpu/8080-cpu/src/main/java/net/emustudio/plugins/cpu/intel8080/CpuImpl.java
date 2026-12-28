@@ -16,6 +16,7 @@ import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.Decoder;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.cpu.intel8080.api.FrontPanelBus;
 import net.jcip.annotations.ThreadSafe;
 
 import java.util.List;
@@ -35,6 +36,7 @@ public class CpuImpl extends AbstractCPU {
 
     private final Context8080Impl context = new Context8080Impl(this);
     private final EmulatorEngine engine = new EmulatorEngine(this);
+    private final PanelBus panelBus = new PanelBus(engine);
 
     private volatile Decoder decoder;
 
@@ -43,13 +45,14 @@ public class CpuImpl extends AbstractCPU {
         ContextPool contextPool = applicationApi.getContextPool();
         contextPool.register(CPUContext.class, context);
         contextPool.register(Context8080.class, context);
+        contextPool.register(FrontPanelBus.class, new FrontPanelBusImpl(this));
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public void initialize() throws PluginInitializationException {
         MemoryContext<Byte> memory = applicationApi.getContextPool().getOrThrow(MemoryContext.class);
-        engine.setMemory(memory);
+        panelBus.setMemory(memory);
         decoder = new DecoderImpl(memory);
         registerSymbols(applicationApi.getDebugging(), memory);
     }
@@ -85,14 +88,22 @@ public class CpuImpl extends AbstractCPU {
         debugging.register(Symbol.value("inte", "Interrupts are enabled (INTE)", bitType, () -> engine.INTE ? 1 : 0));
         registerMemorySymbols(debugging, memory);
 
-        debugging.addStatusEntry("Registers", "A", "a");
+        // The status panel shows three registers in a row
+        debugging.addStatusEntry("Registers", "B", "b");
+        debugging.addStatusEntry("Registers", "C", "c");
         debugging.addStatusEntry("Registers", "BC", "bc");
+        debugging.addStatusEntry("Registers", "D", "d");
+        debugging.addStatusEntry("Registers", "E", "e");
         debugging.addStatusEntry("Registers", "DE", "de");
+        debugging.addStatusEntry("Registers", "H", "h");
+        debugging.addStatusEntry("Registers", "L", "l");
         debugging.addStatusEntry("Registers", "HL", "hl");
-        debugging.addStatusEntry("Registers", "SP", "sp");
+        debugging.addStatusEntry("Registers", "A", "a");
+        debugging.addStatusEntry("Registers", "F", "f");
         debugging.addStatusEntry("Registers", "PC", "pc");
         debugging.addStatusEntry("Registers", "(HL)", "mem(hl)");
         debugging.addStatusEntry("Registers", "(SP)", "mem16(sp)");
+        debugging.addStatusEntry("Registers", "SP", "sp");
         debugging.addStatusEntry("Flags", "S", "dec(flag_s)");
         debugging.addStatusEntry("Flags", "Z", "dec(flag_z)");
         debugging.addStatusEntry("Flags", "AC", "dec(flag_ac)");
@@ -136,7 +147,7 @@ public class CpuImpl extends AbstractCPU {
     @Override
     protected RunState stepInternal() throws Exception {
         engine.runState = RunState.STATE_RUNNING;
-        addCycles(engine.step());
+        addCycles(panelBus.isCaptured() ? panelBus.step() : engine.step());
         return engine.runState;
     }
 
@@ -151,7 +162,11 @@ public class CpuImpl extends AbstractCPU {
         boolean canContinue;
         do {
             long cycles = 0;
-            if (context.getTargetFrequencyKHz() >= BATCH_MIN_KHZ) {
+            if (panelBus.isCaptured()) {
+                cycles = panelBus.step();
+                state = engine.runState;
+                canContinue = state == RunState.STATE_RUNNING && canContinue(engine.PC);
+            } else if (context.getTargetFrequencyKHz() >= BATCH_MIN_KHZ) {
                 int count = BATCH_INSTRUCTIONS; // a constant count makes the loop faster
                 do {
                     cycles += engine.step();
@@ -171,6 +186,7 @@ public class CpuImpl extends AbstractCPU {
     @Override
     protected void resetInternal(int address) {
         engine.reset(address);
+        panelBus.reset();
     }
 
     @Override
@@ -202,12 +218,23 @@ public class CpuImpl extends AbstractCPU {
         return engine;
     }
 
+    PanelBus getPanelBus() {
+        return panelBus;
+    }
+
     Decoder getDecoder() {
         Decoder current = decoder;
         if (current == null) {
             throw new IllegalStateException("The CPU is not initialized");
         }
         return current;
+    }
+
+    void changeWhileStopped(Runnable change) {
+        whileStopped(() -> {
+            change.run();
+            return null;
+        });
     }
 
     void signalInterrupt(byte[] data) {

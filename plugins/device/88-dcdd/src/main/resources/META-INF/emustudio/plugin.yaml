@@ -22,6 +22,11 @@ settings:
     itemType: file
     extensions: [dsk]
     default: []
+  - name: read_only
+    label: Write-protected drives (drive A, B, ...; missing = not protected)
+    type: list
+    itemType: boolean
+    default: []
   - name: sector_sizes
     label: Sector sizes in bytes (drive A, B, ...; missing = 137)
     type: list
@@ -33,7 +38,7 @@ settings:
     itemType: integer
     default: []
   - name: cpm_formats
-    label: CP/M formats for loading programs (drive A, B, ...; empty = first format with the drive geometry)
+    label: CP/M formats for access to files (drive A, B, ...; empty = first format with the drive geometry)
     type: list
     itemType: string
     default: []

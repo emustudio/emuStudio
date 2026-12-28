@@ -19,7 +19,13 @@ final class LabelView extends SwingView<LabelWidget> {
     }
 
     @Override
+    boolean fillsWidth() {
+        return widget.isCentered();
+    }
+
+    @Override
     void update() {
+        label.setHorizontalAlignment(widget.isCentered() ? SwingConstants.CENTER : SwingConstants.LEADING);
         String text = Parts.text(widget.getText());
         if (!text.equals(label.getText())) {
             label.setText(text);

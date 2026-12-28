@@ -5,6 +5,7 @@ package net.emustudio.plugins.cpu.zilogZ80;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.plugin.cpu.CPU.RunState;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
+import net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80.InternalCyclesListener;
 import net.jcip.annotations.NotThreadSafe;
 
 import java.lang.invoke.MethodHandle;
@@ -41,6 +42,7 @@ public class EmulatorEngine {
 
     private final CpuImpl cpu;
     private MemoryContext<Byte> memory;
+    private volatile InternalCyclesListener internalCyclesListener;
 
     // Up to 3 bytes of the maskable interrupt and INTERRUPT_PENDING, and NMI_PENDING; or 0
     private final AtomicInteger interruptRequest = new AtomicInteger();
@@ -64,6 +66,7 @@ public class EmulatorEngine {
     RunState runState = RunState.STATE_STOPPED_BREAK;
     private boolean interruptSkip; // when EI enabled, skip next instruction interrupt
     private boolean halted; // HALT waits for an interrupt; PC points to the HALT
+    private boolean iff2Read; // the last instruction was LD A,I or LD A,R
 
     private int lastOpcode;
 
@@ -73,6 +76,10 @@ public class EmulatorEngine {
 
     void setMemory(MemoryContext<Byte> memory) {
         this.memory = memory;
+    }
+
+    void setInternalCyclesListener(InternalCyclesListener listener) {
+        this.internalCyclesListener = listener;
     }
 
     void requestInterrupt(byte[] data) {
@@ -90,6 +97,13 @@ public class EmulatorEngine {
         do {
             current = interruptRequest.get();
         } while (!interruptRequest.compareAndSet(current, (current & NMI_PENDING) | request));
+    }
+
+    void cancelInterrupt() {
+        int current;
+        do {
+            current = interruptRequest.get();
+        } while (!interruptRequest.compareAndSet(current, current & NMI_PENDING));
     }
 
     void requestNonMaskableInterrupt() {
@@ -114,6 +128,7 @@ public class EmulatorEngine {
         IFF[1] = false;
         interruptSkip = false;
         halted = false;
+        iff2Read = false;
         PC = address;
         interruptRequest.set(0);
         runState = RunState.STATE_STOPPED_BREAK;
@@ -142,7 +157,12 @@ public class EmulatorEngine {
                 return cycles;
             }
         }
-        halted = false;
+        iff2Read = false;
+        if (halted) {
+            memory.read((PC + 1) & 0xFFFF); // the CPU fetches the next opcode again and again, and ignores it
+            refresh();
+            return 4;
+        }
         try {
             return DISPATCH(DISPATCH_TABLE);
         } catch (Exception | Error e) {
@@ -165,7 +185,7 @@ public class EmulatorEngine {
                 request = interruptRequest.get();
             }
             IFF[0] = false;
-            pushReturnAddress();
+            pushReturnAddress(5);
             PC = 0x66;
             cpu.interruptAccepted("NMI");
             return 11;
@@ -211,14 +231,20 @@ public class EmulatorEngine {
 
     private void acceptMaskableInterrupt() {
         IFF[0] = IFF[1] = false;
-        pushReturnAddress();
+        if (iff2Read) { // the NMOS Z80 clears IFF2 too early, so LD A,I and LD A,R read 0
+            flags &= ~FLAG_PV;
+        }
+        pushReturnAddress(7);
     }
 
-    private void pushReturnAddress() {
-        incrementR();
-        SP = (SP - 2) & 0xFFFF;
-        writeWord(SP, halted ? (PC + 1) & 0xFFFF : PC);
-        halted = false;
+    private void pushReturnAddress(int acknowledgeCycles) {
+        if (halted) {
+            PC = (PC + 1) & 0xFFFF;
+            halted = false;
+        }
+        internalCycles(PC, acknowledgeCycles);
+        refresh();
+        pushWord(PC);
     }
 
     int CB_DISPATCH() throws Throwable {
@@ -246,20 +272,22 @@ public class EmulatorEngine {
     }
 
     private int DISPATCH(MethodHandle[] table) throws Throwable {
+        fetchOpcode();
+        MethodHandle instr = table[lastOpcode];
+        // only the ED table has gaps; such instructions do nothing
+        return instr == null ? 8 : (int) instr.invokeExact(this);
+    }
+
+    private void fetchOpcode() {
         lastOpcode = memory.read(PC) & 0xFF;
         PC = (PC + 1) & 0xFFFF;
-        incrementR();
-
-        MethodHandle instr = table[lastOpcode];
-        if (instr != null) {
-            return (int) instr.invokeExact(this);
-        }
-        return 4;
+        refresh();
     }
 
     /**
      * Dispatches an instruction after DD or FD prefix. In a sequence of prefixes only the last one is effective, the
-     * others take 4 cycles each.
+     * others take 4 cycles each. The same applies to a prefix of an instruction which does not use HL; the table does not
+     * have it.
      *
      * @param table dispatch table of the prefix
      * @return number of cycles
@@ -268,16 +296,18 @@ public class EmulatorEngine {
         int cycles = 0;
         // the whole memory can be filled with prefixes; the CPU must be still possible to stop
         for (int i = 0; i < 0x10000; i++) {
-            int opcode = memory.read(PC) & 0xFF;
-            if (opcode == 0xDD) {
+            fetchOpcode();
+            if (lastOpcode == 0xDD) {
                 table = DISPATCH_TABLE_DD;
-            } else if (opcode == 0xFD) {
+            } else if (lastOpcode == 0xFD) {
                 table = DISPATCH_TABLE_FD;
             } else {
-                return cycles + DISPATCH(table);
+                MethodHandle instr = table[lastOpcode];
+                if (instr != null) {
+                    return cycles + (int) instr.invokeExact(this);
+                }
+                return cycles + 4 + (int) DISPATCH_TABLE[lastOpcode].invokeExact(this);
             }
-            PC = (PC + 1) & 0xFFFF;
-            incrementR();
             cycles += 4;
         }
         return cycles;
@@ -287,20 +317,19 @@ public class EmulatorEngine {
         byte operand = memory.read(PC);
         PC = (PC + 1) & 0xFFFF;
 
+        // it is an ordinary memory read, so R stays
         lastOpcode = memory.read(PC) & 0xFF;
+        internalCycles(PC, 2);
         PC = (PC + 1) & 0xFFFF;
-        incrementR();
-
-        MethodHandle instr = table[lastOpcode];
-        if (instr != null) {
-            return (int) instr.invokeExact(this, operand);
-        }
-        return 4;
+        return (int) table[lastOpcode].invokeExact(this, operand);
     }
 
     private int getreg(int reg) {
         if (reg == 6) {
-            return memory.read((regs[REG_H] << 8) | regs[REG_L]) & 0xFF;
+            int hl = (regs[REG_H] << 8) | regs[REG_L];
+            int value = memory.read(hl) & 0xFF;
+            internalCycles(hl, 1);
+            return value;
         }
         return regs[reg];
     }
@@ -357,8 +386,73 @@ public class EmulatorEngine {
         memory.write((address + 1) & 0xFFFF, (byte) (value >>> 8));
     }
 
-    private void incrementR() {
+    private void pushWord(int value) {
+        SP = (SP - 1) & 0xFFFF;
+        memory.write(SP, (byte) (value >>> 8));
+        SP = (SP - 1) & 0xFFFF;
+        memory.write(SP, (byte) value);
+    }
+
+    /**
+     * Swaps a register pair with the top of the stack.
+     *
+     * @param value value of the register pair
+     * @return new value of the register pair
+     */
+    private int swapStackTop(int value) {
+        int result = readWord(SP);
+        int high = (SP + 1) & 0xFFFF;
+        internalCycles(high, 1);
+        memory.write(high, (byte) (value >>> 8));
+        memory.write(SP, (byte) value);
+        internalCycles(SP, 2);
+        memptr = result;
+        return result;
+    }
+
+    /**
+     * Reads the displacement of an instruction which uses (IX+d) or (IY+d).
+     *
+     * @param index value of IX or IY
+     * @return effective address
+     */
+    private int indexedAddress(int index) {
+        byte displacement = memory.read(PC);
+        internalCycles(PC, 5);
+        PC = (PC + 1) & 0xFFFF;
+        memptr = (index + displacement) & 0xFFFF;
+        return memptr;
+    }
+
+    /**
+     * Moves PC by the offset which was just read.
+     */
+    private void jumpRelative(byte offset) {
+        internalCycles((PC - 1) & 0xFFFF, 5);
+        PC = (PC + offset) & 0xFFFF;
+        memptr = PC;
+    }
+
+    /**
+     * Tells that the CPU works internally, without reading or writing. The address stays on the address bus.
+     */
+    private void internalCycles(int address, int cycles) {
+        InternalCyclesListener listener = internalCyclesListener;
+        if (listener != null) {
+            listener.internalCycles(address, cycles);
+        }
+    }
+
+    private void internalRefreshCycles(int cycles) {
+        internalCycles((I << 8) | R, cycles);
+    }
+
+    private void refresh() {
         R = (R & 0x80) | (((R & 0x7F) + 1) & 0x7F);
+        InternalCyclesListener listener = internalCyclesListener;
+        if (listener != null) {
+            listener.refreshed((I << 8) | R);
+        }
     }
 
     int I_NOP() {
@@ -411,21 +505,25 @@ public class EmulatorEngine {
     }
 
     int I_INC_SP() {
+        internalRefreshCycles(2);
         SP = (SP + 1) & 0xFFFF;
         return 6;
     }
 
     int I_INC_IX() {
+        internalRefreshCycles(2);
         IX = (IX + 1) & 0xFFFF;
         return 10;
     }
 
     int I_INC_IY() {
+        internalRefreshCycles(2);
         IY = (IY + 1) & 0xFFFF;
         return 10;
     }
 
     int I_INC_RP(int low, int high, int value) {
+        internalRefreshCycles(2);
         int result = (value + 1) & 0xFFFF;
         regs[high] = result >>> 8;
         regs[low] = result & 0xFF;
@@ -468,8 +566,10 @@ public class EmulatorEngine {
     }
 
     int I_INC_REF_HL() {
-        int value = memory.read((regs[REG_H] << 8) | regs[REG_L]) & 0xFF;
-        memory.write((regs[REG_H] << 8) | regs[REG_L], (byte) I_INC(value));
+        int hl = (regs[REG_H] << 8) | regs[REG_L];
+        int value = memory.read(hl) & 0xFF;
+        internalCycles(hl, 1);
+        memory.write(hl, (byte) I_INC(value));
         return 11;
     }
 
@@ -514,21 +614,25 @@ public class EmulatorEngine {
     }
 
     int I_DEC_SP() {
+        internalRefreshCycles(2);
         SP = (SP - 1) & 0xFFFF;
         return 6;
     }
 
     int I_DEC_IX() {
+        internalRefreshCycles(2);
         IX = (IX - 1) & 0xFFFF;
         return 10;
     }
 
     int I_DEC_IY() {
+        internalRefreshCycles(2);
         IY = (IY - 1) & 0xFFFF;
         return 10;
     }
 
     int I_DEC_RP(int low, int high, int value) {
+        internalRefreshCycles(2);
         value = (value - 1) & 0xFFFF;
         regs[high] = value >>> 8;
         regs[low] = value & 0xFF;
@@ -571,8 +675,10 @@ public class EmulatorEngine {
     }
 
     int I_DEC_REF_HL() {
-        int value = memory.read((regs[REG_H] << 8) | regs[REG_L]) & 0xFF;
-        memory.write((regs[REG_H] << 8) | regs[REG_L], (byte) I_DEC(value));
+        int hl = (regs[REG_H] << 8) | regs[REG_L];
+        int value = memory.read(hl) & 0xFF;
+        internalCycles(hl, 1);
+        memory.write(hl, (byte) I_DEC(value));
         return 11;
     }
 
@@ -613,17 +719,16 @@ public class EmulatorEngine {
     }
 
     int I_DEC_REF_II_N(int special) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (special + disp) & 0xFFFF;
+        int address = indexedAddress(special);
         int value = memory.read(address) & 0xFF;
-        memptr = address;
+        internalCycles(address, 1);
 
         int sum = (value - 1) & 0x1FF;
         int sumByte = sum & 0xFF;
 
         flags = TABLE_SUB[sumByte] | (TABLE_HP[sum ^ 1 ^ value]) | (flags & FLAG_C) | TABLE_XY[sumByte];
         memory.write(address, (byte) sumByte);
+        Q = flags;
         return 23;
     }
 
@@ -679,6 +784,7 @@ public class EmulatorEngine {
         byte disp = memory.read(PC);
         PC = (PC + 1) & 0xFFFF;
         byte number = memory.read(PC);
+        internalCycles(PC, 2);
         PC = (PC + 1) & 0xFFFF;
         int address = (special + disp) & 0xFFFF;
         memptr = address;
@@ -735,6 +841,7 @@ public class EmulatorEngine {
     }
 
     int I_ADD_HL_RP(int rp) {
+        internalRefreshCycles(7);
         int res = I_ADD_SRC_RP((regs[REG_H] << 8) | regs[REG_L], rp);
         regs[REG_H] = (res >>> 8) & 0xFF;
         regs[REG_L] = res & 0xFF;
@@ -742,14 +849,18 @@ public class EmulatorEngine {
     }
 
     int I_ADD_IX_RP(int rp) {
+        internalRefreshCycles(7);
         memptr = (IX + 1) & 0xFFFF;
         IX = I_ADD_SRC_RP2(IX, rp);
+        Q = flags;
         return 15;
     }
 
     int I_ADD_IY_RP(int rp) {
+        internalRefreshCycles(7);
         memptr = (IY + 1) & 0xFFFF;
         IY = I_ADD_SRC_RP2(IY, rp);
+        Q = flags;
         return 15;
     }
 
@@ -825,24 +936,25 @@ public class EmulatorEngine {
     }
 
     int I_PUSH_IX() {
-        SP = (SP - 2) & 0xFFFF;
-        writeWord(SP, IX);
+        internalRefreshCycles(1);
+        pushWord(IX);
         return 15;
     }
 
     int I_PUSH_IY() {
-        SP = (SP - 2) & 0xFFFF;
-        writeWord(SP, IY);
+        internalRefreshCycles(1);
+        pushWord(IY);
         return 15;
     }
 
     int I_PUSH_RP(int value) {
-        SP = (SP - 2) & 0xffff;
-        writeWord(SP, value);
+        internalRefreshCycles(1);
+        pushWord(value);
         return 11;
     }
 
     int I_RET_CC() {
+        internalRefreshCycles(1);
         int cc = (lastOpcode >>> 3) & 7;
         if ((flags & CONDITION[cc]) == CONDITION_VALUES[cc]) {
             PC = readWord(SP);
@@ -854,8 +966,8 @@ public class EmulatorEngine {
     }
 
     int I_RST() {
-        SP = (SP - 2) & 0xffff;
-        writeWord(SP, PC);
+        internalRefreshCycles(1);
+        pushWord(PC);
         PC = lastOpcode & 0x38;
         memptr = PC;
         return 11;
@@ -927,15 +1039,13 @@ public class EmulatorEngine {
     }
 
     int I_ADD_A_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         int oldA = regs[REG_A];
         int sum = (oldA + value) & 0x1FF;
         regs[REG_A] = sum & 0xFF;
         flags = TABLE_SZ[regs[REG_A]] | (TABLE_CHP[sum ^ value ^ oldA]) | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1006,15 +1116,13 @@ public class EmulatorEngine {
     }
 
     int I_ADC_A_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         int oldA = regs[REG_A];
         int sum = (oldA + value + (flags & FLAG_C)) & 0x1FF;
         regs[REG_A] = sum & 0xFF;
         flags = TABLE_SZ[regs[REG_A]] | (TABLE_CHP[sum ^ value ^ oldA]) | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1084,15 +1192,13 @@ public class EmulatorEngine {
     }
 
     int I_SUB_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         int oldA = regs[REG_A];
         int sum = (oldA - value) & 0x1FF;
         regs[REG_A] = sum & 0xFF;
         flags = TABLE_SUB[regs[REG_A]] | TABLE_CHP[sum ^ value ^ oldA] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1162,15 +1268,13 @@ public class EmulatorEngine {
     }
 
     int I_SBC_A_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         int oldA = regs[REG_A];
         int sum = (oldA - value - (flags & FLAG_C)) & 0x1FF;
         regs[REG_A] = sum & 0xFF;
         flags = TABLE_SUB[regs[REG_A]] | TABLE_CHP[sum ^ value ^ oldA] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1238,13 +1342,11 @@ public class EmulatorEngine {
     }
 
     int I_AND_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         regs[REG_A] = (regs[REG_A] & value) & 0xFF;
         flags = TABLE_SZ[regs[REG_A]] | FLAG_H | PARITY_TABLE[regs[REG_A]] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1312,13 +1414,11 @@ public class EmulatorEngine {
     }
 
     int I_XOR_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         byte value = memory.read(address);
         regs[REG_A] = ((regs[REG_A] ^ value) & 0xff);
         flags = TABLE_SZ[regs[REG_A]] | PARITY_TABLE[regs[REG_A]] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1386,13 +1486,11 @@ public class EmulatorEngine {
     }
 
     int I_OR_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         byte value = memory.read(address);
         regs[REG_A] = ((regs[REG_A] | value) & 0xff);
         flags = TABLE_SZ[regs[REG_A]] | PARITY_TABLE[regs[REG_A]] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 19;
     }
 
@@ -1463,14 +1561,12 @@ public class EmulatorEngine {
     }
 
     int I_CP_REF_XY_D(int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         int value = memory.read(address) & 0xFF;
         int sum = (regs[REG_A] - value) & 0x1FF;
         int result = sum & 0xFF;
         flags = TABLE_SUB[result] | (TABLE_CHP[sum ^ value ^ regs[REG_A]]) | TABLE_XY[value];
+        Q = flags;
         return 19;
     }
 
@@ -1578,12 +1674,12 @@ public class EmulatorEngine {
     }
 
     int I_DJNZ() {
+        internalRefreshCycles(1);
         byte addr = memory.read(PC);
         PC = (PC + 1) & 0xFFFF;
         regs[REG_B] = (regs[REG_B] - 1) & 0xFF;
         if (regs[REG_B] != 0) {
-            PC = (PC + addr) & 0xFFFF;
-            memptr = PC;
+            jumpRelative(addr);
             return 13;
         }
         return 8;
@@ -1707,14 +1803,9 @@ public class EmulatorEngine {
     }
 
     int I_EX_REF_SP_HL() {
-        byte value = memory.read(SP);
-        int SP_plus1 = (SP + 1) & 0xFFFF;
-        byte value1 = memory.read(SP_plus1);
-        memory.write(SP, (byte) regs[REG_L]);
-        memory.write(SP_plus1, (byte) regs[REG_H]);
-        regs[REG_L] = value & 0xFF;
-        regs[REG_H] = value1 & 0xFF;
-        memptr = (regs[REG_H] << 8) | regs[REG_L];
+        int hl = swapStackTop((regs[REG_H] << 8) | regs[REG_L]);
+        regs[REG_H] = hl >>> 8;
+        regs[REG_L] = hl & 0xFF;
         return 19;
     }
 
@@ -1740,6 +1831,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_SP_HL() {
+        internalRefreshCycles(2);
         SP = ((regs[REG_H] << 8) | regs[REG_L]);
         return 6;
     }
@@ -1822,6 +1914,7 @@ public class EmulatorEngine {
 
 
     int I_SBC_HL_RP() {
+        internalRefreshCycles(7);
         int rp = getpair((lastOpcode >>> 4) & 0x03);
         int hl = ((regs[REG_H] << 8) | regs[REG_L]) & 0xFFFF;
         memptr = (hl + 1) & 0xFFFF;
@@ -1840,6 +1933,7 @@ public class EmulatorEngine {
     }
 
     int I_ADC_HL_RP() {
+        internalRefreshCycles(7);
         int rp = getpair((lastOpcode >>> 4) & 0x03);
         int hl = (regs[REG_H] << 8 | regs[REG_L]) & 0xFFFF;
         memptr = (hl + 1) & 0xFFFF;
@@ -1854,7 +1948,7 @@ public class EmulatorEngine {
 
         regs[REG_H] = (res >>> 8) & 0xFF;
         regs[REG_L] = (res & 0xFF);
-        return 11;
+        return 15;
     }
 
     int I_NEG() {
@@ -1877,6 +1971,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_I_A() {
+        internalRefreshCycles(1);
         I = regs[REG_A];
         return 9;
     }
@@ -1890,6 +1985,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_R_A() {
+        internalRefreshCycles(1);
         R = regs[REG_A];
         return 9;
     }
@@ -1905,6 +2001,8 @@ public class EmulatorEngine {
     }
 
     int I_LD_A_I() {
+        internalRefreshCycles(1);
+        iff2Read = true;
         regs[REG_A] = I & 0xFF;
         flags = TABLE_SZ[regs[REG_A]] | (IFF[1] ? FLAG_PV : 0) | (flags & FLAG_C) | TABLE_XY[regs[REG_A]];
         Q = flags;
@@ -1912,6 +2010,8 @@ public class EmulatorEngine {
     }
 
     int I_LD_A_R() {
+        internalRefreshCycles(1);
+        iff2Read = true;
         regs[REG_A] = R & 0xFF;
         flags = TABLE_SZ[regs[REG_A]] | (IFF[1] ? FLAG_PV : 0) | (flags & FLAG_C) | TABLE_XY[regs[REG_A]];
         Q = flags;
@@ -1923,6 +2023,7 @@ public class EmulatorEngine {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         memptr = (hl + 1) & 0xFFFF;
         int value = memory.read(hl);
+        internalCycles(hl, 4);
         regs[REG_A] = ((regs[REG_A] & 0xF0) | (value & 0x0F));
         value = ((value >>> 4) & 0x0F) | (regA << 4);
         memory.write(hl, (byte) (value & 0xff));
@@ -1934,6 +2035,7 @@ public class EmulatorEngine {
     int I_RLD() {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int value = memory.read(hl);
+        internalCycles(hl, 4);
         memptr = (hl + 1) & 0xFFFF;
         int tmp1 = (value >>> 4) & 0x0F;
         value = ((value << 4) & 0xF0) | (regs[REG_A] & 0x0F);
@@ -1964,7 +2066,8 @@ public class EmulatorEngine {
         int a = regs[REG_A];
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (((regs[REG_B] << 8) | regs[REG_C]) - 1) & 0xFFFF;
-        int n = memory.read(hl++) & 0xFF;
+        int n = memory.read(hl) & 0xFF;
+        internalCycles(hl++, 5);
         int z = a - n;
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
@@ -1988,7 +2091,8 @@ public class EmulatorEngine {
         int a = regs[REG_A];
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (((regs[REG_B] << 8) | regs[REG_C]) - 1) & 0xFFFF;
-        int n = memory.read(hl++) & 0xFF;
+        int n = memory.read(hl) & 0xFF;
+        internalCycles(hl++, 5);
         int z = a - n;
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
@@ -2010,6 +2114,8 @@ public class EmulatorEngine {
             PC = (PC - 2) & 0xFFFF;
             memptr = (PC + 1) & 0xFFFF;
             flags = ((flags & (~FLAG_XY)) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
+            Q = flags;
+            internalCycles((hl - 1) & 0xFFFF, 5);
             return 21;
         }
         return 16;
@@ -2020,7 +2126,8 @@ public class EmulatorEngine {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (((regs[REG_B] << 8) | regs[REG_C]) - 1) & 0xFFFF;
 
-        int n = memory.read(hl--) & 0xFF;
+        int n = memory.read(hl) & 0xFF;
+        internalCycles(hl--, 5);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2045,7 +2152,8 @@ public class EmulatorEngine {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (((regs[REG_B] << 8) | regs[REG_C]) - 1) & 0xFFFF;
 
-        int n = memory.read(hl--) & 0xFF;
+        int n = memory.read(hl) & 0xFF;
+        internalCycles(hl--, 5);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2067,6 +2175,8 @@ public class EmulatorEngine {
             PC = (PC - 2) & 0xFFFF;
             memptr = (PC + 1) & 0xFFFF;
             flags = ((flags & (~FLAG_XY)) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
+            Q = flags;
+            internalCycles((hl + 1) & 0xFFFF, 5);
             return 21;
         }
         return 16;
@@ -2078,7 +2188,8 @@ public class EmulatorEngine {
         int de = (regs[REG_D] << 8) | regs[REG_E];
 
         byte io = memory.read(hl--);
-        memory.write(de--, io);
+        memory.write(de, io);
+        internalCycles(de--, 2);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2101,7 +2212,8 @@ public class EmulatorEngine {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
 
         byte io = memory.read(hl--);
-        memory.write(de--, io);
+        memory.write(de, io);
+        internalCycles(de--, 2);
 
         regs[REG_H] = (hl >>> 8) & 0xFF;
         regs[REG_L] = hl & 0xFF;
@@ -2121,6 +2233,8 @@ public class EmulatorEngine {
             PC = (PC - 2) & 0xFFFF;
             memptr = (PC + 1) & 0xFFFF;
             flags = ((flags & (~FLAG_XY)) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
+            Q = flags;
+            internalCycles((de + 1) & 0xFFFF, 5);
             return 21;
         }
         return 16;
@@ -2132,7 +2246,8 @@ public class EmulatorEngine {
         int de = (regs[REG_D] << 8) | regs[REG_E];
 
         byte io = memory.read(hl++);
-        memory.write(de++, io);
+        memory.write(de, io);
+        internalCycles(de++, 2);
 
         bc = (bc - 1) & 0xFFFF;
 
@@ -2157,7 +2272,8 @@ public class EmulatorEngine {
         int hl = (regs[REG_H] << 8) | regs[REG_L];
 
         byte io = memory.read(hl++);
-        memory.write(de++, io);
+        memory.write(de, io);
+        internalCycles(de++, 2);
 
         bc = (bc - 1) & 0xFFFF;
 
@@ -2179,12 +2295,15 @@ public class EmulatorEngine {
             PC = (PC - 2) & 0xFFFF;
             memptr = (PC + 1) & 0xFFFF;
             flags = (flags & (~FLAG_XY) | ((PC >>> 8) & FLAG_XY)) & 0xFF;
+            Q = flags;
+            internalCycles((de - 1) & 0xFFFF, 5);
             return 21;
         }
         return 16;
     }
 
     int I_INI() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         byte io = (byte) cpu.readPort(bc);
@@ -2208,6 +2327,7 @@ public class EmulatorEngine {
     }
 
     int I_INIR() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         byte io = (byte) cpu.readPort(bc);
@@ -2250,10 +2370,13 @@ public class EmulatorEngine {
             flagP = flagP ^ PARITY_TABLE[decB & 0x07] ^ FLAG_PV;
         }
         flags = ((flags & ~(FLAG_PV | FLAG_H)) | flagP | flagH) & 0xFF;
+        Q = flags;
+        internalCycles((hl - 1) & 0xFFFF, 5);
         return 21;
     }
 
     int I_IND() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         byte io = (byte) cpu.readPort(bc);
@@ -2277,6 +2400,7 @@ public class EmulatorEngine {
     }
 
     int I_INDR() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         int bc = (regs[REG_B] << 8) | regs[REG_C];
         byte io = (byte) cpu.readPort(bc);
@@ -2319,10 +2443,13 @@ public class EmulatorEngine {
             flagP = flagP ^ PARITY_TABLE[decB & 0x07] ^ FLAG_PV;
         }
         flags = ((flags & ~(FLAG_PV | FLAG_H)) | flagP | flagH) & 0xFF;
+        Q = flags;
+        internalCycles((hl + 1) & 0xFFFF, 5);
         return 21;
     }
 
     int I_OUTI() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         byte value = memory.read(hl);
         int B = regs[REG_B];
@@ -2349,6 +2476,7 @@ public class EmulatorEngine {
     }
 
     int I_OTIR() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         byte value = memory.read(hl);
         int B = regs[REG_B];
@@ -2393,10 +2521,13 @@ public class EmulatorEngine {
             flagP = flagP ^ PARITY_TABLE[decB & 0x07] ^ FLAG_PV;
         }
         flags = ((flags & ~(FLAG_PV | FLAG_H)) | flagP | flagH);
+        Q = flags;
+        internalCycles((decB << 8) | regs[REG_C], 5);
         return 21;
     }
 
     int I_OUTD() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         byte value = memory.read(hl--);
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2420,6 +2551,7 @@ public class EmulatorEngine {
     }
 
     int I_OTDR() {
+        internalRefreshCycles(1);
         int hl = (regs[REG_H] << 8) | regs[REG_L];
         byte value = memory.read(hl--);
         int decB = (regs[REG_B] - 1) & 0xFF;
@@ -2463,6 +2595,8 @@ public class EmulatorEngine {
             flagP = flagP ^ PARITY_TABLE[decB & 0x07] ^ FLAG_PV;
         }
         flags = ((flags & ~(FLAG_PV | FLAG_H)) | flagP | flagH) & 0xFF;
+        Q = flags;
+        internalCycles((decB << 8) | regs[REG_C], 5);
         return 21;
     }
 
@@ -2524,7 +2658,7 @@ public class EmulatorEngine {
         PC = (PC + 2) & 0xFFFF;
         writeWord(address, xy);
         memptr = (address + 1) & 0xFFFF;
-        return 16;
+        return 20;
     }
 
 
@@ -2543,17 +2677,16 @@ public class EmulatorEngine {
         PC = (PC + 1) & 0xFFFF;
 
         if (getCC1((lastOpcode >>> 3) & 3)) {
-            PC = (PC + offset) & 0xFFFF;
-            memptr = PC;
+            jumpRelative(offset);
             return 12;
         }
         return 7;
     }
 
     int I_JR_N() {
-        int addr = memory.read(PC);
-        PC = (PC + 1 + (byte) addr) & 0xFFFF;
-        memptr = PC;
+        byte offset = memory.read(PC);
+        PC = (PC + 1) & 0xFFFF;
+        jumpRelative(offset);
         return 12;
     }
 
@@ -2585,6 +2718,7 @@ public class EmulatorEngine {
         regs[REG_A] = sum & 0xFF;
 
         flags = TABLE_SUB[regs[REG_A]] | TABLE_CHP[sum ^ value ^ oldA] | TABLE_XY[regs[REG_A]];
+        Q = flags;
         return 7;
     }
 
@@ -2607,8 +2741,8 @@ public class EmulatorEngine {
 
         int tmp1 = (lastOpcode >>> 3) & 7;
         if ((flags & CONDITION[tmp1]) == CONDITION_VALUES[tmp1]) {
-            SP = (SP - 2) & 0xffff;
-            writeWord(SP, PC);
+            internalCycles((PC - 1) & 0xFFFF, 1);
+            pushWord(PC);
             PC = addr;
             return 17;
         }
@@ -2642,8 +2776,8 @@ public class EmulatorEngine {
     int I_CALL_NN() {
         int addr = readWord(PC);
         PC = (PC + 2) & 0xFFFF;
-        SP = (SP - 2) & 0xffff;
-        writeWord(SP, PC);
+        internalCycles((PC - 1) & 0xFFFF, 1);
+        pushWord(PC);
         PC = addr;
         memptr = PC;
         return 17;
@@ -2990,19 +3124,13 @@ public class EmulatorEngine {
     }
 
     int I_LD_H_REF_IX_D() {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (IX + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(IX);
         regs[REG_H] = (memory.read(address) & 0xFF);
         return 19;
     }
 
     int I_LD_H_REF_IY_D() {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (IY + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(IY);
         regs[REG_H] = (memory.read(address) & 0xFF);
         return 19;
     }
@@ -3069,10 +3197,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_L_REF_IX_D() {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (IX + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(IX);
         regs[REG_L] = (memory.read(address) & 0xFF);
         return 19;
     }
@@ -3117,10 +3242,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_L_REF_IY_D() {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (IY + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(IY);
         regs[REG_L] = (memory.read(address) & 0xFF);
         return 19;
     }
@@ -3229,10 +3351,7 @@ public class EmulatorEngine {
     }
 
     int I_LD_R_REF_XY_D(int reg, int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         regs[reg] = memory.read(address) & 0xFF;
         return 19;
     }
@@ -3294,17 +3413,14 @@ public class EmulatorEngine {
     }
 
     int I_LD_REF_XY_D_R(int value, int xy) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (xy + disp) & 0xFFFF;
-        memptr = address;
+        int address = indexedAddress(xy);
         memory.write(address, (byte) value);
         return 19;
     }
 
     int I_HALT() {
         if (IFF[0]) {
-            PC = (PC - 1) & 0xFFFF; // endless loop if interrupts are enabled
+            PC = (PC - 1) & 0xFFFF; // so a debugger shows the HALT until an interrupt comes
             halted = true;
         } else {
             runState = RunState.STATE_STOPPED_NORMAL;
@@ -3516,6 +3632,7 @@ public class EmulatorEngine {
     int I_LD_II_REF_NN() {
         int tmp = readWord(PC);
         PC = (PC + 2) & 0xFFFF;
+        memptr = (tmp + 1) & 0xFFFF;
         return readWord(tmp);
     }
 
@@ -3528,35 +3645,26 @@ public class EmulatorEngine {
     }
 
     int I_INC_REF_II_N(int special) {
-        byte disp = memory.read(PC);
-        PC = (PC + 1) & 0xFFFF;
-        int address = (special + disp) & 0xFFFF;
+        int address = indexedAddress(special);
         int value = memory.read(address) & 0xFF;
-        memptr = address;
+        internalCycles(address, 1);
 
         int sum = (value + 1) & 0x1FF;
         int sumByte = sum & 0xFF;
         flags = TABLE_SZ[sumByte] | (TABLE_HP[sum ^ 1 ^ value]) | (flags & FLAG_C) | TABLE_XY[sumByte];
 
         memory.write(address, (byte) sumByte);
+        Q = flags;
         return 23;
     }
 
     int I_EX_REF_SP_IX() {
-        int tmp = readWord(SP);
-        int tmp1 = IX;
-        IX = tmp;
-        memptr = IX;
-        writeWord(SP, tmp1);
+        IX = swapStackTop(IX);
         return 23;
     }
 
     int I_EX_REF_SP_IY() {
-        int tmp = readWord(SP);
-        int tmp1 = IY;
-        IY = tmp;
-        memptr = IY;
-        writeWord(SP, tmp1);
+        IY = swapStackTop(IY);
         return 23;
     }
 
@@ -3571,11 +3679,13 @@ public class EmulatorEngine {
     }
 
     int I_LD_SP_IX() {
+        internalRefreshCycles(2);
         SP = IX;
         return 10;
     }
 
     int I_LD_SP_IY() {
+        internalRefreshCycles(2);
         SP = IY;
         return 10;
     }
@@ -3592,6 +3702,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = ((addrValue & 0x80) != 0) ? FLAG_C : 0;
         int res = ((addrValue << 1) | (addrValue >>> 7)) & 0xFF;
@@ -3600,6 +3711,7 @@ public class EmulatorEngine {
 
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3615,6 +3727,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xffff;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = addrValue & 1;
         int res = (((addrValue >>> 1) & 0x7F) | (c << 7)) & 0xFF;
@@ -3623,6 +3736,7 @@ public class EmulatorEngine {
 
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3638,6 +3752,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xffff;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = (addrValue >>> 7) & 1;
         int res = ((((addrValue << 1) & 0xFF) | flags & FLAG_C) & 0xFF);
@@ -3646,6 +3761,7 @@ public class EmulatorEngine {
         flags = TABLE_SZ[res] | EmulatorTables.PARITY_TABLE[res] | c | TABLE_XY[res];
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3661,6 +3777,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = addrValue & 1;
         int res = ((((addrValue >> 1) & 0xFF) | (flags & FLAG_C) << 7) & 0xFF);
@@ -3669,6 +3786,7 @@ public class EmulatorEngine {
         flags = TABLE_SZ[res] | EmulatorTables.PARITY_TABLE[res] | c | TABLE_XY[res];
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3684,6 +3802,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = (addrValue >>> 7) & 1;
         int res = (addrValue << 1) & 0xFE;
@@ -3692,6 +3811,7 @@ public class EmulatorEngine {
 
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3707,6 +3827,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = addrValue & 1;
         int res = (addrValue >> 1) & 0xFF | (addrValue & 0x80);
@@ -3715,6 +3836,7 @@ public class EmulatorEngine {
         flags = TABLE_SZ[res] | EmulatorTables.PARITY_TABLE[res] | c | TABLE_XY[res];
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res & 0xFF;
+        Q = flags;
         return 23;
     }
 
@@ -3730,6 +3852,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = ((addrValue & 0x80) != 0) ? FLAG_C : 0;
         int res = ((addrValue << 1) | 0x01) & 0xFF;
@@ -3739,6 +3862,7 @@ public class EmulatorEngine {
 
         // regs[6] is unused, so it's ok
         regs[lastOpcode & 7] = res;
+        Q = flags;
         return 23;
     }
 
@@ -3754,6 +3878,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int c = ((addrValue & 0x01) != 0) ? FLAG_C : 0;
         int res = (addrValue >>> 1) & 0xFF;
@@ -3762,6 +3887,7 @@ public class EmulatorEngine {
         flags = TABLE_SZ[res] | PARITY_TABLE[res] | c | TABLE_XY[res];
         // regs[6] is unused, so it's ok to set it
         regs[lastOpcode & 7] = res;
+        Q = flags;
         return 23;
     }
 
@@ -3778,15 +3904,17 @@ public class EmulatorEngine {
         int address = (special + operand) & 0xFFFF;
         memptr = address;
         byte addrValue = memory.read(address);
+        internalCycles(address, 1);
         int result = (1 << bit) & addrValue;
 
         flags = ((flags & FLAG_C)
                 | FLAG_H
                 | ((result == 0) ? (FLAG_Z | FLAG_PV) : 0))
-                | TABLE_XY[special & 0xFF];
+                | TABLE_XY[address >>> 8];
         if (bit == 7) {
             flags |= ((result == 0x80) ? FLAG_S : 0);
         }
+        Q = flags;
         return 20;
     }
 
@@ -3803,6 +3931,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
         int res = (addrValue & (~(1 << bitNumber)));
         memory.write(addr, (byte) (res & 0xff));
         // regs[6] is unused, so it's ok
@@ -3823,6 +3952,7 @@ public class EmulatorEngine {
         int addr = (special + operand) & 0xFFFF;
         memptr = addr;
         int addrValue = memory.read(addr) & 0xFF;
+        internalCycles(addr, 1);
 
         int res = (addrValue | (1 << bitNumber)) & 0xFF;
         memory.write(addr, (byte) res);

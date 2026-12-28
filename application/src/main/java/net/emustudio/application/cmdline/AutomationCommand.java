@@ -32,6 +32,7 @@ import java.util.OptionalInt;
 
 import static net.emustudio.application.cmdline.Utils.*;
 import static net.emustudio.application.gui.GuiUtils.setupLookAndFeel;
+import static net.emustudio.application.gui.GuiUtils.windowIcon;
 
 @SuppressWarnings("unused")
 @CommandLine.Command(name = "automation", aliases = {"auto"}, description = "run emulation automation")
@@ -59,7 +60,9 @@ public class AutomationCommand implements Runnable {
             if (runMode.isGui()) {
                 setupLookAndFeel(appConfig);
                 dialogs = new GuiDialogsImpl();
-                display = new SwingDisplay();
+                SwingDisplay swingDisplay = new SwingDisplay();
+                swingDisplay.setWindowIcon(windowIcon());
+                display = swingDisplay;
             }
             GUI gui = new PluginWindows(display); // apart from windows of plugins
 

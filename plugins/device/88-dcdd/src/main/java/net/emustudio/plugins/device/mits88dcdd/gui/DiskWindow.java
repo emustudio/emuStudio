@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.mits88dcdd.gui;
 
 import net.emustudio.emulib.io.FileType;
+import net.emustudio.emulib.io.cpmfs.CpmFormat;
+import net.emustudio.emulib.io.cpmfs.DriveIO;
 import net.emustudio.emulib.number.Numbers;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.GUI;
@@ -10,8 +12,10 @@ import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Lamp;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
+import net.emustudio.emulib.ui.Split;
 import net.emustudio.emulib.ui.Table;
 import net.emustudio.emulib.ui.TextField;
+import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import net.emustudio.emulib.ui.Window;
 import net.emustudio.plugins.device.mits88dcdd.CpmFormatCatalog;
@@ -22,6 +26,7 @@ import net.jcip.annotations.GuardedBy;
 import net.jcip.annotations.ThreadSafe;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -34,6 +39,7 @@ import java.util.Optional;
 @ThreadSafe
 public class DiskWindow {
     private static final String TITLE_MOUNT = "Mount disk image";
+    private static final String TITLE_CREATE = "New CP/M disk image";
     private static final List<Integer> VECTORS = List.of(0, 1, 2, 3, 4, 5, 6, 7);
     private static final List<FileType> IMAGE_TYPES = List.of(new FileType("Disk images", "dsk", "DSK"));
 
@@ -41,6 +47,8 @@ public class DiskWindow {
     private final Dialogs dialogs;
     private final Window window;
     private final Table table;
+    private final Toggle writeProtection;
+    private final CpmFilesSection cpmFiles;
     private final TextField currentDrive;
     private final TextField status1;
     private final TextField status2;
@@ -51,6 +59,7 @@ public class DiskWindow {
     private final Lamp headMovable;
     private final Lamp writeReady;
 
+    private int selectedDrive; // UI thread only
     @GuardedBy("this")
     private int shownDrive = -2;
     @GuardedBy("this")
@@ -68,16 +77,30 @@ public class DiskWindow {
 
         Toolbar toolbar = window.toolbar();
         toolbar.button("Mount...", this::mountSelected)
+                .icon(DiskWindow.class.getResource("icons/mount.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Mount a disk image to the selected drive (or double-click the drive)");
         toolbar.button("Unmount", this::umountSelected)
+                .icon(DiskWindow.class.getResource("icons/unmount.svg"))
                 .tooltip("Unmount the image from the selected drive");
+        toolbar.button("New CP/M image...", this::createImage)
+                .tooltip("Create an image with an empty CP/M file system and mount it to the selected drive. The CP/M "
+                        + "format of the drive is used.");
 
-        this.table = window.table(new DriveTableModel(controller, settings, catalog))
+        Split split = window.splitColumn();
+        split.ratio(0.5);
+        Panel drives = split.first();
+        this.table = drives.table(new DriveTableModel(controller, settings, catalog))
                 .grow()
                 .tooltip("Sector size, sectors per track and CP/M format can be edited. An empty CP/M format means "
-                        + "the first format with the geometry of the drive; the formats are used only to load programs.");
+                        + "the first format with the geometry of the drive; the formats are used only to access files on the image.");
+        table.onSelect((row, column) -> selectDrive(row));
         table.onOpen((row, column) -> mount(row));
+        writeProtection = drives.toggle("Write protection of the selected drive")
+                .tooltip("The image cannot be changed; data written by the computer are ignored")
+                .onChange(this::setWriteProtected);
+        cpmFiles = new CpmFilesSection(split.second().section("CP/M files"), dialogs, settings, catalog,
+                controller.getDrive(selectedDrive));
 
         Section status = window.section("Current drive");
         Panel statusRow = status.row();
@@ -106,6 +129,7 @@ public class DiskWindow {
     }
 
     public void show() {
+        selectDrive(selectedDrive); // before the window computes its size
         window.show();
     }
 
@@ -138,27 +162,67 @@ public class DiskWindow {
         }
     }
 
-    private void mountSelected() {
-        mount(Math.max(0, table.getSelectedRow()));
-    }
-
-    private void umountSelected() {
-        int row = table.getSelectedRow();
+    private void selectDrive(int row) {
         if (row >= 0) {
-            controller.umount(row);
+            selectedDrive = row;
+            Drive drive = controller.getDrive(row);
+            writeProtection.on(drive.isWriteProtected());
+            cpmFiles.show(drive);
         }
     }
 
+    private void setWriteProtected(boolean writeProtected) {
+        controller.setWriteProtected(selectedDrive, writeProtected);
+        selectDrive(selectedDrive);
+    }
+
+    private void mountSelected() {
+        mount(selectedDrive);
+    }
+
+    private void umountSelected() {
+        controller.umount(selectedDrive);
+        selectDrive(selectedDrive);
+    }
+
+    private void createImage() {
+        int row = selectedDrive;
+        Optional<CpmFormat> format = cpmFiles.getFormat();
+        if (format.isEmpty()) {
+            dialogs.showError("Drive " + controller.getDrive(row).getLetter()
+                    + " has no known CP/M format; select one in the table", TITLE_CREATE);
+            return;
+        }
+        dialogs.saveFile(TITLE_CREATE + " (" + format.get().id + ")", getDirectory(row), IMAGE_TYPES).ifPresent(image -> {
+            try {
+                DriveIO.format(image, format.get());
+            } catch (FileAlreadyExistsException e) {
+                dialogs.showError("Cannot create " + image + ": the file already exists", TITLE_CREATE);
+                return;
+            } catch (IOException | IllegalArgumentException e) {
+                dialogs.showError("Cannot create " + image + ": " + e.getMessage(), TITLE_CREATE);
+                return;
+            }
+            mount(row, image);
+        });
+    }
+
     private void mount(int row) {
-        Path directory = controller.getDrive(row).getImage().map(Path::toAbsolutePath).map(Path::getParent).orElse(null);
-        dialogs.openFile(TITLE_MOUNT + " to drive " + controller.getDrive(row).getLetter(), directory, IMAGE_TYPES)
-                .ifPresent(image -> {
-                    try {
-                        controller.mount(row, image);
-                    } catch (IOException e) {
-                        dialogs.showError("Cannot mount " + image + ": " + e.getMessage(), TITLE_MOUNT);
-                    }
-                });
+        dialogs.openFile(TITLE_MOUNT + " to drive " + controller.getDrive(row).getLetter(), getDirectory(row), IMAGE_TYPES)
+                .ifPresent(image -> mount(row, image));
+    }
+
+    private void mount(int row, Path image) {
+        try {
+            controller.mount(row, image);
+        } catch (IOException e) {
+            dialogs.showError("Cannot mount " + image + ": " + e.getMessage(), TITLE_MOUNT);
+        }
+        selectDrive(row);
+    }
+
+    private Path getDirectory(int row) {
+        return controller.getDrive(row).getImage().map(Path::toAbsolutePath).map(Path::getParent).orElse(null);
     }
 
     private static boolean isActive(int status, int bit) {

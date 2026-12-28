@@ -20,6 +20,7 @@ import java.util.Optional;
 @ThreadSafe
 public class DcddSettings {
     public static final String IMAGES = "images";
+    public static final String READ_ONLY = "read_only";
     public static final String SECTOR_SIZES = "sector_sizes";
     public static final String SECTORS_PER_TRACK = "sectors_per_track";
     public static final String CPM_FORMATS = "cpm_formats";
@@ -47,6 +48,8 @@ public class DcddSettings {
     @GuardedBy("this")
     private final Path[] images = new Path[DRIVES_COUNT];
     @GuardedBy("this")
+    private final Boolean[] readOnly = new Boolean[DRIVES_COUNT]; // true, or null
+    @GuardedBy("this")
     private final int[] sectorSizes = new int[DRIVES_COUNT];
     @GuardedBy("this")
     private final int[] sectorsPerTrack = new int[DRIVES_COUNT];
@@ -73,6 +76,10 @@ public class DcddSettings {
         List<Path> imageList = readList(IMAGES, Path.class);
         for (int i = 0; i < imageList.size(); i++) {
             images[i] = isBlank(imageList.get(i)) ? null : imageList.get(i);
+        }
+        List<Boolean> readOnlyList = readList(READ_ONLY, Boolean.class);
+        for (int i = 0; i < readOnlyList.size(); i++) {
+            readOnly[i] = Boolean.TRUE.equals(readOnlyList.get(i)) ? true : null;
         }
         readGeometry(SECTOR_SIZES, sectorSizes, DEFAULT_SECTOR_SIZE, MAX_SECTOR_SIZE);
         readGeometry(SECTORS_PER_TRACK, sectorsPerTrack, DEFAULT_SECTORS_PER_TRACK, MAX_SECTORS_PER_TRACK);
@@ -140,6 +147,19 @@ public class DcddSettings {
             list.add(images[i] == null ? Path.of("") : images[i]);
         }
         settings.set(IMAGES, list);
+    }
+
+    public synchronized boolean isReadOnly(int drive) {
+        return readOnly[drive] != null;
+    }
+
+    public synchronized void setReadOnly(int drive, boolean readOnly) {
+        this.readOnly[drive] = readOnly ? true : null;
+        List<Boolean> list = new ArrayList<>();
+        for (int i = 0; i <= lastIndex(this.readOnly); i++) {
+            list.add(isReadOnly(i));
+        }
+        settings.set(READ_ONLY, list);
     }
 
     public synchronized int getSectorSize(int drive) {

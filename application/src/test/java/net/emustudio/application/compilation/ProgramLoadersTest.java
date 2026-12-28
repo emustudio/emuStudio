@@ -56,14 +56,14 @@ public class ProgramLoadersTest {
 
     @Test
     public void testMemoryLoadsTheProgramAndSetsItsStart() throws Exception {
-        assertTrue(compile("01", "2A"));
+        assertTrue(compile("mvi a, 2ah"));
 
         List<ProgramLoaders.Target> targets = loaders.getTargets();
         assertEquals(List.of("memory"), labels(targets));
         assertTrue(targets.get(0).isMemory());
 
         targets.get(0).load();
-        assertEquals(1, (byte) memory().read(0));
+        assertEquals(0x3E, (byte) memory().read(0));
         assertEquals(0x2A, (byte) memory().read(1));
         assertEquals(List.of(0), programStarts);
     }
@@ -79,7 +79,7 @@ public class ProgramLoadersTest {
             }
         });
         context().addProgramLoader("second", new FakeLoader(true));
-        assertTrue(compile("00"));
+        assertTrue(compile("hlt"));
 
         List<ProgramLoaders.Target> targets = loaders.getTargets();
         assertEquals(List.of("memory", "first", "second"), labels(targets));
@@ -101,7 +101,7 @@ public class ProgramLoadersTest {
                 throw new IllegalStateException("bug");
             }
         });
-        assertTrue(compile("00"));
+        assertTrue(compile("hlt"));
         List<ProgramLoaders.Target> targets = loaders.getTargets();
 
         IOException full = assertThrows(IOException.class, () -> targets.get(1).load());
@@ -115,8 +115,8 @@ public class ProgramLoadersTest {
     public void testNothingIsOfferedWithoutProgram() throws Exception {
         assertTrue(loaders.getTargets().isEmpty());
 
-        assertTrue(compile("00"));
-        assertFalse(compile("zz"));
+        assertTrue(compile("hlt"));
+        assertFalse(compile("mvi a"));
         assertTrue(loaders.getTargets().isEmpty());
         assertFalse(loaders.loadToMemory());
     }
@@ -126,7 +126,7 @@ public class ProgramLoadersTest {
         FakeLoader deviceLoader = new FakeLoader(true);
         context().addProgramLoader("device", deviceLoader);
         loaders.initialized(computer.getDevices().get(0));
-        assertTrue(compile("01", "2A"));
+        assertTrue(compile("mvi a, 2ah"));
 
         assertTrue(loaders.loadToMemory());
         assertEquals(0x2A, (byte) memory().read(1));
@@ -138,7 +138,7 @@ public class ProgramLoadersTest {
     public void testLoadersAddedOutsideInitializationDoNotBelongToTheMemory() throws Exception {
         ProgramLoaders late = new ProgramLoaders(programStarts::add);
         late.attach(computer);
-        assertTrue(compile("00"));
+        assertTrue(compile("hlt"));
 
         assertEquals(List.of("memory"), labels(late.getTargets()));
         assertFalse(late.getTargets().get(0).isMemory());
@@ -146,7 +146,7 @@ public class ProgramLoadersTest {
     }
 
     private boolean compile(String... lines) throws IOException {
-        Path source = folder.getRoot().toPath().resolve("program.exs");
+        Path source = folder.getRoot().toPath().resolve("program.asm");
         Files.write(source, List.of(lines));
         Compiler compiler = computer.getCompiler().orElseThrow();
         return compiler.compile(source, folder.getRoot().toPath().resolve("program.hex"));

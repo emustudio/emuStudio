@@ -52,10 +52,19 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
 
     @Override
     public Panel grid(int columns) {
+        return add(new PanelWidget(this, PanelWidget.Layout.GRID, requireColumns(columns)));
+    }
+
+    @Override
+    public Panel tiles(int columns) {
+        return add(new PanelWidget(this, PanelWidget.Layout.TILES, requireColumns(columns)));
+    }
+
+    private static int requireColumns(int columns) {
         if (columns < 1) {
             throw new IllegalArgumentException("A grid needs at least 1 column");
         }
-        return add(new PanelWidget(this, PanelWidget.Layout.GRID, columns));
+        return columns;
     }
 
     @Override
@@ -115,7 +124,12 @@ public abstract class AbstractContainer<C extends Container<C>> extends Abstract
 
     @Override
     public Toggle toggle(String text) {
-        return add(new ToggleWidget(this, text));
+        return add(new ToggleWidget(this, text, false));
+    }
+
+    @Override
+    public Toggle toggleButton(String text) {
+        return add(new ToggleWidget(this, ToggleWidget.requireText(text), true));
     }
 
     @Override

@@ -1,0 +1,54 @@
+type: device
+pluginClass: net.emustudio.plugins.device.zxspectrum.bus.DeviceImpl
+title: ZX Spectrum bus
+version: "@project.version@"
+description: >-
+  Connects the Z80, memory and devices of a ZX Spectrum. It pages ROM and RAM of the chosen model, slows down the CPU when
+  the ULA reads the screen, and lets several devices share a port. The CPU and all devices use the bus instead of the
+  memory and the CPU.
+documentationUrl: https://www.emustudio.net/documentation/user/zxspectrum48k/zxspectrum-bus
+copyright: © Copyright 2006-@today.year@, Peter Jakubčo
+category: bus
+
+provides:
+  - context: net.emustudio.plugins.device.zxspectrum.bus.api.ZxSpectrumBus
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+  - context: net.emustudio.emulib.plugin.device.DeviceContext
+    cellType: java.lang.Byte
+    label: Tape input (EAR)
+  - context: net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80
+  - context: net.emustudio.plugins.cpu.intel8080.api.Context8080
+  - context: net.emustudio.emulib.plugin.cpu.CPUContext
+requires:
+  - context: net.emustudio.plugins.cpu.zilogZ80.api.ContextZ80
+    label: Z80 CPU
+  - context: net.emustudio.emulib.plugin.memory.MemoryContext
+    cellType: java.lang.Byte
+    label: Memory with RAM (and ROM)
+
+settings:
+  - name: model
+    label: Model
+    type: string
+    choices:
+      - ZX_SPECTRUM_48K
+      - ZX_SPECTRUM_16K
+      - ZX_SPECTRUM_48K_ISSUE_2
+      - ZX_SPECTRUM_48K_ISSUE_3
+      - ZX_SPECTRUM_48K_NTSC
+      - ZX_SPECTRUM_PLUS
+      - ZX_SPECTRUM_128K
+      - ZX_SPECTRUM_PLUS_2
+      - ZX_SPECTRUM_PLUS_2A
+      - ZX_SPECTRUM_PLUS_2B
+      - ZX_SPECTRUM_PLUS_3
+      - TIMEX_TC2048
+      - PENTAGON_128K
+      - DIDAKTIK_GAMA_89
+    default: ZX_SPECTRUM_48K
+  - name: roms
+    label: ROM pages (files of 16 kB, in the order of pages)
+    type: list
+    itemType: file
+    extensions: [rom, bin]

@@ -8,13 +8,12 @@ import net.emustudio.emulib.application.RunMode;
 
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
 
 @SuppressWarnings("unused")
 public class AppSettings extends BasicSettingsImpl {
     public final static String KEY_USE_SCHEMA_GRID = "useSchemaGrid";
     public final static String KEY_SCHEMA_GRID_GAP = "schemaGridGap";
-    public final static String KEY_LOOK_AND_FEEL = "lookAndFeel";
+    public final static String KEY_THEME = "theme";
 
     private final static int DEFAULT_GRID_GAP = 20;
 
@@ -52,7 +51,19 @@ public class AppSettings extends BasicSettingsImpl {
         setInt(KEY_SCHEMA_GRID_GAP, value);
     }
 
-    public Optional<String> getLookAndFeel() {
-        return getString(KEY_LOOK_AND_FEEL);
+    /**
+     * @return theme of the GUI; light if the setting is missing or unknown
+     */
+    public Theme getTheme() {
+        String name = getString(KEY_THEME).orElse("");
+        return Theme.DARK.name().equalsIgnoreCase(name.trim()) ? Theme.DARK : Theme.LIGHT;
+    }
+
+    public void setTheme(Theme theme) {
+        setString(KEY_THEME, theme.name());
+    }
+
+    public enum Theme {
+        LIGHT, DARK
     }
 }

@@ -7,6 +7,7 @@ import java.text.SimpleDateFormat
 apply from: 'test_report.gradle'
 
 ext.versions = [
+        flatlaf: '3.7.1',
         slf4j: '2.0.6'
 ]
 
@@ -28,6 +29,8 @@ ext.libs = [
 
         tomlj            : "com.electronwill.night-config:toml:3.6.6",
 
+        flatLaf          : "com.formdev:flatlaf:${versions.flatlaf}:no-natives",
+        flatLafExtras    : "com.formdev:flatlaf-extras:${versions.flatlaf}",
         editor           : "com.fifesoft:rsyntaxtextarea:3.3.2",
         editorDialogs    : "com.fifesoft:rstaui:3.3.1",
 

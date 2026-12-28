@@ -4,7 +4,10 @@ package net.emustudio.plugins.device.simh.commands;
 
 import net.emustudio.emulib.plugin.device.DeviceContext;
 import net.emustudio.plugins.cpu.intel8080.api.Context8080;
+import net.emustudio.plugins.device.mits88tap.api.PaperTapeContext;
 import net.emustudio.plugins.memory.bytemem.api.ByteMemoryContext;
+
+import java.util.Optional;
 
 public interface Command {
 
@@ -61,6 +64,13 @@ public interface Command {
         Context8080 getCpu();
 
         DeviceContext<Byte> getDevice();
+
+        /**
+         * Returns the paper tape reader and punch.
+         *
+         * @return paper tape; empty if it is not connected
+         */
+        Optional<PaperTapeContext> getPaperTape();
     }
 
 

@@ -36,16 +36,16 @@ public class MemoryWindow {
 
         Toolbar toolbar = window.toolbar();
         toolbar.button("Load image", this::loadImage)
-                .icon(MemoryWindow.class.getResource("document-open.png"))
+                .icon(MemoryWindow.class.getResource("icons/open-file.svg"))
                 .shortcut(Key.ctrl('O'))
                 .tooltip("Load a memory image (.bssem) and reset the CPU to its start");
         toolbar.button("Dump", this::dump)
-                .icon(MemoryWindow.class.getResource("document-save.png"))
+                .icon(MemoryWindow.class.getResource("icons/save.svg"))
                 .shortcut(Key.ctrl('S'))
                 .tooltip("Save the memory as a memory image (.bssem) or as text (.txt)");
         toolbar.separator();
         toolbar.button("Erase", memory::clear)
-                .icon(MemoryWindow.class.getResource("clear.png"))
+                .icon(MemoryWindow.class.getResource("icons/erase-memory.svg"))
                 .tooltip("Set all bits to 0");
 
         MemoryTableModel model = new MemoryTableModel(memory);

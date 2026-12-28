@@ -34,8 +34,8 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 public class EmulationControllerTest {
-    private static final byte LOAD = 1;
-    private static final byte HALT = 0;
+    private static final byte LOAD = 0x3E; // mvi a, n
+    private static final byte HALT = 0x76; // hlt
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -54,7 +54,7 @@ public class EmulationControllerTest {
     }
 
     /**
-     * Starts the test computer with a program at the address 0. The test CPU halts on 0 and loads a register on 1.
+     * Starts the test computer with a program at the address 0.
      */
     @SuppressWarnings("unchecked")
     private void startComputer(byte... program) throws Exception {

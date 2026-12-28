@@ -2,16 +2,22 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.studio;
 
+import com.formdev.flatlaf.util.UIScale;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.debugging.DebuggingImpl;
+import net.emustudio.application.debugging.flow.ExecutedJumps;
 import net.emustudio.application.debugging.view.StatusView;
 import net.emustudio.application.debugging.view.WatchesView;
 import net.emustudio.application.emulation.EmulationController;
+import net.emustudio.application.emulation.StepObservers;
 import net.emustudio.application.gui.AnnotationRefresh;
-import net.emustudio.application.gui.Icons;
+import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.debugging.BreakpointsWindow;
+import net.emustudio.application.gui.debugging.StatusPanel;
 import net.emustudio.application.gui.debugging.SymbolsWindow;
 import net.emustudio.application.gui.debugging.TargetFrequency;
+import net.emustudio.application.gui.debugtable.AnnotationBar;
+import net.emustudio.application.gui.debugtable.AnnotationEditor;
 import net.emustudio.application.gui.debugtable.AnnotationMenu;
 import net.emustudio.application.gui.debugtable.DebugTable;
 import net.emustudio.application.gui.debugtable.DebugTableModel;
@@ -21,6 +27,7 @@ import net.emustudio.application.naming.PluginNames;
 import net.emustudio.application.recording.Recordings;
 import net.emustudio.application.ui.swing.SwingContent;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
+import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
 import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.cpu.CPUContext;
 import net.emustudio.emulib.plugin.cpu.CPUListener;
@@ -35,7 +42,7 @@ import net.emustudio.emulib.ui.GUI;
 import net.emustudio.emulib.ui.ListBox;
 import net.emustudio.emulib.ui.Panel;
 import net.emustudio.emulib.ui.Section;
-import net.emustudio.emulib.ui.Split;
+import net.emustudio.emulib.ui.Toggle;
 import net.emustudio.emulib.ui.Toolbar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +52,8 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,11 +63,20 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /**
- * Debugger, devices, status of the CPU and watches. The debugger table is a Swing component; the rest is built with the
- * UI API.
+ * Debugger, and a sidebar with status of the CPU, watches and devices. The debugger table, comments and the status are Swing
+ * components; the rest is built with the UI API.
+ * <p>
+ * The sidebar keeps its width and the debugger gets the rest of the window. Dividers are placed when the panel is shown for
+ * the first time; then they stay where the user moves them.
  */
 public class EmulatorPanel extends JPanel {
     private static final Logger LOGGER = LoggerFactory.getLogger(EmulatorPanel.class);
+    private static final int GAP = 8;
+    private static final int SIDEBAR_WIDTH = 370;
+    private static final int MIN_SIDEBAR_WIDTH = 280;
+    private static final int MIN_DEBUGGER_WIDTH = 360;
+    private static final int MIN_STATUS_HEIGHT = 140;
+    private static final int MIN_SECTION_HEIGHT = 120;
 
     private final VirtualComputer computer;
     private final Dialogs dialogs;
@@ -67,15 +85,18 @@ public class EmulatorPanel extends JPanel {
 
     private final DebugTableModel debugTableModel;
     private final DebugTable debugTable;
-    private final JComponent pages;
-    private final StatusView status;
+    private final ExecutedJumps jumps; // null if there is no CPU
+    private final List<Button> pageButtons = new ArrayList<>();
+    private final StatusPanel status;
     private final WatchesView watches;
     private final TargetFrequency targetFrequency; // null if there is no CPU
     private final Timer liveRefresh = new Timer(StatusView.LIVE_REFRESH_MILLIS, e -> refreshLive());
     private final Recordings recordings;
     private final RecordingPanel recordingPanel;
-    private final JSplitPane splitDevices = new JSplitPane(JSplitPane.VERTICAL_SPLIT, true);
-    private boolean devicesDividerPlaced;
+    private final JSplitPane workspace; // debugger | sidebar
+    private final JSplitPane sidebar; // status and watches | devices
+    private final JSplitPane statusAndWatches;
+    private boolean dividersPlaced;
 
     private Button first;
     private Button stepBack;
@@ -84,15 +105,19 @@ public class EmulatorPanel extends JPanel {
     private Button run;
     private Button runTimed;
     private Button step;
+    private Toggle fold;
 
     private final MemoryContext<?> memoryContext;
     private final MemoryListener memoryListener;
     private boolean listensToMemory;
 
+    /**
+     * @param showSource shows a position in the source code
+     */
     public EmulatorPanel(VirtualComputer computer, Dialogs dialogs, GUI gui,
                          EmulationController controller, AnnotationStore annotations, DebuggingImpl debugging,
-                         AnnotationOwners owners) {
-        super(new BorderLayout());
+                         AnnotationOwners owners, Consumer<SourceCodePosition> showSource) {
+        super(new BorderLayout(0, UIScale.scale(GAP)));
         this.computer = computer;
         this.dialogs = dialogs;
         this.gui = Objects.requireNonNull(gui);
@@ -109,18 +134,27 @@ public class EmulatorPanel extends JPanel {
         List<DebuggingImpl.Column> columns = debugging.getDebugColumns();
         this.debugTableModel = (cpuContext == null)
                 ? new DebugTableModel(columns)
-                : new DebugTableModel(cpu, cpuContext, columns, annotations, owners);
-        this.debugTable = new DebugTable(debugTableModel);
+                : new DebugTableModel(cpu, cpuContext, memoryContext, columns, annotations, owners);
+        StepObservers stepObservers = (cpu == null) ? null : new StepObservers(cpu);
+        this.jumps = (cpuContext == null) ? null
+                : new ExecutedJumps(stepObservers, cpuContext.getDecoder(), cpu::getAddressSpaceSize);
+        this.debugTable = new DebugTable(debugTableModel, jumps);
+        AnnotationEditor annotationEditor = (cpuContext == null) ? null : new AnnotationEditor(
+                gui, annotations, debugTableModel::formatAddress, cpu.getAddressSpaceSize()
+        );
         if (cpuContext != null) {
-            AnnotationMenu.install(debugTable, debugTableModel, annotations, dialogs, breakpointsSupported);
+            AnnotationMenu.install(
+                    debugTable, debugTableModel, annotations, annotationEditor, breakpointsSupported, showSource
+            );
         }
         annotations.addListener(new AnnotationRefresh(this::refresh));
 
-        this.status = new StatusView(cpu != null, debugging.getStatusEntries());
         this.watches = new WatchesView(debugging, Runnable::run);
         this.targetFrequency = (cpuContext == null) ? null : new TargetFrequency(cpu, cpuContext, dialogs);
+        this.status = new StatusPanel(cpu != null, debugging.getStatusEntries(), createTargetFrequency());
         this.recordings = (cpuContext == null) ? null : new Recordings(
-                computer.getComputerConfig().getName(), cpu, cpuContext, memoryContext, debugging.getPluginSymbols()
+                computer.getComputerConfig().getName(), cpu, stepObservers, cpuContext, memoryContext,
+                debugging.getPluginSymbols()
         );
         this.recordingPanel = (recordings == null) ? null : new RecordingPanel(recordings, gui, dialogs);
 
@@ -129,30 +163,43 @@ public class EmulatorPanel extends JPanel {
                 cpu.getAddressSpaceSize(), this::refresh
         ) : null;
         JComponent toolbar = embed(content -> buildDebugToolbar(content.toolbar(), breakpoints));
-        this.pages = embed(content -> buildPagesToolbar(content.toolbar()));
+        JComponent annotationBar = (cpuContext == null) ? null : new AnnotationBar(
+                debugTable, debugTableModel, annotations, annotationEditor, gui, dialogs,
+                cpuContext::getInstructionLocation, cpu.getAddressSpaceSize()
+        );
+        JComponent debugger = createDebugger(annotationBar);
+        JComponent statusSection = createStatusSection();
+        JComponent watchesSection = embed(content -> buildWatches(content, new SymbolsWindow(gui, debugging)));
         JComponent devices = embed(this::buildDevices);
-        JComponent state = embed(content -> buildState(content, new SymbolsWindow(gui, debugging)));
-        state.setPreferredSize(new Dimension(330, 400));
+        setMinimumSize(debugger, MIN_DEBUGGER_WIDTH, 180);
+        setMinimumSize(statusSection, MIN_SIDEBAR_WIDTH, MIN_STATUS_HEIGHT);
+        setMinimumSize(watchesSection, MIN_SIDEBAR_WIDTH, MIN_SECTION_HEIGHT);
+        setMinimumSize(devices, MIN_SIDEBAR_WIDTH, MIN_SECTION_HEIGHT);
 
-        splitDevices.setBorder(null);
-        splitDevices.setResizeWeight(1.0);
-        splitDevices.setTopComponent(createDebuggerPanel(toolbar));
-        splitDevices.setBottomComponent(devices);
-        splitDevices.addComponentListener(new ComponentAdapter() {
+        this.statusAndWatches = split(JSplitPane.VERTICAL_SPLIT, statusSection, watchesSection, 2.0 / 3);
+        this.sidebar = split(JSplitPane.VERTICAL_SPLIT, statusAndWatches, devices, 0.75);
+        this.workspace = split(JSplitPane.HORIZONTAL_SPLIT, debugger, sidebar, 1.0);
+        int gap = UIScale.scale(GAP);
+        setBorder(BorderFactory.createEmptyBorder(gap, gap, gap, gap));
+        add(toolbar, BorderLayout.NORTH);
+        add(workspace, BorderLayout.CENTER);
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                placeDividers();
+            }
+        });
+        addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                placeDevicesDivider(devices);
+                placeDividers();
             }
         });
 
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, true, splitDevices, state);
-        split.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
-        split.setResizeWeight(1.0);
-        split.setFocusable(false);
-        add(split, BorderLayout.CENTER);
-
         this.memoryListener = (from, to) -> {
             debugTableModel.memoryChanged(from, to);
+            if (jumps != null) {
+                jumps.forget(from, to);
+            }
             refreshLater();
         };
         if (cpuContext != null) {
@@ -184,7 +231,44 @@ public class EmulatorPanel extends JPanel {
         return SwingContent.component(content);
     }
 
-    private JComponent createDebuggerPanel(JComponent toolbar) {
+    private static JSplitPane split(int orientation, JComponent first, JComponent second, double weight) {
+        JSplitPane split = new JSplitPane(orientation, true, first, second);
+        split.setBorder(null);
+        split.setResizeWeight(weight);
+        split.setOneTouchExpandable(true);
+        split.setFocusable(false);
+        return split;
+    }
+
+    private static void setMinimumSize(JComponent component, int width, int height) {
+        component.setMinimumSize(UIScale.scale(new Dimension(width, height)));
+    }
+
+    private JComponent createStatusSection() {
+        JScrollPane scroll = new JScrollPane(
+                status, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
+        scroll.setBorder(null);
+        JPanel section = new JPanel(new BorderLayout());
+        section.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder("CPU status / registers"), BorderFactory.createEmptyBorder(2, 6, 6, 6)
+        ));
+        section.add(scroll, BorderLayout.CENTER);
+        return section;
+    }
+
+    /**
+     * @return field with the frequency of the CPU; null if the CPU has none
+     */
+    private JComponent createTargetFrequency() {
+        Panel content = gui.panel();
+        return (targetFrequency != null && targetFrequency.build(content)) ? SwingContent.component(content) : null;
+    }
+
+    /**
+     * @param annotationBar null if there is no CPU
+     */
+    private JComponent createDebugger(JComponent annotationBar) {
         JScrollPane scroll = new JScrollPane(
                 debugTable, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED
@@ -195,67 +279,71 @@ public class EmulatorPanel extends JPanel {
                 debugTable.dispatchEvent(e); // Debug table is not shrinking, just expanding...
             }
         });
-        JPanel instructions = new JPanel(new BorderLayout(0, 5));
-        instructions.add(scroll, BorderLayout.CENTER);
-        instructions.add(pages, BorderLayout.SOUTH);
+        scroll.setBorder(null);
+        JPanel bar = new JPanel(new BorderLayout(UIScale.scale(GAP), 0));
+        bar.add(embed(content -> buildPagesToolbar(content.toolbar())), BorderLayout.LINE_START);
+        if (annotationBar != null) {
+            bar.add(annotationBar, BorderLayout.CENTER);
+        }
+        JPanel debugger = new JPanel(new BorderLayout(0, UIScale.scale(4)));
+        debugger.add(scroll, BorderLayout.CENTER);
+        debugger.add(bar, BorderLayout.SOUTH);
 
-        JComponent views = instructions;
+        JTabbedPane views = new JTabbedPane();
+        views.add("Debugger", debugger);
         if (recordingPanel != null) {
-            views = new JTabbedPane();
-            views.add("Instructions", instructions);
             views.add("Recording", SwingContent.component(recordingPanel.getPanel()));
         }
-        JPanel panel = new JPanel(new BorderLayout(0, 6));
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder("Debugger"), BorderFactory.createEmptyBorder(4, 6, 6, 6)
-        ));
-        panel.add(toolbar, BorderLayout.NORTH);
-        panel.add(views, BorderLayout.CENTER);
-        return panel;
+        return views;
     }
 
     /**
      * @param breakpoints null if breakpoints are not supported
      */
     private void buildDebugToolbar(Toolbar toolbar, BreakpointsWindow breakpoints) {
-        button(toolbar, "Reset emulation", "reset.png", controller::reset);
+        button(toolbar, "Reset emulation", "reset.svg", controller::reset);
         toolbar.separator();
-        first = button(toolbar, "Jump to beginning", "go-first.png", () -> moveTo(0));
-        stepBack = button(toolbar, "Step back", "go-previous.png",
+        first = button(toolbar, "Jump to beginning", "jump-to-beginning.svg", () -> moveTo(0));
+        stepBack = button(toolbar, "Step back", "step-back.svg",
                 () -> moveTo(debugTableModel.guessPreviousInstructionLocation()));
-        stop = button(toolbar, "Stop emulation", "go-stop.png", controller::stop);
-        pause = button(toolbar, "Pause emulation", "go-pause.png", controller::pause);
-        run = button(toolbar, "Run emulation", "go-play.png", () -> {
+        stop = button(toolbar, "Stop emulation", "stop.svg", controller::stop);
+        pause = button(toolbar, "Pause emulation", "pause.svg", controller::pause);
+        run = button(toolbar, "Run emulation", "run.svg", () -> {
             debugTable.setEnabled(false);
             controller.start();
         });
-        runTimed = button(toolbar, "Run \"timed\" emulation", "go-play-time.png", () -> dialogs
+        runTimed = button(toolbar, "Run \"timed\" emulation", "run-timed.svg", () -> dialogs
                 .readInteger("Enter time slice in milliseconds:", "Timed emulation", 500)
                 .ifPresent(slice -> controller.startTimed(slice, TimeUnit.MILLISECONDS)));
-        step = button(toolbar, "Step forward", "go-next.png", controller::step);
+        step = button(toolbar, "Step forward", "step.svg", controller::step);
         toolbar.separator();
-        button(toolbar, "Jump to address", "go-jump.png", this::jumpToAddress);
-        button(toolbar, "Show all breakpoints", "breakpoints.png", () -> breakpoints.show())
+        button(toolbar, "Jump to address", "jump.svg", this::jumpToAddress);
+        button(toolbar, "Show all breakpoints", "breakpoints.svg", () -> breakpoints.show())
                 .enabled(breakpoints != null);
         toolbar.separator();
-        button(toolbar, "Show operating memory", "grid_memory.gif", () -> computer.getMemory().ifPresent(Memory::showGUI))
+        button(toolbar, "Show operating memory", "grid.svg", () -> computer.getMemory().ifPresent(Memory::showGUI))
                 .enabled(computer.getMemory().filter(Memory::isGuiSupported).isPresent());
     }
 
     private void buildPagesToolbar(Toolbar toolbar) {
-        toolbar.space();
-        button(toolbar, "Go to the first page", "page-first.png", debugTableModel::firstPage);
+        pageButton(toolbar, "Go to the first page", "page-first.svg", debugTableModel::firstPage);
         seekButton(toolbar, "backward", debugTableModel::seekBackwardPage);
-        button(toolbar, "Go to the previous page", "page-back.png", debugTableModel::previousPage);
-        button(toolbar, "Go to the current page", "page-current.png", debugTableModel::currentPage);
-        button(toolbar, "Go to the next page", "page-forward.png", debugTableModel::nextPage);
+        pageButton(toolbar, "Go to the previous page", "page-back.svg", debugTableModel::previousPage);
+        pageButton(toolbar, "Go to the current page", "page-current.svg", debugTableModel::currentPage);
+        pageButton(toolbar, "Go to the next page", "page-forward.svg", debugTableModel::nextPage);
         seekButton(toolbar, "forward", debugTableModel::seekForwardPage);
-        toolbar.space();
+        toolbar.separator();
+        fold = toolbar.toggle("Fold identical repeats").icon(GuiUtils.icon("emulation/fold.svg"))
+                .onChange(debugTableModel::setFolding);
+    }
+
+    private void pageButton(Toolbar toolbar, String text, String icon, Runnable action) {
+        pageButtons.add(button(toolbar, text, icon, action));
     }
 
     private void seekButton(Toolbar toolbar, String direction, IntConsumer seek) {
         int[] lastPages = {10};
-        button(toolbar, "Seek several pages " + direction, "page-seek-" + direction + ".png", () -> dialogs
+        pageButton(toolbar, "Seek several pages " + direction, "page-seek-" + direction + ".svg", () -> dialogs
                 .readInteger("Number of pages to seek " + direction + ":", "Seek", lastPages[0])
                 .ifPresent(pages -> {
                     lastPages[0] = pages;
@@ -264,7 +352,7 @@ public class EmulatorPanel extends JPanel {
     }
 
     private static Button button(Toolbar toolbar, String text, String icon, Runnable action) {
-        return toolbar.button(text, action).icon(Icons.icon(icon));
+        return toolbar.button(text, action).icon(GuiUtils.icon(icon));
     }
 
     private void buildDevices(Container<?> container) {
@@ -282,30 +370,31 @@ public class EmulatorPanel extends JPanel {
         list.onSelect(device -> show.enabled(device.isGuiSupported()));
     }
 
-    private void buildState(Container<?> container, SymbolsWindow symbols) {
-        Split split = container.splitColumn().ratio(0.5).grow();
-        Section statusSection = split.first().section("CPU status").grow();
-        if (targetFrequency != null) {
-            targetFrequency.build(statusSection);
-        }
-        status.build(statusSection);
-        watches.build(split.second().section("Watches").grow())
+    private void buildWatches(Container<?> container, SymbolsWindow symbols) {
+        watches.build(container.section("Watches").grow())
                 .button("Symbols...", symbols::show)
                 .tooltip("Show symbols and operators which expressions can use");
     }
 
     /**
-     * Gives the peripheral devices panel its preferred height at first, and later whenever it is smaller; at most
-     * half of the height. The debugger gets the rest and further growth.
+     * Gives the status of the CPU the height which it needs, if enough is left for watches and devices.
      */
-    private void placeDevicesDivider(JComponent devices) {
-        int height = splitDevices.getHeight();
-        int preferred = devices.getPreferredSize().height;
-        if (height <= 0 || (devicesDividerPlaced && devices.getHeight() >= preferred)) {
+    private void placeDividers() {
+        if (dividersPlaced || !isShowing() || workspace.getWidth() <= 0 || workspace.getHeight() <= 0) {
             return;
         }
-        devicesDividerPlaced = true;
-        splitDevices.setDividerLocation(Math.max(height / 2, height - preferred - splitDevices.getDividerSize()));
+        dividersPlaced = true;
+        validate();
+        workspace.setDividerLocation(Math.max(
+                UIScale.scale(MIN_DEBUGGER_WIDTH),
+                workspace.getWidth() - UIScale.scale(SIDEBAR_WIDTH) - workspace.getDividerSize()
+        ));
+        int height = sidebar.getHeight() - sidebar.getDividerSize() - statusAndWatches.getDividerSize();
+        int rest = height - statusAndWatches.getTopComponent().getPreferredSize().height;
+        int section = Math.max(UIScale.scale(MIN_SECTION_HEIGHT), Math.min(rest / 2, height / 4));
+        sidebar.setDividerLocation(sidebar.getHeight() - section - sidebar.getDividerSize());
+        validate();
+        statusAndWatches.setDividerLocation(statusAndWatches.getHeight() - section - statusAndWatches.getDividerSize());
     }
 
     private void showDevice(Device device) {
@@ -339,7 +428,9 @@ public class EmulatorPanel extends JPanel {
     }
 
     private void refresh() {
+        observeJumps();
         if (debugTable.isEnabled()) {
+            debugTableModel.refresh();
             debugTable.repaint();
             status.refresh();
             watches.refresh();
@@ -348,8 +439,15 @@ public class EmulatorPanel extends JPanel {
     }
 
     private void refreshLive() {
+        observeJumps();
         status.refreshLive();
         refreshTargetFrequency();
+    }
+
+    private void observeJumps() {
+        if (jumps != null) {
+            jumps.observe();
+        }
     }
 
     private void refreshTargetFrequency() {
@@ -375,7 +473,8 @@ public class EmulatorPanel extends JPanel {
         // The debugger does not follow the CPU while it runs; in timed emulation it does
         debugTable.setEnabled(!running);
         debugTable.setVisible(!running);
-        pages.setVisible(!running);
+        pageButtons.forEach(button -> button.enabled(!running));
+        fold.enabled(!running && debugTableModel.isFoldingSupported());
         listenToMemory(!running);
 
         status.setRunning(running);

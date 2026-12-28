@@ -23,6 +23,11 @@ class LabelView extends TerminalView<LabelWidget> {
     }
 
     @Override
+    boolean isCentered() {
+        return widget.isCentered();
+    }
+
+    @Override
     void update() {
         String text = widget.getText();
         if (!text.equals(label.getText())) {

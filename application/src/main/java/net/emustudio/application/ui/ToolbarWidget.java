@@ -34,7 +34,7 @@ public final class ToolbarWidget extends AbstractWidget<Toolbar> implements Tool
     @Override
     public Toggle toggle(String text) {
         ToggleWidget.requireText(text);
-        return add(new ToggleWidget(this, text));
+        return add(new ToggleWidget(this, text, true));
     }
 
     @Override

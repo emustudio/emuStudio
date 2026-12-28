@@ -1,0 +1,464 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<svg xmlns:xlink='http://www.w3.org/1999/xlink' contentStyleType='text/css' height='1496px'
+     preserveAspectRatio='none' style='width:925px;height:1496px;background:#FFFFFF;' version='1.1' viewBox='0 0 925 1496'
+     width='925px' xmlns='http://www.w3.org/2000/svg' zoomAndPan='magnify'>
+    <defs/>
+    <g>
+        <rect height='26.2969' style='stroke:#00000000;stroke-width:1.0;fill:none;' width='207' x='352' y='5'/>
+        <text fill='#000000' font-family='sans-serif' font-size='14' font-weight='bold' lengthAdjust='spacing'
+              textLength='197' x='357' y='22.9951'>Containers — emuStudio
+        </text>
+        <g id='cluster_emustudio'>
+            <rect height='985.11' rx='2.5' ry='2.5'
+                  style='stroke:#444444;stroke-width:1.0;fill:none;stroke-dasharray:7.0,7.0;' width='577' x='7'
+                  y='268.7769'/>
+            <text fill='#444444' font-family='sans-serif' font-size='6' font-style='italic' lengthAdjust='spacing'
+                  textLength='29' x='281' y='276.3462'>«boundary»
+            </text>
+            <text fill='#444444' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='97' x='247' y='295.6284'>emuStudio
+            </text>
+            <text fill='#444444' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='61' x='265' y='310.5405'>[System]
+            </text>
+        </g>
+        <g id='elem_cli'>
+            <rect fill='#438DD5' height='148.0469' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;'
+                  width='219' x='163.5' y='329.7769'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='237.5' y='350.9155'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='116' x='215' y='368.5972'>CLI Launcher
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='81' x='232.5' y='383.5093'>[Java, picocli]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='271'
+                  y='399.3345'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='153'
+                  x='196.5' y='415.6314'>Parses command-line
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='162' x='190'
+                  y='431.9282'>arguments; lists virtual
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='199'
+                  x='173.5' y='448.2251'>computers; starts the GUI or
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='149'
+                  x='198.5' y='464.522'>headless automation
+            </text>
+        </g>
+        <g id='elem_gui'>
+            <rect fill='#438DD5' height='150.375' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;' width='218'
+                  x='147' y='566.8269'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='220.5' y='587.9655'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='180' x='163' y='605.6472'>Desktop Application
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='46' x='233' y='624.2722'>(GUI)
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='198' x='157' y='639.1843'>[Java, Swing, FlatLaf, MigLayout]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='254'
+                  y='655.0095'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='108' x='202'
+                  y='671.3064'>Schema editor,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='165'
+                  x='171.5' y='687.6032'>source-code editor and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='145'
+                  x='183.5' y='703.9001'>emulation debugger
+            </text>
+        </g>
+        <g id='elem_runtime'>
+            <rect fill='#438DD5' height='182.9688' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;'
+                  width='197' x='121.5' y='806.1969'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='184.5' y='827.3355'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='155' x='139.5' y='845.0172'>Virtual Computer
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='75' x='182.5' y='863.6422'>Runtime
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='35' x='202.5' y='878.5543'>[Java]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='218'
+                  y='894.3795'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='129'
+                  x='155.5' y='910.6764'>Loads plugin JARs,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='158' x='139'
+                  y='926.9732'>constructs &amp; initializes
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='173'
+                  x='131.5' y='943.2701'>plugins, mediates plugin
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='163'
+                  x='136.5' y='959.567'>communication via the
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='88' x='176'
+                  y='975.8639'>context pool
+            </text>
+        </g>
+        <g id='elem_engine'>
+            <rect fill='#438DD5' height='162.0156' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;'
+                  width='215' x='353.5' y='816.6769'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='425.5' y='837.8155'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='156' x='383' y='855.4972'>Emulation Engine
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='176' x='371' y='870.4093'>[Java, command scheduler +
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='102' x='410' y='884.378'>machine worker]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='459'
+                  y='900.2032'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='155'
+                  x='383.5' y='916.5001'>Owns execution state,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='191'
+                  x='363.5' y='932.797'>synchronous CPU work and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='157'
+                  x='380.5' y='949.0939'>machine edits for GUI,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='163'
+                  x='379.5' y='965.3907'>automation and scripts
+            </text>
+        </g>
+        <g id='elem_plugins'>
+            <rect fill='#438DD5' height='145.7188' rx='2.5' ry='2.5' style='stroke:#3C7FC0;stroke-width:0.5;'
+                  width='202' x='295' y='1092.1669'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='360.5' y='1113.3055'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='65' x='363.5' y='1130.9872'>Plugins
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='178' x='305' y='1145.8993'>[Plugin JARs (Compiler / CPU /
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='110' x='341' y='1159.868'>Memory / Device)]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='394'
+                  y='1175.6932'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='168' x='312'
+                  y='1191.9901'>The building blocks of a
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='176' x='306'
+                  y='1208.287'>virtual computer; loaded
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='164' x='314'
+                  y='1224.5839'>dynamically at runtime
+            </text>
+        </g>
+        <g id='elem_config'>
+            <path d='M23.5,1103.4869 C23.5,1093.4869 129,1093.4869 129,1093.4869 C129,1093.4869 234.5,1093.4869 234.5,1103.4869 L234.5,1226.565 C234.5,1236.565 129,1236.565 129,1236.565 C129,1236.565 23.5,1236.565 23.5,1226.565 L23.5,1103.4869 '
+                  fill='#438DD5' style='stroke:#3C7FC0;stroke-width:0.5;'/>
+            <path d='M23.5,1103.4869 C23.5,1113.4869 129,1113.4869 129,1113.4869 C129,1113.4869 234.5,1113.4869 234.5,1103.4869 '
+                  fill='none' style='stroke:#3C7FC0;stroke-width:0.5;'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='71' x='93.5' y='1128.6255'>«container»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='142' x='55' y='1146.3072'>Configuration &amp;
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='76' x='91' y='1164.9322'>Settings
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='70' x='94' y='1179.8443'>[TOML files]
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='127'
+                  y='1195.6695'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='183'
+                  x='37.5' y='1211.9664'>Computer config files and
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='138' x='60'
+                  y='1228.2632'>application settings
+            </text>
+        </g>
+        <g id='elem_user'>
+            <rect fill='#08427B' height='149.4844' rx='2.5' ry='2.5' style='stroke:#073B6F;stroke-width:0.5;'
+                  width='174' x='276' y='44.2969'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='55' x='335.5' y='65.4355'>«person»
+            </text>
+            <image height='48'
+                   xlink:href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAACNElEQVR4Xu2YoY6DQBCGT/YReIR7BWwdhgfgHoAEjVtFkD0khjTIYkgQNRgSahuqUA0JqkgqKmrvxCaX3s4uzC7HlUvuz68adubLdHaH5WW1JovyC/zpuZ4EZLjxdn8squZ0vpzOl7SsSZS/vr3DJ/FWBHKC7Hq7fwhUVI1uh3AVxtJAmumfzhcWgScS5XD5qOWANNMfKAzUZneAQYYtB4SszaOcIINxBiwBRKKczYaTZvowmshYIM302TxobfdHGFBkLJATZGweGcGAImOBiqphk8jIcGMYk2sskNTmgsIfAVggNoOk8Pv/zwK1Xc8mkRH+NMICpWXNJpHRzzf1lG1/vd1hQJGxQFM2Gr6B5ICWNTqoFY5Hy0tgnAHLAWmmL7Xd8Ofhl+WAqJF1kq0NtQrQak0sLxkoVVrWUn3zaEUgat0OSZSnZV1UTVE12/3RCTJlFOpJQHP4zwK9vr1bXkKifLM7bHaH0VuO5SX0SSfIDDfG/4/jQCTKuf3bdj1tGsONdTvU7dBwYxLloj1YVA1mog0BGW6sPC5EKqpmuFpCIOVBMaq26weu23ygKbMdo+vtLqoTB0i3QzbADCqqBqbmA4m68sfFnS0s0O+Uh6rt+nGg7f7IrptTsLtZIO6RM5/gyz8LxK6YWfDt9hvQlC8KakrLellAcPP/A33X4oBGemjKbVBN8FrCAs09Vh/FHbEs0GpNNrsDu3QGtV3Pfe3kANFmMtzY8pKZzEUZAnqiFwf0CWbsoALTscK7AAAAAElFTkSuQmCC'
+                   width='48' x='339' y='68.2656'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='42' x='342' y='131.1172'>User
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='361'
+                  y='147.8857'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='146' x='290'
+                  y='164.1826'>Student, educator or
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='72' x='327'
+                  y='180.4795'>developer
+            </text>
+        </g>
+        <g id='elem_emulib'>
+            <rect fill='#999999' height='134.0781' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;'
+                  width='220' x='436' y='1356.8869'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='112' x='490' y='1378.0255'>«external_system»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='94' x='497'
+                  y='1393.8507'>&lt;$Plugin API,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='200' x='446'
+                  y='1410.1476'>ApplicationApi, ContextPool,
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='83'
+                  x='504.5' y='1426.4445'>UI helpers&gt;
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='65' x='513.5' y='1444.5978'>emuLib
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='544'
+                  y='1461.3664'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='80' x='508'
+                  y='1477.6632'>Java library
+            </text>
+        </g>
+        <g id='elem_fs'>
+            <rect fill='#999999' height='85.1875' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;' width='174'
+                  x='745' y='1122.4369'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='112' x='776' y='1143.5755'>«external_system»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='154' x='755' y='1161.2572'>Host File System
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='830'
+                  y='1178.0257'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='148' x='760'
+                  y='1194.3226'>Source &amp; output files
+            </text>
+        </g>
+        <g id='elem_hostio'>
+            <rect fill='#999999' height='85.1875' rx='2.5' ry='2.5' style='stroke:#8A8A8A;stroke-width:0.5;' width='197'
+                  x='158.5' y='1381.3369'/>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='112' x='201' y='1402.4755'>«external_system»
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='16' font-weight='bold' lengthAdjust='spacing'
+                  textLength='74' x='220' y='1420.1572'>Host I/O
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='9' x='255'
+                  y='1436.9257'> 
+            </text>
+            <text fill='#FFFFFF' font-family='sans-serif' font-size='14' lengthAdjust='spacing' textLength='173'
+                  x='172.5' y='1453.2226'>Screen, keyboard, audio
+            </text>
+        </g>
+        <g id='link_user_cli'>
+            <path d='M339.47,193.9569 C327.12,232.7569 311.96,280.3969 299.23,320.3769 ' fill='none' id='user-to-cli'
+                  style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='296.85,327.8669,302.1354,321.1539,296.4182,319.3338,296.85,327.8669'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='34' x='331.21' y='235.9155'>Runs
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='37' x='329.71' y='249.8843'>[shell]
+            </text>
+        </g>
+        <g id='link_user_gui'>
+            <path d='M400,193.9269 C438.13,281.3469 484.19,428.6769 424,536.8269 C420.32,543.4469 399.19,557.8869 373.1,573.9769 '
+                  fill='none' id='user-to-gui' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='366.53,577.9969,374.9209,576.3865,371.793,571.2663,366.53,577.9969'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='95' x='461.54' y='401.4455'>Interacts with
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='110' x='454.04' y='415.4143'>[keyboard/mouse]
+            </text>
+        </g>
+        <g id='link_cli_gui'>
+            <path d='M267.71,478.2469 C265.92,503.2169 263.9,531.3069 262.04,557.0369 ' fill='none' id='cli-to-gui'
+                  style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='261.48,564.8869,265.0433,557.1214,259.0586,556.6932,261.48,564.8869'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='148' x='266.52' y='519.9655'>Launches (interactive
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='43' x='319.02' y='533.9343'>mode)
+            </text>
+        </g>
+        <g id='link_cli_engine'>
+            <path d='M382.7,469.9669 C397.58,481.4769 411.88,494.1869 424,507.8269 C503.74,597.5269 520.4,630.6369 549,747.1969 C554.1,767.9669 549.6,788.7069 540.43,807.8469 '
+                  fill='none' id='cli-to-engine' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='536.77,814.8869,543.1275,809.1788,537.8067,806.406,536.77,814.8869'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='65' x='572.7' y='639.6555'>Launches
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='131' x='541.7' y='653.6243'>(automation mode)
+            </text>
+        </g>
+        <g id='link_cli_config'>
+            <path d='M194.42,478.1669 C170.43,504.1569 145.94,534.9169 129,566.8269 C34.07,745.6069 78.6,816.7669 76,1019.1669 C75.75,1038.2769 71.46,1043.6069 76,1062.1669 C77.82,1069.6169 80.29,1077.1269 83.17,1084.5069 '
+                  fill='none' id='cli-to-config' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='86.15,1091.7069,85.8482,1083.1682,80.3081,1085.4721,86.15,1091.7069'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='86' x='97.79' y='759.3355'>Lists &amp; loads
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='144' x='70.79' y='773.3043'>computer config files
+            </text>
+        </g>
+        <g id='link_gui_runtime'>
+            <path d='M245.24,717.5669 C243.81,727.5269 242.36,737.6169 241,747.1969 C238.73,763.1869 236.33,780.1269 234.01,796.6469 '
+                  fill='none' id='gui-to-runtime' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='232.93,804.2669,237.0142,796.7622,231.0726,795.9272,232.93,804.2669'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='128' x='245.5' y='759.3355'>Loads the selected
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='139' x='242' y='773.3043'>virtual computer via
+            </text>
+        </g>
+        <g id='link_gui_engine'>
+            <path d='M358.03,717.4369 C368.08,726.8669 377.63,736.8569 386,747.1969 C400.75,765.4369 413.66,787.0469 424.42,808.0869 '
+                  fill='none' id='gui-to-engine' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='427.91,815.0769,427.0224,806.5791,421.6537,809.2581,427.91,815.0769'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='130' x='405.52' y='759.3355'>Controls emulation
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='20' x='462.52' y='773.3043'>via
+            </text>
+        </g>
+        <g id='link_runtime_plugins'>
+            <path d='M247.7,989.3269 C257.44,1014.0969 269.84,1040.1669 285,1062.1669 C290.4,1070.0069 296.5,1077.6669 303,1085.0469 '
+                  fill='none' id='runtime-to-plugins' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='308.06,1090.6269,304.9118,1082.684,300.4654,1086.7126,308.06,1090.6269'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='124' x='286' y='1038.3055'>Discovers, loads &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='82' x='309' y='1052.2743'>instantiates
+            </text>
+        </g>
+        <g id='link_runtime_config'>
+            <path d='M121.07,972.6569 C108.45,986.6469 97.39,1002.2469 90,1019.1669 C81.02,1039.7269 82.5,1062.8469 88.42,1084.4869 '
+                  fill='none' id='runtime-to-config' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='90.66,1091.8869,91.2172,1083.3611,85.4738,1085.0969,90.66,1091.8869'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='150' x='91' y='1038.3055'>Reads plugin wiring &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='92' x='120' y='1052.2743'>settings from
+            </text>
+        </g>
+        <g id='link_engine_plugins'>
+            <path d='M441.32,979.0169 C433.26,1011.9269 423.95,1049.9469 415.87,1082.9269 ' fill='none'
+                  id='engine-to-plugins' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='413.98,1090.6169,418.8063,1083.5666,412.9805,1082.1315,413.98,1090.6169'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='107' x='431.45' y='1031.3055'>Executes CPU &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='42' x='463.95' y='1045.2743'>resets
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='111' x='431.45' y='1059.243'>memory/devices
+            </text>
+        </g>
+        <g id='link_plugins_emulib'>
+            <path d='M408.43,1238.3369 C415.57,1267.3269 426.51,1300.1369 443,1326.8869 C447.81,1334.6969 453.42,1342.2769 459.5,1349.5269 '
+                  fill='none' id='plugins-to-emulib' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='464.72,1355.5269,461.7325,1347.5222,457.2058,1351.4603,464.72,1355.5269'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='114' x='445' y='1282.0255'>Implement API &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='116' x='444' y='1295.9943'>publish/consume
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='59' x='474.5' y='1309.963'>contexts
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='47' x='480.5' y='1323.9318'>[in-JVM]
+            </text>
+        </g>
+        <g id='link_runtime_emulib'>
+            <path d='M318.88,980.8569 C324.52,983.9269 330.24,986.7269 336,989.1669 C380.42,1007.9769 518.05,983.9369 551,1019.1669 C632.79,1106.6269 603.21,1257.1269 574.46,1347.6069 '
+                  fill='none' id='runtime-to-emulib' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='572.06,1355.0069,577.3832,1348.3238,571.6763,1346.4715,572.06,1355.0069'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='59' x='632.21' y='1148.6655'>Provides
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='113' x='605.21' y='1162.6343'>ApplicationApi &amp;
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='83' x='622.21' y='1176.603'>ContextPool
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-style='italic' lengthAdjust='spacing'
+                  textLength='47' x='640.21' y='1190.5718'>[in-JVM]
+            </text>
+        </g>
+        <g id='link_plugins_hostio'>
+            <path d='M294.65,1221.2369 C278.25,1234.8869 263.54,1251.0969 254,1269.8869 C238.2,1301.0269 239.41,1340.5269 244.33,1371.5869 '
+                  fill='none' id='plugins-to-hostio' style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='245.7,1379.4469,247.2675,1371.0479,241.3584,1372.0882,245.7,1379.4469'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='143' x='255' y='1296.0255'>Render output / read
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='120' x='268.5' y='1309.9943'>input / play audio
+            </text>
+        </g>
+        <g id='link_engine_fs'>
+            <path d='M568.81,975.7869 C632.46,1021.3169 711,1077.4869 765.64,1116.5669 ' fill='none' id='engine-to-fs'
+                  style='stroke:#666666;stroke-width:1.0;'/>
+            <polygon fill='#666666' points='771.96,1121.0869,767.2042,1113.9888,763.7096,1118.8662,771.96,1121.0869'
+                     style='stroke:#666666;stroke-width:1.0;'/>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='141' x='680.73' y='1038.3055'>Reads source, writes
+            </text>
+            <text fill='#666666' font-family='sans-serif' font-size='12' font-weight='bold' lengthAdjust='spacing'
+                  textLength='140' x='683.23' y='1052.2743'>output (automation)
+            </text>
+        </g>
+    </g>
+</svg>

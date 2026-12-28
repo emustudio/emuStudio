@@ -7,7 +7,9 @@ import net.emustudio.application.ui.ComboFieldWidget;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.plaf.basic.BasicComboBoxEditor;
 import javax.swing.text.JTextComponent;
+import java.awt.Component;
 import java.util.List;
 
 final class ComboFieldView extends SwingView<ComboFieldWidget> {
@@ -23,11 +25,16 @@ final class ComboFieldView extends SwingView<ComboFieldWidget> {
             label.setLabelFor(combo);
         }
         combo.setEditable(true);
-        // The renderer of the look and feel knows its padding; it only gets the formatted text
-        ListCellRenderer<? super String> renderer = combo.getRenderer();
-        combo.setRenderer((list, value, index, selected, focused) -> renderer.getListCellRendererComponent(
-                list, (value == null) ? "" : widget.format(value), index, selected, focused
-        ));
+        combo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+                                                          boolean focused) {
+                return super.getListCellRendererComponent(
+                        list, (value == null) ? "" : widget.format((String) value), index, selected, focused
+                );
+            }
+        });
+        combo.setEditor(new BasicComboBoxEditor()); // a new look and feel would replace its own editor
         editor = (JTextComponent) combo.getEditor().getEditorComponent();
         editor.getDocument().addDocumentListener(new DocumentListener() {
             @Override

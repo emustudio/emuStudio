@@ -168,7 +168,9 @@ public final class MainScreen {
 
         List<DebuggingImpl.Column> columns = debugging.getDebugColumns();
         DebugListing debugListing = context
-                .map(ctx -> new DebugListing(cpu.get(), ctx, columns, annotations, new AnnotationOwners(computer)))
+                .map(ctx -> new DebugListing(
+                        cpu.get(), ctx, null, columns, annotations, new AnnotationOwners(computer)
+                ))
                 .orElseGet(() -> new DebugListing(columns));
         this.listing = new ListingView(debugListing, annotations, dialogs, tasks);
         this.status = new StatusView(hasCpu, debugging.getStatusEntries());

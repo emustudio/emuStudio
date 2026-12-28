@@ -2,19 +2,16 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
+import net.emustudio.application.Palette;
 import net.emustudio.application.ui.LampWidget;
 import net.emustudio.emulib.ui.Style;
 
 import javax.swing.*;
 import java.awt.*;
+import java.net.URL;
 import java.util.Set;
 
-import static net.emustudio.application.Constants.ERROR_COLOR;
-
 final class LampView extends SwingView<LampWidget> {
-    private static final Color ON = new Color(0x2E9E44);
-    private static final Color OFF = new Color(0x4A4A4A);
-
     private final JLabel label = new JLabel();
     private final LampIcon icon = new LampIcon();
 
@@ -35,7 +32,14 @@ final class LampView extends SwingView<LampWidget> {
         if (!text.equals(label.getText())) {
             label.setText(text);
         }
-        if (icon.on != widget.isOn()) {
+        URL image = widget.getImage();
+        if (image != null) {
+            label.setIcon(SwingIcons.load(image));
+            label.setIconTextGap(0);
+            label.setHorizontalAlignment(SwingConstants.CENTER);
+            label.setHorizontalTextPosition(SwingConstants.CENTER);
+            label.setVerticalTextPosition(SwingConstants.TOP);
+        } else if (icon.on != widget.isOn()) {
             icon.on = widget.isOn();
             label.repaint();
         }
@@ -61,7 +65,8 @@ final class LampView extends SwingView<LampWidget> {
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                Color color = on ? (error ? ERROR_COLOR : ON) : OFF;
+                Palette palette = Palette.current();
+                Color color = on ? (error ? palette.error : palette.lampOn) : palette.lampOff;
                 if (!c.isEnabled()) {
                     color = new Color(color.getRed(), color.getGreen(), color.getBlue(), 90);
                 }

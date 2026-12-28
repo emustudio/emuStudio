@@ -241,6 +241,15 @@ abstract class TerminalView<W extends AbstractWidget<?>> implements View {
     }
 
     /**
+     * Tells whether the component should be in the middle of its cell, if it does not fill it.
+     *
+     * @return true for centered labels
+     */
+    boolean isCentered() {
+        return false;
+    }
+
+    /**
      * Tells how many columns the shortcut adds to the label, when it is shown.
      *
      * @return zero if the view shows no shortcut

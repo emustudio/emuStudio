@@ -80,6 +80,11 @@ public class ScreenStub implements TextScreen {
     }
 
     @Override
+    public TextScreen background(URL image, int x, int y, int width, int height) {
+        return this;
+    }
+
+    @Override
     public TextScreen onKey(KeyListener listener) {
         keyListener = listener;
         return this;

@@ -2,8 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.gui.schema;
 
-import net.emustudio.application.gui.schema.elements.ConnectionLine;
-import net.emustudio.application.gui.schema.elements.Element;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Dialogs;
 import org.slf4j.Logger;
@@ -17,74 +15,52 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 
+/**
+ * Shows a schema of a computer. A schema bigger than the panel is shown smaller.
+ */
 public class SchemaPreviewPanel extends JPanel {
     private final static Logger LOGGER = LoggerFactory.getLogger(SchemaPreviewPanel.class);
 
     private final Dialogs dialogs;
 
     private Schema schema;
-    private int schemaWidth;
-    private int schemaHeight;
     private File lastImageFile;
-
-    /**
-     * Left factor is a constant used in panel resizing. It is a distance between panel left and the x position of the
-     * nearest point in the schema.
-     */
-    private int leftFactor = 0;
-    /**
-     * Top factor is a constant used in panel resizing. It is a distance between panel top and the y position of the
-     * nearest point in the schema.
-     */
-    private int topFactor = 0;
-
-    private boolean panelResized = false;
 
     public SchemaPreviewPanel(Schema schema, Dialogs dialogs) {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.schema = schema;
 
-        setBackground(Color.WHITE);
         setDoubleBuffered(true);
         setOpaque(true);
     }
 
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        setBackground(SchemaPalette.current().background);
+    }
+
     public void setSchema(Schema schema) {
         this.schema = schema;
-        panelResized = false;
+        repaint();
     }
 
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
-        if (schema == null) {
-            return;
+        if (schema != null) {
+            Graphics2D graphics = (Graphics2D) g.create();
+            drawSchema(graphics, measureSchema(graphics), getWidth(), getHeight());
+            graphics.dispose();
         }
-
-        Graphics2D graphics = (Graphics2D) g;
-        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-
-        boolean moved = panelResized;
-        if (!panelResized) {
-            resizePanel(g);
-        }
-        if (!moved) {
-            schema.selectAll();
-            schema.moveSelection(-leftFactor, -topFactor);
-            schema.deselectAll();
-            schema.getAllElements().forEach(elem -> elem.measure(g));
-        }
-        schema.getConnectionLines().forEach(line -> line.draw(graphics, true));
-        schema.getAllElements().forEach(element -> element.draw(graphics));
     }
 
     public void saveSchemaImage() {
-        if (schema != null && panelResized) {
+        if (schema != null) {
             Path currentDirectory = Optional
                     .ofNullable(lastImageFile)
                     .map(File::getParentFile)
@@ -96,67 +72,67 @@ public class SchemaPreviewPanel extends JPanel {
             ).ifPresent(path -> {
                 lastImageFile = path.toFile();
 
-                // Save the image
-                BufferedImage bi = new BufferedImage(schemaWidth, schemaHeight, BufferedImage.TYPE_INT_RGB);
+                Graphics2D measuring = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+                Rectangle bounds = measureSchema(measuring);
+                measuring.dispose();
 
+                BufferedImage bi = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_RGB);
                 Graphics2D graphics = bi.createGraphics();
-                graphics.setBackground(Color.WHITE);
-                graphics.fillRect(0, 0, schemaWidth, schemaHeight);
-                RenderingHints hints = new RenderingHints(Map.of(
-                        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON,
-                        RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY,
-                        RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON
-                ));
-
-                graphics.setRenderingHints(hints);
-                paintComponent(graphics);
-                try {
-                    ImageIO.write(bi, "png", lastImageFile);
-                } catch (IOException e) {
-                    LOGGER.error("Could not save schema image.", e);
-                    dialogs.showError("Could not save schema image. Please see log file for details.", "Save schema image");
-                }
+                graphics.setColor(getBackground());
+                graphics.fillRect(0, 0, bounds.width, bounds.height);
+                drawSchema(graphics, bounds, bounds.width, bounds.height);
+                graphics.dispose();
+                writeImage(bi, lastImageFile);
             });
         } else {
             dialogs.showError("Could not save schema image: schema is not set.", "Save schema image");
         }
     }
 
-    private void resizePanel(Graphics graphics) {
-        if (schema == null) {
-            schemaHeight = 0;
-            schemaWidth = 0;
-            leftFactor = 0;
-            topFactor = 0;
-            panelResized = true;
-            return;
-        }
-
-        schema.getAllElements().forEach(element -> element.measure(graphics));
-
-        Rectangle schemaRectangle = new Rectangle(-1, -1, 0, 0);
-        for (Element element : schema.getAllElements()) {
-            Rectangle rectangle = element.getRectangle();
-            schemaRectangle.add(rectangle);
-        }
-
-        for (ConnectionLine line : schema.getConnectionLines()) {
-            for (P p : line.getPoints()) {
-                schemaRectangle.add(p.x, p.y);
+    private void writeImage(BufferedImage image, File file) {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                ImageIO.write(image, "png", file);
+                return null;
             }
-        }
 
-        leftFactor = schemaRectangle.x - Schema.MIN_LEFT_MARGIN;
-        topFactor = schemaRectangle.y - Schema.MIN_TOP_MARGIN;
-        if (schemaRectangle.width != 0 && schemaRectangle.height != 0) {
-            this.setSize(
-                    schemaRectangle.width - leftFactor + Schema.MIN_LEFT_MARGIN,
-                    schemaRectangle.height - topFactor + Schema.MIN_TOP_MARGIN
-            );
-            this.revalidate();
+            @Override
+            protected void done() {
+                try {
+                    get();
+                } catch (ExecutionException e) {
+                    LOGGER.error("Could not save schema image.", e.getCause());
+                    dialogs.showError("Could not save schema image. Please see log file for details.", "Save schema image");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+
+    /**
+     * @return area of the schema with margins
+     */
+    private Rectangle measureSchema(Graphics2D graphics) {
+        schema.measure(graphics);
+        Rectangle bounds = new Rectangle(0, 0, -1, -1); // nothing is in it, not even a point
+        schema.getAllElements().forEach(element -> bounds.add(element.getRectangle()));
+        schema.getConnectionLines().stream()
+                .flatMap(line -> line.getPoints().stream())
+                .forEach(point -> bounds.add(new Rectangle(point.ix(), point.iy(), 1, 1)));
+        if (bounds.width < 0) {
+            return new Rectangle(1, 1);
         }
-        schemaWidth = schemaRectangle.width + Schema.MIN_LEFT_MARGIN;
-        schemaHeight = schemaRectangle.height + Schema.MIN_TOP_MARGIN;
-        panelResized = true;
+        bounds.grow(Schema.MIN_LEFT_MARGIN, Schema.MIN_TOP_MARGIN);
+        return bounds;
+    }
+
+    private void drawSchema(Graphics2D graphics, Rectangle bounds, int width, int height) {
+        double scale = Math.min(1, Math.min((double) width / bounds.width, (double) height / bounds.height));
+        graphics.translate((width - bounds.width * scale) / 2, (height - bounds.height * scale) / 2);
+        graphics.scale(scale, scale);
+        graphics.translate(-bounds.x, -bounds.y);
+        schema.draw(graphics, true);
     }
 }
