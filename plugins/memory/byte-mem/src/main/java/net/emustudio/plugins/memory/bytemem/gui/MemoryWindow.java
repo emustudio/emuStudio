@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Window with the cells of the memory: one bank at a time, in hexadecimal or as characters. Cells can be edited, found
@@ -338,7 +339,8 @@ public class MemoryWindow {
         }
         int bank = model.getBank();
         if (memory.getBanksCount() > 1) {
-            Optional<Integer> answer = dialogs.readInteger("Bank of the image:", TITLE_LOAD, bank);
+            Optional<Integer> answer = dialogs.choose("Bank of the image:", TITLE_LOAD,
+                    IntStream.range(0, memory.getBanksCount()).boxed().collect(Collectors.toList()), bank);
             if (answer.isEmpty()) {
                 return;
             }
