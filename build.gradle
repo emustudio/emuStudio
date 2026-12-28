@@ -17,6 +17,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import org.apache.tools.ant.filters.ReplaceTokens
+
 import java.text.SimpleDateFormat
 
 apply from: 'test_report.gradle'
@@ -103,6 +105,44 @@ subprojects {
     maven {
       name = 'Central Portal Snapshots'
       url = 'https://central.sonatype.com/repository/maven-snapshots/'
+    }
+  }
+}
+
+// Plugins bundled with emuStudio, included in settings.gradle as :plugins:<type>:<name>.
+// emuStudio provides emuLib, SLF4J, jcip-annotations and the ANTLR runtime, so the JARs do not contain them.
+// The version of the project replaces @project.version@ in META-INF/emustudio/plugin.yaml.
+configure(subprojects.findAll { it.parent?.parent?.path == ':plugins' }) {
+  apply plugin: 'java'
+
+  dependencies {
+    compileOnly libs.emuLib
+    compileOnly libs.slf4JApi
+    compileOnly libs.jcipAnnotations
+
+    testImplementation libs.emuLib
+    testImplementation libs.slf4JApi
+    testImplementation libs.jcipAnnotations
+    testImplementation libs.junit
+    testImplementation libs.easyMock
+    testRuntimeOnly libs.slf4JSimple
+  }
+
+  tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+  tasks.withType(Javadoc).configureEach { options.encoding = 'UTF-8' }
+
+  jar {
+    archiveVersion = ''
+    manifest {
+      attributes('Implementation-Title': project.name, 'Implementation-Version': project.version)
+    }
+  }
+
+  processResources {
+    def tokens = ['project.version': project.version.toString(), 'today.year': new Date().format('yyyy')]
+    inputs.properties(tokens)
+    filesMatching('META-INF/emustudio/plugin.yaml') {
+      filter(ReplaceTokens, tokens: tokens)
     }
   }
 }

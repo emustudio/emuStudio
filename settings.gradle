@@ -22,8 +22,17 @@ pluginManagement {
         includeBuild(providers.gradleProperty('edigenPluginPath').get())
     }
     repositories {
+        mavenLocal()
         mavenCentral()
         gradlePluginPortal()
+        maven {
+            name = 'Central Portal Snapshots'
+            url = 'https://central.sonatype.com/repository/maven-snapshots/'
+        }
+    }
+    plugins {
+        // Generates instruction decoders of CPU plugins
+        id 'net.emustudio.edigen-gradle-plugin' version '2.0.0-SNAPSHOT'
     }
 }
 

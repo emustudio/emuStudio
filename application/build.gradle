@@ -129,22 +129,6 @@ task copyTestResources(type: Copy) {
 processTestResources.dependsOn copyTestResources
 
 
-def output(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs"
-}
-
-def examples(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs/examples"
-}
-
-def scripts(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs/scripts"
-}
-
-def rawfiles(String name) {
-  return project(name).buildDir.getAbsolutePath() + "/libs/files"
-}
-
 distZip {
   archiveVersion = ''
 }
@@ -171,20 +155,21 @@ distributions {
 
       from('src/main/files')
 
+      // A plugin JAR goes to the directory of its type. Examples of a compiler go to examples/<compiler>,
+      // src/main/scripts of a plugin to bin and src/main/files to the root.
       bundledPlugins.each { plugin ->
         into(plugin.parent.name) {
-          include '*.jar'
-          from(output(plugin.path))
+          from({ plugin.tasks.named('jar') })
         }
         if (plugin.parent.name == 'compiler') {
-          from(examples(plugin.path)) {
-            into "examples/${plugin.name}"
+          into("examples/${plugin.name}") {
+            from(plugin.file('src/main/examples'))
           }
         }
-        from(scripts(plugin.path)) {
-          into "bin"
+        into('bin') {
+          from(plugin.file('src/main/scripts'))
         }
-        from(rawfiles(plugin.path))
+        from(plugin.file('src/main/files'))
       }
     }
   }
