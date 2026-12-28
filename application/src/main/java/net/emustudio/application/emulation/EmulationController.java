@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.emulation;
 
+import net.emustudio.application.DaemonThreads;
 import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.application.RunStateListener;
 import net.emustudio.emulib.plugin.cpu.CPU;
@@ -36,29 +37,34 @@ import java.util.function.Consumer;
 import static net.emustudio.emulib.plugin.cpu.CPU.RunState.*;
 
 /**
- * Controls the computer. Commands are executed one by one in a command thread, in the order they were given. The CPU runs
- * in the emulation thread, which also resets plugins. {@link #pause()} and {@link #stop()} also ask a running CPU at once,
- * so they reach it even if an earlier command still waits.
+ * Controls the computer with two threads:
+ * <ul>
+ *     <li>the command thread executes commands one by one, in the order they were given; it is free while the CPU runs, so
+ *     it can end the run, or refuse a command,</li>
+ *     <li>the emulation thread runs the CPU and resets plugins. Only the command thread gives it work.</li>
+ * </ul>
+ * {@link #pause()} and {@link #stop()} also ask a running CPU at once, so they reach it even if an earlier command still
+ * waits.
  */
 @ThreadSafe
 public class EmulationController implements MachineControl, Closeable {
     private static final Logger LOGGER = LoggerFactory.getLogger(EmulationController.class);
     private static final long REQUEST_REPEAT_MILLIS = 10;
 
-    private final ExecutorService commands = Executors.newSingleThreadExecutor(daemon("emuStudio-commands"));
-    private final ExecutorService emulation = Executors.newSingleThreadExecutor(daemon("emuStudio-emulation"));
+    private final ExecutorService commands = Executors.newSingleThreadExecutor(DaemonThreads.named("emuStudio-commands"));
+    private final ExecutorService emulation = Executors.newSingleThreadExecutor(DaemonThreads.named("emuStudio-emulation"));
     private final List<RunStateListener> listeners = new CopyOnWriteArrayList<>();
-    private final Semaphore wakeUp = new Semaphore(0);
 
     private volatile Machine machine;
 
     private volatile CPU.RunState runState = STATE_STOPPED_BREAK;
     private volatile int programStart;
-    private volatile boolean timedRunning;
     private volatile boolean closed;
+    // ends the timed run when it is counted down; null if there is no timed run
+    private volatile CountDownLatch timedRunEnd;
 
-    // used only in the command thread
-    private Future<?> running = CompletableFuture.completedFuture(null);
+    // counted down when the last run has ended; used only in the command thread
+    private CountDownLatch runEnded;
 
     /**
      * Gives the controller the plugins of an initialized computer. Commands given before fail.
@@ -91,7 +97,7 @@ public class EmulationController implements MachineControl, Closeable {
     }
 
     public boolean isTimedRunning() {
-        return timedRunning;
+        return timedRunEnd != null;
     }
 
     @Override
@@ -103,8 +109,7 @@ public class EmulationController implements MachineControl, Closeable {
     public CompletableFuture<Void> start() {
         return command(() -> {
             requirePaused("start");
-            setState(STATE_RUNNING);
-            runOnEmulationThread(machine.cpu::run);
+            startRun(machine.cpu::run);
         });
     }
 
@@ -118,15 +123,14 @@ public class EmulationController implements MachineControl, Closeable {
     public CompletableFuture<Void> startTimed(long delay, TimeUnit unit) {
         return command(() -> {
             requirePaused("start");
-            wakeUp.drainPermits();
-            timedRunning = true;
-            setState(STATE_RUNNING);
             CPU cpu = machine.cpu;
-            runOnEmulationThread(() -> {
-                CPU.RunState state = cpu.step();
-                while (state == STATE_STOPPED_BREAK && timedRunning && !wakeUp.tryAcquire(delay, unit)) {
+            CountDownLatch end = new CountDownLatch(1);
+            timedRunEnd = end;
+            startRun(() -> {
+                CPU.RunState state;
+                do {
                     state = cpu.step();
-                }
+                } while (state == STATE_STOPPED_BREAK && !end.await(delay, unit));
                 return state;
             });
         });
@@ -135,15 +139,7 @@ public class EmulationController implements MachineControl, Closeable {
     @Override
     public CompletableFuture<Void> pause() {
         askRunningCpu(CPU::pause);
-        return command(() -> {
-            if (runState == STATE_RUNNING) {
-                CPU cpu = machine.cpu;
-                awaitRunning(() -> {
-                    interruptTimedRunning();
-                    cpu.pause();
-                });
-            }
-        });
+        return command(() -> endRun(CPU::pause));
     }
 
     @Override
@@ -151,7 +147,7 @@ public class EmulationController implements MachineControl, Closeable {
         return command(() -> {
             requirePaused("step");
             try {
-                setState(onEmulationThread(machine.cpu::step));
+                setState(emulation.submit(machine.cpu::step).get());
             } catch (Exception e) {
                 setState(STATE_STOPPED_NORMAL);
                 throw e;
@@ -162,23 +158,27 @@ public class EmulationController implements MachineControl, Closeable {
     @Override
     public CompletableFuture<Void> stop() {
         askRunningCpu(CPU::stop);
-        return command(this::stopCpu);
+        return command(() -> {
+            endRun(CPU::stop);
+            if (runState == STATE_STOPPED_BREAK) {
+                machine.cpu.stop();
+                setState(STATE_STOPPED_NORMAL);
+            }
+        });
     }
 
     @Override
     public CompletableFuture<Void> reset() {
         return command(() -> {
-            haltRunningCpu();
+            endRun(CPU::stop);
             Machine m = machine;
-            int start = programStart;
-            onEmulationThread(() -> {
+            emulation.submit(() -> {
                 if (m.memory != null) {
                     m.memory.reset();
                 }
-                m.cpu.reset(start);
+                m.cpu.reset(programStart);
                 m.devices.forEach(Device::reset);
-                return null;
-            });
+            }).get();
             setState(STATE_STOPPED_BREAK);
         });
     }
@@ -186,11 +186,8 @@ public class EmulationController implements MachineControl, Closeable {
     @Override
     public CompletableFuture<Void> resetCpu(int address) {
         return command(() -> {
-            haltRunningCpu();
-            onEmulationThread(() -> {
-                machine.cpu.reset(address);
-                return null;
-            });
+            endRun(CPU::stop);
+            emulation.submit(() -> machine.cpu.reset(address)).get();
             setState(STATE_STOPPED_BREAK);
         });
     }
@@ -206,10 +203,7 @@ public class EmulationController implements MachineControl, Closeable {
             if (runState == STATE_RUNNING) {
                 throw new IllegalStateException("Cannot jump while the computer is running");
             }
-            onEmulationThread(() -> {
-                machine.cpu.setInstructionLocation(address);
-                return null;
-            });
+            emulation.submit(() -> machine.cpu.setInstructionLocation(address)).get();
         });
     }
 
@@ -219,10 +213,7 @@ public class EmulationController implements MachineControl, Closeable {
             if (runState == STATE_RUNNING) {
                 throw new IllegalStateException("Devices cannot be reset while the computer is running");
             }
-            onEmulationThread(() -> {
-                machine.devices.forEach(Device::reset);
-                return null;
-            });
+            emulation.submit(() -> machine.devices.forEach(Device::reset)).get();
         });
     }
 
@@ -232,106 +223,77 @@ public class EmulationController implements MachineControl, Closeable {
     @Override
     public void close() {
         closed = true;
-        haltCpu();
-        commands.shutdown();
-        try {
-            if (!commands.awaitTermination(5, TimeUnit.SECONDS)) {
-                commands.shutdownNow();
-            }
-            // the command which was being executed could have started the CPU
-            haltCpu();
-            emulation.shutdown();
-            if (!emulation.awaitTermination(5, TimeUnit.SECONDS)) {
-                LOGGER.warn("The CPU did not stop in time; interrupting the emulation thread");
-                emulation.shutdownNow();
-            }
-        } catch (InterruptedException e) {
-            commands.shutdownNow();
-            haltCpu();
-            emulation.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
+        askCpu(CPU::stop);
+        shutDown(commands);
+        // the command which was being executed could have started the CPU
+        askCpu(CPU::stop);
+        shutDown(emulation);
     }
 
-    private void haltCpu() {
-        interruptTimedRunning();
-        Machine m = machine;
-        if (m != null) {
-            m.cpu.stop();
+    private static void shutDown(ExecutorService executor) {
+        executor.shutdown();
+        try {
+            if (executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                return;
+            }
+            LOGGER.warn("The computer did not stop in time; interrupting its thread");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
+        executor.shutdownNow();
     }
 
     private void askRunningCpu(Consumer<CPU> request) {
+        if (runState == STATE_RUNNING) {
+            askCpu(request);
+        }
+    }
+
+    private void askCpu(Consumer<CPU> request) {
+        CountDownLatch end = timedRunEnd;
+        if (end != null) {
+            end.countDown();
+        }
         Machine m = machine;
-        if (m != null && !closed && runState == STATE_RUNNING) {
-            interruptTimedRunning();
+        if (m != null) {
             request.accept(m.cpu);
         }
     }
 
-    /**
-     * Runs the CPU on the emulation thread, and waits until it is about to begin.
-     */
-    private void runOnEmulationThread(Callable<CPU.RunState> emulate) throws InterruptedException {
-        CountDownLatch began = new CountDownLatch(1);
-        running = emulation.submit(() -> {
-            began.countDown();
-            finished(emulate);
+    private void startRun(Callable<CPU.RunState> run) {
+        CountDownLatch ended = new CountDownLatch(1);
+        runEnded = ended;
+        setState(STATE_RUNNING);
+        emulation.execute(() -> {
+            try {
+                emulate(run);
+            } finally {
+                ended.countDown();
+            }
         });
-        began.await();
     }
 
-    private void finished(Callable<CPU.RunState> emulate) {
+    private void emulate(Callable<CPU.RunState> run) {
         CPU.RunState state = STATE_STOPPED_NORMAL;
         try {
-            state = emulate.call();
+            state = run.call();
         } catch (Exception | LinkageError e) {
             LOGGER.error("CPU failed", e);
         } finally {
-            timedRunning = false;
+            timedRunEnd = null;
             setState(state);
         }
     }
 
-    private void stopCpu() throws Exception {
-        haltRunningCpu();
-        if (runState == STATE_STOPPED_BREAK) {
-            machine.cpu.stop();
-            setState(STATE_STOPPED_NORMAL);
-        }
-    }
-
-    private void haltRunningCpu() throws InterruptedException {
-        if (runState == STATE_RUNNING) {
-            CPU cpu = machine.cpu;
-            awaitRunning(() -> {
-                interruptTimedRunning();
-                cpu.stop();
-            });
-        }
-    }
-
-    private void interruptTimedRunning() {
-        timedRunning = false;
-        wakeUp.release();
-    }
-
     /**
-     * Asks the CPU to end the run until it ends. The request is repeated, because a CPU ignores it if it has not begun
-     * to run yet.
+     * Asks a running CPU to end the run until it ends. The request is repeated, because a CPU ignores it if it has not
+     * begun to run yet.
      */
-    private void awaitRunning(Runnable request) throws InterruptedException {
-        while (true) {
-            request.run();
-            try {
-                running.get(REQUEST_REPEAT_MILLIS, TimeUnit.MILLISECONDS);
-                return;
-            } catch (TimeoutException e) {
-                // the CPU still runs
-            } catch (ExecutionException e) {
-                LOGGER.error("Emulation failed", e.getCause());
-                return;
-            }
+    private void endRun(Consumer<CPU> request) throws InterruptedException {
+        if (runState == STATE_RUNNING) {
+            do {
+                askCpu(request);
+            } while (!runEnded.await(REQUEST_REPEAT_MILLIS, TimeUnit.MILLISECONDS));
         }
     }
 
@@ -341,39 +303,22 @@ public class EmulationController implements MachineControl, Closeable {
         }
     }
 
-    private <T> T onEmulationThread(Callable<T> task) throws Exception {
-        try {
-            return emulation.submit(task).get();
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof Exception) {
-                throw (Exception) cause;
-            }
-            throw e;
-        }
-    }
-
     private void setState(CPU.RunState state) {
         runState = state;
         for (RunStateListener listener : listeners) {
             try {
                 listener.runStateChanged(state);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 LOGGER.error("Run state listener failed", e);
             }
         }
     }
 
     private CompletableFuture<Void> command(Command command) {
-        CompletableFuture<Void> result = new CompletableFuture<>();
-        if (closed) {
-            result.completeExceptionally(new IllegalStateException("The computer is closed"));
-            return result;
-        }
         if (machine == null) {
-            result.completeExceptionally(new IllegalStateException("The computer is not initialized"));
-            return result;
+            return CompletableFuture.failedFuture(new IllegalStateException("The computer is not initialized"));
         }
+        CompletableFuture<Void> result = new CompletableFuture<>();
         try {
             commands.execute(() -> {
                 try {
@@ -382,6 +327,8 @@ public class EmulationController implements MachineControl, Closeable {
                     }
                     command.run();
                     result.complete(null);
+                } catch (ExecutionException e) {
+                    result.completeExceptionally(e.getCause());
                 } catch (Throwable e) {
                     result.completeExceptionally(e);
                 }
@@ -407,13 +354,5 @@ public class EmulationController implements MachineControl, Closeable {
     @FunctionalInterface
     private interface Command {
         void run() throws Exception;
-    }
-
-    private static ThreadFactory daemon(String name) {
-        return runnable -> {
-            Thread thread = new Thread(runnable, name);
-            thread.setDaemon(true);
-            return thread;
-        };
     }
 }

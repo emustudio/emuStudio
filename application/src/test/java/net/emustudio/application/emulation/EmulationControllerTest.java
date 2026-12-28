@@ -176,6 +176,22 @@ public class EmulationControllerTest {
     }
 
     @Test
+    public void testPauseEndsTimedRunDuringTheDelay() throws Exception {
+        startComputer(endlessProgram());
+
+        for (int run = 1; run <= 2; run++) {
+            get(controller.startTimed(1, TimeUnit.HOURS));
+            assertTrue(controller.isTimedRunning());
+
+            get(controller.pause());
+
+            assertFalse(controller.isTimedRunning());
+            assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+            assertEquals(2 * run, cpuContext.getInstructionLocation());
+        }
+    }
+
+    @Test
     public void testStepExecutesOneInstruction() throws Exception {
         startComputer(LOAD, (byte) 1, LOAD, (byte) 2, HALT);
 

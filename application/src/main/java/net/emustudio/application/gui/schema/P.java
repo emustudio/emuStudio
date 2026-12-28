@@ -24,8 +24,8 @@ import net.emustudio.application.settings.SchemaPoint;
 import java.awt.*;
 
 public class P {
-    public volatile double x;
-    public volatile double y;
+    public double x;
+    public double y;
 
     private P(double x, double y) {
         this.x = x;

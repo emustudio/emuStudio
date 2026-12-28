@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.terminal;
 
+import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.annotations.AnnotationStore;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.debugging.DebuggingImpl;
@@ -100,11 +101,9 @@ public final class MainScreen {
     private final CPUContext cpuContext;
     private final MemoryContext<?> memoryContext;
 
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "emuStudio main screen");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+            DaemonThreads.named("emuStudio main screen")
+    );
     private final Executor tasks = this::post;
     private final ListingView listing;
     private final StatusView status;

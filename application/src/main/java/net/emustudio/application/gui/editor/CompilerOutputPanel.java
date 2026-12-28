@@ -19,6 +19,7 @@
 package net.emustudio.application.gui.editor;
 
 import net.emustudio.application.Constants;
+import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.emulib.plugin.compiler.CompilerMessage;
 import net.emustudio.emulib.plugin.compiler.SourceCodePosition;
@@ -58,11 +59,7 @@ public final class CompilerOutputPanel extends JPanel {
     private final JList<Entry> list = new JList<>(entries);
     private final JLabel status = new JLabel(" ");
     private final JPanel targets = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-    private final ExecutorService loader = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "Program loader");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(DaemonThreads.named("Program loader"));
     private int compilation;
 
     /**

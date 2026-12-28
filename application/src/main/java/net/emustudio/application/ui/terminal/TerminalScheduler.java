@@ -18,6 +18,8 @@
  */
 package net.emustudio.application.ui.terminal;
 
+import net.emustudio.application.DaemonThreads;
+
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
@@ -38,11 +40,9 @@ final class TerminalScheduler {
     private final Queue<TerminalView<?>> changed = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean scheduled = new AtomicBoolean();
     private final Executor ui;
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread thread = new Thread(r, "emuStudio terminal timer");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
+            DaemonThreads.named("emuStudio terminal timer")
+    );
     private volatile Runnable afterFrame;
     private volatile long lastFrame = System.nanoTime() - FRAME_NANOS;
 

@@ -51,11 +51,9 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Records executed instructions and shows the recordings.
@@ -553,7 +551,7 @@ public class RecordingPanel extends JPanel {
         // Stopping waits for the emulation thread, which may wait for a slow disk
         background("Stop recording", () -> {
             try {
-                return CompletableFuture.supplyAsync(recordings::stop).thenCompose(Function.identity()).join();
+                return recordings.stop().join();
             } catch (CompletionException e) {
                 throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
             }

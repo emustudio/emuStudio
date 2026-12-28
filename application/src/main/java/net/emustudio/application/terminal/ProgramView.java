@@ -18,6 +18,7 @@
  */
 package net.emustudio.application.terminal;
 
+import net.emustudio.application.DaemonThreads;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.ui.ExtendedDialogs;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
@@ -70,11 +71,7 @@ final class ProgramView {
     private final ProgramLoaders programLoaders;
     private final ExtendedDialogs dialogs;
     private final Optional<Path> inputFile;
-    private final ExecutorService loader = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "Program loader");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(DaemonThreads.named("Program loader"));
 
     private final Object lock = new Object();
     @GuardedBy("lock")
