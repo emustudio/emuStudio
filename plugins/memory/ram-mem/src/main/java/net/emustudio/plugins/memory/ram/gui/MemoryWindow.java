@@ -19,6 +19,7 @@
 package net.emustudio.plugins.memory.ram.gui;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Key;
@@ -104,7 +105,9 @@ public class MemoryWindow {
         dialogs.openFile(TITLE_LOAD, null, List.of(RamProgram.IMAGE)).ifPresent(file -> {
             try {
                 memory.load(RamProgram.load(file));
-                applicationApi.getMachineControl().resetCpu(0);
+                MachineControl control = applicationApi.getMachineControl();
+                control.setProgramStart(0);
+                control.resetCpu(0);
             } catch (IOException e) {
                 dialogs.showError("Cannot load " + file + ": " + e.getMessage(), TITLE_LOAD);
             }

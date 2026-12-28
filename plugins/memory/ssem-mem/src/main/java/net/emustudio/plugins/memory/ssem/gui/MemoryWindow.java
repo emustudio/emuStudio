@@ -19,6 +19,7 @@
 package net.emustudio.plugins.memory.ssem.gui;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Key;
 import net.emustudio.emulib.ui.Table;
@@ -81,7 +82,10 @@ public class MemoryWindow {
         dialogs.openFile(TITLE_LOAD, null, List.of(MemoryImage.IMAGE)).ifPresent(file -> {
             try {
                 image.load(file);
-                applicationApi.getMachineControl().resetCpu(image.getEntryPoint());
+                int entryPoint = image.getEntryPoint();
+                MachineControl control = applicationApi.getMachineControl();
+                control.setProgramStart(entryPoint);
+                control.resetCpu(entryPoint);
             } catch (IOException e) {
                 dialogs.showError("Cannot load " + file + ": " + e.getMessage(), TITLE_LOAD);
             }

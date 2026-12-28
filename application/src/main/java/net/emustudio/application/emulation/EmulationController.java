@@ -94,11 +94,7 @@ public class EmulationController implements MachineControl, Closeable {
         return timedRunning;
     }
 
-    /**
-     * Sets the address where the CPU starts after {@link #reset()}. emuStudio sets it after a memory has loaded a program.
-     *
-     * @param address entry point of the program
-     */
+    @Override
     public void setProgramStart(int address) {
         programStart = address;
     }

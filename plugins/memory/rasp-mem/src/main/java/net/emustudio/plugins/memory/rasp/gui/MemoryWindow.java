@@ -20,6 +20,7 @@
 package net.emustudio.plugins.memory.rasp.gui;
 
 import net.emustudio.emulib.application.ApplicationApi;
+import net.emustudio.emulib.application.MachineControl;
 import net.emustudio.emulib.io.FileType;
 import net.emustudio.emulib.ui.Dialogs;
 import net.emustudio.emulib.ui.Key;
@@ -107,7 +108,10 @@ public class MemoryWindow {
             try {
                 RaspProgram program = RaspProgram.load(file);
                 memory.load(program);
-                applicationApi.getMachineControl().resetCpu(program.getEntryPoint());
+                int entryPoint = program.getEntryPoint();
+                MachineControl control = applicationApi.getMachineControl();
+                control.setProgramStart(entryPoint);
+                control.resetCpu(entryPoint);
             } catch (IOException e) {
                 dialogs.showError("Cannot load " + file + ": " + e.getMessage(), TITLE_LOAD);
             }
