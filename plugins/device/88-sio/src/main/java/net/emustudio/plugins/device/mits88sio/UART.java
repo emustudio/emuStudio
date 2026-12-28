@@ -193,16 +193,32 @@ public class UART implements PassedCyclesListener {
     }
 
     /**
-     * Writes the control register. Bit 0 enables input interrupts, bit 1 output interrupts.
+     * Writes the control register.
+     * <p>
+     * The 88-2SIO decodes the 6850 ACIA bits: bit 7 enables input interrupts, bits 6-5 = 01 enable output interrupts
+     * and bits 1-0 = 11 are a master reset, which disables both. Because the transmitter is always empty, enabling
+     * output interrupts signals one at once. Otherwise bit 0 enables input interrupts and bit 1 output interrupts.
      *
      * @param control the value
      */
     public void writeControl(byte control) {
+        boolean signalOutput = false;
         synchronized (this) {
-            inputInterruptEnabled = (control & 1) != 0;
-            outputInterruptEnabled = (control & 2) != 0;
+            if (settings.uses2SioControlRegister()) {
+                boolean masterReset = (control & 0x03) == 0x03;
+                boolean wasOutputEnabled = outputInterruptEnabled;
+                inputInterruptEnabled = !masterReset && (control & 0x80) != 0;
+                outputInterruptEnabled = !masterReset && (control & 0x60) == 0x20;
+                signalOutput = !wasOutputEnabled && outputInterruptEnabled;
+            } else {
+                inputInterruptEnabled = (control & 1) != 0;
+                outputInterruptEnabled = (control & 2) != 0;
+            }
         }
         changeListener.run();
+        if (signalOutput && settings.isInterruptsSupported()) {
+            cpu.signalInterrupt(rst(settings.getOutputInterruptVector()));
+        }
     }
 
     /**

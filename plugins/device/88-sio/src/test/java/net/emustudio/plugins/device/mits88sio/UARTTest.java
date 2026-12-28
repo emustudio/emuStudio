@@ -113,6 +113,37 @@ public class UARTTest {
     }
 
     @Test
+    public void test2SioControlRegisterDecodesAciaBits() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.USE_2SIO_CONTROL_REGISTER, true);
+        UART uart = createUart();
+        uart.writeControl((byte) 0x91);
+        assertTrue(uart.isInputInterruptEnabled());
+        assertFalse(uart.isOutputInterruptEnabled());
+        uart.writeControl((byte) 0x11);
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x93);
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x51);
+        assertFalse(uart.isOutputInterruptEnabled());
+        verify(cpu);
+    }
+
+    @Test
+    public void test2SioEnablingOutputInterruptsSignalsOnce() throws PluginInitializationException {
+        pluginSettings.with(SioSettings.USE_2SIO_CONTROL_REGISTER, true);
+        cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xFF}));
+        expectLastCall().once();
+        UART uart = createUart();
+        uart.writeControl((byte) 0x31);
+        uart.writeControl((byte) 0x31);
+        assertTrue(uart.isOutputInterruptEnabled());
+        assertFalse(uart.isInputInterruptEnabled());
+        uart.writeControl((byte) 0x33);
+        assertFalse(uart.isOutputInterruptEnabled());
+        verify(cpu);
+    }
+
+    @Test
     public void testInputInterruptIsSignalledWhenByteIsReceived() throws PluginInitializationException {
         pluginSettings.with(SioSettings.INPUT_INTERRUPT_VECTOR, 5L);
         cpu.signalInterrupt(aryEq(new byte[]{(byte) 0xEF}));

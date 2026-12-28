@@ -30,7 +30,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Settings of the board. Ports are read once; options can change while the emulation runs, and a change is saved.
+ * Settings of the board. Ports and the control register mode are read once; options can change while the emulation runs, and a change is saved.
  */
 @ThreadSafe
 public class SioSettings {
@@ -44,6 +44,7 @@ public class SioSettings {
     public static final String INTERRUPTS_SUPPORTED = "interrupts_supported";
     public static final String INPUT_INTERRUPT_VECTOR = "input_interrupt_vector";
     public static final String OUTPUT_INTERRUPT_VECTOR = "output_interrupt_vector";
+    public static final String USE_2SIO_CONTROL_REGISTER = "use_2sio_control_register";
 
     static final List<Integer> DEFAULT_STATUS_PORTS = List.of(0x10, 0x14, 0x16, 0x18);
     static final List<Integer> DEFAULT_DATA_PORTS = List.of(0x11, 0x15, 0x17, 0x19);
@@ -90,6 +91,7 @@ public class SioSettings {
     private final PluginSettings settings;
     private final List<Integer> statusPorts;
     private final List<Integer> dataPorts;
+    private final boolean use2SioControlRegister;
 
     private volatile boolean clearInputBit8;
     private volatile boolean clearOutputBit8;
@@ -110,6 +112,7 @@ public class SioSettings {
         this.settings = Objects.requireNonNull(settings);
         this.statusPorts = readPorts(STATUS_PORTS, DEFAULT_STATUS_PORTS);
         this.dataPorts = readPorts(DATA_PORTS, DEFAULT_DATA_PORTS);
+        this.use2SioControlRegister = settings.getBoolean(USE_2SIO_CONTROL_REGISTER).orElse(false);
         this.clearInputBit8 = settings.getBoolean(CLEAR_INPUT_BIT8).orElse(false);
         this.clearOutputBit8 = settings.getBoolean(CLEAR_OUTPUT_BIT8).orElse(false);
         this.inputToUpperCase = settings.getBoolean(INPUT_TO_UPPER_CASE).orElse(false);
@@ -149,6 +152,15 @@ public class SioSettings {
 
     public List<Integer> getDataPorts() {
         return dataPorts;
+    }
+
+    /**
+     * Tells how the control register is decoded.
+     *
+     * @return true for the 88-2SIO (6850 ACIA) control bits, false for bit 0 = input and bit 1 = output interrupts
+     */
+    public boolean uses2SioControlRegister() {
+        return use2SioControlRegister;
     }
 
     public boolean isClearInputBit8() {

@@ -27,6 +27,10 @@ settings:
     type: list
     itemType: integer
     default: [0x11, 0x15, 0x17, 0x19]
+  - name: use_2sio_control_register
+    label: Decode control writes as the 88-2SIO (bit 7 input, bits 6-5 = 01 output interrupts)
+    type: boolean
+    default: false
   - name: clear_input_bit8
     label: Clear bit 8 of input (TTY mode)
     type: boolean
