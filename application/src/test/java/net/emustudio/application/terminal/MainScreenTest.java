@@ -69,7 +69,7 @@ public class MainScreenTest {
     private final EmulationController controller = new EmulationController();
     private final AnnotationStore annotations = new AnnotationStore();
     private final DebuggingImpl debugging = new DebuggingImpl(annotations);
-    private final ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
+    private final ProgramLoaders programLoaders = new ProgramLoaders(controller);
     private ComputerConfig config;
     private VirtualComputer computer;
     private MainScreen screen;

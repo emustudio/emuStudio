@@ -131,7 +131,7 @@ public class AutomationTest {
      * @param ownLoaders whether the loaders learn which plugin added them
      */
     private ProgramLoaders initialize(boolean ownLoaders) throws Exception {
-        ProgramLoaders loaders = new ProgramLoaders(controller::setProgramStart);
+        ProgramLoaders loaders = new ProgramLoaders(controller);
         if (ownLoaders) {
             loaders.attach(computer);
         }

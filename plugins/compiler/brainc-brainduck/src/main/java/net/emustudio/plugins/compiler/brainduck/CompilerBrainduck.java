@@ -18,7 +18,6 @@ import net.emustudio.emulib.plugin.compiler.TokenType;
 import net.emustudio.emulib.plugin.compiler.antlr.AntlrLexer;
 import net.emustudio.emulib.plugin.compiler.antlr.SyntaxErrorListener;
 import net.emustudio.plugins.compiler.brainduck.ast.Instruction;
-import net.emustudio.plugins.compiler.brainduck.ast.Program;
 import net.emustudio.plugins.compiler.brainduck.ast.ProgramParser;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;

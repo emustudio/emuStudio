@@ -78,7 +78,7 @@ public final class TerminalDisplay implements Display {
             try {
                 thread.invokeLater(action);
             } catch (IllegalStateException e) {
-                // The UI stopped
+                LOGGER.debug("Action is ignored, the terminal UI stopped", e);
             }
         });
         scheduler.afterFrame(() -> windows.values().forEach(TerminalWindow::refreshChrome));

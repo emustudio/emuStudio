@@ -2,7 +2,6 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.ui.swing;
 
-import net.emustudio.application.ui.WindowWidget;
 
 import javax.swing.*;
 import java.awt.*;

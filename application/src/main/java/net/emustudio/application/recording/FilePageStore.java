@@ -234,7 +234,14 @@ final class FilePageStore implements PageStore {
         synchronized (lock) {
             pending.add(page);
         }
-        offer(page);
+        try {
+            offer(page);
+        } catch (IOException e) {
+            synchronized (lock) {
+                pending.remove(page);
+            }
+            throw e;
+        }
     }
 
     @Override

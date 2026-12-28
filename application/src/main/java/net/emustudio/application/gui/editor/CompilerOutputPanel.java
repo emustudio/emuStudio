@@ -143,7 +143,8 @@ public final class CompilerOutputPanel {
             Button[] button = new Button[1];
             button[0] = this.targets.button("Load to " + target.getLabel(), () -> load(target, button[0]))
                     .tooltip(target.isMemory()
-                            ? "Loads the program to the memory, without reset. The next reset starts the program."
+                            ? "Pauses the computer and loads the program to the memory, without reset. "
+                            + "The next reset starts the program."
                             : "Loads the program, without reset");
         }
     }

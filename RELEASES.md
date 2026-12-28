@@ -34,6 +34,8 @@ IBM PC/XT, Space Invaders and Pentagon 128K need ROMs, which emuStudio does not 
 - new look (FlatLaf) with a light and a dark theme, see View -> Theme; SVG icons, sharp on HiDPI screens
 - Settings dialog for all plugins of the virtual computer
 - loading a compiled program can be repeated and does not reset the virtual computer
+- loading a program to the memory pauses the running virtual computer
+- Compile saves all changed files, so that included files are up to date
 - peripheral devices of the same kind are named by their role, e.g. "Abstract tape (Input tape)"
 - emuStudio starts from any directory; `--config-dir` and `--plugins-dir`, or `EMUSTUDIO_CONFIG_DIR` and
   `EMUSTUDIO_PLUGINS_DIR`, select other directories with configurations and plugins

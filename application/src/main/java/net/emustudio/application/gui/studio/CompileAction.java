@@ -5,7 +5,7 @@ package net.emustudio.application.gui.studio;
 import net.emustudio.application.compilation.ProgramLoaders;
 import net.emustudio.application.gui.GuiUtils;
 import net.emustudio.application.gui.editor.CompilerOutputPanel;
-import net.emustudio.application.gui.editor.Editor;
+import net.emustudio.application.gui.editor.TabbedEditor;
 import net.emustudio.application.ui.swing.SwingIcons;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.io.FileType;
@@ -26,8 +26,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Saves the edited file and compiles it to a file next to it, with the selected output type of the compiler. After a
- * successful compilation, the output offers loading the program with each loader which can take it.
+ * Saves changed files and compiles the edited one to a file next to it, with the selected output type of the compiler.
+ * After a successful compilation, the output offers loading the program with each loader which can take it.
  */
 final class CompileAction extends AbstractAction {
     private final static Logger LOGGER = LoggerFactory.getLogger(CompileAction.class);
@@ -35,12 +35,12 @@ final class CompileAction extends AbstractAction {
     private final VirtualComputer computer;
     private final ProgramLoaders programLoaders;
     private final Dialogs dialogs;
-    private final Editor editor;
+    private final TabbedEditor editor;
     private final CompilerOutputPanel compilerOutput;
     private FileType outputFileType; // null if the compiler has none
 
     CompileAction(VirtualComputer computer, ProgramLoaders programLoaders, Dialogs dialogs,
-                         Editor editor, CompilerOutputPanel compilerOutput) {
+                  TabbedEditor editor, CompilerOutputPanel compilerOutput) {
         super("Compile", SwingIcons.load(GuiUtils.icon("compiler.svg")));
 
         this.computer = Objects.requireNonNull(computer);
@@ -52,7 +52,7 @@ final class CompileAction extends AbstractAction {
                 .flatMap(compiler -> compiler.getOutputFileTypes().stream().findFirst())
                 .orElse(null);
 
-        putValue(SHORT_DESCRIPTION, "Save & Compile source file");
+        putValue(SHORT_DESCRIPTION, "Save changed files & compile the current one");
         putValue(MNEMONIC_KEY, KeyEvent.VK_C);
 
         setEnabled(computer.getCompiler().isPresent());
@@ -70,7 +70,7 @@ final class CompileAction extends AbstractAction {
         Optional<Compiler> compiler = computer.getCompiler();
         if (compiler.isEmpty()) {
             dialogs.showError("Compiler is not set", "Compile");
-        } else if (editor.saveFile()) {
+        } else if (editor.saveAll()) {
             editor.getCurrentFile().map(File::toPath).ifPresent(file -> compile(compiler.get(), file));
         }
     }

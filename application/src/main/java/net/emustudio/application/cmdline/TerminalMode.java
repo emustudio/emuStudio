@@ -118,7 +118,7 @@ final class TerminalMode {
         EmulationController controller = new EmulationController();
         AnnotationStore annotations = new AnnotationStore();
         DebuggingImpl debugging = new DebuggingImpl(annotations);
-        ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
+        ProgramLoaders programLoaders = new ProgramLoaders(controller);
         PluginWindows pluginWindows = new PluginWindows(display);
         VirtualComputer computer;
         try {

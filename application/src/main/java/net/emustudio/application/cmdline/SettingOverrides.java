@@ -73,16 +73,18 @@ final class SettingOverrides {
     }
 
     private static Object parse(String override, String literal) throws AutomationException {
+        ParsingException failure = null;
         try {
             Config parsed = new TomlParser().parse("value = " + literal);
             if (parsed.size() == 1 && parsed.get("value") != null) {
                 return parsed.get("value");
             }
         } catch (ParsingException e) {
-            // reported below
+            failure = e;
         }
         throw new AutomationException(
-                "Invalid --set " + override + ": the value must be a TOML literal, e.g. true, 10 or \"text\""
+                "Invalid --set " + override + ": the value must be a TOML literal, e.g. true, 10 or \"text\"",
+                failure
         );
     }
 

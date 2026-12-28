@@ -3,6 +3,8 @@
 package net.emustudio.plugins.device.kempston;
 
 import net.jcip.annotations.ThreadSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -20,6 +22,7 @@ import static net.emustudio.plugins.device.kempston.KempstonJoystick.*;
  */
 @ThreadSafe
 class LinuxGamepad implements AutoCloseable {
+    private static final Logger LOGGER = LoggerFactory.getLogger(LinuxGamepad.class);
     private static final int EVENT_SIZE = 8;
     private static final int BUTTON_EVENT = 0x01;
     private static final int AXIS_EVENT = 0x02;
@@ -99,6 +102,7 @@ class LinuxGamepad implements AutoCloseable {
                 }
             } catch (IOException e) {
                 // The input directory or gamepad can disappear. Try it again later.
+                LOGGER.debug("Cannot read a gamepad in {}", inputDirectory, e);
             } finally {
                 state = 0;
             }

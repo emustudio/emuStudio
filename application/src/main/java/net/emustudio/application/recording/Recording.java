@@ -285,11 +285,11 @@ public final class Recording {
         endIndex++;
         try {
             if (current.getCount() == PAGE_SIZE) {
-                EncodedPage page = current.toPage();
+                store.append(current.toPage());
                 current = null;
-                store.append(page);
             }
         } catch (IOException e) {
+            stepCount = endIndex - getFirstIndex();
             fail(e.getMessage());
             return false;
         }
@@ -334,8 +334,8 @@ public final class Recording {
             try {
                 if (last != null) {
                     synchronized (this) {
-                        current = null;
                         store.append(last);
+                        current = null;
                     }
                 }
                 store.finish().join();

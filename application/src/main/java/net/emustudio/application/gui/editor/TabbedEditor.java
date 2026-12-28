@@ -263,6 +263,24 @@ public class TabbedEditor implements Editor {
         return saved(activeEditor(), REditor::saveFile);
     }
 
+    /**
+     * Saves the edited file and all other changed files, because the edited one can include them. Other tabs which were
+     * never saved are skipped; no file can include them.
+     *
+     * @return false if a file was not saved
+     */
+    public boolean saveAll() {
+        if (!saveFile()) {
+            return false;
+        }
+        for (REditor editor : editors) {
+            if (editor.isDirty() && editor.getCurrentFile().isPresent() && !saved(editor, REditor::saveFile)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     public boolean saveFileAs() {
         return saved(activeEditor(), REditor::saveFileAs);

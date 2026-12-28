@@ -26,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
@@ -207,6 +208,29 @@ public class EmulationControllerTest {
         get(controller.pause());
         get(controller.setInstructionLocation(4));
         assertEquals(4, cpuContext.getInstructionLocation());
+    }
+
+    @Test
+    public void testCpuCannotStartUntilTheChangeIsDone() throws Exception {
+        startComputer(endlessProgram());
+        get(controller.start());
+        CountDownLatch changing = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+
+        Future<Void> change = controller.changePaused(() -> {
+            changing.countDown();
+            finish.await();
+            return null;
+        });
+        assertTrue(changing.await(5, TimeUnit.SECONDS));
+        Future<Void> start = controller.start();
+
+        assertThrows(TimeoutException.class, () -> start.get(100, TimeUnit.MILLISECONDS));
+        assertEquals(STATE_STOPPED_BREAK, controller.getRunState());
+        finish.countDown();
+        get(change);
+        get(start);
+        assertEquals(STATE_RUNNING, controller.getRunState());
     }
 
     @Test

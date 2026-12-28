@@ -3,6 +3,8 @@
 package net.emustudio.application.ui.terminal;
 
 import net.emustudio.application.DaemonThreads;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * on the UI thread.
  */
 final class TerminalScheduler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(TerminalScheduler.class);
     static final long FRAME_NANOS = TimeUnit.SECONDS.toNanos(1) / 60;
 
     private final Queue<TerminalView<?>> changed = new ConcurrentLinkedQueue<>();
@@ -94,7 +97,7 @@ final class TerminalScheduler {
             try {
                 timer.schedule(() -> ui.execute(this::frame), wait, TimeUnit.NANOSECONDS);
             } catch (RejectedExecutionException e) {
-                // The display stopped
+                LOGGER.debug("Frame is ignored, the terminal display stopped", e);
             }
         }
     }

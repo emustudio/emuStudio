@@ -104,7 +104,7 @@ final class ProgramView {
                 .grow();
         load = loadRow.button("Load", this::load)
                 .shortcut(LOAD_KEY)
-                .tooltip("Load the program, without reset (" + LOAD_KEY + ")")
+                .tooltip("Load the program, without reset; the memory pauses the computer (" + LOAD_KEY + ")")
                 .enabled(false);
     }
 

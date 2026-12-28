@@ -24,7 +24,7 @@ interface PageStore {
      * Adds a page. It can wait, for example if the disk is slow.
      *
      * @param page page which follows the last page
-     * @throws IOException if the page cannot be kept
+     * @throws IOException if the page cannot be kept; the store does not have it then
      */
     void append(EncodedPage page) throws IOException;
 

@@ -334,13 +334,13 @@ public final class MainScreen {
                 try {
                     task.run();
                 } catch (RejectedExecutionException e) {
-                    // the screen is being disposed
+                    LOGGER.debug("Task is ignored, the main screen is being disposed", e);
                 } catch (RuntimeException e) {
                     LOGGER.error("Main screen failed", e);
                 }
             });
         } catch (RejectedExecutionException e) {
-            // the screen is disposed
+            LOGGER.debug("Task is ignored, the main screen is disposed", e);
         }
     }
 

@@ -149,6 +149,30 @@ public class TabbedEditorTest extends AbstractSwingTest {
     }
 
     @Test
+    public void savesAllChangedFilesAndKeepsTheSelectedTab() throws Exception {
+        Path include = source("include.asm", "NOP");
+        Path main = source("main.asm", "HLT");
+        Dialogs dialogs = mock(Dialogs.class);
+        TabbedEditor editor = onEdt(() -> editor(dialogs, null, List.of(include, main)));
+        JTabbedPane tabs = (JTabbedPane) editor.getView();
+        runOnEdt(() -> {
+            editor.newFile();
+            editor.activeEditor().textPane().setText("draft");
+            tabs.setSelectedIndex(0);
+            editor.activeEditor().textPane().append("\nRET");
+            tabs.setSelectedIndex(1);
+        });
+
+        assertTrue(onEdt(editor::saveAll));
+
+        assertEquals("NOP\nRET", Files.readString(include));
+        assertEquals(List.of("include.asm", "main.asm", "Untitled*"),
+                onEdt(() -> List.of(tabs.getTitleAt(0), tabs.getTitleAt(1), tabs.getTitleAt(2))));
+        assertEquals(main, editor.getCurrentFile().orElseThrow().toPath());
+        verifyNoInteractions(dialogs);
+    }
+
+    @Test
     public void closeButtonClosesSplitDocumentAndRestoresOtherTab() throws Exception {
         Path first = source("first.asm", "NOP");
         Path second = source("second.asm", "HLT");

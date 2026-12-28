@@ -163,7 +163,7 @@ public class Runner implements Runnable {
             EmulationController controller = new EmulationController();
             AnnotationStore annotations = new AnnotationStore();
             DebuggingImpl debugging = new DebuggingImpl(annotations);
-            ProgramLoaders programLoaders = new ProgramLoaders(controller::setProgramStart);
+            ProgramLoaders programLoaders = new ProgramLoaders(controller);
             VirtualComputer computer;
             try {
                 computer = loadComputer(

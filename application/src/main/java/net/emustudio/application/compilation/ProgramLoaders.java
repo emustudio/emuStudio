@@ -2,6 +2,7 @@
    SPDX-License-Identifier: GPL-3.0-or-later */
 package net.emustudio.application.compilation;
 
+import net.emustudio.application.emulation.EmulationController;
 import net.emustudio.application.virtualcomputer.VirtualComputer;
 import net.emustudio.emulib.plugin.Plugin;
 import net.emustudio.emulib.plugin.compiler.CompiledProgram;
@@ -14,7 +15,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.*;
-import java.util.function.IntConsumer;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 
 /**
@@ -27,7 +28,7 @@ import java.util.stream.Collectors;
 public final class ProgramLoaders {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProgramLoaders.class);
 
-    private final IntConsumer setProgramStart;
+    private final EmulationController controller;
     private final Object lock = new Object();
     @GuardedBy("lock")
     private final Map<ProgramLoader<Object>, Plugin> owners = new HashMap<>();
@@ -39,10 +40,10 @@ public final class ProgramLoaders {
     private Set<ProgramLoader<Object>> known = Set.of();
 
     /**
-     * @param setProgramStart sets where the CPU starts after the next reset
+     * @param controller pauses the CPU while the memory takes a program
      */
-    public ProgramLoaders(IntConsumer setProgramStart) {
-        this.setProgramStart = Objects.requireNonNull(setProgramStart);
+    public ProgramLoaders(EmulationController controller) {
+        this.controller = Objects.requireNonNull(controller);
     }
 
     /**
@@ -191,20 +192,36 @@ public final class ProgramLoaders {
         }
 
         /**
-         * Loads the program. It does not reset the computer. If the memory takes the program, the next reset starts
-         * the CPU at the entry point of the program.
+         * Loads the program. It does not reset the computer. If the memory takes the program, a running CPU is paused
+         * first and stays paused, and the next reset starts it at the entry point of the program.
+         * <p>
+         * Other loaders do not pause the CPU: they can wait for the user, and the program does not go to the memory.
          *
          * @throws IOException if the program could not be loaded; the message is for the user
          */
         public void load() throws IOException {
+            if (!memory) {
+                callLoader();
+                return;
+            }
+            try {
+                controller.changePaused(() -> {
+                    callLoader();
+                    program.getEntryPoint().ifPresent(controller::setProgramStart);
+                    return null;
+                }).join();
+            } catch (CompletionException e) {
+                Throwable cause = e.getCause();
+                throw cause instanceof IOException ? (IOException) cause : new IOException(cause.getMessage(), cause);
+            }
+        }
+
+        private void callLoader() throws IOException {
             try {
                 loader.load(program);
             } catch (RuntimeException | LinkageError e) {
                 LOGGER.error("Program loader \"{}\" failed", label, e);
                 throw new IOException("Unexpected error: " + e, e);
-            }
-            if (memory) {
-                program.getEntryPoint().ifPresent(setProgramStart);
             }
         }
     }

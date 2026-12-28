@@ -10,6 +10,7 @@ import net.emustudio.emulib.plugin.compiler.CompiledProgram;
 import net.emustudio.emulib.plugin.compiler.Compiler;
 import net.emustudio.emulib.plugin.compiler.CompilerContext;
 import net.emustudio.emulib.plugin.compiler.ProgramLoader;
+import net.emustudio.emulib.plugin.cpu.CPU;
 import net.emustudio.emulib.plugin.memory.MemoryContext;
 import org.junit.After;
 import org.junit.Before;
@@ -22,18 +23,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.*;
 
 public class ProgramLoadersTest {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
-    private final EmulationController controller = new EmulationController();
     private final List<Integer> programStarts = new ArrayList<>();
+    private final EmulationController controller = new EmulationController() {
+        @Override
+        public void setProgramStart(int address) {
+            super.setProgramStart(address);
+            programStarts.add(address);
+        }
+    };
     private ComputerConfig config;
     private VirtualComputer computer;
     private ProgramLoaders loaders;
@@ -42,7 +52,7 @@ public class ProgramLoadersTest {
     public void setUp() throws Exception {
         config = computer(folder.getRoot().toPath());
         computer = VirtualComputer.create(config, apiFactory(controller), RunMode.GUI);
-        loaders = new ProgramLoaders(programStarts::add);
+        loaders = new ProgramLoaders(controller);
         loaders.attach(computer);
         computer.initialize(plugin -> loaders.initialized(plugin.getInstance()));
     }
@@ -112,6 +122,45 @@ public class ProgramLoadersTest {
     }
 
     @Test
+    public void testOnlyMemoryLoadersPauseTheRunningCpu() throws Exception {
+        CountDownLatch pauseRequested = new CountDownLatch(1);
+        CPU cpu = mock(CPU.class);
+        when(cpu.run()).thenAnswer(invocation -> {
+            pauseRequested.await();
+            return CPU.RunState.STATE_STOPPED_BREAK;
+        });
+        doAnswer(invocation -> {
+            pauseRequested.countDown();
+            return null;
+        }).when(cpu).pause();
+        controller.attach(cpu, null, List.of());
+        List<CPU.RunState> states = new ArrayList<>();
+        ProgramLoader<Object> stateLoader = new FakeLoader(true) {
+            @Override
+            public void load(CompiledProgram<Object> program) {
+                states.add(controller.getRunState());
+            }
+        };
+        context().addProgramLoader("device", stateLoader);
+        loaders.initialized(computer.getDevices().get(0));
+        context().addProgramLoader("other memory", new FakeLoader(true) {
+            @Override
+            public void load(CompiledProgram<Object> program) throws IOException {
+                stateLoader.load(program);
+            }
+        });
+        loaders.initialized(computer.getMemory().orElseThrow());
+        assertTrue(compile("hlt"));
+        List<ProgramLoaders.Target> targets = loaders.getTargets();
+        controller.start().get(5, TimeUnit.SECONDS);
+
+        targets.get(1).load();
+        targets.get(2).load();
+
+        assertEquals(List.of(CPU.RunState.STATE_RUNNING, CPU.RunState.STATE_STOPPED_BREAK), states);
+    }
+
+    @Test
     public void testNothingIsOfferedWithoutProgram() throws Exception {
         assertTrue(loaders.getTargets().isEmpty());
 
@@ -136,7 +185,7 @@ public class ProgramLoadersTest {
 
     @Test
     public void testLoadersAddedOutsideInitializationDoNotBelongToTheMemory() throws Exception {
-        ProgramLoaders late = new ProgramLoaders(programStarts::add);
+        ProgramLoaders late = new ProgramLoaders(controller);
         late.attach(computer);
         assertTrue(compile("hlt"));
 

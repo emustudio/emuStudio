@@ -191,6 +191,28 @@ public class EmulationController implements MachineControl, Closeable {
         });
     }
 
+    /**
+     * Changes the computer while the CPU does not run. A running CPU is paused and stays paused. Commands given later
+     * wait until the change is done. If there is no CPU to control, the change is done at once in the calling thread.
+     *
+     * @param change the change; it must not wait for other commands
+     * @return future which completes after the change; it fails with the exception of the change
+     */
+    public CompletableFuture<Void> changePaused(Callable<Void> change) {
+        if (machine == null) {
+            try {
+                change.call();
+                return CompletableFuture.completedFuture(null);
+            } catch (Exception | LinkageError e) {
+                return CompletableFuture.failedFuture(e);
+            }
+        }
+        return command(() -> {
+            endRun(CPU::pause);
+            emulation.submit(change).get();
+        });
+    }
+
     @Override
     public CompletableFuture<Void> resetDevices() {
         return command(() -> {

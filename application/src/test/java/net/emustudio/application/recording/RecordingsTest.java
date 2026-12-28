@@ -30,10 +30,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 import static net.emustudio.application.virtualcomputer.TestPlugins.apiFactory;
 import static net.emustudio.application.virtualcomputer.TestPlugins.computer;
@@ -44,6 +49,8 @@ public class RecordingsTest {
     private static final byte LOAD = 0x3E; // mvi a, n
     private static final byte STORE = 0x32; // sta nn
     private static final byte JUMP = (byte) 0xC3; // jmp nn
+
+    private static final RecordingHeader TEST_HEADER = new RecordingHeader("Test computer", 16, List.of());
 
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
@@ -278,6 +285,72 @@ public class RecordingsTest {
         for (int i = 0; i < 5000; i++) {
             assertEquals(i * 2, steps.get(i).getAddress());
         }
+    }
+
+    @Test
+    public void testInstructionsStayReadableAfterDiskFailed() throws Exception {
+        for (int count : new int[]{3, Recording.PAGE_SIZE}) {
+            CountDownLatch full = new CountDownLatch(0);
+            PageStore store = storeOnFullDisk("failed" + count, full);
+            Recording recording = Recording.live("full", TEST_HEADER, store, "all", Long.MAX_VALUE, Long.MAX_VALUE);
+            addSteps(recording, Recording.PAGE_SIZE);
+            assertThrows(ExecutionException.class, () -> get(store.finish()));
+
+            addSteps(recording, count);
+
+            assertFailedWithSteps(Recording.PAGE_SIZE + count, recording);
+        }
+    }
+
+    @Test
+    public void testInstructionsAreNotDuplicatedWhenDiskFailsWhileRecordingWaits() throws Exception {
+        CountDownLatch full = new CountDownLatch(1);
+        Recording recording = Recording.live("full", TEST_HEADER, storeOnFullDisk("waiting", full), "all",
+                Long.MAX_VALUE, Long.MAX_VALUE);
+        CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS).execute(full::countDown);
+
+        addSteps(recording, 10 * Recording.PAGE_SIZE); // one page is written, 8 are queued, the last one waits
+
+        assertFailedWithSteps(10 * Recording.PAGE_SIZE, recording);
+    }
+
+    private static void assertFailedWithSteps(int count, Recording recording) throws IOException {
+        assertThrows(ExecutionException.class, () -> get(recording.stop()));
+        assertTrue(recording.getFailure().orElseThrow().contains("The disk is full"));
+        assertEquals(count, recording.getStepCount());
+        assertEquals(LongStream.range(0, count).boxed().collect(Collectors.toList()),
+                allSteps(recording).stream().map(Step::getIndex).collect(Collectors.toList()));
+    }
+
+    private static void addSteps(Recording recording, int count) {
+        for (int i = 0; i < count; i++) {
+            recording.add(new Step(recording.getEndIndex(), 0, "nop", null, 0, 4, CPU.RunState.STATE_STOPPED_BREAK, false,
+                    Step.RegisterChanges.NONE, Step.RegisterChanges.NONE, List.of(), List.of(), List.of()), new long[0]);
+        }
+    }
+
+    /**
+     * @param full when it is counted down, waiting writes of pages fail
+     */
+    private PageStore storeOnFullDisk(String name, CountDownLatch full) throws IOException {
+        AtomicBoolean headerWritten = new AtomicBoolean();
+        PageStore store = FilePageStore.create(folder.getRoot().toPath().resolve(name + ".emutrace"), TEST_HEADER,
+                out -> new FilterOutputStream(out) {
+                    @Override
+                    public void write(byte[] b, int off, int len) throws IOException {
+                        if (headerWritten.get()) {
+                            try {
+                                full.await();
+                            } catch (InterruptedException e) {
+                                throw new IOException(e);
+                            }
+                            throw new IOException("The disk is full");
+                        }
+                        out.write(b, off, len);
+                    }
+                });
+        headerWritten.set(true);
+        return store;
     }
 
     @Test
